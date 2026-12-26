@@ -167,7 +167,7 @@ async function start(opts = {}) {
   const own = opts.own && opts.own !== "closed" ? Lab.makeState({}) : null;
   if (own) own.players.find((p) => p.id === own.userPlayerId).name = opts.friendName || "zen";
   const friendGame = Lab.fakeGame(own);
-  if (own) friendGame.run(GAME);
+  friendGame.run(GAME); // without a career of their own too: their game builds the cars of their own matches
   const host = (rl.host.kernel = boot(game, tag + "h", ["ranked", "road-to-pro", "coop", ...(opts.plugins || [])], path.join(root, "host"), opts.log));
   const friend = (rl.friend.kernel = boot(friendGame, tag + "f", opts.own ? ["ranked", "road-to-pro", "coop"] : ["coop"], path.join(root, "friend"), opts.log));
   host.settings.set("ranked", "worldSize", "small");

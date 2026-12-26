@@ -9,6 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Road to Pro together: your friend plays 1v1 cups too** (asked for by slipz) *(in progress; tests pass, with two hubs over a relay and a stand-in for Rocket League; both windows and the menu inside Rocket League clicked through in a browser; not played in Rocket League yet)*
+- **A friend enters 1v1 cups by themselves,** under a new part "1v1" on their page of your road. Nobody has to say yes to it. They withdraw, play or simulate their matches on their own. Before, only the user could play them.
+- **One bracket for everybody.** Enter the same cup and both of you stand in it, with the players of the scene around you. The draw can put you against each other, also in the final.
+- **They play on their own PC,** one game of the series after the other, while you do something else. If you meet, it is one match in Rocket League: you on blue, your friend on orange. Whoever is not there is played by the AI.
+- **Nobody is held up.** Whoever is through sees whom the round waits for. The user can have that match simulated and go on. When the day passes it happens by itself, and a cup you waited in can be finished after its last day.
+- **What it brings:** the place, prize money and numbers of a friend's run, on their page and in their own career too. The user's page of a cup shows who else is in it and the round you are all in.
+- **Not in it:** the RLCS 1v1 Open and Worlds stay the user's, because points and places of the career depend on them. With the menu inside Rocket League it ends with the first contract, where the career together begins.
+- Both need this version: with an older one on either side everything is as before (road-to-pro 2.1.8, coop 0.6.3, ingame 0.2.9).
+
 **Fix: your name was gone after a long pause** (a friend of the owner's) *(in progress; the plugin's self test passes; the cause is read from the code; not tried in Rocket League yet)*
 - **Your career's name stays for the whole match.** Somebody paused for 5 to 10 minutes, and after that the name was gone until Rocket League was restarted. With Rocket League's own scoreboard ("Game default") the name was only set as the match began, so one the game put back stayed. It is looked at five times a second now, with every scoreboard, and put back at once.
 - If Rocket League changes it in a match, BakkesMod's log says so with the name it had ("career name: ...").

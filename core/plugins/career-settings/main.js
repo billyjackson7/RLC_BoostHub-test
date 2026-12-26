@@ -326,6 +326,8 @@ module.exports = function activate(ctx) {
     /** before a game together (co-op): it goes around the locker, which tells the length for every game else. Returns
      *  the seconds of a match under 5 minutes (0: the game's own length): co-op sets the clock itself at its kickoff */
     beforeGame: (fixtureId) => lengthFor(ctx.game.state(), fixtureId),
+    /** how many minutes a match of this kind has (a fixture, or just its mark): for a match on a friend's PC */
+    minutes: (fx) => minutesFor(fx, (k) => ctx.settings.get(k, ctx.game.state())),
     configureNew: (state, o) => {
       if (!state || !o) return false;
       if (typeof o.firstSplitLock === "boolean") ctx.settings.set("firstSplitLock", o.firstSplitLock, state);

@@ -1090,6 +1090,10 @@ module.exports = function activate(ctx) {
       roadChat: (pair, text) => ctx.invoke("roadChat", { pair, text }),
       /** what a series on their road brought in the career open here ("" for nothing) */
       ownText: (own) => (ctx.coopRoad ? ctx.coopRoad.ownText(own) : ""),
+      /** our own 1v1 cups on a friend's road: the words and the steps (road-ui.js) */
+      get solo() {
+        return ctx.coopRoad && ctx.coopRoad.solo;
+      },
       /** the answer to a host's invite into their party */
       answer: (id, yes) => ctx.invoke("answer", { id, yes: !!yes }),
     };

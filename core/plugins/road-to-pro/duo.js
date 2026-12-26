@@ -11,6 +11,7 @@
  *  - This hub's career is the one truth. The friend sees it through friendView() (coop/road.js) and answers with
  *    suggestions (asks), votes and chat; only the user's own click changes the career.
  *  - What the two did together is kept in r.duo: series, games, everybody's numbers, moments, the last recaps.
+ *  - 1v1 cups are everybody's own: the friend enters and plays them by themselves (solo.js).
  *
  * The rules are pure (exported for the tests); makeDuo() wires them to the career and the co-op service.
  */
@@ -159,6 +160,8 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
     return Boolean(f?.online && f.inParty);
   };
   const push = (name, body) => safe("push", () => ctx.ui.push(name, body || {}));
+  /** what solo.js brings along: solo(state, r, p, body), soloView(state, r, pid), versusGame(state, r, ev) */
+  const hooks = {};
 
   // ---- into the team
 
@@ -318,6 +321,8 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
     safe("road game together", () => {
       const state = ctx.game.state(), r = dataOf(state)?.scene;
       if (!r || !ev) return;
+      // the two of you against each other (a 1v1 cup): nothing you did together, but the friend's own recap
+      if ((ev.lines || []).some((l) => l.pid != null && l.team === 1)) return hooks.versusGame?.(state, r, ev);
       const recap = game(r, ev);
       if (recap) {
         for (const p of mates(state, r)) if (recap.lines.some((l) => l.pid === p.id)) safe("recap", () => svc()?.roadTell(p.id, "road:recap", recapFor(state, recap, p.id)));
@@ -385,6 +390,12 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
       if (!r || !p) return;
       const b = m.body || {};
       if (m.type === "road:hello") return sendView(state, r, p.id, true);
+      if (m.type === "road:solo") {
+        // their own 1v1 cups: their own click, nobody is asked (solo.js)
+        const why = hooks.solo ? hooks.solo(state, r, p, b) : "invalid";
+        safe("answer", () => svc()?.roadTell(p.id, "road:answer", { what: "solo", do: b.do, id: b.id, yes: !why, why }));
+        return changed();
+      }
       if (m.type === "road:chat") {
         if (!keep(r, { id: b.id, text: b.text, from: p.name, at: Date.now(), date: r.day, pid: p.id })) return;
         ensure(r).unread = (r.duo.unread || 0) + 1;
@@ -481,6 +492,7 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
       duo: { since: me.since || null, series: d.series, wins: d.wins, losses: d.losses, streak: d.streak, top: d.top, rw: d.rw, rl: d.rl, you: me.stats || num(), host: d.me },
       moments: d.moments.slice(0, 10),
       recaps: d.recaps.slice(0, 3).map((x) => recapFor(state, x, pid)),
+      solo: hooks.soloView ? safe("solo cups", () => hooks.soloView(state, r, pid), null) : null,
       chat: d.chat.slice(-12).map((x) => ({ id: x.id, text: x.text, from: x.from, at: x.at, me: x.pid === pid })),
     };
   }
@@ -541,7 +553,7 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
     };
   }
 
-  return { people, isHuman, mates, live, here, detach, sync, bring, takenOut, locked, among, onSeries, onCup, onRanked, say, tellChat, takeAsk, answer, view, friendView, changed, svc };
+  return { people, isHuman, mates, live, here, detach, sync, bring, takenOut, locked, among, onSeries, onCup, onRanked, say, tellChat, takeAsk, answer, view, friendView, changed, svc, mmrOf, hooks };
 }
 
 module.exports = { makeDuo, ensure, moment, gamesOf, reversed, series, cupOver, game, WINS, STREAKS };

@@ -46,7 +46,7 @@ const CAREER_PARTY = 5;
 const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block", "q:enter", "q:leave", "q:run"]);
 /** Road to Pro together (road.js): what the friend says to the host, and what the host shows the friend. A chat line
  *  goes both ways: it is the host's when that pairing's player is in the career open here, else the friend's */
-const ROAD_HOST = new Set(["road:ask", "road:vote", "road:hello"]);
+const ROAD_HOST = new Set(["road:ask", "road:vote", "road:hello", "road:solo"]);
 const ROAD_FRIEND = new Set(["road:view", "road:recap", "road:answer"]);
 const INVITE_MS = 15 * 60 * 1000;
 const ADDR_REFRESH_MS = 10 * 60 * 1000;
@@ -583,7 +583,7 @@ module.exports = function activate(ctx) {
       ctx.ui.push("road", { kind: "recap", id, name, recap });
     } else if (type === "road:answer") {
       setPeer(l.entry, { roadAsked: null });
-      if (!b.yes) gameToast(name, lang() === "de" ? "Gerade nicht" : "Not right now");
+      if (!b.yes && b.what !== "solo") gameToast(name, lang() === "de" ? "Gerade nicht" : "Not right now");
       ctx.ui.push("road", { kind: "answer", id, name, ...b });
     }
     pushView();
@@ -617,6 +617,22 @@ module.exports = function activate(ctx) {
       setPeer(entryById(q.pair), { roadAsked: { ...b, at: Date.now() } });
       pushView();
       return { ok: true };
+    },
+    { duringMatch: true }
+  );
+  /** our own 1v1 cups on a host's road (road-to-pro/solo.js there): enter, leave, play, sim. The answer comes back */
+  ctx.actions.register(
+    "roadSolo",
+    (q) => {
+      const b = ROAD.clean("road:solo", q);
+      const id = String((q && q.pair) || "");
+      if (!b) return { ok: false, error: "offline" };
+      if (b.do === "play") {
+        if (friend.party !== id) return { ok: false, error: "party" };
+        if (friend.qRun || friend.qJoin || friend.match || host.match) return { ok: false, error: "busy" };
+        if (friend.q) return { ok: false, error: "search" };
+      }
+      return roadSay(id, "road:solo", b) ? { ok: true } : { ok: false, error: "offline" };
     },
     { duringMatch: true }
   );
@@ -909,13 +925,15 @@ module.exports = function activate(ctx) {
     const peers = b.duel && b.duel.role === "host" ? b.duel.peers : [];
     const friends = peers.map((x) => ({ id: `q${x.pid}`, pid: x.pid, name: x.name, team: x.team, link: x.link }));
     if (link) for (const x of peers) safe("match link", () => link.connect(x.link, Buffer.from(x.key, "hex"), "host", x.addrs));
+    // a match of our own 1v1 cup on their road: no search was on, so ranked's screens stay out of it
+    const cup = b.kind === "cup";
     const run = { id: b.match, num: M.numOf(b.match), mode: b.mode, friends, cars, seconds: b.seconds, kind: "ranked", host: hostId, cancelled: false, names: null, stage: "game", watch: null, joined: new Map(), failed: new Map(), askedJoin: false };
     friend.qRun = run;
-    friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
-    log.info(`co-op: our own ranked ${b.mode}v${b.mode} ${run.id} from ${hostName || "the host"}'s queue: hosted here with ${cars.length} bots${friends.length ? `, with ${friends.map((f) => f.name).join(", ")}` : ""}`);
+    if (!cup) friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
+    log.info(`co-op: our own ${cup ? "cup match" : "ranked"} ${b.mode}v${b.mode} ${run.id} from ${hostName || "the host"}'s ${cup ? `road (${b.label})` : "queue"}: hosted here with ${cars.length} bots${friends.length ? `, with ${friends.map((f) => f.name).join(", ")}` : ""}`);
     pushView();
-    ctx.events.emit("coop:q", { phase: "starting", name: hostName });
-    coopMenu(b.mode, false, "ranked", "", null, true);
+    if (!cup) ctx.events.emit("coop:q", { phase: "starting", name: hostName });
+    coopMenu(b.mode, false, "ranked", "", null, true, cup ? b.label : "");
     const r = await M.hostMatch(run, {
       lanLobby: setting("lanLobby") === true,
       freeplay: freeplayAfter(),
@@ -938,7 +956,7 @@ module.exports = function activate(ctx) {
         report("stage", { stage: st });
         if (friend.q && friend.q.host === hostId) friend.q.phase = st === "playing" ? "playing" : "starting";
         pushView();
-        if (st === "kickoff") toFront("game", "own ranked kickoff");
+        if (st === "kickoff") toFront("game", cup ? "own cup kickoff" : "own ranked kickoff");
       },
       cancelled: () => run.cancelled || friend.qRun !== run,
       log,
@@ -950,7 +968,7 @@ module.exports = function activate(ctx) {
       log.warn(`co-op: our own ranked match ${run.id} did not start: ${r.why}`);
       report("failed", { why: r.why });
       pushView();
-      ctx.events.emit("coop:q", { phase: "idle", why: r.why, name: hostName });
+      if (!cup) ctx.events.emit("coop:q", { phase: "idle", why: r.why, name: hostName });
       return;
     }
     run.names = r.names;
@@ -977,11 +995,12 @@ module.exports = function activate(ctx) {
     const hostName = peerName(entryById(hostId));
     friend.qJoin = { match: b.match, num: M.numOf(b.match), mode: b.mode, team: d.team, link: d.link, cancelled: false };
     if (link) safe("match link", () => link.connect(d.link, Buffer.from(d.key, "hex"), "friend", d.addrs));
-    friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
-    log.info(`co-op: a ranked ${b.mode}v${b.mode} ${b.match} with friends of ${hostName || "the host"}'s career: we join it`);
+    const cup = b.kind === "cup";
+    if (!cup) friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
+    log.info(`co-op: a ${cup ? "cup match" : "ranked"} ${b.mode}v${b.mode} ${b.match} with friends of ${hostName || "the host"}'s career: we join it`);
     pushView();
-    ctx.events.emit("coop:q", { phase: "starting", name: hostName });
-    coopMenu(b.mode, false, "ranked");
+    if (!cup) ctx.events.emit("coop:q", { phase: "starting", name: hostName });
+    coopMenu(b.mode, false, "ranked", "", null, false, cup ? b.label : "");
   }
   /** "go": into the other friend's lobby, through the match's link */
   async function joinFriend(hostId, j) {
@@ -1016,7 +1035,7 @@ module.exports = function activate(ctx) {
    *  its settings (only the host had the end menu). canSearch: the host searches again from the end screen.
    *  hosting: the match runs in our own game, where Rocket League shows no quick chat of its own: ours, as in every
    *  other ranked match (it was missing here). A friend's game is an online match: ours stays out of it. */
-  function coopMenu(mode, canSearch, kind, label, match, hosting) {
+  function coopMenu(mode, canSearch, kind, label, match, hosting, title) {
     const bm = bmSvc();
     const de = lang() === "de";
     const career = kind === "career";
@@ -1029,7 +1048,7 @@ module.exports = function activate(ctx) {
     // the names with clan tags (clan-tag plugin) when the match brought them; the queue's own matches bring none
     const clans = menuOn && !career && !!match && !!match.playerName && ctx.services.has("clan-tag");
     const clan = clans ? { playerName: match.playerName, clanNames: match.clanNames, clanScored: match.clanScored, clanChat: ctx.services.get("clan-tag").chatEnabled() } : null;
-    const cmd = M.menuCommand({ on: menuOn, mode, career, label, canSearch: canSearch && nextOn, quick, clan, lang: de ? "de" : "en", me: nameNow(), end: /** @type {any} */ (globalThis).__rlcIngameHost ? false : undefined });
+    const cmd = M.menuCommand({ on: menuOn, mode, career, label, title, canSearch: canSearch && nextOn, quick, clan, lang: de ? "de" : "en", me: nameNow(), end: /** @type {any} */ (globalThis).__rlcIngameHost ? false : undefined });
     if (!cmd) return;
     if (clans) bmSend({cmd:"team-names",blue:match.blueName || (de?"Blau":"Blue"),orange:match.orangeName || "Orange"});
     bmSend(cmd);
@@ -1849,7 +1868,7 @@ module.exports = function activate(ctx) {
           return;
         }
         const st = game.pluginStatus();
-        const now = LIFE.readyOf(st, { inMatch: !!friend.match, away: friend.away });
+        const now = LIFE.readyOf(st, { inMatch: !!friend.match || !!friend.qRun || !!friend.qJoin, away: friend.away });
         if (now !== friend.readySent) {
           friend.readySent = now;
           tell(friend.party, "party:ready", { state: now });
@@ -2865,7 +2884,7 @@ module.exports = function activate(ctx) {
     },
     /** the friend: search ranked on our own in the host's career (its shared queue); mode 1 to 3 */
     queueEnter: (mode) => {
-      if (!friend.party || friend.match) return false;
+      if (!friend.party || friend.match || friend.qRun || friend.qJoin) return false;
       const m = Math.round(Number(mode));
       const md = m >= 1 && m <= 3 ? m : 2;
       friend.q = { host: friend.party, mode: md, since: Date.now(), phase: "searching", view: null };

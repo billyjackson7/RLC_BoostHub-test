@@ -331,7 +331,8 @@ function clean(type, body) {
         if (!hex(d.link, 12) || !hex(d.key, 64)) return null;
         duel = { role: "join", link: d.link, key: d.key, team: d.team === 1 ? 1 : 0, server: int(d.server, 0, 1e9, 0), addrs: addrs(d.addrs) };
       }
-      return { match: str(b.match, 24), mode: int(b.mode, 1, 3, 2), seconds: int(b.seconds, 60, 1200, 300), diff: obj(b.diff) || {}, bots, view: b.view ? viewOf(b.view) : null, duel };
+      // kind "cup": a match of the friend's own 1v1 cup on the host's road (road-to-pro/solo.js), no ranked match
+      return { match: str(b.match, 24), mode: int(b.mode, 1, 3, 2), seconds: int(b.seconds, 60, 1200, 300), diff: obj(b.diff) || {}, bots, view: b.view ? viewOf(b.view) : null, duel, ...(b.kind === "cup" ? { kind: "cup", label: str(b.label, 80) } : {}) };
     }
     case "q:run": {
       // the friend's own match, from their PC: how far it is, why it was not played, or its result
