@@ -101,6 +101,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 
 ## 📚 History & Stats
 - 🛠️ **Profiles that tell a career.** Players: every season with club, overall at its start and numbers, every move with its fee, titles and places. Clubs: titles and places at the big events, rank and points of every season, players in and out. All from the career's start on; what you have not scouted stays hidden.
+- 🛠️ **Player moves.** Who went where and for how much, every club on one page, by season, region and kind, with a search.
+- 🛠️ **Wiki.** Every player, club and coach of the career to look up, with their profile; in a player career you suggest anybody to your org from there.
 - ✅ **Archive** in Liquipedia style:
   - every season, region and event, with final standings, prize money and all series;
   - RLCS rankings;
@@ -411,7 +413,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - the bots really play differently afterwards.
 - 📋 **Watch instead of play** 👤. Follow career matches as a spectator; a bot plays your player in the chosen play style.
 - 📋 **Away on Orange.** Away matches on the orange side, the display follows along.
-- 📋 **Quick sim to a date.** Simulate many days at once without waiting day by day.
+- ✅ **Quick sim to a date.** Pick a day in the season calendar and simulate up to it, your matches on the way too.
 - 📋 **Match rating from real games.** A 1–10 rating from your real stats.
   - Affects form, market value and starting spot.
 - 📋 **Training packs count.** Your hit rate in real custom training packs improves attributes.

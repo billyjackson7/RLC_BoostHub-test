@@ -9,6 +9,29 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Every move on one page** (ale, issue 98) *(not released yet; tests pass; seen in a separate hub, in its window and in the menu for Rocket League, with careers in their fifth season; not seen in Rocket League itself)*
+- **Player moves:** who went where and for how much, of all clubs, so you no longer open every roster to find out. In the window it stands beside the transfers, inside Rocket League it is a part of the transfers; in a player career it is a page of the team.
+- Filters for the season, the region, the kind (club to club, free agents signed, left without a club) and your own club, and a search. A click opens the player's profile.
+- RLCS History: somebody who is in no line-up for a while reads "Free agent" now, here and in the profiles. It said "Retired", and later he was back.
+- Like the profiles it counts from the start of your career, or from the update that brought the profiles if yours was running already (profiles 0.2.0, ingame 0.2.9).
+
+**A wiki of your career** (Riptide, issue 83) *(not released yet; tests pass; seen in a separate hub, in its window and in the menu for Rocket League; not seen in Rocket League itself)*
+- **Stats → Wiki:** every player, club and coach, by region and with a search, also players who have stopped. A click opens the profile with seasons, moves and titles.
+- **Suggest anybody to your org, at any time.** In a player career the suggestion stands in the wiki and in every profile you open from it. Until now you had to come across somebody first, before a match against his club for example.
+- A rating you have not scouted stays hidden here too.
+
+**Fix: in a friend's career you only saw your own club, overall and money** (PaLeRider, issue 100) *(not released yet; tests pass; tried with two connected hubs without Rocket League; which view PaLeRider meant is our reading of the report)*
+- **On a friend's Road to Pro** the top right shows who you are there: your name, your overall and your club in their career, their date, and your prize money or your wage. Before, it was your own career's.
+- **While you are in a friend's party,** the home of the menu in Rocket League says whom you are with, for which club and with which overall. A click leads there.
+- The hub's window shows the same line on the road you share. Both need the update for the overall to be up to date: an older hub of the host only sends it after a day or a match (road-to-pro 2.1.8, coop 0.6.3).
+
+**RLCS History: no titles from the future** (Will, issue 105) *(not released yet; tests pass; the list checked in a separate hub with a career in 2021/22; not seen in Rocket League yet)*
+- **A career that starts in 2016 only has the titles there were by then.** You could wear a title of 2026 on the first day, and so did players in ranked. Now the list has the levels of the first days, and with the seasons come the RLCS titles, the ranked seasons, Rocket Pass and tournament titles of the time. The dates are about right, not to the day.
+- Community and event titles that say nothing about their year only show from the season 2025/26 on. A title from the future you already wear goes back to automatic until its time comes. Your own titles, the ones you earn and every other career stay as they are (titles 0.3.12).
+
+**Fix: Asia was missing on the world map of 2021/22** (PaLeRider, issue 99) *(not released yet; tests pass; tried with the mouse in a separate hub with a career in 2021/22; not confirmed by PaLeRider)*
+- That RLCS season had two regions there, Asia-Pacific North and South, and the game's map only knows one: neither was drawn or could be clicked. Both have their part of the map now, a colour of their own, and can be clicked. Kick Off with clubs of that season shows the right part of Asia too (historical 2.1.1).
+
 **Fix: your name was gone after a long pause** (a friend of the owner's) *(in progress; the plugin's self test passes; the cause is read from the code; not tried in Rocket League yet)*
 - **Your career's name stays for the whole match.** Somebody paused for 5 to 10 minutes, and after that the name was gone until Rocket League was restarted. With Rocket League's own scoreboard ("Game default") the name was only set as the match began, so one the game put back stayed. It is looked at five times a second now, with every scoreboard, and put back at once.
 - If Rocket League changes it in a match, BakkesMod's log says so with the name it had ("career name: ...").

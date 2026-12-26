@@ -368,6 +368,9 @@ module.exports = function activate(ctx) {
     b.click();
     setTimeout(() => box.remove(), 50);
   };
+  // (for the pages of other files: the wiki)
+  ig.pressed = pressed;
+  ig.face = face;
   const plugin = (id) => safe(() => snap().rlcCore.plugins[id], null) || null;
 
   function profile(page, sub) {
@@ -1711,22 +1714,23 @@ module.exports = function activate(ctx) {
       sig: () => {
         const c = ig.career();
         const s = snap();
-        return [c.currentDate, c.offersOut, c.offersIn, ig.list(c.pendingReplies).length, s.econ && s.econ.window, mine().budget, mine().playerIds, [(s.scouting || {}).used, (s.scouting || {}).staff], (c.players || []).length];
+        return [c.currentDate, c.offersOut, c.offersIn, ig.list(c.pendingReplies).length, s.econ && s.econ.window, mine().budget, mine().playerIds, [(s.scouting || {}).used, (s.scouting || {}).staff], (c.players || []).length, ig.moves && ig.moves.sig()];
       },
-      parts: () => (transfers.sub ? [] : [{ id: "market", title: L("Markt", "Market") }, { id: "scout", title: L("Scouting", "Scouting") }, { id: "bids", title: L("Meine Angebote", "My bids"), badge: myBids().filter((o) => o.status === "fee_accepted").length || null }, { id: "in", title: L("Für uns", "Received"), badge: openIn().length || null }]),
+      parts: () => (transfers.sub ? [] : [{ id: "market", title: L("Markt", "Market") }, { id: "scout", title: L("Scouting", "Scouting") }, { id: "bids", title: L("Meine Angebote", "My bids"), badge: myBids().filter((o) => o.status === "fee_accepted").length || null }, { id: "in", title: L("Für uns", "Received"), badge: openIn().length || null }, ...(ig.moves && ig.moves.on() ? [{ id: "moves", title: ig.moves.title() }] : [])]),
       view(v, part, page) {
         const s = page.sub;
         if (s) return s.kind === "filter" ? filterView(page) : s.kind === "counter" ? counterPage(page, s) : inside(page);
-        return part === "scout" ? scoutView(page) : part === "bids" ? bidsView(page) : part === "in" ? offersView(page) : marketView(page);
+        return part === "scout" ? scoutView(page) : part === "bids" ? bidsView(page) : part === "in" ? offersView(page) : part === "moves" ? ig.moves.view(page) : marketView(page);
       },
       action(a, page) {
         if (stepping(a)) return true;
+        if (!page.sub && page.part === "moves") return ig.moves.action(a, page);
         if (page.sub || page.part !== "market") return false;
         if (a === "aux") return page.open({ kind: "filter" }), true;
         if (a === "aux2") return typing(), true;
         return false;
       },
-      hints: (v, part) => (!transfers.sub && part === "market" ? [["aux", L("Filter", "Filter")], ["aux2", L("Suchen", "Search")]] : []),
+      hints: (v, part) => (!transfers.sub && part === "market" ? [["aux", L("Filter", "Filter")], ["aux2", L("Suchen", "Search")]] : !transfers.sub && part === "moves" ? ig.moves.hints() : []),
     })
   );
   /** a player with everything a coach can do about him (an offer, his contract), from wherever */

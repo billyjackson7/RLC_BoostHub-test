@@ -57,7 +57,7 @@ module.exports = function activate(ctx) {
   ig.screens.set("home/root", {
     // the scene stays as it is while the light goes down the list, whatever is selected
     shot: "home",
-    sig: () => JSON.stringify([ig.facts(), ig.groups().map((g) => ig.badgeOf(g.tabs)), day().choices.length, day().busy, day().over, ig.companySig && ig.companySig(), ig.clubBadge && ig.clubBadge(), ig.clubOn && ig.clubOn()]),
+    sig: () => JSON.stringify([ig.facts(), ig.groups().map((g) => ig.badgeOf(g.tabs)), day().choices.length, day().busy, day().over, ig.companySig && ig.companySig(), ig.visitingSig && ig.visitingSig(), ig.clubBadge && ig.clubBadge(), ig.clubOn && ig.clubOn()]),
     draw(el) {
       const f = ig.facts();
       if (!f) return;
@@ -88,7 +88,7 @@ module.exports = function activate(ctx) {
           onPick: (it) => (ig.lastGroup = it.id),
         }),
         nextCard(f, d) || "",
-        (ig.company && ig.company()) || "",
+        (ig.company && ig.company()) || (ig.visiting && ig.visiting()) || "",
         h("button", { class: "g-quick rlc-no-focus", style: { "--i": 9 }, tabindex: "-1", onclick: quick }, ...ig.keys("aux"), t(L("Schnelles Match", "Quick match")))
       );
     },

@@ -469,6 +469,8 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
       date: state.currentDate,
       season: Number(state.season) || 1,
       host: r.name,
+      // the friend in this career: what their own menu shows of them while they are here
+      me: p ? { ovr: Math.round(Number(p.rating) || 0), wage: club && inTeam ? Math.round(Number(p.wage) || 0) : 0 } : null,
       level: r.standing?.level || 1,
       team: { name: r.club || r.teamName || "", tag: club?.abbrev || r.crest?.tag || "", club: Boolean(r.club), official: Boolean(r.officialTeam), inTeam, chem: Math.round(r.chem ?? 50), people: list.slice(0, 7) },
       next: card ? { id: card.eventId, title: card.title, tier: card.tier, mode: card.mode, stage: card.stage, opp: card.oppName === "TBD" ? "" : card.oppName, oppMmr: Math.round(en.opponent?.mmr || 0), bestOf: card.bestOf, score: [en.resume?.homeWins || 0, en.resume?.awayWins || 0], start: card.start, due: card.today, last: en.event.end === state.currentDate, live: en.fixtureId != null, with: among(state, en.roster).includes(pid) } : null,

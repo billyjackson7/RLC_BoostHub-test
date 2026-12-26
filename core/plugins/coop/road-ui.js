@@ -18,6 +18,7 @@ module.exports = function roadUi(ctx) {
     .coop-r .num { font-family: var(--rlc-font-num); font-variant-numeric: tabular-nums; }
     .coop-r-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
     .coop-r-top > span { color: var(--rlc-text-dim); font-size: 14.5px; }
+    .coop-r-top .coop-r-me { display: block; margin-bottom: 4px; color: var(--rlc-text); font-size: 17px; font-weight: 650; }
     .coop-r-two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 34px; }
     .coop-r h4 { margin: 18px 0 4px; font-size: 14px; font-weight: 650; color: var(--rlc-text-dim); }
     .coop-r h4:first-child { margin-top: 0; }
@@ -220,13 +221,26 @@ module.exports = function roadUi(ctx) {
 
   // ------------------------------------------------------------------ the dialog
 
+  /** who I am in this career: my club there, my overall, what I earn (issue 100) */
+  function whoLine(x, r) {
+    const me = r.me || {}, pl = (x.path && x.path.player) || {};
+    const ovr = me.ovr || pl.rating;
+    const bits = [
+      (r.team.people.find((p) => p.you) || {}).name || pl.name,
+      r.team.inTeam ? r.team.name : null,
+      ovr ? "OVR " + ovr : null,
+      me.wage ? t("Lohn ${n} pro Woche", "Wage ${n} a week", { n: fmt(me.wage) }) : r.duo.you.cash ? t("Preisgeld ${n}", "Prize money ${n}", { n: fmt(r.duo.you.cash) }) : null,
+    ].filter(Boolean);
+    return bits.length > 1 ? h("b", { class: "coop-r-me" }, bits.join(" · ")) : null;
+  }
+
   function draw(body) {
     const x = mateOf(pair) || firstRoad();
     const r = x && x.road;
     if (!r) return body.append(h("div", { class: "coop-r" }, h("p", { class: "coop-r-note" }, t("Noch keine Karriere: sie erscheint, sobald dein Freund sie öffnet.", "No career yet: it shows up once your friend opens it."))));
     pair = x.id;
     const state = !x.online ? t("{name} ist offline. Stand vom {d}.", "{name} is offline. As of {d}.", { name: x.name, d: date(r.date) }) : x.careerOpen ? t("{name} ist online. Heute ist der {d}, Saison {s}.", "{name} is online. Today is {d}, season {s}.", { name: x.name, d: date(r.date), s: r.season }) : t("{name} ist online, die Karriere ist gerade zu.", "{name} is online, the career is closed right now.", { name: x.name });
-    const el = h("div", { class: "coop-r" }, h("div", { class: "coop-r-top" }, h("span", null, state), ui.kit.pills({ key: "coop/road/view", value: view, items: [{ id: "play", title: L("Spielen", "Play") }, { id: "both", title: L("Ihr zwei", "The two of you") }], onSelect: (id) => ((view = id), redraw()) })), view === "both" ? both(x, r) : play(x, r));
+    const el = h("div", { class: "coop-r" }, h("div", { class: "coop-r-top" }, h("span", null, whoLine(x, r), state), ui.kit.pills({ key: "coop/road/view", value: view, items: [{ id: "play", title: L("Spielen", "Play") }, { id: "both", title: L("Ihr zwei", "The two of you") }], onSelect: (id) => ((view = id), redraw()) })), view === "both" ? both(x, r) : play(x, r));
     body.append(el);
   }
   /** draws the dialog again; whoever is typing goes on typing */

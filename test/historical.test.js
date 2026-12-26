@@ -458,6 +458,26 @@ test("history: what the start page sends is checked", () => {
   assert.deepEqual([clean({}).rosters, clean({ rosters: "draft" }).rosters, clean({ rosters: "x" }).rosters, clean({ picks: ["a", "b", "c", "d"] }).picks.length], ["real", "draft", "real", 3]);
 });
 
+test("history: Asia-Pacific North and South each have their part of the world map (issue 99)", () => {
+  const { mapFor, divide, placeOf } = require("../core/plugins/historical/map");
+  // outlines of the game's map, as boxes around where the countries lie on it (1000 x 733)
+  const box = (x0, x1, y0, y1) => `M${x0} ${y0}L${x1} ${y0}L${x1} ${y1}L${x0} ${y1}Z`;
+  const japan = box(859.5, 894.2, 241.7, 262.4);
+  const india = box(689.4, 770.6, 262, 344);
+  const singapore = box(778, 789.6, 347, 363);
+  const korea = box(850.3, 859.6, 246, 262);
+  const map = { width: 1000, height: 733, view: { x: 0, y: 48, w: 1000, h: 497 }, paths: { eu: box(480, 520, 180, 200), apac: japan + india + singapore + korea } };
+  assert.ok(Math.abs(placeOf(japan, map).lon - 135.7) < 1);
+  assert.deepEqual(divide(map), { apacn: japan + korea, apacs: india + singapore }, "every country is in one of the two");
+  const regions = (...ids) => ids.map((id) => ({ id }));
+  assert.equal(mapFor(map, regions("eu", "apac")), map, "a season with one Asia-Pacific keeps the game's map");
+  const two = mapFor(map, regions("eu", "apacn", "apacs"));
+  assert.ok(two.paths.apacn && two.paths.apacs && two.paths.eu === map.paths.eu);
+  assert.equal(two, mapFor(map, regions("apacn")), "made once");
+  assert.deepEqual(Object.keys(map.paths), ["eu", "apac"], "the game's own map stays as it is");
+  for (const odd of [null, {}, { paths: {} }, { width: 1000, height: 733, paths: { apac: india } }]) assert.equal(mapFor(odd, regions("apacn")), odd);
+});
+
 // ------------------------------------------------------------------ with the installed game's engine
 
 const GAME = path.join(process.env.LOCALAPPDATA || "", "Programs", "RL Career Hub", "resources", "app.asar");

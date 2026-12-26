@@ -22,6 +22,7 @@
 const logic = require("./logic");
 const R = require("./rewards");
 const S = require("./seasons");
+const D = require("./dates");
 
 const EARN_PREFIX = "earn:";
 
@@ -40,6 +41,19 @@ function catalog() {
   }
   return catalogCache;
 }
+
+let then = { day: "", cat: null, pools: null };
+/** the titles there are in a career: all of them, in RLCS History only those that existed by its date (dates.js) */
+function catalogOf(state) {
+  const day = state && state.historical && String(state.currentDate || "").slice(0, 10);
+  if (!day) return catalog();
+  if (then.day !== day || !then.cat) then = { day, cat: D.catalogOn(catalog(), day), pools: null };
+  return then.cat;
+}
+const poolsOf = (state) => {
+  const cat = catalogOf(state);
+  return cat === catalogCache ? lobbyPools() : then.pools || (then.pools = R.lobbyPools(cat));
+};
 
 module.exports = function activate(ctx) {
   const store = ctx.store.define({
@@ -234,7 +248,7 @@ module.exports = function activate(ctx) {
   /** a pick beyond the game's own titles ("rl:<id>", "my:<n>", "earn:<code>"), as the settings allow */
   const extraFor = (state) => (key, p) => {
     if (typeof key === "string" && key.startsWith(EARN_PREFIX)) return p ? earnedOf(state, p).find((e) => e.key === key) || null : null;
-    return logic.resolveExtra(key, { cat: catalog(), custom: customOf(state), all: on("all"), mine: on("custom") });
+    return logic.resolveExtra(key, { cat: String(key).startsWith(logic.RL_PREFIX) ? catalogOf(state) : catalog(), custom: customOf(state), all: on("all"), mine: on("custom") });
   };
 
   /** the picks of a career, with the picks of an older title mod taken over once */
@@ -416,7 +430,7 @@ module.exports = function activate(ctx) {
       if (!p || p.isUser || id === (state && state.userPlayerId)) continue;
       const who = logic.lineKey(p, game.keyOf);
       if (!who || has(who)) continue;
-      const t = R.lobbyTitle(p.name, tiers[id], lobbyPools(), lang(), metas[id] || null);
+      const t = R.lobbyTitle(p.name, tiers[id], poolsOf(state), lang(), metas[id] || null);
       if (!t || !t.id) continue;
       out.push(`${who}\t${t.id}\t${t.text || ""}`);
       n++;
@@ -442,7 +456,7 @@ module.exports = function activate(ctx) {
       club: team ? team.name : null,
       players,
       settings: { pick: on("pick"), duels: on("duels"), multi: on("multi"), all: on("all"), custom: on("custom"), earned: on("earned"), trackers: on("trackers") },
-      total: cat.titles.length,
+      total: catalogOf(state).titles.length,
       groups: logic.GROUPS,
       colors: cat.colors.map((c, i) => ({ i, c: c.c, g: c.g, de: c.de, en: c.en })),
       custom: customOf(state).map((c) => logic.myEntry(cat, c)),
@@ -454,7 +468,7 @@ module.exports = function activate(ctx) {
   /** every Rocket League title: { q, group, color, offset, limit } -> { total, items } */
   ctx.actions.register("catalog", (q) => {
     if (!on("all")) return { ok: false, error: "off", total: 0, items: [] };
-    return { ok: true, ...logic.searchCatalog(catalog(), q || {}) };
+    return { ok: true, ...logic.searchCatalog(catalogOf(ctx.game.state()), q || {}) };
   });
 
   /** one of your own titles: { n?, text, color } adds or changes one */

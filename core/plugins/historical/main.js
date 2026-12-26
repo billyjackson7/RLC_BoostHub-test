@@ -15,6 +15,7 @@
  *   pictures.js, arenas.js, cars.js   crests and faces, the arenas and cars of the time
  *   logos.js     the user's own club logos, from a folder
  *   kickoff.js   clubs of past seasons in Kick Off
+ *   map.js       the world map for seasons with two Asia-Pacific regions
  */
 
 const records = require("./records");
@@ -25,6 +26,7 @@ const cars = require("./cars");
 const logos = require("./logos");
 const kickoff = require("./kickoff");
 const { typeOf } = require("./view");
+const { mapFor } = require("./map");
 const rosters = require("./rosters");
 const path = require("node:path");
 
@@ -139,6 +141,8 @@ module.exports = function activate(ctx) {
         if (!hooks.isH(c)) return;
         const { inactive, fixtures, last, moved, ...rest } = c.historical;
         c.historical = rest;
+        // the world map, also for a season that had two Asia-Pacific regions
+        snap.worldMap = mapFor(snap.worldMap, snap.regions || c.regions);
       },
       { anyCareer: true, priority: -500 }
     );

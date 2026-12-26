@@ -92,6 +92,8 @@ module.exports = function activate(ctx) {
     "hub.squad": L("Aufstellung und Spieler", "Line-up and players"),
     "career-ui.training": L("Drills in Rocket League", "Drills in Rocket League"),
     "hub.transfers": L("Suchen, verhandeln, kaufen", "Search, negotiate, sign"),
+    "profiles.moves": L("Wer wohin wechselt", "Who goes where"),
+    "profiles.wiki": L("Spieler, Clubs und Coaches", "Players, clubs and coaches"),
     "staff.overview": L("Coach, Analyst, Manager", "Coach, analyst, manager"),
     "youth-academy.main": L("Talente von morgen", "Tomorrow's talents"),
     "car-presets.editor": L("Karosserie, Lack, Räder, Boost", "Body, paint, wheels, boost"),
@@ -405,12 +407,15 @@ module.exports = function activate(ctx) {
   const HEADER_OF_THE_WINDOW = /^(career-ui\.|keep-rl-open\.|road-to-pro\.|coop\.)/;
   let rightSig = "";
   function drawRight(c) {
-    const f = c ? ig.facts() : null;
+    // in a friend's career: who one is there, not at home
+    const there = ig.abroad ? ig.abroad() : null;
+    const own = c ? ig.facts() : null;
+    const f = there ? { avatar: "", crest: "", ...own, ...there } : own;
     const side = shell.sideAvailable ? shell.sideBadgeTotal() : 0;
     const mail = shell.tabs.has("hub.inbox") ? safe(() => shell.tabBadge(shell.tabs.get("hub.inbox")), 0) : 0;
     const extra = [...shell.headerItems.values()].filter((x) => !HEADER_OF_THE_WINDOW.test(x.id)).sort((a, b) => a.order - b.order);
     const nodes = extra.map((x) => safe(() => x.render(), null)).filter(Boolean);
-    const sig = JSON.stringify([f && [f.name, f.ovr, f.avatar.slice(-40), f.date, f.money, f.crest], side, mail, shell.mode, state.front, nodes.map((n) => n.outerHTML)]);
+    const sig = JSON.stringify([f && [f.name, f.ovr, f.avatar.slice(-40), f.date, f.money, f.crest], there && [there.club, there.moneyIs], !!c, side, mail, shell.mode, state.front, nodes.map((n) => n.outerHTML)]);
     if (sig === rightSig) return;
     rightSig = sig;
     right.replaceChildren();
@@ -419,10 +424,11 @@ module.exports = function activate(ctx) {
     if (right.style.display) return;
     const btn = (icon, key, label, run, badge) => h("button", { class: "ig-ib rlc-no-focus", tabindex: "-1", title: label, "aria-label": label, onclick: run }, ...keys(key), ctx.icon(icon, 22), badge ? h("em", null, badge === "dot" ? "" : String(badge)) : null);
     right.append(
-      h("button", { class: "g-cell rlc-no-focus", tabindex: "-1", onclick: () => ig.system && ig.system() }, h("span", { class: "g-pic", style: f.avatar ? { backgroundImage: `url("${f.avatar}")` } : null }, f.avatar ? null : f.crest ? h("img", { src: f.crest, alt: "" }) : ctx.icon("user", 24)), h("span", null, h("b", null, f.name), h("small", null, f.ovr ? "OVR " + f.ovr : f.club))),
+      h("button", { class: "g-cell rlc-no-focus", tabindex: "-1", onclick: () => c && ig.system && ig.system() }, h("span", { class: "g-pic", style: f.avatar ? { backgroundImage: `url("${f.avatar}")` } : null }, f.avatar ? null : f.crest ? h("img", { src: f.crest, alt: "" }) : ctx.icon("user", 24)), h("span", null, h("b", null, f.name), h("small", null, there ? [f.ovr ? "OVR " + f.ovr : "", f.club].filter(Boolean).join(" · ") : f.ovr ? "OVR " + f.ovr : f.club))),
       h("div", { class: "g-cell" }, ctx.icon("calendar", 29), h("span", null, h("small", null, t(L("Datum", "Date"))), h("b", null, f.date))),
-      typeof f.money === "number" ? h("div", { class: "g-cell coin" }, ctx.icon("coin", 29), h("span", null, h("small", null, t(f.player ? L("Vermögen", "Wealth") : L("Budget", "Budget"))), h("b", null, ctx.ui.money(f.money, { full: true })))) : "",
-      h(
+      typeof f.money === "number" ? h("div", { class: "g-cell coin" }, ctx.icon("coin", 29), h("span", null, h("small", null, t(there ? there.moneyIs : f.player ? L("Vermögen", "Wealth") : L("Budget", "Budget"))), h("b", null, ctx.ui.money(f.money, { full: true })))) : "",
+      // (without a career of one's own there is nothing to open from here)
+      !c ? "" : h(
         "div",
         { class: "end" },
         ...nodes,

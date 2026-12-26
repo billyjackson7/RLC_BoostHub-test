@@ -123,6 +123,8 @@ describe("road together, the windows", () => {
           assert.equal(f.dialogs.length, 1, "without a career of their own the road opens by itself");
           say(lang + " play", text(f.page()));
           assert.ok(text(f.page()).includes("see you there"));
+          // who one is in this career stands on top of it (issue 100)
+          assert.ok(text(f.page()).includes(`zen · ${duo.scene().teamName} · OVR ${Math.round(duo.zen().rating)}`), text(f.page()).slice(0, 200));
           byKey(f.page(), "coop/road/view/both")[0].click();
           const both = text(f.page());
           say(lang + " both", both);

@@ -103,6 +103,8 @@ function view(body) {
     date: day(b.date),
     season: int(b.season, 0, 999, 0),
     host: str(b.host, 32),
+    // (null from a hub that does not say it yet)
+    me: obj(b.me) ? { ovr: int(b.me.ovr, 0, 99, 0), wage: int(b.me.wage, 0, 1e7, 0) } : null,
     level: int(b.level, 1, 8, 1),
     team: { name: str(t.name, 40), tag: str(t.tag, 5), club: t.club === true, official: t.official === true, inTeam: t.inTeam !== false, chem: int(t.chem, 0, 100, 0), people: arr(t.people, 7).map(person) },
     next: n ? { id: str(n.id, 80), title: str(n.title, 80), tier: pick(n.tier, TIERS, "G"), mode: int(n.mode, 1, 3, 3), stage: str(n.stage, 40), opp: str(n.opp, 40), oppMmr: int(n.oppMmr, 0, 5000, 0), bestOf: int(n.bestOf, 1, 9, 3), score: [int(arr(n.score, 2)[0], 0, 9, 0), int(arr(n.score, 2)[1], 0, 9, 0)], start: day(n.start), due: n.due === true, last: n.last === true, live: n.live === true, with: n.with === true } : null,

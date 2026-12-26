@@ -1448,6 +1448,51 @@ module.exports = function activate(ctx) {
     },
   });
 
+  /**
+   * Who one is in a friend's career, for the top of the screen and the home (PaLeRider, issue 100: there one saw the
+   * club, the overall and the money of one's own career only). From the road when there is one, else from the path the
+   * host's hub sends (coop/career.js); null when nothing is known. @param {any} x a friend of the co-op view
+   */
+  const thereAs = (x) => {
+    const r = x && x.road;
+    const p = x && x.path;
+    if (!r && !p) return null;
+    const pl = (p && p.player) || {};
+    const you = (r && r.team.people.find((/** @type {any} */ y) => y.you)) || {};
+    const me = (r && r.me) || {};
+    // (a wage only with a club; a host's hub of before says it in the path alone)
+    const wage = (r ? (r.me ? r.me.wage : r.team.club ? pl.wage : 0) : pl.wage) || 0;
+    return {
+      id: x.id,
+      host: x.name || (r && r.host) || "?",
+      name: you.name || pl.name || "",
+      ovr: me.ovr || pl.rating || "",
+      club: r ? (r.team.inTeam ? r.team.name : "") : (p.team && p.team.name) || "",
+      date: ig.date((r && r.date) || p.date),
+      money: wage || (r ? r.duo.you.cash : 0),
+      moneyIs: wage ? L("Lohn pro Woche", "Wage per week") : L("Preisgeld", "Prize money"),
+    };
+  };
+  /** the friend's career that is on the screen now: the top right shows who one is there */
+  ig.abroad = () => (ig.state.front === "tab/over.road" ? safe(() => thereAs(host()), null) : null);
+  /** in a friend's party, at home in one's own career: a way to theirs, with who one is there; null without one */
+  const visited = () => safe(() => C().v.mates.find((/** @type {any} */ m) => m.theirParty && m.online && (m.road || m.path) && !(ig.guestOf && ig.guestOf())), null) || null;
+  ig.visiting = () => {
+    const x = visited();
+    const f = x && safe(() => thereAs(x), null);
+    if (!f) return "";
+    return h(
+      "button",
+      { class: "tg-strip g-glass rlc-no-focus", tabindex: "-1", onclick: () => (x.road ? openRoad(x.id) : ig.friends && ig.friends()) },
+      ctx.icon("users", 30),
+      h("span", null, h("b", null, T("Bei {name}", "With {name}", { name: f.host })), " " + [f.club, f.ovr ? "OVR " + f.ovr : ""].filter(Boolean).join(" · "))
+    );
+  };
+  ig.visitingSig = () => {
+    const f = safe(() => thereAs(visited()), null);
+    return f ? [f.id, f.club, f.ovr] : 0;
+  };
+
   /** the road of a friend's career, from where friends are in this menu; part: "play" | "chat" | "both" */
   const openRoad = (id, part) => {
     if (id) pair = id;
