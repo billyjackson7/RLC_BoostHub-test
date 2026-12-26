@@ -49,6 +49,7 @@
 #include "stage.h"
 #include "stream.h"
 #include "caster.h"
+#include "panels.h"
 #include "depth.h"
 #include "ingame.h"
 #include "scene.h"
@@ -518,6 +519,17 @@ private:
 	std::map<int, int64_t> streamSeen_;       // chat line id -> when it came (under mx_)
 	int64_t streamAt_ = 0;                    // the last "stream" command (under mx_): without one for long, it hides
 	bool streamShow_ = false;                 // under mx_
+
+	// ------------------------------------------------------------ panels_game.cpp: what plugins of the hub show (ctx.rl)
+	void handlePanels(const Json& c);         // the core's "panels" command (game thread)
+	void panelsTick(int64_t now);             // from tick(): whether one shows here (game thread)
+	void renderPanels();                      // render thread, under mx_
+	panels::Set panels_;                      // under mx_
+	int64_t panelsAt_ = 0;                    // the last "panels" command (under mx_): without one for long, they go
+	bool panelsShow_ = false;                 // under mx_
+	bool panelsMatch_ = false, panelsPractice_ = false;  // where the player is (under mx_)
+	int64_t panelsOpenAsked_ = 0;             // under mx_
+	int panelsOpens_ = 0;                     // under mx_
 
 	// the casters (caster_game.cpp): captions in the hub's offline match, its moments back to the core
 	// the hub inside Rocket League (ingame_game.cpp)

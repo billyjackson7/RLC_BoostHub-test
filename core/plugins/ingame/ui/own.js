@@ -204,7 +204,32 @@ module.exports = function activate(ctx) {
         return page.load();
       },
     };
-    const parts = () => (page.v == null ? [] : val(def.parts, page.v) || []);
+    const extras = () => ig.extrasOf(id);
+    /** the page's own parts, then the ones plugins add to it (plugins.js) */
+    const parts = () => {
+      if (page.v == null) return [];
+      const own = val(def.parts, page.v) || [];
+      const more = extras().flatMap((/** @type {any} */ x) => x.parts(page.v));
+      return more.length ? [...(own.length ? own : [{ id: "", title: L("Übersicht", "Overview") }]), ...more] : own;
+    };
+    /** the part of a plugin that is on screen, or null: the page's own functions know nothing of it */
+    const theirs = () => (page.part.includes("/") && parts().find((x) => x.id === page.part && x.view)) || null;
+    /** a plugin's panels and buttons, below what the page shows @param {any} out */
+    const withExtras = (out) => {
+      for (const x of extras()) {
+        const a = [page.v, page.part, page];
+        const left = out.left ? x.left(...a) : [];
+        const right = out.right || (!out.full && !out.wide) ? x.right(...a) : [];
+        const buttons = x.buttons(...a);
+        if (left.length) out = { ...out, left: { ...out.left, nodes: [out.left.nodes, h("div", { class: "g-ext" }, left)] } };
+        if (right.length) out = { ...out, right: { ...(out.right || {}), nodes: [(out.right || {}).nodes, h("div", { class: "g-ext" }, right)] } };
+        if (!buttons.length) continue;
+        const at = out.right ? "right" : "left";
+        if (out.bar) out = { ...out, bar: { ...out.bar, more: [...(out.bar.more || []), ...buttons] } };
+        else if (out[at]) out = { ...out, [at]: { ...out[at], nodes: [out[at].nodes, h("div", { class: "g-btns mv" }, buttons)] } };
+      }
+      return out;
+    };
     /** inside the page (a training area): the bar lists its neighbours, so L1/R1 lead on from here too */
     const mates = () => {
       const m = page.v != null && page.sub && def.mates ? safe(() => def.mates(page), null) : null;
@@ -244,14 +269,14 @@ module.exports = function activate(ctx) {
     };
     ig.screens.set("tab/" + id, {
       page,
-      shot: () => ig.placeOf(id) || val(def.place, page.v, page.part) || "page",
+      shot: () => ig.placeOf(id) || (theirs() ? theirs().place : val(def.place, page.v, page.part)) || "page",
       mid: () => (ig.placeOf(id) ? ig.midOf(ig.placeOf(id)) : def.mid === true ? 0.05 : def.mid),
       // the hub's page is not drawn under this one; keep: this page needs something of it
       alone: !!def.alone,
       when: def.when || (() => def.over || !!ig.career()),
       sig: () => {
         if (!page.busy && (page.v == null ? Date.now() - page.at > 1500 : Date.now() - page.at > (def.every || 6000))) page.load();
-        return JSON.stringify([page.part, page.v == null, def.sig ? safe(() => def.sig(page.v, page.part), 0) : page.v], (_, x) => (typeof x === "function" ? undefined : x));
+        return JSON.stringify([page.part, page.v == null, def.sig ? safe(() => def.sig(page.v, page.part), 0) : page.v, extras().map((/** @type {any} */ x) => (page.v == null ? 0 : [x.sig(page.v, page.part), x.parts(page.v).map((/** @type {any} */ p) => [p.id, t(p.title), p.badge])]))], (_, x) => (typeof x === "function" ? undefined : x));
       },
       draw(el) {
         const part = partNow();
@@ -261,12 +286,15 @@ module.exports = function activate(ctx) {
         // a page that turns to another of its parts while it is drawn (an invitation opens Career on its offers) is drawn
         // by then: this round is over, or it would paint "could not be loaded" over it
         const round = (page.round = (page.round || 0) + 1);
-        const made = page.v == null ? null : safe(() => def.view(page.v, part, page), null);
+        const their = theirs();
+        const drawn = page.v == null ? null : safe(() => (their ? their.view(page.v, page) : def.view(page.v, part, page)), null);
+        // (a page inside the page is about one thing, a plugin's part is all its own)
+        const made = drawn && !their && !page.sub ? withExtras(drawn) : drawn;
         if (page.round !== round) return;
         const out = page.v == null ? null : made || logged();
         el.classList.toggle("g-two", !!(out && out.right));
         el.classList.toggle("g-parts", list.length > 1 || !!near);
-        el.append(ig.head((out && out.title) || title, (out && out.sub) || (page.v == null && typeof def.sub === "function" ? "" : val(def.sub, page.v, part)) || "", leave, page.sub || def.over ? L("Zurück", "Back") : null));
+        el.append(ig.head((out && out.title) || title, (out && out.sub) || (page.v == null && typeof def.sub === "function" ? "" : their ? their.sub : val(def.sub, page.v, part)) || "", leave, page.sub || def.over ? L("Zurück", "Back") : null));
         if (list.length > 1) el.append(h("div", { class: "ig-bar" }, ...ig.keys("pages").slice(0, 1), seg(list, part, page.go), ...ig.keys("pages").slice(1), (out && out.tools) || null));
         else if (near) el.append(h("div", { class: "ig-bar" }, ...ig.keys("pages").slice(0, 1), seg(near.list, near.at, near.go), ...ig.keys("pages").slice(1), (out && out.tools) || null));
         if (!out) {
@@ -289,7 +317,7 @@ module.exports = function activate(ctx) {
         }
       },
       action(a) {
-        if (def.action && def.action(a, page)) return true;
+        if (theirs() ? theirs().action && theirs().action(a, page) : def.action && def.action(a, page)) return true;
         if (a !== "pagePrev" && a !== "pageNext") return false;
         const n = a === "pageNext" ? 1 : -1;
         if (page.v == null && !page.err && def.parts) return (page.early += n), true;
@@ -302,7 +330,7 @@ module.exports = function activate(ctx) {
         return turn(n);
       },
       back: leave,
-      hints: () => [["confirm", L("Auswählen", "Select")], ...(parts().length > 1 || mates() ? [["pages", L("Bereich", "Section")]] : []), ...((page.v != null && def.hints && def.hints(page.v, page.part)) || []), ["back", page.sub || def.over || (ig.cameFrom && ig.cameFrom()) ? L("Zurück", "Back") : L("Menü", "Menu")]],
+      hints: () => [["confirm", L("Auswählen", "Select")], ...(parts().length > 1 || mates() ? [["pages", L("Bereich", "Section")]] : []), ...((page.v != null && !theirs() && def.hints && def.hints(page.v, page.part)) || []), ["back", page.sub || def.over || (ig.cameFrom && ig.cameFrom()) ? L("Zurück", "Back") : L("Menü", "Menu")]],
     });
     const logged = () => (ctx.log.warn(id + ": nothing drawn"), null);
     return page;

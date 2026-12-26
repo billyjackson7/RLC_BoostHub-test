@@ -24,6 +24,7 @@
 const fs = require("fs");
 const path = require("path");
 const { install, byKey, text } = require("./fake-dom");
+const { startMenu } = require("./ingame");
 
 const CORE = process.env.BOOSTHUB_CORE || path.join(__dirname, "..", "..", "core");
 
@@ -39,6 +40,10 @@ function coreParts(core) {
     createFormat: require(path.join(dir, "renderer", "format.js")).createFormat,
     semver: require(path.join(dir, "kernel", "semver.js")),
     creators: require(path.join(dir, "kernel", "creators.js")),
+    RocketLeague: require(path.join(dir, "kernel", "rocket-league.js")).RocketLeague,
+    Shared: require(path.join(dir, "kernel", "shared.js")).Shared,
+    createIngameApi: require(path.join(dir, "renderer", "ingame-api.js")).createIngameApi,
+    dir,
   };
 }
 
@@ -103,6 +108,9 @@ function loadMain(dir, opts = {}) {
   const snapshotFns = [];
   const logs = /** @type {{ level: string, msg: string }[]} */ ([]);
   const services = new Map();
+  /** the other plugins that are said to run: id → version */
+  const others = new Map();
+  const shared = new core.Shared({ info: (/** @type {string} */ x) => (others.has(x) ? { version: others.get(x), active: true } : null) });
   /** @type {Record<string, any[]>} */
   const career = { mail: [], news: [], post: [], money: [], remember: [], modify: [] };
   let current = opts.state || null;
@@ -214,7 +222,18 @@ function loadMain(dir, opts = {}) {
       matchRunning: () => false,
     },
     career: fakeCareer(() => current, career, core, id),
+    rl: null,
+    plugins: shared.forPlugin(id),
   };
+  // the core's real panels and moments, on a Rocket League that is only said to be there
+  const rlStatus = { alive: true, panels: true, where: "offline-match" };
+  const rl = new core.RocketLeague({
+    services: { get: () => ({ status: () => rlStatus, send: () => true }) },
+    events: { on: (/** @type {string} */ name, /** @type {Function} */ fn) => on(name, fn) },
+    t: (/** @type {any} */ x) => textIn(x, opts.language || "de", null),
+    log: ctx.log,
+  });
+  ctx.rl = rl.forPlugin(id, ctx.log);
 
   const file = m.main ? path.join(dir, m.main) : null;
   let instance = null;
@@ -229,6 +248,20 @@ function loadMain(dir, opts = {}) {
     ctx,
     manifest: m,
     instance,
+    /**
+     * Rocket League as the plugin sees it: rl.moment("goal", { my: true }) is a moment of the match, rl.panels() what
+     * shows there now ({ "<id>": panel }), rl.where = "freeplay" where the player is
+     */
+    rl: {
+      moment: (/** @type {string} */ type, /** @type {any} */ data) => emit("bm:match-event", { type, my: true, player: "You", score: [0, 0], ...data }),
+      report: (/** @type {any} */ data) => emit("bm:match-report", { team: 0, score: [0, 0], players: [], goals: [], ...data }),
+      panels: () => Object.fromEntries([...rl.panels].map(([k, p]) => [k.slice(id.length + 1), p])),
+      status: rlStatus,
+    },
+    /** what other plugins share (ctx.plugins.get): share("their-plugin", { ... }) */
+    share: (/** @type {string} */ other, /** @type {any} */ api) => void (others.set(other, "1.0.0"), shared.forPlugin(other).share(api)),
+    /** what this plugin shares */
+    shared: () => shared.forPlugin("test").get(id),
     hooks,
     pushed,
     logs,
@@ -359,7 +392,8 @@ function fakeCareer(/** @type {() => any} */ cur, /** @type {Record<string, any[
 /**
  * Run a plugin's window files (ui.js ...) with a fake window ctx and a fake DOM.
  * @param {string} dir the plugin folder
- * @param {{ core?: string, language?: "de"|"en", snapshot?: any, invoke?: (action: string, payload: any) => any, settings?: Record<string, any> }} [opts]
+ * @param {{ core?: string, language?: "de"|"en", snapshot?: any, invoke?: (action: string, payload: any) => any, settings?: Record<string, any>, ingame?: boolean }} [opts]
+ *   ingame: this window is the menu inside Rocket League: win.ingame draws its pages
  */
 function loadWindow(dir, opts = {}) {
   const core = coreParts(opts.core);
@@ -374,6 +408,12 @@ function loadWindow(dir, opts = {}) {
   const tabs = new Map();
   const cards = new Map();
   const headerItems = new Map();
+  const extensions = new Map();
+  const sideTabs = new Map();
+  /** the other plugins that are said to run: id → version */
+  const others = new Map();
+  const shared = new core.Shared({ info: (/** @type {string} */ x) => (others.has(x) ? { version: others.get(x), active: true } : null) });
+  const ingameApi = core.createIngameApi({ active: !!opts.ingame, log: console });
   const toasts = /** @type {{ message: string, kind?: string }[]} */ ([]);
   const overlays = /** @type {any[]} */ ([]);
   const notes = /** @type {any[]} */ ([]);
@@ -400,6 +440,14 @@ function loadWindow(dir, opts = {}) {
     addPage: add(tabs),
     addHomeCard: add(cards),
     addHeaderItem: add(headerItems),
+    extendTab: add(extensions),
+    addSideTab: add(sideTabs),
+    addQuickFoot: () => () => {},
+    addAvatarBadge: () => () => {},
+    setNavNote() {},
+    openSide: () => false,
+    closeSide() {},
+    refreshSide() {},
     addMenuItem: () => () => {},
     setContextHints() {},
     holdInput() {},
@@ -490,6 +538,8 @@ function loadWindow(dir, opts = {}) {
       return opts.invoke(action, payload);
     },
     asset: (/** @type {string} */ f) => `file:///plugins/${m.id}/${f}`,
+    ingame: /** @type {any} */ (null),
+    plugins: shared.forPlugin(m.id),
     snapshot: () => (snap == null ? null : snap),
     hooks: { around: () => () => {}, before: () => () => {}, after: () => () => {} },
     settings: {
@@ -510,6 +560,22 @@ function loadWindow(dir, opts = {}) {
     },
   };
 
+  ctx.ingame = ingameApi.forPlugin(m.id, ctx.log);
+  const menu = opts.ingame
+    ? startMenu({
+        core: core.dir,
+        ctx: { ...ctx, focus: { ...ctx.focus, current: null, mark() {}, unmark() {}, ensure() {} }, input: { pointer: false } },
+        api: ingameApi,
+        h: core.dom.h,
+        t,
+        tabs,
+        career: () => ({ teams: [{ id: 1, name: "Your Team" }] }),
+        open: (id) => {
+          page = id;
+        },
+        createDiv: () => dom.document.createElement("div"),
+      })
+    : null;
   for (const f of m.renderer) {
     const file = path.join(dir, f);
     delete require.cache[require.resolve(file)];
@@ -531,6 +597,17 @@ function loadWindow(dir, opts = {}) {
     tabs,
     cards,
     headerItems,
+    extensions,
+    sideTabs,
+    /**
+     * The menu inside Rocket League (opts.ingame): await win.ingame.render("my-plugin.main", part?) draws a page,
+     * parts(id), entries(menu), shots, screen; builtin(id, def) makes a page of the menu to extend. null without it
+     */
+    ingame: menu,
+    /** what other plugins share (ctx.plugins.get) */
+    share: (/** @type {string} */ other, /** @type {any} */ api) => void (others.set(other, "1.0.0"), shared.forPlugin(other).share(api)),
+    /** what this plugin shares */
+    shared: () => shared.forPlugin("test").get(m.id),
     toasts,
     overlays,
     notes,
@@ -552,7 +629,7 @@ function loadWindow(dir, opts = {}) {
     },
     /** draw a tab like the shell does; returns the page element (call its cleanup with win.leave()) */
     render(/** @type {string} */ tabId) {
-      const tab = tabs.get(tabId);
+      const tab = tabs.get(tabId) || sideTabs.get(tabId);
       if (!tab) throw new Error(`no tab "${tabId}" (has: ${[...tabs.keys()].join(", ")})`);
       if (lastCleanup) lastCleanup();
       page = tabId;
@@ -597,7 +674,10 @@ function loadWindow(dir, opts = {}) {
     click: (/** @type {any} */ el) => el.click(),
     byKey,
     text,
-    restore: () => dom.restore(),
+    restore: () => {
+      if (menu) menu.stop();
+      dom.restore();
+    },
   };
 }
 

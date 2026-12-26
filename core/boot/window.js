@@ -160,9 +160,23 @@ class WindowLink {
     const k = this.kernel;
     const styles = k.plugins.active().flatMap((rec) => {
       const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
-      return r.manifest.styles.map((/** @type {string} */ f) => readText(path.join(r.dir, f)));
+      return this.filesOf(r, r.manifest.styles) || [];
     });
     return { css: [BOOT_CSS, ...styles].join("\n"), lite: k.settings.get("core", "lite") === true };
+  }
+
+  /**
+   * The texts of some files of a plugin, null when one cannot be read: its folder was removed (or is just being
+   * replaced) while it still runs. Then this plugin is left out of the window, and everything else goes on.
+   * @param {import("../kernel/plugins").PluginRecord} r @param {string[]} files @returns {string[] | null}
+   */
+  filesOf(r, files) {
+    try {
+      return files.map((f) => readText(path.join(r.dir, f)));
+    } catch (e) {
+      this.log.warn(`plugin "${r.id}": left out of the window until the next start, its files are gone (${/** @type {Error} */ (e).message})`);
+      return null;
+    }
   }
 
   /** Every active plugin's styles for the game's training loading window. */
@@ -171,7 +185,7 @@ class WindowLink {
       .active()
       .flatMap((rec) => {
         const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
-        return (r.manifest.drillStyles || []).map((/** @type {string} */ f) => readText(path.join(r.dir, f)));
+        return this.filesOf(r, r.manifest.drillStyles || []) || [];
       })
       .join("\n");
   }
@@ -183,14 +197,18 @@ class WindowLink {
       .active()
       .map((rec) => {
         const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
+        const code = this.filesOf(r, r.manifest.renderer);
+        const styles = code && this.filesOf(r, r.manifest.styles);
+        if (!code || !styles) return null;
         return {
           id: r.id,
           // base: the plugin folder as a file URL, for its own pictures (window ctx.asset)
           info: { name: r.manifest.name, version: r.manifest.version, careers: r.manifest.careers, base: safeCall(() => require("url").pathToFileURL(r.dir).href, "") },
-          files: r.manifest.renderer.map((/** @type {string} */ f) => ({ name: f, code: readText(path.join(r.dir, f)) })),
-          styles: r.manifest.styles.map((/** @type {string} */ f) => readText(path.join(r.dir, f))),
+          files: r.manifest.renderer.map((/** @type {string} */ f, /** @type {number} */ i) => ({ name: f, code: code[i] })),
+          styles,
         };
       })
+      .filter((p) => p !== null)
       // everything runs as one script: a syntax error in one plugin's window code would stop the whole core UI
       // (the game's own screens would show instead), so such a plugin is left out of the window and logged
       .filter((p) => {

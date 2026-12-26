@@ -22,7 +22,11 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - dependencies, conflicts and capabilities (`provides`): only one plugin runs per capability, so no more duplicate systems;
   - what a plugin needs comes along: turning it on turns on the plugins it needs, turning one off turns off the plugins that need it (with a note);
   - their own data in the save, with versions and migrations;
-  - settings, global or per career, shown automatically on the settings page.
+  - settings, global or per career, shown automatically on the settings page;
+  - the menu inside Rocket League: pages of their own, sections and buttons on pages that are there, entries in every menu, whole menus, and places for the car in the arena;
+  - Rocket League itself: panels and notices in the match, and goals, saves, demos and the end as they happen;
+  - each other: plugins share functions, and put blocks on pages of others.
+- ✅ **Install a plugin from a ZIP.** Settings → Plugins, in the hub's window and inside Rocket League: it says who made it and what its code uses, updates one that is there, and removes one into the recycle bin.
 - ✅ **Safe start.** A broken plugin is skipped and logged, the game keeps running.
 - ✅ **Access to the game engine** for plugins: league, titles, events, world and season archive. A change applies to every call in the game, not just to part of it.
 - ✅ **One career, one system.** All features use the same building blocks:

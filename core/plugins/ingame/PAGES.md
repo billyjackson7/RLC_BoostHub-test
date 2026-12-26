@@ -8,6 +8,9 @@ want here first? That is the left column. What explains the selected thing? That
 with it? That is the button at the bottom. Everything else is one step deeper (`page.open`) or in a part (L1/R1).
 Nothing the hub page can do may be missing, but it may be hidden one press away.
 
+(For a plugin outside this folder the way in is `ctx.ingame`, sdk/docs/ingame.md: ui/plugins.js hands it the same blocks.
+What is said there about `ui.*`, page ids, screens and entries is a promise to other developers.)
+
 ## The look
 
 - 1920 x 1080 always (the window scales itself). Free middle: roughly x 745-1247. Car and platform stand there.

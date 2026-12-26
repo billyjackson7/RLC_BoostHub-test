@@ -66,6 +66,9 @@ test("hooks the team strength", () => {
 });
 ```
 
+Rocket League and other plugins: `main.rl.moment("goal", { my: true })` is a moment of the match, `main.rl.panels()` what
+your plugin shows there, `main.share("their-plugin", api)` what another plugin offers, `main.shared()` what yours does.
+
 ## The window part
 
 ```js
@@ -120,3 +123,22 @@ The last check is always the real game:
 6. Load a player career and a manager career, and the game's main menu without a career.
 7. Look at `Documents\RL Career Core\logs\core.log` for lines with your plugin id.
 8. Turn your plugin off, restart, load the same career: it must still load and play.
+
+## The menu inside Rocket League
+
+`loadWindow(DIR, { ingame: true })` runs your `ctx.ingame` code with the menu's real page frame:
+
+```js
+const win = loadWindow(DIR, { ingame: true, snapshot: main.snapshot(state), invoke: (a, p) => main.invoke(a, p), language: "en" });
+const el = await win.ingame.render("my-plugin.main");       // or: render("stats.me", "my-plugin/speed") for your part on a page
+assert.match(text(el), /Goals/);
+```
+
+| | |
+| --- | --- |
+| `render(id, part?)` | loads and draws a page, returns its element |
+| `parts(id)` | the names of its parts |
+| `builtin(id, def)` | a page of the menu itself, to extend or replace |
+| `entries(menu)` | your entries in a menu; `entry.run()` presses one |
+| `page(id)` | the page object (`sub`, `part`, `open` ...) |
+| `shots`, `screen` | where the car was sent, what is on screen |

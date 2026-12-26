@@ -423,6 +423,7 @@ void RLCareerCore::tick() {
 	step("boardTick"), boardTick();
 	step("streamTick"), streamTick();
 	step("casterTick"), casterTick(now);
+	step("panelsTick"), panelsTick(now);
 	step("teamNamesTick"), teamNamesTick();
 	step("botNamesTick"), botNamesTick();
 	step("coopTick"), coopTick();
@@ -574,6 +575,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleKeys(c);
 	} else if (cmd == "stream") {
 		handleStream(c);
+	} else if (cmd == "panels") {
+		handlePanels(c);
 	} else if (cmd == "ingame") {
 		handleIngame(c);
 	} else if (cmd == "caster") {
@@ -666,6 +669,7 @@ void RLCareerCore::writeStatus(bool force) {
 		// the core sends "caster" only to a plugin that knows it (core plugin commentator)
 		st.set("caster", true);
 		st.set("casterFeed", casterOn_);  // the moment feed is on (a reloaded plugin starts with it off)
+		st.set("panels", true);  // panels of the hub's plugins (ctx.rl): sent only to a plugin that knows them
 		st.set("botChat", true);  // the bots' relay writes "bot-chat" only when it sees this
 		st.set("error", lastError_);
 		if (!perfSlow_.empty()) st.set("slow", perfSlow_);

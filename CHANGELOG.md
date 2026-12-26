@@ -9,6 +9,14 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Plugins of other developers can build in everywhere** *(in progress; tests pass, the plugin's self test too; pages, menus, installing and removing looked at in a preview in the browser with two sample plugins, the panels in a picture drawn by the plugin's own code; not seen in Rocket League or in the real hub yet)*
+- **The menu inside Rocket League is open** (`ctx.ingame`): a plugin brings pages in the menu's own look, adds sections, panels and buttons to pages that are there, puts entries into every menu, has a whole menu of its own, replaces a page, draws on any screen, and gives the car a place of its own in the arena. A mistake in a plugin stays on its page and in the log under its name (ingame 0.3.0).
+- **In the match** (`ctx.rl`): panels and short notices at eight spots, and the moments as they happen: kickoff, goal, save, demo, overtime, the end. In free play, training and the hub's matches, never in any other online match (new BakkesMod plugin, command `panels`).
+- **Install from a ZIP** on the Plugins page, in the hub's window and inside Rocket League. It says who made the plugin and what its code uses (internet, files, other programs), and nothing of it runs before the next start. A ZIP with programs or with files that want out of its folder is refused. **Remove** puts a plugin into the recycle bin.
+- **Plugins work together:** `ctx.plugins` shares functions between two of them, `ctx.ui.extendTab` puts a block on somebody else's page.
+- **For developers:** the template `ingame`, `scripts/pack-plugin.js`, new pages in the SDK ([ingame.md](sdk/docs/ingame.md), [rocket-league.md](sdk/docs/rocket-league.md)), typings, and test helpers that draw in-game pages with the menu's real code.
+- **Fix:** a plugin folder that was deleted while the hub ran left the whole window empty as it loaded again. Only that plugin is missing now.
+
 **Fix: your name was gone after a long pause** (a friend of the owner's) *(in progress; the plugin's self test passes; the cause is read from the code; not tried in Rocket League yet)*
 - **Your career's name stays for the whole match.** Somebody paused for 5 to 10 minutes, and after that the name was gone until Rocket League was restarted. With Rocket League's own scoreboard ("Game default") the name was only set as the match began, so one the game put back stayed. It is looked at five times a second now, with every scoreboard, and put back at once.
 - If Rocket League changes it in a match, BakkesMod's log says so with the name it had ("career name: ...").

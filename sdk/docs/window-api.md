@@ -30,6 +30,8 @@ skipped; the other files and plugins go on.
 | `asset(file)` | the URL of a file in your plugin folder, e.g. `ctx.asset("img/banner.jpg")` |
 | `settings.get(key)`, `settings.set(key, value)` | your settings (`set` is a promise and validates) |
 | `game` | the game window: `snapshot()`, `refresh()`, `render()`, `has(name)`, `get(name)`, `set(name, value)`, `names()`, `sendKey(key)` |
+| `ingame` | the menu inside Rocket League: pages, sections on built-in pages, menu entries, places: [ingame.md](ingame.md) |
+| `plugins` | the other plugins' window parts: `has(id)`, `version(id)`, `get(id)`, `share(api)` ([below](#other-plugins)) |
 | `hooks` | change the game window's own functions (`hub:<name>`) |
 | `events.on(name, fn)` | window events: `core:ui-ready`, `core:language`, `settings:changed`, the `game:*` events (without `state`) |
 | `focus`, `input` | controller focus and input (see [design.md](design.md#controller)) |
@@ -87,6 +89,24 @@ again, keeping the scroll and the focus), `update()` (redraw the frame: badges, 
 
 Inside a tab: sub-tabs with `ctx.ui.kit.views`, deeper pages with `ctx.ui.kit.subpages` (○ / Esc / B goes back).
 See [ui-patterns.md](ui-patterns.md).
+
+## A block on somebody else's page
+
+```js
+ctx.ui.extendTab({
+  id: "my-plugin.onStats",
+  tab: "stats.me",                // any page of the core or of a plugin
+  where: "bottom",                // or "top"
+  order: 50,
+  visible: () => !!ctx.snapshot(),
+  render(el, api) { el.append(ctx.ui.kit.card({ title: "Mine too" })); return () => { /* cleanup */ }; },
+});
+```
+
+It has a place of its own above or below the page, so it stays when the page draws itself again (`api.refresh()` draws
+both). Pages that fill the window (`full: true`, like the career home) and screens of the game have no such place: use a
+home card, or a tab that `replaces` them. In the menu inside Rocket League the same is
+[`ctx.ingame.extend`](ingame.md#on-a-page-that-is-there).
 
 ## Home cards
 
@@ -232,6 +252,17 @@ tip); `ctx.ui.setNavNote(null)` takes them away.
 
 Actions are refused while a match is played (the promise rejects with a message starting with `locked:`); show a
 toast instead of an error page.
+
+## Other plugins
+
+```js
+ctx.plugins.share({ open: (id) => showPlayer(id) });      // offer something
+const other = ctx.plugins.get("their-plugin");            // null when it is not there, or shares nothing
+if (other) other.open(7);
+```
+
+Window parts share with window parts, main parts with main parts ([main-api.md](main-api.md#other-plugins)). Look it up
+when you need it, not while starting: plugins start in any order.
 
 ## Hooks
 

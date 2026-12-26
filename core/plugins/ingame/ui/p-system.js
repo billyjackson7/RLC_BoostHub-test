@@ -19,7 +19,7 @@ module.exports = function activate(ctx) {
     return [...[...c.tabs.values()].map((x) => [sec(x.section), rt(x.title || x.id)]), ...[...c.cards.values()].map((x) => [rt("plugins.whereHome"), rt(x.title || x.id)])];
   };
   const own = (p) => p.source === "builtin";
-  const state = (p) => (p.status === "error" ? ["plugins.error", "g-down"] : p.status === "active" && !p.enabled ? ["plugins.stopping", "g-warn"] : p.status === "active" ? ["plugins.on", "g-up"] : p.enabled ? ["plugins.pending", "g-warn"] : ["plugins.off", ""]);
+  const state = (p) => (p.removed ? ["plugins.removedChip", "g-warn"] : p.status === "error" ? ["plugins.error", "g-down"] : p.status === "active" && !p.enabled ? ["plugins.stopping", "g-warn"] : p.status === "active" ? ["plugins.on", "g-up"] : p.enabled ? ["plugins.pending", "g-warn"] : ["plugins.off", ""]);
   const knob = (on) => h("i", { class: ["s-switch", on && "on"] });
   /** @param {any} page @param {any} p */
   const toggle = (page, p) =>
@@ -42,13 +42,13 @@ module.exports = function activate(ctx) {
     sub: (v) => (v ? rt("plugins.count", { on: v.filter((p) => p.enabled).length, all: v.length }) : ""),
     when: () => true,
     load: async () => ((await RLC.invoke("core", "plugins.list")) || []).map((p) => (p.title && typeof p.title === "object" ? { ...p, name: String(rt(p.title) || p.name) } : p)),
-    sig: (v) => v.map((p) => [p.id, p.enabled, p.status]),
+    sig: (v) => v.map((p) => [p.id, p.enabled, p.status, p.removed]),
     view(v, _part, page) {
       const ld = ig.listDetail({
         id: "plugins",
         items: v,
         key: (p) => p.id,
-        row: (p) => ({ title: p.name, sub: [own(p) ? null : rt("plugins.community"), p.features.length ? rt("plugins.nFeatures", { n: p.features.length }) : null].filter(Boolean).join(" · "), side: knob(p.enabled), cls: !p.enabled && "s-off", run: () => toggle(page, p) }),
+        row: (p) => ({ title: p.name, sub: [own(p) ? null : rt("plugins.community"), p.features.length ? rt("plugins.nFeatures", { n: p.features.length }) : null].filter(Boolean).join(" · "), side: p.removed ? rt("plugins.removedChip") : knob(p.enabled), cls: !p.enabled && "s-off", run: () => (p.removed ? null : toggle(page, p)) }),
         detail: (p) => {
           const [word, cls] = state(p);
           const use = p.use || { hooks: [], effects: [] };
@@ -71,12 +71,13 @@ module.exports = function activate(ctx) {
               p.warnings.map((x) => ig.line(x, "g-warn")),
               h("div", { class: "g-scroll", "data-scroll": "plugin/" + p.id }, p.features.length ? h("ul", { class: "y-feats" }, p.features.map((f) => h("li", null, rt(f)))) : null, ig.kv([...brings(p.id), ...facts]))
             ),
+            own(p) || p.removed ? null : h("div", { class: "g-btns mv" }, ig.btn2("sys/remove/" + p.id, "trash", rt("plugins.remove"), async () => (await RLC.pluginInstall.remove(p)) && page.load())),
           ];
         },
       });
       return {
         left: { nodes: ig.scroll("plugins", ld.list) },
-        right: { nodes: [ld.detail, h("div", { class: "g-btns mv" }, ig.btn2("sys/folder", "plug", L("Plugin-Ordner öffnen", "Open the plugin folder"), () => RLC.invoke("core", "openFolder", { which: "plugins" })))] },
+        right: { nodes: [ld.detail, h("div", { class: "g-btns mv" }, ig.btn2("sys/install", "save", rt("plugins.install"), async () => (await RLC.pluginInstall.install()) && page.load()), ig.btn2("sys/folder", "plug", L("Plugin-Ordner", "Plugin folder"), () => RLC.invoke("core", "openFolder", { which: "plugins" })))] },
         bar: restart(),
       };
     },

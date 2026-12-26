@@ -7,7 +7,7 @@ A plugin is a folder with a `plugin.json` and up to two code parts:
 | Part | File (you choose the name) | Runs in | Does |
 | --- | --- | --- | --- |
 | **main** | `main.js` (`"main"`) | the game's main process (Node.js, next to RL Career Hub's engine) | game logic, career data, files, hooks on the engine |
-| **window** | `ui.js` (`"renderer"`, a list) | the game window (Chromium, inside BoostHub's menu) | sections, tabs, cards, dialogs, styles |
+| **window** | `ui.js` (`"renderer"`, a list) | the game window (Chromium, inside BoostHub's menu) | sections, tabs, cards, dialogs, styles; the same file builds into the menu inside Rocket League ([ingame.md](ingame.md)) |
 
 Both are optional: a plugin can be only game logic, only screens, only CSS, or only a language pack.
 The two parts talk through **actions** (window asks, main answers), **pushes** (main tells the window) and the
@@ -25,7 +25,8 @@ my-plugin/
 
 ## Where plugins live
 
-- Players: `Documents\RL Career Core\plugins\<id>\` (the BoostHub menu → Plugins → *Open plugin folder*).
+- Players: `Documents\RL Career Core\plugins\<id>\` (the BoostHub menu → Plugins → *Open plugin folder*,
+  or *Install from a ZIP*).
 - Built-in plugins: `core/plugins/<id>/` in this repository. Same API, same rules.
 
 Folders whose name starts with `_` or `.` are skipped, which is handy to park a plugin.

@@ -42,3 +42,27 @@ test("window code check: no plain require in a plugin's window files (the game w
   }
   assert.deepStrictEqual(bad, []);
 });
+
+test("window: a plugin whose folder is gone while it runs is left out, the others stay", () => {
+  const { WindowLink } = require("../core/boot/window.js");
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-win-"));
+  fs.writeFileSync(path.join(dir, "ui.js"), "module.exports = () => 'it-is-here';");
+  fs.writeFileSync(path.join(dir, "s.css"), ".here {}");
+  const rec = (/** @type {string} */ id, /** @type {string} */ d) => ({ id, dir: d, manifest: { name: id, version: "1.0.0", careers: [], renderer: ["ui.js"], styles: ["s.css"], drillStyles: ["s.css"] } });
+  /** @type {string[]} */
+  const said = [];
+  const link = Object.assign(Object.create(WindowLink.prototype), {
+    kernel: { plugins: { active: () => [rec("gone", path.join(dir, "nope")), rec("here", dir)] }, settings: { get: () => false, describe: () => [] }, version: "1", gameVersion: "1" },
+    log: { warn: (/** @type {string} */ m) => said.push(m), error: (/** @type {string} */ m) => said.push(m), info() {} },
+    coreDir: path.join(__dirname, "..", "core"),
+    language: () => "en",
+    logos: [],
+    globals: ["S"],
+  });
+  const code = link.bundle();
+  assert.match(code, /it-is-here/);
+  assert.match(link.earlyStyle().css, /\.here \{\}/);
+  assert.equal(link.drillStyle(), ".here {}");
+  assert.ok(said.length >= 1 && said.every((m) => /"gone": left out/.test(m)), said.join("\n"));
+});

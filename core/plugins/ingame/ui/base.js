@@ -149,7 +149,8 @@ module.exports = function activate(ctx) {
     shotNow = key;
     // "": forget where the camera is, the next screen flies again
     if (!name) return;
-    ctx.invoke("shot", { name, ...(extra || {}) }).catch(() => {});
+    const place = ctx.ig.ownPlace(name); // a plugin's own spot in the arena (plugins.js)
+    ctx.invoke("shot", { name, ...(extra || {}), ...(place ? { place } : {}) }).catch(() => {});
   }
   /** "go": the car drives off with its boost and drives in at the next shot; "boost": its boost burns while it stands (the garage) */
   const car = (what) => ctx.invoke("car", { what }).catch(() => {});
@@ -163,7 +164,8 @@ module.exports = function activate(ctx) {
   function menuList(items, o) {
     const opt = o || {};
     const light = h("i", { class: "ig-light", "aria-hidden": "true" });
-    const el = h("div", { class: ["ig-list", opt.cls] }, light);
+    const rowsIn = items.filter((x) => !x.hero).length;
+    const el = h("div", { class: ["ig-list", opt.cls, opt.fit && rowsIn > opt.fit && "crowd", opt.fit && rowsIn > 15 && "many"], style: { "--n": rowsIn } }, light);
     const rows = items.map((it, i) =>
       h(
         "button",
@@ -222,6 +224,8 @@ module.exports = function activate(ctx) {
   document.body.append(root);
   // pages of this plugin inside the core's frame (settings, Ranked) get the same styles as this layer
   ctx.ig = { h, L, t, $, $$, safe, g, career, firstDay, team, logo, list, date, facts, when, rank, act, press, keys, hint, shot, car, menuList, crest, root, on: new Set() };
+  // what plugins build in (plugins.js, the last file of this menu): the first screens are drawn before it is there
+  Object.assign(ctx.ig, { extrasOf: () => [], entriesOf: () => [], entriesSig: () => [], withEntries: (/** @type {string} */ _menu, /** @type {any[]} */ own) => own, decorated: () => {}, decoratedSig: () => [], ownPlace: () => null });
   /** "Season 3"; a career through the recorded RLCS says its season's own name ("2021/22") */
   ctx.ig.seasonName = (/** @type {any} */ n) => (window.RLC && RLC.historical && RLC.historical.label(n)) || t(L("Saison {n}", "Season {n}"), { n });
   Object.defineProperty(ctx.ig, "lite", { get: () => document.documentElement.classList.contains("rlc-lite") });

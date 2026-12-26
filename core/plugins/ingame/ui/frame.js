@@ -124,8 +124,10 @@ module.exports = function activate(ctx) {
   };
   /** pages whose name only makes sense under their section */
   const NAMES = { "ranked.play": L("Ranked", "Ranked"), "ranked.boards": L("Bestenliste", "Leaderboard") };
-  const nameOf = (tab) => t(NAMES[/** @type {keyof typeof NAMES} */ (tab.id)] || tab.title);
-  const subOf = (tab) => SUBS[/** @type {keyof typeof SUBS} */ (tab.id)] || tab.subtitle || null; // the short one: it is one line in a button
+  /** where and how a plugin's own page stands in this menu: the `ingame` of its tab (sdk/docs/ingame.md) @returns {any} */
+  const wish = (x) => (x && x.ingame && typeof x.ingame === "object" ? x.ingame : {});
+  const nameOf = (tab) => t(NAMES[/** @type {keyof typeof NAMES} */ (tab.id)] || wish(tab).title || tab.title);
+  const subOf = (tab) => SUBS[/** @type {keyof typeof SUBS} */ (tab.id)] || wish(tab).sub || tab.subtitle || null; // the short one: it is one line in a button
   const groupOf = (section) => HOME_OF[/** @type {keyof typeof HOME_OF} */ (section)] || section;
   /** @returns {{ id: string, icon: string, title: any, sub?: any, tabs: any[] }[]} */
   function groups(withSettings) {
@@ -137,9 +139,10 @@ module.exports = function activate(ctx) {
         const own = screens.get("tab/" + tab.id);
         if (own && own.when && ig.career() && !safe(own.when, true)) continue;
         if (INSTEAD[/** @type {keyof typeof INSTEAD} */ (tab.id)]) continue;
-        const id = PAGE_OF[/** @type {keyof typeof PAGE_OF} */ (tab.id)] || groupOf(s.id);
+        if (tab.ingame === false) continue; // a plugin's page that is not for this menu
+        const id = PAGE_OF[/** @type {keyof typeof PAGE_OF} */ (tab.id)] || wish(tab).group || groupOf(s.id);
         let g = out.find((x) => x.id === id);
-        if (!g) out.push((g = { id, icon: s.icon, title: s.title, tabs: [] }));
+        if (!g) out.push((g = { id, icon: wish(s).icon || s.icon, title: wish(s).title || s.title, sub: wish(s).sub, place: wish(s).place, order: wish(s).order, tabs: [] }));
         // after the road is done the same section has another name
         if (id === "road-to-pro") g.title = s.title;
         g.tabs.push(tab);
@@ -148,8 +151,15 @@ module.exports = function activate(ctx) {
     // training belongs to playing too
     const training = out.flatMap((g) => g.tabs).find((x) => x.id === "career-ui.training");
     if (training) out[0].tabs.push(training);
-    return out.filter((g) => g.tabs.length || g.id === "play" || g.id === "social");
+    // a plugin's group stands where it asks to (the menu's own are 10, 20, 30 ...), else after them
+    return out
+      .map((g, i) => ({ g, at: /** @type {any} */ (g).order || (i + 1) * 10 }))
+      .sort((a, b) => a.at - b.at)
+      .map((x) => x.g)
+      .filter((g) => g.tabs.length || g.id === "play" || g.id === "social" || ig.entriesOf(g.id).length > 0);
   }
+  /** does this group have a list of its own (more than one page, or an entry of a plugin)? one page opens at once */
+  const listed = (g) => g.tabs.length > 1 || ig.entriesOf(g.id).length > 0;
   /** a page's badge, with the one of a page that is a part of it here */
   const tabBadge = (tab) => {
     let b = shell.tabBadge(tab);
@@ -271,7 +281,7 @@ module.exports = function activate(ctx) {
     if (front !== state.front) showFront(front, ig.back === front ? "back" : "on");
     else if (front) {
       const s = screens.get(front);
-      const sig = s && s.sig ? String(safe(() => s.sig(), "")) : "";
+      const sig = sigOf(front, s);
       // not under the player's hand: a slider that is held, an open list
       if (sig !== state.sig && !ig.dragging && !shell.pickerOpen) redraw();
     }
@@ -294,6 +304,13 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ front screens
 
   const lite = () => de.classList.contains("rlc-lite");
+  /** what a screen shows now, in one text: another one means draw again (a plugin that draws on it counts too) */
+  const sigOf = (id, s) => (s && s.sig ? String(safe(() => s.sig(), "")) : "") + safe(() => JSON.stringify(ig.decoratedSig(id)), "");
+  /** @param {string} id @param {any} s @param {any} el */
+  const paint = (id, s, el) => {
+    s.draw(el);
+    ig.decorated(id, el);
+  };
   /** where the selection stood on every screen (and on every page inside a page): going back returns there */
   const stood = new Map();
   function spot() {
@@ -331,9 +348,9 @@ module.exports = function activate(ctx) {
     if (!s) return;
     const el = h("section", { class: ["ig-screen", "in", dir === "back" ? "from-left" : "from-right", s.cls], "data-screen": id });
     state.el = el;
-    state.sig = s.sig ? String(safe(() => s.sig(), "")) : "";
+    state.sig = sigOf(id, s);
     stage.append(el);
-    s.draw(el);
+    paint(id, s, el);
     aim();
     setTimeout(() => el.classList.remove("in"), 900);
     if (ctx.input.pointer) return;
@@ -356,7 +373,7 @@ module.exports = function activate(ctx) {
   function redraw() {
     const s = screens.get(state.front);
     if (!s || !state.el) return;
-    state.sig = s.sig ? String(safe(() => s.sig(), "")) : "";
+    state.sig = sigOf(state.front, s);
     const el = state.el;
     const on = /** @type {any} */ (document.activeElement && el.contains(document.activeElement) ? document.activeElement : null);
     const was = on ? on.getAttribute("data-focus-key") : null;
@@ -365,7 +382,7 @@ module.exports = function activate(ctx) {
     const tops = new Map([...el.querySelectorAll("[data-scroll]")].map((x) => [x.getAttribute("data-scroll"), x.scrollTop]));
     el.classList.add("still");
     el.replaceChildren();
-    s.draw(el);
+    paint(state.front, s, el);
     for (const x of el.querySelectorAll("[data-scroll]")) x.scrollTop = tops.get(x.getAttribute("data-scroll")) || 0;
     const again = was && el.querySelector(`[data-focus-key="${CSS.escape(was)}"]`);
     if (again) ctx.focus.mark(again, true, true);
@@ -606,7 +623,7 @@ module.exports = function activate(ctx) {
       return sync();
     }
     const g = groups(true).find((x) => x.id === p.group);
-    const level = g && g.tabs.length > 1 ? g.id : "root";
+    const level = g && listed(g) ? g.id : "root";
     ig.back = "home/" + level;
     home(level);
   }
@@ -759,7 +776,7 @@ module.exports = function activate(ctx) {
 
   /** does Back lead to another page (not to the menu)? */
   const cameFrom = () => !!trail.from((shell.activeTab() || { id: "" }).id);
-  Object.assign(ig, { cameFrom, screens, state, groups, badgeOf, tabBadge, subOf, nameOf, openPage, home, goBack, drawer, settings, side: side2, sync, redraw, pageNow, handle, front: showFront });
+  Object.assign(ig, { cameFrom, screens, state, groups, listed, badgeOf, tabBadge, subOf, nameOf, openPage, home, goBack, drawer, settings, side: side2, sync, redraw, pageNow, handle, front: showFront });
 };
 
 module.exports.createTrail = createTrail;

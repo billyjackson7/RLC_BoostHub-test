@@ -19,6 +19,7 @@
 
 #include "gamemenu.h"
 #include "gamemenu_draw.h"
+#include "panels_draw.h"
 #include "report.h"
 
 #pragma comment(lib, "d3d11.lib")
@@ -202,7 +203,8 @@ int wmain(int argc, wchar_t** argv) {
 	                        {L"post-highlights", gamemenu::Context::Post, gamemenu::Page::Highlights, 1, 1},
 	                        {L"post-searching", gamemenu::Context::Post, gamemenu::Page::Analysis, 1, 3},
 	                        {L"post-analysis-other", gamemenu::Context::Post, gamemenu::Page::Analysis, 0, -2},
-	                        {L"post-stats-other", gamemenu::Context::Post, gamemenu::Page::Stats, 0, -2}};
+	                        {L"post-stats-other", gamemenu::Context::Post, gamemenu::Page::Stats, 0, -2},
+	                        {L"panels", gamemenu::Context::Pause, gamemenu::Page::Result, 0, -9}};  // the hub's plugins (panels.h)
 	for (const Scene& sc : scenes) {
 		gamemenu::Profile pr;
 		pr.on = true, pr.title = "Ranked 2v2", pr.kind = "ranked", pr.canSearch = true, pr.canForfeit = true;
@@ -264,7 +266,20 @@ int wmain(int argc, wchar_t** argv) {
 			in.forfeitKeys = de ? "Viereck (X) oder F" : "Square (X) or F";
 			in.fonts = {black, italic, body, light, semi, hero};
 			gamemenu::DrawOut o;
-			gamemenu::draw(dl, in, o);
+			if (sc.next == -9) {
+				panels::Set set;
+				panels::parse(Json::parse(R"({"panels":[
+					{"title":"Your team","color":"#ff7054","position":"middle-right","lines":[{"text":"Goals","value":"3"},{"text":"Saves","value":"5"},{"text":"Form","value":"7.4","color":"#4fe0b0","bar":0.74},"Just a line that is long enough to need a second row in this panel"]},
+					{"title":"A second one","position":"middle-right","size":"small","lines":[{"text":"Under it","value":"1"}]},
+					{"title":"Boost","position":"bottom-left","y":-8,"size":"large","color":"#59c8ff","lines":[{"text":"34","size":"large"},{"bar":0.34}]},
+					{"title":"Goal!","color":"#ff7054","box":false,"position":"top-center","y":6,"lines":["zen  \u00b7  2:1"]},
+					{"title":"Moved","position":"top-right","x":-6,"y":4,"lines":[{"text":"From its spot"}]}]})"), &set, nullptr);
+				ui::NoticeStyle ns;
+				ns.s = static_cast<float>(H) / 1080.f;
+				ns.title = light, ns.titlePx = 17.f * ns.s, ns.main = semi, ns.mainPx = 30.f * ns.s, ns.sub = body, ns.subPx = 21.f * ns.s;
+				float used[notices::kPositions] = {};
+				panels::draw(dl, ns, set, true, false, static_cast<float>(W), static_cast<float>(H), used);
+			} else gamemenu::draw(dl, in, o);
 			ImGui::Render();
 			const float clear[4] = {0, 0, 0, 1};
 			ctx->OMSetRenderTargets(1, &rtv, nullptr);

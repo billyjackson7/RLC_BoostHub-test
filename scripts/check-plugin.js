@@ -125,10 +125,11 @@ function checkPlugin(dir) {
     const code = stripComments(text);
     for (const p of FORBIDDEN) if (p.re.test(code)) errors.push(`${rel}: ${p.msg}`);
     for (const p of RISKY) if (p.re.test(code)) warnings.push(`${rel}: ${p.msg}`);
-    const idRe = /\badd(Section|Tab|Page|HomeCard|HeaderItem|MenuItem)\(\s*\{\s*id:\s*["'`]([^"'`]+)["'`]/g;
+    // (ctx.ingame.page and extend are left out: they may name a page of the menu itself)
+    const idRe = /\b(add(?:Section|Tab|Page|HomeCard|HeaderItem|MenuItem|SideTab|QuickFoot|AvatarBadge|Entry)|extendTab)\(\s*\{\s*id:\s*["'`]([^"'`]+)["'`]/g;
     let mm;
     while ((mm = idRe.exec(code))) {
-      if (mm[2] !== m.id && !mm[2].startsWith(m.id + ".") && !mm[2].startsWith(m.id + "-")) warnings.push(`${rel}: ${mm[1].toLowerCase()} id "${mm[2]}" should start with "${m.id}."`);
+      if (mm[2] !== m.id && !mm[2].startsWith(m.id + ".") && !mm[2].startsWith(m.id + "-")) warnings.push(`${rel}: ${mm[1]} id "${mm[2]}" should start with "${m.id}."`);
     }
   }
   return { errors, warnings, manifest: m };

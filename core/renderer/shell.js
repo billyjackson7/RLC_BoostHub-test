@@ -57,6 +57,10 @@ class Shell {
     this.mode = "keyboard";
     this.onHint = null;
     this.contextHints = new Map();
+    /** blocks of plugins on pages they do not own (extendTab) @type {Map<string, any>} */
+    this.extensions = new Map();
+    /** @type {Function[]} */
+    this.extCleanups = [];
     /** things that want "back" first (a game dropdown, a start screen): fn(source) returns true when it handled it */
     this.backHandlers = new Set();
     /** the side panel: its tabs, the tab on screen, what that tab cleans up and takes "back" with */
@@ -186,6 +190,40 @@ class Shell {
       if (this.page === def.id) this.closePage();
       this.update();
     };
+  }
+
+  /**
+   * A block on a page somebody else draws, above or below what is there: { id, tab, where: "top"|"bottom", order,
+   * visible(), render(el, api) }. It has a place of its own beside the page, so the page can draw itself again without
+   * wiping it. Pages that fill the whole window (full) and screens of the game have no such place.
+   */
+  extendTab(def) {
+    need(def, "id");
+    need(def, "tab");
+    if (typeof def.render !== "function") throw new Error('"render" is required');
+    this.extensions.set(def.id, { order: 100, where: "bottom", ...def });
+    const again = () => this.page === def.tab && this.refresh();
+    again();
+    return () => {
+      if (this.extensions.delete(def.id)) again();
+    };
+  }
+
+  /** the blocks of other plugins on this page @param {any} tab @param {"top"|"bottom"} where @returns {HTMLElement[]} */
+  extensionsOf(tab, where) {
+    const list = [...this.extensions.values()].filter((x) => x.tab === tab.id && (x.where === "top" ? "top" : "bottom") === where && (!x.visible || safe(() => x.visible(), false, this.log))).sort(byOrder);
+    return list.map((x) => {
+      const el = h("div", { class: "rlc-page-ext", "data-ext": x.id });
+      try {
+        // (the head is the page's own)
+        const out = x.render(el, { ...this.pageApi(tab.id), head: undefined });
+        if (typeof out === "function") this.extCleanups.push(out);
+      } catch (e) {
+        this.log.error(`"${x.id}" on page "${tab.id}" failed:`, e);
+        el.replaceChildren();
+      }
+      return el;
+    }).filter((el) => el.childNodes.length);
   }
 
   /** older name: a page is a tab with render() */
@@ -714,6 +752,11 @@ class Shell {
         );
         this.pageEl.firstChild.append(body);
       }
+      if (!tab.full && tab.render && !(this.standIn && this.standIn(id))) {
+        const wrap = body.parentNode;
+        for (const el of this.extensionsOf(tab, "top")) wrap.insertBefore(el, body);
+        wrap.append(...this.extensionsOf(tab, "bottom"));
+      }
       // another page stands in for this one (the menu inside Rocket League): the hub's own is not drawn under it
       if (this.standIn && this.standIn(id)) return;
       try {
@@ -746,6 +789,7 @@ class Shell {
   }
 
   runCleanup() {
+    for (const fn of this.extCleanups.splice(0)) safe(() => fn(), null);
     if (this.cleanup) {
       safe(() => this.cleanup(), null);
       this.cleanup = null;

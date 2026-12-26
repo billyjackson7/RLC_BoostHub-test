@@ -30,3 +30,6 @@
 :is(.g-left, .g-right).g-fit { max-height: 690px; padding: 8px 14px; margin: -8px -14px; overflow: hidden auto; pointer-events: auto; } :is(.g-left, .g-right).g-fit.g-over { max-height: 572px; } :is(.g-left, .g-right).g-fit::-webkit-scrollbar { width: 8px; } :is(.g-left, .g-right).g-fit::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(150, 180, 210, .35); }
 /* buttons, or a card, right under a card: never glued to it */
 :is(.g-left, .g-right) > :is(.g-panel, .g-cards) + :is(.g-btns, .c-btns, .g-panel) { margin-top: 14px; }
+/* what a plugin adds to a page that is there (plugins.js): below the page's own, as far from it as its panels are from each other */
+.g-ext { flex: none; display: grid; gap: 14px; } * + .g-ext, .g-ext + .g-btns { margin-top: 14px; }
+[data-screen="tab/core.plugins"] .g-detail .g-btn2 { background: var(--glass) !important; }

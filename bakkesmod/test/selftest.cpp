@@ -20,6 +20,7 @@
 #include "board.h"
 #include "botnames.h"
 #include "stream.h"
+#include "panels.h"
 #include "match_length.h"
 #include "coop.h"
 #include "report.h"
@@ -735,6 +736,39 @@ static void testMatchLength() {
 	CHECK(!shouldApply(120, 300, 300, true, false));       // overtime
 	CHECK(!shouldApply(120, 300, 300, false, true));       // over
 	CHECK(!shouldApply(0, 300, 300, false, false));        // off
+}
+
+static void testPanels() {
+	using namespace panels;
+	std::string why;
+	Set s;
+	CHECK(parse(Json::parse(R"({"cmd":"panels","feed":true,"panels":[
+		{"id":"a/x","title":"Boost","color":"#ff7054","position":"bottom-left","x":80,"y":-3,"size":"large","where":"matches","box":false,
+		 "lines":[{"text":"Pads","value":"12","color":"#000000","size":"small"},{"bar":7},{"text":""},"no"]},
+		{"id":"a/empty"},
+		{"id":"b/y","title":"B","position":"nowhere"}]})"), &s, &why));
+	CHECK(s.feed && s.list.size() == 2 && !why.empty());  // an empty panel is left out, an unknown spot is told
+	const Panel& a = s.list[0];
+	CHECK(a.color == 0xFF7054u && a.pos == notices::Pos::BottomLeft && a.dx == 50 && a.dy == -3 && a.scale == 1.2f && a.matches && !a.box);
+	CHECK(a.lines.size() == 2 && a.lines[0].value == "12" && a.lines[0].color != 0 && a.lines[0].scale == 0.8f && a.lines[0].bar < 0.f && a.lines[1].bar == 1.f);
+	CHECK(s.list[1].pos == notices::Pos::TopRight && s.list[1].box && !s.list[1].matches && s.list[1].color == 0);
+	CHECK(!parse(Json::parse("[1]"), &s, &why));
+	CHECK(parse(Json::parse(R"({"cmd":"panels"})"), &s, &why) && s.list.empty() && !s.feed);
+	// where they show: never in another online match (neither a match of the hub's nor practice)
+	Panel p;
+	CHECK(shows(p, true, false) && shows(p, false, true) && !shows(p, false, false));
+	p.matches = true;
+	CHECK(shows(p, true, false) && !shows(p, false, true));
+	// two at one spot stack, one that was moved stands alone and stays on the screen
+	float used[notices::kPositions] = {};
+	Panel q;
+	const notices::Spot one = place(q, 1920.f, 1080.f, 300.f, 100.f, used);
+	const notices::Spot two = place(q, 1920.f, 1080.f, 300.f, 100.f, used);
+	CHECK(two.x == one.x && two.y >= one.y + 100.f);
+	q.dx = 50;
+	q.dy = -50;
+	const notices::Spot moved = place(q, 1920.f, 1080.f, 300.f, 100.f, used);
+	CHECK(moved.x == 1620.f && moved.y == 0.f);
 }
 
 static void testStream() {
@@ -1625,6 +1659,7 @@ int main(int argc, char** argv) {
 	testNotices();
 	testBoard();
 	testStream();
+	testPanels();
 	testMatchLength();
 	testBotNames();
 	{

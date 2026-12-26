@@ -71,7 +71,7 @@ void RLCareerCore::casterStat(void* params) {
 	if (!params || where_ != Where::Offline || casterTeam_ < 0) return;
 	{
 		Lock lk(mx_);
-		if (!casterOn_) return;
+		if (!casterOn_ && !panels_.feed) return;
 	}
 	if (gameWrapper->IsInOnlineGame() || !uobjReady()) return;
 	StatRaw p{};
@@ -90,13 +90,14 @@ void RLCareerCore::casterStat(void* params) {
 }
 
 void RLCareerCore::casterTick(int64_t now) {
-	bool on;
+	bool on, feed;
 	{
 		Lock lk(mx_);
 		on = casterOn_;
+		feed = on || panels_.feed;  // a plugin of the hub listens to the match (panels.h)
 	}
 	const bool offline = where_ == Where::Offline && !gameWrapper->IsInOnlineGame();
-	ServerWrapper sw = on && offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
+	ServerWrapper sw = feed && offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
 	if (sw.IsNull()) {
 		casterMatch_ = 0;
 		casterGoals_.clear();

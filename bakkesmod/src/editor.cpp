@@ -82,7 +82,7 @@ void RLCareerCore::Render() {
 	const int64_t now = nowMs();
 	const bool chatOn = where_ == Where::Offline &&
 		((qc_.group >= 0 && qc_.until + 180 > now) || (qc_.closedAt > 0 && now - qc_.closedAt < 180));
-	if (!ed_.open && !igOn_ && !notice_.on && !chatOn && nm_.stage == nextmatch::Stage::Off && gms_.shown == gamemenu::Shown::Closed && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_) && !(casterOn_ && casterShow_)) return;
+	if (!ed_.open && !igOn_ && !notice_.on && !chatOn && nm_.stage == nextmatch::Stage::Off && gms_.shown == gamemenu::Shown::Closed && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_) && !(casterOn_ && casterShow_) && !panelsShow_) return;
 	float screen = ImGui::GetIO().DisplaySize.y > 0 ? ImGui::GetIO().DisplaySize.y / 1080.f : 1.f;
 	uiScale_ = std::max(0.75f, std::min(2.2f, screen)) * std::max(0.7f, std::min(2.f, uiScaleSetting_));
 	if (!fontsHealed_) {
@@ -94,6 +94,7 @@ void RLCareerCore::Render() {
 	noticeStacked_ = 0.f;  // the notices of this frame stack from their spot on
 	renderBoard();         // the scoreboard (board_game.cpp): the notices at the top centre go under it
 	renderStream();        // LIVE, viewers and chat while the user streams (stream_game.cpp), at its own spot
+	renderPanels();        // what plugins of the hub show (panels_game.cpp), at the spots they chose
 	renderCaster();        // the casters' captions at the bottom centre (caster_game.cpp)
 	renderNotice();  // the match notices (forfeit_game.cpp, kickoff_game.cpp): over everything, also without the editor
 	renderChat();    // quick chat overlay (quick_chat.inl)

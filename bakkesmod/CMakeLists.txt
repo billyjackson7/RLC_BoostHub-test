@@ -41,6 +41,7 @@ add_library(rlcc_core STATIC
   src/notices.cpp
   src/board.cpp
   src/stream.cpp
+  src/panels.cpp
   src/caster.cpp
   src/match_length.cpp
   src/coop.cpp
@@ -85,6 +86,8 @@ if(RLCC_PLUGIN)
     src/notices_game.cpp
     src/board_game.cpp
     src/stream_game.cpp
+    src/panels_game.cpp
+    src/panels_draw.cpp
     src/caster_game.cpp
     src/ingame.cpp
     src/pads.cpp
@@ -117,7 +120,7 @@ if(RLCC_PLUGIN)
   target_compile_options(RLCareerCore PRIVATE /Zi)
   target_link_options(RLCareerCore PRIVATE /DEBUG /OPT:REF /OPT:ICF /PDBALTPATH:RLCareerCore.pdb)
   # the in-game menu without the game: pictures of gamemenu::draw (tools/menu_preview.cpp)
-  add_executable(rlcc_menu_preview tools/menu_preview.cpp src/gamemenu_draw.cpp
+  add_executable(rlcc_menu_preview tools/menu_preview.cpp src/gamemenu_draw.cpp src/panels_draw.cpp
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_widgets.cpp ${IMGUI_DIR}/imgui_impl_dx11.cpp)
   target_include_directories(rlcc_menu_preview PRIVATE src "${IMGUI_DIR}")
   target_link_libraries(rlcc_menu_preview PRIVATE rlcc_core d3d11 d3dcompiler windowscodecs ole32)

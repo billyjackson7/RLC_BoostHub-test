@@ -26,6 +26,9 @@ const { setupUpdatePill } = require("./update-pill");
 const semver = require("../kernel/semver");
 const skin = require("./ingame-skin");
 const { logoCss } = require("./logos");
+const { createIngameApi } = require("./ingame-api");
+const { pluginInstall } = require("./plugin-install");
+const { Shared } = require("../kernel/shared");
 
 /** the oldest RL Career Hub BoostHub is made for: older ones lack game parts (Y answers, 1v1/2v2 in Rocket League ...) */
 const MIN_GAME = "0.2.0-beta.38";
@@ -149,6 +152,15 @@ function start(boot, globals, plugins) {
     /** what each plugin's window part added: id → { tabs, cards, sections } (the plugins page shows it) */
     contrib: new Map(),
     shell,
+    /** what plugins build into the menu inside Rocket League (ctx.ingame); that menu takes it from here */
+    ingameApi: createIngameApi({ active: ingame, log }),
+    /** what the window parts of plugins offer each other (ctx.plugins) */
+    shared: new Shared({
+      info: (id) => {
+        const p = RLC.plugins.get(id);
+        return p ? { version: p.info.version, active: true } : null;
+      },
+    }),
   };
   window.RLC = RLC;
   /** @type {Set<(action: string, source: string, event: any) => any>} */
@@ -197,6 +209,9 @@ function start(boot, globals, plugins) {
   };
   /** texts of the game (or a plugin's mails) the German pack lacks: { "English {x}": "Deutsch {x}" } */
   RLC.ui.addGameTexts = (map) => RLC.hubTexts.add(map);
+
+  /** install a plugin from a ZIP, remove one: for both plugins pages */
+  RLC.pluginInstall = pluginInstall(RLC);
 
   // ---- core screens ---------------------------------------------------------------------------
   // not in the bar: the avatar menu (and F10 / Start outside a career) opens it; its tabs show once you are in
@@ -438,6 +453,8 @@ function uiApi(shell, overlays, game, i18n, boot) {
     addSection: (def) => shell.addSection(def),
     addTab: (def) => shell.addTab(def),
     addPage: (def) => shell.addPage(def),
+    /** a block of yours on a page of the core or of another plugin: { id, tab, where: "top"|"bottom", order, visible(), render(el, api) } */
+    extendTab: (def) => shell.extendTab(def),
     setIdentity: (fn) => shell.setIdentity(fn),
     setAvatar: (fn) => {
       shell.avatarUrl = fn;
@@ -789,6 +806,10 @@ function runPlugin(RLC, p, inner) {
         return inner.hooks.before(id, p.id, fn, opts);
       },
     },
+    /** the menu inside Rocket League: pages, parts, entries, places (ingame-api.js) */
+    ingame: RLC.ingameApi.forPlugin(p.id, log),
+    /** the other plugins' window parts: is one running, what does it share, what do I share */
+    plugins: RLC.shared.forPlugin(p.id),
     settings: { get: (key) => RLC.settings.get(p.id, key), set: (key, value) => RLC.settings.set(p.id, key, value) },
     ui: ownedUi(RLC, p.id),
     i18n: {
