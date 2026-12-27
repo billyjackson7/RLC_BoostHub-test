@@ -1036,6 +1036,10 @@ module.exports = function activate(ctx) {
       date: state.currentDate,
     };
     note(d, { date: state.currentDate, kind: "drill", drill: e.kind, map: e.map, grade: e.grade, seconds: e.seconds, score: e.score, pb: verdict.pb, xp: Number(result.xp) || 0 });
+    // the user's own value behind this drill (plugin "attributes"): it shows on his card and counts in simulated games
+    const value = { rings: "mec", dribbling: "mec", parkour: "mec", shooting: "off", saving: "def" }[e.kind];
+    const by = { A: 0.2, B: 0.15, C: 0.1, D: 0.05 }[e.grade];
+    if (value && by && state.userPlayerId != null && ctx.services.has("attributes")) ctx.services.get("attributes").grow(state, state.userPlayerId, value, by);
     checkGoals(state, d);
     push("drill", d.last);
   }

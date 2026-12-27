@@ -25,6 +25,8 @@ your listeners, hooks and modifiers are caught and logged with your id; they nev
 | `actions` | functions the window calls |
 | `ui.push`, `ui.snapshot` | send to your window part |
 | `game` | the loaded career and the game files |
+| `rl` | Rocket League while a match runs: panels, notices, goals and saves as they happen: [rocket-league.md](rocket-league.md) |
+| `plugins` | the other plugins: `has(id)`, `version(id)`, `get(id)`, `share(api)` ([below](#other-plugins)) |
 | `career` | the career as one shared system, see [career.md](career.md) |
 
 ## Events
@@ -186,6 +188,9 @@ While a match is being played the game locks the career; the core refuses action
 error starting with `locked:`). An action that only reads and is needed during a match can opt in with
 `{ duringMatch: true }`; it must not change the career.
 
+An action that changes the career takes `{ saves: true }`: the career goes to disk once it worked. (The game itself only
+saves with its own steps, not when it is closed.)
+
 ## Talking to your window part
 
 ```js
@@ -211,6 +216,18 @@ if (ratings) ratings.of(player);
 
 Only names listed in your `provides` can be provided, and only one plugin per name can run. Use a service when
 other plugins should use your feature; use `dependsOn` when yours cannot work without another one.
+
+## Other plugins
+
+```js
+ctx.plugins.share({ form: (playerId) => form.get(playerId) });   // offer functions, no manifest entry needed
+const them = ctx.plugins.get("their-plugin");                    // null: not there, or it shares nothing
+if (them) them.form(7);
+```
+
+The short way for two plugins that know each other. A **service** is for a job that only one plugin may do (ratings,
+transfers), whoever that is. Look things up when you need them: plugins start in any order (`dependsOn` starts the other
+one first). What you share is a promise to others: change it carefully.
 
 ## The game: `ctx.game`
 

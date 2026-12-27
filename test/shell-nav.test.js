@@ -53,6 +53,45 @@ test("navigation: a select says which page it came from (the training goes back 
   assert.equal(s.cameFrom, "wellbeing.main", "no page known: the last one stays");
 });
 
+test("navigation: out of the training over its tabs and sections; the window closes before the next page opens", () => {
+  const log = [];
+  const tab = (id, section, order, extra) => ({ id, section, order, activate: () => log.push(id), ...extra });
+  const s = fakeShell([tab("hub.squad", "team", 11), tab("career-ui.training", "team", 12, { remember: false }), tab("staff", "team", 30), tab("browser", "team", 40, { action: true }), tab("home", "home", 0)]);
+  s.visibleSections = () => [{ id: "home" }, { id: "team" }];
+  let open = true;
+  s.activeTab = () => (open ? s.tabs.get("career-ui.training") : null);
+  s.onLeaveOverlay = () => ((open = false), (s.overlay = false), log.push("closed"));
+  const inTraining = () => ((open = s.overlay = s.overlayChrome = true), log.splice(0));
+  inTraining();
+  s.pick("staff");
+  assert.deepEqual(log, ["closed", "staff"]);
+  inTraining();
+  s.pick("career-ui.training");
+  assert.deepEqual(log, [], "the tab one is on does nothing");
+  inTraining();
+  s.pick("browser");
+  assert.deepEqual(log, ["browser"], "what only opens on top leaves the window alone");
+  inTraining();
+  s.cycleTab(1);
+  assert.deepEqual(log, ["closed", "staff"]);
+  inTraining();
+  s.cycleSection(-1);
+  assert.deepEqual(log, ["closed", "home"]);
+});
+
+test("navigation: the training lies over the home screen, and is the tab one is on", () => {
+  let training = false;
+  const s = fakeShell([{ id: "home.dashboard", section: "home", order: 0, render() {} }, { id: "hub.home", section: "home", order: 1, isActive: () => true }, { id: "career-ui.training", section: "team", order: 12, window: true, isActive: () => training }]);
+  s.visibleSections = () => [{ id: "home" }, { id: "team" }];
+  assert.equal(s.activeTab().id, "hub.home");
+  training = s.overlay = s.overlayChrome = true;
+  assert.equal(s.activeTab().id, "career-ui.training");
+  s.page = "home.dashboard";
+  assert.equal(s.activeTab().id, "career-ui.training", "over a page of ours too");
+  s.overlay = s.overlayChrome = training = false;
+  assert.equal(s.activeTab().id, "home.dashboard");
+});
+
 test("side panel: a step out leads from a conversation to its list, then closes the panel", () => {
   const s = fakeShell([]);
   const calls = [];

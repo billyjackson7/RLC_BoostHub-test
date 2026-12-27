@@ -91,9 +91,9 @@ class Profiles(unittest.TestCase):
         self.assertEqual(Profile.load("/nowhere/at/all.json").tier, "Diamond_2")
 
     def test_traits_scale_their_actions(self):
-        t = {"aggression": 1.8, "air_mechanics": 0.4, "boost_greed": 1.0, "defensive_discipline": 2.0}
+        t = {"aggression": 1.8, "air_mechanics": 0.4, "boost_greed": 1.0, "defensive_discipline": 2.0, "demolition": 1.7}
         self.assertAlmostEqual(A.w_trait(A.CHALLENGE, t), 1.8)
-        self.assertAlmostEqual(A.w_trait(A.DEMO_CHASE, t), 1.8)
+        self.assertAlmostEqual(A.w_trait(A.DEMO_CHASE, t), 1.7)
         self.assertAlmostEqual(A.w_trait(A.AERIAL, t), 0.4)
         self.assertAlmostEqual(A.w_trait(A.ROTATE_BACK, t), 2.0)
         self.assertAlmostEqual(A.w_trait(A.GET_BOOST, t), 1.0)

@@ -53,6 +53,46 @@ it("what the friend plays along counts in their own career too: 6Mans points, pr
   }
 });
 
+it("nobody's share is lost: the friend was away as the series ended, or had no career open; it comes later, once", async () => {
+  const duo = await Duo.start({ own: true });
+  try {
+    for (const k of ["cupLength", "sixLength"]) duo.host.settings.set("road-to-pro", k, "1", duo.state());
+    const mine = duo.ownScene(), points = mine.six.points;
+    const play = async () => {
+      const { lobby } = await duo.act("sixmans", { type: "queue" });
+      assert.equal((await duo.act("sixmans", { type: "play", how: "rl", id: lobby.id })).ok, true);
+      await duo.games([[3, 1]]);
+      return lobby.id;
+    };
+    // no career open at the friend's as the result comes: it waits there for the next one
+    duo.friendGame.run("var put = state; state = null;");
+    await play();
+    await until(async () => (await duo.mate()).roadRecap, "the friend's recap");
+    assert.equal(mine.six.points, points, "nothing counted without a career");
+    duo.friendGame.run("state = put;");
+    duo.friend.events.emit("game:career-loaded", { state: duo.friendGame.state(), type: "player" });
+    await until(() => mine.six.points === points + 26, "the points that waited");
+    // loaded again: not twice
+    duo.friend.events.emit("game:career-loaded", { state: duo.friendGame.state(), type: "player" });
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(mine.six.points, points + 26);
+
+    // the friend's hub cannot be reached: the host keeps the result and sends it with the next look at the road
+    const coop = duo.host.services.get("coop"), tell = coop.roadTell;
+    let away = true;
+    coop.roadTell = (pid, type, x) => (away && type === "road:recap" ? false : tell(pid, type, x));
+    await play();
+    await until(() => (duo.scene().duo.owed || []).length === 1, "the host keeps it");
+    assert.equal(mine.six.points, points + 26);
+    away = false;
+    await duo.act("sixmans", { type: "queue" }); // something changes on the road: the friend gets a new look at it
+    await until(() => mine.six.points > points + 26, "the points that were kept");
+    assert.equal((duo.scene().duo.owed || []).length, 0);
+  } finally {
+    await duo.stop();
+  }
+});
+
 it("another series length counts from the next series on; the RLCS keeps the career's", async () => {
   const duo = await Duo.start();
   try {

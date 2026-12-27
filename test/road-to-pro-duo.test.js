@@ -44,6 +44,23 @@ it("the friend picked in the setup is in the team from day one, on the user's ra
   }
 });
 
+it("the friend's hub knows who they are in this career: their overall and, once signed, what they earn (issue 100)", async () => {
+  const duo = await Duo.start();
+  try {
+    const zen = duo.zen();
+    await until(async () => (await duo.road())?.me?.ovr === Math.round(zen.rating), "the overall");
+    assert.equal((await duo.road()).me.wage, 0, "no wage without a club");
+    zen.rating = 88;
+    duo.advance();
+    await until(async () => (await duo.road()).me.ovr === 88, "a better overall reaches them");
+    // a host's hub of before says nothing about it, and odd numbers are cut to size
+    assert.equal(ROAD.view({ team: {} }).me, null);
+    assert.deepEqual(ROAD.view({ team: {}, me: { ovr: 500, wage: "x" } }).me, { ovr: 99, wage: 0 });
+  } finally {
+    await duo.stop();
+  }
+});
+
 it("the friend suggests a cup, the user says yes, both play it in Rocket League; the series, its numbers and the recap reach both hubs", async () => {
   const duo = await Duo.start();
   try {

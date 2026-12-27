@@ -7,16 +7,16 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const F = require("../core/plugins/menu-music/files");
 const { validateManifest } = require("../core/kernel/manifest");
+const { tempDir } = require("./fixtures/temp");
 
 const ROOT = path.join(__dirname, "..");
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 
 test("menu music: the folder's music files and one level of sub-folders, sorted, with plain titles", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-music-"));
+  const dir = tempDir("rlc-music-");
   for (const f of ["b_song.mp3", "a song.OGG", "cover.jpg", "notes.txt", "sub/c.flac", "sub/deep/d.mp3", "e.wav"]) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     fs.writeFileSync(path.join(dir, f), "x");

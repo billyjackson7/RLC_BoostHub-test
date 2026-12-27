@@ -224,8 +224,11 @@ No RCON is needed. The plugin reads its inbox every 200 ms; `rlcc_poll` (for exa
   "editor": { "open": false, "target": -1, "career": "" },
   "items": { "count": 0, "at": 0 }, "showroom": false, "lang": "de",
   "matchBinds": { "mode": "hub", "active": false, "hubHolds": false }, "notices": "top-center", "stream": false,
-  "botChat": true, "freeplay": { "touches": 0, "activeMs": 0 }, "error": "" }
+  "botChat": true, "freeplay": { "touches": 0, "activeMs": 0 }, "ownBody": 23, "error": "" }
 ```
+
+`ownBody`: the body of the car in the player's own Rocket League garage, seen in free play, whatever preset the car on the
+pitch wears. The core keeps it ("Your garage car").
 
 `freeplay` holds running totals since the plugin loaded (see [Training in free play](#training-in-free-play)).
 
@@ -236,19 +239,25 @@ plugin writes `loaded: false`.
 
 ```json
 { "v": 1, "kind": "rlcareercore-presets", "at": 0, "career": "<save id>", "careerName": "...",
-  "lang": "de", "active": 0, "presets": [ <preset>, ... ] }
+  "lang": "de", "active": 0, "presets": [ <preset>, ... ],
+  "decals": [ { "id": "<16 hex>", "name": "...", "body": 23, "hash": "<20 hex>", "thumb": "<png>", "file": "<rlw>" | "" } ] }
 ```
+
+`decals`: the player's own, for the editor. `file` is the picture ready for the car; empty until the editor asks for it
+(`decal-want`), then the file comes again. An open editor takes new `decals`, never new `presets`.
 
 A preset has the core's shape:
 
 ```json
 { "name": "...", "items": { "<slot key>": { "id": 0, "paint": 0 } },
   "orange": { "<slot key>": { "id": 0, "paint": 0 } } | null,
-  "colors": { "blue": "#rrggbb", "orange": "#rrggbb", "accent": "#rrggbb" } }
+  "colors": { "blue": "#rrggbb", "orange": "#rrggbb", "accent": "#rrggbb" },
+  "wrap": { "blue": "<decal id>", "orange": "<decal id>" | "" } | null }
 ```
 
 - Slot keys: `body decal wheels boost antenna topper finish accent engine trail goal anthem`.
 - `orange` lists only the slots that differ from blue. `id: 0` there means "your own item".
+- `wrap`: a decal of the player's own. Without `orange` it is on both teams, `""` is none on orange.
 - Paint ids are the game's (1 Crimson … 18 Platinum).
 
 ### Commands (core → plugin)
@@ -263,6 +272,7 @@ A preset has the core's shape:
 | `preview` | `preset`, `team` (`blue`/`orange`) | shows the preset on your car (freeplay only, `rlcc_live` on); the newest wins |
 | `stop` | `reason` | ends the live look; your own item mod values come back |
 | `match-look` | `code` (an item mod code, `""` for none) | the preset of the coming career match. BakkesMod's item mod (the base game's locker) puts decal, wheels and paints on, but no longer the car's body; the plugin writes the same code into the player's lists in the offline match, body included. Sent once for every game of a series; ignored when it was sent more than 10 minutes ago. A look that comes while a match is still open is also for the match after it, through the menu or straight on; it ends with the match it was worn to the end in, or 5 minutes after it came when no match follows |
+| `crew-look` | `list` of `{ name, also, code, wrap, bare }`, `from` (`friends` or nothing), `paint` (only the decals) | what the others in the match drive: team mates (bots) by a preset of the player's, friends by their own. Found by name. The colours of the code go onto the car's mesh on every PC that shows it (`tintOther`): a player's lists only hold swatches. In a match this PC hosts the look is written into the player and one fresh car comes; `paint`: this PC joined, the host's game does that. |
 | `free-look` | `code` (an item mod code, `""` for the own car) | the active preset for free play: every player object of every free play wears it until another code comes. `status.json` says which one the plugin has (`look`) and whether it is on the car now (`lookOn`); the core sends it whenever `look` is not the active preset. A `preview` goes on top of it |
 | `edit` | `career`, `careerName`, `active`, `index` (-1 new, -2 active), `team`, `presets`, optional `preset` | opens the editor; refused online (event `refused`) |
 | `close` | – | closes the editor without saving |
@@ -276,12 +286,14 @@ A preset has the core's shape:
 | `board` | `design` (`pro`, `minimal`, `cyber`; `off` or anything else: none), `match`, `blue` / `orange` (`name`, `tag`, `color`, `color2` as `#rrggbb`, `logo`: a file in `data\rlcareercore\board\`), `series` (`game`, `bestOf`, `blue`, `orange`: games won before this one), `event`, `round`, `hubLine` (off only: `false` turns RL Career Hub's own score line off too, until a board command says otherwise) | the scoreboard for the next match (see [The scoreboard](#the-scoreboard)) |
 | `match-length` | `seconds` (30 to 299; anything else: the game's own), `match` | the hub's matches under 5 minutes (core plugin `career-settings`): they start as 5-minute matches and the clock is set at the start of each game (`matchlen_game.cpp`); never once a game is under way, in overtime or over. Forgotten after 5 minutes without a match |
 | `stream` | `on` (required), `title`, `viewers`, `lines: [{ id, name, text, kind }]` (the last ones, at most 30; `name` `""` for the stream's own lines), `overlay: { position (as for notices; default top-left), x, y (moved from there, percent of the screen, -50..50; default 0), size (small, medium, large), where (all, matches), viewers, title, chat (booleans), lines (2..10), seconds (5..60) }` | the stream overlay (core plugin `creator-hub`): sent every few seconds while the user streams and Rocket League runs, `on: false` once when it ends. Without a `stream` command for 20 s it hides (see [LIVE while streaming](#live-while-streaming)); `status.json` says `stream` |
+| `panels` | `panels: [{ id, title, color, position (as for notices; default top-right), x, y (percent of the screen, -50..50), size (small, medium, large), where (all, matches), box (default true), lines: [{ text, value, color, size, bar (0..1) }] }]` (at most 12 panels, 12 lines each), `feed` | the panels of the hub's plugins (`ctx.rl` in the plugin SDK, `core/kernel/rocket-league.js`): always all of them, sent when something changed and again every 5 s. They show in free play, training and the hub's matches, never in another online match (`panels.h`, `panels_game.cpp`). `feed: true`: a plugin listens to the match, so `match-event` goes to the hub also with the casters off. Without a `panels` command for 20 s all of it ends; `status.json` says `panels: true` when the plugin knows the command |
 | `bot-chat` | `name`, `text` (required), `team` (0 blue, 1 orange), `teamOnly`, `at` (ms, when it was said) | one quick chat line of a bot in the game's own chat; written straight into `to-game\` by the Bots plugin's relay, not by the core. Dropped when older than 4 s, outside an offline match, or when no player has that name (said once in the log). `status.json` says `botChat: true` when the plugin takes it (see [Bots in the game's chat](#bots-in-the-games-chat)) |
 | `team-names` | `blue`, `orange` (names, at most 32 bytes), `match` | the team names on Rocket League's own scoreboard (Tab): put on both teams of the hub's offline match and put back whenever the game changes them; never online. The core (car-presets `board.js` `teamNames`) sends the two clubs for a club fixture and "Blue" / "Orange" for ranked and showmatches, as Rocket League does. Forgotten 5 minutes after the last offline match (`teamnames_game.cpp`) |
 | `board-names` | `list: [{ name, shown }]` (at most 8; `shown` starts with `[` and ends with `name`), `match` | what Rocket League's own scoreboard, medals and podium show for a player: `[1650] [GG] slipz`. Only the drawn name changes, not the player's (results, chat and the name over the car stay). An empty list: the game's own names. The core sends it for every match (car-presets `board.js` `boardNames`, setting "MMR on the Tab scoreboard"). Rank emblems of the game's own do not work offline: it takes `SkillTier` and `SkillMMR` but draws them only in its ranked playlists (`titlefx_game.cpp`) |
 | `hub-pictures` | none | loads RL Career Hub's plugin anew, so that it shows the pictures that are on the disk now (it keeps every one it has loaded by the player's name); its settings are kept |
 | `training` | `on`, `lang`, `blockMs`, `baseActiveMs`, `baseTouches` (where the current block began in the plugin's totals), `today`, `cap` (the day's XP), `full` | the training line in free play (see [Training in free play](#training-in-free-play)); `on: false` hides it. Sent again by the core every 30 s while the plugin runs |
 | `training-toast` | `title`, `line` | "+30 XP" and a line under it, over the training line for 4.5 s |
+| `match-result` | `match`, `ok`, `why` (what the panel says when it was refused) | the core's answer to "Set result" and "Sim the rest" (the event of the same name): `ok` means the match goes away now, else the panel says why and stays. The buttons only show when `game-menu` has `canSetResult` / `canSimRest` |
 | `coop` | `action` (`host`, `join`, `start`, `stop`), `match` (a whole number); host: `teamSize` (1–3), `humans`, optional `map`, `tags` (more game tags), `timeout` (s); join: `port` (default 7777); start: `how` (`reset` default, `round`, `countdown`), `seconds` (default 300) | co-op (core plugin `coop`): see [Co-op](#co-op) |
 | `notices` | `position`: `top-left`, `top-center`, `top-right`, `middle-left`, `middle-right`, `bottom-left`, `bottom-center`, `bottom-right` (missing or unknown: `top-center`) | where the match notices show, at once (see [Notices in the match](#notices-in-the-match)); `status.json` says it as `notices` |
 
@@ -296,6 +308,7 @@ the same name as `ev` too, an alias kept for the first spec.
 |---|---|---|
 | `saved` | `career`, `careerName`, `index` (-1: new), `replaces`, `preset` | a preset was saved in the editor. The core puts it into that career; if another career is loaded, it waits for it |
 | `closed` | `saved` | the editor was closed |
+| `decal-want` | `hash` | the editor shows a decal of the player's own whose picture is not ready for the car yet |
 | `items` | `count`, `hash` | `items.json` was rewritten |
 | `thumbs` | `want: ["<package>", ...]` | pictures the editor shows but does not have yet (at most 160, every ~1.2 s) |
 | `game-thumbs` | `made: ["<pkg>", ...]`, `none: [...]`, `left`; or `off: true` | pictures written to `thumbs-raw\`, and the ones the game has none for; `off`: this Rocket League gives no way to them |
@@ -303,6 +316,7 @@ the same name as `ev` too, an alias kept for the first spec.
 | `forfeit` | `match`, `team` (`blue`/`orange`), `score: [blue, orange]`, `elapsed` (game seconds) | a team gave up and the match has ended with that score. The core's `car-presets` plugin passes it on as `bm:forfeit` on the event bus |
 | `stream-score` | `my`, `their` (the user's team first), `ot`, `ended`, `start` (a new match), `guest` (a friend in a co-op match) | the score of the hub's offline match (or of the co-op match joined as a friend) while a stream overlay is on, on every change; never in another online match. Passed on as `bm:stream-score` |
 | `coop-result` | `match`, `blue`, `orange`, `overtime`, `players: [{ name, team, bot, score, goals, assists, saves, shots }]` | the co-op match this game hosted has ended. Passed on as `bm:coop-result` |
+| `match-result` | `match`, `action` (`set`, `sim`), `team` (the user's), `score: [blue, orange]`, `overtime`, `seconds` (left on the clock, `sim`), `players: [{ name, team, me, bot, goals, assists, saves, shots }]` | "Set result" or "Sim the rest" was confirmed in the pause menu. Passed on as `bm:match-result`; the core plugin sim-rest checks it and writes the result |
 | `kickoff-released` | `match`, `how` (`input`, `timeout`; `failed` when the game could not be paused), `held` (seconds) | the held first kickoff goes on: its countdown runs. Passed on as `bm:kickoff-released` (`{ match, how }`) |
 
 ### Bots give up
@@ -540,7 +554,20 @@ glows, a game that stutters after a few changes).
 The car's two colours are a colour override on its mesh while a look is on: the look's own, or the player's of the
 team being edited (freeplay may put the car on the other team, whose swatches cannot show them). BakkesMod paints
 every freeplay car grey unless `cl_freeplay_carcolor` is on, the same way; ours is set again when it changes. With
-the look gone the car is BakkesMod's and the game's again.
+the look gone the car is BakkesMod's and the game's again. In a match it is the same: the swatch nearest to a red on
+the blue team is a purple.
+
+A player may have an item mod code of their own on. BakkesMod puts it over the player's lists each time a car of theirs
+has loaded (after `PRI_TA.HandleLoadoutLoaded`), so the next car came with its parts and only our body. `keepLook`
+writes ours back, without another car. In a match the item mod also sets its colours every frame: there the base game's
+locker (`rlcareer_locker`) puts the match's code in its place and gives the player's back when the match is left. The
+career's own matches ask it before the load, everything else (co-op, drills) is asked for by `lockerForMatch`.
+An item mod code cannot say "no decal" (the encoder leaves out an item 0). `match-look`, `free-look`, `preview` and the
+looks of `crew-look` say it beside the code: `bare: { blue: true, orange: true }`. The status answers with `lookBare` (`b`,
+`o`, `bo` or empty); a plugin without that field is not asked again.
+
+In a friend's match `guestLocker` does the same for the guest's own car and asks for the player's code back itself as
+the match is left (an empty `locker.txt`: "nothing to wear").
 
 The rest of this section is about `itemmod_respawn` (Rocket League of December 2026 did not take the item mod in our
 tests, with or without it).

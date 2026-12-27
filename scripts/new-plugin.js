@@ -5,10 +5,11 @@
 /**
  * Makes a new plugin folder from an SDK template:
  *
- *   node scripts/new-plugin.js <id> [--template basic|section] [--name "My Plugin"] [--author you] [--out <folder>]
+ *   node scripts/new-plugin.js <id> [--template basic|section|ingame] [--name "My Plugin"] [--author you] [--out <folder>]
  *
  *   --template  basic (default): one tab in an existing section; section: a section of its own with two tabs,
- *               sub-tabs, sub-pages and a home card
+ *               sub-tabs, sub-pages and a home card; ingame: for Rocket League itself: a panel in the match, a page
+ *               of its own in the menu there, a part on a page that is there already and an entry in a menu
  *   --out       where the plugin folder is made (default: the current folder). Use
  *               "%USERPROFILE%\Documents\RL Career Core\plugins" to make it right where the game finds it.
  *
@@ -20,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
-const TEMPLATES = { basic: "basic-plugin", section: "section-plugin" };
+const TEMPLATES = { basic: "basic-plugin", section: "section-plugin", ingame: "ingame-plugin" };
 const ID = /^[a-z0-9][a-z0-9.-]{1,63}$/;
 
 /**
@@ -31,7 +32,7 @@ function newPlugin(opts) {
   const id = String(opts.id || "");
   if (!ID.test(id)) throw new Error(`"${id}" is not a valid id: 2-64 characters, a-z, 0-9, "." or "-", starting with a letter or digit`);
   const tpl = /** @type {Record<string, string>} */ (TEMPLATES)[opts.template || "basic"];
-  if (!tpl) throw new Error(`unknown template "${opts.template}" (basic or section)`);
+  if (!tpl) throw new Error(`unknown template "${opts.template}" (basic, section or ingame)`);
   const from = path.join(ROOT, "sdk", "templates", tpl);
   const to = path.resolve(opts.out || process.cwd(), id);
   if (fs.existsSync(to)) throw new Error(`${to} already exists`);
@@ -75,7 +76,7 @@ function parseArgs(argv) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.id || args.help) {
-    console.log('usage: node scripts/new-plugin.js <id> [--template basic|section] [--name "My Plugin"] [--author you] [--out <folder>]');
+    console.log('usage: node scripts/new-plugin.js <id> [--template basic|section|ingame] [--name "My Plugin"] [--author you] [--out <folder>]');
     process.exit(args.id ? 0 : 2);
   }
   try {
@@ -85,6 +86,7 @@ function main() {
     console.log("  1. Edit plugin.json (description, features, author, licence) and the code.");
     console.log(`  2. Check it:   node scripts/check-plugin.js "${dir}"`);
     console.log('  3. Try it:     put the folder into "Documents\\RL Career Core\\plugins" and restart the game.');
+    console.log(`  4. Share it:   node scripts/pack-plugin.js "${dir}" makes the ZIP players install.`);
     console.log("  Docs: sdk/README.md");
   } catch (e) {
     console.error(`Could not make the plugin: ${/** @type {Error} */ (e).message}`);

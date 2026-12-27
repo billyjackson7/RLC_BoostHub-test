@@ -7,6 +7,7 @@ const path = require("path");
 const lib = require("../installer/lib");
 const { MESSAGES, message } = require("../installer/messages");
 const { zipData, releaseName, INSTALL_NEEDS, preflight } = require("../scripts/make-release.js");
+const { tempDir } = require("./fixtures/temp");
 
 const ROOT = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
@@ -215,7 +216,7 @@ test("Install.bat and run.cmd: ASCII, no labels (LF-safe), no questions", () => 
 test("desktop.ps1: the plain game's desktop shortcut starts BoostHub and back, our icon, another mod's copy untouched", { skip: process.platform !== "win32" }, () => {
   const os = require("os");
   const cp = require("child_process");
-  const T = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-desk-"));
+  const T = tempDir("rlc-desk-");
   const root = path.join(T, "Install Ü");
   const hub = path.join(T, "Programs", "RL Career Hub");
   const other = path.join(T, "Other", "RL Career Hub");
@@ -269,4 +270,21 @@ test("release: named RLC BoostHub, holds what Install.bat needs, CRLF for batch 
   assert.equal(zipData("x/core/a.js", Buffer.from("a\n")).toString(), "a\n");
   const { problems } = preflight({ allowDirtyDll: true });
   assert.ok(!problems.some((p) => /Install\.bat needs|ASCII only/.test(p)), problems.join("; "));
+});
+
+test("installer: a developer build's start closes a hub that is still open, politely first, and makes its game copy", () => {
+  const bat = lib.devLauncher("RLC BoostHub");
+  const lines = bat.split("\r\n");
+  const at = (re) => lines.findIndex((l) => re.test(l));
+  const ps = lines[at(/^powershell /)];
+  assert.ok(ps.indexOf("CloseMainWindow") > 0 && ps.indexOf("CloseMainWindow") < ps.indexOf("Stop-Process"), "asked to close before it is ended");
+  assert.ok(at(/^powershell /) < at(/^start ""/), "and only then the new one starts");
+  // only this folder's hub, never another one and never what it started (Rocket League can be its child)
+  assert.ok(at(/^set "HUB=%~dp0game\\"$/) > 0 && ps.includes("$_.Path.StartsWith($env:HUB"));
+  assert.ok(!/taskkill|\/t\b/i.test(bat));
+  assert.equal((ps.match(/"/g) || []).length, 2, "one quoted command");
+  assert.ok(!ps.includes("%"), "nothing for the batch file to fill in");
+  // the installer writes this very file anew: its call and the end stand on one line
+  assert.match(lines[at(/^if not exist/)], /run\.cmd" --dev .*& exit \/b\)$/);
+  assert.ok(!/BakkesMod|RocketLeague/i.test(bat), "nothing else is closed");
 });

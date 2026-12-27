@@ -6,13 +6,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const inst = require("../installer/install.js");
 const lib = require("../installer/lib.js");
+const { tempDir } = require("./fixtures/temp");
 
 function world() {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bots-"));
+  const base = tempDir("rlc-bots-");
   const from = path.join(base, "from");
   const to = path.join(base, "to");
   const put = (rel, text) => (fs.mkdirSync(path.dirname(path.join(from, rel)), { recursive: true }), fs.writeFileSync(path.join(from, rel), text));

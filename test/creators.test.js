@@ -15,6 +15,7 @@ const W = require("../core/plugins/ranked/world");
 const CR = require("../core/plugins/y-social/creators");
 const engine = require("../core/plugins/y-social/engine");
 const logic = require("../core/plugins/y-social/logic");
+const { tempDir } = require("./fixtures/temp");
 
 const Y_DIR = path.join(__dirname, "..", "core", "plugins", "y-social");
 const roster = () => {
@@ -134,7 +135,7 @@ test("creators: the roster finds a creator by id, key, handle, the game's follow
 
 test("creators: every plugin gets the same roster as ctx.career.creators (and the SDK's test career too)", () => {
   const logger = new Logger({ console: false });
-  const kernel = new Kernel({ coreVersion: "0.1.0", dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "rlc-creators-")), logger, pluginDirs: [] });
+  const kernel = new Kernel({ coreVersion: "0.1.0", dataDir: tempDir("rlc-creators-"), logger, pluginDirs: [] });
   const a = kernel.career.forPlugin("a", () => true).creators;
   const b = kernel.career.forPlugin("b", () => true).creators;
   assert.equal(a, b, "one roster");
@@ -299,7 +300,7 @@ function fakeLeague() {
 }
 
 function bootY(league, settings = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ycreators-"));
+  const base = tempDir("rlc-ycreators-");
   const dir = path.join(base, "builtin");
   fs.mkdirSync(dir, { recursive: true });
   fs.cpSync(Y_DIR, path.join(dir, "y-social"), { recursive: true });

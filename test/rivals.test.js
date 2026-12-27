@@ -18,6 +18,7 @@ const R = require("../core/plugins/rivals/logic");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "rivals");
 const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
@@ -156,7 +157,7 @@ function bmPluginStub(base) {
 }
 
 function boot(game, opts = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-rivals-"));
+  const base = tempDir("rlc-rivals-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "rivals"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "rivals", f));
@@ -721,4 +722,27 @@ test("rivals window: one press, one list; English dates as everywhere else (19 A
   const src = fs.readFileSync(path.join(__dirname, "../core/plugins/rivals/ui.js"), "utf8");
   assert.match(src, /if \(challenging\) return;\s*challenging = true;/);
   assert.match(src, /return `\$\{Number\(d\)\} \$\{\["Jan"/);
+});
+
+test("rivals: a showmatch played with mutators settles nothing: no result, no head, no record, still to be played", async () => {
+  const game = fakeGame(playerCareer(), LIVE_GAME);
+  const { kernel, pushed } = boot(game);
+  const c = await scheduledShowmatch(game, kernel, kernel.services.get("rivals"));
+  const heads = () => JSON.stringify(game.state().players.map((p) => p.season));
+  const before = heads();
+  const r = await kernel.invoke("rivals", "playRL", { id: c.id, bestOf: 1, minutes: 5 });
+  // (the mutators plugin writes this as the match starts)
+  game.state().fixtures.find((f) => f.id === r.fixtureId).rlcMutators = { gravity: "low" };
+  game.run(`gameIn(${r.fixtureId}, 2, 1)`);
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  await new Promise((res) => setImmediate(res));
+  const now = D(game).ch[0];
+  assert.deepEqual([now.status, now.result || null, now.live || null], ["scheduled", null, null]);
+  assert.equal(heads(), before);
+  assert.equal(kernel.career.memory({ type: "challenge:played" }).length, 0);
+  assert.equal(pushed.some((m) => m.name === "rivals:result"), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(pushed.find((m) => m.name === "rivals:fun").data)), { home: 1, away: 0 });
+  assert.equal(game.state().fixtures.some((f) => f.rlcShow), false, "the fixture left the career");
+  assert.equal((await kernel.invoke("rivals", "view")).open.find((x) => x.id === c.id).canPlay, true);
+  kernel.stop();
 });

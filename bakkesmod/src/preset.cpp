@@ -113,6 +113,13 @@ PresetItem itemFrom(const SlotDef& s, const Json& v) {
 	return it;
 }
 
+/** a decal's id as the core makes them, or "" */
+std::string wrapId(const Json& v) {
+	const std::string id = v.str();
+	if (id == kNoDecal) return id;
+	return id.size() >= 8 && id.size() <= 40 && id.find_first_not_of("0123456789abcdef") == std::string::npos ? id : std::string();
+}
+
 }  // namespace
 
 Preset Preset::fromJson(const Json& j) {
@@ -134,6 +141,8 @@ Preset Preset::fromJson(const Json& j) {
 		std::string h = cleanHex(j["colors"][k].str());
 		if (!h.empty()) p.colors[k] = h;
 	}
+	p.wrap = wrapId(j["wrap"]["blue"]);
+	if (j["wrap"]["orange"].isString()) p.wrapOrange = wrapId(j["wrap"]["orange"]);
 	p.tidy();
 	return p;
 }
@@ -173,6 +182,13 @@ Json Preset::toJson() const {
 		}
 		j.set("colors", c);
 	}
+	if (wrap.empty() && !wrapOrange) j.set("wrap", Json());
+	else {
+		Json w = Json::object();
+		if (!wrap.empty()) w.set("blue", wrap);
+		if (wrapOrange) w.set("orange", *wrapOrange);
+		j.set("wrap", w);
+	}
 	return j;
 }
 
@@ -184,6 +200,12 @@ std::map<std::string, PresetItem> Preset::side(bool orangeTeam) const {
 			else out.erase(kv.first);
 		}
 	return out;
+}
+
+void Preset::setWrap(bool orangeTeam, const std::string& id) {
+	if (orangeTeam) wrapOrange = id;
+	else wrap = id;
+	tidy();
 }
 
 void Preset::setItem(const std::string& slot, bool orangeTeam, std::optional<PresetItem> item) {
@@ -198,6 +220,7 @@ void Preset::setItem(const std::string& slot, bool orangeTeam, std::optional<Pre
 }
 
 void Preset::tidy() {
+	if (wrapOrange && *wrapOrange == wrap) wrapOrange.reset();
 	for (auto it = orange.begin(); it != orange.end();) {
 		auto b = items.find(it->first);
 		bool sameAsBlue = b != items.end() && it->second.id > 0 && b->second == it->second;

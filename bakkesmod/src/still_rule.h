@@ -33,6 +33,8 @@ public:
 		return slow_ = low_ >= 2;
 	}
 	bool slow() const { return slow_; }
+	/** the hub knows it from last time: no need to run badly for twenty seconds first */
+	void known() { slow_ = true; }
 
 private:
 	int64_t from_ = 0, last_ = 0;

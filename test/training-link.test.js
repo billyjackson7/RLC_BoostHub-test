@@ -9,6 +9,7 @@ const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const makeLink = require("../core/plugins/training/link");
+const { tempDir } = require("./fixtures/temp");
 
 function pc(o = {}) {
   const did = [];
@@ -66,7 +67,7 @@ test("training link: one started by hand is never closed in the window, only whe
 
 const python = ["python3", "python"].find((p) => spawnSync(p, ["--version"]).status === 0);
 test("training link: server.py starts the server on a free port, waits until it listens and leaves a running one alone", { skip: python && process.platform !== "win32" ? false : "needs python3 and a shell" }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-tlink-"));
+  const dir = tempDir("rlc-tlink-");
   const put = (f, text) => (fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), fs.writeFileSync(path.join(dir, f), text), path.join(dir, f));
   put("start_match.py", "import socket\ndef server_listening(port):\n    s = socket.socket()\n    try:\n        s.connect(('127.0.0.1', port)); return True\n    except OSError:\n        return False\n    finally:\n        s.close()\n");
   put("rlbot/__init__.py", "");

@@ -5,12 +5,12 @@
 
 const test = require("node:test");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
 const P = require("../core/plugins/coop/party");
 const M = require("../core/plugins/coop/match");
 const makeCoop = require("../core/plugins/ranked/coop");
+const { tempDir } = require("./fixtures/temp");
 
 test("party messages: only known types, fixed fields, bounded values", () => {
   assert.equal(P.clean("party:dance", {}), null);
@@ -459,8 +459,47 @@ test("host start: bots that never say they have loaded do not hold the kickoff f
   assert.ok(lost >= 60000 && lost < 65000, `one that should say it and does not: the minute (${lost})`);
 });
 
+test("host start: a goal scored while the bots still load counts, the match is not put back to 0:0", async () => {
+  const run = async (before, during, says) => {
+    const f = fakeHost({ botsLoad: false });
+    let t = 0;
+    let shot = false;
+    f.io.now = () => t;
+    if (says != null) f.io.reports = () => says;
+    const spawn = f.io.spawnBots;
+    f.io.spawnBots = async (cars) => {
+      const r = await spawn(cars);
+      Object.assign(f.io.status().coop, { blue: before, orange: 0 });
+      return r;
+    };
+    f.io.sleep = async (ms) => {
+      t += ms;
+      const c = f.io.status().coop;
+      if (!shot && c && c.bots && t > 4000) (shot = true), (c.blue += during);
+    };
+    const r = await M.hostMatch(MATCH, f.io);
+    assert.equal(r.ok, true);
+    const starts = f.sent.filter((b) => b.action === "start");
+    assert.equal(starts.length, 1, "one start for one match");
+    return { t, keep: starts[0].keep };
+  };
+  for (const says of [0, null]) {
+    const live = await run(0, 1, says);
+    assert.equal(live.keep, true, "the plugin keeps the score when it is above 0:0 (coop::startHow)");
+    assert.ok(live.t < 6000, `the kickoff does not wait any longer: ${live.t}`);
+  }
+  // goals from before everybody was there never count, and another one does not make them count
+  assert.equal((await run(2, 0, 0)).keep, false);
+  const mixed = await run(2, 1, 0);
+  assert.equal(mixed.keep, false);
+  assert.ok(mixed.t < 6000, "put back at once, not after a minute of play");
+  // nobody scored: as before
+  const calm = await run(0, 0, 0);
+  assert.ok(calm.keep && calm.t >= 15000);
+});
+
 test("host start: which bots will say they have loaded is read from their files", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-reports-"));
+  const dir = tempDir("rlc-reports-");
   try {
     const car = (n, toml, spec) => {
       const f = path.join(dir, `${n}.bot.toml`);
@@ -478,6 +517,27 @@ test("host start: which bots will say they have loaded is read from their files"
     ];
     const g = require("../core/plugins/coop/game").makeGame({ ctx: { game: { get: () => null }, log: { info() {}, warn() {} } }, log: { info() {}, warn() {} } });
     assert.equal(g.reports(cars), 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("host start: the bots behind our relay load behind the game, the others as always (issue 103)", () => {
+  const dir = tempDir("rlc-soft-");
+  try {
+    const car = (n, toml, spec) => {
+      const f = path.join(dir, `${n}.bot.toml`);
+      fs.writeFileSync(f, toml);
+      if (spec) fs.writeFileSync(path.join(dir, `${n}.bots.json`), typeof spec === "string" ? spec : JSON.stringify(spec));
+      return { type: "rlbot", botToml: f };
+    };
+    const relay = 'run_command = "python #bots_relay"';
+    const cars = [car("ours", relay, { cmd: "x", perf: { level: 2 } }), car("old", 'run_command = "python"', { cmd: "y" }), car("broken", relay, "{"), car("original", 'run_command = "python"'), { type: "psyonix", skill: "Pro" }];
+    const g = require("../core/plugins/coop/game").makeGame({ ctx: { game: { get: () => null }, log: { info() {}, warn() {} } }, log: { info() {}, warn() {} } });
+    assert.equal(g.loadSoftly(cars), 1);
+    const spec = (n) => JSON.parse(fs.readFileSync(path.join(dir, `${n}.bots.json`), "utf8"));
+    assert.deepEqual(spec("ours"), { cmd: "x", perf: { level: 2 }, softLoad: true }, "everything else in the file stays");
+    assert.deepEqual(spec("old"), { cmd: "y" }, "a file left from an earlier match is not touched");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

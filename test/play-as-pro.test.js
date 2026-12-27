@@ -10,6 +10,7 @@ const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { objectTarget } = require("../core/kernel/hooks");
 const logic = require("../core/plugins/play-as-pro/logic");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "play-as-pro");
 const SAVE = process.env.RLC_TEST_SAVE || path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
@@ -17,7 +18,7 @@ const SAVE = process.env.RLC_TEST_SAVE || path.join(os.homedir(), "Documents", "
 /** a copy of the player career save, read from a temp folder (the original is never touched) */
 function saveCopy() {
   if (!fs.existsSync(SAVE)) return null;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-pap-"));
+  const dir = tempDir("rlc-pap-");
   const file = path.join(dir, "save.json");
   fs.copyFileSync(SAVE, file);
   return JSON.parse(fs.readFileSync(file, "utf8")).state;
@@ -150,7 +151,7 @@ test("play-as-pro: pro → player on the real save", (t) => {
 /** the plugin in a kernel, on a stand-in game: { league, engine } are the hookable parts */
 function boot(t, { league, engine }) {
   const scopes = { league };
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-pap-k-"));
+  const base = tempDir("rlc-pap-k-");
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "play-as-pro"), { recursive: true });
   const kernel = new Kernel({
     coreVersion: "0.1.0",

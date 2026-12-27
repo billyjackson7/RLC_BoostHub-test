@@ -88,6 +88,8 @@ void RLCareerCore::closeEditor(bool saved) {
 		ed_.open = false;
 		ed_.saveOpen = ed_.discardOpen = false;
 		ed_.hover.reset();
+		ed_.hoverWrap.clear();
+		ed_.wantDecals.clear();
 		ed_.hoverPaint.reset();
 		ed_.hoverColour.reset();
 		if (!saved) ed_.work = ed_.original;  // cancelled: what was saved stays
@@ -123,6 +125,22 @@ void RLCareerCore::previewNow() {
 			int paint = s && s->paint && cur.count(slot) ? cur[slot].paint : 0;
 			look.setItem(slot, o, PresetItem{id, paint});
 		}
+		// one of Rocket League's decals takes the own one off
+		if (slot == "decal") look.setWrap(o, id == -1 ? look.wrap : std::string());
+	}
+	if (!ed_.hoverWrap.empty()) look.setWrap(o, ed_.hoverWrap);
+	// a decal of the player's own: on the car it is made for, once its picture is ready
+	wraps::Ref own;
+	if (const OwnDecal* d = ownDecal(look.wrapOf(o))) {
+		if (!ed_.hoverWrap.empty() && bodyOf(look, o) != d->body) look.setItem("body", o, PresetItem{d->body, 0});
+		if (bodyOf(look, o) == d->body) {
+			if (!d->file.empty()) own.hash = d->hash, own.file = d->file, own.body = d->body;
+			else if (ed_.wantDecals.insert(d->hash).second) {
+				Json p = Json::object();
+				p.set("hash", d->hash);
+				box_.sendEvent("decal-want", p);
+			}
+		}
 	}
 	if (ed_.hoverPaint) {
 		auto cur = look.side(o);
@@ -135,10 +153,13 @@ void RLCareerCore::previewNow() {
 	}
 	Json j = look.toJson();
 	j.set("team", o ? "orange" : "blue");
+	j.set("decal", own.hash);
 	if (j.dump() == ed_.lastSent.dump()) return;
 	ed_.lastSent = j;
 	LiveRequest r;
 	r.preset = look;
+	r.wrap.side[o ? 1 : 0] = own;
+	r.wrap.bare[o ? 1 : 0] = look.wrapOf(o) == kNoDecal;
 	r.orange = o;
 	r.at = nowMs();
 	pending_ = r;
@@ -146,9 +167,60 @@ void RLCareerCore::previewNow() {
 
 void RLCareerCore::choose(const std::string& slot, std::optional<PresetItem> item) {
 	ed_.work.setItem(slot, ed_.orange, item);
+	if (slot == "decal") {
+		// "the same as blue" takes blue's own decal too; any other one takes the own one off this team
+		if (ed_.orange && !item) ed_.work.wrapOrange.reset();
+		else ed_.work.setWrap(ed_.orange, "");
+	}
 	ed_.hover.reset();
+	ed_.hoverWrap.clear();
 	previewNow();
 	if (pending_) pending_->at = 0;
+}
+
+/** a decal of the player's own goes on, and the preset gets the car it is made for (as in the hub's garage) */
+void RLCareerCore::chooseWrap(const std::string& id) {
+	const OwnDecal* d = ownDecal(id);
+	if (!d) return;
+	ed_.work.setWrap(ed_.orange, id);
+	auto cur = ed_.work.side(ed_.orange);
+	if (!cur.count("body") || cur["body"].id != d->body) ed_.work.setItem("body", ed_.orange, PresetItem{d->body, 0});
+	ed_.hover.reset();
+	ed_.hoverWrap.clear();
+	previewNow();
+	if (pending_) pending_->at = 0;
+}
+
+const RLCareerCore::OwnDecal* RLCareerCore::ownDecal(const std::string& id) const {
+	if (!id.empty())
+		for (const OwnDecal& d : ed_.decals)
+			if (d.id == id) return &d;
+	return nullptr;
+}
+
+int RLCareerCore::bodyOf(const Preset& p, bool orange) const {
+	const auto cur = p.side(orange);
+	const auto f = cur.find("body");
+	return f != cur.end() ? f->second.id : drivenBody_;
+}
+
+/** the own decals the list shows: for this car (or every one of them), by the search */
+std::vector<const RLCareerCore::OwnDecal*> RLCareerCore::visibleDecals() {
+	std::vector<const OwnDecal*> out;
+	const std::string q = foldForSearch(ed_.search);
+	const int body = ed_.fitOnly ? bodyOf(ed_.work, ed_.orange) : 0;
+	for (const OwnDecal& d : ed_.decals) {
+		if (body > 0 && d.body != body) continue;
+		bool ok = true;
+		for (size_t a = 0; ok && a < q.size();) {
+			size_t b = q.find(' ', a);
+			if (b == std::string::npos) b = q.size();
+			if (b > a && d.fold.find(q.substr(a, b - a)) == std::string::npos) ok = false;
+			a = b + 1;
+		}
+		if (ok) out.push_back(&d);
+	}
+	return out;
 }
 
 std::string RLCareerCore::itemName(const std::string& list, int id) const {
@@ -223,6 +295,22 @@ void* RLCareerCore::thumbTexture(const std::string& pkg) {
 			else ++k;
 		}
 	}
+	return t.img->GetImGuiTex();
+}
+
+/** the small picture of an own decal; kept by what is on it, so one that was painted on shows its new face */
+void* RLCareerCore::decalThumb(const OwnDecal& d) {
+	Thumb& t = thumbs_["own:" + d.hash];
+	const int64_t now = nowMs();
+	t.used = now;
+	if (t.img) return t.img->GetImGuiTex();
+	if ((t.missing && now - t.checkedAt < 4000) || thumbLoadsThisFrame_ >= 6) return nullptr;
+	thumbLoadsThisFrame_++;
+	t.checkedAt = now;
+	std::error_code ec;
+	t.missing = d.thumb.empty() || !fs::exists(d.thumb, ec);
+	if (t.missing) return nullptr;
+	t.img = std::make_shared<ImageWrapper>(d.thumb, false, true);
 	return t.img->GetImGuiTex();
 }
 
@@ -369,6 +457,7 @@ void RLCareerCore::pollPad() {
 		ed_.focus = 0;
 		ed_.search[0] = 0;
 		ed_.hover.reset();
+		ed_.hoverWrap.clear();
 		ed_.scrollToFocus = true;
 	};
 	if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) goSlot(slotIndex() - 1);
@@ -376,6 +465,7 @@ void RLCareerCore::pollPad() {
 	if (pressed(XINPUT_GAMEPAD_X)) {
 		ed_.orange = !ed_.orange;
 		ed_.hover.reset();
+		ed_.hoverWrap.clear();
 		previewNow();
 		if (pending_) pending_->at = 0;
 	}

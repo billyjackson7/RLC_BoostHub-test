@@ -16,6 +16,7 @@ const X = require("../core/plugins/ranked/texts");
 const P = require("../core/plugins/ranked/posts");
 const LV = require("../core/plugins/ranked/live");
 const F = require("../core/plugins/ranked/forfeit");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "ranked");
 const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
@@ -535,7 +536,7 @@ function playerCareer(mode = "player") {
 }
 
 function boot(game, settings = {}, withClan = false) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ranked-"));
+  const base = tempDir("rlc-ranked-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "ranked"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "ranked", f));
@@ -597,6 +598,38 @@ test("ranked: a player career: start rank, queue, quick sim, the ladder, profile
   assert.ok(lb.rows.every((r, i) => i === 0 || r.mmr <= lb.rows[i - 1].mmr));
   const fa = await inv("leaderboard", { mode: 2, filter: "fa" });
   assert.ok(fa.rows.every((r) => r.fa));
+  // both places in every row, whatever is on screen: in the world and in the region; every peak with its rank
+  const count = {};
+  for (const r of lb.rows) {
+    if (r.kind === "u") continue;
+    assert.ok(r.worldPos >= r.regionPos && r.regionPos >= 1, `${r.name}: ${r.worldPos} in the world, ${r.regionPos} in ${r.region}`);
+    assert.ok(r.regionPos > (count[r.region] || 0), "the places in a region go up down the world's list");
+    count[r.region] = r.regionPos;
+    if (r.peak != null) assert.ok(r.peak >= r.mmr && r.peakRank, "a peak is never below the MMR and never without its rank");
+  }
+  for (const region of ["eu", "na"]) {
+    const own = await inv("leaderboard", { mode: 2, region });
+    assert.ok(own.rows.every((r) => r.region === region));
+    for (const r of own.rows.filter((x) => x.kind !== "u").slice(0, 20)) {
+      const inWorld = lb.rows.find((x) => x.key === r.key);
+      if (inWorld) assert.deepEqual([inWorld.worldPos, inWorld.regionPos], [r.worldPos, r.regionPos], "the same places on both lists");
+    }
+  }
+  // far down the thin part of the ladder too: a row says what the profile behind it says, and the user fits in between
+  for (const region of ["oce", "eu"]) {
+    const deep = await inv("leaderboard", { mode: 2, region, limit: 200 });
+    for (const r of [deep.rows[0], deep.rows.at(-1)].filter((x) => x && x.kind !== "u")) {
+      const pr = await inv("profile", { key: r.key });
+      assert.deepEqual([pr.modes[2].pos, pr.modes[2].regionPos], [r.worldPos, r.regionPos], `${r.name} on the list and in the profile`);
+    }
+    const all = [...deep.rows, ...((deep.me && deep.me.around) || [])].filter((r) => r.worldPos != null).sort((a, b) => b.mmr - a.mmr);
+    for (let i = 1; i < all.length; i++) assert.ok(all[i].mmr === all[i - 1].mmr || all[i].worldPos >= all[i - 1].worldPos, `${all[i].name} (${all[i].mmr}) after ${all[i - 1].name} (${all[i - 1].mmr})`);
+  }
+  // the search keeps everybody's place
+  const who = lb.rows.find((r) => r.kind === "p");
+  const found = await inv("leaderboard", { mode: 2, search: who.name.toUpperCase().slice(0, 6) });
+  assert.equal(found.rows.find((r) => r.key === who.key).pos, who.pos);
+  assert.equal((await inv("leaderboard", { mode: 2, search: "nobody is called this" })).rows.length, 0);
   const eu = await inv("leaderboard", { mode: 3, region: "eu", filter: "pros" });
   assert.ok(eu.rows.every((r) => r.region === "eu" && (r.kind === "p" || r.kind === "u")));
   kernel.settings.set("ranked", "showRandoms", false);
@@ -844,6 +877,16 @@ test("ranked: orgs sign from the ladder; a manager invites unknown players to a 
     assert.ok(s.players.length > players);
   }
   kernel.stop();
+});
+
+test("ranked: clubs look for the young ones on the ladder; at 20 to 23 fewer, and none of them a star (issue 114)", () => {
+  const W = require("../core/plugins/ranked/world");
+  const at = (age) => W.ladderSigning(age);
+  assert.deepEqual(at(16), at(18.9));
+  assert.deepEqual([at(17).cap, at(17).chance], [86, 1]);
+  for (let a = 19; a <= 25; a++) assert.ok(at(a).cap <= at(a - 1).cap && at(a).chance <= at(a - 1).chance && at(a).more <= at(a - 1).more, `at ${a}`);
+  for (const a of [21, 22, 23]) assert.ok(at(a).cap + at(a).more < 82, `no star at ${a}, not later either`);
+  assert.ok(at(25).chance > 0, "some still make it");
 });
 
 // ------------------------------------------------------------------ the live match: screens, cancel, posts
@@ -1911,7 +1954,7 @@ test("ranked: posts after a forfeit say so, in both languages", () => {
 
 test("ranked: forfeits in Rocket League: the profile goes to our BakkesMod plugin, its report makes it a forfeit win, then it is cleared", async () => {
   const game = fakeGame(playerCareer());
-  const bm = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ranked-bm-"));
+  const bm = tempDir("rlc-ranked-bm-");
   const root = path.join(bm, "data", "rlcareercore");
   fs.mkdirSync(path.join(root, "to-core"), { recursive: true });
   game.run("bmRoot = __v", bm);
@@ -3297,7 +3340,7 @@ test("ranked: the leaderboards page: mode and region switch, filter, your positi
     const text = win.textOf(host);
     assert.match(text, /CompetitiveLeaderboards/);
     assert.match(text, /Your position#/);
-    assert.match(text, /#RankMMRPlayerOrgRegionTrend/);
+    assert.match(text, /#RankMMRPlayerOrgRegionWorldPeakTrend/);
     const keys = win.buttons(host).map((b) => b.attrs["data-focus-key"]);
     for (const k of ["ranked/lb/mode/1", "ranked/lb/mode/3", "ranked/lb/r/all", "ranked/lb/r/eu", "ranked/lb/r/ssa"]) assert.ok(keys.includes(k), k);
     assert.equal(win.find(host, (n) => [].concat(n.attrs.class || []).includes("rk-place")).length, 3, "crown, 2 and 3");
@@ -3392,7 +3435,7 @@ test("ranked: the editor sets the season's rules of a career (wins per reward le
 
 test("ranked: the next match from inside Rocket League: the offer after a result, the hold queues the same mode, the stages go to the game", async () => {
   const game = fakeGame(playerCareer());
-  const bm = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ranked-next-"));
+  const bm = tempDir("rlc-ranked-next-");
   const root = path.join(bm, "data", "rlcareercore");
   fs.mkdirSync(path.join(root, "to-core"), { recursive: true });
   game.run("bmRoot = __v", bm);

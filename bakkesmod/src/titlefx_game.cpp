@@ -94,6 +94,7 @@ void RLCareerCore::handleTitleFx(const Json& c) {
 	tfxFails_ = 0;
 	tfxLast_.clear();
 	tfxWrote_.clear();
+	tfxShown_.clear();
 	tfxChecked_.clear();
 	tfxHeldSaid_ = 0;
 	logLine("title effects: " + std::to_string(list.size()) + " player(s)");
@@ -165,6 +166,30 @@ void RLCareerCore::refreshClanHud() {
 	if (board) refresh(hud, "PRIData", false);
 }
 
+// "S11 {Legend} TOURNAMENT WINNER": the braces stand for the rank's emblem. Only the row's own SetPlayerTitle draws it,
+// from the title's id; the same text written into the row shows the braces. The function is taken only when it looks
+// like the one we know (one parameter, a name called TitleId): anything else gets the title in plain words.
+bool RLCareerCore::titleById(void* row, const std::string& id) {
+	const int at = reflect_->onlyParam(row, "SetPlayerTitle", "TitleId", sizeof(FNameRaw));
+	bool ok = at == 0;
+	if (ok) {
+		auto it = tfxIds_.find(id);
+		if (it == tfxIds_.end()) {
+			const titlefx::NameParts n = titlefx::nameParts(id);
+			if (tfxIds_.size() > 256) tfxIds_.clear();
+			it = tfxIds_.emplace(id, std::make_pair(gameWrapper->GetFNameIndexByString(n.base), n.number)).first;
+		}
+		FNameRaw name{it->second.first, it->second.second};
+		if (name.index <= 0) return false;  // Rocket League does not know this title (any more)
+		ok = reflect_->call(row, "SetPlayerTitle", &name, sizeof name);
+	}
+	if (!tfxIdSaid_) {
+		tfxIdSaid_ = true;
+		logLine(std::string("title effects: titles with a rank's emblem ") + (ok ? "are set by Rocket League itself" : "are shown in words (SetPlayerTitle is not the one we know)"));
+	}
+	return ok;
+}
+
 void RLCareerCore::titleFxFrame(int64_t now) {
 	// Refresh clan HUD rows when dirty, or while the scoreboard is open (so RL never drops the local player's tag).
 	// (and everybody's MMR in front of the names: handleBoardNames)
@@ -226,8 +251,21 @@ void RLCareerCore::titleFxFrame(int64_t now) {
 		// does: the titles flickered between ours and the one equipped in Rocket League), and now and then anyway
 		// (its colour can go back alone)
 		// (held titles come by here four times a second: that often an open scoreboard gets them, see titlefx::again)
-		if (last == sig && !titlefx::again(f.text, reflect_->string(row, "XPTitle"), now - wrote, held, scoreboardOpen_)) continue;
+		// (a title Rocket League set by its id reads there in the game's own words, with the emblem: what stood there at
+		// the first look after it is the one to compare with)
+		const std::string shown = reflect_->string(row, "XPTitle");
+		const auto byId = tfxShown_.find(row);
+		if (byId != tfxShown_.end() && byId->second.empty()) byId->second = shown;
+		if (last == sig && !titlefx::again(byId != tfxShown_.end() ? byId->second : f.text, shown, now - wrote, held, scoreboardOpen_)) continue;
 		wrote = now;
+		// a held title with a rank's emblem: Rocket League sets it, text, emblem and colours
+		if (held && !w->id.empty() && titleById(row, w->id)) {
+			tfxFails_ = 0;
+			last = sig;
+			tfxShown_[row].clear();
+			continue;
+		}
+		tfxShown_.erase(row);
 		// the row's table, its index, and the store
 		void* shell = reflect_->object(row, "Shell");
 		void* store = shell ? reflect_->object(shell, "DataStore") : nullptr;
@@ -258,7 +296,7 @@ void RLCareerCore::titleFxFrame(int64_t now) {
 			logLine(std::string("title effects: ") + (w->fx == titlefx::Effect::None ? "held" : titlefx::effectName(w->fx)) + " on " + (key == "@you" ? "you" : key));
 		last = sig;
 	}
-	if (tfxLast_.size() > 64) tfxLast_.clear(), tfxWrote_.clear(), tfxChecked_.clear();
+	if (tfxLast_.size() > 64) tfxLast_.clear(), tfxWrote_.clear(), tfxChecked_.clear(), tfxShown_.clear();
 }
 
 }  // namespace rlcc

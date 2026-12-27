@@ -3,15 +3,15 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 
 const I = require("../core/boot/ingame.js");
 const S = require("../core/plugins/ingame/scene.js");
 const activate = require("../core/plugins/ingame/main.js");
+const { tempDir } = require("./fixtures/temp");
 
 test("ingame: the menu for everybody with BakkesMod, unless they chose the window or a part of it is off", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ingame-"));
+  const dir = tempDir("rlc-ingame-");
   const was = process.env.BOOSTHUB_INGAME;
   delete process.env.BOOSTHUB_INGAME;
   try {

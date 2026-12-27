@@ -70,7 +70,8 @@ Each bot gets a profile JSON (see `profile.example.json`), written by `../brain.
 
 - `difficulty_tier` from the rank the plugin already uses for the match (`Bronze_1` … `Supersonic_Legend`),
 - `temperature`, `reaction_delay_ms`, `aim_noise_radians` from that tier, times the settings in %,
-- `traits` from the career player's playstyle and a hash of the player id: the same player plays the same way every
+- `traits` from the career player's attributes (OFF aggression, MEC ground and air mechanics, DEF discipline, PAS teamplay,
+  DEM demolition), without them from his playstyle and a hash of the player id: the same player plays the same way every
   match.
 
 ## Tier values

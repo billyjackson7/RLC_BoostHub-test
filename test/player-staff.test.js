@@ -9,7 +9,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const M = require("../core/plugins/player-staff/model");
@@ -18,6 +17,7 @@ const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
 const { validateManifest } = require("../core/kernel/manifest");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "player-staff");
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -129,7 +129,7 @@ function fakeGame(state) {
 }
 
 function boot(game, extra = []) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-pstaff-"));
+  const base = tempDir("rlc-pstaff-");
   const builtin = path.join(base, "builtin");
   for (const id of ["player-staff", ...extra]) {
     const dir = path.join(__dirname, "..", "core", "plugins", id);

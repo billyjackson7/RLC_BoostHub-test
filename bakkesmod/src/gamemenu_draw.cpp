@@ -286,6 +286,9 @@ Icon iconOf(Action a) {
 	case Action::Resume: return Icon::Play;
 	case Action::Settings: return Icon::Gear;
 	case Action::Stats: return Icon::Bars;
+	case Action::SetResult: return Icon::Target;
+	case Action::SimRest: return Icon::Next;
+	case Action::ApplyResult: return Icon::Trophy;
 	case Action::Forfeit: return Icon::Flag;
 	case Action::SearchAgain: return Icon::Next;
 	case Action::ToHub: return Icon::Home;
@@ -410,7 +413,9 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 	const float bw = 780.f * s, pad = 44.f * s, head = 132.f * s, rowH = 76.f * s, gap = 10.f * s, foot = 58.f * s;
 	const float rowsH = list.size() * rowH + (list.size() - 1) * gap;
 	const float statsH = 56.f * s + 2 * 50.f * s + players * 40.f * s + 16.f * s;
-	const float bh = head + std::max(rowsH, st.stats ? statsH : rowsH) + foot + 8.f * s;
+	const float editH = 104.f * s + 30.f * s + 2 * 12.f * s + static_cast<float>(st.result.rows.size()) * 46.f * s + 60.f * s + 74.f * s;
+	const float saidH = st.said.empty() && !st.asked ? 0.f : 34.f * s;
+	const float bh = head + (st.edit ? editH : std::max(rowsH, st.stats ? statsH : rowsH)) + saidH + foot + 8.f * s;
 	const float bx = std::round((W - bw) * 0.5f), by = std::round(std::max(30.f * s, (H - bh) * 0.5f) + (1.f - a) * 18.f * s);
 	const ImVec2 b0(bx, by), b1(bx + bw, by + bh);
 	// fully covering: Rocket League's own pause box lies under ours (it keeps the game paused) and must not shine through
@@ -423,9 +428,9 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 	dl->AddRectFilled(t0, t1, col(0xffffff, 0.045f * a), 12.f * s);
 	dl->AddRect(t0, t1, col(0xffffff, 0.12f * a), 12.f * s, ImDrawCornerFlags_All, 1.f * s);
 	icon(dl, Icon::Pause, V((t0.x + t1.x) * 0.5f, (t0.y + t1.y) * 0.5f), 34.f * s, col(kGold, a), s);
-	const std::string title = st.stats ? board::upper(label(Action::Stats, de)) : (de ? "SPIEL PAUSIERT" : "GAME PAUSED");
+	const std::string title = st.edit ? board::upper(label(Action::SetResult, de)) : st.stats ? board::upper(label(Action::Stats, de)) : (de ? "SPIEL PAUSIERT" : "GAME PAUSED");
 	text(dl, fSemi, 34.f * s, V(t1.x + 24.f * s, by + 36.f * s), col(kText, a), title);
-	const std::string under = st.stats ? (de ? "Der Stand im Moment" : "The match so far") : (de ? "W\xC3\xA4hle eine Option" : "Choose an option");
+	const std::string under = st.edit ? (de ? "So z\xC3\xA4hlt das Match" : "This is how the match counts") : st.stats ? (de ? "Der Stand im Moment" : "The match so far") : (de ? "W\xC3\xA4hle eine Option" : "Choose an option");
 	text(dl, fBody, 19.f * s, V(t1.x + 25.f * s, by + 78.f * s), col(kDim, a), under);
 	{
 		// right: the match's name over the score and the clock
@@ -437,7 +442,87 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 	}
 
 	float y = by + head;
-	if (!st.stats) {
+	if (st.edit) {
+		const ResultEdit& e = st.result;
+		const bool frozen = st.asked != 0;
+		const float aa = a * (frozen ? 0.55f : 1.f);
+		// one value: the number with a small arrow on each side (the mouse: left half less, right half more)
+		auto cell = [&](int line, int c, float cx, float cy, float w, float h, float size, int value, uint32_t ink) {
+			const ImVec2 c0(cx - w * 0.5f, cy - h * 0.5f), c1(cx + w * 0.5f, cy + h * 0.5f);
+			const bool focus = e.line == line && e.col == c && !frozen;
+			if (focus) goldRow(dl, c0, c1, 9.f * s, s, aa);
+			else {
+				dl->AddRectFilled(c0, c1, col(0xffffff, 0.045f * aa), 9.f * s);
+				dl->AddRect(c0, c1, col(0xffffff, 0.09f * aa), 9.f * s, ImDrawCornerFlags_All, 1.f * s);
+			}
+			textC(dl, fBlack, size, cx, cy - size * 0.66f, col(focus ? kText : ink, aa), numText(value));
+			const float ax = w * 0.5f - 13.f * s, u = 5.f * s;
+			const ImU32 ac = col(focus ? kGold2 : 0xffffff, (focus ? 1.f : 0.28f) * aa);
+			dl->AddTriangleFilled(V(cx - ax - u, cy), V(cx - ax + u * 0.7f, cy - u), V(cx - ax + u * 0.7f, cy + u), ac);
+			dl->AddTriangleFilled(V(cx + ax + u, cy), V(cx + ax - u * 0.7f, cy - u), V(cx + ax - u * 0.7f, cy + u), ac);
+			if (!frozen && in.mouse.x >= c0.x && in.mouse.x <= c1.x && in.mouse.y >= c0.y && in.mouse.y <= c1.y && (in.mouseMoved || in.click))
+				out.editLine = line, out.editCol = c, out.editBy = in.click ? (in.mouse.x < cx ? -1 : 1) : 0;
+		};
+		// the score: the teams' names outside, the two numbers in the middle
+		const float mid = (L + R) * 0.5f, sy = y + 40.f * s;
+		for (int t = 0; t < 2; t++) {
+			const float cx = mid + (t ? 1.f : -1.f) * 86.f * s;
+			cell(0, t, cx, sy, 132.f * s, 76.f * s, 46.f * s, e.score[t], lighten(sn.cols[t], 0.4f));
+			const std::string nm = ellipsize(fSemi, 22.f * s, board::upper(sn.names[t]), 170.f * s);
+			if (t) text(dl, fSemi, 22.f * s, V(cx + 84.f * s, sy - 14.f * s), col(kText, aa), nm);
+			else textR(dl, fSemi, 22.f * s, cx - 84.f * s, sy - 14.f * s, col(kText, aa), nm);
+		}
+		textC(dl, fBlack, 34.f * s, mid, sy - 24.f * s, col(kDim, aa), ":");
+		y += 104.f * s;
+		const char* heads[] = {de ? "TORE" : "GOALS", de ? "VORL." : "ASSISTS", de ? "PARADEN" : "SAVES"};
+		const float cols[] = {R - 316.f * s, R - 190.f * s, R - 64.f * s};
+		for (int c = 0; c < 3; c++) textC(dl, fSemi, 14.f * s, cols[c], y, col(kFaint, aa), heads[c]);
+		// only the score was changed: these goals still need somebody, and the hub finds them
+		if (const int open = openGoals(e)) {
+			const std::string n = std::to_string(open);
+			text(dl, fSemi, 15.f * s, V(L + 18.f * s, y - 1.f * s), col(kGold2, aa),
+			     open == 1 ? (de ? "1 Tor ohne Sch\xC3\xBC" "tzen: BoostHub teilt es zu" : "1 goal without a scorer: BoostHub hands it out")
+			               : n + (de ? " Tore ohne Sch\xC3\xBC" "tzen: BoostHub teilt sie zu" : " goals without a scorer: BoostHub hands them out"));
+		}
+		y += 30.f * s;
+		int team = -1;
+		for (size_t i = 0; i < e.rows.size(); i++) {
+			const EditRow& r = e.rows[i];
+			if (team >= 0 && r.team != team) y += 12.f * s;
+			team = r.team;
+			dl->AddRectFilled(V(L, y), V(R, y + 40.f * s), r.me ? col(kGold, 0.10f * aa) : col(0xffffff, 0.03f * aa), 8.f * s);
+			dl->AddRectFilled(V(L, y + 5.f * s), V(L + 4.f * s, y + 35.f * s), col(sn.cols[r.team], aa), 2.f * s);
+			text(dl, fBody, 20.f * s, V(L + 18.f * s, y + 7.f * s), col(r.me ? kGold2 : kText, aa), ellipsize(fBody, 20.f * s, r.name, cols[0] - L - 90.f * s));
+			for (int c = 0; c < 3; c++) cell(static_cast<int>(i) + 1, c, cols[c], y + 20.f * s, 108.f * s, 34.f * s, 21.f * s, r.v[c], kText);
+			y += 46.f * s;
+		}
+		y += 12.f * s;
+		// overtime: yes or no
+		{
+			const ImVec2 r0(L, y), r1(R, y + 46.f * s);
+			const bool focus = e.line == e.otLine() && !frozen;
+			if (focus) goldRow(dl, r0, r1, 10.f * s, s, aa);
+			else plainRow(dl, r0, r1, 10.f * s, s, aa);
+			text(dl, fSemi, 20.f * s, V(L + 18.f * s, y + 10.f * s), col(kText, aa), de ? "Verl\xC3\xA4ngerung" : "Overtime");
+			textR(dl, fSemi, 20.f * s, R - 18.f * s, y + 10.f * s, col(e.ot ? kGold2 : kDim, aa), e.ot ? (de ? "Ja" : "Yes") : (de ? "Nein" : "No"));
+			if (!frozen && in.mouse.x >= L && in.mouse.x <= R && in.mouse.y >= y && in.mouse.y <= y + 46.f * s && (in.mouseMoved || in.click))
+				out.editLine = e.otLine(), out.editCol = 0, out.editBy = in.click ? 1 : 0;
+			y += 60.f * s;
+		}
+		{
+			const std::string why = editWhy(e);
+			const ImVec2 r0(L, y), r1(R, y + 60.f * s);
+			const bool focus = e.line == e.applyLine() && !frozen;
+			if (focus) goldRow(dl, r0, r1, 12.f * s, s, aa);
+			else plainRow(dl, r0, r1, 12.f * s, s, aa);
+			textC(dl, fSemi, 24.f * s, mid, y + 13.f * s, col(why.empty() ? kText : kFaint, aa), why.empty() ? label(Action::ApplyResult, de) : whyText(why, de));
+			if (!frozen && in.mouse.x >= L && in.mouse.x <= R && in.mouse.y >= y && in.mouse.y <= y + 60.f * s && (in.mouseMoved || in.click)) {
+				out.editLine = e.applyLine();
+				if (in.click && why.empty()) out.editApply = true;
+			}
+			y += 74.f * s;
+		}
+	} else if (!st.stats) {
 		// the rows: an icon, the title, a line under it; the one in focus in gold
 		const float targetY = y + st.focus * (rowH + gap);
 		*in.focusY = *in.focusY < 0.f ? targetY : *in.focusY + (targetY - *in.focusY) * std::min(1.f, in.dt * 18.f);
@@ -454,6 +539,7 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 			if (in.mouse.x >= L && in.mouse.x <= R && in.mouse.y >= y && in.mouse.y <= y + rowH && it.enabled) {
 				if (in.mouseMoved || in.click) out.hoverFocus = static_cast<int>(i);
 				if (it.action == Action::Forfeit) out.overForfeit = true;
+				else if (it.action == Action::SimRest) out.overSim = true;
 				else if (in.click) out.clicked.push_back(it.action);
 			}
 			const uint32_t ink = !it.enabled ? kFaint : focus ? kText : 0xe2e4e8;
@@ -466,9 +552,9 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 			if (it.action == Action::Forfeit && !in.forfeitKeys.empty()) sub += (de ? " (auch " : " (or hold ") + in.forfeitKeys + ")";
 			if (it.why == "behind") sub = de ? "Nur im R\xC3\xBC" "ckstand m\xC3\xB6" "glich" : "Only while behind";
 			text(dl, fBody, 17.f * s, V(L + 123.f * s, y + 44.f * s), col(it.enabled ? kDim : kFaint, a), sub);
-			if (it.action == Action::Forfeit && focus && st.holdSince) {
+			if ((it.action == Action::Forfeit || it.action == Action::SimRest) && focus && st.holdSince) {
 				const float f = std::min(1.f, (in.now - st.holdSince) / static_cast<float>(kForfeitHoldMs));
-				dl->AddRectFilled(V(L + 2.f * s, y + rowH - 5.f * s), V(L + 2.f * s + (R - L - 4.f * s) * f, y + rowH - 2.f * s), col(0xe04848, a), 2.f * s);
+				dl->AddRectFilled(V(L + 2.f * s, y + rowH - 5.f * s), V(L + 2.f * s + (R - L - 4.f * s) * f, y + rowH - 2.f * s), col(it.action == Action::Forfeit ? 0xe04848 : kGold, a), 2.f * s);
 			}
 			y += rowH + gap;
 		}
@@ -497,6 +583,9 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 		if (in.click && in.mouse.x >= bx && in.mouse.x <= bx + bw && in.mouse.y >= by && in.mouse.y <= by + bh) out.back = true;
 	}
 
+	// what the hub says: it works on it, or why it did not
+	if (saidH > 0.f) textC(dl, fSemi, 18.f * s, (L + R) * 0.5f, by + bh - foot - 30.f * s, col(st.asked ? kGold2 : 0xff8b8b, a), st.asked ? (de ? "Der Hub \xC3\xBC" "bernimmt das Ergebnis \xE2\x80\xA6" : "The hub takes over the result \xE2\x80\xA6") : whyText(st.said, de));
+
 	// the foot: the buttons, faint, at the bottom of the box
 	const float fy = by + bh - 44.f * s;
 	dl->AddLine(V(L, fy - 14.f * s), V(R, fy - 14.f * s), col(0xffffff, 0.06f * a), 1.f);
@@ -507,7 +596,11 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 		text(dl, fBody, 16.f * s, V(hx, fy + 0.5f * s), col(kDim, a), t);
 		hx += textW(fBody, 16.f * s, t) + 26.f * s;
 	};
-	if (st.stats) hint("B", de ? "Zur\xC3\xBC" "ck" : "Back");
+	if (st.edit) {
+		hint("A", "+1");
+		hint("LB", "-1");
+		hint("B", de ? "Zur\xC3\xBC" "ck" : "Back");
+	} else if (st.stats) hint("B", de ? "Zur\xC3\xBC" "ck" : "Back");
 	else {
 		hint("A", de ? "Ausw\xC3\xA4hlen" : "Select");
 		hint("B", de ? "Fortsetzen" : "Resume");

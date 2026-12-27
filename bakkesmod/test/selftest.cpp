@@ -20,6 +20,7 @@
 #include "board.h"
 #include "botnames.h"
 #include "stream.h"
+#include "panels.h"
 #include "match_length.h"
 #include "coop.h"
 #include "report.h"
@@ -29,11 +30,16 @@
 #include "quick_chat.h"
 #include "quick_words.h"
 #include "titlefx.h"
+#include "wraps.h"
 #include "binds.h"
 #include "json.h"
 #include "loadout_code.h"
 #include "local-portrait.h"
 #include "keys.h"
+#define NOMINMAX
+#include "perf.h"
+#undef near  // windows.h
+#undef far
 #include "caster.h"
 #include "ingame.h"
 #include "pads_plan.h"
@@ -45,6 +51,8 @@
 #include "depth.h"
 #include "util.h"
 #include "freeze.h"
+
+#include <process.h>
 
 using namespace rlcc;
 
@@ -152,6 +160,18 @@ static void testPreset() {
 	CHECK(p.orange.size() == 1 && p.orange.count("decal") && p.orange["decal"].id == 0);  // same-as-blue and own-without-blue dropped
 	CHECK(p.colors.size() == 1 && p.colors["blue"] == "#2463c9");
 	CHECK(Preset::fromJson(p.toJson()) == p);
+	{
+		// decals of the player's own: orange goes along until it has its own, and both come back out of the file
+		Preset w = p;
+		w.setWrap(false, "c2c66644334eafe4");
+		CHECK(w.wrapOf(true) == "c2c66644334eafe4" && !w.wrapOrange);
+		w.setWrap(true, "");
+		CHECK(w.wrapOf(true).empty() && w.wrapOf(false) == "c2c66644334eafe4" && !(w == p));
+		CHECK(Preset::fromJson(w.toJson()) == w);
+		w.setWrap(true, "c2c66644334eafe4");
+		CHECK(!w.wrapOrange);
+		CHECK(Preset::fromJson(Json::parse(R"({"name":"x","wrap":{"blue":"..\\evil"}})")).wrap.empty());
+	}
 	auto orangeSide = p.side(true);
 	CHECK(!orangeSide.count("decal") && orangeSide.count("wheels"));
 
@@ -737,6 +757,39 @@ static void testMatchLength() {
 	CHECK(!shouldApply(0, 300, 300, false, false));        // off
 }
 
+static void testPanels() {
+	using namespace panels;
+	std::string why;
+	Set s;
+	CHECK(parse(Json::parse(R"({"cmd":"panels","feed":true,"panels":[
+		{"id":"a/x","title":"Boost","color":"#ff7054","position":"bottom-left","x":80,"y":-3,"size":"large","where":"matches","box":false,
+		 "lines":[{"text":"Pads","value":"12","color":"#000000","size":"small"},{"bar":7},{"text":""},"no"]},
+		{"id":"a/empty"},
+		{"id":"b/y","title":"B","position":"nowhere"}]})"), &s, &why));
+	CHECK(s.feed && s.list.size() == 2 && !why.empty());  // an empty panel is left out, an unknown spot is told
+	const Panel& a = s.list[0];
+	CHECK(a.color == 0xFF7054u && a.pos == notices::Pos::BottomLeft && a.dx == 50 && a.dy == -3 && a.scale == 1.2f && a.matches && !a.box);
+	CHECK(a.lines.size() == 2 && a.lines[0].value == "12" && a.lines[0].color != 0 && a.lines[0].scale == 0.8f && a.lines[0].bar < 0.f && a.lines[1].bar == 1.f);
+	CHECK(s.list[1].pos == notices::Pos::TopRight && s.list[1].box && !s.list[1].matches && s.list[1].color == 0);
+	CHECK(!parse(Json::parse("[1]"), &s, &why));
+	CHECK(parse(Json::parse(R"({"cmd":"panels"})"), &s, &why) && s.list.empty() && !s.feed);
+	// where they show: never in another online match (neither a match of the hub's nor practice)
+	Panel p;
+	CHECK(shows(p, true, false) && shows(p, false, true) && !shows(p, false, false));
+	p.matches = true;
+	CHECK(shows(p, true, false) && !shows(p, false, true));
+	// two at one spot stack, one that was moved stands alone and stays on the screen
+	float used[notices::kPositions] = {};
+	Panel q;
+	const notices::Spot one = place(q, 1920.f, 1080.f, 300.f, 100.f, used);
+	const notices::Spot two = place(q, 1920.f, 1080.f, 300.f, 100.f, used);
+	CHECK(two.x == one.x && two.y >= one.y + 100.f);
+	q.dx = 50;
+	q.dy = -50;
+	const notices::Spot moved = place(q, 1920.f, 1080.f, 300.f, 100.f, used);
+	CHECK(moved.x == 1620.f && moved.y == 0.f);
+}
+
 static void testStream() {
 	using namespace stream;
 	std::string err, why;
@@ -1066,6 +1119,20 @@ static void testCoop() {
 	CHECK(!parse(Json::parse(R"({"action":"host","tags":"A?Listen"})"), &o, &why));  // no second option smuggled in
 	CHECK(!parse(Json::parse(R"({"action":"host","map":"Stadium_P?x"})"), &o, &why));
 	CHECK(!parse(Json::parse(R"({"action":"host","teamSize":4})"), &o, &why));
+	// the start: a lobby that waits goes to 0:0, one in which a goal has fallen goes on, a match being played is left alone
+	{
+		Order s;
+		CHECK(parse(Json::parse(R"({"action":"start","match":7,"seconds":300,"keep":true})"), &s, &why) && s.how == "reset" && s.keep);
+		CHECK(startHow(s, "listening", 0, 0) == "reset" && startHow(s, "listening", 1, 0) == "kept" && startHow(s, "listening", 0, 2) == "kept");
+		CHECK(startHow(s, "playing", 0, 0).empty() && startHow(s, "playing", 1, 0).empty() && startHow(s, "ended", 3, 1).empty() && startHow(s, "wait", 0, 0).empty());
+		CHECK(parse(Json::parse(R"({"action":"start","match":7})"), &s, &why) && !s.keep && startHow(s, "listening", 1, 0) == "reset");  // an older hub
+		// the clock counts from when everybody was in: what it ran while the host waited is not the match's
+		CHECK(keptSeconds(420, 300, 260) == 380 && keptSeconds(300, 300, 300) == 300 && keptSeconds(60, 205, 200) == 55 && keptSeconds(300, 90, 80) == 290);
+		CHECK(keptSeconds(60, 300, 200) == 10 && keptSeconds(300, -1, 120) == 300 && keptSeconds(300, 100, 200) == 300);
+		CHECK(startHow(s, "listening", 1, 0, true) == "reset");
+		s.keep = true;
+		CHECK(startHow(s, "listening", 1, 0, true) == "reset" && startHow(s, "listening", 1, 0, false) == "kept");  // in overtime or over
+	}
 	// after the end: into our own free play (seconds), 0 stays, at most 5 minutes; the map name kept to a safe one
 	CHECK(parse(Json::parse(R"({"action":"host","freeplay":10})"), &o, &why) && o.freeplayS == 10);
 	CHECK(parse(Json::parse(R"({"action":"join","freeplay":9999})"), &o, &why) && o.freeplayS == 300);
@@ -1081,9 +1148,21 @@ static void testCoop() {
 	CHECK(loginOptions(L"?Lan?Name=P", L"boosthub42", L"abc").empty() && loginOptions(L"?Lan?Password=boosthub42", L"boosthub42", L"").empty());
 	CHECK(loginOptions(L"?Lan?Password=boosthub42", L"boosthub42", L"a?b").empty());
 	// the lobby's own next game: none of the rules the player saved for private matches
+	CHECK(hasTag("PlayerCount4,UnlimitedJumps", "UnlimitedJumps") && hasTag("UnlimitedJumps", "UnlimitedJumps") && !hasTag("", "UnlimitedJumps") && !hasTag("UnlimitedJumpsX,A", "UnlimitedJumps") && !hasTag("A,,B", ""));
 	CHECK(ownRules(L"Stadium_P?Game=X?Lan?Listen?GameTags=UnlimitedJumps,PlayerCount2", L"") == L"Stadium_P?Game=X?Lan?Listen?GameTags=PlayerCount2");
 	CHECK(ownRules(L"M?Lan?GameTags=Max1,PlayerCount4,UnlimitedBooster?Listen", L"") == L"M?Lan?GameTags=PlayerCount4?Listen");
 	CHECK(ownRules(L"M?Lan?GameTags=BotsHard,Max1,PlayerCount4", L"BotsHard,Foo") == L"M?Lan?GameTags=BotsHard,PlayerCount4");
+	// a fun match: the host's chosen mutators stay in the lobby's next game, the saved ones still go
+	CHECK(ownRules(L"M?Lan?GameTags=UnlimitedJumps,Max1,PlayerCount4,LowGravity?Listen", L"LowGravity,BoostMultiplier2x") == L"M?Lan?GameTags=PlayerCount4,LowGravity?Listen");
+	// unlimited jumps: off in a lobby of ours, on only by our own tag; alone only by the core's word; else hands off
+	CHECK(jumpsWanted(true, "", false) == 0 && jumpsWanted(true, "", true) == 0 && jumpsWanted(true, "LowGravity", false) == 0);
+	CHECK(jumpsWanted(true, "LowGravity,UnlimitedJumps", false) == 1 && jumpsWanted(false, "", true) == 1);
+	CHECK(jumpsWanted(false, "", false) == -1 && jumpsWanted(false, "UnlimitedJumps", false) == -1);
+	{
+		Order m;
+		CHECK(parse(Json::parse(R"({"action":"host","match":7,"teamSize":2,"tags":"UnlimitedBooster,LowGravity"})"), &m, &why));
+		CHECK(hostCommand(m).find("?GameTags=PlayerCount4,UnlimitedBooster,LowGravity?") != std::string::npos);
+	}
 	CHECK(ownRules(L"M?Lan?GameTags=Max1?Listen", L"") == L"M?Lan?GameTags=?Listen");
 	CHECK(ownRules(L"M?Lan?GameTags=PlayerCount4?Listen", L"").empty() && ownRules(L"M?Lan?Listen", L"").empty() && ownRules(L"", L"").empty());
 	{
@@ -1242,8 +1321,42 @@ static void testCaster() {
 	CHECK(!g2.has("player") && g2["assister"].str() == "x" && !g2.has("left") && g2["ot"].asBool(false));
 	CHECK(!goalEvent(true, "a", "a", 3, false, 1, 0).has("assister"));
 	CHECK(playerEvent("epic-save", false, "Bot")["my"].asBool(true) == false && clockEvent(30)["left"].asInt(0) == 30 && endEvent(true, 3, 2)["ot"].asBool(false));
+	CHECK(!g.has("you") || !g["you"].asBool(true));
+	CHECK(goalEvent(true, "Epic name", "", 9, false, 1, 0, true)["you"].asBool(false) && playerEvent("save", true, "x", true)["you"].asBool(false));
+	{
+		// the players' numbers: only what is new, a late or restarted one counts from then on
+		std::vector<Counts> seen;
+		Counts a, b;
+		a.id = 1, a.name = "me", a.team = 0, a.you = true, a.goals = 2;
+		b.id = 2, b.name = "bot", b.team = 1;
+		CHECK(newStats(seen, {a, b}).empty());
+		a.goals = 3, b.saves = 1, b.demos = 2;
+		const auto d = newStats(seen, {a, b});
+		CHECK(d.size() == 4 && d[0].kind == "goal" && d[0].you && d[0].name == "me" && d[1].kind == "save" && !d[1].you && d[1].team == 1 && d[3].kind == "demo");
+		CHECK(newStats(seen, {a, b}).empty());
+		a.goals = 0;
+		CHECK(newStats(seen, {a, b}).empty());
+		a.goals = 1;
+		CHECK(newStats(seen, {a, b}).size() == 1);
+	}
 	CHECK(statKind("StatEvent_Goal_TA") == "goal" && statKind("AerialGoal") == "goal" && statKind("OwnGoal").empty() && statKind("Assist") == "assist" &&
 	      statKind("EpicSave") == "epic-save" && statKind("Save") == "save" && statKind("Demolish") == "demo" && statKind("Shot").empty());
+}
+
+static void testPerf() {
+	// 99 even pictures and a stutter: the average looks fine, the slowest 1% tells
+	perf::Spread s;
+	for (int i = 0; i < 990; i++) s.add(8.0);
+	for (int i = 0; i < 20; i++) s.add(40.0);
+	s.add(60.0), s.add(5000.0);
+	CHECK(s.n == 1011 && s.pauses == 1);
+	CHECK(s.at(.5) > 7.9 && s.at(.5) < 8.4 && s.at(.99) > 39.9 && s.at(.99) < 40.4);
+	CHECK(perf::Spread{}.at(.99) == 0);
+	perf::take();
+	perf::step("one"), perf::step("two"), perf::step("one"), perf::step(nullptr);
+	CHECK(std::string(perf::g_steps[0].name) == "one" && std::string(perf::g_steps[1].name) == "two" && !perf::g_steps[2].name);
+	perf::take();
+	CHECK(!perf::g_steps[0].name);
 }
 
 static void testKeys() {
@@ -1317,11 +1430,59 @@ static void testUObj() {
 	void* store = &parent;
 	std::memcpy(obj.b + 0xD0, &store, 8);
 	CHECK(r.object(&obj, "DataStore") == &parent);
+	// a yes/no property: the bit its mask names, and nothing guessed when the mask makes no sense
+	{
+		names.push_back("BoolProperty"), names.push_back("bUnlimitedJumps");
+		static Blob boolProp, pJumps, carCls, car;
+		boolProp.name(12), pJumps.name(13), pJumps.cls(&boolProp), pJumps.offset(0x150);
+		auto mask = [&](uint64_t m) { std::memcpy(pJumps.b + kBoolMask, &m, 8); };
+		auto bits = [&](uint32_t v) { std::memcpy(car.b + 0x150, &v, 4); };
+		carCls.name(10), carCls.children(&pJumps), car.name(11), car.cls(&carCls);
+		mask(4), bits(0x905);  // as read in the game: on
+		CHECK(r.flag(&car, "bUnlimitedJumps") == 1);
+		bits(0x901);  // off, its neighbours still on
+		CHECK(r.flag(&car, "bUnlimitedJumps") == 0);
+		// (the bit is looked up once per class: another mask means another game, so another Reflect)
+		auto fresh = [&] { return Reflect(nameOf, indexOf, [](void*, void*, void*) {}); };
+		mask(0x80000000ull), bits(0x80000000u);
+		CHECK(fresh().flag(&car, "bUnlimitedJumps") == 1);
+		for (uint64_t bad : {0ull, 6ull, 0x100000000ull}) {
+			mask(bad);
+			Reflect other = fresh();
+			CHECK(other.flag(&car, "bUnlimitedJumps") == -1 && other.flag(&car, "bUnlimitedJumps") == -1);
+		}
+		mask(4);
+		CHECK(r.flag(&obj, "DataStore") == -1 && r.flag(&obj, "NoSuchName") == -1 && r.flag(nullptr, "bUnlimitedJumps") == -1);
+	}
 	// broken memory: no crash, nothing found
 	CHECK(r.className(reinterpret_cast<void*>(0x10)).empty());
 	CHECK(!r.isA(nullptr, "GFxShell_TA") && r.function(reinterpret_cast<void*>(0x20), "SetGamePaused") == nullptr);
 	uint32_t v = 0;
 	CHECK(!read(reinterpret_cast<void*>(0x30), &v, 4));
+	// the second look finds what the first one found: same class name, another object of it; other classes stay apart
+	static Blob twin, other, obj2, obj3;
+	twin.name(5), twin.super(&parent), twin.children(&fTop);  // the same class, loaded again at another place
+	other.name(10), other.children(&pStore);
+	obj2.cls(&twin), obj3.cls(&other);
+	CHECK(r.property(&obj2, "DataStore") == 0xD0 && r.function(&obj2, "SetGamePaused") == &fSet);
+	CHECK(r.function(&obj3, "SetGamePaused") == nullptr && r.property(&obj3, "DataStore") == 0xD0);
+	{
+		// a look that was done before: no string is built for it (it was 3 before, for every field of every picture)
+		const auto t0 = std::chrono::steady_clock::now();
+		int sum = 0;
+		for (int i = 0; i < 200000; i++) sum += r.property(&obj, "DataStore");
+		const double fast = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() / 200000;
+		const auto t1 = std::chrono::steady_clock::now();
+		std::unordered_map<std::string, int> old;
+		old["GFxShell_TA.DataStore"] = 0xD0;
+		for (int i = 0; i < 200000; i++) {
+			const std::string key = r.className(&obj) + "." + std::string("DataStore");
+			sum -= old.find(key)->second;
+		}
+		const double slow = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t1).count() / 200000;
+		printf("  a field looked up again: %.0f ns, with strings %.0f ns\n", fast, slow);
+		CHECK(sum == 0);
+	}
 	// a string for one call
 	TempString ts(L"PAUSE");
 	uint8_t raw[16];
@@ -1342,6 +1503,78 @@ static void testGameMenu() {
 	Profile career;
 	career.on = true;
 	CHECK(items(Context::Pause, career, true, false).size() == 3);  // no forfeit without the profile's yes
+	// "Set result" and "Sim the rest": only when the hub offers them, before the forfeit
+	{
+		Profile p2 = ranked;
+		p2.canSetResult = p2.canSimRest = true;
+		auto l2 = items(Context::Pause, p2, false, false);
+		CHECK(l2.size() == 6 && l2[3].action == Action::SetResult && l2[4].action == Action::SimRest && l2[5].action == Action::Forfeit);
+		CHECK(items(Context::Post, p2, false, false).size() == 3);
+		Snap sn;
+		sn.score[0] = 1, sn.score[1] = 1, sn.secs = 95, sn.myTeam = 0;
+		auto pl = [](const char* n, int t, int g, int as, int sv, bool me) { Player p; p.name = n, p.team = t, p.goals = g, p.assists = as, p.saves = sv, p.shots = g, p.me = me, p.bot = !me; return p; };
+		sn.players = {pl("Zen", 1, 1, 0, 2, false), pl("ikwy", 0, 1, 0, 1, true), pl("Vatira", 0, 0, 1, 0, false), pl("rise", 1, 0, 1, 0, false)};
+		ResultEdit e = editFrom(sn);
+		CHECK(e.rows.size() == 4 && e.rows[0].name == "ikwy" && e.rows[0].me && e.rows[2].team == 1 && e.lines() == 7);
+		CHECK(editWhy(e) == "draw");
+		// a goal of a player raises the score, which never goes below its players' goals
+		e.line = 1, e.col = 0;
+		editStep(e, 1), editStep(e, 1);
+		CHECK(e.rows[0].v[0] == 3 && e.score[0] == 3 && editWhy(e).empty());
+		e.line = 0, e.col = 0;
+		editStep(e, -1);
+		CHECK(e.score[0] == 3);
+		editStep(e, 1);
+		CHECK(e.score[0] == 4);
+		// never more assists than goals; with fewer goals the assists go too
+		e.line = 2, e.col = 1;
+		for (int i = 0; i < 9; i++) editStep(e, 1);
+		CHECK(e.rows[1].v[1] == 4);
+		e.line = 0, e.col = 0, editStep(e, -1);
+		CHECK(e.score[0] == 3 && e.rows[1].v[1] == 3);
+		e.line = 4, e.col = 2, editSet(e, 7);
+		CHECK(e.rows[3].v[2] == 7);
+		editStep(e, -1), e.col = 0, editStep(e, -1);
+		CHECK(e.rows[3].v[2] == 6 && e.rows[3].v[0] == 0);
+		// through the values: the column stays where the line has it
+		e.line = 1, e.col = 2;
+		editMove(e, 0, -1);
+		CHECK(e.line == 0 && e.col == 1);
+		editMove(e, 1, 0), editMove(e, 0, -1);
+		CHECK(e.line == 0 && e.col == 1);
+		for (int i = 0; i < 9; i++) editMove(e, 0, 1);
+		CHECK(e.line == e.applyLine() && e.col == 0);
+		editMove(e, 0, -1), editStep(e, 1);
+		CHECK(e.ot);
+		{
+			// one click, told twice: the mouse and the game, in either order; two quick ones are two
+			gamemenu::Clicks c;
+			CHECK(c.one(true, false, 1000) && !c.one(false, true, 1016) && !c.one(false, true, 1090));
+			CHECK(c.one(true, false, 1200) && !c.one(false, true, 1210));
+			gamemenu::Clicks g;
+			CHECK(g.one(false, true, 1000) && !g.one(true, false, 1016) && g.one(true, false, 1300));
+			gamemenu::Clicks only;  // the mouse never reaches us
+			CHECK(only.one(false, true, 1000) && only.one(false, true, 1200) && only.one(false, true, 1400));
+			CHECK(!only.one(false, false, 1500));
+		}
+		{
+			ResultEdit more = e;
+			const int had = openGoals(more);
+			more.score[0] += 2;
+			CHECK(openGoals(more) == had + 2);
+		}
+		Json j = resultEvent(41, e, 0);
+		CHECK(j["match"].asInt() == 41 && j["action"].str() == "set" && j["score"].items()[0].asInt() == 3 && j["score"].items()[1].asInt() == 1 && j["overtime"].asBool() && j["players"].size() == 4);
+		CHECK(j["players"].items()[0]["me"].asBool() && j["players"].items()[0]["goals"].asInt() == 3 && j["players"].items()[0]["shots"].asInt() == 3);
+		Json sim = simEvent(41, sn);
+		CHECK(sim["action"].str() == "sim" && sim["seconds"].asInt() == 95 && sim["players"].size() == 4 && sim["score"].items()[0].asInt() == 1);
+		State es;
+		open(es, Context::Pause, "MidGameMenuMovie", 100);
+		es.edit = true, es.asked = 5, es.said = "draw";
+		close(es);
+		CHECK(!es.edit && !es.asked && es.said.empty());
+		CHECK(!whyText("draw", true).empty() && !whyText("something", false).empty() && whyText("", false).empty());
+	}
 	// after the match: search again (ranked), hub, settings
 	auto post = items(Context::Post, ranked, false, false);
 	CHECK(post.size() == 3 && post[0].action == Action::SearchAgain && post[1].action == Action::ToHub);
@@ -1548,6 +1781,9 @@ static void testStill() {
 		CHECK(!away.slow());
 	}
 	// 5 s of loading in between, twice, and 110 pictures a second otherwise (a user's log): not slow
+	Slow told;
+	told.restart(0), told.known();
+	CHECK(told.slow() && told.frame(5));
 	Slow loads;
 	loads.restart(0);
 	for (int k = 0; k < 4; k++) CHECK(!run(loads, 10000 + k * 9000, 4000, 110));
@@ -1606,6 +1842,106 @@ static void testTitleFx() {
 	CHECK(!again(want, "", 2900, true, false) && again(want, "", 3000, true, false));  // a bot's (none): now and then
 	CHECK(again(want, "", 250, true, true));                                          // but at once on an open scoreboard
 	CHECK(!again(want, want, 900, false, true) && again(want, want, 1000, false, true));  // an effect moves by itself
+	// a rank's emblem in a title: never its braces, and the id for Rocket League's own setter
+	auto em = parse(Json::parse(R"({"list":[{"key":"zen","text":"S11 {Legend} TOURNAMENT WINNER","fx":"hold","id":"AutoTour_11_SuperSonicLegend_2"}]})"));
+	CHECK(em.size() == 1 && em[0].text == "S11 TOURNAMENT WINNER" && em[0].id == "AutoTour_11_SuperSonicLegend_2");
+	CHECK(withoutTokens("{champ} WINNER") == "WINNER" && withoutTokens("WINNER {diamond}") == "WINNER" && withoutTokens("A {b") == "A" && withoutTokens("PLAIN") == "PLAIN");
+	CHECK(nameParts("AutoTour_11_SuperSonicLegend_2").base == "AutoTour_11_SuperSonicLegend" && nameParts("AutoTour_11_SuperSonicLegend_2").number == 3);
+	CHECK(nameParts("Season1GrandChampion").number == 0 && nameParts("S_07").base == "S_07" && nameParts("S_0").number == 1 && nameParts("X_").base == "X_");
+}
+
+static void testWraps() {
+	const std::string a(20, 'a'), b(20, 'b');
+	const Json one = Json::parse("{\"blue\":{\"hash\":\"" + a + "\",\"file\":\"C:\\\\x\\\\a.rlw\",\"body\":23},\"orange\":null}");
+	const wraps::Pair p = wraps::read(one);
+	CHECK(p.any() && p.side[0].body == 23 && p.side[0].file == "C:\\x\\a.rlw" && p.side[1].hash.empty());
+	CHECK(p.key() == a + "|");
+	CHECK(!wraps::read(Json()).any() && wraps::read(Json()).key().empty());
+	CHECK(!wraps::read(Json::parse("{\"blue\":{\"hash\":\"../../x\",\"file\":\"x\",\"body\":23}}")).any());
+	const Json list = Json::parse(R"([{"name":"zen","also":"zen","code":"AAAA"},{"name":"K\u00e9rian","also":"K\u00e9rian","code":"BBBB"},{"name":"ikwy | Developer","also":"ikwy","code":"CCCC"},{"name":"","also":"","code":"DDDD"},{"name":"nothing"}])");
+	const auto looks = wraps::readLooks(list);
+	CHECK(looks.size() == 3);
+	auto code = [&](const char* name) { const wraps::Look* l = wraps::find(looks, name); return l ? l->code : std::string(); };
+	CHECK(code("zen") == "AAAA" && code("[VIT] zen") == "AAAA" && code("ZEN") == "AAAA");
+	CHECK(code("zenith").empty() && code("Zen1").empty() && code("").empty());
+	{
+		// no decal at all, beside the code: per team; whoever does not send it changes nothing
+		const wraps::Pair none = wraps::read(Json(), Json::parse("{\"blue\":true}"));
+		CHECK(none.plain(0) && !none.plain(1) && !none.any() && none.bareKey() == "b" && none.key().empty());
+		CHECK(!wraps::read(Json()).plain(0) && wraps::read(Json()).bareKey().empty());
+		CHECK(!wraps::read(Json(), Json::parse("[1]")).plain(0) && !none.same(wraps::Pair{}, 0) && none.same(wraps::Pair{}, 1));
+		const auto bare = wraps::readLooks(Json::parse(R"([{"name":"zen","code":"AAAA","bare":{"blue":true,"orange":true}},{"name":"exo","code":"AAAA"}])"));
+		CHECK(bare.size() == 2 && bare[0].wrap.bareKey() == "bo" && bare[1].wrap.bareKey().empty());
+		// the editor in Rocket League gives it back as it came
+		const Preset p = Preset::fromJson(Json::parse(R"({"name":"x","items":{},"wrap":{"blue":"none","orange":""}})"));
+		CHECK(p.wrapOf(false) == kNoDecal && p.wrapOf(true).empty() && Preset::fromJson(p.toJson()) == p);
+	}
+	{
+		// the exact colours of a team mate's or friend's code, a team each; none named: the car keeps its own
+		LoadoutCode c;
+		c.blue.items[0] = CodeItem{4284, 0};
+		c.blue.hasColors = true;
+		c.blue.primary = {196, 30, 42}, c.blue.accent = {142, 229, 63};
+		c.orange = c.blue;
+		c.orange->primary = {0, 255, 51};
+		LoadoutCode plain;
+		plain.blue.items[0] = CodeItem{23, 0};
+		const auto worn = wraps::readLooks(Json::parse("[{\"name\":\"zen\",\"code\":\"" + encodeLoadout(c) + "\"},{\"name\":\"exo\",\"code\":\"" + encodeLoadout(plain) + "\"},{\"name\":\"odd\",\"code\":\"AAAA\"}]"));
+		CHECK(worn.size() == 3);
+		const wraps::Colours &b = worn[0].colours[0], &o = worn[0].colours[1];
+		CHECK(b.on && o.on && b.team[0] == 196 / 255.f && b.team[1] == 30 / 255.f && b.team[2] == 42 / 255.f && b.team[3] == 1.f);
+		CHECK(o.team[0] == 0.f && o.team[1] == 1.f && b.custom[1] == 229 / 255.f && o.custom[1] == b.custom[1]);
+		CHECK(!worn[1].colours[0].on && !worn[1].colours[1].on);
+	}
+	CHECK(code("Kerian") == "BBBB" && code("ikwy | Developer") == "CCCC" && code("GG ikwy") == "CCCC");
+	std::vector<uint8_t> f(wraps::kHead + static_cast<size_t>(wraps::kSide) * wraps::kSide * 4);
+	CHECK(!wraps::whole(f));
+	const uint32_t side = wraps::kSide;
+	memcpy(f.data(), "RLW1", 4), memcpy(f.data() + 4, &side, 4), memcpy(f.data() + 8, &side, 4);
+	CHECK(wraps::whole(f));
+	// the car's own skin: left half paint, right half glass; the decal red everywhere but see-through at the bottom
+	const size_t n = static_cast<size_t>(side) * side;
+	for (size_t i = 0; i < n; i++) {
+		uint8_t* q = f.data() + wraps::kHead + i * 4;
+		q[0] = 0, q[1] = 0, q[2] = 200, q[3] = i / side < side / 2 ? 255 : 0;
+	}
+	wraps::Skin skin;
+	skin.colour.w = skin.colour.h = skin.mask.w = skin.mask.h = 256;
+	skin.colour.bytes.assign(256 * 256 * 4, 20);
+	skin.mask.bytes.assign(256 * 256 * 4, 0);
+	for (size_t i = 0; i < 256 * 256; i++) skin.mask.bytes[i * 4 + 2] = i % 256 < 128 ? 255 : 10;
+	auto at = [&](const std::vector<uint8_t>& v, size_t x, size_t y, int c) { return static_cast<int>(v[(y * side + x) * 4 + static_cast<size_t>(c)]); };
+	const wraps::Pixels p1 = wraps::compose(f, &skin, false), p2 = wraps::compose(f, &skin, true), p3 = wraps::compose(f, nullptr, false);
+	CHECK(p1.ok && at(p1.colour, 100, 100, 2) == 200 && at(p1.mask, 100, 100, 2) == 0);      // on the paint: the decal
+	CHECK(at(p1.colour, 1900, 100, 2) == 20 && at(p1.mask, 1900, 100, 2) == 10);              // the glass stays
+	CHECK(at(p1.colour, 100, 1900, 2) == 20 && at(p1.mask, 100, 1900, 2) == 255);             // see-through: the car's paint
+	CHECK(at(p2.colour, 1900, 100, 2) == 200 && at(p2.mask, 1900, 100, 2) == 0);              // over the glass when asked to
+	CHECK(p3.ok && at(p3.mask, 1900, 1900, 2) == 255 && at(p3.colour, 1900, 100, 2) == 200);  // no skin known
+	CHECK(!wraps::blank(skin.colour) && !wraps::blank(skin.mask));
+	{
+		wraps::Raw early = skin.colour;  // made by the game, not filled yet
+		early.bytes.assign(early.bytes.size(), 0);
+		CHECK(wraps::blank(early));
+		early.bytes[0] = 7;
+		CHECK(wraps::blank(early));
+		CHECK(wraps::blank(wraps::Raw{}));
+		// why it must not be used: every decal would be black, windows and all
+		wraps::Skin none{early, skin.mask};
+		none.colour.bytes[0] = 0;
+		none.mask.bytes.assign(none.mask.bytes.size(), 0);
+		const wraps::Pixels black = wraps::compose(f, &none, false);
+		CHECK(at(black.colour, 100, 100, 2) == 0 && at(black.mask, 100, 100, 2) == 0);
+	}
+	wraps::Raw dxt;  // one DXT1 block, red and blue in turns; then as DXT5 with half of it see-through
+	dxt.w = dxt.h = 4, dxt.kind = 1;
+	dxt.bytes = {0x00, 0xF8, 0x1F, 0x00, 0x44, 0x44, 0x44, 0x44};
+	const auto u = wraps::unpack(dxt);
+	CHECK(u.size() == n * 4 && u[2] == 255 && u[0] == 0 && u[u.size() - 4] == 255);
+	dxt.bytes.pop_back();
+	CHECK(wraps::unpack(dxt).empty());
+	f.pop_back();
+	CHECK(!wraps::whole(f));
+	CHECK(!wraps::compose(f, &skin, false).ok);
 }
 
 int main(int argc, char** argv) {
@@ -1613,6 +1949,14 @@ int main(int argc, char** argv) {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
 		return 0;
 	}
+	if (argc > 1 && std::string(argv[1]) == "--exit-while-watching") {
+		// (no error report of Windows' for a test that fails)
+		_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+		freeze::start(std::filesystem::temp_directory_path(), nullptr, 12000);
+		return 0;  // as Rocket League closes: nobody stops the watcher
+	}
+	// the watcher still runs as the program ends: that must not end it with an error (it did, each time Rocket League closed)
+	CHECK(_spawnl(_P_WAIT, _pgmptr, "rlcc_selftest", "--exit-while-watching", nullptr) == 0);
 	testCode();
 	testJson();
 	testPreset();
@@ -1625,8 +1969,10 @@ int main(int argc, char** argv) {
 	testNotices();
 	testBoard();
 	testStream();
+	testPanels();
 	testMatchLength();
 	testBotNames();
+	testWraps();
 	{
 		for (auto code : {"int","rus","deu","fra","esn","ita","ptb","pol","jpn","kor","trk"})
 			CHECK(quickWords(code).size() == 25);
@@ -1684,6 +2030,7 @@ int main(int argc, char** argv) {
 	testCoop();
 	testReport();
 	testNextMatch();
+	testPerf();
 	testKeys();
 	testCaster();
 	testUObj();

@@ -163,10 +163,9 @@ void RLCareerCore::coopLogins(bool on) {
 // own MatchSettings does not help, the game reads the saved ones again (tried 2026-12-25).
 void RLCareerCore::initCoop() {
 	gameWrapper->HookEventWithCaller<ActorWrapper>("Function Engine.GameInfo.ProcessServerTravel", [this](ActorWrapper, void* params, std::string) {
-		// our lobby only: the match running now, or the one that just ended here
-		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
-		const uintptr_t at = sw.IsNull() ? 0 : static_cast<uintptr_t>(sw.memory_address);
-		if (!params || !(coopRole_ == "host" || (at && at == coopDoneServer_))) return;
+		// a lobby we opened, for as long as we stand in it. (Before, only while the hub's match ran or its finished match
+		// was still known here: between two games there is no match for a moment, and then the saved rules came in.)
+		if (!params || !(coopRole_ == "host" || coopLobbyOurs_)) return;
 		GameString s{};
 		if (!uobj::get(params, 0, &s)) return;
 		const std::wstring url = textOf(s), then = coop::ownRules(url, fromUtf8(coop_.tags));
@@ -175,6 +174,52 @@ void RLCareerCore::initCoop() {
 		if (uobj::write(s.text, then.c_str(), static_cast<size_t>(n) * sizeof(wchar_t)) && uobj::write(static_cast<uint8_t*>(params) + sizeof(wchar_t*), &n, sizeof n))
 			logLine("coop: host: the lobby's next game without this game's saved private match rules: " + toUtf8(then));
 	});
+}
+
+// Unlimited jumps never count in a match with friends, whatever way they came in (PaLeRider had them again after the fix
+// above). Measured in the game on 2026-12-27 with two of them: a lobby whose address carries them gives them to every car
+// that spawns while the game runs, a friend who joins then or anybody after a demolition, and takes them away only at the
+// next kickoff ("until the first goal"). Rocket League's own switch on the server's car turns them off there and in every
+// friend's game.
+// In a fun match with that mutator the same look goes the other way: the game takes the jumps away at every kickoff, so
+// they are given back. With friends our own tag says so, alone the core's "mutators" command.
+void RLCareerCore::handleMutators(const Json& c) {
+	funJumps_ = c["jumps"].asBool(false);
+	coopLobbyLeft_ = 0;
+	logLine(std::string("mutators: unlimited jumps ") + (funJumps_ ? "on" : "off") + " for match " + std::to_string(c["match"].asInt(-1)));
+}
+
+void RLCareerCore::coopRules(int64_t now) {
+	if (where_ == Where::Menu || where_ == Where::Freeplay) {
+		// between two games of a lobby the menu can show for a moment
+		if (!coopLobbyLeft_) coopLobbyLeft_ = now;
+		if (now - coopLobbyLeft_ > 3000 && coopPhase_ != "opening") coopLobbyOurs_ = false;
+		if (now - coopLobbyLeft_ > 5 * 60 * 1000) funJumps_ = false;  // that match never came, or is long over
+		return;
+	}
+	coopLobbyLeft_ = 0;
+	const int want = coop::jumpsWanted(coopLobbyOurs_, coop_.tags, funJumps_);
+	if (want < 0 || where_ != Where::Offline || now - coopRulesAt_ < 400) return;
+	coopRulesAt_ = now;
+	if (!uobjReady() || gameWrapper->IsInOnlineGame()) return;
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull()) return;
+	ArrayWrapper<CarWrapper> cars = sw.GetCars();
+	int set = 0;
+	for (int i = 0; i < cars.Count(); i++) {
+		CarWrapper car = cars.Get(i);
+		if (car.IsNull()) continue;
+		void* at = reinterpret_cast<void*>(car.memory_address);
+		if (reflect_->flag(at, "bUnlimitedJumps") != 1 - want) continue;
+		uint32_t to[4] = {static_cast<uint32_t>(want), 0, 0, 0};
+		if (reflect_->call(at, "SetUnlimitedJumpsEnabled", to, sizeof to)) set++;
+	}
+	const uintptr_t match = static_cast<uintptr_t>(sw.memory_address);
+	if (set && coopRulesSaid_ != match) {
+		coopRulesSaid_ = match;
+		logLine(want ? "mutators: unlimited jumps on for " + std::to_string(set) + " car(s)"
+		             : "coop: host: unlimited jumps were on for " + std::to_string(set) + " car(s) (this game's saved private match rules): off");
+	}
 }
 
 void RLCareerCore::handleCoop(const Json& c) {
@@ -256,6 +301,12 @@ void RLCareerCore::coopStart(const coop::Order& o) {
 		coopPhase("failed", "no server to start");
 		return;
 	}
+	const std::string kind = coop::startHow(o, coopPhase_, teamScore(sw, 0), teamScore(sw, 1), sw.GetbOverTime() != 0 || sw.GetbMatchEnded() != 0);
+	if (kind.empty()) {
+		logLine("coop: start for match " + std::to_string(o.match) + " which is \"" + coopPhase_ + "\" already: left alone");
+		writeStatus(true);
+		return;
+	}
 	coopLobbyRelease();
 	// RLBot pauses the game while its bots load (wait for agents) and in the LAN lobby it did not let go: the bots
 	// stood at kickoff and nobody moved (ikwy and champ; a two-games test showed "LOS!" right after one unpause).
@@ -266,12 +317,20 @@ void RLCareerCore::coopStart(const coop::Order& o) {
 		logLine("coop: the game was paused at the start (RLBot's wait for its bots): unpaused");
 	}
 	// every player's numbers from before the start (the host drove alone while the others came) are not the match's
+	// (not with "kept": the goals so far are the match's, and so are their scorers)
 	coopBase_.clear();
-	for (const coop::Line& l : linesOf(sw)) coopBase_[l.name] = l;
-	std::string how = o.how;
+	if (kind != "kept")
+		for (const coop::Line& l : linesOf(sw)) coopBase_[l.name] = l;
+	std::string how = kind;
 	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
 	if (how == "reset" && pc.IsNull()) how = "round";
-	if (how == "reset") {
+	if (how == "kept") {
+		const int left = sw.GetSecondsRemaining();
+		const int rest = coop::keptSeconds(o.seconds, coopFullAt_, left);
+		if (rest != left) sw.SetGameTimeRemaining(static_cast<float>(rest));
+		logLine("coop: the match goes on at " + std::to_string(teamScore(sw, 0)) + ":" + std::to_string(teamScore(sw, 1)) + " with " + std::to_string(rest) + " s (the lobby's clock: " +
+		        std::to_string(left) + ", " + std::to_string(coopFullAt_) + " when everybody was in)");
+	} else if (how == "reset") {
 		sw.SetScoreAndTime(pc, 0, 0, o.seconds, false, true);
 	} else if (how == "round") {
 		ArrayWrapper<TeamWrapper> teams = sw.GetTeams();
@@ -332,6 +391,7 @@ void RLCareerCore::coopStartWatch(ServerWrapper sw, int64_t now) {
  * Runs whatever the co-op role is: the hub stops the role at the result.
  */
 void RLCareerCore::coopPostTick(int64_t now) {
+	coopRules(now);
 	const bool inMatch = where_ == Where::Offline || where_ == Where::Online;
 	ServerWrapper sw = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : where_ == Where::Online ? gameWrapper->GetOnlineGame() : ServerWrapper(0);
 	const uintptr_t addr = sw.IsNull() ? 0 : static_cast<uintptr_t>(sw.memory_address);
@@ -502,6 +562,9 @@ void RLCareerCore::coopTick() {
 		const uintptr_t addr = sw.IsNull() ? 0 : static_cast<uintptr_t>(sw.memory_address);
 		if (addr && addr != coopPrev_) {
 			coopServer_ = addr;
+			coopFullAt_ = -1;
+			coopLobbyOurs_ = true;
+			coopLobbyLeft_ = 0; // (the time in the menu before it does not count)
 			sw.SetbFillWithAI(0);
 			coopLogins(true);
 			// nobody drives around alone in the lobby: the cars stand at kickoff until everyone is in (coopHoldLobby)
@@ -522,6 +585,7 @@ void RLCareerCore::coopTick() {
 	if (sw.GetbFillWithAI()) sw.SetbFillWithAI(0);  // the game may put it back on a new round
 	std::vector<coop::Line> lines = linesOf(sw);
 	coopCount_ = coop::count(lines);
+	if (coopPhase_ == "listening" && coopFullAt_ < 0 && coopCount_.humans >= coop_.humans && coopCount_.bots >= coop_.teamSize * 2 - coop_.humans) coopFullAt_ = sw.GetSecondsRemaining();
 	coopHoldLobby(sw);
 	coopScore_[0] = teamScore(sw, 0);
 	coopScore_[1] = teamScore(sw, 1);

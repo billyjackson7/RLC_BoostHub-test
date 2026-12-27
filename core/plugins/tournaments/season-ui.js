@@ -73,6 +73,7 @@ function createSeason(kit) {
     "legends-cup": L("Die erfahrensten Spieler der Szene, neu gemischt im Draft.", "The most experienced players of the scene, mixed anew in the draft."),
     midweek: L("Ein Abend, ein Cup, Punkte für die Saisontabelle: 10, 7, 5, 3, 1.", "One evening, one cup, points for the season's table: 10, 7, 5, 3, 1."),
     "midweek-finals": L("Die besten acht der Midweek Series. Deine Punkte bestimmen, wo du in den Gauntlet einsteigst.", "The best eight of the Midweek Series. Your points decide where you enter the gauntlet."),
+    challenger: L("Ein Abend für die schwächer platzierten Clubs deiner Region. Die Topteams fehlen.", "One evening for the lower-ranked clubs of your region. The top teams are not in it."),
     free: L("Nichts angesetzt. Platz für dein eigenes Turnier.", "Nothing scheduled. Room for a tournament of your own."),
   };
   /** how a format works, for events without a line of their own */
@@ -122,7 +123,7 @@ function createSeason(kit) {
   const rosterText = (e) => (e.roster === "draft" && e.size === 2 ? t(DUOS) : e.roster ? t(ROSTER[e.roster] || L("", "")) : "");
   const where = (e) => (e.lan ? (e.city ? `LAN ${e.city}` : "LAN") : t(L("Online", "Online")));
   const aboutText = (e) => {
-    const base = ABOUT[isMidweek(e) ? "midweek" : e.kind];
+    const base = ABOUT[isMidweek(e) ? "midweek" : /^challenger-\d/.test(e.kind || "") ? "challenger" : e.kind];
     if (base) return t(base);
     return e.format && HOW[e.format.split("+")[0]] ? t(HOW[e.format.split("+")[0]]) : "";
   };

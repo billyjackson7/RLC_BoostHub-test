@@ -25,7 +25,12 @@ Never rename your plugin id or setting keys.
 
 ## Packaging
 
-Share a ZIP whose top level is your plugin's folder:
+```
+node scripts/pack-plugin.js my-plugin
+```
+
+checks your plugin and makes `my-plugin-1.2.0.zip`, without tests, typings and editor files. By hand: a ZIP whose top
+level is your plugin's folder:
 
 ```
 my-plugin-1.2.0.zip
@@ -41,19 +46,24 @@ my-plugin-1.2.0.zip
 
 - The folder name is the plugin id.
 - Leave out tests, `node_modules`, `types/`, `jsconfig.json`, editor files and anything you may not share.
+- No programs or scripts for Windows (`.exe`, `.bat`, `.ps1` ...): BoostHub refuses such a ZIP. The rest: at most 2000
+  files, 64 MB packed.
 - Plugins cannot install npm packages. If you need a small library, copy it into your folder (if its licence
   allows it, and credit it in your README).
 
 ## Installing (what your players do)
 
-1. Download the ZIP and unpack it.
-2. Put the `my-plugin` folder into `Documents\RL Career Core\plugins` (BoostHub menu → **Plugins** →
-   *Open plugin folder*). The result must be `...\plugins\my-plugin\plugin.json`, not
-   `...\plugins\my-plugin\my-plugin\plugin.json`.
-3. Restart the game. The plugin shows on the Plugins page, marked **Community** with your name.
+1. Download the ZIP (leave it packed).
+2. BoostHub → **Settings → Plugins → Install from a ZIP**, in the hub's window or in the menu inside Rocket League. It
+   shows the plugin's name, author and version and what its code uses (internet, files, other programs).
+3. Restart the hub. The plugin shows on the Plugins page, marked **Community** with your name.
 
-Updating: replace the folder and restart; career data stays in the saves. Removing: delete the folder; saves keep
-your data box, which the game ignores.
+An update is the same: the new version replaces the old one, career data stays in the saves. **Remove** on the Plugins page
+puts the folder into the recycle bin; saves keep your data box, which the game ignores.
+
+By hand: unpack the ZIP and put the `my-plugin` folder into `Documents\RL Career Core\plugins` (BoostHub menu → **Plugins** →
+*Open plugin folder*), then restart. The result must be `...\plugins\my-plugin\plugin.json`, not
+`...\plugins\my-plugin\my-plugin\plugin.json`.
 
 Put these steps in your README.
 

@@ -9,13 +9,13 @@
  */
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../../core/kernel/kernel");
 const { Logger } = require("../../core/kernel/logger");
 const { GameAdapter } = require("../../core/game/adapter");
 const { addDays } = require("../../core/plugins/road-to-pro/logic");
+const { tempDir } = require("./temp");
 
 const PLUGINS = path.join(__dirname, "..", "..", "core", "plugins");
 
@@ -176,7 +176,7 @@ function fakeGame(state, opts = {}) {
 
 /** the real kernel with the real plugins on this career */
 function boot(game, opts = {}) {
-  const base = opts.base || fs.mkdtempSync(path.join(os.tmpdir(), "rlc-roadlab-"));
+  const base = opts.base || tempDir("rlc-roadlab-");
   const builtin = path.join(base, "builtin");
   const ids = opts.plugins || ["ranked", "road-to-pro"];
   fs.rmSync(builtin, { recursive: true, force: true });

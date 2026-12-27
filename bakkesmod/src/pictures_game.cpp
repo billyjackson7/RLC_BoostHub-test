@@ -42,6 +42,7 @@ constexpr int kTries = 5;              // looked for at least so often before it
 struct Shot {
 	ID3D11Texture2D* tex = nullptr;  // holds a reference
 	std::string pkg;
+	bool skin = false;  // a car's own skin (wraps_game.cpp): kept in memory, not a picture for the hub
 };
 struct Done {
 	std::string pkg;
@@ -51,6 +52,7 @@ struct Done {
 std::mutex g_mx;
 std::deque<Shot> g_shots;  // game thread -> the thread that draws
 std::deque<Done> g_done;   // and back
+std::deque<Done> g_skins;  // the skins among them
 std::atomic<int> g_waiting{0};
 
 // ---- on the thread that draws: one of the context's functions the game calls many times a picture is ours for as
@@ -92,7 +94,7 @@ Done readBack(ID3D11DeviceContext* c, const Shot& s) {
 	D3D11_TEXTURE2D_DESC desc{};
 	s.tex->GetDesc(&desc);
 	const uint32_t kind = kindOf(desc.Format);
-	if (kind == kNoKind || desc.Width < 4 || desc.Height < 4 || desc.Width > 1024 || desc.Height > 1024 || desc.SampleDesc.Count != 1) return d;
+	if (kind == kNoKind || desc.Width < 4 || desc.Height < 4 || desc.Width > (s.skin ? 4096u : 1024u) || desc.Height > (s.skin ? 4096u : 1024u) || desc.SampleDesc.Count != 1) return d;
 	ID3D11Device* dev = nullptr;
 	s.tex->GetDevice(&dev);
 	if (!dev) return d;
@@ -142,7 +144,7 @@ void STDMETHODCALLTYPE onViewports(ID3D11DeviceContext* c, UINT n, const D3D11_V
 	Done d = readBack(c, s);
 	s.tex->Release();
 	std::lock_guard<std::mutex> lk(g_mx);
-	g_done.push_back(std::move(d));
+	(s.skin ? g_skins : g_done).push_back(std::move(d));
 }
 
 bool setEntry(void** table, void* to) {
@@ -232,14 +234,22 @@ ID3D11Texture2D* textureIf(void* p, uint32_t w, uint32_t h) {
  * picture that is not on the graphics card yet has nothing there, and is looked at again a tick later (a search
  * would find some other picture's texture through it).
  */
+struct TexturePlace {
+	int first = -1, second = -1;
+	bool sure = false;
+	uintptr_t seen = 0;
+	std::vector<std::pair<int, int>> wrong;  // places that led to empty textures
+};
+TexturePlace g_place;
 ID3D11Texture2D* d3dTexture(void* resource, uint32_t w, uint32_t h) {
-	static int first = -1, second = -1;
-	static bool sure = false;
-	static uintptr_t seen = 0;
+	int &first = g_place.first, &second = g_place.second;
+	bool& sure = g_place.sure;
+	uintptr_t& seen = g_place.seen;
 	if (sure) return textureIf(pointerAt(pointerAt(resource, first), second), w, h);
 	for (int a = 8; a < 0x200; a += 8) {
 		void* wrapper = pointerAt(resource, a);
 		for (int b = 8; wrapper && b < 0x100; b += 8) {
+			if (std::find(g_place.wrong.begin(), g_place.wrong.end(), std::pair<int, int>(a, b)) != g_place.wrong.end()) continue;
 			ID3D11Texture2D* t = textureIf(pointerAt(wrapper, b), w, h);
 			if (!t) continue;
 			if (a == first && b == second && reinterpret_cast<uintptr_t>(t) != seen) {
@@ -251,6 +261,7 @@ ID3D11Texture2D* d3dTexture(void* resource, uint32_t w, uint32_t h) {
 			return nullptr;
 		}
 	}
+	g_place.wrong.clear();  // none left: one of them was right after all, only too early
 	return nullptr;
 }
 
@@ -271,6 +282,65 @@ bool writeRaw(const fs::path& file, const Done& d) {
 }
 
 }  // namespace
+
+/** ours goes into the game's drawing (the context is the texture's own); false when it cannot */
+static bool picturesHook(ID3D11Texture2D* tex) {
+	if (!g_ctx) {
+		ID3D11Device* dev = nullptr;
+		tex->GetDevice(&dev);
+		if (dev) {
+			dev->GetImmediateContext(&g_ctx);
+			dev->Release();
+		}
+	}
+	return g_ctx && look(g_ctx);
+}
+
+/** a texture of the game is to be read back, big ones too; false: not on the graphics card yet (whole, or `smaller`), ask again */
+bool RLCareerCore::skinWanted(void* texture, const std::string& key, bool smaller) {
+	const int so = reflect_->property(texture, "Resource"), wo = reflect_->property(texture, "SizeX"), ho = reflect_->property(texture, "SizeY");
+	void* resource = nullptr;
+	int32_t w = 0, h = 0;
+	if (so <= 0 || wo <= 0 || ho <= 0 || !uobj::get(texture, static_cast<size_t>(so), &resource) || !resource) return false;
+	if (!uobj::get(texture, static_cast<size_t>(wo), &w) || !uobj::get(texture, static_cast<size_t>(ho), &h)) return false;
+	// the game keeps only as much of a big texture on the card as it needs: then it is a half or a quarter there
+	ID3D11Texture2D* tex = nullptr;
+	for (int k = 0; k < (smaller ? 3 : 1) && !tex && (w >> k) >= 256; k++) tex = d3dTexture(resource, static_cast<uint32_t>(w >> k), static_cast<uint32_t>(h >> k));
+	if (!tex) return false;
+	if (!picturesHook(tex)) {
+		tex->Release();
+		return false;
+	}
+	std::lock_guard<std::mutex> lk(g_mx);
+	Shot s;
+	s.tex = tex;
+	s.pkg = key;
+	s.skin = true;
+	g_shots.push_front(std::move(s));
+	g_waiting.fetch_add(1);
+	return true;
+}
+/**
+ * What came back was empty. While the game loads a texture it has a second one of the same size for it, not filled yet:
+ * when the place of the texture was learned from that one, everything read in this game was black. Another place then.
+ */
+std::string RLCareerCore::skinEmpty() {
+	const std::string at = std::to_string(g_place.first) + "/" + std::to_string(g_place.second);
+	if (g_place.sure) g_place.wrong.emplace_back(g_place.first, g_place.second), g_place.first = g_place.second = -1, g_place.sure = false, g_place.seen = 0;
+	return at;
+}
+/** a skin that came back: what it is in, and its bytes */
+bool RLCareerCore::skinTaken(const std::string& key, wraps::Raw* out) {
+	std::lock_guard<std::mutex> lk(g_mx);
+	for (auto it = g_skins.begin(); it != g_skins.end(); ++it) {
+		if (it->pkg != key) continue;
+		out->w = it->w, out->h = it->h, out->kind = it->kind;
+		out->bytes = std::move(it->bytes);
+		g_skins.erase(it);
+		return true;
+	}
+	return false;
+}
 
 void RLCareerCore::picturesWanted(const Json& c) {
 	const Json& want = c["want"];
@@ -347,6 +417,7 @@ void RLCareerCore::picturesTick(int64_t now) {
 			picCount_ = 0;
 		}
 	}
+	if (g_waiting.load() > 0) picLastAt_ = now;
 	if (idle) {
 		if (g_table && now - picLastAt_ > 3000) picturesStop();  // nothing waits: the game's drawing is its own again
 		return;
@@ -409,15 +480,7 @@ void RLCareerCore::picturesTick(int64_t now) {
 			gone = true;
 		}
 		if (tex) {
-			if (!g_ctx) {
-				ID3D11Device* dev = nullptr;
-				tex->GetDevice(&dev);
-				if (dev) {
-					dev->GetImmediateContext(&g_ctx);
-					dev->Release();
-				}
-			}
-			if (g_ctx && look(g_ctx)) {
+			if (picturesHook(tex)) {
 				std::lock_guard<std::mutex> lk(g_mx);
 				g_shots.push_back(Shot{tex, it->pkg});
 				g_waiting.fetch_add(1);
@@ -462,6 +525,7 @@ void RLCareerCore::picturesStop() {
 	g_waiting.store(0);
 	if (unloading_) {
 		g_done.clear();
+		g_skins.clear();
 		if (g_ctx) g_ctx->Release();
 		g_ctx = nullptr;
 	}

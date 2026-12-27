@@ -6,11 +6,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const M = require("../core/plugins/player-photos/model");
 const activate = require("../core/plugins/player-photos/main");
 const builder = require("../scripts/player-photos");
+const { tempDir } = require("./fixtures/temp");
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
@@ -47,7 +47,7 @@ test("player photos: only small pictures are kept", () => {
 });
 
 test("player photos: the main part keeps picked pictures and reads the folder", async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pp-"));
+  const tmp = tempDir("pp-");
   const files = path.join(tmp, "files");
   fs.mkdirSync(files);
   fs.writeFileSync(path.join(files, "Hyderr.JPG"), "x");

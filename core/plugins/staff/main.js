@@ -419,6 +419,7 @@ module.exports = function activate(ctx) {
     }
   }
 
+  const AT_SHORT = /** @type {Record<string, any>} */ ({ com: R.L("KOM", "COM") });
   /** the playstyle coach, after a series: the own players who played, of his style, may improve */
   function styleSeries(state, ids, won) {
     const e = effect(state, "playstyle_coach");
@@ -434,14 +435,17 @@ module.exports = function activate(ctx) {
       if (!st || (st.main !== focus && !st.extra.includes(focus))) continue;
       const now = p.ratingExact == null ? Number(p.rating) : Number(p.ratingExact);
       const ceiling = Math.min(99, Number(p.potential == null ? p.rating : p.potential));
-      if (!(ceiling - now > 0) || rand() >= chance) continue;
+      if (rand() >= chance) continue;
+      // the value this style stands for grows too, also when his overall cannot any more (plugin "attributes")
+      const at = ctx.services.has("attributes") ? ctx.services.get("attributes").grow(state, id, focus, e.gain * 3) : null;
+      if (!(ceiling - now > 0)) continue;
       p.ratingExact = Math.min(ceiling, now + e.gain);
       p.rating = Math.floor(p.ratingExact + 1e-9);
-      grown.push({ name: p.name, gain: p.ratingExact - now });
+      grown.push({ name: p.name, gain: p.ratingExact - now, at });
     }
     if (grown.length && setting("reports", state) !== false) {
       const name = styleNames()[focus] || focus;
-      const list = grown.map((g) => `${g.name} +${g.gain.toFixed(2)}`).join(", ");
+      const list = grown.map((g) => `${g.name} +${g.gain.toFixed(2)}${g.at ? ` (${AT_SHORT[g.at] ? say(AT_SHORT[g.at]) : g.at.toUpperCase()})` : ""}`).join(", ");
       ctx.career.mail(
         {
           title: say(R.L("Spielstil-Coach: {name}", "Playstyle coach: {name}"), { name }),

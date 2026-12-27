@@ -10,7 +10,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const net = require("net");
 const path = require("path");
 const vm = require("vm");
@@ -23,6 +22,7 @@ const { normalise, SettingsRegistry } = require("../core/kernel/settings");
 const { validateManifest } = require("../core/kernel/manifest");
 const { JsonFile } = require("../core/kernel/storage");
 const { loadWindow, byKey } = require("../sdk/testing");
+const { tempDir } = require("./fixtures/temp");
 
 process.env.RLC_SETUP_VERIFY_MS = "0";
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "setup");
@@ -190,7 +190,7 @@ test("setup probe: netstat lines give the listening PID; install root from the d
 });
 
 test("setup: RL Career+'s BakkesMod plugin still loading is told in BoostHub's step, never as a fault", () => {
-  const bm = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cplus-"));
+  const bm = tempDir("rlc-cplus-");
   const env = probe.defaultEnv();
   try {
     fs.mkdirSync(path.join(bm, "plugins"));
@@ -233,7 +233,7 @@ test("settings: a button (type action) calls an action, stores nothing, needs a 
   assert.equal(normalise({ key: "rerun", type: "action", action: "open" }).action, "open");
   assert.throws(() => normalise({ key: "x", type: "action", action: "../bad" }), /action/);
   assert.throws(() => normalise({ key: "x", type: "action", scope: "save" }), /career scope/);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-setup-settings-"));
+  const dir = tempDir("rlc-setup-settings-");
   const reg = new SettingsRegistry({ file: new JsonFile(path.join(dir, "s.json"), { values: {} }) });
   reg.define("p", [{ key: "go", type: "action", action: "open", button: { de: "Los", en: "Go" } }, { key: "on", type: "boolean", default: true }]);
   assert.throws(() => reg.set("p", "go", true), /no value/);
@@ -252,7 +252,7 @@ test("settings: a button (type action) calls an action, stores nothing, needs a 
 
 /** a BakkesMod folder, the hub's bundled DLL, BoostHub's data folder with saves */
 function machineOnDisk() {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-setup-"));
+  const base = tempDir("rlc-setup-");
   const bm = path.join(base, "bakkesmod");
   fs.mkdirSync(path.join(bm, "plugins"), { recursive: true });
   fs.mkdirSync(path.join(bm, "cfg"), { recursive: true });
@@ -452,7 +452,7 @@ test("setup plugin: first look, one-click repair of the hub's part and of BoostH
 });
 
 test("setup plugin: a game without the setup functions: nothing fails, steps say they could not check", async () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-setup-bare-"));
+  const base = tempDir("rlc-setup-bare-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "setup"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "setup", f));
@@ -576,7 +576,7 @@ test("setup: BakkesMod's supported builds per platform (Epic's own list, a hotfi
   const os = require("os");
   const path = require("path");
   const { supportedFor } = require("../core/plugins/setup/probe");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bm-"));
+  const dir = tempDir("rlc-bm-");
   fs.writeFileSync(path.join(dir, "updaterinfo.txt"), JSON.stringify({ gameinfo: { egsbuildids: "++Prime+Update61-CL-537086,++Prime+Update61-CL-537469-pchotfix1", buildids: "27220806,27406836" } }));
   const epic = supportedFor(dir, "epic", ["27406836"]);
   assert.ok(epic.includes("++Prime+Update61-CL-537469"), "a hotfix build counts for its CL");

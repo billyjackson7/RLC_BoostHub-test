@@ -3,12 +3,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const asar = require("../installer/asar");
 const { patchArchive, modState, MARK } = require("../installer/patch");
 const { buildRendererBundle, coreRendererModules, topLevelNames } = require("../core/kernel/bundle");
+const { tempDir } = require("./fixtures/temp");
 
 /** Write a small asar the way Electron lays it out. */
 function makeAsar(file, files) {
@@ -37,7 +37,7 @@ function makeAsar(file, files) {
 }
 
 test("patcher: adds the two lines, keeps every other file byte for byte", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-asar-"));
+  const dir = tempDir("rlc-asar-");
   const clean = path.join(dir, "app.asar.original");
   const out = path.join(dir, "app.asar");
   makeAsar(clean, {
@@ -95,7 +95,7 @@ test("the game's hook: a boot that fails says so in a message box (not the plain
   const os = require("os");
   const path = require("path");
   const { APPENDS } = require("../installer/patch");
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-fail-"));
+  const root = tempDir("rlc-fail-");
   fs.mkdirSync(path.join(root, "game", "resources"), { recursive: true });
   fs.mkdirSync(path.join(root, "core", "boot"), { recursive: true });
   fs.writeFileSync(path.join(root, "core", "package.json"), JSON.stringify({ name: "x", version: "1.0.0" }));
@@ -123,7 +123,7 @@ test("the game's hook starts BoostHub with a damaged core\\package.json (zero by
   const path = require("path");
   const { APPENDS } = require("../installer/patch");
   for (const damaged of [true, false]) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-hook-"));
+    const root = tempDir("rlc-hook-");
     const res = path.join(root, "game", "resources");
     fs.mkdirSync(res, { recursive: true });
     fs.mkdirSync(path.join(root, "core", "boot"), { recursive: true });

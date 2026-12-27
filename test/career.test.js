@@ -3,12 +3,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 /** a tiny league scope with the engine functions the career API uses */
 function fakeLeague(mode = "player") {
@@ -42,7 +42,7 @@ function fakeLeague(mode = "player") {
 }
 
 function boot(league, plugins = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-career-"));
+  const base = tempDir("rlc-career-");
   const dir = path.join(base, "builtin");
   for (const [id, { careers, code }] of Object.entries(plugins)) {
     fs.mkdirSync(path.join(dir, id), { recursive: true });
@@ -174,7 +174,7 @@ test("career: the shared condition is clamped and announced", () => {
 
 test("career: a hook on league's function also changes the engine's exported copy (one hook point)", () => {
   const league = fakeLeague();
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-career-"));
+  const base = tempDir("rlc-career-");
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [] });
   const engine = { matchRating: league.sandbox.matchRating, teamStrength: league.sandbox.teamStrength };

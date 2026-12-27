@@ -33,7 +33,7 @@ const KIND = {
   presets: "rlcareercore-presets",
 };
 /** the commands the plugin knows (protocol 1) */
-const COMMANDS = ["hello", "dump", "preview", "match-look", "free-look", "stop", "edit", "close", "presets", "thumbs", "game-thumbs", "showroom", "forfeit-profile", "hold-kickoff", "match-binds", "notices", "board", "match-length", "stream", "bot-chat", "team-names", "bot-names", "board-names", "hub-pictures", "training", "training-toast", "coop", "next-match", "game-menu", "title-fx", "workshop", "keys", "caster", "ingame"];
+const COMMANDS = ["hello", "dump", "preview", "match-look", "crew-look", "free-look", "stop", "edit", "close", "presets", "thumbs", "game-thumbs", "showroom", "forfeit-profile", "hold-kickoff", "match-binds", "notices", "board", "match-length", "mutators", "stream", "bot-chat", "team-names", "bot-names", "board-names", "hub-pictures", "training", "training-toast", "coop", "next-match", "game-menu", "match-result", "title-fx", "workshop", "keys", "caster", "ingame", "panels"];
 /** status older than this: the plugin (or Rocket League) is not running */
 const ALIVE_MS = 5000;
 
@@ -144,7 +144,7 @@ function readStatus(dir, now = Date.now()) {
 }
 
 /** the presets of the career for the editor in the game */
-function writePresets(dir, { career, careerName, lang, active, presets }, now = Date.now()) {
+function writePresets(dir, { career, careerName, lang, active, presets, decals }, now = Date.now()) {
   const p = typeof dir === "string" ? { presets: path.join(dir, "presets.json") } : dir;
   writeJsonAtomic(p.presets, {
     v: PROTOCOL,
@@ -155,6 +155,7 @@ function writePresets(dir, { career, careerName, lang, active, presets }, now = 
     lang: lang === "en" ? "en" : "de",
     active: Number.isInteger(active) ? active : 0,
     presets: Array.isArray(presets) ? presets : [],
+    decals: Array.isArray(decals) ? decals : [],
   });
 }
 

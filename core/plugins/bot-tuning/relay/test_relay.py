@@ -4,6 +4,7 @@ the hub's command is started. Needs the rlbot package (the hub's bundled Python)
 import json
 import math
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -108,6 +109,7 @@ class Relay(unittest.TestCase):
 
     def test_passes_through_steers_clear_and_talks(self):
         tmp = tempfile.mkdtemp(prefix="bots-relay-test-")
+        self.addCleanup(shutil.rmtree, tmp, True)
         script = os.path.join(tmp, "fake_bot.py")
         with open(script, "w", encoding="utf-8") as f:
             f.write(FAKE_BOT)
@@ -190,6 +192,7 @@ class Relay(unittest.TestCase):
 
     def test_when_the_relay_cannot_start_the_hubs_command_runs_as_it_is(self):
         tmp = tempfile.mkdtemp(prefix="bots-relay-test-")
+        self.addCleanup(shutil.rmtree, tmp, True)
         mark = os.path.join(tmp, "ran.txt")
         script = os.path.join(tmp, "plain.py")
         with open(script, "w", encoding="utf-8") as f:
@@ -210,6 +213,7 @@ class Relay(unittest.TestCase):
 
     def test_lines_go_into_the_games_chat_while_our_plugin_runs(self):
         box = tempfile.mkdtemp(prefix="bots-relay-box-")
+        self.addCleanup(shutil.rmtree, box, True)
         status = os.path.join(box, "status.json")
 
         def plugin(alive):
@@ -246,6 +250,21 @@ class Relay(unittest.TestCase):
         plugin(False)                     # Rocket League closed, or an older plugin: RLBot's text as before
         self.assertTrue(run({"rules": {}, "chat": chat}))
         self.assertTrue(run({"rules": {}, "chat": dict(chat, where="rlbot")}), "RLBot's text when chosen")
+
+    def test_sorry_can_be_switched_off(self):
+        def run(chat):
+            brain = B.Brain({"rules": {}, "chat": dict({"amount": "many", "lang": "en"}, **chat)}, flat)
+            brain.own, said = {1}, []
+            for i in range(40):
+                brain.moments.update = lambda *a, **k: [("my_miss" if i % 2 else "sorry", 1)]
+                world = brain.world_of(flat.CorePacket.unpack(flat.CorePacket(packet(1200 * (i + 1), [
+                    player(0, True, 0, 0, 0, 0), player(0, False, 0, 0, 0, 0)])).pack()).message)
+                said += [flat.InterfacePacket.unpack(p).message.display for p in brain.lines(world, None)]
+            return said
+        said = run({})
+        self.assertTrue(said)
+        self.assertTrue(set(said) <= set(C.LINES["sorry"]["en"] + C.LINES["my_miss"]["en"]), said)
+        self.assertEqual(run({"sorry": False}), [])
 
     def test_a_relay_that_cannot_work_passes_everything(self):
         brain = B.Brain({"rules": {}, "chat": {"amount": "many"}}, flat)

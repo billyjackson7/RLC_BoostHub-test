@@ -3,12 +3,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN = path.join(__dirname, "..", "core", "plugins", "club-business");
 const logic = require(path.join(PLUGIN, "logic.js"));
@@ -347,7 +347,7 @@ function scope(globals) {
 }
 
 test("club-business: in the game: buy by action, income on game days, the view in the snapshot", async () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cb-"));
+  const base = tempDir("rlc-cb-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN, path.join(builtin, "club-business"), { recursive: true });
   const state = world();

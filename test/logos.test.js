@@ -4,10 +4,10 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { logoMarks } = require("../core/boot/logos.js");
 const { logoCss } = require("../core/renderer/logos.js");
+const { tempDir } = require("./fixtures/temp");
 
 /** a stand-in for Electron's nativeImage: a "picture" is a file with its size in it */
 const image = (/** @type {number[]} */ size, /** @type {any[]} */ did = []) => ({
@@ -19,7 +19,7 @@ const image = (/** @type {number[]} */ size, /** @type {any[]} */ did = []) => (
 const nativeImage = { createFromBuffer: (/** @type {Buffer} */ b) => image(JSON.parse(b.toString())) };
 
 function game(/** @type {any} */ crops, /** @type {Record<string, number[]>} */ files) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-logos-"));
+  const dir = tempDir("rlc-logos-");
   fs.mkdirSync(path.join(dir, "data"));
   fs.mkdirSync(path.join(dir, "renderer", "logos"), { recursive: true });
   if (crops) fs.writeFileSync(path.join(dir, "data", "logo-crops.json"), JSON.stringify({ crops }));

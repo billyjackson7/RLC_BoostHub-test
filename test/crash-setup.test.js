@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { install } = require("../sdk/testing/fake-dom");
+const { tempDir } = require("./fixtures/temp");
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, "..", "core", ...p), "utf8");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -137,7 +138,7 @@ test("transfers: the advice for asking more follows the game's own rule and the 
 test("what a plugin's action changes in the career goes to disk at once", async () => {
   const { Kernel } = require("../core/kernel/kernel");
   const { Logger } = require("../core/kernel/logger");
-  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "rlc-saves-"));
+  const dir = tempDir("rlc-saves-");
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0", dataDir: dir, logger: new Logger({ console: false }), pluginDirs: [] });
   let saves = 0;
   let match = false;
@@ -333,7 +334,7 @@ test("sponsors: a player can accept an offer; the game's window call turned ever
   const run = (code, v) => ((box.__v = v), vm.runInContext(code, box));
   const engine = { acceptMediaOffer: (s, id) => (id === 7 ? ((s.wallet.balance += 50), { ok: true, fee: 50 }) : { ok: false, error: "gone" }) };
   const logger = new Logger({ console: false });
-  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "rlc-spons-")), logger, pluginDirs: [] });
+  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: tempDir("rlc-spons-"), logger, pluginDirs: [] });
   new GameAdapter({ kernel, scopes: { main: run }, engine, logger: logger.child("game") }).attach();
   const accept = calls.get("accept-media-offer");
   const r = accept({}, { id: 7 });
@@ -367,7 +368,7 @@ test("loading a career: the plugins know it before its first picture is taken", 
   vm.runInContext("var state = null, name = 'old'; function snapshot() { return { name }; }", box);
   const run = (code, v) => ((box.__v = v), vm.runInContext(code, box));
   const logger = new Logger({ console: false });
-  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "rlc-first-")), logger, pluginDirs: [] });
+  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: tempDir("rlc-first-"), logger, pluginDirs: [] });
   new GameAdapter({ kernel, scopes: { main: run }, engine: {}, logger: logger.child("game") }).attach();
   let loaded = 0;
   kernel.events.on("game:career-loaded", () => (loaded++, run("name = 'new'")));

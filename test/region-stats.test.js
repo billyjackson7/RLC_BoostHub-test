@@ -12,6 +12,7 @@ const os = require("os");
 const path = require("path");
 const lib = require("../core/plugins/region-stats/lib");
 const { loadMain, loadWindow, byKey, text } = require("../sdk/testing");
+const { tempDir } = require("./fixtures/temp");
 
 const DIR = path.join(__dirname, "..", "core", "plugins", "region-stats");
 const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
@@ -19,13 +20,14 @@ const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "sav
 /** a private copy of the player save (never the original), or null when it is not on this machine */
 function saveCopy() {
   if (!fs.existsSync(SAVE)) return null;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-region-stats-"));
+  const dir = tempDir("rlc-region-stats-");
   const file = path.join(dir, "save.json");
   fs.copyFileSync(SAVE, file);
   return JSON.parse(fs.readFileSync(file, "utf8")).state;
 }
 const saved = saveCopy();
 const needSave = { skip: saved ? false : "player save not found" };
+const needPlayed = require("./fixtures/player-save").needFinishedOpen(saved);
 
 const line = (o) => ({ games: 0, wins: 0, losses: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, ...o });
 
@@ -216,7 +218,7 @@ test("achievements: titles grouped by kind, the big ones first, the _xN suffix i
   assert.equal(a[1].n, 2);
 });
 
-test("the real save: every region has players with numbers, estimates look like the real games", needSave, () => {
+test("the real save: every region has players with numbers, estimates look like the real games", needPlayed, () => {
   const state = saved;
   const before = JSON.stringify(state).length;
   const d = lib.compute(state);

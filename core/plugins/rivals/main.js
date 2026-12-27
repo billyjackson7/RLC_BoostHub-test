@@ -254,7 +254,7 @@ module.exports = function activate(ctx) {
   /** the meetings with one pro in the fixtures the save still has (when his rivalry starts) */
   function backfill(state, d, pid) {
     for (const f of state.fixtures || []) {
-      if (!f || !f.played || f.kickoff || f.rlcShow) continue;
+      if (!f || !f.played || f.kickoff || f.rlcShow || f.mode === "mutators") continue;
       const s = sidesOf(state, f);
       if (s && s.opp.includes(pid)) countMeeting(state, d, pid, f, s);
     }
@@ -421,7 +421,7 @@ module.exports = function activate(ctx) {
     const u = user(state);
     if (!u) return;
     const list = (state.fixtures || [])
-      .filter((f) => f && f.played && f.id != null && !f.kickoff && !f.rlcShow && L.isDate(f.date) && f.date >= d.floor && !(f.id in d.seen))
+      .filter((f) => f && f.played && f.id != null && !f.kickoff && !f.rlcShow && f.mode !== "mutators" && L.isDate(f.date) && f.date >= d.floor && !(f.id in d.seen))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id));
     for (const f of list) {
       const s = sidesOf(state, f);
@@ -1049,6 +1049,15 @@ module.exports = function activate(ctx) {
     const c = findCh(d, fx.rlcShow.cid);
     if (!c || c.status !== "scheduled") {
       ctx.log.warn("showmatch result without its challenge: ignored");
+      return;
+    }
+    if (fx.rlcMutators) {
+      // played with mutators: just for fun, the showmatch itself is still to be played
+      ctx.log.info(`showmatch fixture ${fx.id} was played with mutators: it does not count and stays scheduled`);
+      c.live = null;
+      ctx.ui.push("fun", { home: Number(fx.homeWins) || 0, away: Number(fx.awayWins) || 0 });
+      const soon = typeof queueMicrotask === "function" ? queueMicrotask : (f) => Promise.resolve().then(f);
+      soon(() => safe("purge", () => purge(ctx.game.state())));
       return;
     }
     const u = user(state);

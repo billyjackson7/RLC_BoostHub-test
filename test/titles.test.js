@@ -10,6 +10,7 @@ const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { objectTarget } = require("../core/kernel/hooks");
 const logic = require("../core/plugins/titles/logic");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "titles");
 const SAVE = process.env.RLC_TEST_SAVE || path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
@@ -17,7 +18,7 @@ const SAVE = process.env.RLC_TEST_SAVE || path.join(os.homedir(), "Documents", "
 /** a copy of the player career save, read from a temp folder (the original is never touched) */
 function saveCopy() {
   if (!fs.existsSync(SAVE)) return null;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-titles-"));
+  const dir = tempDir("rlc-titles-");
   const file = path.join(dir, "save.json");
   fs.copyFileSync(SAVE, file);
   const st = JSON.parse(fs.readFileSync(file, "utf8")).state;
@@ -305,7 +306,7 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   // main.js's `engine` is the league module's exports (where engine:matchTitleLines is hooked)
   const scopes = { titles: T, league, main: { engine } };
 
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-titles-k-"));
+  const base = tempDir("rlc-titles-k-");
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "titles"), { recursive: true });
   const kernel = new Kernel({
     coreVersion: "0.1.0",
@@ -533,4 +534,32 @@ test("titles: a bot's plain-letter name (BakkesMod breaks accents) finds its tit
   assert.ok(out.includes("kerian\tRLCS_2026_Contender\tRLCS 2026 Contender"), "the plain key wears the same title");
   assert.equal(out.length, 4, "nothing for plain names, the user, or a player without a line");
   assert.equal(L.plainAliases(out, [1], (id) => players[id], keyOf).length, 4, "no line twice");
+});
+
+test("titles: a rank's emblem never shows as {braces}, over every title Rocket League has", () => {
+  const cat = logic.indexCatalog(require("../core/plugins/titles/rl-titles.json"));
+  const says = (id) => logic.plainText(cat.byId.get(id)[1]);
+  assert.equal(says("AutoTour_11_SuperSonicLegend_2"), "S11 Supersonic Legend Tournament Winner");
+  assert.equal(says("AutoTour_11_GrandChampion_1"), "S11 Grand Champion Tournament Winner");
+  assert.equal(says("AutoTour_11_Champion_1"), "S11 Champion Tournament Winner");
+  assert.equal(says("S24_WINS_TRACKER"), "S24 Wins");
+  let emblems = 0;
+  for (const [id, text] of cat.titles) {
+    const shown = logic.plainText(text);
+    assert.ok(shown && !/[{}]/.test(shown), `${id}: ${shown}`);
+    assert.ok(shown.length <= 60, `${id} fits our plugin's 60 letters`);
+    if (logic.hasEmblem(text)) emblems++;
+    else if (!/[{}]/.test(text)) assert.equal(shown, text.replace(/\s+/g, " ").replace(/[\s:]+$/, "").trim(), id);
+  }
+  assert.equal(emblems, 480, "eight ranks, sixty titles each");
+  // in the wrong case, unknown or broken: still no brace
+  for (const [text, want] of [["S11 {legend} TOURNAMENT WINNER", "S11 Supersonic Legend TOURNAMENT WINNER"], ["{champ} x", "Champion x"], ["{diamond}", "Diamond"], ["{What} x", "x"], ["a {b", "a b"]]) assert.equal(logic.plainText(text), want);
+});
+
+test("titles: a friend's title with an emblem comes over the link in words, with its id", () => {
+  const { titleLook } = require("../core/plugins/coop/party");
+  const a = titleLook({ key: "zen", text: "S11 {Legend} TOURNAMENT WINNER", color: "FFFFFF", fx: null, id: "AutoTour_11_SuperSonicLegend_2" }, true);
+  assert.equal(a.text, "S11 Supersonic Legend TOURNAMENT WINNER");
+  assert.equal(a.id, "AutoTour_11_SuperSonicLegend_2");
+  assert.equal(titleLook({ text: "X", id: "a b\tc" }, false).id, undefined, "an id is letters, digits and _");
 });

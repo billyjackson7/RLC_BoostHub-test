@@ -9,7 +9,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const V = require("../core/plugins/squad-voice/logic");
@@ -17,6 +16,7 @@ const texts = require("../core/plugins/squad-voice/texts");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "squad-voice");
 
@@ -139,7 +139,7 @@ function fakeGame(state) {
 }
 
 function boot(game) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-squad-voice-"));
+  const base = tempDir("rlc-squad-voice-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "squad-voice"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "squad-voice", f));
@@ -259,6 +259,23 @@ test("squad voice: the org answers a signing days later, with a real transfer", 
   assert.equal(s.teams[0].budget, 200000 - 83000, "the fee is paid (value 79000 plus 5 %, rounded)");
   assert.equal(s.news.length, 1);
   assert.equal(s.inbox.length, 1, "the org's answer as a mail too");
+  kernel.stop();
+});
+
+test("squad voice: no word to an org that is none (Road to Pro without a club), and none about a friend's player", async () => {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game);
+  const s = game.state();
+  const ask = () => kernel.invoke("squad-voice", "ask", { kind: "sign", in: 9 });
+  s.players.find((p) => p.id === 9).rlcCoop = "friend";
+  assert.equal((await ask()).ok, false);
+  assert.ok(!(await kernel.invoke("squad-voice", "candidates", {})).some((c) => c.id === 9));
+  delete s.players.find((p) => p.id === 9).rlcCoop;
+  s.teams[0].rlcFreeAgent = true;
+  assert.equal(await kernel.invoke("squad-voice", "view", {}), null);
+  assert.equal((await ask()).ok, false);
+  delete s.teams[0].rlcFreeAgent;
+  assert.equal((await ask()).ok, true, "with a club as before");
   kernel.stop();
 });
 

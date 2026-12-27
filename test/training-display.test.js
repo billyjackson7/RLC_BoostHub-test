@@ -5,9 +5,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const makeDisplay = require("../core/plugins/training/display");
+const { tempDir } = require("./fixtures/temp");
 const { readMode, withMode, borderlessSize } = makeDisplay;
 
 const ini = (o = {}) => {
@@ -16,7 +16,7 @@ const ini = (o = {}) => {
 };
 
 function pc(o = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-display-"));
+  const dir = tempDir("rlc-display-");
   const file = path.join(dir, "TASystemSettings.ini");
   const marker = path.join(dir, "drill-display.json");
   fs.writeFileSync(file, ini(o));

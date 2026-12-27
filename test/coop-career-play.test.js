@@ -499,3 +499,26 @@ test("co-op career: the game fails while taking the result: the game's own 'inte
   await until(() => w.calls.paused.length === 1);
   assert.match(w.calls.paused[0], /did not take/);
 });
+
+test("co-op career: a match with mutators: the friend hears them with the invitation, the lobby gets the tags; any other match none", async () => {
+  const w = world();
+  const has = w.ctx.services.has;
+  const get = w.ctx.services.get;
+  let set = { gravity: "low" };
+  w.ctx.services.has = (n) => n === "mutators" || has(n);
+  w.ctx.services.get = (n) => (n === "mutators" ? { of: () => set, tagsFor: () => (set ? "LowGravity" : "") } : get(n));
+  await w.main.playMatchRlbot(500, w.fx);
+  const ask = w.calls.tells.find((t) => t.type === "match:prepare").body;
+  assert.deepEqual(ask.mutators, { gravity: "low" });
+  assert.match(ask.label, / · Mutators$/, "an older hub reads it there");
+  assert.ok(ask.label.length <= 80);
+  assert.deepEqual([w.calls.started[0].tags, w.calls.started[0].mutators], ["LowGravity", { gravity: "low" }]);
+  set = null;
+  w.calls.tells.length = 0;
+  await playOne(w, 1);
+  await until(() => w.calls.started.length === 2);
+  const next = w.calls.tells.find((t) => t.type === "match:prepare").body;
+  assert.equal("mutators" in next, false);
+  assert.doesNotMatch(next.label, /Mutators/);
+  assert.equal("tags" in w.calls.started[1], false);
+});

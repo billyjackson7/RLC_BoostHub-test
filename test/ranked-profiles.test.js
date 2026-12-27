@@ -4,14 +4,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const makeProfiles = require("../core/plugins/ranked/profiles");
+const { tempDir } = require("./fixtures/temp");
 
 const ASSETS = path.join(__dirname, "..", "core", "assets");
 
 function boot(t, o = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-profiles-"));
+  const root = tempDir("rlc-profiles-");
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const dir = path.join(root, "photos"), keep = path.join(root, "keep");
   fs.mkdirSync(dir);
@@ -113,4 +113,15 @@ test("ranked profiles: a title on the banner can be read", () => {
   assert.deepEqual(titleOf({ text: "S16 Grand Champion", color: "FF2A1A", glow: "ff2a1a" }), { text: "S16 GRAND CHAMPION", color: "#ff2a1a", glow: "#05070d" }, "red on red: a dark edge");
   assert.deepEqual(titleOf({ text: "x", color: "aef7ff", glow: "43afff" }), { text: "X", color: "#aef7ff", glow: "#43afff" });
   assert.deepEqual(titleOf({ text: "x", color: "red" }), { text: "X", color: "#ffffff", glow: "#05070d" });
+});
+
+test("ranked profiles: banners are never drawn smaller than the screen shows them", () => {
+  const { zoomOf } = makeProfiles;
+  const shown = (h) => (h * 0.3535) / 378; // how wide RL Career Hub draws them, in layouts
+  for (const h of [720, 1080, 1440, 1600, 2160]) for (const file of [1, 0.5, 0.88, 3]) assert.ok(zoomOf(file, h) >= shown(h), `${h} high, the file says ${file}: ${zoomOf(file, h)}`);
+  assert.equal(zoomOf(1, 0), 2, "nothing known (no file, an older plugin): twice the layout");
+  assert.equal(zoomOf(0.5, 1080), 2, "a small score line does not make the banner small");
+  assert.equal(zoomOf(2.6, 1080), 2.6, "a bigger interface does make it bigger");
+  assert.equal(zoomOf(undefined, "x"), 2);
+  assert.ok(zoomOf(1, 4320) <= 4);
 });

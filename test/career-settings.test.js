@@ -332,6 +332,11 @@ test("forfeits: the profile goes to the plugin before every game, and is cleared
   assert.ok(ff[0].teams.orange && ff[0].you);
   f.locker({ id: 7 }); // ranked: its own
   assert.equal(f.sent.filter((x) => x.cmd === "forfeit-profile").length, 1);
+  // said once the match is started, too: it runs, so the profile stays (issue 84)
+  state.pendingMatch = 765;
+  f.emit("game:match-finished", { state, ok: true });
+  assert.equal(f.sent.filter((x) => x.cmd === "forfeit-profile").length, 1);
+  state.pendingMatch = null;
   f.emit("game:match-finished", { state, ok: true });
   const last = f.sent.at(-1);
   assert.deepEqual([last.cmd, last.match, JSON.stringify(last.teams)], ["forfeit-profile", 765, "{}"]);

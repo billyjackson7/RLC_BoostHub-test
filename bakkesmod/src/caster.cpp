@@ -111,16 +111,35 @@ std::string creditFor(const Credit& c, int64_t now, int64_t withinMs) {
 	return !c.name.empty() && c.at > 0 && now - c.at <= withinMs ? c.name : "";
 }
 
+std::vector<Did> newStats(std::vector<Counts>& seen, const std::vector<Counts>& now) {
+	std::vector<Did> out;
+	for (const Counts& n : now) {
+		const Counts* o = nullptr;
+		for (const Counts& s : seen)
+			if (s.id == n.id) o = &s;
+		if (!o) continue;
+		auto more = [&](const char* kind, int before, int after) {
+			for (int k = before; k < after && k < before + 5; k++) out.push_back({kind, n.name, n.team, n.you});
+		};
+		more("goal", o->goals, n.goals);
+		more("assist", o->assists, n.assists);
+		more("save", o->saves, n.saves);
+		more("demo", o->demos, n.demos);
+	}
+	seen = now;
+	return out;
+}
+
 Json event(const std::string& type) {
 	Json j = Json::object();
 	j.set("type", type);
 	return j;
 }
 
-Json goalEvent(bool my, const std::string& player, const std::string& assister, int left, bool ot, int myScore, int theirScore) {
+Json goalEvent(bool my, const std::string& player, const std::string& assister, int left, bool ot, int myScore, int theirScore, bool you) {
 	Json j = event("goal");
 	j.set("my", my);
-	if (!player.empty()) j.set("player", cut(player, kNameMax));
+	if (!player.empty()) j.set("player", cut(player, kNameMax)), j.set("you", you);
 	if (!assister.empty() && assister != player) j.set("assister", cut(assister, kNameMax));
 	if (left >= 0) j.set("left", left);
 	j.set("ot", ot);
@@ -131,10 +150,11 @@ Json goalEvent(bool my, const std::string& player, const std::string& assister, 
 	return j;
 }
 
-Json playerEvent(const std::string& type, bool my, const std::string& player) {
+Json playerEvent(const std::string& type, bool my, const std::string& player, bool you) {
 	Json j = event(type);
 	j.set("my", my);
 	if (!player.empty()) j.set("player", cut(player, kNameMax));
+	j.set("you", you);
 	return j;
 }
 

@@ -5,14 +5,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const cp = require("child_process");
 const { EventEmitter } = require("events");
 const C = require("../core/boot/crash-log");
+const { tempDir } = require("./fixtures/temp");
 
 const tmp = (t) => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-crash-"));
+  const d = tempDir("rlc-crash-");
   t.after(() => fs.rmSync(d, { recursive: true, force: true }));
   return d;
 };
@@ -41,7 +41,9 @@ test("crash log: a hub window that ends by itself says why and loads again, but 
   let loads = 0;
   const wc = (url) => ({ isDestroyed: () => false, getURL: () => url, reload: () => loads++ });
   const main = wc("file:///C:/Users/somebody/app.asar/renderer/index.html");
+  // a "clean" end while the hub runs is none: the menu stood there dead without a word in the log
   app.emit("render-process-gone", {}, main, { reason: "clean-exit", exitCode: 0 });
+  assert.match(lines.join(), /ended by itself: clean-exit/);
   app.emit("render-process-gone", {}, wc("file:///C:/x/renderer/drill-overlay.html"), { reason: "crashed", exitCode: 5 });
   for (let i = 0; i < 4; i++) app.emit("render-process-gone", {}, main, { reason: "oom", exitCode: -536870904 });
   app.emit("child-process-gone", {}, { type: "GPU", reason: "crashed", exitCode: 34 });
@@ -50,6 +52,17 @@ test("crash log: a hub window that ends by itself says why and loads again, but 
   assert.ok(lines.some((x) => /ended by itself: oom \(-536870904\), page index\.html/.test(x)), lines.join("\n"));
   assert.ok(lines.some((x) => /GPU, crashed \(34\)/.test(x)));
   assert.ok(!lines.some((x) => /somebody/.test(x)), "no folder names in the log");
+});
+
+test("crash log: the windows that end with the hub are no crash", (t) => {
+  const app = new EventEmitter(), lines = [];
+  const before = process.listeners("exit");
+  const say = (...a) => lines.push(a.join(" "));
+  C.watchCrashes({ app, dataDir: tmp(t), version: "1", logger: { info: say, warn: say, error: say } });
+  for (const f of process.listeners("exit")) if (!before.includes(f)) process.removeListener("exit", f);
+  app.emit("before-quit");
+  app.emit("render-process-gone", {}, { isDestroyed: () => false, getURL: () => "file:///C:/x/renderer/index.html", reload: () => lines.push("reload") }, { reason: "clean-exit", exitCode: 0 });
+  assert.deepEqual(lines, []);
 });
 
 test("crash log: after a while the window may load again", () => {

@@ -233,3 +233,66 @@ test("a message that got lost is noticed and asked for again: nobody stands alon
   assert.equal(t.member.missed, false);
   t.stop();
 });
+
+const Prizes = require("../core/plugins/together/prizes");
+
+test("prize money of an event that ended on the host's hub: the friend gets their own share, once", () => {
+  const host = career();
+  host.rlcCore = { plugins: { together: { v: 1, data: { book: { bonds: {} } } } } };
+  host.events = [{ id: 9, name: "Boston Major", stage: "done", myShare: 3000 }, { id: 10, name: "Open 4", stage: "pending" }];
+  const book = host.rlcCore.plugins.together.data.book;
+  const mine = { ...career(), rlcCore: { plugins: {} } };
+  const box = { prizes: null };
+  const sync = () => W.settle(mine, JSON.parse(JSON.stringify(W.worldOf(host))), 11);
+  const mybook = () => mine.rlcCore.plugins.together.data.book;
+  // they have just come in: what was paid out before their time is not theirs
+  assert.equal(Prizes.owe(book, { id: "s1|event|1|Open 1", pid: 11, name: "Open 1", amount: 500 }), true);
+  sync();
+  box.prizes = Prizes.before(mybook(), 11); // (written as they join)
+  assert.deepEqual(Prizes.collect(mybook(), 11, box), []);
+  // somebody who was here already, and whose hub learns of prize money only now, gets what was written down meanwhile
+  assert.deepEqual(Prizes.collect(mybook(), 11, {}).map((x) => x.amount), [500]);
+  assert.equal(W.byId(mine.events, 9).myShare, undefined, "the host's share is not shown as theirs");
+  assert.equal(host.events[0].myShare, 3000, "the host keeps it");
+  // the Major ends: written down once, however often the game asks, and nobody else's
+  const prize = { id: "s1|event|9|Boston Major", pid: 11, name: "Boston Major", amount: 2400, place: 2, ev: 9 };
+  assert.equal(Prizes.owe(book, prize), true);
+  assert.equal(Prizes.owe(book, prize), false);
+  assert.equal(Prizes.owe(book, { ...prize, pid: 12, amount: 0 }), false);
+  sync();
+  assert.deepEqual(Prizes.collect(mybook(), 11, box).map((x) => [x.name, x.amount, x.place]), [["Boston Major", 2400, 2]]);
+  assert.equal(W.byId(mine.events, 9).myShare, 2400);
+  // the next days bring the same book again, also after the save was opened again
+  sync();
+  assert.deepEqual(Prizes.collect(mybook(), 11, JSON.parse(JSON.stringify(box))), []);
+  assert.deepEqual(Prizes.collect(mybook(), 21, { prizes: [] }), [], "somebody else's hub gets nothing of it");
+});
+
+test("a member's life after a match runs with the game's functions as the hub has them (a proxy)", () => {
+  const host = career();
+  Object.assign(host.fixtures[0], { played: true, homeWins: 4, awayWins: 0, games: [{ homeGoals: 2, awayGoals: 0, homeLines: [{ id: 11, goals: 2 }], awayLines: [{ id: 21, goals: 0 }] }] });
+  host.events = [{ id: 9, name: "Open 4", stage: "done", mvpId: 11 }];
+  const mine = career();
+  mine.userPlayerId = 11;
+  mine.userTeamId = 20;
+  mine.events = [{ id: 9, name: "Open 4", stage: "playing" }];
+  const ran = [];
+  const league = {
+    trustFromSeries: (_s, won, mvp) => ran.push(["trust", won, mvp]),
+    awardEventMvp: (s, e) => {
+      ran.push(["mvp", e.name, e.mvpId]);
+      s.wallet = { balance: 750 };
+      (W.byId(s.players, 11).awards ||= []).push({ kind: "mvp" });
+      e.mvpId = 11;
+    },
+  };
+  const proxy = new Proxy({}, { get: (_t, k) => league[k] });
+  const r = W.live(mine, JSON.parse(JSON.stringify(W.worldOf(host))), { pid: 11, engine: proxy, league: proxy, rand: Math.random });
+  assert.equal(r.matches.length, 1);
+  assert.deepEqual(ran, [["trust", true, false], ["mvp", "Open 4", undefined]]);
+  assert.equal(mine.wallet.balance, 750, "the bonus of their own contract");
+  assert.equal(W.byId(mine.players, 11).awards, undefined, "the award itself comes with the world, not a second time");
+  // the next world changes nothing any more
+  W.live(mine, JSON.parse(JSON.stringify(W.worldOf(host))), { pid: 11, engine: proxy, league: proxy, rand: Math.random });
+  assert.equal(ran.length, 2);
+});

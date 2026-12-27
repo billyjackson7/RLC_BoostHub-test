@@ -16,7 +16,8 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TRAITS = ("aggression", "ground_mechanics", "air_mechanics", "boost_greed", "defensive_discipline", "teamplay")
+TRAITS = ("aggression", "ground_mechanics", "air_mechanics", "boost_greed", "defensive_discipline", "teamplay",
+          "demolition")
 TRAIT_MIN, TRAIT_MAX = 0.0, 2.0
 
 _TIERS = None

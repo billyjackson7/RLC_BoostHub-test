@@ -5,12 +5,12 @@ const nodeTest = require("node:test");
 const test = require.main === module ? nodeTest : () => {};
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { objectTarget } = require("../core/kernel/hooks");
 const R = require("../core/plugins/staff/roles");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGINS = path.join(__dirname, "..", "core", "plugins");
 
@@ -189,7 +189,7 @@ function makeLeague(get) {
 }
 
 function boot(ids = ["staff"]) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-staff-"));
+  const base = tempDir("rlc-staff-");
   const builtin = path.join(base, "builtin");
   for (const id of ids) fs.cpSync(path.join(PLUGINS, id), path.join(builtin, id), { recursive: true });
   const kernel = new Kernel({

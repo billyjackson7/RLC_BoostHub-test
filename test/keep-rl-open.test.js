@@ -3,12 +3,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN = path.join(__dirname, "..", "core", "plugins", "keep-rl-open");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,7 +55,7 @@ function fakeGame() {
 }
 
 function start(game) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-krl-"));
+  const base = tempDir("rlc-krl-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN, path.join(builtin, "keep-rl-open"), { recursive: true });
   const logger = new Logger({ console: false });
@@ -402,7 +402,7 @@ test("keep-rl-open: after a series the hub's own window gets the foreground too"
 
 test("keep-rl-open: a new series in another arena or of another event: the poster files stay, no restart", () => {
   const game = fakeGame();
-  const mods = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-krl-mods-"));
+  const mods = tempDir("rlc-krl-mods-");
   const b = game.boardsMod;
   const prepared = [];
   b.AD_SUPPRESS = ["unreal_command ads off"];
@@ -560,7 +560,7 @@ test("keep-rl-open: the sign-in read from Rocket League's log", async () => {
   assert.equal(signInOf(line("EOS_Success")), "ok");
   assert.equal(signInOf(line("EOS_Auth_ExchangeCodeNotFound")), "code used");
   assert.equal(signInOf(line("EOS_InvalidParameters")), "failed");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-signin-"));
+  const dir = tempDir("rlc-signin-");
   const file = path.join(dir, "Launch.log");
   try {
     assert.equal(await signIn(Date.now(), () => true, { file, waitMs: 0 }), null, "no log");
@@ -655,7 +655,7 @@ test("keep-rl-open: the guest profile in Rocket League's log, Steam's sign-in in
   assert.equal(guestOf(save("SaveData")), null, "the sign-in is still to come");
   assert.equal(guestOf(save("SaveData") + login("EOS_Success")), false);
   assert.equal(await guestGame(), null, "never the real log in a test");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-guest-"));
+  const dir = tempDir("rlc-guest-");
   const file = path.join(dir, "Launch.log");
   try {
     assert.equal(await guestGame({ file, waitMs: 0 }), null, "no log");
@@ -693,4 +693,39 @@ test("keep-rl-open: the log says which bot a match that does not load waits for"
   assert.equal(waitingFor(two.join("\r\n")), "2 of 3 bots ready, waiting for bananahead (t0s0)");
   assert.equal(waitingFor([...two, said("bananahead (t0s0)", "loaded", 11), ready(3)].join("\n")), "3 of 3 bots ready, waiting for Rocket League");
   assert.equal(waitingFor(ready(1)), "1 of 3 bots ready", "bots without our relay have no names there");
+});
+
+test("keep-rl-open: while the intro before a final runs in the hub's window, Rocket League stays behind it", async () => {
+  const game = fakeGame();
+  vm.runInContext(`function sendStatus() { return "sent"; }`, game.sandbox);
+  const kernel = start(game);
+  const mod = require(path.join(kernel.plugins.get("keep-rl-open").dir, "main.js"));
+  const real = mod.focusRocketLeague;
+  let focused = 0;
+  mod.focusRocketLeague = (done) => (focused++, done("ok"));
+  let covers = true;
+  if (!kernel.services.has("walkout")) kernel.services.provide("walkout", "test", { covers: () => covers });
+  else kernel.services.get("walkout").covers = () => covers;
+  try {
+    game.run("state.pendingMatch = 5");
+    kernel.events.emit("game:match-starting", { state: game.run("state"), args: [5] });
+    await wait(600);
+    assert.equal(focused, 0, "the first try finds the intro");
+    covers = false; // the match stands: the intro is over with the same word
+    game.run(`sendStatus("waiting", "Match loaded!", "tracking")`);
+    assert.equal(focused, 1);
+  } finally {
+    mod.focusRocketLeague = real;
+    kernel.stop();
+  }
+});
+
+test("after a crash in the middle of a match Rocket League is opened once the match is called off", async () => {
+  const { calledOff } = require("../core/plugins/keep-rl-open/main.js");
+  let looks = 0;
+  assert.equal(await calledOff(() => ++looks < 4, 20, 1), true, "called off after some looks: the game may open");
+  assert.equal(await calledOff(() => false, 20, 1), true, "none pending: at once");
+  let n = 0;
+  assert.equal(await calledOff(() => (n++, true), 3, 1), false, "a match that really starts opens the game itself");
+  assert.equal(n, 4, "and nobody waits for ever");
 });

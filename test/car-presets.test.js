@@ -8,6 +8,7 @@ const path = require("path");
 const model = require("../core/plugins/car-presets/model");
 const { SaveStore } = require("../core/kernel/storage");
 const { validateManifest } = require("../core/kernel/manifest");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN = path.join(__dirname, "..", "core", "plugins", "car-presets");
 
@@ -172,9 +173,16 @@ test("colours: per team, the accent for both, the club kit over everything", () 
   const p = model.cleanPreset({ items: {}, colors: { blue: "#ff0000", accent: "#00ff00" } }, 0, cat);
   const lo = model.loadoutFor(p, { cat, own: null, drivenBody: 23 });
   assert.deepEqual(lo.blue.colors, { primary: [255, 0, 0], secondary: [0, 255, 0] });
-  assert.equal(lo.orange.colors, null); // no primary for orange (here or your own)
+  // the accent is for both teams, as the garage shows it: orange has no colour of its own here, so the team's goes with it
+  const team = (side) => model.hexToRgb(LOOK.TEAM_DEFAULT[side]);
+  assert.deepEqual(lo.orange.colors, { primary: team("orange"), secondary: [0, 255, 0] });
   const withOwn = model.loadoutFor(p, { cat, own, drivenBody: 23 });
-  assert.deepEqual(withOwn.orange.colors, null);
+  assert.deepEqual(withOwn.orange.colors, { primary: team("orange"), secondary: [0, 255, 0] });
+  assert.deepEqual(model.TEAM_DEFAULT, LOOK.TEAM_DEFAULT, "the match and the garage know the same team colours");
+  // an accent alone was dropped in every match while the garage showed it
+  const accent = model.cleanPreset({ items: {}, colors: { accent: "#00ff00" } }, 0, cat);
+  assert.deepEqual(model.loadoutFor(accent, { cat, own: null, drivenBody: 23 }).blue.colors, { primary: team("blue"), secondary: [0, 255, 0] });
+  assert.deepEqual(model.loadoutFor(accent, { cat, own, drivenBody: 23 }).blue.colors, { primary: [10, 20, 30], secondary: [0, 255, 0] });
   const ownBoth = { ...own, orange: { ...own.orange, colors: { primary: [1, 2, 3], secondary: [4, 5, 6] } } };
   assert.deepEqual(model.loadoutFor(p, { cat, own: ownBoth, drivenBody: 23 }).orange.colors, { primary: [1, 2, 3], secondary: [0, 255, 0] });
 
@@ -197,14 +205,15 @@ function gameLocker() {
   try {
     const asar = require("../installer/asar");
     const a = asar.readArchive(asarFile);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cp-game-"));
-    for (const f of ["setup/locker.js", "data/items.json"]) {
+    const dir = tempDir("rlc-cp-game-");
+    for (const f of ["setup/locker.js", "data/items.json", "data/presets.json"]) {
       const buf = asar.readFile(a, f);
       if (!buf) return null;
       fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true });
       fs.writeFileSync(path.join(dir, f), buf);
     }
-    return require(path.join(dir, "setup", "locker.js"));
+    const lk = require(path.join(dir, "setup", "locker.js"));
+    return Object.assign(lk, { pros: JSON.parse(fs.readFileSync(path.join(dir, "data", "presets.json"), "utf8")).players });
   } catch (e) {
     return null;
   }
@@ -228,10 +237,32 @@ test("with the game's locker: the code it makes reads back as the preset", (t) =
   assert.equal(gcat.slots.length, lk.SLOTS.length + 1);
 });
 
+test("with the game's data: every look of every pro is known, a whole car, and reads back from its code", (t) => {
+  const lk = gameLocker();
+  if (!lk) return t.skip("the game is not installed here");
+  const gcat = { slots: model.slotsFrom(lk.SLOTS), has: (l, id) => lk.itemIn(l, id) };
+  let n = 0;
+  for (const [key, pro] of Object.entries(lk.pros))
+    for (const look of pro.presets) {
+      const p = model.proLook(look, pro.name, gcat);
+      const side = look.blue || look.orange;
+      const at = `${key}/${look.id}`;
+      assert.equal(p.items.body && p.items.body.id, side.carId, at + ": the body");
+      assert.equal(p.items.wheels && p.items.wheels.id, side.wheelsId, at + ": the wheels");
+      assert.equal((p.items.decal && p.items.decal.id) || 0, side.decalId || 0, at + ": the decal");
+      assert.equal(model.wrapOf(p, look.blue ? "blue" : "orange") === model.NO_DECAL, side.decalId === 0, at + ": none is said");
+      const lo = model.loadoutFor(p, { cat: gcat, own: null, drivenBody: 23 });
+      const back = lk.decode(lk.encode(lo));
+      for (const s of ["blue", "orange"]) assert.deepEqual((back[s] || back.blue).items, (lo[s] || lo.blue).items, at + ": " + s);
+      n++;
+    }
+  assert.ok(n > 100, n + " looks");
+});
+
 // ------------------------------------------------------------------ the main part, with a stand-in for the game
 
 function setup(opts = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cp-"));
+  const dir = tempDir("rlc-cp-");
   const lk = fakeLocker();
   const sent = [];
   const values = { ...(opts.settings || {}) };
@@ -304,6 +335,50 @@ test("plugin.json is valid", () => {
   assert.deepEqual(errors, []);
   assert.equal(manifest.id, "car-presets");
   assert.ok(manifest.settings.some((s) => s.key === "wear" && s.scope === "save"));
+});
+
+test("a team mate's colours: what the preset leaves free stays theirs", () => {
+  const theirs = { blue: { items: {}, colors: { primary: [1, 2, 3], secondary: null }, wheelTeam: 0 } };
+  const accent = model.cleanPreset({ items: {}, colors: { accent: "#00ff00" } }, 0, cat);
+  const lo = model.loadoutFor(accent, { cat, own: theirs, drivenBody: 23 });
+  assert.deepEqual([lo.blue.colors, lo.orange], [{ primary: [1, 2, 3], secondary: [0, 255, 0] }, undefined]);
+  const blue = model.cleanPreset({ items: {}, colors: { blue: "#ff0000" } }, 0, cat);
+  assert.deepEqual(model.loadoutFor(blue, { cat, own: theirs, drivenBody: 23 }).blue.colors, { primary: [255, 0, 0], secondary: [229, 229, 229] });
+  // the plugin hands their own car over for that (mates.js), and only a preset with colours asks for it
+  const src = fs.readFileSync(path.join(PLUGIN, "main.js"), "utf8");
+  assert.match(src, /preset\.colors && livery && Array\.isArray\(livery\.primary\)/);
+});
+
+test("no decal: a preset can say it, the code cannot, so it goes beside it", () => {
+  const own = { blue: { items: { 1: { id: 101, paint: 0 }, 2: { id: 376, paint: 0 } }, colors: null, wheelTeam: 0 } };
+  const lo = (p, more) => model.loadoutFor(model.cleanPreset(p, 0, cat), { cat, own, drivenBody: 23, ...more });
+  const wheels = { wheels: { id: 1580, paint: 0 } };
+  assert.equal(lo({ items: wheels }).blue.items[1].id, 101, "an empty slot: the player's own decal, as ever");
+  assert.equal(lo({ items: wheels }).bare, undefined);
+  const none = lo({ items: wheels, wrap: { blue: "none" } });
+  assert.deepEqual([none.blue.items[1], none.orange, none.bare], [undefined, undefined, { blue: true, orange: true }]);
+  // on one team only, either way round, and with a decal of Rocket League's on the other
+  assert.deepEqual(lo({ items: wheels, wrap: { blue: "none", orange: "" } }).bare, { blue: true });
+  const orange = lo({ items: { decal: { id: 101 } }, wrap: { orange: "none" } });
+  assert.deepEqual([orange.blue.items[1].id, orange.orange.items[1], orange.bare], [101, undefined, { orange: true }]);
+  assert.ok(lo({ items: {}, wrap: { blue: "none" } }), "only that is a look too");
+  const kit = { decalId: 101, primary: [9, 9, 9], secondary: [8, 8, 8] };
+  assert.equal(lo({ items: wheels, wrap: { blue: "none" } }, { kit }).bare, undefined, "the club's look has its own decal");
+  // what a version without it makes of the preset: nothing at all
+  assert.equal(model.cleanWrap({ blue: "nothing known" }), null);
+  // a team mate's car: the decal it was built with goes
+  const car = model.crewLivery({ carId: 23, decalId: 101, decalPaintId: 2 }, model.cleanPreset({ items: wheels, wrap: { blue: "none" } }, 0, cat), { cat, side: "blue", wrapFits: () => false });
+  assert.deepEqual([car.decalId, car.decalPaintId], [0, 0]);
+});
+
+test("a pro who drove without a decal: the player's own does not stay on", () => {
+  const side = (decalId) => ({ carId: 23, wheelsId: 1580, ...(decalId === undefined ? {} : { decalId }) });
+  const wrap = (blue, orange) => model.proLook({ body: "Octane", blue, orange }, "Zen", cat).wrap;
+  assert.deepEqual(wrap(side(0), side(0)), { blue: "none" });
+  assert.deepEqual(wrap(side(0), side(101)), { blue: "none", orange: "" });
+  assert.deepEqual(wrap(side(101), side(0)), { orange: "none" });
+  assert.equal(wrap(side(101), side(101)), undefined);
+  assert.equal(wrap(side(), side()), undefined, "not known is not none");
 });
 
 test("the equipped preset is written for a career match and put on before the load", async () => {
@@ -540,7 +615,10 @@ test("store compatibility: a career saved by the earlier version opens unchanged
   };
   const g = setup({ state });
   const v = g.actions.state();
-  assert.deepEqual(v.data, saved);
+  // (every preset has got an id: a team mate names one by it)
+  const plain = (d) => ({ ...d, presets: d.presets.map(({ id, ...p }) => p) });
+  assert.deepEqual(v.data.presets.map((p) => p.id), ["p1", "p2"]);
+  assert.deepEqual(plain(v.data), saved);
   assert.equal(state.rlcCore.plugins["car-presets"].v, 1);
 
   // and it is worn as before
@@ -551,7 +629,7 @@ test("store compatibility: a career saved by the earlier version opens unchanged
 
   // a save written back keeps exactly the same shape
   const again = g.actions.save(JSON.parse(JSON.stringify(saved)));
-  assert.deepEqual(again.data, saved);
+  assert.deepEqual(plain(again.data), saved);
   assert.deepEqual(Object.keys(state.rlcCore.plugins["car-presets"]).sort(), ["data", "v"]);
 });
 
@@ -564,7 +642,7 @@ test("plugin.json: description and features in German and English, Swiss spellin
     assert.ok(f.de && f.en);
     assert.ok(!f.de.includes("ß"), f.de);
   }
-  assert.deepEqual(raw.renderer, ["look.js", "stage.js", "ui.js"]);
+  assert.deepEqual(raw.renderer, ["look.js", "stage.js", "decal-kit.js", "studio.js", "decals-ui.js", "ui.js"]);
 });
 
 test("the window part: no sharp s anywhere in the German texts", () => {
@@ -572,6 +650,16 @@ test("the window part: no sharp s anywhere in the German texts", () => {
     const src = fs.readFileSync(path.join(PLUGIN, f), "utf8");
     assert.ok(!src.includes("ß"), f);
   }
+});
+
+test("a car without a 3D model stands once on the game's own pages, not side by side", () => {
+  // these pages never get the garage's own style (PAGE_CSS): the picture's rules have to be in kickoff.css
+  const css = fs.readFileSync(path.join(PLUGIN, "kickoff.css"), "utf8");
+  const rule = css.match(/([^{}]*\.cp-mp-img\.cp-bodypic[^{}]*)\{([^}]*)\}/);
+  assert.ok(rule, "no rule for the picture");
+  assert.match(rule[1], /\.cp-ko-img\.cp-bodypic/);
+  assert.match(rule[2], /background-repeat: no-repeat/);
+  assert.match(rule[2], /background-size: contain/);
 });
 
 // ------------------------------------------------------------------ decals found by name among Rocket League's packages
@@ -612,7 +700,7 @@ test("decal packages: found by the decal's name, the Octane's version, the right
 });
 
 test("decal pictures without the game's reader: one made from the game's module, results remembered", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cp-rl-"));
+  const dir = tempDir("rlc-cp-rl-");
   const cooked = path.join(dir, "TAGame", "CookedPCConsole");
   fs.mkdirSync(cooked, { recursive: true });
   for (const f of ["skin_octane_FazeClan_A_SF.upk", "skin_octane_fazeclan_away_SF.upk", "skin_octane_plain_SF.upk"]) fs.writeFileSync(path.join(cooked, f), "");

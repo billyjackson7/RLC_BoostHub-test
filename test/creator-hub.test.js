@@ -373,7 +373,7 @@ test("chat: a long stream never repeats a line, a chatter never says the same tw
   const moments = ["start", ...Array(60).fill("idle")];
   for (let g = 0; g < 8; g++) moments.push("matchup", ...S.gameMoments({ my: g % 3, their: (g + 1) % 4 }, rand).map((m) => m.trigger), ...Array(30).fill("idle"));
   for (const trigger of moments) {
-    for (const l of S.chatFor({ trigger, viewers: 3000, lang: "en", vars: { name: "ikwy", opp: "Bravo", oppStar: "Zed", mate: "Kai", score: "1:0" }, used, cast, visitors }, rand)) all.push(l);
+    for (const l of S.chatFor({ trigger, viewers: 3000, lang: "en", vars: { name: "ikwy", opp: "Bravo", oppStar: "Zed", mate: "Kai", score: "1:0" }, used, cast, visitors }, rand)) if (l.kind !== "emote") all.push(l); // emotes alone may come again, as in any chat
   }
   assert.ok(all.length > 300, `a busy chat (${all.length} lines)`);
   const keys = all.map((l) => X.lineKey(l.text));
@@ -1043,7 +1043,7 @@ test("waves: spam tokens may repeat and spread over beats; sentences never repea
   // the sentences of a stream keep their rule
   const used = new Set();
   const said = [];
-  for (let i = 0; i < 30; i++) for (const l of S.chatFor({ trigger: "otWinner", viewers: 5000, lang: "en", vars: { name: "ikwy", score: "3:2" }, used, stakes: 4 }, rand)) said.push(X.lineKey(l.text));
+  for (let i = 0; i < 30; i++) for (const l of S.chatFor({ trigger: "otWinner", viewers: 5000, lang: "en", vars: { name: "ikwy", score: "3:2" }, used, stakes: 4 }, rand)) if (l.kind !== "emote") said.push(X.lineKey(l.text)); // (a line of emotes alone is no sentence)
   assert.equal(new Set(said).size, said.length);
 });
 
@@ -1139,7 +1139,7 @@ test("main: a final won in overtime: its own lines, a title and a wave spread ov
   assert.ok(final.pumps >= 2, `the wave comes over several beats (${final.pumps})`);
   const waves = final.lines.filter((l) => l.kind === "wave");
   assert.ok(waves.length >= 20, `a real wave (${waves.length})`);
-  const sentences = final.lines.filter((l) => l.name && l.kind !== "wave").map((l) => X.lineKey(l.text));
+  const sentences = final.lines.filter((l) => l.name && l.kind !== "wave" && l.kind !== "emote").map((l) => X.lineKey(l.text));
   assert.equal(new Set(sentences).size, sentences.length, "sentences still never repeat");
   const calm = await streamOf({ stage: "final" }, { waves: "off" });
   assert.ok(!calm.lines.some((l) => l.kind === "wave"));
@@ -1642,4 +1642,28 @@ test("the header: LIVE goes with the snapshot that ends it: another save, or a n
     win.leave();
     win.restore();
   }
+});
+
+test("covers show everybody who is in the video: the partner, the names in the title, videos from older saves", () => {
+  const facts = { me: { name: "nova" }, nextVideo: 1 };
+  const solo = V.cover("custom", facts, "gameplay");
+  assert.equal(solo.image, "solopreview");
+  const of = (title, more) => V.coverWith(solo, { owner: "nova", title, known: ["Jynxzi", "Zen", "Vatira", "Nothing"], ...more });
+  // the reported one, without a partner kept in the video
+  assert.deepEqual([of("we played 2s with jynxzi (ft. jynxzi)").image, of("we played 2s with jynxzi (ft. jynxzi)").names], ["duopreview", ["nova", "Jynxzi"]]);
+  assert.deepEqual(of("a normal title", { collab: { name: "Zen" } }).names, ["nova", "Zen"]);
+  assert.deepEqual(of("we played 2s with jynxzi (ft. jynxzi)", { collab: { name: "Jynxzi" } }).names, ["nova", "Jynxzi"], "one person once");
+  assert.deepEqual([of("3s feat. Zen & Vatira").image, of("3s feat. Zen & Vatira").names], ["triopreview", ["nova", "Zen", "Vatira"]]);
+  assert.deepEqual(of("On the road (ft. Somebody New)").names, ["nova", "Somebody New"], "a marked partner counts, known or not");
+  assert.deepEqual(of("Unterwegs (mit Zen)").names, ["nova", "Zen"]);
+  for (const title of ["Ranked (with keyboard)", "1v1 (mit Handcam)", "2s (w/ my viewers, live)"]) assert.deepEqual(of(title).names, ["nova"], title);
+  // no names where none are: an opponent is not in the car, nor is a word that looks like one
+  for (const title of ["nova vs Zen: all the highlights", "Winning with no boost", "Learn it with nothing but freeplay today", "ft", "(ft. nova)", ""]) assert.equal(of(title, { known: ["Zen", "Vatira"] }).image, "solopreview", title);
+  // covers without cars stay
+  assert.deepEqual(V.coverWith({ image: "guidepreview" }, { owner: "nova", title: "Tutorial (ft. Zen)" }), { image: "guidepreview" });
+  // rank emblems stay with their name
+  const ranked = V.coverWith({ image: "duopreview", names: ["nova", "Zen"], rankIcon: "champion-1" }, { owner: "nova", title: "x (ft. Vatira)" });
+  assert.deepEqual([ranked.image, ranked.rankIcons, ranked.rankIcon], ["triopreview", ["champion-1", null, null], undefined]);
+  const same = { image: "duopreview", names: ["nova", "Zen"], logo: "x.png" };
+  assert.equal(V.coverWith(same, { owner: "nova", title: "gg" }), same);
 });

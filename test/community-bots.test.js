@@ -2,9 +2,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const CB = require("../core/plugins/bot-tuning/community");
+const { tempDir } = require("./fixtures/temp");
 
 test("community bots: each bot has what the plugin needs; ranks inside Gold to Diamond", () => {
   for (const b of CB.CATALOG) {
@@ -43,7 +43,7 @@ test("community bots: the bot.toml starts the bridge (v4) or the RLGym launcher 
 });
 
 test("community bots: the installer takes the folder's files from GitHub, nothing outside it, all or nothing", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cb-"));
+  const dir = tempDir("cb-");
   const bot = CB.BY_ID.get("stick");
   const asked = [];
   const files = { "Agent.py": "print(1)", "behavior/run.py": "x = 2", "stick.cfg": "[Locations]" };

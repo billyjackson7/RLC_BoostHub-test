@@ -11,6 +11,7 @@ const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
 const { validateManifest } = require("../core/kernel/manifest");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN = path.join(__dirname, "..", "core", "plugins", "bot-tuning");
 const T = require(path.join(PLUGIN, "tuning.js"));
@@ -304,7 +305,7 @@ test("bot-tuning: the relay goes in front of the game's command, and only once",
 
 test("bot-tuning: the relay's boot command starts the game's command through cmd.exe", (t) => {
   if (process.platform !== "win32" || !fs.existsSync(HUB_PYTHON)) return t.skip("needs the hub's Python on Windows");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-boot-"));
+  const dir = tempDir("rlc-bt-boot-");
   const mark = path.join(dir, "ran.txt");
   const script = path.join(dir, "bot.py");
   fs.writeFileSync(script, `import os\nopen(${JSON.stringify(mark)}, "w").write(os.environ.get("RLBOT_SERVER_PORT", ""))\n`);
@@ -467,7 +468,7 @@ function fakeGame(ladder, opts = {}) {
 }
 
 function start(game, settings = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-"));
+  const base = tempDir("rlc-bt-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN, path.join(builtin, "bot-tuning"), { recursive: true });
   fs.cpSync(path.join(PLUGIN, "..", "ranked", "quick-chat.js"), path.join(builtin, "ranked", "quick-chat.js")); // it asks it which match has a Quick Chat
@@ -583,9 +584,15 @@ test("bot-tuning: co-op: a ranked match together has no strength settings, a car
   const game = fakeGame(packLadder());
   const kernel = start(game, { chemistry: false, rival: false, dayForm: "off", nativeFirst: false, teamBots: false });
   const points = (diff, i, slot) => game.main.run(`calls.length = 0; botTomlFor(state.players[${i}], 0, ${JSON.stringify(diff)}, "${slot}"); calls[0].points`);
-  // the defaults (team-mates 0, opponents +3) in the user's own match
-  assert.equal(points({}, 1, "t0s0"), 0);
+  // the defaults (team-mates 0, opponents +3) in the user's own match: the team-mates keep up (issue 116)
+  assert.equal(points({}, 1, "t0s0"), 3);
   assert.equal(points({}, 3, "t1s0"), 3);
+  // opponents made harder on purpose stay harder, easier ones do not pull the team-mates down
+  kernel.settings.set("bot-tuning", "strengthOpponents", 8);
+  assert.deepEqual([points({}, 1, "t0s0"), points({}, 3, "t1s0"), points({ rlcCoop: true }, 1, "t0s0")], [3, 8, 8]);
+  kernel.settings.set("bot-tuning", "strengthOpponents", -4);
+  assert.deepEqual([points({}, 1, "t0s0"), points({}, 3, "t1s0")], [0, -4]);
+  kernel.settings.set("bot-tuning", "strengthOpponents", 3);
   // a ranked match together: no fixture of the career is pending, only the mark says what it is
   game.main.run("state.pendingMatch = null");
   assert.equal(points({}, 3, "t1s0"), 3, "without the mark it looked like a career match");
@@ -600,6 +607,7 @@ test("bot-tuning: co-op: a ranked match together has no strength settings, a car
   kernel.settings.set("bot-tuning", "strengthMates", 0);
   kernel.settings.set("bot-tuning", "coopMates", false);
   assert.equal(points({ rlcCoop: true }, 1, "t0s0"), 0, "the setting off: as before");
+  assert.equal(points({}, 1, "t0s0"), 0);
   kernel.stop();
 });
 
@@ -635,7 +643,7 @@ test("bot-tuning: one bot per player, native level first, team players as team-m
 });
 
 test("bot-tuning: the toml the game writes is chained through our relay, with a spec next to it", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-toml-"));
+  const dir = tempDir("rlc-bt-toml-");
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   const kernel = start(game, { chatLanguage: "de", chatAmount: "few", yieldWhen: "early", passHelp: false, chemistry: false, rival: false });
   const file = game.main.run(`botTomlFor(state.players[1], 0, {}, "t0s0")`);
@@ -646,7 +654,7 @@ test("bot-tuning: the toml the game writes is chained through our relay, with a 
   const spec = JSON.parse(fs.readFileSync(file.replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
   assert.equal(spec.cmd, ".\\python.exe hub_bot.py t0s0");
   assert.equal(spec.cwd, "C:/Hub/python");
-  assert.deepEqual(spec.chat, { amount: "few", lang: "de", opponents: false, where: "game", box: null, ranked: false, tier: 19 }, "no BakkesMod plugin: RLBot's text (not ranked: no banter)");
+  assert.deepEqual(spec.chat, { amount: "few", lang: "de", opponents: false, sorry: true, where: "game", box: null, ranked: false, tier: 19 }, "no BakkesMod plugin: RLBot's text (not ranked: no banter)");
   // with our BakkesMod plugin: its link folder goes to the relay, for the lines in Rocket League's own chat
   const specOf = () => JSON.parse(fs.readFileSync(game.main.run(`botTomlFor(state.players[1], 0, {}, "t0s0")`).replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
   kernel.services.provide("bm-plugin", "car-presets", { linkDir: () => "C:/BM/data/rlcareercore" });
@@ -668,7 +676,7 @@ test("bot-tuning: the toml the game writes is chained through our relay, with a 
 });
 
 test("bot-tuning: the team-mates' quick chat follows the setting in tournaments too (Jalon: silent bots at \"A lot\")", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-chat-"));
+  const dir = tempDir("rlc-bt-chat-");
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   const kernel = start(game, { chatAmount: "many", chatOpponents: true, chemistry: false, rival: false });
   kernel.services.provide("bm-plugin", "car-presets", { linkDir: () => "C:/BM/data/rlcareercore" });
@@ -687,24 +695,98 @@ test("bot-tuning: the team-mates' quick chat follows the setting in tournaments 
     assert.deepEqual(chat(), silent, `${kind}, switched off there`);
     kernel.settings.set("bot-tuning", "chatPro", true);
   }
-  // a big Road to Pro cup: the lines come, the user's Quick Chat box and the banter stay out
+  // a big Road to Pro cup: the lines come and so does the user's Quick Chat box, the banter stays out
   game.main.run(`state.events = []; Object.assign(state.fixtures[0], { rlcRoadCup: { tier: "S", timeline: "${"d".repeat(32)}" }, lineups: { 20: [4, 5] } })`);
   assert.deepEqual(chat(), talks);
-  assert.equal(spec().quick, undefined);
+  assert.equal(spec().quick, path.join(os.tmpdir(), "boosthub-" + "d".repeat(32) + ".qc"));
+  kernel.settings.set("bot-tuning", "chatPro", false);
+  assert.deepEqual(chat(), silent);
+  assert.equal(spec().quick, undefined, "switched off there: for the user's own box too");
+  kernel.settings.set("bot-tuning", "chatPro", true);
+  // sorry for a mistake: on unless switched off (issue 118)
+  assert.equal(spec().chat.sorry, true);
+  kernel.settings.set("bot-tuning", "chatSorry", false);
+  assert.equal(spec().chat.sorry, false);
   // off is off everywhere
   kernel.settings.set("bot-tuning", "chatAmount", "off");
   assert.equal(chat()[0], "off");
   kernel.stop();
 });
 
+test("bot-tuning: a player's attributes go to his bot and leave his strength alone (issue 119)", () => {
+  const dir = tempDir("rlc-bt-attrs-");
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  const kernel = start(game, { chemistry: false, rival: false, dayForm: "off", strengthOpponents: 0, humanBots: false });
+  const spec = (i, slot) => JSON.parse(fs.readFileSync(game.main.run(`calls.length = 0; botTomlFor(state.players[${i}], 0, {}, "${slot}")`).replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
+  const points = () => game.main.run("calls[0].points");
+  assert.equal(spec(1, "t0s0").attrs, undefined, "without the plugin: by the overall alone");
+  assert.equal(points(), 0);
+  const attrs = { off: 6, def: -6, pas: 0, com: 0, dem: 0, mec: 0 };
+  let on = true;
+  kernel.services.provide("attributes", "car-presets", { forMatch: (p) => (on && p.id === 2 ? attrs : null) });
+  assert.deepEqual(spec(1, "t0s0").attrs, attrs);
+  assert.equal(points(), 0, "the overall alone makes the strength");
+  assert.equal(spec(3, "t1s0").attrs, undefined);
+  assert.equal(points(), 0);
+  on = false;
+  assert.equal(spec(1, "t0s0").attrs, undefined, "switched off");
+  kernel.stop();
+});
+
+test("bot-tuning: two Nextos of the same strength keep their own spec: the game gives them one file and one id", () => {
+  const dir = tempDir("rlc-bt-own-");
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  // as the game's nextoTomlFor: the name and the id come from the strength alone
+  game.main.run(`writeToml = (function (w) { return function () { return w("SHARED"); }; })(writeToml)`);
+  const shared = (f) => {
+    const to = path.join(dir, "nexto-s0780-d13.bot.toml");
+    fs.renameSync(f, to);
+    return to;
+  };
+  game.main.run("share = __v", shared);
+  game.main.run("writeToml = (function (w) { return function () { return share(w()); }; })(writeToml)");
+  const kernel = start(game, { chemistry: false, rival: false, dayForm: "off" });
+  kernel.services.provide("attributes", "car-presets", { forMatch: (p) => ({ off: p.id, def: -p.id, pas: 0, com: 0, dem: 0, mec: 0 }) });
+  const files = [[1, "t0s0"], [2, "t0s1"], [3, "t1s0"]].map(([i, slot]) => game.main.run(`botTomlFor(state.players[${i}], 0, {}, "${slot}")`));
+  assert.equal(new Set(files).size, 3, "a file for each car");
+  const texts = files.map((f) => fs.readFileSync(f, "utf8"));
+  assert.equal(new Set(texts.map((t) => /agent_id = "([^"]+)"/.exec(t)[1])).size, 3, "an id for each car");
+  assert.deepEqual(files.map((f) => JSON.parse(fs.readFileSync(f.replace(/\.bot\.toml$/, ".bots.json"), "utf8")).attrs.off), [2, 3, 4], "everybody plays by his own values");
+  for (const t of texts) assert.match(t, /bots_relay/);
+
+  // bots as in the original, ranked: the marked opponent starts from the file with the observer in front, nobody else
+  const token = "e".repeat(32);
+  game.main.run(`Object.assign(state.fixtures[0], { rlcRanked: { timeline: "${token}" }, lineups: { 20: [4, 5] } })`);
+  kernel.settings.set("bot-tuning", "originalBots", true);
+  const marked = game.main.run(`botTomlFor(state.players[3], 0, {}, "t1s0")`);
+  assert.match(fs.readFileSync(marked, "utf8"), /bots_relay/, "the file the car starts from has the observer");
+  const spec = JSON.parse(fs.readFileSync(marked.replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
+  assert.ok(spec.timeline.includes(token));
+  assert.equal(spec.attrs, undefined, "an original bot knows no attributes");
+  const other = game.main.run(`botTomlFor(state.players[4], 0, {}, "t1s1")`);
+  assert.doesNotMatch(fs.readFileSync(other, "utf8"), /bots_relay/, "as the hub made it");
+  // the preset "As in the game" knows none either
+  kernel.settings.set("bot-tuning", "originalBots", false);
+  game.main.run("delete state.fixtures[0].rlcRanked");
+  kernel.settings.set("bot-tuning", "presetAll", "builtin:game");
+  const plain = game.main.run(`botTomlFor(state.players[1], 0, {}, "t0s0")`);
+  const own = JSON.parse(fs.readFileSync(plain.replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
+  assert.equal(own.rules.yieldBall, false, "the preset plays");
+  assert.equal(own.attrs, undefined);
+  kernel.settings.set("bot-tuning", "presetAll", "");
+  kernel.stop();
+});
+
 test("bot-tuning: in an invitational the bots hear the user's own Quick Chat, and nothing else about them changes (issue 81)", () => {
   const QC = require("../core/plugins/ranked/quick-chat");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-quick-"));
+  const dir = tempDir("rlc-bt-quick-");
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   const kernel = start(game, { chemistry: false, rival: false });
   const make = () => JSON.parse(fs.readFileSync(game.main.run(`botTomlFor(state.players[1], 0, {}, "t0s0")`).replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
   const before = make();
-  assert.equal(before.quick, undefined);
+  assert.ok(before.quick, "every match one plays has it");
+  delete before.quick;
+  delete before.quickTilt;
   game.main.run(`state.fixtures[0].rlcEvent = { owner: "tournaments", teamSize: 2 }`);
   const { quick, ...rest } = make();
   const state = JSON.parse(game.main.run("JSON.stringify(state)"));
@@ -712,14 +794,19 @@ test("bot-tuning: in an invitational the bots hear the user's own Quick Chat, an
   const { quickTilt, ...same } = rest;
   assert.ok(!quickTilt);
   assert.deepEqual(same, before);
+  // an official one (the Open's qualifier): the same, unless the switch for RLCS and EWC is off (poggerinho)
   game.main.run(`state.fixtures[0].rlcEvent.official = true`);
+  assert.equal(make().quick, quick);
+  kernel.settings.set("bot-tuning", "chatPro", false);
   assert.equal(make().quick, undefined);
+  assert.equal(kernel.services.get("bot-ranks").proChat(), false);
+  kernel.settings.set("bot-tuning", "chatPro", true);
   kernel.stop();
 });
 
 test("quick chat: the files of old matches go, fresh ones and everything else stay", async () => {
   const QC = require("../core/plugins/ranked/quick-chat");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-qc-sweep-"));
+  const dir = tempDir("rlc-qc-sweep-");
   const old = new Date(Date.now() - 48 * 3600 * 1000);
   const file = (name, stale) => {
     fs.writeFileSync(path.join(dir, name), "x");
@@ -761,7 +848,7 @@ test("bot-tuning: light bots: the setting wins, auto goes by the PC and the menu
 });
 
 test("bot-tuning: light bots: our relay in front of every bot, the level in its spec, one bot per player", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-light-"));
+  const dir = tempDir("rlc-bt-light-");
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   // everything the relay does otherwise is off: only light bots puts it there
   const nothing = { consistent: false, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false, chatAmount: "off", oneBot: false, chemistry: false, rival: false, dayForm: "off", humanBots: false };
@@ -918,7 +1005,7 @@ test("bot-tuning: the strength settings move a bot the same at every level; oppo
     return plainOf(run("calls"))[0].points;
   };
   run(`botTomlFor(state.players[1], 0, {}, "t0s0")`);
-  assert.equal(plainOf(run("calls"))[0].points, 0, "team-mates: the game's strength");
+  assert.ok(Math.abs(plainOf(run("calls"))[0].points - (T.withSteps(60, 3, BOT_SCALE) - 60)) < 0.01, "team-mates keep up with them");
   assert.ok(Math.abs(opp() - (T.withSteps(60, 3, BOT_SCALE) - 60)) < 0.01, "opponents: 3 steps up the ladder");
   // a ranked match: the MMR decides; a match of two other clubs the user watches: neither side
   run(`state.fixtures[0].rlcRanked = { id: "rk1" }`);
@@ -932,7 +1019,7 @@ test("bot-tuning: the strength settings move a bot the same at every level; oppo
 });
 
 test("bot-tuning: weaker bots like weaker people: below Champion the relay shapes them, no pauses, the strength lifted", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-human-"));
+  const dir = tempDir("rlc-bt-human-");
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   const nothing = { consistent: false, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false, chatAmount: "off", oneBot: false, chemistry: false, rival: false, dayForm: "off", lightBots: "off" };
   const kernel = start(game, { ...nothing, humanBots: true });
@@ -966,7 +1053,7 @@ test("bot-tuning: weaker bots like weaker people: below Champion the relay shape
 });
 
 test("bot-tuning: no cliff at Platinum: a weak Nexto is not given its rank's reaction on top of its own delay", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-cliff-"));
+  const dir = tempDir("rlc-bt-cliff-");
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   const load = game.pb.load;
   game.pb.load = () => {
@@ -1002,7 +1089,7 @@ test("bot-tuning: Rocket League's own bots for the lower ranks: below the chosen
 
 test("bot-tuning: community bots: an installed one plays the middle ranks, with its own bot.toml; Rocket League's bots keep the lower ranks", () => {
   const game = fakeGame(packLadder());
-  const appData = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cb-"));
+  const appData = tempDir("rlc-cb-");
   const before = process.env.APPDATA;
   process.env.APPDATA = appData; // the plugin's folder for them (no Electron in the test)
   const kernel = start(game, { rlBots: "off" });
@@ -1052,8 +1139,8 @@ test("bot-tuning: community bots: an installed one plays the middle ranks, with 
 // ------------------------------------------------------------------ BoostHub Brain (brain.js, brain/)
 
 test("bot-tuning: BoostHub Brain is off by default; switched on it plays its side behind our relay, with a profile per player", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-brain-"));
-  const appData = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-brain-app-"));
+  const dir = tempDir("rlc-brain-");
+  const appData = tempDir("rlc-brain-app-");
   const before = process.env.APPDATA;
   process.env.APPDATA = appData; // the plugin's folder for the Brain's files (no Electron in the test)
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
@@ -1128,8 +1215,8 @@ test("bot-tuning: BoostHub Brain is off by default; switched on it plays its sid
 });
 
 test("bot-tuning: BH_BrainV1 is a fourth bot system in the hub's list: every bot is the Brain, taken back on stop", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-brain-"));
-  const appData = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-brain-app-"));
+  const dir = tempDir("rlc-brain-");
+  const appData = tempDir("rlc-brain-app-");
   const before = process.env.APPDATA;
   process.env.APPDATA = appData;
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
@@ -1179,7 +1266,7 @@ test("bot-tuning: BH_BrainV1 is a fourth bot system in the hub's list: every bot
 });
 
 test("bot-tuning: original bots: V1 to V3 exactly as without the plugin, whatever else is set", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-orig-"));
+  const dir = tempDir("rlc-orig-");
   const build = `
     calls.length = 0;
     ["classic", "players", "switching"].map(function (s) {

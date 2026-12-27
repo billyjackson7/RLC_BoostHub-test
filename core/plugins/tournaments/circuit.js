@@ -15,6 +15,7 @@
  *    and nation selections, age limits; mixed.js) and other formats than an upper and lower bracket (gauntlet, lives,
  *    two camps; engine.js).
  *  - the Midweek Series: one-night cups of the region through the year with points, its best eight play the finals.
+ *  - the Challenger Cups: one-night cups for the region's lower-ranked clubs, those without a fixed Open place above all.
  *  - free weeks: a few weeks per season stay empty on purpose, for the user's own tournaments.
  * Two modes, picked when the career is made: "realistic" (as many events as the real scene has) and "advanced"
  * (a denser circuit: more cups and invitationals, bigger prize pools, one free week less).
@@ -31,7 +32,7 @@ const { addDays, daysBetween, cmpDate } = E.dates;
 
 const L = (de, en) => ({ de, en });
 const MODES = ["realistic", "advanced"];
-const PLAN_VERSION = 2;
+const PLAN_VERSION = 3;
 
 // ------------------------------------------------------------------ dates
 
@@ -191,6 +192,20 @@ const NIGHTS = {
 };
 const NIGHT_SIZES = [3, 2, 3, 1];
 const NIGHT_FINALS = [["08-12", "09-12"]];
+
+/**
+ * The Challenger Cups: one evening, 3v3, for the clubs the other cups leave out (the Midweek Series and the regional
+ * cups take the best 16). In are the region's clubs behind the `OPEN_DIRECT` that are seeded into every Open (World
+ * plus: 12 of 16 places, the others go through the qualifier); a region with fewer than 24 clubs: its lower half.
+ */
+const CHALLENGERS = {
+  realistic: [["11-19", "12-04"], ["01-20", "01-29"], ["04-01", "04-24"], ["06-16", "07-09"]],
+  advanced: [["11-19", "12-04"], ["01-20", "01-29"], ["03-03", "03-26"], ["04-01", "04-24"], ["06-16", "07-09"], ["07-15", "08-06"]],
+};
+const OPEN_DIRECT = 12;
+const CHALLENGER_MAX = 32;
+/** the lower-ranked part of a region's clubs (best first) */
+const lowerOf = (list) => list.slice(Math.min(OPEN_DIRECT, Math.floor(list.length / 2)));
 
 /** the series of the two real years (the order is the placing order) */
 const PICKS = {
@@ -370,7 +385,7 @@ function configOf(ev, region) {
     production: ev.tier === "rlcs" || ev.tier === "intl" || (ev.tier === "special" && lan) ? "premium" : lan ? "pro" : "basic",
     prize: ev.prize,
     dist: ev.size >= 24 ? "wide" : ev.size <= 8 ? "top" : "balanced",
-    invite: { mode: ev.field && ev.field.kind === "region" ? "regions" : "ranking", regions: region ? [region] : [] },
+    invite: { mode: ev.field && ["region", "lower"].includes(ev.field.kind) ? "regions" : "ranking", regions: region ? [region] : [] },
     includeOwn: false,
     // drafted rosters go in by their own strength, the finals of the Midweek Series by points
     seeding: ev.mixed || ev.camps || ev.seeded ? "manual" : "ranking",
@@ -411,6 +426,9 @@ function matchDays(ev) {
  *   today        nothing starts before today + 4 days
  *   seed         the career's seed (the same career always gets the same plan)
  *   nights       the Midweek nights the season already had (a new plan in a running season)
+ *   cups         the Challenger Cups it already had
+ *   clubs        how many clubs the user's region has (the size of the Challenger Cups; unknown: the biggest)
+ *   keep         a running season's plan that only gets the Challenger Cups: everything on it stays where it is
  *   last         the series of the season before (later seasons rotate away from it)
  * }
  * Returns { version, year, mode, events: [...], free: [{ startDate, endDate }], debut: series or null }.
@@ -531,6 +549,29 @@ function plan(opts) {
     return x.slice(5);
   };
 
+  /** the Challenger Cups, on the evenings everything else leaves free; none where fewer than four clubs could enter */
+  const addChallengers = () => {
+    const size = opts.clubs == null ? CHALLENGER_MAX : Math.min(CHALLENGER_MAX, lowerOf(Array.from({ length: opts.clubs })).length);
+    if (size < T.MIN_FIELD) return;
+    let n = Math.max(0, Number(opts.cups) || 0);
+    for (const w of CHALLENGERS[mode]) {
+      const ev = add({ series: `challenger-${n + 1}`, name: `Challenger Cup ${year} #${n + 1}`, short: `Challenger #${n + 1}`, tier: "region", lan: false, entry: "open", field: { kind: "lower" }, real: false, night: true, lead: 10, teamSize: 3, size, format: "se", prize: 4000, windows: [w], startOn: [3, 4], prestige: 0.35, fixed: { start: null, days: [1] } }, `${year}:challenger-${n + 1}`);
+      if (ev) n++;
+    }
+  };
+
+  if (opts.keep) {
+    const old = opts.keep;
+    free.push(...(old.free || []));
+    for (const ev of old.events) {
+      take(ev);
+      events.push(ev);
+    }
+    addChallengers();
+    events.sort((a, b) => cmpDate(a.startDate, b.startDate));
+    return Object.assign({}, old, { version: PLAN_VERSION, events });
+  }
+
   // 1) the official RLCS parts
   for (const spec of official(year, region, rand)) add(spec, `${year}:${spec.series}`);
 
@@ -594,6 +635,9 @@ function plan(opts) {
     if (ev) night++;
   }
   if (night >= 3) add(Object.assign({}, base, { series: "midweek-finals", name: `Midweek Finals ${year}`, short: "Midweek Finals", teamSize: 3, size: 8, format: "ladder", prize: 20000, windows: NIGHT_FINALS, startOn: [2, 3], prestige: 0.85, entry: "qualified", field: { kind: "points" }, seeded: true, night: false, points: false, lead: 7 }), `${year}:midweek-finals`);
+
+  // 6) the Challenger Cups, last: they take no evening from anything else
+  addChallengers();
 
   events.sort((a, b) => cmpDate(a.startDate, b.startDate));
   free.sort((a, b) => cmpDate(a.startDate, b.startDate));
@@ -667,7 +711,7 @@ function partners(cands) {
 /**
  * The field of a planned event: { list: [teamId] in seed order, reserve: [teamId] }.
  * ctx: { cands (tournaments' candidates, ranked), region (the user's), results: { series: [teamId by place] },
- * partners: [teamId] }
+ * partners: [teamId], rand (the draw of the Challenger Cups) }
  */
 function fieldOf(ev, ctx) {
   const cands = ctx.cands || [];
@@ -702,6 +746,10 @@ function fieldOf(ev, ctx) {
   } else if (f.kind === "region") {
     pool = ids(ofRegion(cands, ctx.region));
     if (f.nonPartners) pool = pool.filter((id) => !part.includes(id));
+    list = pool.slice(0, ev.size);
+  } else if (f.kind === "lower") {
+    // a Challenger Cup: every lower-ranked club can sign up; more than there are places: another draw each time
+    pool = T.shuffled(ids(lowerOf(ofRegion(cands, ctx.region))), ctx.rand || (() => 0.5));
     list = pool.slice(0, ev.size);
   } else if (f.kind === "kickoff") {
     // the 20 partners, and one Club Open winner from each of the four regions with a place
@@ -745,6 +793,7 @@ function instantiate(state, data, ev, ctx) {
   const cfg = JSON.parse(JSON.stringify(ev.cfg));
   cfg.prize = Math.round(ev.prize * (ctx.scale || 1));
   const fld = fieldOf(ev, ctx);
+  const lower = !!ev.field && ev.field.kind === "lower";
   const own = state.userTeamId;
   const ownC = (ctx.cands || []).find((c) => c.id === own) || null;
   const busy = typeof ctx.busyUser === "function" && ctx.busyUser(ev.startDate, ev.endDate);
@@ -753,14 +802,17 @@ function instantiate(state, data, ev, ctx) {
   let userRow = null;
   if (ownC && !busy) {
     if (list.includes(own)) userRow = { teamId: own, why: ev.entry === "qualified" ? "qualified" : "user", status: ev.entry === "qualified" ? "accepted" : "pending", sent: today, answerOn: addDays(ev.startDate, -2), userInvite: ev.entry !== "qualified", answered: ev.entry === "qualified" ? today : undefined };
-    else if (ev.entry === "open" && (!ev.field || ev.field.kind !== "region" || ownC.region === ctx.region) && !(ev.field && ev.field.nonPartners && (ctx.partners || []).includes(own))) {
+    else if (ev.entry === "open" && (!ev.field || ev.field.kind !== "region" || ownC.region === ctx.region) && (!lower || lowerOf(ofRegion(ctx.cands, ctx.region)).includes(ownC)) && !(ev.field && ev.field.nonPartners && (ctx.partners || []).includes(own))) {
       // open sign-up: the user's club is asked too (it takes the last seed's place if it signs up)
       list = list.slice(0, ev.size - 1).concat(own);
+      if (reserve.includes(own)) reserve.splice(reserve.indexOf(own), 1); // never its own replacement
       userRow = { teamId: own, why: "user", status: "pending", sent: today, answerOn: addDays(ev.startDate, -2), userInvite: true };
     }
   }
   if (busy && list.includes(own)) list = list.filter((id) => id !== own).concat(reserve.length ? [reserve.shift()] : []);
   if (list.length < T.MIN_FIELD) return null;
+  // the clubs of the region may have changed since the plan: the cup says the size it really has
+  if (lower) cfg.size = list.length;
   const t = shell(state, data, ev, cfg);
   if (ev.camps) t.camps = ev.camps.map((c) => Object.assign({}, c));
   t.invites = list.map((teamId) => (teamId === own && userRow ? userRow : { teamId, why: ev.entry === "qualified" ? "qualified" : "first", status: "accepted", sent: today, answerOn: today, answered: today }));
@@ -803,7 +855,7 @@ function shell(state, data, ev, cfg) {
     status: "announced",
     created: today,
     season: state.season,
-    host: { teamId: null, name: ev.tier === "rlcs" ? "RLCS" : ev.name.replace(/ \d{4}$/, ""), career: "ai" },
+    host: { teamId: null, name: ev.tier === "rlcs" ? "RLCS" : ev.name.replace(/ \d{4}( #\d+)?$/, ""), career: "ai" },
     cfg,
     startDate: ev.startDate,
     endDate: ev.endDate,
@@ -846,6 +898,7 @@ const TEXT = {
   ),
   stakeClubOpen: L("Der Sieger fährt zum Kick-Off, die besten kommen in die Club League. ", "The winner goes to the Kick-Off, the best get a Club League place. "),
   stakeLeague: L("Die besten kommen in die Club League. ", "The best get a Club League place. "),
+  stakeLower: L("Nur für die schwächer platzierten Clubs deiner Region, die Topteams fehlen. ", "Only for the lower-ranked clubs of your region, the top teams are not in it. "),
   // the special events
   draftedTitle: L("Gedraftet: {name}", "Drafted: {name}"),
   draftedBody: L(
@@ -910,6 +963,8 @@ module.exports = {
   RIVALS,
   REGION_NAME,
   NIGHTS,
+  CHALLENGERS,
+  lowerOf,
   rosterOf,
   configOf,
   matchDays,

@@ -79,6 +79,7 @@ void RLCareerCore::handleIngame(const Json& c) {
 		igStillMode_ = m == "on" ? still::Always : m == "off" ? still::Never : still::Auto;
 		igMoves(600);
 	}
+	if (c["slow"].asBool()) igSlow_.known();
 	if (c.has("match")) igMatch_ = c["match"].asBool();
 	if (c.has("map")) igMap_ = c["map"].str();
 	if (c.has("on")) {

@@ -67,6 +67,15 @@
   object-fit: contain;
 }
 
+/* any car but the Octane is Rocket League's picture as a background: these pages are the game's, the garage's own style
+   (PAGE_CSS) does not reach them, and the car stood there two and a half times side by side */
+#app .pm.ko .cp-ko-img.cp-bodypic,
+#office-root .cp-mp-img.cp-bodypic {
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+
 /* the match preview of a career game: "Your car" under the match details (career-ui's panel) */
 #office-root .cu-mp-info .cp-mp-car {
   margin-top: 14px;

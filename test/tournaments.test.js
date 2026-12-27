@@ -7,6 +7,7 @@ const path = require("path");
 const E = require("../core/plugins/ewc/engine");
 const T = require("../core/plugins/tournaments/logic");
 const { validateManifest } = require("../core/kernel/manifest");
+const { tempDir } = require("./fixtures/temp");
 /** RLC.ui.money / number as the core builds them, on this test's game functions */
 const realFormat = (get) => { const f = require("../core/renderer/format").createFormat(get); return { money: f.money, number: f.number }; };
 
@@ -1175,7 +1176,7 @@ function bootGame(state) {
   const { Kernel } = require("../core/kernel/kernel");
   const { Logger } = require("../core/kernel/logger");
   const { GameAdapter } = require("../core/game/adapter");
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-tour-"));
+  const base = tempDir("rlc-tour-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(path.join(__dirname, "..", "core", "plugins", "tournaments"), path.join(builtin, "tournaments"), { recursive: true });
   fs.mkdirSync(path.join(builtin, "ewc"), { recursive: true });
@@ -1478,6 +1479,7 @@ test("tournaments ui: the list, the whole wizard to the announcement, a tourname
       // the core's pictures (core/assets) are not there in a test, as when their folder is missing
       asset: () => "",
       picture: () => null,
+      eventLogo: (ev, o) => Object.assign(document.createElement("img"), { className: (o && o.className) || "", src: require("../core/renderer/event-logo").eventLogo(ev).uri }),
     },
     hooks: { after: (h, fn) => (hooks[h] = fn), around: (h, fn) => (hooks[h] = fn) },
   };
@@ -1727,4 +1729,159 @@ test("start: a club that is gone since it said yes does not play, the cup goes o
   assert.equal(state.fixtures.some((f) => f.homeId === gone || f.awayId === gone), false);
   runDays(state, data, env, 12);
   assert.ok(!data.list.some((x) => x.id === t.id && x.status === "running"), "it is played to the end");
+});
+
+// ------------------------------------------------------------------ the recognized organizer (issue 104)
+
+const OFF = require("../core/plugins/tournaments/official");
+
+test("recognized organizer: who can apply, how sure a yes is, a no waits, a yes holds a year", () => {
+  assert.equal(OFF.standing({ reach: 199999, results: 0.5 }).ok, false);
+  assert.equal(OFF.standing({ reach: 200000 }).by, "reach");
+  assert.equal(OFF.standing({ reach: 0, results: 0.9 }).by, "results");
+  assert.equal(OFF.standing(null).ok, false);
+  const big = OFF.standing({ reach: 5000000 });
+  const just = OFF.standing({ reach: 200000 });
+  assert.ok(OFF.chanceOf(big) > OFF.chanceOf(just) && OFF.chanceOf(just, "flop") < OFF.chanceOf(just) && OFF.chanceOf(just, "good") > OFF.chanceOf(just));
+  assert.ok(OFF.chanceOf(big, "good") <= 0.95);
+
+  const data = {};
+  assert.equal(OFF.apply(data, "2026-03-01", OFF.standing({ reach: 10 }), null, () => 0).error, "official-name");
+  assert.equal(data.official, undefined, "nothing went out");
+  const r = OFF.apply(data, "2026-03-01", just, null, () => 0);
+  assert.deepEqual(r, { ok: true, answerOn: "2026-03-04" });
+  assert.equal(OFF.apply(data, "2026-03-02", just, null, () => 0).error, "official-pending");
+  assert.equal(OFF.answer(data, "2026-03-03"), null);
+  assert.equal(OFF.valid(data.official, "2026-03-03"), false);
+  assert.equal(OFF.grantFor(100000, data.official, "2026-03-03", 1), 0, "not before the answer");
+  assert.equal(OFF.answer(data, "2026-03-04"), "yes");
+  assert.equal(OFF.answer(data, "2026-03-05"), null, "told once");
+  assert.equal(OFF.valid(data.official, "2027-03-04"), true);
+  assert.equal(OFF.valid(data.official, "2027-03-05"), false);
+  assert.equal(OFF.grantFor(100000, data.official, "2026-04-01", 1), 30000);
+  assert.equal(OFF.grantFor(9000000, data.official, "2026-04-01", 1), OFF.RULES.cap);
+  assert.equal(OFF.grantFor(100000, { ...data.official, left: 0 }, "2026-04-01", 1), 0);
+
+  const no = {};
+  OFF.apply(no, "2026-03-01", just, "flop", () => 0.99);
+  assert.equal(OFF.answer(no, "2026-03-10"), "no");
+  assert.equal(OFF.apply(no, "2026-04-01", just, null, () => 0).error, "official-cooldown");
+  assert.equal(OFF.apply(no, "2026-05-09", just, null, () => 0).ok, true);
+  for (const x of Object.values(OFF.TEXT)) assert.ok(x.de && x.en && !x.de.includes("ß"));
+});
+
+test("recognized organizer: the words of a title are one clean line", () => {
+  assert.equal(OFF.cleanTitle("  WLCS\n{Legend} | Contender "), "WLCS Legend Contender");
+  assert.equal(OFF.cleanTitle("x".repeat(80)).length, 40);
+  assert.equal(OFF.titlesOf({ champion: " ", look: "gold" }), null);
+  assert.equal(OFF.titlesOf("x"), null);
+  assert.deepEqual(OFF.titlesOf({ champion: "S25 Will Tournament Winner", look: "nope", other: "x" }), { champion: "S25 Will Tournament Winner", look: "gold" });
+});
+
+test("recognized organizer: the grant pays a part, the titles go to the ones who played, nobody else gets either", () => {
+  const cfgOf = (state) => ({ preset: "invitational", size: 8, prize: 200000, format: { type: "de", reset: true }, includeOwn: true, startDate: addDays(state.currentDate, 20), grant: true, titles: { champion: "WLCS Major Champion", participant: "WLCS Contender", look: "red" } });
+  // nobody special: a template with both in it changes nothing
+  let state = career();
+  let data = T.newData();
+  let h = harness(state);
+  const plain = T.preview(cfgOf(state), planCtx(state));
+  assert.equal(plain.grant, 0);
+  assert.equal(plain.cfg.titles, null);
+  assert.ok(!plain.eco.income.some((l) => l.key === "grant"));
+
+  // the application is answered by the daily pass, with a mail
+  data.official = { status: "pending", asked: state.currentDate, answerOn: addDays(state.currentDate, 1), yes: true, by: "reach", share: 0.5 };
+  runDays(state, data, h.env, 1);
+  assert.equal(data.official.status, "yes");
+  assert.ok(h.log.mails.some((m) => m.title.includes("recognized organizer")) && h.log.notes.some((n) => n.kind === "official" && n.yes));
+
+  const ctx = () => planCtx(state, { official: data.official });
+  const pv = T.preview(cfgOf(state), ctx());
+  assert.equal(pv.grant, 100000);
+  assert.ok(pv.eco.netExp > plain.eco.netExp && pv.eco.incomeExp - plain.eco.incomeExp <= 100000, "sponsors leave out what the grant covers");
+  assert.equal(T.preview(cfgOf(state), Object.assign(ctx(), { funder: { id: "x" } })).grant, 0, "somebody else pays: no grant");
+  const r = T.announce(state, data, cfgOf(state), ctx(), h.env);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(data.official.left, OFF.RULES.grants - 1);
+  // called off before it starts: the grant was never paid, it goes to another one of the same recognition
+  assert.equal(T.cancel(state, data, data.list[0].id, "user", h.env).ok, true);
+  assert.equal(data.official.left, OFF.RULES.grants);
+  assert.equal(T.announce(state, data, cfgOf(state), ctx(), h.env).ok, true);
+  const asked = data.official.asked;
+  data.official.asked = "2030-01-01";
+  T.cancel(state, data, data.list.find((x) => x.status === "announced").id, "user", h.env);
+  assert.equal(data.official.left, OFF.RULES.grants - 1, "an old one gives nothing to a later recognition");
+  Object.assign(data.official, { asked, left: OFF.RULES.grants });
+  h.log.paid.length = 0;
+  assert.equal(T.announce(state, data, cfgOf(state), ctx(), h.env).ok, true);
+  const t = data.list.find((x) => x.status === "announced");
+  assert.equal(T.detail(state, data, t.id, h.env).budget.grant, 100000);
+  runDays(state, data, h.env, 45);
+  assert.equal(t.status, "done");
+  const line = t.budget.lines.find((l) => l.key === "grant");
+  assert.ok(line && line.amount > 0 && line.amount <= 100000 && t.budget.lines.filter((l) => l.key === "grant").length === 1);
+  const sheet = t.budget.lines.reduce((a, l) => a + l.amount, 0);
+  assert.equal(h.log.paid.reduce((a, p) => a + p.amount, 0), sheet, "every payment is on the sheet");
+  assert.equal(t.budget.net, sheet);
+
+  const item = h.log.memory.find((m) => m.type === "tournament:placings");
+  assert.deepEqual(item.data.titles, { champion: "WLCS Major Champion", participant: "WLCS Contender", look: "red" });
+  const R = require("../core/plugins/titles/rewards");
+  const won = R.eventPlacingTitles("tournaments", item.data.id, item.data.name, item.data.prestige, item.data.places, item.data.titles, item.data.field);
+  assert.equal(won[0].title.text, "WLCS Major Champion");
+  assert.equal(won[0].title.look, "red");
+  assert.equal(won[0].team, t.result.champion);
+  assert.equal(won.filter((x) => x.title.text === "WLCS Contender").length, item.data.field.length - won.filter((x) => x.place).length);
+  assert.equal(new Set(won.map((x) => x.team)).size, won.length, "one title per team");
+  // without words of his own everything is as before
+  assert.deepEqual(R.eventPlacingTitles("tournaments", 7, "Boost Major", 1.3, [1, 2, 3, 4], undefined, undefined), R.eventPlacingTitles("tournaments", 7, "Boost Major", 1.3, [1, 2, 3, 4]));
+});
+
+test("an own tournament with mutators: every match of it carries them, the bracket and the money go on, nobody gets a title", async () => {
+  const state = career();
+  state.inbox = [];
+  const { kernel, engine, runLeague } = bootGame(state);
+  kernel.settings.set("tournaments", "circuit", "off", state);
+  let chosen = { gravity: "low" };
+  const asked = [];
+  kernel.services.provide("mutators", "test", { chosen: (kind) => (asked.push(kind), chosen) });
+  const setup = await kernel.invoke("tournaments", "setup");
+  const cfg = (at, over) => Object.assign({}, setup.presets.invitational.cfg, { size: 8, includeOwn: true, startDate: addDays(state.currentDate, at) }, over);
+  const fun = await kernel.invoke("tournaments", "announce", { cfg: cfg(12) });
+  assert.equal(fun.ok, true, fun.text);
+  // what is switched off later changes nothing in a tournament that is announced
+  chosen = null;
+  const plain = await kernel.invoke("tournaments", "announce", { cfg: cfg(40) });
+  assert.equal(plain.ok, true, plain.text);
+  assert.deepEqual(asked, ["cup", "cup"]);
+  for (let i = 0; i < 70; i++) {
+    engine.advance(state);
+    for (const f of state.fixtures) if (!f.played && f.rlcEvent && f.date <= state.currentDate) Object.assign(f, { played: true, homeWins: 3, awayWins: 1 });
+    runLeague("progressEvents(__v)", state);
+  }
+  const of = (id) => state.fixtures.filter((f) => f.rlcEvent && f.rlcEvent.event === id);
+  assert.ok(of(fun.id).length >= 7 && of(plain.id).length >= 7);
+  assert.ok(of(fun.id).every((f) => f.mode === "mutators" && f.rlcEvent.mutators.gravity === "low"), "records and region stats leave a fixture with a mode out");
+  assert.ok(of(plain.id).every((f) => f.mode === undefined && !f.rlcEvent.mutators));
+  const list = kernel.services.get("tournaments").list();
+  assert.deepEqual(list.map((c) => [c.id, c.status, !!c.mutators]).sort(), [[fun.id, "done", true], [plain.id, "done", false]].sort());
+  assert.deepEqual(kernel.services.get("tournaments").finished(state).map((x) => x.id), [plain.id], "the history, the profiles and the titles read this");
+  for (const type of ["tournament:placings", "tournament:hosted"]) assert.deepEqual(kernel.career.memory({ type }).map((m) => m.data.id), [plain.id], type);
+  assert.equal(state.inbox.filter((m) => /: the final account$/.test(m.title)).length, 2, "the mail about its end comes all the same");
+  kernel.stop();
+});
+
+test("no mutators in a tournament somebody else runs, or without the own team", async () => {
+  const state = career();
+  state.inbox = [];
+  const { kernel } = bootGame(state);
+  kernel.settings.set("tournaments", "circuit", "off", state);
+  kernel.services.provide("mutators", "test", { chosen: () => ({ gravity: "low" }) });
+  const setup = await kernel.invoke("tournaments", "setup");
+  const cfg = Object.assign({}, setup.presets.invitational.cfg, { size: 8, startDate: addDays(state.currentDate, 12) });
+  const org = await kernel.invoke("tournaments", "announce", { cfg: { ...cfg, includeOwn: true }, organizer: "ESL" });
+  const without = await kernel.invoke("tournaments", "announce", { cfg: { ...cfg, includeOwn: false, startDate: addDays(state.currentDate, 40) } });
+  assert.deepEqual([org.ok, without.ok], [true, true], `${org.text} ${without.text}`);
+  assert.ok(kernel.services.get("tournaments").list().every((c) => !c.mutators));
+  kernel.stop();
 });

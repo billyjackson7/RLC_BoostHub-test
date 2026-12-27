@@ -245,7 +245,7 @@ module.exports = function activate(ctx) {
   // The game opens its training (the Training Center) only from a tile on its home screen, so it had no place in
   // the menu: players could only find it on Home or in the squad's side card. It is a tab of Team now, like the
   // squad and the staff: the tab goes to the game's home and presses that tile.
-  const trainingShown = () => !!$("#app .office-window.ow-training");
+  const trainingShown = () => !!$("#office-root .ow-training"); // the windows are beside #app, not in it
   let trainingTry = 0;
   const navCount = () => (typeof ui.navSeq === "function" ? ui.navSeq() : null);
   /** the page the training was opened from, and the navigation count then: closed with nothing opened since, it goes back
@@ -276,6 +276,7 @@ module.exports = function activate(ctx) {
     visible: () => inCareer(),
     activate: openTraining,
     isActive: trainingShown,
+    window: true, // the game's window, but a page of the menu: the header and Team's tabs stay over it
     // reached from Team: Q/E and the top bar open Team's own first screen, not the training again
     remember: false,
   });
@@ -2068,6 +2069,7 @@ module.exports = function activate(ctx) {
       if (d.rlcEvent) events.push(Object.assign({}, d.rlcEvent, { id: d.id, kind: "duel", owner: d.rlcEvent.owner || "plugin", tier: d.rlcEvent.tier || (d.rlcEvent.owner === "tournaments" ? "own" : "intl") }));
       else events.push({ id: d.id, kind: "duel", name: d.name, startDate: d.startDate, endDate: d.endDate || d.startDate, stage: d.stage });
     }
+    if (typeof ctx.ui.eventLogoSrc === "function") for (const e of events) e.logo = ctx.ui.eventLogoSrc({ name: e.kind === "duel" && !e.owner && !/rlcs/i.test(e.name || "") ? `RLCS ${e.name}` : e.name, kind: e.kind, tier: e.tier });
     const tour = S.rlcCore && S.rlcCore.plugins && S.rlcCore.plugins.tournaments;
     const free = tour && tour.circuit && Array.isArray(tour.circuit.free) ? tour.circuit.free : [];
     // the user's matches: the opponent's crest (the game's own crest markup)

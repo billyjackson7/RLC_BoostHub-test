@@ -8,11 +8,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const L = require("../core/plugins/save-backups/logic");
 const activate = require("../core/plugins/save-backups/main");
 const { validateManifest } = require("../core/kernel/manifest");
+const { tempDir } = require("./fixtures/temp");
 
 const DIR = path.join(__dirname, "..", "core", "plugins", "save-backups");
 const career = (over = {}) => ({ mode: "player", season: 1, currentDate: "2026-10-01", userTeamId: 1, teams: [{ id: 1, name: "Test FC" }], players: [], ...over });
@@ -40,7 +40,7 @@ test("save backups logic: names, what is kept, new names", () => {
 
 /** the plugin with a stand-in game that keeps its saves in a temporary folder */
 function start(t, over = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-backups-"));
+  const root = tempDir("rlc-backups-");
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const saves = path.join(root, "saves");
   fs.mkdirSync(path.join(saves, "backups"), { recursive: true });

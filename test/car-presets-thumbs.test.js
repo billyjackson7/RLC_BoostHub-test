@@ -5,6 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const zlib = require("zlib");
 const T = require("../core/plugins/car-presets/thumbs");
+const { tempDir } = require("./fixtures/temp");
 
 const FILES = [
   "Wheel_8Ball_T_SF.upk",
@@ -169,7 +170,7 @@ test("thumbs: a raw picture becomes the same small PNG in every place it is kept
   const fs = require("fs");
   const os = require("os");
   const path = require("path");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-raw-"));
+  const dir = tempDir("rlc-raw-");
   try {
     const full = Buffer.alloc(256 * 256 * 4);
     for (let i = 0; i < full.length; i += 4) full.set([200, 100, 50, 255], i);
@@ -199,7 +200,7 @@ test("thumbs: a picture the game read is found again, also for a package with no
   assert.equal(T.cacheName(idx, "Body_Brandnew_T"), "Body_Brandnew.png");
   assert.equal(T.cacheName(idx, "../evil"), null);
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cache-"));
+  const dir = tempDir("rlc-cache-");
   try {
     const cooked = path.join(dir, "cooked");
     const cache = path.join(dir, "cache");

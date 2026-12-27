@@ -6,11 +6,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const C = require("../core/plugins/editor/clubs");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGINS = path.join(__dirname, "..", "core", "plugins");
 
@@ -246,7 +246,7 @@ test("clubs: a club closes at once, or when its running event is over; it can co
 test("clubs: the editor's actions change the career, save it and keep the AI away from closed clubs", async () => {
   const state = world();
   const g = parts();
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-editor-clubs-"));
+  const base = tempDir("rlc-editor-clubs-");
   for (const id of ["editor", "world-plus"]) fs.cpSync(path.join(PLUGINS, id), path.join(base, "builtin", id), { recursive: true, filter: (f) => !/[\\/]packs([\\/]|$)/.test(f) });
   // only the editor is a plugin here, World plus' helpers are files it reads
   fs.rmSync(path.join(base, "builtin", "world-plus", "plugin.json"));

@@ -4,40 +4,11 @@
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("fs");
-const path = require("path");
 const Duo = require("./fixtures/road-duo");
 const { open } = require("./fixtures/road-window");
-const { install, byKey, text } = require("../sdk/testing/fake-dom");
-const { createKit } = require("../core/renderer/kit");
-const { icon } = require("../core/renderer/icons");
-const { h } = require("../core/renderer/dom");
+const { byKey, text } = require("../sdk/testing/fake-dom");
 const { until } = Duo;
-
-const BROKEN = /undefined|\bnull\b|NaN|\[object|Infinity|\$\{|\{\w+\}|\b\d{4}-\d{2}-\d{2}\b/;
-const say = (where, s) => assert.ok(!BROKEN.test(s), `${where}: ${s.slice(Math.max(0, (BROKEN.exec(s)?.index || 0) - 60), (BROKEN.exec(s)?.index || 0) + 60)}`);
-
-/** the friend's window: the co-op plugin's road-ui.js alone, as ui.js uses it */
-function friendWindow(duo, lang) {
-  const dom = install(), dialogs = [], notes = [], toasts = [], on = {};
-  const t = (x, v) => String(x == null ? "" : typeof x === "string" ? x : x[lang] ?? x.en).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m));
-  const ui = {
-    addStyle() {}, notify: (n) => notes.push(n), toast: (m) => toasts.push(t(m)),
-    overlay(def) {
-      const body = dom.document.createElement("div");
-      const o = { def, body, close: () => (dialogs.splice(dialogs.indexOf(o), 1), def.onClose?.()), update: () => ((body.textContent = ""), def.render(body, o)) };
-      dialogs.push(o);
-      def.render(body, o);
-      return o;
-    },
-  };
-  ui.kit = createKit({ t, h, icon, choice: async () => true, log: { error: (e) => assert.fail(e) } });
-  const ctx = { ui, t, icon, dom: { h }, on: (n, fn) => (on[n] = fn), invoke: (a, q) => duo.coop(a, q) };
-  const module = { exports: {} };
-  new Function("module", "exports", "ctx", "require", fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "coop", "road-ui.js"), "utf8"))(module, module.exports, ctx, require);
-  module.exports(ctx);
-  return { ctx, dialogs, notes, toasts, on, close: () => dom.restore(), refresh: async () => ctx.coopRoad.update(await duo.coop("view")), page: () => dialogs.at(-1)?.body };
-}
+const { friendWindow, say } = require("./fixtures/road-friend-window");
 
 describe("road together, the windows", () => {
   it("before anybody is there: one page that says what it is and how it starts", async () => {
@@ -123,6 +94,8 @@ describe("road together, the windows", () => {
           assert.equal(f.dialogs.length, 1, "without a career of their own the road opens by itself");
           say(lang + " play", text(f.page()));
           assert.ok(text(f.page()).includes("see you there"));
+          // who one is in this career stands on top of it (issue 100)
+          assert.ok(text(f.page()).includes(`zen · ${duo.scene().teamName} · OVR ${Math.round(duo.zen().rating)}`), text(f.page()).slice(0, 200));
           byKey(f.page(), "coop/road/view/both")[0].click();
           const both = text(f.page());
           say(lang + " both", both);

@@ -3,6 +3,12 @@
 // so accented player names like "Zamué" never crash match launch with UnicodeEncodeError.
 if (!process.env.PYTHONUTF8) process.env.PYTHONUTF8 = "1";
 if (!process.env.PYTHONIOENCODING) process.env.PYTHONIOENCODING = "utf-8:replace";
+// One thread for the maths in every bot, whoever made it and with every setting (RLBotServer and the bots inherit it):
+// with one per core five bots keep over a hundred threads and reserve about 600 MB more memory each, which Rocket League
+// needs on such a PC. Their decisions stay the same. A fast PC stays as it was: r1nnit's Light Bots 1.2.0 found that some
+// bots may answer slightly later there with one thread.
+if (require("./tuning").fewThreads({ threads: require("os").cpus().length, memGB: require("os").totalmem() / 1024 ** 3 }))
+  for (const [k, v] of Object.entries(require("./tuning").THREAD_ENV)) if (!process.env[k]) process.env[k] = v;
 
 /**
  * Bots (main process).
@@ -58,6 +64,8 @@ const WRAPPED = ["playerStrength", "switchStrengths", "strengthOn", "formOn", "w
 const RELAY_DIR = path.join(__dirname, "relay");
 const RELAY_SCRIPT = path.join(RELAY_DIR, "bots_relay.py");
 const YIELD = ["early", "normal", "late"];
+/** the opponents' steps the user's AI team-mates get too (setting "coopMates"): the default of "strengthOpponents" */
+const KEEP_UP = 3;
 const AMOUNTS = ["off", "few", "normal", "many"];
 /** where BoostHub Brain plays (setting "brainBot"): nowhere, where a bot preset picks it, or for a side */
 const BRAIN_MODES = ["off", "presets", "mates", "opponents", "all"];
@@ -107,6 +115,7 @@ module.exports = function activate(ctx) {
       chatLanguage: pick("chatLanguage", ["game", "de", "en"], "game"),
       chatOpponents: get("chatOpponents") === true,
       chatPro: on("chatPro"),
+      chatSorry: on("chatSorry"),
       chatWhere: pick("chatWhere", ["game", "rlbot"], "game"),
       dayForm: pick("dayForm", Object.keys(T.FORM_STRENGTH), "normal"),
       light: lightNow(pick("lightBots", ["auto", ...T.LIGHT_LEVELS], "auto")),
@@ -230,8 +239,24 @@ module.exports = function activate(ctx) {
     } catch (e) {
       // unknown: only the setting and the menu's mode count
     }
-    return T.lightLevel(setting, { threads, memGB, menuLite });
+    return T.lightLevel(setting, { threads, memGB, menuLite, tired: tiredNow() });
   }
+  /** a match with bots ran badly on this PC in the last weeks (a new PC or graphics card gets its chance again) */
+  const TIRED_DAYS = 30;
+  function tiredNow() {
+    try {
+      const age = Date.now() - Date.parse(ctx.data.load().tiredAt || "");
+      return age >= 0 && age < TIRED_DAYS * 864e5;
+    } catch (e) {
+      return false;
+    }
+  }
+  ctx.events.on("bm:frames", (/** @type {any} */ f) => {
+    if (ctx.settings.get("lightBots") !== "auto" || ctx.settings.get("originalBots") === true || !T.tiredBy(f) || lightNow("auto") !== "off") return;
+    ctx.data.load().tiredAt = new Date().toISOString();
+    ctx.data.save();
+    log.info(`light bots: the match ran badly (${f.fps} fps, the slowest 1% at ${f.low}): from the next one on they are light (automatic)`);
+  });
 
   // ---------------------------------------------------------------- the game's parts
 
@@ -302,6 +327,16 @@ module.exports = function activate(ctx) {
   const chemWith = (userId, mateId) => T.chemistry(rel(mateId, userId), rel(userId, mateId));
   const rivalOf = (userId, id) => T.isRival(rel(userId, id), rel(id, userId));
 
+  function attrsOf(player) {
+    try {
+      const a = ctx.services.has("attributes") ? ctx.services.get("attributes") : null;
+      return a && typeof a.forMatch === "function" ? a.forMatch(player) : null;
+    } catch (e) {
+      warnOnce("attributes", e);
+      return null;
+    }
+  }
+
   function playerById(state, id) {
     return (state.players || []).find((p) => p && p.id === id) || null;
   }
@@ -339,8 +374,11 @@ module.exports = function activate(ctx) {
     // (the ranked / road-to-pro plugins bring their own MMR-calibrated strength)
     const isRankedLike = !!(fx && (fx.rlcRanked || fx.rlcSixMans || fx.rlcRoadCup)) || !!(diff && diff.rlcRanked);
     const own = !(fx && fx.spectating) && !isRankedLike;
-    // the one AI beside two people carries more than one of two AIs: it gets what the opponents get on top
-    const mateSteps = diff && diff.rlcCoop && cfg.coopMates ? Math.max(cfg.mates, cfg.opponents) : cfg.mates;
+    // the opponents get +3 because people outplay bots; without it the same player was a rank division weaker beside the
+    // user than against them. Not more than that: harder opponents are meant to be harder. The one AI beside two people
+    // (co-op) carries more, it gets all of it
+    const keepUp = diff && diff.rlcCoop ? cfg.opponents : Math.min(cfg.opponents, KEEP_UP);
+    const mateSteps = cfg.coopMates ? Math.max(cfg.mates, keepUp) : cfg.mates;
     const out = {
       name: player.name || String(player.id),
       team,
@@ -357,8 +395,8 @@ module.exports = function activate(ctx) {
       manual: null, // handicaps set by hand (presets.js manualStrength)
       preset: "",
     };
-    // RLCS / EWC pro events: no Quick Chat box and no banter. The bots' own lines follow the user's setting: every event of
-    // a club career is one of these kinds, so switching them off here left the whole career silent (Jalon).
+    // RLCS / EWC pro events: the bots' lines and the user's own Quick Chat box follow the setting: every event of a club
+    // career is one of these kinds, so switching them off here left the whole career silent (Jalon, poggerinho).
     const isProTourney = QC.proEvent(state, fx);
     out.pro = isProTourney;
     out.noChat = isProTourney && !cfg.chatPro;
@@ -367,9 +405,11 @@ module.exports = function activate(ctx) {
       out.timeline = path.join(require("os").tmpdir(), "boosthub-" + token + ".json");
     // the bots answer the user's own Quick Chat. Ranked and its like need the relay for it whatever is set; elsewhere the
     // settings decide about the relay, as before
-    const quick = QC.matchToken(state, fx);
+    const quick = QC.matchToken(state, fx, cfg.chatPro);
     if (quick) out.quick = path.join(os.tmpdir(), "boosthub-" + quick + ".qc");
     out.quickRelay = !!quick && isRankedLike;
+    // the player's attributes (plugin "attributes"): how far each value is from his overall, small nudges in the relay
+    out.attrs = attrsOf(player);
     let dayForm = cfg.dayForm;
     let chemOn = cfg.chem;
     let rivalOn = cfg.rival;
@@ -388,6 +428,7 @@ module.exports = function activate(ctx) {
       chemOn = pp.chemistry;
       rivalOn = pp.rival;
       const id = cfg.presets.ids[team === 0 ? "mates" : "opponents"];
+      if (id === P.AS_IN_GAME) out.attrs = null; // bots as the hub makes them: it knows no attributes
       const nm = typeof preset.name === "string" ? preset.name : preset.name.en || preset.name.de;
       out.preset = `preset "${nm || id}"${id === "test" ? " (test)" : ""}`;
     }
@@ -692,8 +733,7 @@ module.exports = function activate(ctx) {
     const r = cfg.rules;
     const teamRules = r.noBump || r.yieldBall || r.boostDiscipline || r.passHelp;
     const chat = cfg.chatAmount !== "off";
-    // the spec is per toml, and Nexto's toml is shared by every car at the same strength (either team): whatever one
-    // of them needs, the relay works out at run time which car is whose
+    // what a team rule needs, the relay works out at run time (which car is whose)
     return !!p.quickRelay || teamRules || r.teamwork || chat || p.s > 0 || !!p.manual || cfg.light !== "off" || !!readyBox(cfg) || ctx.settings.get("humanBots") !== false;
   }
 
@@ -709,9 +749,27 @@ module.exports = function activate(ctx) {
     }
   }
 
-  /** the game's toml rewritten to start our relay; the hub's own command goes into the spec. Returns a log word. */
-  function chain(tomlPath, cfg, p) {
-    if (typeof tomlPath !== "string" || !/\.bot\.toml$/i.test(tomlPath)) return "";
+  /**
+   * Nexto's toml is shared by every car at the same strength, its agent id too (nexto-s<strength>.bot.toml), but the
+   * spec is one player's: his attributes, his rank. So each car gets a copy of its own, with an id of its own: RLBot
+   * hands a car to the first bot that comes with its id.
+   */
+  function ownToml(tomlPath, slot) {
+    if (!slot || !/^nexto-s[^\\/]*\.bot\.toml$/i.test(path.basename(tomlPath))) return tomlPath;
+    const text = fs.readFileSync(tomlPath, "utf8");
+    const id = /^(\s*agent_id\s*=\s*")([^"]*)(".*)$/m;
+    if (!id.test(text)) return tomlPath;
+    const own = path.join(path.dirname(tomlPath), `boosthub-${slot}.bot.toml`);
+    fs.writeFileSync(own, text.replace(id, (_, a, b, c) => `${a}${b}-${slot}${c}`), "utf8");
+    return own;
+  }
+
+  /** the game's toml rewritten to start our relay; the hub's own command goes into the spec. Returns a log word;
+   *  `p.toml`: the file to start the car from. */
+  function chain(shared, cfg, p) {
+    if (typeof shared !== "string" || !/\.bot\.toml$/i.test(shared)) return "";
+    if (!pythonExe() || !fs.existsSync(RELAY_SCRIPT)) return "";
+    const tomlPath = ownToml(shared, p.slot);
     const exe = pythonExe();
     if (!exe || !fs.existsSync(RELAY_SCRIPT)) return "";
     const text = fs.readFileSync(tomlPath, "utf8");
@@ -738,15 +796,20 @@ module.exports = function activate(ctx) {
       // (only where the shaping stands in for pauses, the whole of it)
       human: p.humanRank != null ? { rank: p.humanRank, own: p.hold > 0 ? 0 : p.ownDelay || 0 } : null,
       rules: cfg.rules,
-      chat: { amount: p.noChat ? "off" : cfg.chatAmount, lang, opponents: p.noChat ? false : cfg.chatOpponents, where: cfg.chatWhere, box: p.noChat ? null : chatBox(cfg), ranked: !p.pro && Boolean(p.timeline), tier: p.humanRank != null ? p.humanRank : (p.tier != null ? p.tier : 19) },
+      attrs: p.attrs || undefined,
+      chat: { amount: p.noChat ? "off" : cfg.chatAmount, lang, opponents: p.noChat ? false : cfg.chatOpponents, sorry: cfg.chatSorry, where: cfg.chatWhere, box: p.noChat ? null : chatBox(cfg), ranked: !p.pro && Boolean(p.timeline), tier: p.humanRank != null ? p.humanRank : (p.tier != null ? p.tier : 19) },
       ready: { box: readyBox(cfg) },
       // an arena with other boost pads than the usual: the learned bots get the field they know (relay/pads.py)
       pads: p.ownPads ? "own" : "usual",
       log: logFile(),
+      // while it loads (some seconds of a whole core for each of them) it lets Rocket League, which loads its map at the
+      // same time, go first; it has its normal priority back before it plays (relay/light.py)
+      softLoad: true,
       perf: { level: cfg.light, label: `${p.name}${p.slot ? ` (${p.slot})` : ""}` },
     };
     fs.writeFileSync(specPath, JSON.stringify(spec, null, 1), "utf8");
     fs.writeFileSync(tomlPath, out.text, "utf8");
+    p.toml = tomlPath;
     return spec.hold > 0 ? `relay hold ${Math.round(spec.hold * 100)}%` : "relay";
   }
 
@@ -1000,6 +1063,7 @@ module.exports = function activate(ctx) {
       name: car.name,
       rankIndex: est.rank.i,
       playstyle: playstyleOf(player),
+      attrs: p ? p.attrs : null,
       styles: cfg.brain.styles,
       scale: { temperature: cfg.brain.temperature, reaction: cfg.brain.reaction, aim: cfg.brain.aim },
       decideHz: BR.decideHzFor(cfg.light),
@@ -1011,11 +1075,11 @@ module.exports = function activate(ctx) {
     const loadout = typeof car.botToml === "string" ? loadoutOf(car.botToml) : null;
     fs.writeFileSync(tomlPath, BR.tomlFor({ python, script, profile: profilePath, name: car.name, agentId: `boosthub/brain/${slot}`, loadout }), "utf8");
     // our relay in front, like for every bot: team rules, quick chat, light bots; no hold and no human shaping
-    // (the Brain has its own steady delay and aim)
+    // (the Brain has its own steady delay and aim, and plays by the attributes itself: the relay only talks by them)
     let relayed = "";
     if (p && p.relay) {
       try {
-        relayed = chain(tomlPath, cfg, { ...p, hold: 0, humanRank: null, tier: est.rank.i, ownPads: true });
+        relayed = chain(tomlPath, cfg, { ...p, attrs: p.attrs ? { com: p.attrs.com } : null, hold: 0, humanRank: null, tier: est.rank.i, ownPads: true });
       } catch (e) {
         warnOnce("brain relay", e);
       }
@@ -1158,12 +1222,15 @@ module.exports = function activate(ctx) {
   /**
    * An original bot in ranked: ranked reads the match (goals, saves, quick chat) through the relay of the single
    * opponent marked for it. The relay then only watches: no rule, no chat, no hold, nothing thinned out.
+   * Returns the file to start the car from (ownToml).
    */
   function watchOnly(tomlPath, player, slot, cfg) {
     const p = plan(player, slot, cfg);
-    if (!p || !p.timeline) return;
+    if (!p || !p.timeline) return tomlPath;
     const rules = { ...cfg.rules, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false };
-    chain(tomlPath, { ...cfg, rules, chatAmount: "off", chatOpponents: false, light: "off", waitBots: false }, { name: p.name, slot, timeline: p.timeline });
+    const one = { name: p.name, slot, timeline: p.timeline, toml: "" };
+    chain(tomlPath, { ...cfg, rules, chatAmount: "off", chatOpponents: false, light: "off", waitBots: false }, one);
+    return one.toml || tomlPath;
   }
   let originalSaid = null;
 
@@ -1176,7 +1243,7 @@ module.exports = function activate(ctx) {
           const match = (ctx.game.state() || {}).pendingMatch;
           if (originalSaid !== match) log.info("original bots: this match's bots play as RL Career Hub makes them");
           originalSaid = match;
-          watchOnly(toml, player, slot, config());
+          return watchOnly(toml, player, slot, config());
         } catch (e) {
           warnOnce("original bots", e);
         }
@@ -1216,6 +1283,7 @@ module.exports = function activate(ctx) {
       if (mine.relay || mine.timeline) {
         try {
           mine.relayed = chain(result, cfg, mine);
+          if (mine.toml) result = mine.toml;
         } catch (e) {
           // the toml stays as the game wrote it: the bot plays without us
           warnOnce("relay", e);
@@ -1511,6 +1579,8 @@ module.exports = function activate(ctx) {
   }
   ctx.actions.register("difficultyRanks", () => ({ ok: true, list: difficultyRanks(ctx.game.state()) }));
   ctx.services.provide("bot-ranks", {
+    /** does anybody chat in RLCS and EWC matches (the player's own Quick Chat box goes by it too, car-presets) */
+    proChat: () => config().chatPro,
     difficultyRanks: (state) => difficultyRanks(state || ctx.game.state()),
     /** the career setup: weaker bots like people, on or off (a setting of every career) */
     setHumanBots: (on) => ctx.settings.set("humanBots", !!on),

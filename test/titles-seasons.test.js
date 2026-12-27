@@ -6,12 +6,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const R = require("../core/plugins/titles/rewards");
 const S = require("../core/plugins/titles/seasons");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "titles");
 const bytes = (x) => Buffer.byteLength(JSON.stringify(x));
@@ -153,7 +153,7 @@ function boot(t, state) {
   };
   const engine = { matchTitleLines: () => [], bestTitle: () => null };
   const scopes = { titles, league, main: { engine } };
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-titles-s-"));
+  const base = tempDir("rlc-titles-s-");
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "titles"), { recursive: true });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger: new Logger({ console: false }), pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
   kernel.game = { state: () => state, careerType: () => "player", save: () => true, scopeGet: (sc, n) => scopes[sc] && scopes[sc][n], scopeSet: (sc, n, v) => (scopes[sc][n] = v), scopes };

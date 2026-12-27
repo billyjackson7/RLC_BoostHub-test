@@ -15,10 +15,13 @@
 #include <windows.h>
 
 #include "plugin.h"
+#include "perf.h"
 #include "local-portrait.h"
 #include <cmath>
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <cstring>
 #include <fstream>
 
@@ -98,6 +101,22 @@ gamemenu::Report RLCareerCore::readRankedReport(const Json& c) {
     return r;
 }
 
+// The hub's answer to "Set result" or "Sim the rest". Yes: it takes the match away itself (disconnect), the pause goes
+// with it. No: the reason stays in the menu, nothing has happened to the match.
+void RLCareerCore::handleMatchResult(const Json& c) {
+	const bool ok = c["ok"].asBool(false);
+	const std::string why = c["why"].str("failed").substr(0, 40);
+	logLine("game menu: the hub " + (ok ? std::string("took the result") : "did not take the result (" + why + ")"));
+	Lock lk(mx_);
+	if (gms_.ctx != gamemenu::Context::Pause || c["match"].asInt(-1) != gm_.match) return;
+	if (ok) {
+		gms_.asked = nowMs();  // the match goes away now
+		return;
+	}
+	gms_.asked = 0;
+	gms_.said = why;
+}
+
 void RLCareerCore::handleGameMenu(const Json& c) {
 	// a test of the menu without pressing keys (tools, offline matches only): "pause" opens Rocket League's pause as
 	// Escape does, "end" leaves 3 seconds on the clock
@@ -137,6 +156,9 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 	}
 	clanDirty_ = !clanNames_.empty();
 	p.canSearch = c["canSearch"].asBool(false);
+	p.match = c["match"].asInt(-1);
+	p.canSetResult = p.match >= 0 && c["canSetResult"].asBool(false);
+	p.canSimRest = p.match >= 0 && c["canSimRest"].asBool(false);
 	p.post = c["endMenu"].asBool(true);
 	p.sub = c["sub"].str("").substr(0, 80);
 	p.tag = c["tag"].str("").substr(0, 8);
@@ -227,6 +249,48 @@ void RLCareerCore::careerNameTick(int64_t now) {
 	applyCareerName();
 }
 
+namespace {
+/** Where Rocket League drew the user's own picture on the scoreboard, read from the screen. Reading the screen back waits
+ *  for the graphics card (tens of milliseconds on a slow PC, a stutter every second while the scoreboard was open), so it
+ *  is done beside the game; what it finds counts from the next picture on. */
+struct PortraitProbe {
+	std::atomic<bool> busy{false}, fresh{false};
+	std::atomic<int> x{0}, y{0}, side{0};
+};
+PortraitProbe g_portrait;
+
+void probePortrait(int screenX, int screenY, int left, int top, int width, int height, int unit) {
+	PortraitBox found{};
+	if (HDC dc = GetDC(nullptr)) {
+		HDC mem = CreateCompatibleDC(dc);
+		BITMAPINFO info{};
+		info.bmiHeader = {sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB};
+		void* bits = nullptr;
+		HBITMAP bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+		if (bmp && mem) {
+			auto old = SelectObject(mem, bmp);
+			if (BitBlt(mem, 0, 0, width, height, dc, screenX + left, screenY + top, SRCCOPY)) {
+				GdiFlush();
+				found = findPortrait(static_cast<uint32_t*>(bits), width, height, unit * 32 / 1000, unit * 59 / 1000);
+				if (found.side) found.x += left, found.y += top;
+			}
+			SelectObject(mem, old);
+		}
+		if (bmp) DeleteObject(bmp);
+		if (mem) DeleteDC(mem);
+		ReleaseDC(nullptr, dc);
+	}
+	g_portrait.x = found.x, g_portrait.y = found.y, g_portrait.side = found.side;
+	g_portrait.fresh = true;
+	g_portrait.busy = false;
+}
+}  // namespace
+
+/** the plugin unloads: nothing of ours may still run */
+void RLCareerCore::portraitWait() {
+	for (int i = 0; i < 100 && g_portrait.busy.load(); i++) Sleep(10);
+}
+
 void RLCareerCore::drawCareerPortrait(CanvasWrapper canvas) {
 	if (!scoreboardOpen_ || !gameWrapper->IsInGame() || gameWrapper->IsInOnlineGame()) return;
 	ImageWrapper* img = nullptr;
@@ -236,14 +300,19 @@ void RLCareerCore::drawCareerPortrait(CanvasWrapper canvas) {
 	}
 	if (!img) return;
 	const uint64_t now = GetTickCount64();
-	if (now >= portraitCheckAt_) {
-		portraitCheckAt_ = now + (portraitBoxSide_ ? 1000 : 300);
+	if (g_portrait.fresh.exchange(false)) {
+		portraitBoxX_ = g_portrait.x, portraitBoxY_ = g_portrait.y, portraitBoxSide_ = g_portrait.side;
+		portraitMisses_ = portraitBoxSide_ ? 0 : portraitMisses_ + 1;
+	}
+	if (!portraitCheckAt_) portraitMisses_ = 0;  // the scoreboard was opened just now
+	if (now >= portraitCheckAt_ && !g_portrait.busy.load() && !unloading_) {
+		// (not there after some looks: a scoreboard without the frame, looked at now and then only)
+		portraitCheckAt_ = now + (portraitBoxSide_ ? 1000 : portraitMisses_ < 5 ? 300 : 2000);
 		const Vector2 size = canvas.GetSize();
 		HWND window = GetForegroundWindow();
 		DWORD pid = 0;
 		GetWindowThreadProcessId(window, &pid);
 		RECT client{};
-		PortraitBox found{};
 		POINT origin{};
 		if (window && pid == GetCurrentProcessId() && GetClientRect(window, &client) && ClientToScreen(window, &origin) &&
 		    client.right == size.X && client.bottom == size.Y && size.Y >= 360) {
@@ -255,34 +324,16 @@ void RLCareerCore::drawCareerPortrait(CanvasWrapper canvas) {
 				const int height = unit * 80 / 100;
 				// the screen, not the window: the window's own DC keeps an old frame for a game that draws with flips
 				// (checked 2026-12-22: ten reads in 7 s, all the same picture), so the box was missing or an old one
-				HDC dc = GetDC(nullptr);
-				if (dc) {
-					HDC mem = CreateCompatibleDC(dc);
-					BITMAPINFO info{};
-					info.bmiHeader = {sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB};
-					void* bits = nullptr;
-					HBITMAP bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-					if (bmp && mem) {
-						auto old = SelectObject(mem, bmp);
-						if (BitBlt(mem, 0, 0, width, height, dc, origin.x + left, origin.y + top, SRCCOPY)) {
-							GdiFlush();
-							found = findPortrait(static_cast<uint32_t*>(bits), width, height, unit * 32 / 1000, unit * 59 / 1000);
-							if (found.side) {
-								found.x += left;
-								found.y += top;
-							}
-						}
-						SelectObject(mem, old);
-					}
-					if (bmp) DeleteObject(bmp);
-					if (mem) DeleteDC(mem);
-					ReleaseDC(nullptr, dc);
+				g_portrait.busy = true;
+				try {
+					std::thread(probePortrait, static_cast<int>(origin.x), static_cast<int>(origin.y), left, top, width, height, unit).detach();
+				} catch (...) {
+					g_portrait.busy = false;
 				}
 			}
+		} else {
+			portraitBoxSide_ = 0;  // another window is in front: nothing to draw on
 		}
-		portraitBoxX_ = found.x;
-		portraitBoxY_ = found.y;
-		portraitBoxSide_ = found.side;
 	}
 	if (!portraitBoxSide_ || !img->IsLoadedForCanvas()) return;
 	const int w = img->GetSize().X;
@@ -388,15 +439,15 @@ void RLCareerCore::gameMenuHooks() {
 	// the HUD hands itself to these: the animated titles write into its player rows (titlefx_game.cpp)
 	for (const char* fn : {"Function TAGame.GFxHUD_TA.UpdateCarData", "Function TAGame.GFxHUD_TA.OpenScoreboard",
 	                       "Function TAGame.GFxHUD_TA.UpdatePRIData"})
-		gameWrapper->HookEventWithCallerPost<ActorWrapper>(fn, [this](ActorWrapper caller, void*, std::string) { titleFxHud(reinterpret_cast<void*>(caller.memory_address)); });
+		gameWrapper->HookEventWithCallerPost<ActorWrapper>(fn, [this](ActorWrapper caller, void*, std::string) { perf::Scope t(perf::Hud); titleFxHud(reinterpret_cast<void*>(caller.memory_address)); });
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxHUD_TA.HandleStatTickerMessage",
 	    [this](ActorWrapper caller, void* params, std::string) {
 		    titleFxHud(reinterpret_cast<void*>(caller.memory_address));
 	    });
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.PRI_TA.EventStatEvent",
-	                                                   [this](ActorWrapper, void* params, std::string) {
+	                                                   [this](ActorWrapper caller, void* params, std::string) {
 		                                                   gameMenuStat(params);
-		                                                   casterStat(params);  // the casters' scorer, assist, saves, demolitions
+		                                                   casterStat(reinterpret_cast<void*>(caller.memory_address), params);  // epic saves
 	                                                   });
 }
 
@@ -668,6 +719,21 @@ void RLCareerCore::gameMenuDo(gamemenu::Action a) {
 		p.set("mode", mode);
 		p.set("from", "menu");
 		box_.sendEvent("next-match", p);
+		break;
+	}
+	case Action::ApplyResult:
+	case Action::SimRest: {
+		// the hub does it: it knows the match, its rules and what counts (core plugin sim-rest)
+		Json p;
+		{
+			Lock lk(mx_);
+			if (gms_.asked || gm_.match < 0) break;
+			if (a == Action::ApplyResult && !gamemenu::editWhy(gms_.result).empty()) break;
+			p = a == Action::ApplyResult ? gamemenu::resultEvent(gm_.match, gms_.result, gmSnap_.myTeam) : gamemenu::simEvent(gm_.match, gmSnap_);
+			gms_.asked = nowMs();
+			gms_.said.clear();
+		}
+		box_.sendEvent("match-result", p);
 		break;
 	}
 	case Action::ToHub: {

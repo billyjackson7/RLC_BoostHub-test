@@ -4,7 +4,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 
 const access = require("../core/boot/access");
@@ -13,8 +12,9 @@ const { applyStaged } = require("../core/boot/apply-update");
 const { SelfUpdater } = require("../core/boot/self-update");
 const { sealUpdate } = require("../scripts/make-release");
 const { lineOf } = require("../core/renderer/access-card");
+const { tempDir } = require("./fixtures/temp");
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "bh-acc-"));
+const tmp = () => tempDir("bh-acc-");
 const noLog = { info() {}, warn() {}, debug() {}, error() {} };
 const A = access.create("SUP");
 const B = access.create("ale");

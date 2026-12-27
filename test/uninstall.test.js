@@ -7,15 +7,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const cp = require("child_process");
 const lib = require("../installer/lib");
 const un = require("../installer/uninstall");
+const { tempDir } = require("./fixtures/temp");
 
 const ROOT = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `rlc-un-${name}-`));
+const tmp = (name) => tempDir(`rlc-un-${name}-`);
 const W = path.win32;
 
 // ------------------------------------------------------------------------------------------------ what may go

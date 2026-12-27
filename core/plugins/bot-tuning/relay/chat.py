@@ -20,12 +20,15 @@ KINDS = {
     "defending": (0.35, False),
     "centering": (0.8, False),
     "sorry": (0.9, True),
+    "my_miss": (0.3, False),
     "thanks": (0.85, True),
     "toxic_save": (1.0, True),
     "toxic_reply": (1.0, True),
 }
 
-REACTIVE_KINDS = frozenset({"nice_shot", "great_pass", "what_save", "sorry", "thanks"})
+REACTIVE_KINDS = frozenset({"nice_shot", "great_pass", "what_save", "sorry", "my_miss", "thanks"})
+APOLOGIES = frozenset({"sorry", "my_miss"})
+APOLOGY_GAP = 8.0          # one apology for one mistake: not for the miss and again for the goal after it
 
 LINES = {
     "got_it": {"en": ["I got it!", "Mine!", "Got it!"], "de": ["Hab ihn!", "Meiner!", "Ich geh!"]},
@@ -40,7 +43,10 @@ LINES = {
     "defending": {"en": ["Defending...", "I'll stay back.", "Got your back."],
                   "de": ["Ich verteidige...", "Ich bleib hinten.", "Ich sichere ab."]},
     "centering": {"en": ["Centering!", "Incoming!", "In front!"], "de": ["Flanke!", "Kommt rein!", "Vors Tor!"]},
-    "sorry": {"en": ["Sorry!", "My bad.", "Oops!"], "de": ["Sorry!", "Mein Fehler.", "Ups!"]},
+    "sorry": {"en": ["Sorry!", "My bad.", "Oops!", "My fault."],
+              "de": ["Sorry!", "Mein Fehler.", "Ups!", "Tut mir leid."]},
+    "my_miss": {"en": ["Whoops...", "My bad.", "Sorry!", "Missed it, sorry."],
+                "de": ["Ups...", "Mein Fehler.", "Sorry!", "Verfehlt, sorry."]},
     "thanks": {"en": ["Thanks!", "Great pass!", "Nice pass!"], "de": ["Danke!", "Super Pass!", "Schöner Pass!"]},
     "toxic_save": {"en": ["What a save!", "Close one!", "Noooo!"], "de": ["Was für eine Parade!", "Knapp!", "Neeeein!"]},
     "toxic_reply": {"en": ["Wow!", "Okay.", "..."], "de": ["Wow!", "Okay.", "..."]},
@@ -64,14 +70,17 @@ URGENT_GAP = 3.0           # even a line that skips the cooldown waits this long
 class Chatter:
     """One car's quick chat."""
 
-    def __init__(self, lang="en", amount="normal", seed=None):
+    def __init__(self, lang="en", amount="normal", seed=None, talk=1.0):
         self.lang = lang if lang in ("de", "en") else "en"
         self.amount = amount if amount in AMOUNTS else "normal"
         self.share, self.cooldown = AMOUNTS[self.amount]
-        self.opp_share = OPP_SHARE[self.amount]
+        # a talkative player takes more of his chances and waits less (attrs.py, communication)
+        self.share, self.cooldown = self.share * talk, self.cooldown / max(0.3, talk)
+        self.opp_share = OPP_SHARE[self.amount] * talk
         self.rng = random.Random(seed)
         self.last_at = -1e9
         self.last_line = None
+        self.last_sorry = -1e9
 
     def say(self, kind, now, opponent=False, answer=False):
         """The line for a moment of this kind at game time `now`, or None (not now, not this time).
@@ -83,11 +92,15 @@ class Chatter:
         gap = now - self.last_at
         if not answer and (gap < URGENT_GAP or (not urgent and gap < self.cooldown)):
             return None
+        if kind in APOLOGIES and now - self.last_sorry < APOLOGY_GAP:
+            return None
         if self.rng.random() >= chance * eff_share:
             return None
         lines = [line for line in LINES[kind][self.lang] if line != self.last_line] or LINES[kind][self.lang]
         line = self.rng.choice(lines)
         self.last_at, self.last_line = now, line
+        if kind in APOLOGIES:
+            self.last_sorry = now
         return line
 
 

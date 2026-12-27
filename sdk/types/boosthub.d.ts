@@ -207,7 +207,7 @@ export interface MainActions {
    * A function the window can call with ctx.invoke(name, payload). Return plain data (it is copied).
    * While a match is played the core refuses it, unless duringMatch: true (then it must not change the career).
    */
-  register(name: string, fn: (payload: any) => any, opts?: { duringMatch?: boolean }): void;
+  register(name: string, fn: (payload: any) => any, opts?: { duringMatch?: boolean; /** it changes the career: the core saves it once it worked */ saves?: boolean }): void;
 }
 
 export interface MainUi {
@@ -349,6 +349,81 @@ export interface Career {
 }
 
 /** What a plugin's main.js gets: module.exports = function activate(ctx) { ... } */
+/** a spot of the screen in Rocket League */
+export type RlPosition = "top-left" | "top-center" | "top-right" | "middle-left" | "middle-right" | "bottom-left" | "bottom-center" | "bottom-right";
+
+export interface RlLine {
+  text?: Text;
+  /** stands right, in `color` */
+  value?: Text | number;
+  /** "#rrggbb" */
+  color?: string;
+  size?: "small" | "medium" | "large";
+  /** a bar under the line, 0 to 1 */
+  bar?: number;
+}
+
+export interface RlPanel {
+  title?: Text;
+  /** "#rrggbb": the title and the bars */
+  color?: string;
+  /** default "top-right" */
+  position?: RlPosition;
+  /** moved from that spot, in percent of the screen (-50 to 50; right and down: more) */
+  x?: number;
+  y?: number;
+  size?: "small" | "medium" | "large";
+  /** "all" (default): free play, training and the hub's matches; "matches": only those */
+  where?: "all" | "matches";
+  /** false: no dark box behind it */
+  box?: boolean;
+  /** at most 12; a line that is only a text can be the text itself */
+  lines?: (RlLine | Text)[];
+  /** gone by itself after this long */
+  seconds?: number;
+}
+
+/** a moment of the hub's match; which fields come with which type: docs/rocket-league.md */
+export interface RlMoment {
+  type: "kickoff" | "goal" | "save" | "epic-save" | "demo" | "clock" | "overtime" | "end";
+  /** the user's team did it */
+  my?: boolean;
+  player?: string;
+  assister?: string;
+  /** seconds on the clock */
+  left?: number;
+  ot?: boolean;
+  /** the user's team first */
+  score?: [number, number];
+  at: number;
+}
+
+/** Rocket League while a match runs. Without it (or without our plugin in it) every call is safe and does nothing. */
+export interface RocketLeague {
+  readonly running: boolean;
+  /** it can show panels and send moments */
+  readonly ready: boolean;
+  readonly where: "" | "menu" | "freeplay" | "training" | "offline-match" | "online" | "replay" | string;
+  /** show a panel or change the one with this id; null takes it away. At most 4 per plugin */
+  panel(id: string, def: RlPanel | null): boolean;
+  /** a word on the screen that goes by itself (default 4 s, top centre) */
+  notice(def: Text | { title?: Text; text?: Text; color?: string; position?: RlPosition; seconds?: number }): boolean;
+  /** a moment as it happens; "*": all of them; "report": everybody's numbers at the end of a match */
+  on(name: RlMoment["type"] | "*", fn: (moment: RlMoment) => void): Off;
+  on(name: "report", fn: (report: any) => void): Off;
+}
+
+/** what plugins offer each other; look it up when you need it, plugins start in any order */
+export interface PluginLinks {
+  /** is that plugin running? */
+  has(id: string): boolean;
+  version(id: string): string | null;
+  /** what it shares, or null */
+  get<T = any>(id: string): T | null;
+  /** offer something to the others; a second call replaces the first */
+  share(api: any): Off;
+}
+
 export interface MainContext {
   id: string;
   manifest: PluginManifest;
@@ -368,6 +443,10 @@ export interface MainContext {
   actions: MainActions;
   ui: MainUi;
   game: MainGame;
+  /** Rocket League while a match runs: panels, notices, moments (docs/rocket-league.md) */
+  rl: RocketLeague;
+  /** the other plugins' main parts */
+  plugins: PluginLinks;
   career: Career;
 }
 
@@ -380,6 +459,11 @@ export interface SectionDef {
   icon?: IconName | string;
   order?: number;
   visible?: () => boolean;
+  /**
+   * How it stands in the menu inside Rocket League: its line there, where in the main menu (the menu's own stand at
+   * 10, 20, 30 ...), and the car's place on its list and pages (a name of docs/ingame.md, or yours from addPlace)
+   */
+  ingame?: { title?: Text; sub?: Text; icon?: string; order?: number; place?: string };
 }
 
 export interface PageApi {
@@ -421,6 +505,12 @@ export interface TabDef {
   banner?: string | false;
   /** edge to edge, no title and no padding */
   full?: boolean;
+  /**
+   * How the page stands in the menu inside Rocket League: its name and line in the list, and in which menu (group:
+   * "play", "career", "team", "garage", "competitions", "wealth", "social", "stats", or a section's id). false: not
+   * listed there. What the page shows there: ctx.ingame.page
+   */
+  ingame?: false | { group?: string; title?: Text; sub?: Text; icon?: string };
   /** draw the page; return a cleanup function (runs when it is drawn again or left) */
   render?: (el: HTMLElement, api: PageApi) => void | (() => void);
   /** a tab that drives something else (a screen of the game) instead of render */
@@ -614,11 +704,220 @@ export interface SideTabDef {
   render(el: HTMLElement, api: SideTabApi): void | (() => void);
 }
 
+/** a block on a page somebody else draws */
+export interface TabExtension {
+  /** "<your-plugin-id>.<name>" */
+  id: string;
+  /** the page: "stats.me", "road-to-pro.page" ... */
+  tab: string;
+  where?: "top" | "bottom";
+  order?: number;
+  visible?: () => boolean;
+  /** draw into el; return a cleanup if you need one */
+  render(el: HTMLElement, api: Omit<PageApi, "head">): void | (() => void);
+}
+
+/* ------------------------------------------------------------------ the menu inside Rocket League (docs/ingame.md) */
+
+/** a column of an in-game page */
+export interface IngameColumn {
+  title?: Text;
+  nodes: Child | Child[];
+}
+
+/** what an in-game page shows now: left and right, or full */
+export interface IngameView {
+  title?: Text;
+  sub?: Text;
+  left?: IngameColumn | null;
+  right?: IngameColumn | null;
+  /** the left column takes the middle too */
+  wide?: boolean;
+  full?: Child | Child[];
+  /** the bar at the bottom: what is set up, and the one button that matters */
+  bar?: {
+    say?: Child[];
+    cta: { key: string; title: Text; sub?: Text; icon?: string; first?: boolean; off?: boolean; busy?: boolean; run(): void };
+    more?: Child[];
+  } | null;
+}
+
+/** a page while it is open */
+export interface IngamePageHandle<V = any> {
+  readonly v: V;
+  part: string;
+  /** the page inside the page, or null */
+  sub: any;
+  /** show a page inside the page: view() finds it in page.sub, Back leads out of it */
+  open(sub: any): void;
+  /** to another of its parts */
+  go(part: string): void;
+  /** run an action, say what went wrong (or ok), load again */
+  do(fn: () => any, ok?: Text): Promise<void>;
+  load(): Promise<void>;
+  draw(): void;
+}
+
+export interface IngamePageDef<V = any> {
+  title?: Text | ((v: V) => Text);
+  sub?: Text | ((v: V, part: string) => Text);
+  /** the car's place in the arena, when the page stands in no menu that has one */
+  place?: string | ((v: V, part: string) => string);
+  /** two columns: the car keeps to the gap between them */
+  mid?: boolean | number;
+  /** false: the page is not there now (a page of the menu you replaced comes back) */
+  when?: () => boolean;
+  /** its data; asked again every 6 s (every: ms) and after page.do */
+  load?: () => V | Promise<V>;
+  every?: number;
+  /** what makes it draw again (default: all of v) */
+  sig?: (v: V, part: string) => any;
+  /** L1/R1 on the page */
+  parts?: { id: string; title: Text; badge?: number }[] | ((v: V) => { id: string; title: Text; badge?: number }[]);
+  view(v: V, part: string, page: IngamePageHandle<V>): IngameView | null;
+  /** a button: "aux" (□ / X / Space), "aux2" (△ / Y / Tab), "left", "right" ...; true when you used it */
+  action?: (action: string, page: IngamePageHandle<V>) => boolean;
+  /** its keys at the bottom: [["aux", "Search"]] */
+  hints?: (v: V, part: string) => [string, Text][];
+  back?: (page: IngamePageHandle<V>) => boolean;
+}
+
+export interface IngameExtension {
+  when?: () => boolean;
+  /** sections of your own on the page (L1/R1); v is what the page loaded */
+  parts?: IngamePart[] | ((v: any) => IngamePart[]);
+  /** below what the page shows left and right */
+  left?: Child | ((v: any, part: string, page: IngamePageHandle) => Child | Child[]);
+  right?: Child | ((v: any, part: string, page: IngamePageHandle) => Child | Child[]);
+  /** beside the page's own buttons */
+  buttons?: Child | ((v: any, part: string, page: IngamePageHandle) => Child | Child[]);
+  /** what makes the page draw again because of you */
+  sig?: (v: any, part: string) => any;
+}
+export interface IngamePart {
+  id: string;
+  title: Text;
+  badge?: number;
+  sub?: Text;
+  place?: string;
+  view(v: any, page: IngamePageHandle): IngameView | null;
+  action?: (action: string, page: IngamePageHandle) => boolean;
+}
+
+export interface IngameEntry {
+  /** "<your-plugin-id>.<name>" */
+  id: string;
+  /** "root" (the main menu, default), "play", "system" (the game menu), or a menu of pages ("stats", "team" ...) */
+  menu?: string;
+  title: Text | (() => Text);
+  sub?: Text | (() => Text);
+  icon?: IconName | string;
+  badge?: number | "dot" | (() => number | "dot" | 0);
+  /** the menu's own entries stand at 10, 20, 30 ... (default 100: at the end) */
+  order?: number;
+  visible?: () => boolean;
+  /** what a press does: run it, or open a page (a tab's id, or one of yours from over) */
+  run?: () => void;
+  page?: string;
+}
+
+/** a place for the car and the camera; what is left out is as on "page". See docs/ingame.md */
+export interface IngamePlace {
+  /** where the car stands: x -3400 to 3400, y -4400 to 4400 */
+  at: [number, number];
+  /** what the camera looks at behind it */
+  to: [number, number];
+  turn?: number; elevation?: number; fov?: number; zoom?: number; far?: number;
+  carX?: number; carY?: number; front?: number;
+  tint?: number; ink?: string; glow?: string;
+  ms?: number; sway?: number; orbit?: number; ball?: 0 | 1; ballX?: number; ballB?: number;
+}
+
+/** the building blocks of the menu inside Rocket League */
+export interface IngameUi {
+  h: typeof h;
+  L(de: string, en: string): LocalText;
+  t(text: Text, vars?: Record<string, any>): string;
+  icon(name: IconName | string, size?: number): SVGElement;
+  readonly lite: boolean;
+  /** name, club, date, money, next match; null without a career */
+  facts(): any;
+  /** the career as the game window has it, or null */
+  career(): any;
+  sec(title: Text): HTMLElement;
+  panel(title: Text | null, ...nodes: Child[]): HTMLElement;
+  inset(...nodes: Child[]): HTMLElement;
+  line(text: Child | Text, cls?: "dim" | "g-up" | "g-down" | "g-warn"): HTMLElement;
+  big(list: { label: Text; value: any; sub?: Text }[]): HTMLElement;
+  kv(list: ([Text, any] | [Text, any, "good" | "bad" | ""] | null)[]): HTMLElement;
+  meter(label: Text, share: number, value?: Text, warm?: boolean): HTMLElement;
+  track(share: number, warm?: boolean): HTMLElement;
+  stats(list: { icon?: string; art?: Child; label: Text; value: any }[]): HTMLElement;
+  table(cols: { label: Text; w?: string; left?: boolean }[], rows: { cells: any[]; me?: boolean; key?: string; first?: boolean; run?(): void }[]): HTMLElement;
+  row(o: { key?: string; art?: Child; title: Text; sub?: Text; side?: Child | Text; on?: boolean; off?: boolean; first?: boolean; i?: number; run?(): void }): HTMLElement;
+  card(o: { key: string; art?: Child; title: Text; lines?: (Text | null)[]; side?: Child; on?: boolean; first?: boolean; i?: number; run(): void }): HTMLElement;
+  tile(o: { key: string; art?: Child; title: Text; sub?: Text; on?: boolean; off?: boolean; first?: boolean; i?: number; run(): void }): HTMLElement;
+  grid(columns: number, tiles: Child[]): HTMLElement;
+  tag(text: Text): HTMLElement;
+  crest(src: string, name: string): HTMLElement;
+  photo(url: string): HTMLElement;
+  empty(icon: string, title: Text, sub?: Text): HTMLElement;
+  /** what is higher than its column scrolls; id keeps its place */
+  scroll(id: string, ...nodes: Child[]): HTMLElement;
+  /** a list, and beside it what is selected */
+  listDetail<T>(o: { id: string; items: T[]; key(x: T): string; row(x: T, i: number): any; detail(x: T): Child | Child[]; head?(x: T): Text | null; card?: boolean; run?(x: T): void; onPick?(x: T): void }): { list: HTMLElement; detail: HTMLElement; at(): T };
+  button(key: string, title: Text, run: () => void, icon?: string): HTMLElement;
+  buttons(...list: Child[]): HTMLElement;
+  /** values to change with left and right: return it from view(), and pass the buttons on with action: ui.formAction */
+  form(id: string, values: any[]): IngameView;
+  formAction(action: string, page: IngamePageHandle): boolean;
+  /** ask for one text or number */
+  ask(value: { type: "text" | "num"; label: Text; value: any; max?: number; min?: number; about?: Text; hold?: Text; set(v: any): void }): void;
+  toast(message: string, kind?: "error" | "success"): void;
+  choice(def: ChoiceDef): Promise<any>;
+  [more: string]: any;
+}
+
+type Make<T> = T | ((ui: IngameUi) => T);
+
+/** the menu inside Rocket League; in the hub's own window nothing given here ever runs */
+export interface Ingame {
+  /** is this window the menu inside Rocket League? */
+  readonly active: boolean;
+  /** the building blocks once the menu is up, else null */
+  readonly ui: IngameUi | null;
+  /** how one of your tabs looks there; with the id of a page of the menu: yours instead */
+  page<V = any>(tabId: string, make: Make<IngamePageDef<V>>): Off;
+  /** a page over whatever is there; show() opens it, Back returns */
+  over<V = any>(id: string, make: Make<IngamePageDef<V>>): Off & { show(): boolean };
+  /** sections, panels and buttons on a page that is there already */
+  extend(pageId: string, make: Make<IngameExtension>): Off;
+  /** draw on any screen ("home/root", "title", "win/fulltime", "tab/stats.me"; "*": all) after it was drawn */
+  decorate(screen: string, make: Make<{ draw(el: HTMLElement, screen: string): Child | Child[] | void; sig?: (screen: string) => any }>): Off;
+  addEntry(def: IngameEntry): Off;
+  addPlace(name: string, place: IngamePlace): Off;
+  /** CSS for the menu; prefix your classes */
+  addStyle(css: string): Off;
+  /** fn(ui) once the menu is up */
+  ready(fn: (ui: IngameUi) => void): Off;
+  open(tabId: string, part?: string): boolean;
+  show(overId: string): boolean;
+  /** to the main menu, or one of its lists */
+  home(menu?: string): boolean;
+  back(): boolean;
+  /** the car to another place */
+  shot(place: string): boolean;
+  /** something an entry or a page shows has changed: look now */
+  update(): void;
+}
+
 export interface WindowUi {
   addSection(def: SectionDef): Off;
   addTab(def: TabDef): Off;
   /** older name of addTab */
   addPage(def: TabDef): Off;
+  /** a block of yours on a page of the core or of another plugin (not on full pages and screens of the game) */
+  extendTab(def: TabExtension): Off;
   addHomeCard(def: HomeCardDef): Off;
   addHeaderItem(def: { id: string; order?: number; separator?: boolean; render(): Node | null }): Off;
   /** a badge on the avatar at the top right; the first one (by order) that gives something is drawn */
@@ -663,6 +962,19 @@ export interface WindowUi {
   asset(file: string): string;
   /** one of the core's pictures as an <img>, or null */
   picture(file: string, opts?: { className?: string; alt?: string; stage?: boolean; stageClass?: string }): HTMLElement | null;
+  /** the logo of a competition: a drawn one for the known circuits, else an emblem made from its name (never empty) */
+  eventLogo(ev: string | { name?: any; tier?: string; mode?: number; season?: number }, opts?: { className?: string }): HTMLElement;
+  /** the same as an address for an <img> or a background */
+  eventLogoSrc(ev: string | { name?: any; tier?: string; mode?: number; season?: number }): string;
+  /** chat emotes: a line as nodes (words that are an emote become its picture) */
+  emotes: { line(text: string): (Node | string)[]; picture(name: string): HTMLElement | null; names(): string[]; has(name: string): boolean };
+  /** how wide texts are in a font, in em, each asked of the canvas once; font: "800 100px Arial" */
+  measure(font: string, max?: number): { em(text: string): number; clear(): void };
+  /**
+   * A long list that only holds the rows in sight. Give the row heights, make(i) builds a row, keep() names rows that
+   * stay (the selected one); then bind it to the element that scrolls.
+   */
+  windowed(o: { heights: number[]; make(i: number): HTMLElement; keep?(): number[]; over?: number; high?: number; className?: string }): { el: HTMLElement; nodes: Map<number, HTMLElement>; sync(): void; top(i: number): number; bind(scroller: HTMLElement): any };
   /** CSS for the menu (it lives in a shadow root) and the overlays; returns a remover */
   addStyle(css: string): Off;
   select(tabId: string): void;
@@ -732,6 +1044,10 @@ export interface WindowContext {
   /** your part of the snapshot (what your main part gives with ctx.ui.snapshot), or null */
   snapshot<T = any>(): T | null;
   hooks: WindowHooks;
+  /** the menu inside Rocket League: docs/ingame.md */
+  ingame: Ingame;
+  /** the other plugins' window parts */
+  plugins: PluginLinks;
   settings: { get(key: string): any; set(key: string, value: any): Promise<any> };
   ui: WindowUi;
   i18n: {

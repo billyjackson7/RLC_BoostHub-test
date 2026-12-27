@@ -5,7 +5,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { JsonFile, again } = require("../core/kernel/storage");
@@ -14,9 +13,10 @@ const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
 const checks = require("../core/plugins/setup/checks");
+const { tempDir } = require("./fixtures/temp");
 
 const folder = (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-files-"));
+  const dir = tempDir("rlc-files-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 };

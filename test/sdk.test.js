@@ -5,7 +5,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 const { Kernel } = require("../core/kernel/kernel");
@@ -17,10 +16,11 @@ const { crc32, writeZip } = require("../scripts/make-release.js");
 const { loadMain, loadWindow, byKey, text } = require("../sdk/testing");
 const { install } = require("../sdk/testing/fake-dom");
 const { createKit } = require("../core/renderer/kit.js");
+const { tempDir } = require("./fixtures/temp");
 
 const SDK = path.join(__dirname, "..", "sdk");
-const FOLDERS = [path.join(SDK, "templates", "basic-plugin"), path.join(SDK, "templates", "section-plugin"), path.join(SDK, "examples", "hello-world")];
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "rlc-sdk-"));
+const FOLDERS = [...["basic-plugin", "section-plugin", "ingame-plugin"].map((t) => path.join(SDK, "templates", t)), path.join(SDK, "examples", "hello-world")];
+const tmp = () => tempDir("rlc-sdk-");
 
 test("sdk: templates and the example pass the plugin check and their window code compiles", () => {
   for (const dir of FOLDERS) {
@@ -55,7 +55,7 @@ test("sdk: the check finds the sharp s, native dialogs, bad ids and missing file
 
 test("sdk: new-plugin makes a ready folder from both templates", () => {
   const out = tmp();
-  for (const template of ["basic", "section"]) {
+  for (const template of ["basic", "section", "ingame"]) {
     const id = `my-${template}-test`;
     const dir = newPlugin({ id, template, name: "Test Thing", author: "tester", out });
     const m = JSON.parse(fs.readFileSync(path.join(dir, "plugin.json"), "utf8"));

@@ -15,6 +15,8 @@ npm run install:dev      # install BoostHub with core\ linked to this repository
 
 In dev mode, changes to `core\` apply after a game restart, without installing again. Some tests read a real
 save or the installed game copy when they are on your machine and are skipped otherwise.
+Four of them need a save in which an Open is finished (`test/fixtures/player-save.js`); with an earlier copy they are
+skipped and say so.
 
 Other parts:
 
@@ -66,6 +68,8 @@ Features share one career through `ctx.career`: read and write there, so the oth
   Keep the tone short and plain.
 - **Settings for behaviour**, not constants: if players could disagree, make it a setting with a good default.
 - **Tests** for logic (`test/<plugin>.test.js`); `npm test` must pass before a pull request.
+  A folder for a test comes from `tempDir("rlc-something-")` (`test/fixtures/temp.js`), never from `mkdtemp`: it is gone
+  when the test is over.
 - Update [FEATURES.md](FEATURES.md) and [CHANGELOG.md](CHANGELOG.md) when players notice the change.
 
 ## Community packs

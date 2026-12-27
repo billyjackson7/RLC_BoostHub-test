@@ -46,9 +46,12 @@ struct DrawOut {
 	std::vector<Action> clicked;  // actions clicked with the mouse
 	int hoverFocus = -1;          // the action under the moving mouse
 	bool overForfeit = false;     // the mouse is on the pause's forfeit (and it is possible): held there gives up
+	bool overSim = false;         // the mouse is on "Sim the rest": held there it starts
 	int clickedPage = -1;         // a page tab clicked
 	bool showHover = false, toggleDesign = false, toggleHide = false, toggleSide = false;
 	bool back = false;            // the pause's stats view clicked: back to the rows
+	int editLine = -1, editCol = 0, editBy = 0;  // "Set result": a value clicked (editBy: -1, 1; 0: only focused)
+	bool editApply = false, editBack = false;
 	int clickedPlayer = -1;       // a player chip of the end screen clicked
 };
 

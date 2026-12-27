@@ -13,6 +13,8 @@ std::vector<Item> items(Context c, const Profile& p, bool behind, bool searching
 		out.push_back({Action::Resume, true, ""});
 		out.push_back({Action::Settings, true, ""});
 		out.push_back({Action::Stats, true, ""});
+		if (p.canSetResult) out.push_back({Action::SetResult, true, ""});
+		if (p.canSimRest) out.push_back({Action::SimRest, true, ""});
 		if (p.canForfeit) out.push_back({Action::Forfeit, behind, behind ? "" : "behind"});
 	} else if (c == Context::Post) {
 		if (p.canSearch) out.push_back({Action::SearchAgain, !searching, searching ? "searching" : ""});
@@ -37,6 +39,9 @@ void open(State& s, Context c, const std::string& top, int64_t now) {
 	s.focus = 0;
 	s.page = Page::Result;
 	s.stats = false;
+	s.edit = false;
+	s.asked = 0;
+	s.said.clear();
 	s.who = -1;
 	// the menu ours opens over: the pause opens before Rocket League says its pause menu is on top, so a top that is
 	// not the pause menu (still "RootMenuMovie" from before the match) is no root: the next top change sets it
@@ -145,6 +150,9 @@ void away(State& s, int64_t now) {
 }
 
 void close(State& s) {
+	s.edit = false;
+	s.asked = 0;
+	s.said.clear();
 	s.shown = Shown::Closed;
 	s.hidden = false;
 	s.ctx = Context::None;
@@ -263,6 +271,9 @@ const char* actionKey(Action a) {
 	case Action::Resume: return "resume";
 	case Action::Settings: return "settings";
 	case Action::Stats: return "stats";
+	case Action::SetResult: return "set-result";
+	case Action::SimRest: return "sim-rest";
+	case Action::ApplyResult: return "apply-result";
 	case Action::Forfeit: return "forfeit";
 	case Action::SearchAgain: return "search";
 	case Action::ToHub: return "hub";
@@ -284,6 +295,9 @@ std::string label(Action a, bool de) {
 	case Action::Resume: return de ? "Fortsetzen" : "Resume";
 	case Action::Settings: return de ? "Einstellungen" : "Settings";
 	case Action::Stats: return de ? "Match-Statistiken" : "Match stats";
+	case Action::SetResult: return de ? "Ergebnis eintragen" : "Set result";
+	case Action::SimRest: return de ? "Rest simulieren" : "Sim the rest";
+	case Action::ApplyResult: return de ? "\xC3\x9C" "bernehmen" : "Apply";
 	case Action::Forfeit: return de ? "Aufgeben" : "Forfeit";
 	case Action::SearchAgain: return de ? "N\xC3\xA4" "chstes Spiel" : "Next match";
 	case Action::ToHub: return de ? "Zur\xC3\xBC" "ck zum Hub" : "Back to the hub";
@@ -291,11 +305,145 @@ std::string label(Action a, bool de) {
 	}
 }
 
+// ------------------------------------------------------------------ "Set result"
+
+namespace {
+constexpr int kMaxValue = 99;
+int sumOf(const ResultEdit& e, int team, int col) {
+	int n = 0;
+	for (const EditRow& r : e.rows)
+		if (r.team == team) n += r.v[col];
+	return n;
+}
+/** a value in focus set, and what depends on it with it */
+void put(ResultEdit& e, int value) {
+	value = std::max(0, std::min(kMaxValue, value));
+	if (e.line == 0) {
+		const int t = e.col == 1 ? 1 : 0;
+		e.score[t] = std::max(value, sumOf(e, t, 0));
+		// fewer goals than assists: the assists go, from the last player on
+		for (int over = sumOf(e, t, 1) - e.score[t], i = static_cast<int>(e.rows.size()) - 1; over > 0 && i >= 0; i--) {
+			EditRow& r = e.rows[static_cast<size_t>(i)];
+			if (r.team != t) continue;
+			const int cut = std::min(over, r.v[1]);
+			r.v[1] -= cut, over -= cut;
+		}
+		return;
+	}
+	if (e.line < 1 || e.line > static_cast<int>(e.rows.size())) return;
+	EditRow& r = e.rows[static_cast<size_t>(e.line - 1)];
+	const int c = std::max(0, std::min(2, e.col));
+	if (c == 1) value = std::min(value, std::max(0, e.score[r.team] - (sumOf(e, r.team, 1) - r.v[1])));
+	r.v[c] = value;
+	if (c == 0) e.score[r.team] = std::max(e.score[r.team], std::min(kMaxValue, sumOf(e, r.team, 0)));
+}
+}  // namespace
+
+ResultEdit editFrom(const Snap& s) {
+	ResultEdit e;
+	e.ot = s.ot;
+	for (int t = 0; t < 2; t++) {
+		e.score[t] = std::max(0, std::min(kMaxValue, s.score[t]));
+		for (const Player& p : s.players) {
+			if (p.team != t || e.rows.size() >= 8) continue;
+			EditRow r;
+			r.name = p.name, r.team = t, r.me = p.me, r.bot = p.bot;
+			r.v[0] = std::max(0, p.goals), r.v[1] = std::max(0, p.assists), r.v[2] = std::max(0, p.saves);
+			r.shots = std::max(p.shots, p.goals);
+			e.rows.push_back(r);
+		}
+		e.score[t] = std::max(e.score[t], sumOf(e, t, 0));
+	}
+	return e;
+}
+
+void editMove(ResultEdit& e, int dx, int dy) {
+	if (dy) e.line = std::max(0, std::min(e.lines() - 1, e.line + (dy < 0 ? -1 : 1)));
+	if (dx) e.col += dx < 0 ? -1 : 1;
+	e.col = std::max(0, std::min(e.cols(e.line) - 1, e.col));
+}
+
+void editStep(ResultEdit& e, int by) {
+	if (!by) return;
+	if (e.line == e.otLine()) {
+		e.ot = !e.ot;
+		return;
+	}
+	const int now = e.line == 0 ? e.score[e.col == 1 ? 1 : 0] : e.line <= static_cast<int>(e.rows.size()) ? e.rows[static_cast<size_t>(e.line - 1)].v[std::max(0, std::min(2, e.col))] : 0;
+	put(e, now + (by < 0 ? -1 : 1));
+}
+
+void editSet(ResultEdit& e, int value) {
+	if (e.line <= static_cast<int>(e.rows.size())) put(e, value);
+}
+
+int openGoals(const ResultEdit& e) {
+	int n = 0;
+	for (int t = 0; t < 2; t++) n += std::max(0, e.score[t] - sumOf(e, t, 0));
+	return n;
+}
+
+std::string editWhy(const ResultEdit& e) { return e.score[0] == e.score[1] ? "draw" : ""; }
+
+Json resultEvent(int match, const ResultEdit& e, int myTeam) {
+	Json j = Json::object();
+	j.set("action", "set");
+	j.set("match", match);
+	j.set("team", myTeam == 1 ? 1 : 0);
+	Json s = Json::array();
+	s.push(e.score[0]), s.push(e.score[1]);
+	j.set("score", s);
+	j.set("overtime", e.ot);
+	Json list = Json::array();
+	for (const EditRow& r : e.rows) {
+		Json p = Json::object();
+		p.set("name", r.name), p.set("team", r.team), p.set("me", r.me), p.set("bot", r.bot);
+		p.set("goals", r.v[0]), p.set("assists", r.v[1]), p.set("saves", r.v[2]), p.set("shots", std::max(r.shots, r.v[0]));
+		list.push(p);
+	}
+	j.set("players", list);
+	return j;
+}
+
+Json simEvent(int match, const Snap& s) {
+	Json j = Json::object();
+	j.set("action", "sim");
+	j.set("match", match);
+	j.set("team", s.myTeam == 1 ? 1 : 0);
+	Json sc = Json::array();
+	sc.push(s.score[0]), sc.push(s.score[1]);
+	j.set("score", sc);
+	j.set("overtime", s.ot);
+	j.set("seconds", std::max(0, s.secs));
+	Json list = Json::array();
+	for (const Player& r : s.players) {
+		if (r.team != 0 && r.team != 1) continue;
+		Json p = Json::object();
+		p.set("name", r.name), p.set("team", r.team), p.set("me", r.me), p.set("bot", r.bot);
+		p.set("score", r.score), p.set("goals", r.goals), p.set("assists", r.assists), p.set("saves", r.saves), p.set("shots", r.shots);
+		list.push(p);
+	}
+	j.set("players", list);
+	return j;
+}
+
+std::string whyText(const std::string& w, bool de) {
+	if (w.empty()) return "";
+	if (w == "draw") return de ? "Unentschieden geht nicht" : "It cannot end in a draw";
+	if (w == "off") return de ? "In den Einstellungen des Hubs ausgeschaltet" : "Switched off in the hub's settings";
+	if (w == "ended" || w == "ot-decided") return de ? "Das Match ist schon entschieden" : "The match is decided already";
+	if (w == "no-answer") return de ? "Der Hub antwortet nicht" : "The hub does not answer";
+	if (w == "busy") return de ? "Einen Moment, der Hub rechnet noch" : "One moment, the hub is still busy";
+	return de ? "Das ging nicht, das Match l\xC3\xA4uft weiter" : "That did not work, the match goes on";
+}
+
 std::string sublabel(Action a, bool de) {
 	switch (a) {
 	case Action::Resume: return de ? "Zur\xC3\xBC" "ck ins Match" : "Back into the match";
 	case Action::Settings: return de ? "Rocket Leagues Einstellungen" : "Rocket League's settings";
 	case Action::Stats: return de ? "Aktuelle Spiel\xC3\xBC" "bersicht" : "The match so far";
+	case Action::SetResult: return de ? "Endstand und Statistiken von Hand" : "Final score and stats by hand";
+	case Action::SimRest: return de ? "Gedr\xC3\xBC" "ckt halten: ab diesem Stand" : "Hold: from this score and clock";
 	case Action::Forfeit: return de ? "Gedr\xC3\xBC" "ckt halten" : "Hold to give up";
 	case Action::SearchAgain: return de ? "Gleicher Modus, neue Gegner" : "Same mode, new opponents";
 	case Action::ToHub: return de ? "Ergebnis im Hub" : "The result in the hub";

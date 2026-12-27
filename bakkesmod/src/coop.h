@@ -14,7 +14,9 @@
 //   start  { match, how, seconds }   the host starts the match once everyone is in:
 //                                    how = "reset" (default: 0:0, the full clock, a fresh kickoff, the game's own
 //                                    SetScoreAndTime) | "round" (scores and clock by hand, StartNewRound) |
-//                                    "countdown" (only the countdown)
+//                                    "countdown" (only the countdown). keep: a goal that has fallen since everybody
+//                                    was in counts, the match only goes on ("kept", see startHow). A match that is
+//                                    being played is never started a second time.
 //   stop   { match }                 forget it (the match was left, cancelled)
 // status.json says { coop: { role, match, phase, why, humans, bots, blue, orange, names, seconds, overtime } }.
 // When the hosted match ends, the plugin sends the event "coop-result" { match, blue, orange, overtime, players }.
@@ -44,6 +46,7 @@ struct Order {
 	bool lan = false;  // host: Rocket League's own LAN match (its settings carry our password), else the "open" command
 	int port = kDefaultPort;
 	std::string how = "reset";
+	bool keep = false;  // start: goals on the scoreboard already belong to the match
 	int seconds = kDefaultSeconds;
 	int timeoutS = kDefaultTimeoutS;
 	// host and join: seconds after the end until this game goes to its own free play (0: it stays on the end screen)
@@ -71,7 +74,25 @@ std::wstring loginOptions(const std::wstring& options, const std::wstring& ours,
 std::wstring ownRules(const std::wstring& url, const std::wstring& ours);
 
 /** may the host or join command run now? only in the menu or free play (never in a match or online) */
+/** does a list of game tags ("PlayerCount4,UnlimitedJumps") hold this one? */
+bool hasTag(const std::string& tags, const std::string& tag);
+
+/** may cars jump without end now? 1 yes (a fun match with that mutator: our lobby's own tag, or `alone`, the core's
+ *  "mutators" command for a match without friends), 0 no (a lobby of ours without it), -1 none of our business */
+int jumpsWanted(bool ourLobby, const std::string& tags, bool alone);
+
 bool canTravel(const std::string& where);
+
+/**
+ * How a match is started that stands at blue:orange now. "" when it must not be touched: only a lobby that waits is
+ * started ("listening"), never a match that is being played (a start that came twice or late put it back to 0:0 and the
+ * full clock). "kept": with order.keep and a goal on the scoreboard it goes on as it is. over: the lobby's game is in
+ * overtime or has ended while the others came: nothing to go on with, it starts afresh.
+ */
+std::string startHow(const Order& o, const std::string& phase, int blue, int orange, bool over = false);
+/** the clock of a match that goes on: its own length without what was played since everybody was in (`full`: the
+ *  lobby's clock then, -1 not seen; `left`: now). What the lobby's clock ran while the host waited is not the match's */
+int keptSeconds(int length, int full, int left);
 
 /** a player's line of the scoreboard */
 struct Line {

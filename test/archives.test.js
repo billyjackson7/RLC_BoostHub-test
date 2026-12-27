@@ -12,19 +12,21 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const lib = require("../core/plugins/archives/lib");
+const { tempDir } = require("./fixtures/temp");
 
 const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
 
 /** a private copy of the player save (never the original), or null when it is not on this machine */
 function saveCopy() {
   if (!fs.existsSync(SAVE)) return null;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-archives-"));
+  const dir = tempDir("rlc-archives-");
   const file = path.join(dir, "save.json");
   fs.copyFileSync(SAVE, file);
   return JSON.parse(fs.readFileSync(file, "utf8")).state;
 }
 const saved = saveCopy();
 const needSave = { skip: saved ? false : "player save not found" };
+const needPlayed = require("./fixtures/player-save").needFinishedOpen(saved);
 const fresh = () => JSON.parse(JSON.stringify(saved));
 
 const bump = (iso) => (iso ? String(Number(iso.slice(0, 4)) + 1) + iso.slice(4) : iso);
@@ -98,7 +100,7 @@ function twoSeasons() {
   return s;
 }
 
-test("archives: one season on the real save: events, shared places, series, ranking", needSave, () => {
+test("archives: one season on the real save: events, shared places, series, ranking", needPlayed, () => {
   const s = fresh();
   const list = lib.seasons(s);
   assert.equal(list.length, 1);
@@ -164,7 +166,7 @@ test("archives: filtering by region and the user's team page", needSave, () => {
   assert.ok(lib.who(d, s.userTeamId).name);
 });
 
-test("archives: two seasons: history, team history and the 1v1 event", needSave, () => {
+test("archives: two seasons: history, team history and the 1v1 event", needPlayed, () => {
   const s = twoSeasons();
   const list = lib.seasons(s);
   assert.deepEqual(

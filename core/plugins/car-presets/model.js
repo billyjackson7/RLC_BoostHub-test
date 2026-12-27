@@ -6,11 +6,15 @@
  * A career keeps (in its save, through ctx.store):
  *
  *   { active: 0,                                   the equipped preset
+ *     crew: { all: "p2"|null, players: { "<player id>": "p3"|"own" } }|absent    what your team mates drive
  *     presets: [{
+ *       id: "p1",                                  stays the same when presets are moved, renamed or deleted
  *       name: "Auto 1",
  *       items:  { wheels: { id, paint }, ... },    worn on both teams; a missing slot keeps your own item
  *       orange: { boost: { id, paint }, ... }|null only on the orange team; id 0 = your own item there
  *       colors: { blue, orange, accent }|null      "#rrggbb" each, all optional
+ *       wrap:   { blue: "<id>", orange: "<id>"|"" }|absent   a decal of your own (wraps.js) in place of the decal item;
+ *                                                  orange missing: as on blue, "": none on orange
  *     }] }
  *
  * The catalogue (`cat`) is built from the game's own item list:
@@ -100,7 +104,47 @@ function fromLoadout(decoded, cat, name) {
 }
 
 function emptyPreset(n) {
-  return { name: `Auto ${n}`, items: {}, orange: null, colors: null };
+  return { id: `p${n}`, name: `Auto ${n}`, items: {}, orange: null, colors: null };
+}
+
+const PRESET_ID = /^p[1-9]\d{0,5}$/;
+const WRAP_ID = /^[a-f0-9]{16}$/;
+/**
+ * "No decal", where a decal of your own would stand (preset.wrap): not Rocket League's, and not the one of your own car
+ * either, which is what an empty slot means. An item mod code cannot say it (the game's encoder leaves out an item 0),
+ * so it goes beside the code, as bare: { blue: true, orange: true }. Versions that do not know it leave your own decal on.
+ */
+const NO_DECAL = "none";
+const isWrap = (v) => v === NO_DECAL || WRAP_ID.test(String(v || ""));
+
+/** the player's own decal on a preset: { blue, orange } or null */
+function cleanWrap(w) {
+  if (!w || typeof w !== "object") return null;
+  const blue = isWrap(w.blue) ? String(w.blue) : "";
+  const orange = w.orange === "" ? "" : isWrap(w.orange) ? String(w.orange) : null;
+  const out = {};
+  if (blue) out.blue = blue;
+  if (orange !== null && orange !== blue) out.orange = orange;
+  return out.blue || out.orange ? out : null;
+}
+
+/** the decal of your own a preset wears on one team ("" none) */
+function wrapOf(preset, side) {
+  const w = preset && preset.wrap;
+  if (!w) return "";
+  return (side === "orange" && w.orange != null ? w.orange : w.blue) || "";
+}
+
+/** the preset with another decal of your own on one team ("" takes it off); orange keeps only what differs */
+function withWrap(preset, side, id) {
+  const blue = side === "blue" ? id || "" : wrapOf(preset, "blue");
+  // blue changes: orange goes along unless it had its own
+  const orange = side === "orange" ? id || "" : preset && preset.wrap && preset.wrap.orange != null ? preset.wrap.orange : blue;
+  const out = { ...preset };
+  const w = cleanWrap({ blue, orange });
+  if (w) out.wrap = w;
+  else delete out.wrap;
+  return out;
 }
 
 /** One { id, paint } for a slot, or null when the item is not in the game's list. */
@@ -150,16 +194,57 @@ function cleanPreset(raw, i, cat) {
     orange[s.key] = it;
   }
   if (!Object.keys(orange).length) orange = null;
-  return { name, items, orange, colors: cleanColors(r.colors) };
+  const out = { id: PRESET_ID.test(String(r.id || "")) ? String(r.id) : "", name, items, orange, colors: cleanColors(r.colors) };
+  if (!out.id) delete out.id;
+  const wrap = cleanWrap(r.wrap);
+  if (wrap) out.wrap = wrap;
+  return out;
+}
+
+/** every preset has an id of its own; a copy or a new one gets the next number, never one somebody still drives */
+function giveIds(presets, crew) {
+  const num = (id) => (PRESET_ID.test(String(id || "")) ? Number(String(id).slice(1)) : 0);
+  const refs = crew && typeof crew === "object" ? [crew.all, ...Object.values((crew.players && typeof crew.players === "object" && crew.players) || {})] : [];
+  let top = Math.max(0, ...presets.map((p) => num(p.id)), ...refs.map(num));
+  const seen = new Set();
+  return presets.map((p) => {
+    const id = p.id && !seen.has(p.id) ? p.id : `p${++top}`;
+    seen.add(id);
+    return { ...p, id };
+  });
+}
+
+/** who of the team drives which preset; what names a preset that is gone is dropped */
+function cleanCrew(raw, presets) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const known = new Set(presets.map((p) => p.id));
+  const all = known.has(r.all) ? r.all : null;
+  const players = {};
+  for (const [pid, v] of Object.entries((r.players && typeof r.players === "object" && r.players) || {}).slice(0, 200)) {
+    if (!/^-?\d{1,15}$/.test(pid)) continue;
+    // "own" only says something while the rest of the team drives a preset
+    if (known.has(v) || (v === "own" && all)) players[pid] = v;
+  }
+  return all || Object.keys(players).length ? { all, players } : null;
+}
+
+/** the preset a team mate drives, or null (their own car) */
+function crewPreset(data, pid) {
+  const c = data && data.crew;
+  if (!c) return null;
+  const v = (c.players && c.players[String(pid)]) || c.all;
+  return (v && v !== "own" && (data.presets || []).find((p) => p.id === v)) || null;
 }
 
 /** The whole data of a career, checked: 1 to 8 presets, a valid equipped one. */
 function normalise(raw, cat) {
   const r = raw && typeof raw === "object" ? raw : {};
-  const presets = (Array.isArray(r.presets) ? r.presets : []).slice(0, MAX_PRESETS).map((p, i) => cleanPreset(p, i, cat));
-  if (!presets.length) presets.push(emptyPreset(1));
+  const list = (Array.isArray(r.presets) ? r.presets : []).slice(0, MAX_PRESETS).map((p, i) => cleanPreset(p, i, cat));
+  if (!list.length) list.push(emptyPreset(1));
+  const presets = giveIds(list, r.crew);
   const active = Math.max(0, Math.min(presets.length - 1, Math.floor(Number(r.active) || 0)));
-  return { active, presets };
+  const crew = cleanCrew(r.crew, presets);
+  return crew ? { active, presets, crew } : { active, presets };
 }
 
 /** What a preset puts on one team: the orange changes on top of the blue items. */
@@ -176,7 +261,7 @@ function sideItems(preset, side) {
 
 /** Does any slot or colour of the preset change the car? */
 function isEmpty(preset) {
-  return !preset || (!Object.keys(preset.items || {}).length && !preset.orange && !preset.colors);
+  return !preset || (!Object.keys(preset.items || {}).length && !preset.orange && !preset.colors && !preset.wrap);
 }
 
 // ------------------------------------------------------------------ decals
@@ -205,6 +290,8 @@ function decalSure(cat, id, body) {
 
 // ------------------------------------------------------------------ the car for a match
 
+/** Rocket League's own team colours, as the garage shows them when nobody chose one (look.js TEAM_DEFAULT) */
+const TEAM_DEFAULT = { blue: "#2463c9", orange: "#e8761e" };
 const ITEM_LIMIT = 15; // the item mod code holds at most 15 items per team
 
 /**
@@ -217,14 +304,18 @@ const ITEM_LIMIT = 15; // the item mod code holds at most 15 items per team
  *   kit         { decalId, primary, secondary } when you wear your club's colours (the game's lockerKitFor), or null
  *   drivenBody  the body in your Rocket League garage (0 = unknown)
  *   useBody     false: the preset's body is not worn
+ *   wrapFits    (id, body) => is this decal of your own there, and made for this body?
  *
- * Returns null when there is nothing to put on (your own car stays as it is).
+ * With decals of your own on it the result has wraps: { blue?: id, orange?: id }, with "no decal" bare: { blue?: true,
+ * orange?: true }. Returns null when there is nothing to put on (your own car stays as it is).
  */
 function loadoutFor(preset, opts) {
   const o = opts || {};
   const cat = o.cat;
   if (!cat) return null;
   const sides = {};
+  const wraps = {};
+  const bare = {};
   let touched = false;
   for (const side of ["blue", "orange"]) {
     const ownSide = o.own ? (side === "orange" ? o.own.orange || o.own.blue : o.own.blue) : null;
@@ -247,6 +338,20 @@ function loadoutFor(preset, opts) {
       items[1] = { id: kit.decalId, paint: 0 };
       fromPreset.add(1);
     }
+    // a decal of your own takes the place of the decal item (the plugin paints it on the car, wraps_game.cpp): one
+    // that is there and made for this body, and not while the club's look is worn
+    const wrap = kit ? "" : wrapOf(preset, side);
+    if (wrap === NO_DECAL) {
+      delete items[1];
+      fromPreset.delete(1);
+      touched = true;
+      bare[side] = true;
+    } else if (wrap && (typeof o.wrapFits !== "function" || o.wrapFits(wrap, body))) {
+      delete items[1];
+      fromPreset.delete(1);
+      touched = true;
+      wraps[side] = wrap;
+    }
     // a decal of the preset that does not fit this body: your own one stays (if that fits)
     if (fromPreset.has(1) && !decalSure(cat, items[1].id, body)) {
       fromPreset.delete(1);
@@ -267,10 +372,12 @@ function loadoutFor(preset, opts) {
       colors = { primary: kit.primary, secondary: kit.secondary || [255, 255, 255] };
       touched = true;
     } else if (preset && preset.colors) {
-      const primary = hexToRgb(preset.colors[side]) || (ownColors && ownColors.primary) || null;
+      // the same rule as the preview in Rocket League (preset.cpp teamLook) and the sheet (look.js colourSheet): the code
+      // holds both colours or none, so an accent alone goes with your own primary, else with the team's own colour
+      const primary = hexToRgb(preset.colors[side]);
       const accent = hexToRgb(preset.colors.accent);
-      if (primary && (hexToRgb(preset.colors[side]) || accent)) {
-        colors = { primary, secondary: accent || (ownColors && ownColors.secondary) || [229, 229, 229] };
+      if (primary || accent) {
+        colors = { primary: primary || (ownColors && ownColors.primary) || hexToRgb(TEAM_DEFAULT[side]), secondary: accent || (ownColors && ownColors.secondary) || [229, 229, 229] };
         touched = true;
       }
     }
@@ -278,7 +385,58 @@ function loadoutFor(preset, opts) {
     sides[side] = { items, colors: colors || null, wheelTeam: (ownSide && ownSide.wheelTeam) || 0 };
   }
   if (!touched) return null;
-  return JSON.stringify(sides.blue) === JSON.stringify(sides.orange) ? { blue: sides.blue } : { blue: sides.blue, orange: sides.orange };
+  const out = JSON.stringify(sides.blue) === JSON.stringify(sides.orange) ? { blue: sides.blue } : { blue: sides.blue, orange: sides.orange };
+  if (wraps.blue || wraps.orange) out.wraps = wraps;
+  if (bare.blue || bare.orange) out.bare = bare;
+  return out;
+}
+
+/** our slots -> the fields of a bot's car in the game's match file (rlbot/start_match.py apply_livery) */
+const LIVERY_FIELDS = [
+  ["body", "carId", "bodyPaintId"],
+  ["decal", "decalId", "decalPaintId"],
+  ["wheels", "wheelsId", "wheelsPaintId"],
+  ["boost", "boostId", "boostPaintId"],
+  ["trail", "trailsId", "trailsPaintId"],
+  ["goal", "goalExplosionId", "goalExplosionPaintId"],
+];
+
+/**
+ * A team mate's car: the one the game built for them, with a preset of yours on top. What the preset leaves free stays
+ * theirs. The game's own dressing room (pro_liveries.py) leaves a car with "kitLocked" alone.
+ * opts: { cat, side: "blue"|"orange", clubKit, wrapFits }  clubKit: the club's colours stay on
+ */
+function crewLivery(base, preset, opts) {
+  const { cat, side, clubKit, wrapFits } = opts;
+  const out = { ...(base || {}) };
+  // the game's presets carry the two finishes the wrong way round and set it right only for a car that is not locked
+  if (out.preset != null) [out.paintFinishId, out.customFinishId] = [out.customFinishId, out.paintFinishId];
+  const mine = sideItems(preset, side);
+  const has = (key) => cat.slots.some((s) => s.key === key);
+  for (const [key, id, paint] of LIVERY_FIELDS) {
+    if (!mine[key] || !has(key)) continue;
+    out[id] = mine[key].id;
+    out[paint] = mine[key].paint || 0;
+  }
+  // RLBot shows the body's finish from custom_finish_id
+  if (mine.finish) out.customFinishId = mine.finish.id;
+  if (mine.accent) out.paintFinishId = mine.accent.id;
+  for (const k of ["paintFinishId", "customFinishId"]) if (out[k] == null) delete out[k];
+  const wrap = clubKit ? "" : wrapOf(preset, side);
+  if (wrap === NO_DECAL || (wrap && (!wrapFits || wrapFits(wrap, Number(out.carId) || 0)))) (out.decalId = 0), (out.decalPaintId = 0);
+  else if (out.decalId && !decalSure(cat, out.decalId, Number(out.carId) || 0)) (out.decalId = 0), (out.decalPaintId = 0);
+  const c = (!clubKit && preset.colors) || {};
+  const first = hexToRgb(c[side]);
+  const second = hexToRgb(c.accent);
+  if (first || second) {
+    delete out.teamColorId;
+    delete out.customColorId;
+    if (first) out.primary = first;
+    if (second) out.secondary = second;
+  }
+  out.livery = `boosthub:${preset.id || "preset"}`;
+  out.kitLocked = true;
+  return out;
 }
 
 // ------------------------------------------------------------------ other sources
@@ -341,7 +499,10 @@ function proLook(look, proName, cat) {
     if (!b || b.id !== v.id || b.paint !== v.paint) orange[k] = v;
   }
   const name = `${proName || ""} ${(look && look.body) || ""}`.replace(/\s+/g, " ").trim();
-  return cleanPreset({ name, items: blue, orange, colors: null }, 0, cat);
+  // the pro drove without a decal (0; a field that is absent was not known): the player's own does not stay on then
+  const none = (side) => (side && side.decalId === 0 ? NO_DECAL : "");
+  const wrap = { blue: none(look && (look.blue || look.orange)), orange: none(look && (look.orange || look.blue)) };
+  return cleanPreset({ name, items: blue, orange, colors: null, wrap }, 0, cat);
 }
 
 /** "Zen" -> "zen", the way the game keys its pro presets */
@@ -353,6 +514,7 @@ function proKey(name) {
 }
 
 module.exports = {
+  TEAM_DEFAULT,
   fromLoadout,
   rgbToHex,
   MAX_PRESETS,
@@ -362,7 +524,15 @@ module.exports = {
   FALLBACK_SLOTS,
   slotsFrom,
   emptyPreset,
+  WRAP_ID,
+  NO_DECAL,
+  cleanWrap,
+  wrapOf,
+  withWrap,
+  crewPreset,
+  crewLivery,
   cleanPreset,
+  giveIds,
   normalise,
   sideItems,
   isEmpty,

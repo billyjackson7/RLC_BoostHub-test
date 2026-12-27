@@ -4,7 +4,8 @@
 //   core -> plugin  "caster"       { on, lang, lines: [{ id, who: "pbp"|"color", name, text }] }
 //                   on: true shows the lines and switches the moment feed on (it stays on while Rocket League runs);
 //                   on: false hides the captions and stops the feed.
-//   plugin -> core  "match-event"  { type, my, player, assister, left, ot, score: [my, their] }
+//   plugin -> core  "match-event"  { type, my, player, you, assister, left, ot, score: [my, their] }
+//                   you: the player at this PC did it (its name in the game need not be the career's)
 //                   type: kickoff (the first of the match), goal, save, epic-save, demo, clock (60 and 30 seconds
 //                   left), overtime, end. Only in offline matches, never online.
 //
@@ -66,13 +67,33 @@ int clockMark(Clock& k, int left, bool ot);
 struct Credit {
 	std::string name;
 	int64_t at = 0;
+	bool you = false;
 };
+
+/** what a player has done so far, from Rocket League's own numbers. The scorers' names were missing as long as they
+ *  came from the game's stat events (2026-12-27), so the moments are read from these. */
+struct Counts {
+	uint64_t id = 0;               // the player in the running match
+	std::string name;
+	int team = 0;
+	bool you = false;
+	int goals = 0, assists = 0, saves = 0, demos = 0;
+};
+struct Did {
+	std::string kind;              // "goal", "assist", "save", "demo"
+	std::string name;
+	int team = 0;
+	bool you = false;
+};
+/** what is new since the last look (which becomes this one). A player seen for the first time, or whose numbers went
+ *  back (a restart), only counts from now on. */
+std::vector<Did> newStats(std::vector<Counts>& seen, const std::vector<Counts>& now);
 std::string creditFor(const Credit& c, int64_t now, int64_t withinMs = 3000);
 
 /** the "match-event" payloads */
 Json event(const std::string& type);
-Json goalEvent(bool my, const std::string& player, const std::string& assister, int left, bool ot, int myScore, int theirScore);
-Json playerEvent(const std::string& type, bool my, const std::string& player);
+Json goalEvent(bool my, const std::string& player, const std::string& assister, int left, bool ot, int myScore, int theirScore, bool you = false);
+Json playerEvent(const std::string& type, bool my, const std::string& player, bool you = false);
 Json clockEvent(int left);
 Json endEvent(bool ot, int myScore, int theirScore);
 

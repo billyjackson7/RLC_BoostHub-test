@@ -13,6 +13,7 @@ const path = require("path");
 const logic = require("../core/plugins/awards/logic");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
+const { tempDir } = require("./fixtures/temp");
 
 const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "awards");
@@ -20,7 +21,7 @@ const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "awards");
 /** a private copy of the player save (never the original), or null when it is not on this machine */
 function saveCopy() {
   if (!fs.existsSync(SAVE)) return null;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-awards-"));
+  const dir = tempDir("rlc-awards-");
   const file = path.join(dir, "save.json");
   fs.copyFileSync(SAVE, file);
   return JSON.parse(fs.readFileSync(file, "utf8")).state;
@@ -173,7 +174,7 @@ test("awards: the Super Wheel d'Or goes to the most honours of the decade", () =
 // ------------------------------------------------------------------ the main part, in a kernel with a stand-in game
 
 function kernelWith(state, fakes) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-awards-k-"));
+  const base = tempDir("rlc-awards-k-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "awards"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "awards", f));

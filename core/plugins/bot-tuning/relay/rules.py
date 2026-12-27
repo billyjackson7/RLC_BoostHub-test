@@ -8,12 +8,15 @@ own controls go through untouched.
 The rules, for one car ("me"):
   yield      a team-mate (the human, or another bot) is clearly first to the ball and going for it,
              and I am going for it too: I leave it and rotate back towards the back post instead of
-             challenging (no double commit). How early is the user's setting (margin).
+             challenging (no double commit). How early is the user's setting (margin). The human must be
+             that much ahead of the nearest opponent too: a ball the other team gets to first is not left.
   no bump    a team-mate's car and mine are about to collide: steer away and ease off.
   boost      I have plenty of boost and the human is low: I leave a big pad they want.
   centre     (the human's team-mates only) I am about to touch a low ball wide in the attacking third
              and the human waits open in front of goal: I aim to strike the ball's outer side, so it
              goes to the middle. Small steering only, in the last moment before the touch.
+  cover, demo   the player's attributes (attrs.py): the last man of a defender stays back, a demo player goes for an
+             opponent on his way.
   hold       a steady handicap for the weakest bots (Hold): in a fixed, evenly spread share of 8-tick
              windows the car keeps its controls, instead of the hub's windows drawn at random.
 
@@ -22,6 +25,8 @@ Steering: positive turns the car towards a larger yaw (RLBot's usual "steer = an
 """
 
 import math
+
+import attrs as A
 
 FIELD_X = 4096.0
 FIELD_Y = 5120.0
@@ -72,6 +77,20 @@ CENTRE_TOUCH = 0.45        # seconds before my touch when the aim starts
 CENTRE_OFFSET = 45.0       # uu outward of the ball's centre to aim at
 CENTRE_STEER = 0.3         # most steering added
 
+MISS_NEAR = 230.0          # a clear miss: this near to the ball, fast and heading straight at it ...
+MISS_SPEED = 800.0
+MISS_AIM = 0.85            # (the share of the car's speed that goes towards the ball)
+MISS_FAR = 450.0           # ... then this far from it again without a touch of anybody
+MISS_TIME = 0.8
+MISS_COST = 4.0            # seconds: a goal against us this soon after a miss is on the one who missed
+LOST_COST = 3.0            # the same for the ball lost to an opponent in our own half
+
+DEMO_ANGLE = 0.45          # rad: an opponent this far off my way at most
+DEMO_BOOST = 40.0
+DEMO_TIME = 2.0            # s: a chase takes this long at most ...
+DEMO_REST = 5.0            # ... and the next one waits
+DEMO_BALL = 1200.0         # not with the ball this near
+
 WINDOW = 8                 # ticks of a hold window, as the hub's Hesitation
 
 
@@ -112,7 +131,7 @@ class Car:
 class World:
     """One moment of the match. `live`: the ball is in play and the kickoff has been touched."""
 
-    __slots__ = ("time", "frame", "live", "phase", "ball", "cars", "pads", "scores")
+    __slots__ = ("time", "frame", "live", "phase", "ball", "cars", "pads", "scores", "reached")
 
     def __init__(self, time=0.0, frame=0, live=True, ball=(0.0, 0.0, BALL_RADIUS, 0.0, 0.0, 0.0), cars=(),
                  pads=(), phase="active", scores=(0, 0)):
@@ -121,6 +140,7 @@ class World:
         self.cars = list(cars)
         self.pads = list(pads)        # big pads only: (x, y, active)
         self.scores = scores
+        self.reached = {}             # car index -> intercept(), worked out once a moment (reach)
 
     def car(self, index):
         for c in self.cars:
@@ -221,11 +241,25 @@ def eta(car, tx, ty, tz=BALL_RADIUS):
 
 def intercept(car, path):
     """(t, (x, y, z)): the earliest point of the ball's path the car can be at in time."""
+    cx, cy = car.x, car.y
     for t, x, y, z in path:
+        # out of reach at top speed: no need to work it out (eta() is never less than that)
+        far = MAX_SPEED * t + REACH
+        dx, dy = x - cx, y - cy
+        if dx * dx + dy * dy > far * far:
+            continue
         if eta(car, x, y, z) <= t:
             return t, (x, y, z)
     t, x, y, z = path[-1]
     return t + eta(car, x, y, z), (x, y, z)
+
+
+def reach(world, car, path):
+    """intercept(car, path), worked out once for this moment: the rules and the quick chat ask for the same cars."""
+    got = world.reached.get(car.index)
+    if got is None:
+        got = world.reached[car.index] = intercept(car, path)
+    return got
 
 
 def closest_approach(a, b, horizon=BUMP_HORIZON):
@@ -323,8 +357,9 @@ class Rules:
     """The rules for the cars one relay drives. Keeps a little memory per car (hysteresis), so a rule
     neither flickers on and off nor lets go the moment it starts."""
 
-    def __init__(self, config=None):
+    def __init__(self, config=None, style=None):
         self.cfg = config or Config()
+        self.style = style or A.NEUTRAL     # the player's attributes (attrs.py); one relay drives one player
         self.state = {}             # index -> {"rule", "since", "last_true", "target"}
         self.events = []            # (kind, data) since the last take_events()
 
@@ -351,22 +386,26 @@ class Rules:
         # the person on my team; of several (co-op) the one nearest to the ball
         people = [c for c in mates if c.human]
         human_mate = min(people, key=lambda c: math.hypot(c.x - world.ball[0], c.y - world.ball[1])) if people else None
-        times = {c.index: intercept(c, path) for c in mates + [me]}
+        times = {c.index: reach(world, c, path) for c in mates + [me]}
         out = None
         if me.grounded:
-            out = self._yield(world, me, mates, human_mate, times, st)
+            out = self._yield(world, me, mates, times, st, path)
             if out is None:
                 out = self._no_bump(world, me, mates, st)
             if out is None and human_mate is not None:
                 out = self._centre(world, me, human_mate, times, st)
             if out is None and human_mate is not None:
                 out = self._boost(world, me, human_mate)
+            if out is None and self.style.cover is not None:
+                out = self._cover(world, me, mates, times)
+            if out is None and self.style.demo:
+                out = self._demo(world, me, mates, times, st)
         else:
             st["rule"] = None
         return out
 
     # ---- yield: no double commits
-    def _yield(self, world, me, mates, human, times, st):
+    def _yield(self, world, me, mates, times, st, path):
         if not self.cfg.yield_ball and not self.cfg.teamwork:
             return None
         t_me, _ = times[me.index]
@@ -381,13 +420,17 @@ class Rules:
             if not c.human and not self.cfg.teamwork:
                 continue
             t, at = times[c.index]
-            margin = self.cfg.margin if c.human else BOT_MARGIN
+            margin = self.cfg.margin if c.human else max(0.05, BOT_MARGIN + self.style.push)
             if crowd and c.human:
                 margin += CROWD_MARGIN
                 if deep < CROWD_THREAT and ahead(me.team, c.y) > deep:
                     continue               # the ball is at our goal and that person is on the wrong side of it
             committing = toward(c, at[0], at[1]) > 300.0 or math.hypot(c.x - at[0], c.y - at[1]) < 800.0
             if t + margin <= t_me and committing and t < t_first:
+                # an opponent is there first or nearly so: left to the person, the ball went to the other team more often
+                # than to them (measured: 52 % of the next touches, 30 % theirs), and the mates looked passive
+                if c.human and self._rival(world, me.team, path) < t + self.cfg.margin:
+                    continue
                 first, t_first, why = c, t, at
         bx, by = world.ball[0], world.ball[1]
         contest = (t_me <= t_first + CONTEST and math.hypot(me.x - bx, me.y - by) < CONTEST_DISTANCE
@@ -416,6 +459,11 @@ class Rules:
         ang = angle_to(me, tx, ty)
         return Override("yield", {"steer": steer_to(me, tx, ty), "throttle": 1.0, "boost": False,
                                   "jump": False, "handbrake": ang > 2.0 and me.speed > 600.0})
+
+    @staticmethod
+    def _rival(world, team, path):
+        """How soon the other team is at the ball."""
+        return min((reach(world, c, path)[0] for c in world.cars if c.team != team and not c.demolished), default=math.inf)
 
     # ---- no bumping a team-mate
     def _no_bump(self, world, me, mates, st):
@@ -473,6 +521,51 @@ class Rules:
             return Override("boost", steer=-PAD_STEER if right >= 0 else PAD_STEER)
         return None
 
+    # ---- the player's attributes (attrs.py)
+    def _cover(self, world, me, mates, times):
+        """Defence: the last man stays goalside of the play while the ball is up the pitch."""
+        up, ball = ahead(me.team, me.y), ahead(me.team, world.ball[1])
+        if not mates or times[me.index][0] <= min(times[c.index][0] for c in mates) + 0.3:
+            return None                        # my ball
+        tx, ty = support_spot(me.team, world.ball)
+        if ball < 0.0 or up <= self.style.cover or any(ahead(me.team, c.y) < up for c in mates):
+            return None
+        return Override("cover", {"steer": steer_to(me, tx, ty), "throttle": 1.0, "boost": False, "jump": False,
+                                  "handbrake": angle_to(me, tx, ty) > 2.0 and me.speed > 600.0})
+
+    def _demo(self, world, me, mates, times, st):
+        """Demolitions: a team-mate has the ball, I am not the last man, and an opponent is on my way."""
+        now = world.time
+        chase = st.get("demo")                 # (whom, since)
+        if chase is None and (now < st.get("demo_rest", 0.0) or me.boost < DEMO_BOOST or me.speed < 1300.0):
+            return None
+        up = ahead(me.team, me.y)
+        if math.hypot(world.ball[0] - me.x, world.ball[1] - me.y) < DEMO_BALL or not any(
+                ahead(me.team, c.y) < up for c in mates) or times[me.index][0] <= min(times[c.index][0] for c in mates):
+            best = None
+        else:
+            best = None
+            for c in world.cars:
+                if c.team == me.team or c.demolished or not c.grounded:
+                    continue
+                d = math.hypot(c.x - me.x, c.y - me.y)
+                # where we meet: he goes on as he does, I at about top speed
+                tx, ty = c.x, c.y
+                for _ in range(3):
+                    lead = min(1.6, math.hypot(tx - me.x, ty - me.y) / max(1700.0, me.speed))
+                    tx, ty = c.x + c.vx * lead, c.y + c.vy * lead
+                if d < self.style.demo * (1.4 if chase and chase[0] == c.index else 1.0) and angle_to(me, tx, ty) < DEMO_ANGLE and (
+                        best is None or d < best[0]):
+                    best = (d, c.index, tx, ty)
+        if best is None or (chase and now - chase[1] > DEMO_TIME):
+            if chase:
+                st["demo"], st["demo_rest"] = None, now + DEMO_REST
+            return None
+        if chase is None:
+            st["demo"] = (best[1], now)
+        steer = steer_to(me, best[2], best[3])
+        return Override("demo", {"steer": steer, "throttle": 1.0, "boost": me.boost > 0.0 and abs(steer) < 0.8, "jump": False, "handbrake": False})
+
     # ---- centring for an open human in front of goal
     def _centre(self, world, me, human, times, st):
         if not self.cfg.centre:
@@ -500,6 +593,9 @@ class Rules:
             st["centred"] = me.touch          # once per touch of mine
             self.events.append(("centering", {"index": me.index}))
         return Override("centre", steer=add)
+
+
+
 
 
 def apply(controls, override):
@@ -536,6 +632,8 @@ class Moments:
         self.prev = None
         self.said_going = {}      # index -> the human's touch time when "I got it" was last said
         self.defending_at = {}
+        self.near = {}            # index -> (time, everybody's touches) when the car was about to hit the ball
+        self.missed = {}          # index -> when it last missed a ball
         self.touch_meta = {}      # index -> (touch_time, z, dist_to_opp_goal, grounded, air_touches)
 
     def _track_touches(self, world):
@@ -547,6 +645,44 @@ class Moments:
                 dist = math.hypot(c.x - 0.0, c.y - opp_goal_y)
                 air_cnt = (prev_t[4] + 1) if (prev_t is not None and not c.grounded and c.touch - prev_t[0] < 2.2) else (0 if c.grounded else 1)
                 self.touch_meta[c.index] = (c.touch, max(c.z, bz), dist, c.grounded, air_cnt)
+
+    def _misses(self, world, team):
+        """The cars of `team` that have just missed a ball they were clearly going to hit."""
+        out = []
+        touches = tuple(c.touch for c in world.cars)
+        bx, by, bz = world.ball[0], world.ball[1], world.ball[2]
+        for c in world.cars:
+            if c.team != team:
+                continue
+            at = self.near.get(c.index)
+            if not world.live or c.demolished or (at is not None and (
+                    at[1] != touches or world.time - at[0] > MISS_TIME)):
+                self.near.pop(c.index, None)      # it was hit after all (by anyone), or the moment is over
+                continue
+            dist = math.dist((bx, by, bz), (c.x, c.y, c.z))
+            going = toward(c, bx, by)
+            if dist < MISS_NEAR and going > MISS_SPEED and going > MISS_AIM * c.speed:
+                self.near[c.index] = (world.time, touches)
+            elif at is not None and dist > MISS_FAR:
+                self.near.pop(c.index, None)
+                self.missed[c.index] = world.time
+                out.append(c.index)
+        return out
+
+    def _to_blame(self, world, team):
+        """After a goal against `team`: the car whose mistake it was, or None. The last one to miss the ball, else the
+        one who lost it to an opponent in our own half."""
+        late = [(t, i) for i, t in self.missed.items() if 0.0 <= world.time - t <= MISS_COST]
+        if late:
+            return max(late)[1]
+        last = max((c for c in world.cars if c.index in self.touch_meta), default=None,
+                   key=lambda c: self.touch_meta[c.index][0])
+        ours = max((c for c in world.cars if c.team == team and c.index in self.touch_meta), default=None,
+                   key=lambda c: self.touch_meta[c.index][0])
+        if ours is None or last.team == team:
+            return None                           # nobody of theirs had it after us: an own goal, or no touch at all
+        at, _, to_goal, _, _ = self.touch_meta[ours.index]
+        return ours.index if world.time - at <= LOST_COST and to_goal > FIELD_Y else None
 
     def _is_special_goal(self, car, world):
         """Aerial, Long, Flip-Reset, or Bicycle goal detection from last touch physics."""
@@ -623,22 +759,32 @@ class Moments:
                         out.append(("opp_great_pass" if opp_assister is not None else "opp_thanks", opp_scorer.index))
                     if opp_assister is not None and opp_assister.index in mine:
                         out.append(("opp_thanks_2", opp_assister.index))
+        # a mistake of a team-mate: he says sorry for a clear miss, and for the goal it (or a lost ball) cost
+        for index in self._misses(world, human.team):
+            if index in mine and index != human.index:
+                out.append(("my_miss", index))
+        if any(c.team != human.team and prev.car(c.index) is not None and c.goals > prev.car(c.index).goals
+               for c in world.cars):
+            who = self._to_blame(world, human.team)
+            if who in mine and who != human.index:
+                out.append(("sorry", who))
+            self.missed.clear()
         for index in mine:
             me, me0 = world.car(index), prev.car(index)
             if me is None or me0 is None or me.team != human.team:
                 continue
-            if me.own_goals > me0.own_goals:
+            if me.own_goals > me0.own_goals and ("sorry", index) not in out:
                 out.append(("sorry", index))
             if me.goals > me0.goals and human.assists > h0.assists:
                 out.append(("thanks", index))
             if not world.live or me.demolished:
                 continue
             path = path if path is not None else ball_path(world.ball)
-            t_me, at = intercept(me, path)
-            t_h, _ = intercept(human, path)
+            t_me, at = reach(world, me, path)
+            t_h, _ = reach(world, human, path)
             if (t_me + margin <= t_h and t_h < 2.5 and t_me < 1.2 and toward(me, at[0], at[1]) > 500.0
                     and self.said_going.get(index) != human.touch and all(
-                        intercept(c, path)[0] > t_me for c in world.cars
+                        reach(world, c, path)[0] > t_me for c in world.cars
                         if c.team == me.team and c.index not in (me.index, human.index) and not c.demolished)):
                 self.said_going[index] = human.touch
                 out.append(("got_it", index))

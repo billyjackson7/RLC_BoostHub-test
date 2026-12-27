@@ -5,14 +5,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { allow } = require("../core/plugins/setup/replay-commands");
 const setup = require("../core/plugins/setup/main");
+const { tempDir } = require("./fixtures/temp");
 
 const LIST = ["ws_inventory", "rcon_refresh_allowed", "rlcareer_arm", "rlcareer_locker", "unreal_command"];
 function bakkes(text) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-replays-"));
+  const dir = tempDir("rlc-replays-");
   fs.mkdirSync(path.join(dir, "data"));
   const file = path.join(dir, "data", "rcon_commands.cfg");
   if (text != null) fs.writeFileSync(file, text);

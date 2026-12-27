@@ -3,13 +3,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
 const T = require("../core/plugins/career-ui/trust-mail");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "career-ui");
 
@@ -60,7 +60,7 @@ function fakeLeague(trust) {
 }
 
 function boot(league) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-career-ui-trust-"));
+  const base = tempDir("rlc-career-ui-trust-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN_DIR, path.join(builtin, "career-ui"), { recursive: true });
   const logger = new Logger({ console: false });

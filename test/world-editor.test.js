@@ -2,10 +2,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const W = require("../core/plugins/world-plus/lib/worlds");
 const FILES = require("../core/plugins/ingame/files");
+const { tempDir } = require("./fixtures/temp");
 
 const real = () => ({
   regions: [
@@ -50,7 +50,7 @@ test("after a world is applied the packs' free agents stay, and one who was sign
 // ------------------------------------------------------------------ files, picked in the menu
 
 const files = async (/** @type {any} */ over) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-files-"));
+  const dir = tempDir("rlc-files-");
   for (const n of ["a.rlworld", "b.json", "c.png", "d.txt"]) fs.writeFileSync(path.join(dir, n), n);
   const asked = [];
   const saved = [];

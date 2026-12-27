@@ -17,6 +17,7 @@ const M = require("../core/plugins/wellbeing/model");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "wellbeing");
 const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
@@ -146,7 +147,7 @@ function fakeGame(state) {
 }
 
 function boot(game) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-wellbeing-"));
+  const base = tempDir("rlc-wellbeing-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "wellbeing"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "wellbeing", f));
@@ -408,7 +409,7 @@ test("wellbeing: a manager career tracks the squad, training sessions load the p
 });
 
 test("wellbeing: the real player save (copy)", { skip: fs.existsSync(SAVE) ? false : "player save not found" }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-wellbeing-save-"));
+  const dir = tempDir("rlc-wellbeing-save-");
   fs.copyFileSync(SAVE, path.join(dir, "save.json"));
   const state = JSON.parse(fs.readFileSync(path.join(dir, "save.json"), "utf8")).state;
   delete state.rlcCore;

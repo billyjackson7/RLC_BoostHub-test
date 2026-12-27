@@ -10,7 +10,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const M = require("../core/plugins/training/model");
@@ -18,6 +17,7 @@ const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
 const { validateManifest } = require("../core/kernel/manifest");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "training");
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -178,7 +178,7 @@ const BM_STUB = `(ctx) => {
 }`;
 
 function boot(game) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-training-"));
+  const base = tempDir("rlc-training-");
   const builtin = path.join(base, "builtin");
   const copy = (from, to) => {
     fs.mkdirSync(to, { recursive: true });
@@ -711,7 +711,7 @@ test("training: a simulated drill in the hub's own engine", { skip: !fs.existsSy
   const asar = require("../installer/asar");
   const { APPENDS, SCOPED } = require("../installer/patch");
   const archive = asar.readArchive(HUB_ASAR);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-training-hub-"));
+  const dir = tempDir("rlc-training-hub-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const walk = (node, p = "") => Object.entries(node.files || {}).flatMap(([k, v]) => (v.files ? walk(v, `${p}${k}/`) : [`${p}${k}`]));
   for (const f of walk(archive.header || archive.tree || archive).filter((x) => /^(engine\/|setup\/[^/]+\.js$|data\/[^/]+\.json$|renderer\/(i18n\.js|lang\/))/.test(x))) {

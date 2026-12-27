@@ -1,0 +1,45 @@
+{
+  "id": "attributes",
+  "name": "Attribute",
+  "title": { "de": "Attribute", "en": "Attributes" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Sechs Werte für jeden Spieler: Offensive, Defensive, Passen, Kommunikation, Demos und Mechanik. Sie kommen aus seinem Spielstil und ergeben im Schnitt immer sein Overall. Sie zeigen sich im Match und in simulierten Spielen.",
+    "en": "Six values for every player: offence, defence, passing, communication, demolitions and mechanics. They come from his playstyle and always average to his overall. They show in matches and in simulated games."
+  },
+  "features": [
+    { "de": "OFF, DEF, PAS, KOM, DEM und MEC auf den Spielerkarten und in den Profilen", "en": "OFF, DEF, PAS, COM, DEM and MEC on the player cards and in the profiles" },
+    { "de": "Im Match spielt sein Bot danach, das Overall bleibt das Wichtigste", "en": "In a match his bot plays by them, the overall stays the main thing" },
+    { "de": "In simulierten Spielen entscheiden sie mit, wer trifft, vorbereitet und hält", "en": "In simulated games they help decide who scores, assists and saves" },
+    { "de": "Deine eigenen Werte zeigen, wie du wirklich spielst: deine Tore, Vorlagen und Paraden im Vergleich mit der Liga", "en": "Your own values show how you really play: your goals, assists and saves against the league" },
+    { "de": "Der Spielstil-Coach und deine Drills verbessern einzelne Werte", "en": "The playstyle coach and your drills improve single values" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["model.js", "ui.js"],
+  "styles": ["ui.css"],
+  "provides": ["attributes"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "matches",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Attribute", "en": "Attributes" },
+      "label": { "de": "Attribute im Match", "en": "Attributes in matches" },
+      "description": { "de": "Die Bots spielen nach den Attributen ihres Spielers. Passen und Mechanik wirken im Match nur beim BoostHub Brain. Aus: Nur das Overall zählt.", "en": "The bots play by their player's attributes. Passing and mechanics only work with BoostHub Brain in a match. Off: only the overall counts." }
+    },
+    {
+      "key": "sims",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Attribute", "en": "Attributes" },
+      "label": { "de": "Attribute in simulierten Spielen", "en": "Attributes in simulated games" },
+      "description": { "de": "Sie entscheiden mit, wer trifft, vorbereitet und hält und ob viele Tore fallen. Wer gewinnt, hängt weiter am Overall.", "en": "They help decide who scores, assists and saves, and whether there are many goals. Who wins still depends on the overall." }
+    }
+  ]
+}

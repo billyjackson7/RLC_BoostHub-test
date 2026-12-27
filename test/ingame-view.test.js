@@ -5,15 +5,15 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 
 const I = require("../core/boot/ingame.js");
+const { tempDir } = require("./fixtures/temp");
 const SRC = path.join(__dirname, "..", "bakkesmod", "src");
 
 const texture = (n, back) => ({ n, release: () => back.push(n), textureInfo: { codedSize: { width: 1920, height: 1088 }, visibleRect: { x: 0, y: 0, width: 1920, height: 1080 }, sharedTextureHandle: Buffer.from([n, 0, 0, 0, 0, 0, 0, 0]) } });
 function host(mode, extra = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-view-"));
+  const dir = tempDir("rlc-view-");
   if (mode) fs.writeFileSync(path.join(dir, "ingame-view.json"), JSON.stringify({ version: "1", mode }));
   const g = new I.Ingame({ electron: extra.electron || {}, scope: () => null, dataDir: dir, version: "1", logger: { info() {}, warn() {} } });
   const sent = [];
@@ -162,4 +162,40 @@ test("plugin: nothing in the game's own threads asks Windows for a controller", 
   const plugin = fs.readFileSync(path.join(SRC, "plugin.cpp"), "utf8");
   assert.match(plugin, /box_\.stop\(\);\s*pads::stop\(\);/, "both threads end before the plugin is taken out");
   assert.match(plugin, /box_\.start\(\);/, "files are read and written beside the game");
+});
+
+test("ingame view: behind a match nothing goes to the game, the page knows it, and all of it comes when it shows again", () => {
+  const { g, sent } = host("copy");
+  const told = [];
+  g.win.webContents.executeJavaScript = (code) => (told.push(/detail: (\w+)/.exec(code)?.[1]), Promise.resolve());
+  g.view = { write: (b, done) => (sent.push(b), done && done()) };
+  g.last = { getSize: () => ({ width: 100, height: 50 }), crop: (r) => ({ toBitmap: () => Buffer.alloc(r.width * r.height * 4) }), toBitmap: () => Buffer.alloc(100 * 50 * 4) };
+  g.push({ x: 0, y: 0, width: 10, height: 10 });
+  assert.equal(sent.length, 2, "head and picture");
+  g.input({ t: "shown", on: false });
+  g.input({ t: "shown", on: false });
+  g.push({ x: 0, y: 0, width: 10, height: 10 });
+  g.push({ x: 20, y: 0, width: 10, height: 20 });
+  assert.equal(sent.length, 2);
+  g.input({ t: "shown", on: true });
+  assert.equal(sent.length, 4);
+  assert.equal(sent[3].length, 30 * 20 * 4, "both places in one");
+  assert.deepEqual(told, ["false", "true"]);
+});
+
+test("ingame view: a page whose process is gone is told once, a living one never", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { g } = host("copy");
+  const said = [];
+  g.on.dead = () => said.push("dead");
+  let pid = process.pid;
+  const wc = { isDestroyed: () => false, getOSProcessId: () => pid };
+  g.guard(wc);
+  t.mock.timers.tick(9000);
+  assert.deepEqual(said, []);
+  // the number of a process that has ended
+  pid = require("child_process").spawnSync(process.execPath, ["-e", "0"]).pid;
+  t.mock.timers.tick(9000);
+  assert.deepEqual(said, ["dead"]);
+  g.guard({ isDestroyed: () => false }); // an older Electron without the number: nothing to look at
 });

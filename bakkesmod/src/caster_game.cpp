@@ -1,6 +1,6 @@
 // The casters in Rocket League, the game's side (caster.h): the "caster" command, the moments of the hub's offline
-// match sent back as "match-event" (the score and clock from the server each tick, the scorer, the assist, saves
-// and demolitions from the game's stat events), and the captions drawn as a lower third at the bottom centre.
+// match sent back as "match-event" (the score and clock from the server each tick; the scorer, the assist, saves and
+// demolitions from the players' own numbers ten times a second, only "epic" from the game's stat events), and the captions drawn as a lower third at the bottom centre.
 //
 // Rocket League's parts used:
 //   Function TAGame.PRI_TA.EventStatEvent   a stat of a player (Goal, Assist, Save, EpicSave, Demolish, ...); the
@@ -29,11 +29,12 @@ using Lock = std::lock_guard<std::recursive_mutex>;
 
 namespace {
 constexpr int64_t kGoalWaitMs = 600;      // a goal seen in the score waits this long for its scorer's and assist's stats
+constexpr int64_t kLookMs = 100;          // the players' numbers are looked at this often
+constexpr int64_t kSaveWaitMs = 300;      // a save waits this long: the stat event may still call it epic
 constexpr int64_t kReopenEveryMs = 1500;  // our window closed (Esc, BakkesMod): opened again
 constexpr int kMaxOpens = 6;              // ... but not over and over
 
-struct StatRaw {  // PRI_TA.EventStatEvent
-	void* pri;
+struct StatRaw {  // PRI_TA.EventStatEvent: the player is the one who sends it (measured in the game on 2026-12-27)
 	void* stat;
 	int32_t count;
 };
@@ -67,39 +68,75 @@ void RLCareerCore::casterSend(const Json& ev) {
 	box_.sendEvent("match-event", ev);
 }
 
-void RLCareerCore::casterStat(void* params) {
-	if (!params || where_ != Where::Offline || casterTeam_ < 0) return;
+void RLCareerCore::casterStat(void* player, void* params) {
+	if (!player || !params || where_ != Where::Offline || casterTeam_ < 0) return;
 	{
 		Lock lk(mx_);
-		if (!casterOn_) return;
+		if (!casterOn_ && !panels_.feed) return;
 	}
 	if (gameWrapper->IsInOnlineGame() || !uobjReady()) return;
 	StatRaw p{};
-	if (!uobj::read(params, &p, sizeof p) || !p.pri || !p.stat) return;
+	if (!uobj::read(params, &p, sizeof p) || !p.stat) return;
 	const std::string kind = caster::statKind(reflect_->name(p.stat));
-	if (kind.empty()) return;
-	PriWrapper pri(reinterpret_cast<uintptr_t>(p.pri));
+	if (kind != "epic-save") return;  // the rest: casterCounts
+	PriWrapper pri(reinterpret_cast<uintptr_t>(player));
 	if (pri.IsNull()) return;
-	const int team = pri.GetTeamNum() == 1 ? 1 : 0;
 	UnrealStringWrapper n = pri.GetPlayerName();
-	const std::string who = n.IsNull() ? "" : toUtf8(n.ToWideString());
-	const int64_t now = nowMs();
-	if (kind == "goal") casterScorer_[team] = {who, now};
-	else if (kind == "assist") casterAssist_[team] = {who, now};
-	else casterSend(caster::playerEvent(kind, team == casterTeam_, who));  // save, epic-save, demo (the attacker)
+	casterEpic_ = {n.IsNull() ? "" : toUtf8(n.ToWideString()), nowMs()};
+}
+
+void RLCareerCore::casterCounts(ServerWrapper sw, int64_t now) {
+	if (now - casterLookAt_ >= kLookMs) {
+		casterLookAt_ = now;
+		std::vector<caster::Counts> list;
+		ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
+		for (int i = 0; i < pris.Count(); i++) {
+			PriWrapper p = pris.Get(i);
+			if (p.IsNull() || p.IsSpectator()) continue;
+			const int team = p.GetTeamNum();
+			if (team != 0 && team != 1) continue;
+			caster::Counts c;
+			c.id = static_cast<uint64_t>(p.memory_address);
+			UnrealStringWrapper n = p.GetPlayerName();
+			c.name = n.IsNull() ? "" : toUtf8(n.ToWideString());
+			c.team = team;
+			c.you = p.IsLocalPlayerPRI();
+			c.goals = p.GetMatchGoals();
+			c.assists = p.GetMatchAssists();
+			c.saves = p.GetMatchSaves();
+			c.demos = p.GetMatchDemolishes();
+			list.push_back(c);
+		}
+		for (const caster::Did& d : caster::newStats(casterSeen_, list)) {
+			if (d.kind == "goal") casterScorer_[d.team] = {d.name, now, d.you};
+			else if (d.kind == "assist") casterAssist_[d.team] = {d.name, now, d.you};
+			else if (d.kind == "save") casterSaves_.push_back({d, now});
+			else casterSend(caster::playerEvent(d.kind, d.team == casterTeam_, d.name, d.you));  // demo (the attacker)
+		}
+	}
+	while (!casterSaves_.empty() && now - casterSaves_.front().at >= kSaveWaitMs) {
+		const caster::Did d = casterSaves_.front().did;
+		casterSaves_.erase(casterSaves_.begin());
+		const bool epic = !d.name.empty() && caster::creditFor(casterEpic_, now, 1500) == d.name;
+		if (epic) casterEpic_ = caster::Credit{};
+		casterSend(caster::playerEvent(epic ? "epic-save" : "save", d.team == casterTeam_, d.name, d.you));
+	}
 }
 
 void RLCareerCore::casterTick(int64_t now) {
-	bool on;
+	bool on, feed;
 	{
 		Lock lk(mx_);
 		on = casterOn_;
+		feed = on || panels_.feed;  // a plugin of the hub listens to the match (panels.h)
 	}
 	const bool offline = where_ == Where::Offline && !gameWrapper->IsInOnlineGame();
-	ServerWrapper sw = on && offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
+	ServerWrapper sw = feed && offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
 	if (sw.IsNull()) {
 		casterMatch_ = 0;
 		casterGoals_.clear();
+		casterSaves_.clear();
+		casterSeen_.clear();
 	} else {
 		CarWrapper car = gameWrapper->GetLocalCar();
 		if (!car.IsNull()) {
@@ -124,8 +161,13 @@ void RLCareerCore::casterTick(int64_t now) {
 			casterClock_.last = left;
 			casterScorer_[0] = casterScorer_[1] = casterAssist_[0] = casterAssist_[1] = caster::Credit{};
 			casterGoals_.clear();
+			casterSaves_.clear();
+			casterSeen_.clear();
+			casterEpic_ = caster::Credit{};
+			casterLookAt_ = 0;
 		}
 		if (casterTeam_ >= 0 && !casterEnd_) {
+			casterCounts(sw, now);
 			const int mine = casterTeam_, theirs = 1 - casterTeam_;
 			// goals: from the score (an own goal has no stat of its own), the scorer from the stats
 			if (scored) {
@@ -152,9 +194,10 @@ void RLCareerCore::casterTick(int64_t now) {
 				const CasterGoal g = casterGoals_.front();
 				casterGoals_.erase(casterGoals_.begin());
 				const std::string scorer = caster::creditFor(casterScorer_[g.team], now);
+				const bool you = !scorer.empty() && casterScorer_[g.team].you;
 				const std::string assister = caster::creditFor(casterAssist_[g.team], now);
 				casterScorer_[g.team] = casterAssist_[g.team] = caster::Credit{};
-				casterSend(caster::goalEvent(g.team == mine, scorer, assister, g.left, g.ot, g.my, g.their));
+				casterSend(caster::goalEvent(g.team == mine, scorer, assister, g.left, g.ot, g.my, g.their, you));
 			}
 			if (ended) {
 				casterEnd_ = true;

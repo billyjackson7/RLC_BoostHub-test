@@ -14,19 +14,21 @@ const path = require("path");
 const book = require("../core/plugins/records/book");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
+const { tempDir } = require("./fixtures/temp");
 
 const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "records");
 
 function saveCopy() {
   if (!fs.existsSync(SAVE)) return null;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-records-"));
+  const dir = tempDir("rlc-records-");
   const file = path.join(dir, "save.json");
   fs.copyFileSync(SAVE, file);
   return JSON.parse(fs.readFileSync(file, "utf8")).state;
 }
 const saved = saveCopy();
 const needSave = { skip: saved ? false : "player save not found" };
+const needPlayed = require("./fixtures/player-save").needFinishedOpen(saved);
 /** a copy of the save in which the user holds no goal record yet (a holder's own better one is not news again) */
 function fresh() {
   const s = JSON.parse(JSON.stringify(saved));
@@ -55,7 +57,7 @@ function addMatch(s, goals) {
   return f;
 }
 
-test("records: the book of the real save", needSave, () => {
+test("records: the book of the real save", needPlayed, () => {
   const s = fresh();
   const { boards, games } = book.compute(s);
   assert.ok(games > 0);
@@ -201,7 +203,7 @@ test("records: a manager career and an empty career", needSave, () => {
 // ------------------------------------------------------------------ the main part, in a kernel with a stand-in game
 
 function kernelWith(state, fakes) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-records-k-"));
+  const base = tempDir("rlc-records-k-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "records"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "records", f));

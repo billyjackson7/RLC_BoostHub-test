@@ -5,13 +5,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { validateManifest } = require("../core/kernel/manifest");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { objectTarget } = require("../core/kernel/hooks");
 const C = require("../core/plugins/crew/logic");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "crew");
 const DATA = require("../core/plugins/crew/crew.json");
@@ -87,7 +87,7 @@ function boot(state) {
   // the game's bot of a player for Rocket League (main.botCarFor): its name is what Rocket League shows
   const main = { botCarFor: (p, team) => ({ type: "rlbot", team, name: String(p.name), pid: p.id }) };
   const scopes = { league, titles, main };
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-crew-"));
+  const base = tempDir("rlc-crew-");
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "crew"), { recursive: true });
   // what it takes from its neighbours (the editor's transfer), without their plugins
   for (const f of ["editor/clubs.js", "editor/logic.js", "world-plus/lib/mine.js", "world-plus/lib/util.js"]) fs.cpSync(path.join(PLUGIN_DIR, "..", f), path.join(base, "builtin", f));

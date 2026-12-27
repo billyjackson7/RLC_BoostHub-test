@@ -346,7 +346,7 @@
 .sc-ring-bg { fill: rgba(6, 7, 10, 0.7); stroke: rgba(255, 255, 255, 0.1); stroke-width: 4; }
 .sc-ring { fill: none; stroke: var(--sc-tone); stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 2px var(--sc-tone)); transition: stroke-dasharray 0.6s ease; }
 
-/* the bottom strip: SHO / PAS / DEF (the season's numbers in their tooltips) */
+/* the bottom strip: the six attributes, their short names below (the season's numbers in their tooltips) */
 .sc-card .sc-foot {
   position: absolute;
   z-index: 2;
@@ -361,8 +361,10 @@
 .sc-card .sc-stat { display: inline-flex; align-items: baseline; gap: 1.2cqw; cursor: default; }
 .sc-card .sc-stat b { font-size: 6.4cqw; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
 .sc-card .sc-stat i { font-style: normal; font-size: 3.6cqw; font-weight: 800; letter-spacing: 0.12em; color: var(--sc-accent, var(--sc-dim)); }
-.sc-card .sc-stat.sc-est b { color: rgba(255, 255, 255, 0.62); }
-.sc-card .sc-stat.sc-est b::before { content: "~"; margin-right: 0.3cqw; font-weight: 700; }
+.sc-card .sc-foot-six { top: 87.2%; left: 12.5%; right: 12.5%; justify-content: space-between; }
+.sc-card .sc-foot-six .sc-stat { flex-direction: column; align-items: center; gap: 0.4cqw; }
+.sc-card .sc-foot-six .sc-stat b { font-size: 5.6cqw; line-height: 1; }
+.sc-card .sc-foot-six .sc-stat i { font-size: 3.4cqw; line-height: 1; letter-spacing: 0.04em; }
 .sc-card .sc-foot-season { justify-content: center; font-size: 4cqw; font-weight: 600; color: var(--sc-dim); }
 
 /* states: injured, out of form */
@@ -484,8 +486,6 @@
 .sc-mini .sc-stat { display: inline-flex; align-items: baseline; gap: 2px; cursor: default; }
 .sc-mini .sc-stat b { font-size: 12px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
 .sc-mini .sc-stat i { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 0.06em; color: var(--sc-accent); }
-.sc-mini .sc-stat.sc-est b { color: rgba(255, 255, 255, 0.6); }
-.sc-mini .sc-stat.sc-est b::before { content: "~"; }
 .sc-mini .sc-mini-sub { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--sc-dim); white-space: nowrap; }
 .sc-mini .sc-mini-sub img,
 .sc-mini .sc-mini-sub .flag { width: 16px !important; height: auto !important; border-radius: 2px; margin: 0 !important; }

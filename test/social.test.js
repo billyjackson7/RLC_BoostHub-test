@@ -6,13 +6,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { validateManifest } = require("../core/kernel/manifest");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const S = require("../core/plugins/social/logic");
 const T = require("../core/plugins/social/texts");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "social");
 
@@ -138,7 +138,7 @@ function career() {
 }
 
 function boot(state) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-social-"));
+  const base = tempDir("rlc-social-");
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "social"), { recursive: true });
   const kernel = new Kernel({ coreVersion: "0.2.0-beta.20", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger: new Logger({ console: false }), pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
   let saves = 0;

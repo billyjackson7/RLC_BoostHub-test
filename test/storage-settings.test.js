@@ -3,13 +3,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { JsonFile, SaveStore } = require("../core/kernel/storage");
 const { SettingsRegistry } = require("../core/kernel/settings");
 const { EventBus } = require("../core/kernel/events");
+const { tempDir } = require("./fixtures/temp");
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "rlc-test-"));
+const tmp = () => tempDir("rlc-test-");
 
 test("JsonFile: atomic save and backup fallback", () => {
   const dir = tmp();

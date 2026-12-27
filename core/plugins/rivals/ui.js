@@ -197,6 +197,7 @@ module.exports = function activate(ctx) {
     const bestOf = await ctx.ui.choice({
       kicker: t(L("Showmatch · 1v1 gegen {name}", "Showmatch · 1v1 vs {name}"), { name }),
       title: L("Wie viele Spiele?", "How many games?"),
+      text: typeof RLC !== "undefined" && RLC.mutators ? RLC.mutators.line("show") : "",
       options: [1, 3, 5, 7].map((n) => ({
         label: n === 1 ? t(L("Ein Spiel", "One game")) : `Best of ${n}`,
         hint: n === 1 ? t(L("Ein Spiel entscheidet.", "One game decides.")) : t(L("Wer zuerst {k} Spiele gewinnt.", "First to win {k} games."), { k: Math.floor(n / 2) + 1 }),
@@ -695,6 +696,11 @@ module.exports = function activate(ctx) {
   }
   ctx.on("note", (n) => {
     notify([n]);
+    if (host && host.isConnected) load();
+  });
+  // played with mutators: nothing counts, the showmatch is still open
+  ctx.on("fun", (r) => {
+    ctx.ui.toast(t(L("{a}:{b} mit Mutators: zählt nicht, das Showmatch ist noch offen.", "{a}:{b} with mutators: it does not count, the showmatch is still open."), { a: r.home, b: r.away }));
     if (host && host.isConnected) load();
   });
   // a showmatch played in Rocket League is over: its result, with the user's word afterwards

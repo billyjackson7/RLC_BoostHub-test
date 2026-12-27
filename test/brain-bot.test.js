@@ -8,6 +8,19 @@ const assert = require("node:assert/strict");
 const BR = require("../core/plugins/bot-tuning/brain");
 const P = require("../core/plugins/bot-tuning/presets");
 
+test("brain: a player's attributes make his traits, before his style; without them the style does", () => {
+  const attrs = { off: 6, def: -7, pas: 0, com: -2, dem: -5, mec: 8 };
+  const p = BR.profileFor({ id: 4, rankIndex: 13, playstyle: { main: "bruiser" }, attrs });
+  assert.ok(p.traits.air_mechanics > 1.6 && p.traits.ground_mechanics > 1.6 && p.traits.aggression > 1.4);
+  assert.ok(p.traits.defensive_discipline < 0.5 && p.traits.demolition < 0.7);
+  assert.equal(p.traits.teamplay, 1);
+  assert.deepEqual(Object.keys(p.traits).sort(), BR.TRAITS.slice().sort());
+  assert.deepEqual(BR.profileFor({ id: 4, rankIndex: 13, playstyle: { main: "bruiser" } }).traits, BR.traitsFor(4, "aggressive"));
+  const off = BR.profileFor({ id: 4, rankIndex: 13, attrs, styles: false });
+  assert.ok(Object.values(off.traits).every((v) => v === 1), "player styles switched off: all neutral");
+  for (const v of Object.values(BR.traitsFromAttrs({ off: 99, def: -99 }))) assert.ok(v >= 0.1 && v <= 1.9);
+});
+
 test("brain: one tier per rank, Bronze I to SSL, sharper as the rank goes up; Diamond II as proposed", () => {
   assert.equal(BR.TIERS.length, P.RANKS.length);
   BR.TIERS.forEach((row, i) => {

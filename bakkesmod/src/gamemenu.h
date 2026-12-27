@@ -19,16 +19,19 @@
 #include <string>
 #include <vector>
 
+#include "json.h"
+
 namespace rlcc {
 namespace gamemenu {
 
 enum class Context { None, Pause, Post };
 enum class Shown { Closed, Open, Away, Resuming };  // Away: Rocket League's menus have the screen (settings)
-enum class Action { Resume, Settings, Stats, Forfeit, SearchAgain, ToHub, Cancel };
+enum class Action { Resume, Settings, Stats, SetResult, SimRest, Forfeit, SearchAgain, ToHub, ApplyResult, Cancel };
 enum class Page { Result, Stats, Analysis, Highlights };
 
 constexpr int64_t kResumeMs = 1500;   // after asking Rocket League to resume: closed for good after this
 constexpr int64_t kForfeitHoldMs = 1200;
+constexpr int64_t kAnswerMs = 15000;  // the hub takes a result this long at most, then the menu says that nothing came
 constexpr int kPages = 4;
 
 struct Item {
@@ -63,10 +66,71 @@ struct Profile {
 	bool canSearch = false;   // after the match: "Search again" (ranked)
 	bool post = true;         // our end screen after the match (off: the menu inside the game shows the result itself)
 	bool canForfeit = false;  // the user may give up (forfeit profile "you")
+	bool canSetResult = false, canSimRest = false;  // the hub takes a result by hand / plays the rest itself ("match-result")
+	int match = -1;           // the hub's number of the match
 	std::string sub;          // the user's card after the match: "CHAMPION II · 1214 MMR", "SEASON 2 · TEAM VITALITY"
 	Report report;
 	std::string tag;          // the badge on the card: the club's tag or the rank's short form ("VIT", "C2")
 };
+
+struct Snap;
+/**
+ * A left click comes to us twice: from the mouse, and from the buttons Rocket League hands its menus (which is the only
+ * one while the mouse is not given to us). Both counted, and one click on "Set result" was two goals or three.
+ */
+struct Clicks {
+	int64_t mouse = -100000, game = -100000;
+	/** is there a click now that was not counted yet? */
+	bool one(bool fromMouse, bool fromGame, int64_t now) {
+		if (fromMouse) {
+			mouse = now;
+			return now - game > 150;  // the game was first with this one
+		}
+		if (!fromGame) return false;
+		const bool again = now - mouse < 1000 || now - game < 40;  // the mouse reaches us: it says it all
+		if (now - mouse >= 1000) game = now;
+		return !again;
+	}
+};
+
+/**
+ * "Set result": the score, and everybody's goals, assists and saves, filled from the match as it stands. Lines: 0 the
+ * score (two values), one per player (goals, assists, saves), then overtime, then "Apply". What is entered always
+ * fits together: a player's goal raises the team's score when it has to, the score never goes below the goals of its
+ * players, and nobody assists more goals than were scored. Goals of the score that no player has are said (openGoals):
+ * the hub gives them to the team's players, the user's own numbers stay.
+ */
+struct EditRow {
+	std::string name;
+	int team = 0;
+	bool me = false, bot = false;
+	int v[3] = {0, 0, 0};  // goals, assists, saves
+	int shots = 0;
+};
+struct ResultEdit {
+	int score[2] = {0, 0};
+	bool ot = false;
+	std::vector<EditRow> rows;  // blue first
+	int line = 0, col = 0;
+	int lines() const { return static_cast<int>(rows.size()) + 3; }
+	int otLine() const { return static_cast<int>(rows.size()) + 1; }
+	int applyLine() const { return static_cast<int>(rows.size()) + 2; }
+	int cols(int l) const { return l == 0 ? 2 : l <= static_cast<int>(rows.size()) ? 3 : 1; }
+};
+ResultEdit editFrom(const Snap& s);
+/** to another value: dx within the line, dy to another line (the nearest column there) */
+void editMove(ResultEdit& e, int dx, int dy);
+/** the value in focus up or down (overtime: turned over) */
+void editStep(ResultEdit& e, int by);
+/** the value in focus set (a digit key) */
+void editSet(ResultEdit& e, int value);
+/** why it cannot be applied yet: "draw", or "" */
+std::string editWhy(const ResultEdit& e);
+/** how many goals of the score no player has */
+int openGoals(const ResultEdit& e);
+/** the "match-result" event: what was entered ("set") or the match as it stands ("sim") */
+Json resultEvent(int match, const ResultEdit& e, int myTeam);
+Json simEvent(int match, const Snap& s);
 
 struct State {
 	Context ctx = Context::None;
@@ -74,6 +138,10 @@ struct State {
 	int focus = 0;            // the action in focus
 	Page page = Page::Result;
 	bool stats = false;       // the pause shows the scoreboard instead of its rows ("Match stats")
+	bool edit = false;        // the pause shows "Set result" instead of its rows
+	ResultEdit result;
+	int64_t asked = 0;        // a result went to the hub then: the menu waits for its answer
+	std::string said;         // what the hub said against it ("draw", "off", "no-answer" ...), shown until the next try
 	int who = -1;             // the end screen's player (an index into Snap::players; -1: the user)
 	std::string root;         // Rocket League's top menu when ours opened (we come back when it is top again)
 	int64_t at = 0;           // when the current shown-state began
@@ -217,6 +285,8 @@ std::string label(Action a, bool de);
 /** the line under an action (the pause's rows): "Back into the match", ... */
 std::string sublabel(Action a, bool de);
 std::string pageLabel(Page p, bool de);
+/** what the hub said against a result, in words */
+std::string whyText(const std::string& why, bool de);
 
 }  // namespace gamemenu
 }  // namespace rlcc

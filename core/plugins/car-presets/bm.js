@@ -27,7 +27,9 @@ const { boardPictures } = require("./board-picture");
 const { matchToken } = require("../ranked/quick-chat");
 
 /** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
-const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "title-fx"]);
+/** how long the look at the installed plugin counts */
+const INSTALLED_MS = 5000;
+const FOR_MATCH = new Set(["board", "match-length", "mutators", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "crew-look", "title-fx"]);
 
 /**
  * @param {any} ctx the plugin's ctx
@@ -61,10 +63,17 @@ module.exports = function bakkes(ctx, api) {
     const d = bmDir();
     return d ? link.paths(d) : null;
   }
+  /** asked many times a minute by everything that looks at Rocket League, and each time three files were read: what was
+   *  found counts for a few seconds (looked at anew after we changed something: forgetInstalled) */
+  let installedAt = 0;
+  let installedWas = /** @type {any} */ (null);
+  const forgetInstalled = () => void (installedAt = 0);
   function installed() {
     const d = bmDir();
     if (!d) return { bm: false, dll: false, line: false, same: false };
-    return bmInstall.state({ bmDir: d, dll: DLL_SRC });
+    const now = Date.now();
+    if (!installedWas || installedWas.dir !== d || now < installedAt || now - installedAt >= INSTALLED_MS) (installedWas = { dir: d, state: bmInstall.state({ bmDir: d, dll: DLL_SRC }) }), (installedAt = now);
+    return installedWas.state;
   }
   const lang = () => (String(ctx.game.language() || "").toLowerCase().startsWith("de") ? "de" : "en");
   const careerKey = () => String(game("saveId") || "");
@@ -172,6 +181,7 @@ module.exports = function bakkes(ctx, api) {
     if (installing) return;
     const dir = bmDir();
     if (!dir) return;
+    forgetInstalled();
     const st = installed();
     if (!st.bm) return sayOnce("BakkesMod plugin: BakkesMod was not found yet");
     const want = enabled();
@@ -198,12 +208,14 @@ module.exports = function bakkes(ctx, api) {
       installing = true;
       try {
         const r = await bmInstall.hotSwap({ bmDir: dir, dll: DLL_SRC, send: (cmds) => send(cmds, 3000) });
+        forgetInstalled();
         lastInstall = { ok: r.ok, changed: r.changed, why: r.why || null, at: Date.now(), hot: true };
         if (r.ok && r.changed) {
           saidInstall = "";
           log.info(`BakkesMod plugin updated while Rocket League runs: ${r.actions.join("; ")}`);
         } else if (!r.ok) sayOnce(`BakkesMod plugin not updated yet (Rocket League runs): ${r.why} (${r.actions.join("; ") || "nothing done"})`);
       } catch (e) {
+        forgetInstalled();
         lastInstall = { ok: false, changed: false, why: String((e && e.message) || e), at: Date.now(), hot: true };
         log.warn("BakkesMod plugin (while Rocket League runs): " + ((e && e.message) || e));
       } finally {
@@ -215,12 +227,14 @@ module.exports = function bakkes(ctx, api) {
     try {
       const running = await rlRunning();
       const r = want ? bmInstall.install({ bmDir: dir, dll: DLL_SRC, running }) : bmInstall.uninstall({ bmDir: dir, running });
+      forgetInstalled();
       lastInstall = { ok: r.ok, changed: r.changed, why: r.why || null, at: Date.now() };
       if (r.ok && r.changed) {
         saidInstall = "";
         log.info(`BakkesMod plugin ${want ? "installed" : "removed"}: ${r.actions.join("; ")}`);
       } else if (!r.ok) sayOnce(`BakkesMod plugin not ${want ? "installed" : "removed"} yet: ${r.why}`);
     } catch (e) {
+      forgetInstalled();
       lastInstall = { ok: false, changed: false, why: String((e && e.message) || e), at: Date.now() };
       log.warn("BakkesMod plugin: " + ((e && e.message) || e));
     } finally {
@@ -229,7 +243,7 @@ module.exports = function bakkes(ctx, api) {
   }
 
   // the setup wizard looks at the install and starts it now (same rules: only while Rocket League is closed)
-  const bmPluginState = () => ({ ...installed(), dir: bmDir(), enabled: enabled(), shipped: fs.existsSync(DLL_SRC), alive: !!status().alive, last: lastInstall });
+  const bmPluginState = () => (forgetInstalled(), { ...installed(), dir: bmDir(), enabled: enabled(), shipped: fs.existsSync(DLL_SRC), alive: !!status().alive, last: lastInstall });
   // your career picture as a file Rocket League can load (ranked's end screen uses it too)
   const pictures = boardPictures({ win: () => ctx.game.get("main", "win"), warn: (m, e) => log.warn(m, e) });
   if (ctx.services && typeof ctx.services.provide === "function") {
@@ -264,6 +278,21 @@ module.exports = function bakkes(ctx, api) {
         api.wearTogether(fx || null);
         return true;
       },
+      /** what you drive, for the people you play with: { code, wrap, bare } (wrap: { blue, orange }, each { hash, file,
+       *  body }; bare: { blue: true, orange: true }, the teams without any decal) */
+      myLook() {
+        const x = enabled() && typeof api.matchNow === "function" ? api.matchNow() : null;
+        return x && x.code ? x : null;
+      },
+      /** what your team mates (bots) of the match being built drive: [{ name, also, code, wrap }] */
+      crewLooks: () => (typeof api.crewLooks === "function" ? api.crewLooks() : []),
+      /** co-op: the people's cars and decals in this Rocket League; host: this one is the server and puts the presets on */
+      guestLooks(list, host) {
+        const f = files();
+        if (!f || !enabled() || !installed().dll) return false;
+        link.send(f, "crew-look", { list, from: "friends", paint: !host });
+        return true;
+      },
       /** a ranked match together (ranked's coop.js): its board here and for the friends, m: { mode, rank, opp,
        *  clans }; false when the plugin is off or not there */
       sendRankedBoard: (m) => sendRankedBoard(m),
@@ -293,7 +322,7 @@ module.exports = function bakkes(ctx, api) {
     const f = files();
     if (!f || !isCareer(state) || !installed().dll) return;
     const d = dataOf(state);
-    const body = { career: careerKey(), careerName: careerName(), lang: lang(), active: d.active, presets: d.presets };
+    const body = { career: careerKey(), careerName: careerName(), lang: lang(), active: d.active, presets: d.presets, decals: typeof api.decals === "function" ? api.decals() : [] };
     const text = JSON.stringify(body);
     if (text === published) return;
     try {
@@ -313,19 +342,31 @@ module.exports = function bakkes(ctx, api) {
     return d.bmPending;
   }
 
+  /**
+   * The editor inside Rocket League knows nothing of a preset's id (a team mate drives it by that), and a plugin from
+   * before v0.3.0-beta.30 nothing of a decal of your own: both stay, the decal unless another one was picked there.
+   */
+  function keepWhatItDoesNotKnow(was, now) {
+    const out = { ...now, id: was.id };
+    if ("wrap" in now) return out;
+    const decal = (p) => JSON.stringify([(p.items && p.items.decal && p.items.decal.id) || 0, (p.orange && p.orange.decal && p.orange.decal.id) || 0]);
+    if (was.wrap && decal(was) === decal(now)) out.wrap = was.wrap;
+    return out;
+  }
+
   /** a preset saved in the editor inside Rocket League: into its career */
   function importSaved(ev, state) {
     const preset = ev && ev.preset && typeof ev.preset === "object" ? ev.preset : null;
     if (!preset) return false;
     const d = JSON.parse(JSON.stringify(dataOf(state)));
     let i = Number.isInteger(ev.index) ? ev.index : -1;
-    if (i >= 0 && i < d.presets.length) d.presets[i] = preset;
+    if (i >= 0 && i < d.presets.length) d.presets[i] = keepWhatItDoesNotKnow(d.presets[i], preset);
     else if (d.presets.length < model.MAX_PRESETS) {
       d.presets.push(preset);
       i = d.presets.length - 1;
     } else {
       i = 0;
-      d.presets[0] = preset;
+      d.presets[0] = keepWhatItDoesNotKnow(d.presets[0], preset);
     }
     d.active = i; // what was built in the game is what you drive
     setData(state, d);
@@ -348,6 +389,11 @@ module.exports = function bakkes(ctx, api) {
         ctx.data.save();
         log.info(`a preset saved in Rocket League waits for its career "${ev.careerName || ev.career || "?"}"`);
       }
+    } else if (ev.event === "decal-want") {
+      // the editor in Rocket League points at a decal of the player's own: its picture for the car, then the list again
+      const hash = String(ev.hash || "");
+      if (typeof api.decals !== "function" || !api.decals().some((d) => d.hash === hash)) return;
+      if (api.readyDecal(hash)) publish(ctx.game.state());
     } else if (ev.event === "closed") ctx.ui.push("bm", { kind: "closed", saved: !!ev.saved });
     else if (ev.event === "thumbs") want(Array.isArray(ev.want) ? ev.want : []);
     else if (ev.event === "game-thumbs") gamePictures(ev);
@@ -375,6 +421,12 @@ module.exports = function bakkes(ctx, api) {
     } else if (ev.event === "game-menu") {
       // our menu in Rocket League: "Back to the hub" (keep-rl-open brings the hub up)
       ctx.events.emit("bm:game-menu", { action: String(ev.action || "") });
+    } else if (ev.event === "match-result") {
+      // "Set result" or "Sim the rest" of the pause menu, with the match as it stands (the plugin sim-rest ends it)
+      const n = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
+      const score = Array.isArray(ev.score) ? [n(ev.score[0], 99), n(ev.score[1], 99)] : [0, 0];
+      const players = (Array.isArray(ev.players) ? ev.players : []).slice(0, 8).filter((p) => p && typeof p === "object").map((p) => ({ name: String(p.name || "").slice(0, 40), team: p.team === 1 ? 1 : 0, bot: !!p.bot, me: !!p.me, score: n(p.score, 9999), goals: n(p.goals, 99), assists: n(p.assists, 99), saves: n(p.saves, 99), shots: n(p.shots, 199) }));
+      if (ev.action === "set" || ev.action === "sim") ctx.events.emit("bm:match-result", { action: ev.action, match: ev.match, score, overtime: !!ev.overtime, seconds: n(ev.seconds, 3600), players });
     } else if (ev.event === "next-match") {
       // the user held the key after a ranked match: search again (the ranked plugin queues the same mode)
       const mode = Number(ev.mode);
@@ -390,6 +442,14 @@ module.exports = function bakkes(ctx, api) {
       const score = Array.isArray(ev.score) ? [n(ev.score[0], 99), n(ev.score[1], 99)] : [0, 0];
       const goals = (Array.isArray(ev.goals) ? ev.goals : []).slice(0, 60).map((g) => ({ team: g && g.team === 1 ? 1 : 0, t: n(g && g.t, 36000) }));
       ctx.events.emit("bm:match-report", { team: ev.team === 1 ? 1 : 0, score, overtime: !!ev.overtime, online: !!ev.online, hub: !!ev.hub, players, heat, goals, at: Date.now() });
+    } else if (ev.event === "frames") {
+      // how fluent the match ran on this PC: the average hides every stutter, so the slowest 1% and the pauses are said too
+      const n = (/** @type {any} */ x, /** @type {number} */ max) => Math.max(0, Math.min(max, Number(x) || 0));
+      const f = { seconds: Math.round(n(ev.seconds, 7200)), fps: Math.round(n(ev.fps, 2000)), low: Math.round(n(ev.low, 2000)), pauses: Math.round(n(ev.pauses, 1e5)), ours: Math.round(n(ev.ours, 1000) * 100) / 100, worst: Math.round(n(ev.worst, 1e5) * 10) / 10, cars: Math.round(n(ev.cars, 16)) };
+      const when = ev.start === true ? "the first minute and a half of the match" : "the match";
+      log.info(`${when} ran at ${f.fps} fps, the slowest 1% at ${f.low}, ${f.pauses} pause(s) of 50 ms and more in ${f.seconds} s with ${f.cars} cars; BoostHub's part ${f.ours} ms a picture (longest ${f.worst})`);
+      // the bots are judged by the match itself, and only on the PC they run on
+      if (ev.start !== true && ev.guest !== true) ctx.events.emit("bm:frames", f);
     } else if (ev.event === "match-event") {
       // a moment of the hub's offline match as it happens (kickoff, goal, save, demo, clock, overtime, end): the
       // commentator plugin checks and calls it (its README.md has the fields); passed on as it came
@@ -446,17 +506,45 @@ module.exports = function bakkes(ctx, api) {
   }
 
   /**
+   * The body of the car in the player's own Rocket League garage, as our plugin saw it last (0: never yet). Kept, so it
+   * is known while Rocket League is closed. The base game only knows the car that was on the pitch last, and that one
+   * may have worn a preset.
+   */
+  function ownBody() {
+    const d = ctx.data.get();
+    const seen = Math.floor(Number(status().ownBody) || 0);
+    if (seen > 0 && seen < 1e6 && seen !== d.ownBody) {
+      d.ownBody = seen;
+      ctx.data.save();
+    }
+    return Number(d.ownBody) || 0;
+  }
+
+  /**
    * The preset of the coming match as its item mod code ("" = your own car): our plugin puts it on the car as well.
    * BakkesMod's item mod (the base game's locker) brings decal, wheels and paints, but no longer the car's body, so
    * a Fennec preset drove as your own Octane. The command waits in the inbox when Rocket League starts only now, and
    * goes out again when Rocket League is restarted for that match (matchId: the pending career match, if it is one).
    */
-  function matchLook(code, matchId) {
+  function matchLook(code, matchId, wrap, bare) {
     const f = files();
     if (!f || !enabled() || !installed().dll) return;
     const p = { code: typeof code === "string" ? code : "" };
+    if (wrap && p.code) p.wrap = wrap;
+    if (bare && p.code) p.bare = bare;
     if (matchId != null) sendForMatch(f, "match-look", p, matchId);
     else link.send(f, "match-look", p);
+  }
+
+  /**
+   * The team mates' looks for the match being built: { list: [{ name, also, code, wrap }] }. The plugin finds the
+   * players by their name and puts on what the match file could not say.
+   */
+  function crewLook(payload, matchId) {
+    const f = files();
+    if (!f || !enabled() || !installed().dll) return;
+    if (matchId != null) sendForMatch(f, "crew-look", payload, matchId);
+    else link.send(f, "crew-look", payload);
   }
 
   /** Rocket League stood still (freeze.txt, bakkesmod/src/freeze.h): where, into our log, which is what users send */
@@ -475,6 +563,10 @@ module.exports = function bakkes(ctx, api) {
    * older plugin says nothing and is left alone.
    */
   let freeAt = 0;
+  /** which decals a look has, as the plugin says it in its status ("lookWrap") */
+  const wrapKey = (w) => (w ? `${(w.blue && w.blue.hash) || ""}|${(w.orange && w.orange.hash) || ""}` : "");
+  /** the teams without any decal, as the plugin says it ("lookBare"): the code cannot (model.js NO_DECAL) */
+  const bareKey = (b) => (b && b.blue ? "b" : "") + (b && b.orange ? "o" : "");
   function freeLook() {
     const f = files();
     if (!f || !enabled()) return;
@@ -482,10 +574,11 @@ module.exports = function bakkes(ctx, api) {
     if (!st.alive || typeof st.look !== "string" || !["menu", "freeplay"].includes(st.where)) return;
     const now = Date.now();
     if (now - freeAt < 900) return; // the last one is still on its way
-    const code = api.freeCode();
-    if (code === st.look) return;
+    const { code, wrap, bare } = api.freeCode();
+    // an older plugin knows no decals of ours and does not say which it has
+    if (code === st.look && (typeof st.lookWrap !== "string" || st.lookWrap === wrapKey(wrap)) && (typeof st.lookBare !== "string" || st.lookBare === bareKey(bare))) return;
     freeAt = now;
-    link.send(f, "free-look", { code });
+    link.send(f, "free-look", { code, ...(wrap ? { wrap } : {}), ...(bare ? { bare } : {}) });
   }
 
   /** stop the live look before a career match (the hub's Locker owns the item mod then); waits up to 1.5 s */
@@ -748,6 +841,8 @@ module.exports = function bakkes(ctx, api) {
     const show = !ranked && !sixMans && !roadCup && !!(fx && fx.rlcShow);
     const rk = ctx.services && typeof ctx.services.has === "function" && ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
     const rtp = ctx.services && typeof ctx.services.has === "function" && ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null;
+    const rest = ctx.services && typeof ctx.services.has === "function" && ctx.services.has("sim-rest") ? ctx.services.get("sim-rest") : null;
+    const offers = rest && typeof rest.offers === "function" && fx ? rest.offers(st, fx) : null;
     const de = lang() === "de";
     let title = "";
     if (ranked) title = `Ranked ${Number(fx.teamSize) || 2}v${Number(fx.teamSize) || 2}`;
@@ -767,7 +862,9 @@ module.exports = function bakkes(ctx, api) {
       /* avatar export is optional */
     }
     const isProRoadCup = Boolean(roadCup && (fx.rlcRoadCup.official || fx.rlcRoadCup.ewc || fx.rlcRoadCup.tier === "A" || fx.rlcRoadCup.tier === "S"));
-    const qcToken = matchToken(st, fx);
+    // the switch for RLCS and EWC is the bots' (bot-tuning); without that plugin everybody may chat
+    const bots = ctx.services && typeof ctx.services.has === "function" && ctx.services.has("bot-ranks") ? ctx.services.get("bot-ranks") : null;
+    const qcToken = matchToken(st, fx, !(bots && typeof bots.proChat === "function") || bots.proChat() !== false);
     // For a series (6Mans, Road cups): keep kind="ranked" so bot Quick Chat stays enabled, but only attach the full-time Ranked report card
     // on a potential series-deciding game (match point or Bo1) so intermediate games transition cleanly to Game N+1!
     const roadBestOf = Math.max(1, Number(fx?.bestOf) || (sixMans ? 5 : 1));
@@ -790,6 +887,8 @@ module.exports = function bakkes(ctx, api) {
       // the menu inside Rocket League shows the result itself (plugin "ingame"): no end screen after the last game
       endMenu: /** @type {any} */ (globalThis).__rlcIngameHost && (ranked || (Number(fx?.homeWins) || 0) + (Number(fx?.awayWins) || 0) >= roadBestOf - 1) ? false : undefined,
       canSearch: ranked && !!(rk && typeof rk.nextOn === "function" && rk.nextOn()),
+      canSetResult: offers?.set || undefined,
+      canSimRest: offers?.sim || undefined,
       lang: de ? "de" : "en",
     };
     // the user's card on the end screen: the club and the season (a ranked or 6Mans match shows the rank there itself)
@@ -1068,7 +1167,9 @@ module.exports = function bakkes(ctx, api) {
     const preset = model.cleanPreset(p && p.preset, 0, cat());
     // the newest look wins: one the plugin has not read yet is replaced
     if (lastPreview) fs.rmSync(lastPreview, { force: true });
-    lastPreview = link.send(f, "preview", { preset, team: p && p.team === "orange" ? "orange" : "blue", lang: lang() });
+    const wrap = typeof api.wrapOf === "function" ? api.wrapOf(preset) : null;
+    const bare = typeof api.bareOf === "function" ? api.bareOf(preset) : null;
+    lastPreview = link.send(f, "preview", { preset, team: p && p.team === "orange" ? "orange" : "blue", lang: lang(), ...(wrap ? { wrap } : {}), ...(bare ? { bare } : {}) });
     return { ok: true, where: st.where, live: st.live || null };
   });
 
@@ -1196,7 +1297,20 @@ module.exports = function bakkes(ctx, api) {
   let held = false; // the worker waits for the end of a match
   let sweeping = false;
   /** pictures that cannot be made from this Rocket League (other encryption, no picture inside): not tried again */
-  const unmakeable = new Set();
+  let unmakeable = /** @type {any} */ (new Set());
+  /** the same between starts, as long as Rocket League is the same (thumb-notes.js) */
+  let notes = /** @type {any} */ (null);
+  function readNotes() {
+    const f = files();
+    const dir = cookedDir();
+    if (notes || !f || !dir) return notes;
+    const N = require("./thumb-notes");
+    notes = N.createNotes({ file: path.join(f.dir, "thumbs-none.json"), stamp: N.gameStamp(dir) });
+    unmakeable = notes.ours;
+    gameNone = notes.game;
+    gameOff = gameOff || notes.isOff();
+    return notes;
+  }
   let fileIdx = null;
   const thumbsWanted = () => enabled() && ctx.settings.get("thumbs") !== false;
 
@@ -1238,6 +1352,7 @@ module.exports = function bakkes(ctx, api) {
     worker.on("message", (m) => {
       if (m && m.idle) {
         workerIdleAt = Date.now();
+        if (sweeping && notes) notes.setDone();
         if (sweeping) log.info(`item pictures for Rocket League: ${thumbMade} made (of ${thumbTotal})`);
         sweeping = false;
         return;
@@ -1284,8 +1399,17 @@ module.exports = function bakkes(ctx, api) {
     const cooked = cookedFiles();
     if (!ins.dll || !idx || !cooked) return;
     const thumbsMod = require("./thumbs");
-    const jobs = bmItems.thumbPackages(idx).filter((p) => thumbsMod.exactFile(cooked, p));
-    if (!jobs.length) return;
+    const known = readNotes();
+    // what is made already, and what cannot be made: nothing to do for either (a start used to look at all of them again)
+    let there = new Set();
+    if (known && known.isDone())
+      try {
+        there = new Set(fs.readdirSync(files().thumbs).map((x) => x.toLowerCase()));
+      } catch (e) {
+        /* no picture yet */
+      }
+    const jobs = bmItems.thumbPackages(idx).filter((p) => !unmakeable.has(p.toLowerCase()) && !there.has(p.toLowerCase() + ".png") && thumbsMod.exactFile(cooked, p));
+    if (!jobs.length) return void (swept = true);
     const w = startWorker();
     if (!w) return;
     swept = true;
@@ -1301,7 +1425,7 @@ module.exports = function bakkes(ctx, api) {
   // same small PNGs as all the others. Asked once the pass over the readable packages is through, while the game
   // is there; what was made stays on disk, so every picture is asked for once.
   const gameAsked = new Map(); // package (lower case) -> when it was asked
-  const gameNone = new Set(); // the game has no picture for these either
+  let gameNone = /** @type {any} */ (new Set()); // the game has no picture for these either
   let gameOff = false; // this Rocket League gives no way to its pictures
   let gameQuiet = 0; // asked so many times in a row without one word back
   let gameEventAt = 0;
@@ -1328,6 +1452,8 @@ module.exports = function bakkes(ctx, api) {
     // only where the plugin works on them: in a match the 2700 names alone made the game wait, every 90 seconds
     const st = link.readStatus(f);
     if (!st.alive || (st.where !== "menu" && st.where !== "freeplay")) return;
+    // a match is about to start: Rocket League still says "menu", and would read the packages while it loads (a host's log)
+    if ((ctx.game.state() || {}).pendingMatch != null) return;
     const thumbsMod = require("./thumbs");
     const now = Date.now();
     // asked, and the plugin went quiet since (the game was closed with pictures still waiting): asked again
@@ -1369,6 +1495,7 @@ module.exports = function bakkes(ctx, api) {
     gameQuiet = 0;
     if (ev.off) {
       gameOff = true;
+      if (readNotes()) notes.setOff(true);
       log.info("item pictures: this Rocket League gives no way to the pictures in its closed packages");
       return;
     }
@@ -1444,7 +1571,11 @@ module.exports = function bakkes(ctx, api) {
       }
     });
 
+  /** Rocket League is not in a match now (closed, in the menu, in free play): what is sent still waits for the next one */
+  const beforeMatch = () => !["offline-match", "online"].includes(status().where);
+
   return {
+    beforeMatch,
     items,
     lists,
     find,
@@ -1454,8 +1585,10 @@ module.exports = function bakkes(ctx, api) {
     absent,
     publish,
     busy,
+    ownBody,
     stopForMatch,
     matchLook,
+    crewLook,
     sendBoard,
     dispose() {
       clearTimeout(first);

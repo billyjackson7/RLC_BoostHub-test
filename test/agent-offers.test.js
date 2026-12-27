@@ -5,13 +5,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
 const logic = require("../core/plugins/agent-offers/logic");
+const { tempDir } = require("./fixtures/temp");
 
 const DIR = path.join(__dirname, "..", "core", "plugins", "agent-offers");
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -63,7 +63,7 @@ const ENGINE = `
 `;
 
 function start(state, settings = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ao-"));
+  const base = tempDir("rlc-ao-");
   fs.cpSync(DIR, path.join(base, "p", "agent-offers"), { recursive: true });
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: path.join(base, "p"), source: "builtin" }] });

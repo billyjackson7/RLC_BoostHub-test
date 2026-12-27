@@ -33,6 +33,9 @@
  */
 
 const CLOSING_POLL_MS = 100;
+/** an interrupted match is called off some seconds after the start: looked at this often, this many times */
+const PENDING_MS = 1000;
+const PENDING_LOOKS = 20;
 /** a game window that is gone while a drill loads: looked at after this long, again after that long, at most so often */
 const HIDDEN_MS = 1500;
 const HIDDEN_AGAIN_MS = 5000;
@@ -299,6 +302,11 @@ module.exports = function activate(ctx) {
     const update = ctx.services && ctx.services.has("start-update") ? ctx.services.get("start-update") : null;
     if (update && typeof update.first === "function" && (await update.first()) === "restart") return;
     if (opening) return;
+    // Rocket League or the PC went off in the middle of a match: the career still has it as running for the first
+    // seconds, until the hub has called it off. Without this look the game was not opened at all after a crash, and the
+    // menu that lives in it never showed. A match that really starts opens the game its own way
+    await module.exports.calledOff(() => (ctx.game.state() || {}).pendingMatch != null);
+    if (opening) return;
     const machine = ctx.game.get("main", "machine");
     const open = mainFn("openGameInMenu");
     if (!machine || !machine.rl || !open) return;
@@ -323,7 +331,7 @@ module.exports = function activate(ctx) {
       return;
     }
     const state = ctx.game.state();
-    if (state && state.pendingMatch != null) return; // a match is being started right now: the game opens it its way
+    if (state && state.pendingMatch != null) return void ctx.log.info("Rocket League with the hub: a match is being started, it opens the game itself");
     let ok = false;
     opening = "launching";
     rlTick();
@@ -693,6 +701,10 @@ module.exports = function activate(ctx) {
     const bring = () => {
       const st = ctx.game.state();
       if (!st || st.pendingMatch == null) return; // the match is over or was cancelled: leave the focus alone
+      // the intro before a final runs in the hub's window while the match loads (walkout): Rocket League comes to the
+      // front when it is through, at the latest with "match loaded"
+      const intro = ctx.services.has("walkout") ? ctx.services.get("walkout") : null;
+      if (intro && intro.covers()) return;
       const focus = module.exports.focusRocketLeague;
       focus((/** @type {string} */ res) => {
         if (seq !== focusSeq || told) return;
@@ -1479,3 +1491,9 @@ module.exports.rlRunningAsync = rlRunningAsync;
 module.exports.keepPosters = keepPosters;
 module.exports.rlRunning = rlRunning;
 module.exports.startedForRlbot = startedForRlbot;
+
+/** waits until no match is pending any more, at most PENDING_LOOKS looks long; true: it was called off */
+module.exports.calledOff = async (/** @type {() => boolean} */ pending, looks = PENDING_LOOKS, ms = PENDING_MS) => {
+  for (let i = 0; i < looks && pending(); i++) await new Promise((r) => setTimeout(r, ms));
+  return !pending();
+};

@@ -41,7 +41,7 @@ const SYSTEMS = [
 ];
 const systemOf = (id) => SYSTEMS.find((s) => s.id === id) || null;
 const TIERS = require("./brain/tiers.json").tiers;
-const TRAITS = ["aggression", "ground_mechanics", "air_mechanics", "boost_greed", "defensive_discipline", "teamplay"];
+const TRAITS = ["aggression", "ground_mechanics", "air_mechanics", "boost_greed", "defensive_discipline", "teamplay", "demolition"];
 
 /** trait sets per style (1 = neutral, 0..2) */
 const STYLES = {
@@ -98,6 +98,22 @@ function styleOf(id, playstyle) {
   return PICK[hash(`brain-style:${id}`) % PICK.length];
 }
 
+/** the traits from a player's attributes (plugin "attributes": how far each value is from his overall) */
+const PER_POINT = 0.09; // +-10 points: 1.9 and 0.1
+function traitsFromAttrs(a) {
+  const v = (k) => (Number.isFinite(Number(a && a[k])) ? Number(a[k]) : 0);
+  const of = (x) => round(clamp(1 + x * PER_POINT, 0.1, 1.9), 2);
+  return {
+    aggression: of(v("off")),
+    ground_mechanics: of(v("mec")),
+    air_mechanics: of(v("mec")),
+    boost_greed: of(v("off") * 0.5),
+    defensive_discipline: of(v("def")),
+    teamplay: of(v("pas")),
+    demolition: of(v("dem")),
+  };
+}
+
 /**
  * The traits of a player: his style's set, each moved a little by his id (two "aggressive" players are not
  * clones), the same every match. `styles` false: all neutral (1.0).
@@ -106,11 +122,12 @@ function traitsFor(id, style, styles = true) {
   if (!styles) return Object.fromEntries(TRAITS.map((k) => [k, 1]));
   const base = STYLES[style] || STYLES.balanced;
   const r = rng(hash(`brain-traits:${id}`));
-  return Object.fromEntries(TRAITS.map((k) => [k, round(clamp(base[k] + (r() - 0.5) * 0.3, 0.2, 1.9), 2)]));
+  // no style says anything about demos: as he goes for the ball
+  return Object.fromEntries(TRAITS.map((k) => [k, round(clamp((base[k] === undefined ? base.aggression : base[k]) + (r() - 0.5) * 0.3, 0.2, 1.9), 2)]));
 }
 
 /**
- * The profile JSON for one player. o: { id, name, rankIndex, playstyle, styles (on), scale: { temperature,
+ * The profile JSON for one player. o: { id, name, rankIndex, playstyle, attrs (his attributes, before the style), styles (on), scale: { temperature,
  * reaction, aim } (1 = the tier's own), decideHz, yieldMargin }
  */
 function profileFor(o) {
@@ -130,7 +147,7 @@ function profileFor(o) {
     reaction_delay_ms: Math.round(row.reaction_delay_ms * k(scale.reaction)),
     aim_noise_radians: round(row.aim_noise_radians * k(scale.aim), 4),
     style,
-    traits: traitsFor(o.id, style, styles),
+    traits: styles && o.attrs ? traitsFromAttrs(o.attrs) : traitsFor(o.id, style, styles),
     decide_hz: clamp(Number(o.decideHz) || 20, 10, 30),
     yield_margin: Number.isFinite(Number(o.yieldMargin)) ? clamp(Number(o.yieldMargin), 0, 1) : 0.25,
     seed: hash(`brain-seed:${o.id}`) % 2147483647,
@@ -172,4 +189,4 @@ function decideHzFor(light) {
   return light === "lightest" ? 12 : light === "light" ? 15 : 20;
 }
 
-module.exports = { ID, NAME, DIR, SCRIPT, SYSTEMS, systemOf, TIERS, TRAITS, STYLES, FROM_PLAYSTYLE, hash, tierOf, styleOf, traitsFor, profileFor, tomlFor, decideHzFor };
+module.exports = { ID, NAME, DIR, SCRIPT, SYSTEMS, systemOf, TIERS, TRAITS, STYLES, FROM_PLAYSTYLE, hash, tierOf, styleOf, traitsFor, traitsFromAttrs, profileFor, tomlFor, decideHzFor };

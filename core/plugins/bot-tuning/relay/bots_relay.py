@@ -31,8 +31,10 @@ is run directly, as if we were not there. A bot must never stand still because o
     spec (JSON, written by main.js next to the bot.toml):
       {"v": 1, "cmd": hub's run_command, "cwd": hub's root_dir, "hold": share,
        "rules": {"noBump", "yieldBall", "yieldWhen", "boostDiscipline", "passHelp", "teamwork"},
-       "chat": {"amount": off|few|normal|many, "lang": de|en, "opponents": bool,
+       "chat": {"amount": off|few|normal|many, "lang": de|en, "opponents": bool, "sorry": bool,
                 "where": game|rlbot, "box": the plugin's link folder (data\\rlcareercore) or null},
+       "attrs": {"off", "def", "pas", "com", "dem", "mec"} how far each value of the player is from his overall
+                (attrs.py); missing: he plays by his overall alone,
        "pads": "own" for a bot that copes with any arena's boost pads (else pads.py tells it the usual ones),
        "log": file for our few lines}
 """
@@ -50,6 +52,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import attrs as A  # noqa: E402
 import chat as C  # noqa: E402
 import human as H  # noqa: E402
 import ingame as G  # noqa: E402
@@ -114,12 +117,14 @@ class Brain:
             from timeline import Timeline
             self.timeline = Timeline(spec["timeline"])
         self.cfg = R.Config(spec.get("rules"))
-        self.rules = R.Rules(self.cfg)
+        self.style = A.Style(spec.get("attrs"))    # the player's attributes
+        self.rules = R.Rules(self.cfg, self.style)
         self.moments = R.Moments()
         talk = spec.get("chat") or {}
         self.chat_amount = str(talk.get("amount", "off"))
         self.chat_lang = str(talk.get("lang", "en"))
         self.chat_opponents = bool(talk.get("opponents", False))
+        self.chat_sorry = bool(talk.get("sorry", True))      # sorry for a mistake (rules.Moments)
         self.chat_ranked = bool(talk.get("ranked", bool(spec.get("timeline"))))
         self.chat_tier = int(talk.get("tier", 19)) if talk.get("tier") is not None else 19
         self.chatters = {}
@@ -370,6 +375,8 @@ class Brain:
         for kind, index in said:
             if self.quick and self.quick.order and kind in ("got_it", "take_shot", "yours", "defending"):
                 continue
+            if kind in C.APOLOGIES and not self.chat_sorry:
+                continue
             me = world.car(index)
             if me is None:
                 continue
@@ -381,13 +388,13 @@ class Brain:
             chatter = self.chatters.get(index)
             if chatter is None:
                 chatter = self.chatters[index] = C.Chatter(self.chat_lang, self.chat_amount,
-                                                           seed=(os.getpid() * 7919 + index))
+                                                           seed=(os.getpid() * 7919 + index), talk=self.style.talk)
             line = chatter.say(chat_kind, world.time, opponent=is_opp, answer=kind == "opp_thanks_2")
             if not line:
                 continue
             team_only = False if banter else G.team_only(chat_kind, human is not None and me.team == human.team)
             ids = {"got_it": 0, "take_shot": 1, "defending": 2, "yours": 3,
-                   "nice_shot": 4, "great_pass": 5, "thanks": 6, "what_save": 7, "sorry": 12}
+                   "nice_shot": 4, "great_pass": 5, "thanks": 6, "what_save": 7, "sorry": 12, "my_miss": 12}
             extra = {"quickId": ids[chat_kind]} if self.quick and chat_kind in ids else None
             delay = self.chat_rng.uniform(banter[1], banter[2]) if banter else C.delay_for(chat_kind, self.chat_rng)
             if delay > 0.0:
@@ -404,6 +411,14 @@ class Brain:
             note(msg)
 
     # ---- bot -> server
+    def as_wanted(self):
+        """Nothing of ours is in the bot's controls right now (no hold, no shaping, no rule at work): its message
+        goes on without being read, up to 120 times a second for each bot. The count for the log is kept."""
+        if self.broken or len(self.own) != 1 or self.hold > 0.0 or self.human.on or self.overrides:
+            return False
+        self.rate.inputs()
+        return True
+
     def controls(self, index, wanted):
         """The controls car `index` gets when its bot asks for `wanted` (a ControllerState), or None for
         the bot's own."""
@@ -499,7 +514,8 @@ class Link:
                         note(f"{self.brain.load.name}: loaded, told the plugin")
                 if kind == "input" and self.gate is not None:
                     self.gate.answered()
-                if kind in ("input", None) and not self.brain.broken and self.brain.own:
+                if kind in ("input", None) and not self.brain.broken and self.brain.own and not (
+                        kind == "input" and self.brain.as_wanted()):
                     try:
                         msg = self.flat.InterfacePacket.unpack(body).message
                         if isinstance(msg, self.flat.PlayerInput):
@@ -587,13 +603,16 @@ def serve(spec, flat, listener, server, brain, child_env=None):
     port = listener.getsockname()[1]
     env = dict(child_env if child_env is not None else os.environ,
                RLBOT_SERVER_IP="127.0.0.1", RLBOT_SERVER_PORT=str(port))
-    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True)
+    soft = L.soft_flags(spec)
+    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True, creationflags=soft)
     links = []
     level, label = brain.level, str((spec.get("perf") or {}).get("label") or "bot")
     stop = threading.Event()
     if level is not None:
         tree = L.Tree(child.pid)
         threading.Thread(target=L.watch, args=(tree, note, label, stop), daemon=True).start()
+    if soft:
+        threading.Thread(target=L.soft_end, args=(L.Tree(child.pid), brain.load, stop), daemon=True).start()
     try:
         while True:
             if child.poll() is not None and all(l.closed for l in links):

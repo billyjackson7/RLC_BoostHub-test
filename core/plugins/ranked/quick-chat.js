@@ -9,29 +9,31 @@ const TOKEN = /^[a-f0-9]{32}$/;
 /** the official events of the game (its RLCS, the EWC and their qualifiers) */
 const PRO_KINDS = ["open", "major", "lcq", "worlds", "ewc", "qualifier"];
 
-/** an RLCS or EWC match: no Quick Chat box and no banter in those (@param {any} state @param {any} fx) */
+/** an RLCS or EWC match, its qualifiers too: whether anybody chats there is a switch (@param {any} state @param {any} fx) */
 function proEvent(state, fx) {
   if (!fx) return false;
+  // the RLCS 1v1 and 2v2, and the World Cup: matches of their own without an event
+  if (fx.duelId != null || fx.wcId != null) return true;
   const cup = fx.rlcRoadCup;
   if (cup && (cup.official || cup.ewc || cup.tier === "A" || cup.tier === "S")) return true;
-  if (fx.rlcEvent && fx.rlcEvent.owner === "ewc") return true;
+  if (fx.rlcEvent && (fx.rlcEvent.owner === "ewc" || fx.rlcEvent.official)) return true;
   const ev = Array.isArray(state && state.events) ? state.events.find((/** @type {any} */ e) => e && e.id === fx.eventId) : null;
   return !!ev && PRO_KINDS.includes(ev.kind);
 }
 
 /**
  * The token of a match's Quick Chat (32 hex digits, the same for every game of a series), or null: no box in it.
- * Ranked, 6Mans and the Road to Pro cups carry their own. The invitationals and cups of the season (plugin
- * "tournaments"), showmatches and Kick Off have none, and were silent for it (issue 81): theirs comes from the match
- * itself, so Rocket League and the bots' relay get the same one. RLCS and EWC matches stay without, and so does
- * whatever the game brings that we do not know. (@param {any} state @param {any} fx)
+ * Ranked, 6Mans and the Road to Pro cups carry their own. Every other match has none, and was silent for it (issue 81,
+ * then the Open's qualifier while the midweek cup beside it had the box): theirs comes from the match itself, so Rocket
+ * League and the bots' relay get the same one.
+ * pro: the switch "Also in RLCS and EWC tournaments" (bot-tuning, chatPro): off, those matches are silent for
+ * everybody, the player's own box too. (@param {any} state @param {any} fx @param {boolean} [pro])
  */
-function matchToken(state, fx) {
-  if (!fx || fx.spectating || proEvent(state, fx)) return null;
+function matchToken(state, fx, pro) {
+  if (!fx || fx.spectating || (pro === false && proEvent(state, fx))) return null;
   const own = (fx.rlcRanked && fx.rlcRanked.timeline) || (fx.rlcSixMans && fx.rlcSixMans.timeline) || (fx.rlcRoadCup && fx.rlcRoadCup.timeline);
   if (own) return TOKEN.test(own) ? own : null;
-  const cup = fx.rlcEvent && fx.rlcEvent.owner === "tournaments" && !fx.rlcEvent.official;
-  if (fx.rlcRanked || (!cup && !fx.kickoff)) return null;
+  if (fx.rlcRanked) return null;
   const key = [state && state.season, state && state.userPlayerId, fx.id, fx.date, fx.homeId, fx.awayId];
   return crypto.createHash("sha256").update("boosthub-qc:" + JSON.stringify(key)).digest("hex").slice(0, 32);
 }

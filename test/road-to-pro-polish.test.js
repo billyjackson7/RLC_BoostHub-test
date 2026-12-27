@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const Lab = require("./fixtures/road-lab");
+const { tempDir } = require("./fixtures/temp");
 
 const road = (n) => require("../core/plugins/road-to-pro/" + n);
 const Handles = road("handles");
@@ -453,7 +454,7 @@ test("D1 start clamp, D1-C1 capped tournaments, oversubscribed quals/byes, longe
   assert.ok(Array.isArray(fx.rlcRoadCup.blue) && fx.rlcRoadCup.blue.length === 1);
   assert.ok(Array.isArray(fx.rlcRoadCup.orange) && fx.rlcRoadCup.orange.length === 1);
   const os = require("node:os");
-  const tmpBm = fs.mkdtempSync(require("node:path").join(os.tmpdir(), "rlc-bm-"));
+  const tmpBm = tempDir("rlc-bm-");
   lab.game.run("bmRoot = __v", tmpBm);
   const rep = lab.kernel.services.get("road-to-pro").menuReport(lab.state(), fx);
   assert.ok(rep && Array.isArray(rep.people) && rep.people.length === 2, `cup menuReport must have 2 people for Nexus HUD: ${JSON.stringify(rep)}`);

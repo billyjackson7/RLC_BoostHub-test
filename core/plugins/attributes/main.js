@@ -1,0 +1,192 @@
+// @ts-check
+"use strict";
+
+const M = require("./model");
+
+/**
+ * Player attributes (main process): the service "attributes" for every other plugin, what a player trained, and the
+ * effect in simulated games. In a match the Bots plugin asks forMatch() (bot-tuning, relay/attrs.py).
+ *
+ * Simulated games. The game draws the goals of both sides from their strength, then the scorers and assists by rating,
+ * and gives everybody the same saves. With the attributes
+ *   - OFF (and a little MEC) decide who scores, PAS who assists, DEF who saves: the totals stay the game's,
+ *   - OFF, MEC and PAS open a game, DEF, DEM and COM close it (opening): more or fewer goals for both sides. The six
+ *     offsets add up to zero, so the ratio of the two sides' goals stays exactly what the overalls make it.
+ */
+/** @param {any} ctx */
+module.exports = function activate(ctx) {
+  const store = ctx.store.define({ version: 1, defaults: () => ({ grown: {} }) });
+  const warned = new Set();
+  function safe(/** @type {string} */ what, /** @type {() => any} */ run, /** @type {any} */ fallback) {
+    try {
+      return run();
+    } catch (e) {
+      if (!warned.has(what)) {
+        warned.add(what);
+        ctx.log.warn(`${what}: ${(e && /** @type {any} */ (e).message) || e}`);
+      }
+      return fallback;
+    }
+  }
+  const on = (/** @type {string} */ key) => ctx.settings.get(key) !== false;
+
+  /** the game's player-bots module: a player's playstyle, whatever bot system the career is on */
+  let bots = /** @type {any} */ (undefined);
+  function styleOf(/** @type {any} */ player) {
+    if (bots === undefined) {
+      bots = safe("playstyles", () => {
+        const req = ctx.game.get("main", "require");
+        const m = typeof req === "function" ? req("./setup/player-bots") : null;
+        return m && typeof m.playstyleFor === "function" ? m : null;
+      }, null);
+    }
+    return bots ? safe("playstyle", () => bots.playstyleFor(player), null) : null;
+  }
+
+  // the league the user is measured against: worked out again when the day or the number of games changes
+  let table = /** @type {{ key: string, table: any } | null} */ (null);
+  function tableOf(/** @type {any} */ state) {
+    const list = state.players || [];
+    let games = 0;
+    for (const p of list) games += (p && p.season && p.season.games) || 0;
+    const key = `${state.currentDate}|${list.length}|${games}`;
+    if (!table || table.key !== key) table = { key, table: M.leagueTable(list) };
+    return table.table;
+  }
+  const isUser = (/** @type {any} */ state, /** @type {any} */ p) => !!p && (p.isUser === true || (!!state && state.userPlayerId != null && p.id === state.userPlayerId));
+  const grownOf = (/** @type {any} */ state) => (state ? safe("store", () => store.get(state).grown, null) : null) || {};
+
+  function shape(/** @type {any} */ player, /** @type {any} */ s) {
+    const state = s || ctx.game.state();
+    const user = isUser(state, player);
+    return M.shapeOf(player, { style: user ? null : styleOf(player), grown: grownOf(state)[player.id], user, table: user && state ? tableOf(state) : null });
+  }
+  // a simulated season asks for the same players again and again
+  let memo = /** @type {{ state: any, day: any, by: Map<any, any> }} */ ({ state: null, day: null, by: new Map() });
+  function cached(/** @type {any} */ state, /** @type {any} */ id) {
+    if (memo.state !== state || memo.day !== state.currentDate) memo = { state, day: state.currentDate, by: new Map() };
+    let v = memo.by.get(id);
+    if (!v) {
+      const p = (state.players || []).find((/** @type {any} */ x) => x && x.id === id);
+      v = p ? shape(p, state) : Object.fromEntries(M.KEYS.map((k) => [k, 0]));
+      memo.by.set(id, v);
+    }
+    return v;
+  }
+
+  ctx.services.provide("attributes", {
+    KEYS: M.KEYS,
+    shape,
+    values: (/** @type {any} */ player, /** @type {any} */ state) => M.valuesOf(player.rating, shape(player, state)),
+    /** the offsets a player's bot plays with, or null (switched off; the user's own car has no bot) */
+    forMatch: (/** @type {any} */ player) => {
+      const state = ctx.game.state();
+      return !player || !on("matches") || isUser(state, player) ? null : safe("match", () => shape(player, state), null);
+    },
+    /** he trained one value (a key, or a playstyle: its strongest value); his overall stays as it is */
+    grow: (/** @type {any} */ state, /** @type {any} */ id, /** @type {string} */ what, /** @type {number} */ by) => {
+      const key = M.KEYS.includes(what) ? what : M.mainOf(what);
+      if (!state || id == null || !key) return false;
+      const data = store.get(state);
+      if (!data.grown) data.grown = {};
+      data.grown[id] = M.grow(data.grown[id], key, by);
+      memo.state = null;
+      return key;
+    },
+  });
+
+  // ------------------------------------------------------------------ simulated games
+
+  const offset = (/** @type {any} */ state, /** @type {any} */ id, /** @type {string} */ k) => cached(state, id)[k] || 0;
+  const SCORE = { off: 0.07, mec: 0.02 };
+  const ASSIST = 0.09;
+  const SAVE = 0.09;
+  const OPEN = 0.012;
+
+  /** one of `ids`, drawn by weight with the game's own random source */
+  function pick(/** @type {any[]} */ ids, /** @type {(id: any) => number} */ weight, /** @type {() => number} */ rand) {
+    const w = ids.map(weight);
+    let x = rand() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < ids.length; i++) if ((x -= w[i]) <= 0) return ids[i];
+    return ids[ids.length - 1];
+  }
+  const effRating = () => ctx.game.get("league", "effRating");
+
+  let goals = /** @type {{ size: number } | null} */ (null); // the line-up whose goals are being shared out
+  if (ctx.hooks.has("league:attributeGoals") && ctx.hooks.has("league:weightedPick")) {
+    ctx.hooks.around("league:attributeGoals", (/** @type {Function} */ next, /** @type {any[]} */ ...args) => {
+      const outer = goals;
+      goals = on("sims") && Array.isArray(args[2]) ? { size: args[2].length } : null;
+      try {
+        return next(...args);
+      } finally {
+        goals = outer;
+      }
+    });
+    ctx.hooks.around("league:weightedPick", (/** @type {Function} */ next, /** @type {any} */ state, /** @type {any} */ rand, /** @type {any[]} */ ids, /** @type {any[]} */ ...rest) => {
+      if (!goals || !Array.isArray(ids) || ids.length < 2 || typeof rand !== "function") return next(state, rand, ids, ...rest);
+      const scorer = ids.length === goals.size;
+      const eff = effRating();
+      const weigh = safe("scorers", () => new Map(ids.map((id) => {
+        const p = (state.players || []).find((/** @type {any} */ x) => x && x.id === id);
+        const base = Math.max(5, (p ? (typeof eff === "function" ? eff(p) : Number(p.rating) || 60) : 55) - 50);
+        const by = scorer ? M.weight(offset(state, id, "off"), SCORE.off) * M.weight(offset(state, id, "mec"), SCORE.mec) : M.weight(offset(state, id, "pas"), ASSIST);
+        return [id, base * by];
+      })), null);
+      return weigh ? pick(ids, (id) => /** @type {number} */ (weigh.get(id)), rand) : next(state, rand, ids, ...rest);
+    });
+  } else ctx.log.warn("simulated games: scorers and assists stay the game's (attributeGoals not found)");
+
+  if (ctx.hooks.has("league:applyAppearance")) {
+    ctx.hooks.around("league:applyAppearance", (/** @type {Function} */ next, /** @type {any} */ state, /** @type {any[]} */ ids, /** @type {any} */ won, /** @type {any} */ rand, /** @type {any[]} */ ...rest) => {
+      const out = next(state, ids, won, rand, ...rest);
+      // only simulated games: a played one comes without the rates and its saves are real
+      if (!on("sims") || !rest.length || !out || !Array.isArray(out.lines) || out.lines.length < 2 || !(out.saves > 0)) return out;
+      return safe("saves", () => {
+        const who = out.lines.map((/** @type {any} */ l) => l.id);
+        const got = new Map(who.map((/** @type {any} */ id) => [id, 0]));
+        for (let i = 0; i < out.saves; i++) {
+          const id = pick(who, (x) => M.weight(offset(state, x, "def"), SAVE), rand);
+          got.set(id, got.get(id) + 1);
+        }
+        for (const l of out.lines) {
+          const p = (state.players || []).find((/** @type {any} */ x) => x && x.id === l.id);
+          const n = got.get(l.id);
+          if (p && p.season) p.season.saves += n - l.saves;
+          l.saves = n;
+        }
+        return out;
+      }, out);
+    });
+  } else ctx.log.warn("simulated games: saves stay the game's (applyAppearance not found)");
+
+  // how open a side's games are: its line-up's OFF + MEC + PAS (and so, minus, its DEF + DEM + COM)
+  const attack = /** @type {WeakMap<any, number>} */ (new WeakMap());
+  let undo = () => {};
+  const simModel = ctx.game.get("league", "simModel");
+  if (simModel && typeof simModel.rates === "function" && ctx.hooks.has("league:simCars")) {
+    ctx.hooks.after("league:simCars", (/** @type {any} */ cars, /** @type {any[]} */ [state, ids]) => {
+      if (on("sims") && Array.isArray(cars) && cars.length && Array.isArray(ids) && state)
+        safe("opening", () => attack.set(cars, ids.reduce((a, id) => a + offset(state, id, "off") + offset(state, id, "mec") + offset(state, id, "pas"), 0) / ids.length), null);
+      return cars;
+    });
+    const original = simModel.rates;
+    const wrapped = function (/** @type {any} */ a, /** @type {any} */ b, /** @type {any[]} */ ...rest) {
+      const r = original.call(simModel, a, b, ...rest);
+      const x = a && typeof a === "object" ? attack.get(a) : undefined;
+      const y = b && typeof b === "object" ? attack.get(b) : undefined;
+      if (!r || x === undefined || y === undefined || !(r.home >= 0) || !(r.away >= 0)) return r;
+      const k = Math.exp(OPEN * (x + y)); // their defence is minus their attack: the same factor for both sides
+      return { ...r, home: r.home * k, away: r.away * k };
+    };
+    simModel.rates = wrapped;
+    undo = () => {
+      if (simModel.rates === wrapped) simModel.rates = original;
+    };
+  } else ctx.log.warn("simulated games: the number of goals stays the game's (match model not found)");
+
+  // what the window cannot work out itself: what players trained
+  ctx.ui.snapshot((/** @type {any} */ state) => ({ grown: grownOf(state) }));
+
+  return { deactivate: () => undo() };
+};

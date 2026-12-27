@@ -164,8 +164,9 @@ function put(state, r, o) {
       return undefined;
     }
   };
-  // the season's numbers of everybody in it
-  for (const g of f.games)
+  // the season's numbers of everybody in it (a tournament with mutators is not in them)
+  const counts = !(f.rlcEvent && f.rlcEvent.mutators);
+  for (const g of counts ? f.games : [])
     for (const l of [...g.homeLines, ...g.awayLines]) {
       const p = byId(state.players, l.id);
       if (!p || !p.season) continue;
@@ -174,11 +175,11 @@ function put(state, r, o) {
     }
   const lines = { home: lineOf(f, f.homeId), away: lineOf(f, f.awayId) };
   const won = home > away;
-  run("applySeriesResult", lines.home, won);
-  run("applySeriesResult", lines.away, !won);
+  if (counts) run("applySeriesResult", lines.home, won);
+  if (counts) run("applySeriesResult", lines.away, !won);
   f.mvpId = known.has(Number(r.mvpId)) ? Number(r.mvpId) : -1;
   const mvp = byId(state.players, f.mvpId);
-  if (mvp && mvp.season) mvp.season.mvps = (mvp.season.mvps || 0) + 1;
+  if (counts && mvp && mvp.season) mvp.season.mvps = (mvp.season.mvps || 0) + 1;
   f.played = true;
   delete f.simmingGames;
   run("applyMatchMorale", byId(state.teams, f.homeId), lines.home, won, o.rand);

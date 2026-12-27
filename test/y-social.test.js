@@ -9,6 +9,7 @@ const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const DIR = path.join(__dirname, "..", "core", "plugins", "y-social");
 const engine = require(path.join(DIR, "engine.js"));
@@ -383,7 +384,7 @@ function fakeLeague() {
 }
 
 function boot(league, settings = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ysocial-"));
+  const base = tempDir("rlc-ysocial-");
   const dir = path.join(base, "builtin");
   fs.mkdirSync(dir, { recursive: true });
   fs.cpSync(DIR, path.join(dir, "y-social"), { recursive: true });
@@ -1107,7 +1108,7 @@ const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "sav
 const needSave = { skip: !fs.existsSync(SAVE) && "no player save on this machine" };
 
 test("y-social on a copy of the real save: series posts for the last series, 60 quiet days", needSave, () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ysocial-save-"));
+  const tmp = tempDir("rlc-ysocial-save-");
   const copy = path.join(tmp, "save.json");
   fs.copyFileSync(SAVE, copy);
   const real = JSON.parse(fs.readFileSync(copy, "utf8")).state;

@@ -47,6 +47,14 @@ class Chat(unittest.TestCase):
         self.assertGreater(hits, 40)
         self.assertLess(hits, 120, "few: well under half the chances")
 
+    def test_one_apology_for_one_mistake(self):
+        for seed in range(60):
+            c = C.Chatter("en", "many", seed=seed)
+            if c.say("my_miss", 100.0) is None:
+                continue
+            self.assertIsNone(c.say("sorry", 104.0), "not for the miss and again for the goal")
+            self.assertTrue(any(c.say("sorry", 200.0 + 20 * i) for i in range(5)), "the next mistake")
+
     def test_more_talk_with_many(self):
         count = lambda amount: sum(1 for i in range(300) if C.Chatter("en", amount, seed=i).say("got_it", 100.0))
         self.assertLess(count("few"), count("normal"))

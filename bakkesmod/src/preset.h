@@ -4,7 +4,8 @@
 //   { "name": "Auto 1",
 //     "items":  { "wheels": { "id": 1234, "paint": 3 }, ... },   both teams; a missing slot keeps your own item
 //     "orange": { "boost": { "id": 0 }, ... } | null,             orange only; id 0 = your own item there
-//     "colors": { "blue": "#rrggbb", "orange": "#rrggbb", "accent": "#rrggbb" } | null }
+//     "colors": { "blue": "#rrggbb", "orange": "#rrggbb", "accent": "#rrggbb" } | null,
+//     "wrap":   { "blue": "<id>", "orange": "<id>" | "" } | null }   decals of the player's own (no "orange": as blue)
 #pragma once
 
 #include <array>
@@ -45,21 +46,29 @@ struct PresetItem {
 	bool operator==(const PresetItem& o) const { return id == o.id && paint == o.paint; }
 };
 
+/** in the place of a decal of the player's own: no decal at all (the core's model.js NO_DECAL) */
+inline constexpr const char* kNoDecal = "none";
+
 struct Preset {
 	std::string name;
 	std::map<std::string, PresetItem> items;
 	std::map<std::string, PresetItem> orange;  // id 0: your own item on orange
 	std::map<std::string, std::string> colors;  // blue / orange / accent -> "#rrggbb"
+	std::string wrap;                           // a decal of the player's own, by its id ("" none)
+	std::optional<std::string> wrapOrange;      // orange: another one ("" none); nothing: the same
 
 	static Preset fromJson(const Json& j);
 	Json toJson() const;
 	/** the items on one team ("blue" or "orange"): orange changes on top of the blue items; id 0 = your own */
 	std::map<std::string, PresetItem> side(bool orangeTeam) const;
+	/** the own decal on one team ("" none), and another one on it (orange goes along with blue unless it has its own) */
+	const std::string& wrapOf(bool orangeTeam) const { return orangeTeam && wrapOrange ? *wrapOrange : wrap; }
+	void setWrap(bool orangeTeam, const std::string& id);
 	/** set an item for the team being edited: blue edits the shared items, orange the orange changes */
 	void setItem(const std::string& slot, bool orangeTeam, std::optional<PresetItem> item);
 	/** drop orange changes that equal the blue items, as the core does */
 	void tidy();
-	bool operator==(const Preset& o) const { return name == o.name && items == o.items && orange == o.orange && colors == o.colors; }
+	bool operator==(const Preset& o) const { return name == o.name && items == o.items && orange == o.orange && colors == o.colors && wrap == o.wrap && wrapOrange == o.wrapOrange; }
 };
 
 /** "#e5b453" -> {229, 180, 83} */

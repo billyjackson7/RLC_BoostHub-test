@@ -6,13 +6,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const R = require("../core/plugins/road-to-pro/logic");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "road-to-pro");
 
@@ -107,7 +107,7 @@ function creatorStub(base) {
 }
 
 function boot(game, opts = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-road-"));
+  const base = tempDir("rlc-road-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "road-to-pro"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "road-to-pro", f));

@@ -45,7 +45,7 @@ BALL = frozenset((CHALLENGE, SHOOT, CLEAR, SAVE, PASS, DRIBBLE, AERIAL, AIR_DRIB
 # which trait scales which action: (trait, share). W = 1 + share * (trait - 1), inside [0, 2]
 TRAIT_OF = {
     CHALLENGE: ("aggression", 1.0),
-    DEMO_CHASE: ("aggression", 1.0),
+    DEMO_CHASE: ("demolition", 1.0),
     SHOOT: ("aggression", 0.35),
     AERIAL: ("air_mechanics", 1.0),
     AIR_DRIBBLE: ("air_mechanics", 1.0),

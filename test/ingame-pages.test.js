@@ -5,7 +5,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { SettingsRegistry } = require("../core/kernel/settings");
 const { JsonFile } = require("../core/kernel/storage");
@@ -13,12 +12,13 @@ const { EventBus } = require("../core/kernel/events");
 const { APP, KEEP } = require("../core/renderer/ingame-skin.js");
 const W = require("../core/plugins/ranked/world.js");
 const PICS = require("../core/plugins/editor/pictures.js");
+const { tempDir } = require("./fixtures/temp");
 
 const UI = path.join(__dirname, "../core/plugins/ingame/ui");
 const read = (f) => fs.readFileSync(path.join(UI, f), "utf8");
 
 test("settings: showIf lists a setting only while the other one has that value", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-showif-"));
+  const dir = tempDir("rlc-showif-");
   try {
     const reg = new SettingsRegistry({ file: new JsonFile(path.join(dir, "settings.json"), { values: {} }), events: new EventBus() });
     reg.define("p", [
@@ -54,7 +54,7 @@ test("ranked: no generated name spells something rude, and old worlds are cleane
 });
 
 test("editor: the newest pictures of the folders, only pictures, and nothing by path", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-pics-"));
+  const dir = tempDir("rlc-pics-");
   try {
     const put = (n, age, body = "x") => {
       fs.writeFileSync(path.join(dir, n), body);
@@ -107,7 +107,9 @@ test("ingame: the season calendar is a part of the Saison page, with the tournam
   assert.match(frame, /const INSTEAD = \{ "tournaments\.season": \["hub\.season", "events"\], "historical\.season": \["hub\.season", "events"\] \};/);
   assert.match(frame, /if \(INSTEAD\[[^\]]+\]\) continue;/);
   assert.match(frame, /const to = INSTEAD\[[^\]]+\];\s+if \(to\) \[id, part\] = to;/);
-  assert.match(frame, /if \(moved\) return openPage\(moved\[0\], moved\[1\]\);/);
+  assert.match(frame, /return openPage\(moved\[0\], moved\[1\]\);/);
+  // the season's page not there yet (opened very early): once and no more, it called itself until the stack was full
+  assert.match(frame, /if \(moved && !moving && shell\.tabs\.has\(moved\[0\]\)\) \{\s+moving = true;/);
   const comp = read("p-comp.js");
   assert.match(comp, /parts: \(\) => \[[^\n]*\{ id: "events", title: L\("Events", "Events"\) \}/);
   // what the page asks the tournaments plugin for is handed over, and the hub's own page is still there

@@ -5,12 +5,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 /** the game's own way through a day, with the place where it breaks */
 const ENGINE = `
@@ -34,7 +34,7 @@ const ENGINE = `
   function advance(s) { var f = processDueFixtures(s); return f ? { stopped: "matchday", fixtureId: f.id } : { stopped: "day" }; }
 `;
 function game(t) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-walkover-"));
+  const base = tempDir("rlc-walkover-");
   const box = vm.createContext({ state: null });
   vm.runInContext(ENGINE, box);
   const league = (code, v) => {

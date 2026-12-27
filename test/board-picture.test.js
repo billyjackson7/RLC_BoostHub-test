@@ -5,17 +5,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { boardPictures, kindOf } = require("../core/plugins/car-presets/board-picture");
+const { tempDir } = require("./fixtures/temp");
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const JPG = Buffer.from("/9j/2Q==", "base64");
 const WEBP = Buffer.concat([Buffer.from("RIFF\x10\0\0\0WEBPVP8 ", "latin1"), Buffer.alloc(8)]);
 const url = (kind, b) => `data:image/${kind};base64,${b.toString("base64")}`;
 const temp = (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-pic-"));
+  const dir = tempDir("rlc-pic-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 };

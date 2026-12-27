@@ -3,12 +3,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN = path.join(__dirname, "..", "core", "plugins", "sim-rest");
 const logic = require(path.join(PLUGIN, "logic.js"));
@@ -176,7 +176,7 @@ function fakeGame() {
 }
 
 function start(game, reading) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-sim-"));
+  const base = tempDir("rlc-sim-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN, path.join(builtin, "sim-rest"), { recursive: true });
   // the Rocket League reading: a fake in place of read_live.py
@@ -397,4 +397,106 @@ test("sim-rest ui: open, read, confirm and back on the match screen (fake window
     global.document = prev.document;
     global.requestAnimationFrame = prev.raf;
   }
+});
+
+// ---------------------------------------------------------------- from the pause menu inside Rocket League
+
+/** the match as the plugin sends it: the user blue with one mate */
+const fromMenu = (more = {}) => ({
+  match: 7,
+  score: [2, 1],
+  overtime: false,
+  seconds: 150,
+  players: [
+    { name: "ikwy", team: 0, me: true, bot: false, goals: 1, assists: 0, saves: 2, shots: 3, score: 320 },
+    { name: "Zen", team: 0, me: false, bot: true, goals: 1, assists: 1, saves: 0, shots: 2, score: 260 },
+    { name: "Atow.", team: 1, me: false, bot: true, goals: 1, assists: 0, saves: 1, shots: 1, score: 180 },
+    { name: "vatira", team: 1, me: false, bot: true, goals: 0, assists: 1, saves: 0, shots: 1, score: 60 },
+  ],
+  ...more,
+});
+/** the game with the plugin's answers kept */
+function withMenu() {
+  const game = fakeGame();
+  const s = start(game, { ok: false, why: "nothing may be read" });
+  const answers = [];
+  s.kernel.services.provide("bm-plugin", "test", { send: (cmd, body) => answers.push([cmd, body]) });
+  const ask = async (ev) => {
+    const n = answers.length;
+    s.kernel.events.emit("bm:match-result", ev);
+    for (let i = 0; i < 100 && answers.length === n; i++) await new Promise((r) => setTimeout(r, 5));
+    return answers[n];
+  };
+  return { game, ...s, answers, ask };
+}
+
+test("set result: the score and everybody's numbers go the game's own way, the plugin gets its yes", async () => {
+  const { game, kernel, reads, ask } = withMenu();
+  const ev = fromMenu({ action: "set", score: [4, 3], overtime: true });
+  ev.players[0].goals = 3;
+  assert.deepEqual(await ask(ev), ["match-result", { match: 7, ok: true }]);
+  assert.equal(reads.length, 0, "nothing is read from Rocket League: the menu has it all");
+  assert.deepEqual([...game.main.sandbox.sent], ["rcon_refresh_allowed | rlcareer_disarm", 'rcon_refresh_allowed | unreal_command "disconnect"']);
+  const file = game.main.sandbox.applied[0];
+  assert.deepEqual([file.teamGoals, file.oppGoals, file.overtime, file.simulated], [4, 3, true, false]);
+  assert.deepEqual([file.userGoals, file.userAssists, file.userSaves], [3, 0, 2]);
+  const me = file.players.find((p) => p.me);
+  assert.equal(me.shots, 3, "a goal is a shot too");
+  assert.equal(me.score, 3 * 100 + 2 * 50 + 3 * 10, "the points of what was entered, not of what was played");
+  kernel.stop();
+});
+
+test("set result: what does not fit together is put right or refused, and the match goes on", async () => {
+  const { game, kernel, ask } = withMenu();
+  assert.deepEqual(await ask(fromMenu({ action: "set", score: [2, 2] })), ["match-result", { match: 7, ok: false, why: "draw" }]);
+  assert.deepEqual((await ask(fromMenu({ action: "set", match: 8 })))[1].why, "not-live", "the menu of another match ends nothing");
+  const two = fromMenu({ action: "set" });
+  two.players[1].bot = false;
+  assert.equal((await ask(two))[1].why, "no-human", "a friend is in it: not ours alone to end");
+  kernel.settings.set("sim-rest", "enabled", false);
+  assert.equal((await ask(fromMenu({ action: "set" })))[1].why, "off");
+  kernel.settings.set("sim-rest", "enabled", true);
+  assert.equal(game.main.sandbox.sent.length + game.main.sandbox.applied.length, 0, "nothing was touched");
+  const odd = logic.enteredResult(fromMenu({ score: [1, 0], players: fromMenu().players.map((p) => ({ ...p, goals: p.team ? 0 : 2, assists: 3 })) }));
+  assert.deepEqual([odd.result.teamGoals, odd.result.oppGoals], [4, 0], "the score is at least what its players scored");
+  assert.ok(odd.players.filter((p) => p.team === 0).reduce((n, p) => n + p.assists, 0) <= 4);
+  assert.ok(odd.players.filter((p) => p.team === 1).every((p) => p.assists === 0));
+  // only the score was changed (poggerinho): the goals nobody has go to the mates, the player's own numbers stay
+  const line = (name, team, goals, extra) => ({ name, team, bot: true, goals, assists: 0, saves: 0, shots: goals, ...extra });
+  const mine = { bot: false, assists: 1 };
+  const bare = logic.enteredResult({ score: [5, 3], players: [line("me", 0, 1, mine), line("a", 0, 0), line("b", 0, 1), line("x", 1, 0), line("y", 1, 0)] });
+  const goals = (r, team) => r.players.filter((p) => p.team === team).reduce((n, p) => n + p.goals, 0);
+  assert.deepEqual([bare.result.teamGoals, bare.result.oppGoals, goals(bare, 0), goals(bare, 1)], [5, 3, 5, 3]);
+  assert.deepEqual([bare.players[0].goals, bare.players[0].assists], [1, 1]);
+  assert.ok(bare.players.every((p) => p.shots >= p.goals && p.score === p.goals * 100 + p.assists * 50 + p.saves * 50 + p.shots * 10));
+  const alone = logic.enteredResult({ score: [4, 2], players: [line("me", 0, 1, mine), line("x", 1, 2)] });
+  assert.deepEqual(alone.players.map((p) => p.goals), [4, 2], "in a 1v1 they are all the player's");
+  kernel.stop();
+});
+
+test("sim the rest from the menu: from the score and the clock it was sent with, in a decided match not at all", async () => {
+  const { game, kernel, ask } = withMenu();
+  assert.deepEqual(await ask(fromMenu({ action: "sim" })), ["match-result", { match: 7, ok: true }]);
+  // 2-1 with half of it left, rates 4 / 2: +2 / +1
+  const file = game.main.sandbox.applied[0];
+  assert.deepEqual([file.teamGoals, file.oppGoals, file.simulated], [4, 2, true]);
+  assert.equal(file.players.find((p) => p.me).saves, 2, "what was played stays");
+  game.main.run("state.pendingMatch = 7; state.lastResultSeq = 0");
+  assert.equal((await ask(fromMenu({ action: "sim", overtime: true })))[1].why, "ot-decided");
+  kernel.stop();
+});
+
+test("ranked: the rest goes by the lobby's win chance, and only a match of the player's own is offered", () => {
+  const base = { ours: 2, theirs: 2, otShare: 0.5, assistRate: 0.5 };
+  const strong = logic.ratesBy(base, 0.8);
+  const weak = logic.ratesBy(base, 0.2);
+  assert.ok(strong.ours > strong.theirs && strong.otShare > 0.5);
+  assert.ok(Math.abs(strong.ours - weak.theirs) < 1e-9 && Math.abs(strong.ours + strong.theirs - 4) < 1e-9);
+  assert.equal(logic.ratesBy(base, null), base);
+  const { kernel } = withMenu();
+  const s = kernel.services.get("sim-rest");
+  assert.deepEqual(s.offers({}, { id: 7 }), { set: true, sim: true });
+  assert.equal(s.offers({}, { id: 7, spectating: true }).set, false);
+  assert.equal(s.offers({}, null).sim, false);
+  kernel.stop();
 });

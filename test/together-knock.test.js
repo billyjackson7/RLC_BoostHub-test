@@ -70,6 +70,59 @@ test("a career together: who knocks and cannot come in is told at once, by the h
   }
 });
 
+test("a career together: every reason a friend's career cannot be entered is named", async () => {
+  const before = globalThis.__rlcIngameHost;
+  globalThis.__rlcIngameHost = {};
+  const made = [];
+  try {
+    const p = { id: "h1", mine: false, name: "ikwy", online: true, open: true, you: true, life: true, together: true, why: "" };
+    const friend = hub(null, [p]);
+    made.push(friend);
+    let name = "";
+    friend.coop.me = () => ({ name });
+    const now = async (o) => {
+      Object.assign(p, { open: true, you: true, life: true, why: "" }, o);
+      const c = friend.actions.view().careers[0];
+      return [c.open, c.why, (await friend.actions.join({ id: "h1" })).error];
+    };
+    assert.deepEqual(await now({ open: false }), [false, "closed", "offline"]);
+    assert.deepEqual(await now({ why: "manager" }), [false, "manager", "manager"]);
+    assert.deepEqual(await now({ why: "road", life: false }), [false, "road", "road"]);
+    assert.deepEqual(await now({ why: "other", life: false }), [false, "other", "other"]);
+    assert.deepEqual(await now({ why: null, life: false }), [false, "other", "other"], "an older hub only says that much");
+    assert.deepEqual(await now({ you: false }), [false, "name", "name"], "without a name nobody can make our player");
+    name = "Bob";
+    assert.deepEqual(await now({ you: false }), [false, "soon", "soon"]);
+
+    // the host's hub, asked at the door
+    const at = (s) => {
+      const h = hub(s, [{ id: "in", mine: true, here: true, together: true, pid: 2, name: "ale", online: true }]);
+      made.push(h);
+      if (s) h.on["game:career-loaded"].forEach((f) => f({ state: s }));
+      h.say("in", "w:hello", { v: 1, rev: 0 });
+      return h.sent.filter((x) => x[1] === "w:no").map((x) => x[2].why);
+    };
+    const manager = career();
+    delete manager.mode;
+    const road = career();
+    road.teams[0].rlcFreeAgent = true;
+    assert.deepEqual([at(manager), at(road), at({ ...manager, kickoff: true }), at(null)], [["manager"], ["road"], ["closed"], ["closed"]]);
+
+    // and what the friend makes of the answer
+    for (const [why, error] of [["manager", "manager"], ["guest", "guest"], ["closed", "offline"], ["something new", "offline"]]) {
+      Object.assign(p, { open: true, you: true, life: true, why: "" });
+      const asked = friend.actions.join({ id: "h1" });
+      friend.say("h1", "w:no", { why });
+      assert.equal((await asked).error, error, why);
+    }
+    assert.deepEqual(made.flatMap((x) => x.bad), []);
+  } finally {
+    for (const x of made) x.off();
+    if (before === undefined) delete globalThis.__rlcIngameHost;
+    else globalThis.__rlcIngameHost = before;
+  }
+});
+
 test("a career together: a knock that gets lost is said again, over the relays too; the host answers before the world comes", async () => {
   const before = globalThis.__rlcIngameHost;
   globalThis.__rlcIngameHost = {};

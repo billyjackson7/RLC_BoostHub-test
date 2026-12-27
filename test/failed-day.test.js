@@ -5,17 +5,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { Kernel } = require("../core/kernel/kernel");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 function boot(advance) {
   const lines = [];
   const say = (level) => (...a) => lines.push(level + " " + a.map((x) => (x instanceof Error ? x.message : String(x))).join(" "));
   const logger = { debug: say("debug"), info: say("info"), warn: say("warn"), error: say("error"), child: () => logger };
   const engine = { advance };
-  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "rlc-fd-")), logger, pluginDirs: [] });
+  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: tempDir("rlc-fd-"), logger, pluginDirs: [] });
   new GameAdapter({ kernel, scopes: {}, engine, logger }).attach();
   return { engine, lines };
 }

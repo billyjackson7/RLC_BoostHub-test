@@ -5,12 +5,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { validateManifest } = require("../core/kernel/manifest");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const E = require("../core/plugins/editor/logic");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "editor");
 
@@ -60,7 +60,7 @@ test("editor: the actions change the career and save it", async () => {
       { id: 4, name: "FA", teamId: -1, rating: 70, potential: 75, age: 19, form: 0, morale: 60, followers: 50 },
     ],
   };
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-editor-"));
+  const base = tempDir("rlc-editor-");
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "editor"), { recursive: true });
   // the limits of names and tags are "My world"'s: a file of World plus the editor reads
   fs.cpSync(path.join(PLUGIN_DIR, "..", "world-plus", "lib"), path.join(base, "builtin", "world-plus", "lib"), { recursive: true });

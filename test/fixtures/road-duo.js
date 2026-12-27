@@ -10,13 +10,13 @@
  */
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { Kernel } = require("../../core/kernel/kernel");
 const { Logger } = require("../../core/kernel/logger");
 const { GameAdapter } = require("../../core/game/adapter");
 const Lab = require("./road-lab");
 const { fakeRelay } = require("./coop-relay");
+const { tempDir } = require("./temp");
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, what = "", ms = 12000) {
@@ -159,7 +159,7 @@ async function start(opts = {}) {
   const tag = Math.random().toString(36).slice(2), world = new Map();
   const rl = { host: new RL("nova_rl", world), friend: new RL("zen_rl", world) };
   globalThis.__roadDuo.set(tag + "h", rl.host).set(tag + "f", rl.friend);
-  const root = opts.base || fs.mkdtempSync(path.join(os.tmpdir(), "rlc-roadduo-"));
+  const root = opts.base || tempDir("rlc-roadduo-");
   const relay = await fakeRelay();
   const game = Lab.fakeGame(opts.state || Lab.makeState(opts));
   game.run(GAME);
@@ -167,7 +167,7 @@ async function start(opts = {}) {
   const own = opts.own && opts.own !== "closed" ? Lab.makeState({}) : null;
   if (own) own.players.find((p) => p.id === own.userPlayerId).name = opts.friendName || "zen";
   const friendGame = Lab.fakeGame(own);
-  if (own) friendGame.run(GAME);
+  friendGame.run(GAME); // without a career of their own too: their game builds the cars of their own matches
   const host = (rl.host.kernel = boot(game, tag + "h", ["ranked", "road-to-pro", "coop", ...(opts.plugins || [])], path.join(root, "host"), opts.log));
   const friend = (rl.friend.kernel = boot(friendGame, tag + "f", opts.own ? ["ranked", "road-to-pro", "coop"] : ["coop"], path.join(root, "friend"), opts.log));
   host.settings.set("ranked", "worldSize", "small");
@@ -177,7 +177,7 @@ async function start(opts = {}) {
   const plain = (x) => (x === undefined ? null : JSON.parse(JSON.stringify(x)));
   const inv = (k, id) => (action, q) => k.invoke(id, action, q).then(plain);
   const duo = {
-    host, friend, rl, relay, game, root,
+    host, friend, rl, relay, game, friendGame, root,
     act: inv(host, "road-to-pro"), hostCoop: inv(host, "coop"), coop: inv(friend, "coop"), ranked: inv(host, "ranked"),
     state: () => game.state(),
     data: () => game.state().rlcCore.plugins["road-to-pro"].data || game.state().rlcCore.plugins["road-to-pro"],

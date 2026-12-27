@@ -12,6 +12,7 @@ class Quick:
         self.events = {}
         self.near = {}
         self.kickoff = False
+        self.deaf = False
 
     def track(self, world, now):
         for c in world.cars:
@@ -99,6 +100,9 @@ class Quick:
                 continue
             if phrase < 4:
                 self.order = (phrase, at+4000, touch)
+                # a player who is bad at communicating does not always listen (attrs.py)
+                obey = getattr(getattr(brain, "style", None), "obey", 1.0)
+                self.deaf = obey < 1.0 and rng.random() >= obey
                 if phrase == 0:
                     brain.pending_chats[:] = [msg for msg in brain.pending_chats if (msg[-1] or {}).get("quickId") != 0]
             elif phrase in (4, 5, 7) and verdict >= 0:
@@ -130,7 +134,7 @@ class Quick:
         if not world.live and not brain.kickoff:
             return
         for c in mates:
-            if c.index not in brain.own:
+            if c.index not in brain.own or self.deaf:
                 continue
             attack = phrase != 0 and c is leader
             x, y = R.intercept(c, path)[1][:2] if attack else R.support_spot(c.team, world.ball)

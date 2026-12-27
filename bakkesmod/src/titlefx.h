@@ -24,7 +24,18 @@ struct Wear {
 	Effect fx = Effect::None;
 	uint32_t color = 0xffffff;  // the title's own colour (0xRRGGBB): the effect starts from it
 	uint32_t glow = 0;          // its glow (0: none)
+	std::string id;             // Rocket League's title id, only with a title whose text has a rank's emblem in it
 };
+
+/** an Unreal name in its two parts: "AutoTour_11_Champion_2" is the name "AutoTour_11_Champion" with the number 3 */
+struct NameParts {
+	std::string base;
+	int32_t number = 0;
+};
+NameParts nameParts(const std::string& name);
+
+/** a title's text without the game's emblem words: "S11 {Legend} WINNER" -> "S11 WINNER". Never a brace on the screen */
+std::string withoutTokens(const std::string& text);
 
 struct Frame {
 	std::string text;

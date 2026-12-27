@@ -5,12 +5,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN = path.join(__dirname, "..", "core", "plugins", "bot-tuning");
 const P = require(path.join(PLUGIN, "presets.js"));
@@ -18,7 +18,7 @@ const T = require(path.join(PLUGIN, "tuning.js"));
 const { createStore } = require(path.join(PLUGIN, "preset-store.js"));
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
-const tmp = (prefix) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+const tmp = (prefix) => tempDir(prefix);
 
 // ------------------------------------------------------------------ ranks and bots
 

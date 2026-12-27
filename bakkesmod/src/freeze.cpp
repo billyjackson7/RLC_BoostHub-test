@@ -19,9 +19,11 @@ std::atomic<int64_t> g_tickAt{0};
 namespace {
 constexpr int kPerGame = 2;  // files per start of the game
 
-std::thread g_thread;
-std::mutex g_mx;
-std::condition_variable g_cv;
+// Never destroyed: Rocket League closes without unloading its plugins, and a thread that is destroyed while it runs
+// ends the whole program with an error (every closing of the game was a crash in Windows' eyes)
+std::thread& g_thread = *new std::thread;
+std::mutex& g_mx = *new std::mutex;
+std::condition_variable& g_cv = *new std::condition_variable;
 bool g_stop = false;
 
 /** ours, held by somebody for good? 1 yes, 0 no */

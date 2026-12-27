@@ -9,6 +9,7 @@ const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGINS = path.join(__dirname, "..", "core", "plugins");
 const logic = require(path.join(PLUGINS, "career-history", "logic.js"));
@@ -160,7 +161,7 @@ test("career-history: places in the world and the region", () => {
 const SAVE = path.join(os.homedir(), "Documents", "RL Career Core", "data", "saves", "team-vitality.json");
 
 test("career-history: the player career of the save copy", { skip: !fs.existsSync(SAVE) && "no player save on this machine" }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ch-"));
+  const dir = tempDir("rlc-ch-");
   const copy = path.join(dir, "save.json");
   fs.copyFileSync(SAVE, copy); // read only from a copy
   const state = JSON.parse(fs.readFileSync(copy, "utf8")).state;
@@ -204,7 +205,7 @@ function scope(globals) {
 }
 
 function startGame(state, name) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ch-k-"));
+  const base = tempDir("rlc-ch-k-");
   const builtin = path.join(base, "builtin");
   for (const id of ["career-history", "club-offers"]) fs.cpSync(path.join(PLUGINS, id), path.join(builtin, id), { recursive: true });
   const main = { state, saveName: name, saved: 0, I18N: { getLanguage: () => "de" } };

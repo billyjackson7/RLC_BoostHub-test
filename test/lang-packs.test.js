@@ -9,6 +9,7 @@ const path = require("path");
 const { validateManifest } = require("../core/kernel/manifest");
 const { fits } = require("../scripts/lang-merge");
 const { coreTexts, literal } = require("../scripts/lang-texts");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGINS = path.join(__dirname, "..", "core", "plugins");
 const packs = fs.readdirSync(PLUGINS).filter((d) => /^lang-[a-z]{2,3}(-[a-z0-9]+)?$/.test(d));
@@ -49,7 +50,7 @@ test("main process: ctx.t picks the game's language, else the pack's line by the
   const os = require("os");
   const { Kernel } = require("../core/kernel/kernel");
   const { Logger } = require("../core/kernel/logger");
-  const k = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "rlc-t-")), logger: new Logger({ console: false }), pluginDirs: [] });
+  const k = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: tempDir("rlc-t-"), logger: new Logger({ console: false }), pluginDirs: [] });
   const text = { de: "Zurück", en: "Back" };
   assert.equal(k.t(text), "Back", "English until the boot says otherwise");
   let lang = "de";

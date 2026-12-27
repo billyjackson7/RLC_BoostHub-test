@@ -10,6 +10,8 @@ and test helpers, so there is one place to keep up to date:
 | `main.js`: events, hooks, data, actions, services | [sdk/docs/main-api.md](../sdk/docs/main-api.md) |
 | `ctx.career`: one career for every feature | [sdk/docs/career.md](../sdk/docs/career.md) |
 | `ui.js`: sections, tabs, home cards, dialogs | [sdk/docs/window-api.md](../sdk/docs/window-api.md) |
+| The menu inside Rocket League | [sdk/docs/ingame.md](../sdk/docs/ingame.md) |
+| Panels and moments in the match | [sdk/docs/rocket-league.md](../sdk/docs/rocket-league.md) |
 | UI kit and recipes | [sdk/docs/ui-kit.md](../sdk/docs/ui-kit.md), [sdk/docs/ui-patterns.md](../sdk/docs/ui-patterns.md) |
 | Look, controller, texts | [sdk/docs/design.md](../sdk/docs/design.md) |
 | Rules, performance, errors | [sdk/docs/quality.md](../sdk/docs/quality.md) |

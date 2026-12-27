@@ -60,6 +60,20 @@ class Geometry(unittest.TestCase):
         self.assertLess(t1, t2)
         self.assertGreater(t1, 0.0)
 
+    def test_intercept_skips_only_what_is_out_of_reach(self):
+        import random
+        rnd = random.Random(3)
+        for _ in range(400):
+            c = car(1, x=rnd.uniform(-4000, 4000), y=rnd.uniform(-5000, 5000), yaw=rnd.uniform(-3, 3), speed=rnd.uniform(0, 2300),
+                    boost=rnd.choice((0.0, 60.0)), grounded=rnd.random() < 0.8)
+            path = R.ball_path((rnd.uniform(-4000, 4000), rnd.uniform(-5000, 5000), rnd.uniform(93, 1500),
+                                rnd.uniform(-2500, 2500), rnd.uniform(-2500, 2500), rnd.uniform(-900, 900)))
+            slow = next(((t, (x, y, z)) for t, x, y, z in path if R.eta(c, x, y, z) <= t), None)
+            if slow is None:
+                t, x, y, z = path[-1]
+                slow = (t + R.eta(c, x, y, z), (x, y, z))
+            self.assertEqual(R.intercept(c, path), slow)
+
     def test_closest_approach(self):
         a = car(1, y=0.0, speed=1000.0)
         b = car(2, y=1000.0, yaw=DOWN, speed=1000.0)
@@ -144,6 +158,32 @@ class Yield(unittest.TestCase):
         late = R.Rules(R.Config({"yieldWhen": "late"})).decide(world(cars_at(), ball), 1)
         self.assertIsNotNone(early)
         self.assertIsNone(late)
+
+    def test_a_ball_an_opponent_gets_to_first_is_not_left_to_the_human(self):
+        rules, ball, cars = self.scene()
+        self.assertIsNotNone(rules.decide(world(cars, ball), 1), "the opponent is far: the human's ball")
+        # the same scene with an opponent on the ball, or just as quick as the human: the mate plays on
+        for y in (3000.0, 3500.0):
+            rules, ball, cars = self.scene()
+            cars[2] = car(3, team=1, x=0.0, y=y, yaw=DOWN, speed=1400.0)
+            self.assertIsNone(rules.decide(world(cars, ball), 1), y)
+            self.assertEqual(rules.take_events(), [], "and nobody says 'yours'")
+        # a demolished one does not count
+        cars[2].demolished = True
+        self.assertIsNotNone(R.Rules().decide(world(cars, ball), 1))
+
+    def test_an_opponent_who_gets_there_first_ends_the_yield(self):
+        rules, ball, cars = self.scene()
+        self.assertIsNotNone(rules.decide(world(cars, ball, t=10.0), 1))
+        cars[2] = car(3, team=1, x=0.0, y=3000.0, yaw=DOWN, speed=1400.0)
+        self.assertIsNotNone(rules.decide(world(cars, ball, t=10.2), 1), "no flicker: the least time first")
+        self.assertIsNone(rules.decide(world(cars, ball, t=10.6), 1))
+
+    def test_bots_among_themselves_do_not_ask_about_the_other_team(self):
+        ball = (0.0, 2500.0, R.BALL_RADIUS, 0.0, 0.0, 0.0)
+        a = car(1, team=1, y=4000.0, yaw=DOWN, speed=1400.0)
+        b = car(2, team=1, x=300.0, y=5000.0, yaw=DOWN, speed=1400.0)
+        self.assertIsNotNone(R.Rules().decide(world([car(0, human=True, y=2000.0, speed=1400.0), a, b], ball), 2))
 
     def test_switched_off(self):
         rules, ball, cars = self.scene()
@@ -336,6 +376,65 @@ class Moments(unittest.TestCase):
         m = R.Moments()
         m.update(before, {1})
         self.assertEqual(sorted(k for k, _ in m.update(after, {1})), ["sorry", "thanks"])
+
+    # ---- sorry for a mistake (issue 118)
+    BALL = (0.0, 0.0, R.BALL_RADIUS, 0.0, 0.0, 0.0)
+
+    def play(self, steps, mine=(1,)):
+        """[(time, cars, ball, live)] through one relay's Moments; the apologies it asks for."""
+        m, out = R.Moments(), []
+        for t, cars, ball, live in steps:
+            out += m.update(world(cars, ball, t=t, live=live), set(mine))
+        return [x for x in out if x[0] in ("sorry", "my_miss")]
+
+    def mate(self, y, **kw):
+        kw.setdefault("speed", 1500.0)
+        return [car(0, human=True, x=3000.0, y=-3000.0), car(1, y=y, **kw), car(3, team=1, x=3000.0, y=3000.0)]
+
+    def test_sorry_after_a_clear_miss(self):
+        past = [(10.0, self.mate(-600.0), self.BALL, True), (10.3, self.mate(-150.0), self.BALL, True),
+                (10.7, self.mate(500.0), self.BALL, True)]
+        self.assertEqual(self.play(past), [("my_miss", 1)])
+        self.assertEqual(self.play(past, mine=(2,)), [], "another relay's car")
+        # touched after all, by him or by somebody else: no miss
+        hit = past[:2] + [(10.7, self.mate(500.0, touch=10.35), self.BALL, True)]
+        self.assertEqual(self.play(hit), [])
+        taken = self.mate(500.0)
+        taken[2] = car(3, team=1, x=0.0, y=300.0, touch=10.35)
+        self.assertEqual(self.play(past[:2] + [(10.7, taken, self.BALL, True)]), [])
+
+    def test_driving_past_or_stopping_short_is_no_miss(self):
+        side = lambda y: [car(0, human=True, x=3000.0, y=-3000.0), car(1, x=200.0, y=y, speed=1500.0)]
+        self.assertEqual(self.play([(10.0, side(-600.0), self.BALL, True), (10.3, side(-50.0), self.BALL, True),
+                                    (10.7, side(600.0), self.BALL, True)]), [], "beside it, not at it")
+        self.assertEqual(self.play([(10.0, self.mate(-600.0, speed=300.0), self.BALL, True),
+                                    (10.3, self.mate(-150.0, speed=300.0), self.BALL, True),
+                                    (10.7, self.mate(-600.0, speed=300.0), self.BALL, True)]), [], "slowly: a dribble, a fake")
+
+    def test_the_person_never_apologises_through_a_bot(self):
+        me = lambda y: [car(0, human=True, y=y, speed=1500.0), car(1, x=3000.0, y=-3000.0)]
+        self.assertEqual(self.play([(10.0, me(-600.0), self.BALL, True), (10.3, me(-150.0), self.BALL, True),
+                                    (10.7, me(500.0), self.BALL, True)], mine=(0, 1)), [])
+
+    def test_sorry_for_the_goal_a_miss_or_a_lost_ball_cost(self):
+        def scene(t, mine=-1.0, theirs=-1.0, goals=0, y=-3000.0, live=True):
+            return (t, [car(0, human=True, x=3000.0), car(1, y=y, touch=mine), car(2, x=-3000.0),
+                        car(3, team=1, y=-2500.0, yaw=DOWN, touch=theirs, goals=goals)], self.BALL, live)
+        lost = [scene(10.0), scene(10.1, mine=10.1), scene(11.0, mine=10.1, theirs=11.0),
+                scene(12.0, mine=10.1, theirs=11.0, goals=1, live=False)]
+        self.assertEqual(self.play(lost, mine=(1, 2)), [("sorry", 1)], "lost in our own half, and only he says so")
+        late = lost[:3] + [scene(16.0, mine=10.1, theirs=11.0, goals=1, live=False)]
+        self.assertEqual(self.play(late, mine=(1, 2)), [], "long ago")
+        upfield = [scene(t, y=3000.0, **kw) for t, kw in ((10.0, {}), (10.1, {"mine": 10.1}),
+                   (11.0, {"mine": 10.1, "theirs": 11.0}))] + [scene(12.0, mine=10.1, theirs=11.0, goals=1, y=3000.0, live=False)]
+        self.assertEqual(self.play(upfield, mine=(1, 2)), [], "lost far up the pitch")
+        # a miss, then the goal: the one who missed
+        m = R.Moments()
+        m.update(world(self.mate(0.0), t=10.0), {1})
+        m.missed[1] = 10.0
+        after = self.mate(0.0)
+        after[2].goals = 1
+        self.assertEqual(m.update(world(after, t=12.0, live=False), {1}), [("sorry", 1)])
 
     def test_i_got_it_once_per_play(self):
         ball = (0.0, 2500.0, R.BALL_RADIUS, 0.0, 0.0, 0.0)

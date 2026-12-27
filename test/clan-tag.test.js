@@ -3,13 +3,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const os = require("node:os");
 const { loadWindow, byKey, text } = require("../sdk/testing");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
+const { tempDir } = require("./fixtures/temp");
 
 function boot(t, mode = "player", seed = false) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bh-clan-"));
+  const root = tempDir("bh-clan-");
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const id of ["clan-tag", "social"])
     fs.cpSync(path.join(__dirname, "../core/plugins", id), path.join(root, "plugins", id), { recursive: true });

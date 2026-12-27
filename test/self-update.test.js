@@ -3,15 +3,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 
 const pkg = require("../core/boot/update-package");
 const { applyStaged, devInstall } = require("../core/boot/apply-update");
 const { SelfUpdater, pickRelease, toastFor } = require("../core/boot/self-update");
 const { noticeFor } = require("../core/renderer/update-pill");
+const { tempDir } = require("./fixtures/temp");
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "bh-upd-"));
+const tmp = () => tempDir("bh-upd-");
 const put = (root, rel, text) => {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
   fs.writeFileSync(path.join(root, rel), text);
@@ -323,12 +323,12 @@ test("apply: an update downloaded for an older version is set aside after a newe
 
 test("an install whose installer stopped before install.json still updates; a repository does not", () => {
   const os = require("os");
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bh-noinfo-"));
+  const root = tempDir("bh-noinfo-");
   for (const d of ["core", "game", "installer", "data"]) fs.mkdirSync(path.join(root, d), { recursive: true });
   assert.equal(devInstall(root), null, "core, game and installer copies: an installed BoostHub");
   fs.mkdirSync(path.join(root, ".git"));
   assert.match(devInstall(root), /not an installed/, "a repository: never");
-  const bare = fs.mkdtempSync(path.join(os.tmpdir(), "bh-bare-"));
+  const bare = tempDir("bh-bare-");
   fs.mkdirSync(path.join(bare, "core"));
   assert.match(devInstall(bare), /not an installed/, "only a core folder: not an install");
 });

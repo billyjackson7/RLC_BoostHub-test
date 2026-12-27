@@ -53,10 +53,21 @@ bool parse(const Json& cmd, Order* out, std::string* why) {
 	if (o.action == "start") {
 		o.how = cmd["how"].str("reset");
 		if (o.how != "reset" && o.how != "round" && o.how != "countdown") o.how = "reset";
+		o.keep = cmd["keep"].asBool(false);
 		o.seconds = std::max(30, std::min(1200, cmd["seconds"].asInt(kDefaultSeconds)));
 	}
 	*out = o;
 	return true;
+}
+
+std::string startHow(const Order& o, const std::string& phase, int blue, int orange, bool over) {
+	if (phase != "listening") return "";
+	return o.keep && !over && blue + orange > 0 ? "kept" : o.how;
+}
+
+int keptSeconds(int length, int full, int left) {
+	const int played = full < 0 ? 0 : std::max(0, full - left);
+	return std::max(10, length - played);
 }
 
 // the match's password, the same on both sides (from the match number both hubs have): without one in the URLs,
@@ -102,6 +113,13 @@ std::wstring ownRules(const std::wstring& url, const std::wstring& ours) {
 	}
 	std::wstring t = url.substr(0, from) + kept + url.substr(end);
 	return t == url ? L"" : t;
+}
+
+bool hasTag(const std::string& tags, const std::string& tag) { return !tag.empty() && ("," + tags + ",").find("," + tag + ",") != std::string::npos; }
+
+int jumpsWanted(bool ourLobby, const std::string& tags, bool alone) {
+	if (ourLobby) return hasTag(tags, "UnlimitedJumps") ? 1 : 0;
+	return alone ? 1 : -1;
 }
 
 bool canTravel(const std::string& where) { return where == "menu" || where == "freeplay"; }

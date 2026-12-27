@@ -204,34 +204,71 @@ const void* Reflect::findField(const void* cls, int32_t idx, const char* kind) c
 	return nullptr;
 }
 
-void* Reflect::function(const void* obj, const std::string& fn) {
+int32_t Reflect::classIndex(const void* cls) const {
+	FName n;
+	return get(cls, kName, &n) ? n.index : -1;
+}
+
+uint64_t Reflect::keyOf(int32_t cls, std::string_view field) {
+	uint64_t x = 1469598103934665603ull ^ static_cast<uint32_t>(cls);  // FNV-1a
+	x *= 1099511628211ull;
+	for (char c : field) x = (x ^ static_cast<uint8_t>(c)) * 1099511628211ull;
+	return x;
+}
+
+void* Reflect::function(const void* obj, std::string_view fn) {
 	const void* cls = classOf(obj);
 	if (!cls || !indexOf_) return nullptr;
-	const std::string key = className(obj) + "." + fn;
+	const int32_t in = classIndex(cls);
+	const uint64_t key = keyOf(in, fn);
 	auto it = functions_.find(key);
-	if (it != functions_.end()) return it->second;
-	const int32_t idx = indexOf_(fn);
+	if (it != functions_.end() && it->second.cls == in && it->second.field == fn) return it->second.value;
+	const int32_t idx = indexOf_(std::string(fn));
 	void* f = idx >= 0 ? const_cast<void*>(findField(cls, idx, "Function")) : nullptr;
-	functions_[key] = f;
+	if (in >= 0) functions_[key] = {in, std::string(fn), f};
 	return f;
 }
 
-int Reflect::property(const void* obj, const std::string& prop) {
+int Reflect::property(const void* obj, std::string_view prop) {
 	const void* cls = classOf(obj);
 	if (!cls || !indexOf_) return -1;
-	const std::string key = className(obj) + "." + prop;
+	const int32_t in = classIndex(cls);
+	const uint64_t key = keyOf(in, prop);
 	auto it = properties_.find(key);
-	if (it != properties_.end()) return it->second;
-	const int32_t idx = indexOf_(prop);
+	if (it != properties_.end() && it->second.cls == in && it->second.field == prop) return it->second.value;
+	const int32_t idx = indexOf_(std::string(prop));
 	const void* p = idx >= 0 ? findField(cls, idx, "Property") : nullptr;
 	int32_t off = -1;
 	if (p && !get(p, kPropOffset, &off)) off = -1;
 	if (off < 0 || off > 0x100000) off = -1;  // nothing sensible
-	properties_[key] = off;
+	if (in >= 0) properties_[key] = {in, std::string(prop), off};
 	return off;
 }
 
-std::vector<void*> Reflect::objects(const void* obj, const std::string& prop) {
+int Reflect::flag(const void* obj, std::string_view prop) {
+	const int off = property(obj, prop);
+	const void* cls = classOf(obj);
+	if (off < 0 || !cls || !indexOf_) return -1;
+	// the bit is looked up once per class and field (a name is a search through all of the game's names), a "no" too
+	const int32_t in = classIndex(cls);
+	const uint64_t key = keyOf(in, prop);
+	uint32_t mask = 0;
+	const auto it = masks_.find(key);
+	if (in >= 0 && it != masks_.end() && it->second.cls == in && it->second.field == prop) mask = it->second.value;
+	else {
+		const int32_t idx = indexOf_(std::string(prop));
+		const void* p = idx >= 0 ? findField(cls, idx, "BoolProperty") : nullptr;
+		uint64_t m = 0;
+		// exactly one of 32 bits: anything else is not the mask (the engine's layout moved), and nothing is guessed
+		if (p && get(p, kBoolMask, &m) && m && !(m & (m - 1)) && m <= 0x80000000ull) mask = static_cast<uint32_t>(m);
+		if (in >= 0) masks_[key] = {in, std::string(prop), mask};
+	}
+	uint32_t bits = 0;
+	if (!mask || !get(obj, static_cast<size_t>(off), &bits)) return -1;
+	return (bits & mask) ? 1 : 0;
+}
+
+std::vector<void*> Reflect::objects(const void* obj, std::string_view prop) {
 	std::vector<void*> out;
 	const int off = property(obj, prop);
 	struct Raw {
@@ -246,7 +283,7 @@ std::vector<void*> Reflect::objects(const void* obj, const std::string& prop) {
 	return out;
 }
 
-bool Reflect::call(void* obj, const std::string& fn, void* params, size_t paramsSize) {
+bool Reflect::call(void* obj, std::string_view fn, void* params, size_t paramsSize) {
 	void* f = function(obj, fn);
 	if (!f) return false;
 	uint16_t size = 0;
@@ -259,13 +296,45 @@ bool Reflect::call(void* obj, const std::string& fn, void* params, size_t params
 	return processEvent(obj, f, params);
 }
 
-void* Reflect::object(const void* obj, const std::string& prop) {
+int Reflect::onlyParam(const void* obj, std::string_view fn, const std::string& param, size_t size) {
+	// asked for every title with an emblem, again and again: looked up once per class and function, a "no" too
+	const void* cls = nullptr;
+	const int32_t in = get(obj, kClass, &cls) && cls ? classIndex(cls) : -1;
+	const uint64_t key = keyOf(in, fn);
+	const auto it = params_.find(key);
+	if (in >= 0 && it != params_.end() && it->second.cls == in && it->second.field == fn) return it->second.value;
+	const int at = findOnlyParam(obj, fn, param, size);
+	if (in >= 0) params_[key] = {in, std::string(fn), at};
+	return at;
+}
+
+int Reflect::findOnlyParam(const void* obj, std::string_view fn, const std::string& param, size_t size) {
+	void* f = function(obj, fn);
+	uint16_t block = 0;
+	if (!f || !indexOf_ || !get(f, kFuncParmsSize, &block) || block != size) return -1;
+	const int32_t idx = indexOf_(param);
+	// a function's parameters are its children, like the fields of a class (not looked for in its parents)
+	const void* p = nullptr;
+	if (idx < 0 || !get(f, kChildren, &p)) return -1;
+	for (int i = 0; p && i < kMaxFields; i++) {
+		FName n;
+		if (!get(p, kName, &n)) return -1;
+		int32_t off = -1;
+		if (n.index == idx && fieldIsA(p, "NameProperty")) return get(p, kPropOffset, &off) && off >= 0 && static_cast<size_t>(off) + sizeof(FName) <= size ? off : -1;
+		const void* next = nullptr;
+		if (!get(p, kNext, &next)) return -1;
+		p = next;
+	}
+	return -1;
+}
+
+void* Reflect::object(const void* obj, std::string_view prop) {
 	const int off = property(obj, prop);
 	void* p = nullptr;
 	return off >= 0 && get(obj, static_cast<size_t>(off), &p) ? p : nullptr;
 }
 
-std::string Reflect::string(const void* obj, const std::string& prop) {
+std::string Reflect::string(const void* obj, std::string_view prop) {
 	const int off = property(obj, prop);
 	if (off < 0) return "";
 	struct Raw {

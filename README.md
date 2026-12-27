@@ -198,8 +198,13 @@ The normal game stays untouched: BoostHub runs on its own copy of RL Career Hub.
 
 ## Install a plugin
 
-Put the plugin's folder into `Documents\RL Career Core\plugins` and restart the game.
-Turn plugins on and off on the **Plugins** page of the BoostHub menu.
+**Settings → Plugins → Install from a ZIP**, pick the file you downloaded, restart the hub. The same page turns plugins on
+and off, updates them (install the new ZIP) and removes them.
+
+Community plugins are not made or checked by BoostHub and run with full access to the game, your saves and your files:
+only install plugins from sources you trust.
+
+By hand: unpack the ZIP and put the plugin's folder into `Documents\RL Career Core\plugins`.
 
 ## Community packs
 
@@ -224,9 +229,12 @@ English or German, both are fine.
 
 ## Build a plugin
 
-Add your own sections, tabs, home cards and game logic with the **[plugin SDK](sdk/README.md)**: docs, typings,
-templates and test helpers. `node scripts/new-plugin.js my-plugin --template section` makes a working plugin to
-start from; `node scripts/check-plugin.js my-plugin` checks it before you share it. Plugins you build are yours.
+Everything is open to your plugin with the **[plugin SDK](sdk/README.md)**: sections, pages, cards and game logic in the
+hub, [pages, entries and whole menus inside Rocket League](sdk/docs/ingame.md), and
+[panels of your own in the match](sdk/docs/rocket-league.md), with docs, typings, templates and test helpers.
+`node scripts/new-plugin.js my-plugin --template ingame` (or `section`, `basic`) makes a working plugin to start from,
+`node scripts/check-plugin.js my-plugin` checks it, `node scripts/pack-plugin.js my-plugin` makes the ZIP your players
+install. Plugins you build are yours.
 How BoostHub works inside: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Develop

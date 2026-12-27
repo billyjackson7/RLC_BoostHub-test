@@ -104,26 +104,15 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ one player's card data
 
-  /** the league's stat table, from the game window's career (any player: the opponents too) */
-  let tableCache = /** @type {{ key: string, table: any } | null} */ (null);
-  function statTable() {
-    const c = call("C");
-    const list = (c && c.players) || [];
-    if (!list.length) return null;
-    let games = 0;
-    for (const p of list) games += (p && p.season && p.season.games) || 0;
-    const key = `${c.currentDate}|${list.length}|${games}`;
-    if (!tableCache || tableCache.key !== key) tableCache = { key, table: M.statTable(list) };
-    return tableCache.table;
-  }
-  /** tier, pro contract and stats of a player our snapshot does not have (an opponent, a national team) */
+  /** the plugin "attributes" (window): the six values of any player; null when it is off */
+  const AT = () => (typeof RLC !== "undefined" && /** @type {any} */ (RLC).attributes) || null;
+  /** tier and pro contract of a player our snapshot does not have (an opponent, a national team) */
   function windowInfo(/** @type {any} */ p, /** @type {any} */ team) {
     const c = call("C");
     const v = view();
     const year = v && num(v.year) ? v.year : M.seasonYearOf(c);
     const tier = M.tierOf(p, { year, season: c ? c.season : undefined });
-    const table = statTable();
-    return { tier: tier.tier, why: tier.why, pro: M.isPro(p, team), stats: table ? M.cardStats(p, table) : null };
+    return { tier: tier.tier, why: tier.why, pro: M.isPro(p, team) };
   }
 
   /** everything a card shows, from the game window and our snapshot */
@@ -156,7 +145,7 @@ module.exports = function activate(ctx) {
       moraleLabel: morale != null ? t(MORALE[moraleKey(morale)]) : "",
       moraleKey: flag && flag.key ? flag.key : morale != null ? moraleKey(morale) : "settled",
       chem: s ? s.chem : null,
-      stats: w.stats || null,
+      attrs: AT() ? AT().of(pid) : null,
       cond: s ? s.cond : null,
       team,
       nation,
@@ -257,12 +246,6 @@ module.exports = function activate(ctx) {
     return el;
   }
 
-  const STAT = /** @type {Record<string, any>} */ ({
-    sho: { k: L("SCH", "SHO"), name: L("Schuss", "Shooting"), how: L("Tore pro Spiel und Tore pro Schuss", "goals per game and goals per shot") },
-    pas: { k: L("PAS", "PAS"), name: L("Passen", "Passing"), how: L("Vorlagen pro Spiel", "assists per game") },
-    def: { k: L("DEF", "DEF"), name: L("Defensive", "Defence"), how: L("Paraden pro Spiel", "saves per game") },
-  });
-
   /** the season's numbers, for a tooltip */
   function seasonLine(/** @type {any} */ d) {
     const s = d.p.season || {};
@@ -275,29 +258,14 @@ module.exports = function activate(ctx) {
     });
   }
 
-  /** the tooltip of one card stat */
-  function statTitle(/** @type {any} */ d, /** @type {string} */ k) {
-    const st = d.stats;
-    const head = t(L("{name} {v}: aus {how}, im Vergleich mit der ganzen Liga", "{name} {v}: from {how}, ranked against the whole league"), {
-      name: t(STAT[k].name),
-      v: st[k],
-      how: t(STAT[k].how),
-    });
-    const est = !st.est
-      ? ""
-      : st.games > 0
-        ? " · " + t(L("Geschätzt: erst {n} Spiele, darum zum Teil aus dem Rating", "Estimated: only {n} games, so partly from the rating"), { n: st.games })
-        : " · " + t(L("Geschätzt: noch keine Spiele, darum aus dem Rating", "Estimated: no games yet, so from the rating"));
-    return head + est + " · " + seasonLine(d);
-  }
-
-  /** SHO / PAS / DEF: on the big card in a row, on a bench card compact */
+  /** the six attributes (plugin "attributes"): on the big card with their names below, on a bench card beside */
   function statsHtml(/** @type {any} */ d, /** @type {boolean} */ mini) {
-    if (!d.stats) return mini ? "" : `<div class="sc-foot sc-foot-season" title="${esc(seasonLine(d))}">${esc(seasonLine(d))}</div>`;
-    const cells = ["sho", "pas", "def"]
-      .map((k) => `<span class="sc-stat${d.stats.est ? " sc-est" : ""}" title="${esc(statTitle(d, k))}"><b>${esc(d.stats[k])}</b><i>${esc(t(STAT[k].k))}</i></span>`)
+    const A = AT();
+    if (!d.attrs || !A) return mini ? "" : `<div class="sc-foot sc-foot-season" title="${esc(seasonLine(d))}">${esc(seasonLine(d))}</div>`;
+    const cells = A.KEYS
+      .map((/** @type {string} */ k) => `<span class="sc-stat" title="${esc(`${A.title(k, d.attrs[k])} · ${seasonLine(d)}`)}"><b>${esc(d.attrs[k])}</b><i>${esc(t(A.LABEL[k].k))}</i></span>`)
       .join("");
-    return mini ? `<div class="sc-mini-stats">${cells}</div>` : `<div class="sc-foot">${cells}</div>`;
+    return mini ? `<div class="sc-mini-stats">${cells}</div>` : `<div class="sc-foot sc-foot-six">${cells}</div>`;
   }
 
   /** the big card of a starter */

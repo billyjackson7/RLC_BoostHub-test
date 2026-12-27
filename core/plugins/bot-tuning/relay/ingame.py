@@ -16,7 +16,7 @@ import time
 PROTOCOL = 1
 ALIVE_MS = 5000            # status.json older than this: the plugin (or Rocket League) is not running
 LOOK_EVERY = 3.0           # seconds between two looks at status.json
-TEAM_KINDS = {"got_it", "yours", "take_shot", "defending", "centering", "sorry", "thanks"}
+TEAM_KINDS = {"got_it", "yours", "take_shot", "defending", "centering", "sorry", "my_miss", "thanks"}
 
 
 def plugin_ready(status_file, now_ms):

@@ -339,6 +339,9 @@ function slug(name) {
 
 // ------------------------------------------------------------------ the built-in presets
 
+/** the preset that plays as RL Career Hub has it */
+const AS_IN_GAME = "builtin:game";
+
 /**
  * One preset per rank tier (division II of it, SSL as it is), for every side: a steady bot of that level, picked
  * automatically, everything else as the plugin's defaults. And one that plays as RL Career Hub has it.
@@ -363,7 +366,7 @@ function builtins() {
     });
   }
   out.push({
-    id: "builtin:game",
+    id: AS_IN_GAME,
     builtin: true,
     preset: clean({
       ...blank(),
@@ -507,6 +510,7 @@ function describe(preset, scale) {
 }
 
 module.exports = {
+  AS_IN_GAME,
   FORMAT,
   VERSION,
   SHARE_PREFIX,

@@ -82,7 +82,7 @@ void RLCareerCore::Render() {
 	const int64_t now = nowMs();
 	const bool chatOn = where_ == Where::Offline &&
 		((qc_.group >= 0 && qc_.until + 180 > now) || (qc_.closedAt > 0 && now - qc_.closedAt < 180));
-	if (!ed_.open && !igOn_ && !notice_.on && !chatOn && nm_.stage == nextmatch::Stage::Off && gms_.shown == gamemenu::Shown::Closed && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_) && !(casterOn_ && casterShow_)) return;
+	if (!ed_.open && !igOn_ && !notice_.on && !chatOn && nm_.stage == nextmatch::Stage::Off && gms_.shown == gamemenu::Shown::Closed && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_) && !(casterOn_ && casterShow_) && !panelsShow_) return;
 	float screen = ImGui::GetIO().DisplaySize.y > 0 ? ImGui::GetIO().DisplaySize.y / 1080.f : 1.f;
 	uiScale_ = std::max(0.75f, std::min(2.2f, screen)) * std::max(0.7f, std::min(2.f, uiScaleSetting_));
 	if (!fontsHealed_) {
@@ -94,6 +94,7 @@ void RLCareerCore::Render() {
 	noticeStacked_ = 0.f;  // the notices of this frame stack from their spot on
 	renderBoard();         // the scoreboard (board_game.cpp): the notices at the top centre go under it
 	renderStream();        // LIVE, viewers and chat while the user streams (stream_game.cpp), at its own spot
+	renderPanels();        // what plugins of the hub show (panels_game.cpp), at the spots they chose
 	renderCaster();        // the casters' captions at the bottom centre (caster_game.cpp)
 	renderNotice();  // the match notices (forfeit_game.cpp, kickoff_game.cpp): over everything, also without the editor
 	renderChat();    // quick chat overlay (quick_chat.inl)
@@ -246,6 +247,7 @@ void RLCareerCore::renderHeader(float w) {
 	if (pill("team_blue", lb, !ed_.orange, rgb(kBlue), h, f) && ed_.orange) {
 		ed_.orange = false;
 		ed_.hover.reset();
+		ed_.hoverWrap.clear();
 		previewNow();
 		if (pending_) pending_->at = 0;
 	}
@@ -253,6 +255,7 @@ void RLCareerCore::renderHeader(float w) {
 	if (pill("team_orange", lo, ed_.orange, rgb(kOrange), h, f) && !ed_.orange) {
 		ed_.orange = true;
 		ed_.hover.reset();
+		ed_.hoverWrap.clear();
 		previewNow();
 		if (pending_) pending_->at = 0;
 	}
@@ -334,6 +337,7 @@ void RLCareerCore::renderSlots(float w, float h) {
 			ed_.search[0] = 0;
 			ed_.focus = 0;
 			ed_.hover.reset();
+			ed_.hoverWrap.clear();
 		}
 		dl->AddRectFilled(p, ImVec2(p.x + w, p.y + rowH), sel ? rgb(kSurface3) : hov ? rgb(kSurface2) : rgb(kSurface), 9.f * s);
 		if (sel) dl->AddRectFilled(p, ImVec2(p.x + 4.f * s, p.y + rowH), rgb(kGold), 2.f * s);
@@ -358,8 +362,12 @@ void RLCareerCore::renderSlots(float w, float h) {
 			value = ed_.work.colors.empty() ? tr("Deine eigenen", "Your own") : tr("Eigene Farben", "Custom colours");
 		} else {
 			auto f = cur.find(key);
+			const OwnDecal* own = key == "decal" ? ownDecal(ed_.work.wrapOf(ed_.orange)) : nullptr;
 			bool orangeOwn = ed_.orange && ed_.work.orange.count(key) && ed_.work.orange.at(key).id == 0;
-			if (f != cur.end()) {
+			if (own) {
+				value = own->body == bodyOf(ed_.work, ed_.orange) ? own->name : tr("nur f\xC3\xBCr ", "only for ") + itemName("body", own->body);
+				tex = decalThumb(*own);
+			} else if (f != cur.end()) {
 				value = itemName(sd->list, f->second.id);
 				if (catalog_)
 					if (const Product* pr = catalog_->byId(f->second.id)) tex = thumbTexture(pr->thumb);
@@ -389,7 +397,9 @@ void RLCareerCore::renderItems(float w, float h) {
 	auto cur = ed_.work.side(o);
 	std::optional<PresetItem> chosen;
 	if (cur.count(key)) chosen = cur[key];
-	bool sameAsBlue = o && !ed_.work.orange.count(key);
+	// a decal of the player's own on this team: none of Rocket League's is chosen then
+	const std::string worn = key == "decal" && ownDecal(ed_.work.wrapOf(o)) ? ed_.work.wrapOf(o) : std::string();
+	bool sameAsBlue = o && !ed_.work.orange.count(key) && !(key == "decal" && ed_.work.wrapOrange);
 	bool orangeOwn = o && ed_.work.orange.count(key) && ed_.work.orange.at(key).id == 0;
 
 	if (!catalog_) {
@@ -404,18 +414,15 @@ void RLCareerCore::renderItems(float w, float h) {
 	if (ImGui::IsItemEdited()) ed_.focus = 0;
 	if (key == "decal") {
 		ImGui::SameLine(0, 16.f * s);
-		int body = cur.count("body") ? cur["body"].id : drivenBody_;
+		int body = bodyOf(ed_.work, o);
 		std::string fit = body > 0 ? std::string(tr("Nur für ", "Only for ")) + itemName("body", body) : tr("Nur passende", "Only fitting");
 		ImGui::Checkbox(fit.c_str(), &ed_.fitOnly);
 	}
 	std::vector<const Product*> items = visibleItems();
-	tiles_.clear();
-	if (o) tiles_.push_back({2, nullptr});
-	tiles_.push_back({1, nullptr});
-	for (auto* p : items) tiles_.push_back({0, p});
+	const std::vector<const OwnDecal*> mine = key == "decal" ? visibleDecals() : std::vector<const OwnDecal*>();
 	{
 		char buf[32];
-		std::snprintf(buf, sizeof buf, "%d", static_cast<int>(items.size()));
+		std::snprintf(buf, sizeof buf, "%d", static_cast<int>(items.size() + mine.size()));
 		float cw = small->CalcTextSizeA(small->FontSize, FLT_MAX, 0.f, buf).x;
 		ImVec2 c = ImGui::GetCursorScreenPos();
 		ImGui::SameLine();
@@ -425,7 +432,7 @@ void RLCareerCore::renderItems(float w, float h) {
 	}
 
 	// the paint row, when the chosen item can be painted
-	bool paintRow = sd->paint && chosen && chosen->id > 0;
+	bool paintRow = sd->paint && chosen && chosen->id > 0 && worn.empty();
 	float paintH = paintRow ? 64.f * s : 0.f;
 	float gridH = ImGui::GetContentRegionAvail().y - paintH;
 
@@ -437,41 +444,70 @@ void RLCareerCore::renderItems(float w, float h) {
 	float picH = tileW - 16.f * s;
 	float tileH = picH + 16.f * s + small->FontSize * 2.4f;
 	cols_ = cols;
+	// the player's own decals first, in rows of their own under a heading; then Rocket League's
+	tiles_.clear();
+	for (const OwnDecal* d : mine) tiles_.push_back({3, nullptr, d});
+	while (!mine.empty() && tiles_.size() % static_cast<size_t>(cols)) tiles_.push_back({4});
+	const int ownRows = static_cast<int>(tiles_.size()) / cols;
+	if (o) tiles_.push_back({2});
+	tiles_.push_back({1});
+	for (auto* p : items) tiles_.push_back({0, p});
+	const float headH = ownRows ? small->FontSize + 14.f * s : 0.f;
+	auto rowY = [&](int r) { return static_cast<float>(r) * (tileH + sp) + headH * (r >= ownRows ? 2.f : 1.f); };
 	int count = static_cast<int>(tiles_.size());
 	int rows = (count + cols - 1) / cols;
+	// the controller on an empty place of that row: the last decal before it
+	while (ed_.focus > 0 && ed_.focus < count && tiles_[static_cast<size_t>(ed_.focus)].kind == 4) ed_.focus--;
 	if (ed_.focus >= count) ed_.focus = std::max(0, count - 1);
 
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(sp, sp));
 	ImGui::BeginChild(("grid_" + key).c_str(), ImVec2(w, gridH), false);
 	if (ed_.scrollToFocus) {
 		ed_.scrollToFocus = false;
-		float y = (ed_.focus / cols) * (tileH + sp);
+		float y = rowY(ed_.focus / cols) - (ed_.focus / cols == 0 || ed_.focus / cols == ownRows ? headH : 0.f);
 		float top = ImGui::GetScrollY(), viewH = ImGui::GetWindowHeight();
 		if (y < top) ImGui::SetScrollY(y);
 		else if (y + tileH > top + viewH) ImGui::SetScrollY(y + tileH - viewH + sp);
 	}
 	std::optional<std::pair<std::string, int>> hovered;
+	std::string hoveredWrap;
 	bool padLook = pad_.connected && nowMs() - padUsedAt_ < 6000;
 	ImDrawList* gdl = ImGui::GetWindowDrawList();
-	ImGuiListClipper clipper(rows, tileH + sp);
-	while (clipper.Step()) {
-		for (int r = clipper.DisplayStart; r < clipper.DisplayEnd; r++) {
+	{
+		const ImVec2 at = ImGui::GetCursorScreenPos();
+		if (ownRows) {
+			gdl->AddText(small, small->FontSize, ImVec2(at.x + 2.f * s, at.y + 2.f * s), rgb(kGold), tr("Eigene Aufkleber", "Your own decals"));
+			gdl->AddText(small, small->FontSize, ImVec2(at.x + 2.f * s, at.y + rowY(ownRows) - headH + 2.f * s), rgb(kFaint), "Rocket League");
+		}
+		const float top = ImGui::GetScrollY(), viewH = ImGui::GetWindowHeight();
+		for (int r = 0; r < rows; r++) {
+			const float y0 = rowY(r);
+			if (y0 + tileH < top || y0 > top + viewH) continue;  // out of sight
+			ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + y0));
 			for (int c = 0; c < cols; c++) {
 				int idx = r * cols + c;
 				if (idx >= count) break;
-				if (c) ImGui::SameLine();
 				const Tile& t = tiles_[static_cast<size_t>(idx)];
+				if (t.kind == 4) break;
+				if (c) ImGui::SameLine();
 				int id = t.kind == 0 ? t.p->id : t.kind == 1 ? 0 : -1;
-				bool sel = t.kind == 2 ? sameAsBlue : t.kind == 1 ? (o ? orangeOwn : !chosen) : (!sameAsBlue && chosen && chosen->id == id);
+				bool sel = t.kind == 3 ? t.d->id == worn
+				           : t.kind == 2 ? sameAsBlue
+				           : !worn.empty() ? false
+				           : t.kind == 1 ? (o ? orangeOwn : !chosen) : (!sameAsBlue && chosen && chosen->id == id);
 				ImVec2 p = ImGui::GetCursorScreenPos();
 				ImGui::PushID(idx);
 				bool hit = ImGui::InvisibleButton("t", ImVec2(tileW, tileH));
 				bool hov = ImGui::IsItemHovered();
 				ImGui::PopID();
 				bool focus = padLook && ed_.focus == idx;
-				if (hov) hovered = std::make_pair(key, id);
+				if (hov) {
+					if (t.kind == 3) hoveredWrap = t.d->id;
+					else hovered = std::make_pair(key, id);
+				}
 				if (hit || (focus && padChoose_)) {
-					if (t.kind == 2) choose(key, std::nullopt);
+					if (t.kind == 3) chooseWrap(t.d->id);
+					else if (t.kind == 2) choose(key, std::nullopt);
 					else if (t.kind == 1) choose(key, o ? std::optional<PresetItem>(PresetItem{0, 0}) : std::nullopt);
 					else choose(key, PresetItem{id, sd->paint && chosen ? chosen->paint : 0});
 					ed_.focus = idx;
@@ -480,7 +516,11 @@ void RLCareerCore::renderItems(float w, float h) {
 				ImVec2 q(p.x + tileW, p.y + tileH);
 				gdl->AddRectFilled(p, q, hov || focus ? rgb(kSurface3) : rgb(kSurface2), 10.f * s);
 				ImVec2 pa(p.x + 8.f * s, p.y + 8.f * s), pb(p.x + tileW - 8.f * s, p.y + 8.f * s + picH);
-				if (t.kind == 0) {
+				if (t.kind == 3) {
+					if (void* tex = decalThumb(*t.d)) gdl->AddImage(tex, pa, pb);
+					else gdl->AddRectFilled(pa, pb, rgb(kSurface), 8.f * s);
+					text2(gdl, small, small->FontSize, ImVec2(p.x + 9.f * s, pb.y + 6.f * s), tileW - 18.f * s, sel ? rgb(kGold2) : rgb(kText), t.d->name);
+				} else if (t.kind == 0) {
 					void* tex = thumbTexture(t.p->thumb);
 					if (tex) gdl->AddImage(tex, pa, pb);
 					else {
@@ -520,6 +560,8 @@ void RLCareerCore::renderItems(float w, float h) {
 			}
 		}
 	}
+	ImGui::SetCursorPosY(rowY(rows));
+	ImGui::Dummy(ImVec2(1.f, 1.f));
 	if (count <= (o ? 2 : 1))
 		ImGui::TextColored(rgbv(kDim), "%s", ed_.search[0] ? tr("Nichts gefunden.", "Nothing found.") : tr("Keine Teile in dieser Liste.", "No parts in this list."));
 	ImGui::EndChild();
@@ -528,15 +570,18 @@ void RLCareerCore::renderItems(float w, float h) {
 	// what is pointed at (mouse) or in focus (controller) shows on the car
 	if (padHover_ && ed_.focus < count) {
 		const Tile& t = tiles_[static_cast<size_t>(ed_.focus)];
-		hovered = std::make_pair(key, t.kind == 0 ? t.p->id : t.kind == 1 ? 0 : -1);
-	} else if (padLook && !hovered && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) && ed_.focus < count) {
+		if (t.kind == 3) hoveredWrap = t.d->id;
+		else hovered = std::make_pair(key, t.kind == 0 ? t.p->id : t.kind == 1 ? 0 : -1);
+	} else if (padLook && !hovered && hoveredWrap.empty() && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) && ed_.focus < count) {
 		const Tile& t = tiles_[static_cast<size_t>(ed_.focus)];
-		hovered = std::make_pair(key, t.kind == 0 ? t.p->id : t.kind == 1 ? 0 : -1);
+		if (t.kind == 3) hoveredWrap = t.d->id;
+		else hovered = std::make_pair(key, t.kind == 0 ? t.p->id : t.kind == 1 ? 0 : -1);
 	}
 	padHover_ = false;
 	padChoose_ = false;
-	if (hovered != ed_.hover) {
+	if (hovered != ed_.hover || hoveredWrap != ed_.hoverWrap) {
 		ed_.hover = hovered;
+		ed_.hoverWrap = hoveredWrap;
 		previewNow();
 	}
 

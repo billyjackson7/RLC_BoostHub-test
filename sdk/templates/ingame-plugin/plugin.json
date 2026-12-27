@@ -1,0 +1,44 @@
+{
+  "id": "my-plugin",
+  "name": "My Plugin",
+  "version": "0.1.0",
+  "description": {
+    "de": "Zählt deine Tore, Paraden und Demos: live im Match, als eigene Seite im Menü in Rocket League und bei deiner Statistik.",
+    "en": "Counts your goals, saves and demos: live in the match, on a page of its own in the menu inside Rocket League and with your stats."
+  },
+  "features": [
+    { "de": "Eigene Anzeige im Match", "en": "A panel of its own in the match" },
+    { "de": "Eigene Seite im Menü in Rocket League", "en": "A page of its own in the menu inside Rocket League" },
+    { "de": "Eigener Bereich auf der Statistik-Seite", "en": "A section of its own on the stats page" }
+  ],
+  "author": "your-name",
+  "license": "MIT",
+  "homepage": "https://github.com/your-name/my-plugin",
+  "core": ">=0.3.0-beta.26",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "settings": [
+    {
+      "key": "panel",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Im Match", "en": "In the match" },
+      "label": { "de": "Anzeige im Match", "en": "Panel in the match" }
+    },
+    {
+      "key": "position",
+      "type": "select",
+      "default": "middle-right",
+      "section": { "de": "Im Match", "en": "In the match" },
+      "label": { "de": "Stelle der Anzeige", "en": "Position of the panel" },
+      "options": [
+        { "value": "top-left", "label": { "de": "Oben links", "en": "Top left" } },
+        { "value": "middle-left", "label": { "de": "Mitte links", "en": "Middle left" } },
+        { "value": "middle-right", "label": { "de": "Mitte rechts", "en": "Middle right" } },
+        { "value": "bottom-left", "label": { "de": "Unten links", "en": "Bottom left" } }
+      ]
+    }
+  ]
+}

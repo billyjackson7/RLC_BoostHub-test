@@ -3,11 +3,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { objectTarget } = require("../core/kernel/hooks");
+const { tempDir } = require("./fixtures/temp");
 
 function makePlugin(root, id, manifest, mainCode) {
   const dir = path.join(root, id);
@@ -17,7 +17,7 @@ function makePlugin(root, id, manifest, mainCode) {
 }
 
 function makeKernel(build) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-k-"));
+  const base = tempDir("rlc-k-");
   const user = path.join(base, "plugins");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(user);

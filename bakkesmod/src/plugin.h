@@ -17,6 +17,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,7 @@
 #include "gamemenu.h"
 #include "quick_chat.h"
 #include "uobj.h"
+#include "wraps.h"
 #include "titlefx.h"
 #include "botnames.h"
 #include "forfeit.h"
@@ -49,6 +51,7 @@
 #include "stage.h"
 #include "stream.h"
 #include "caster.h"
+#include "panels.h"
 #include "depth.h"
 #include "ingame.h"
 #include "scene.h"
@@ -114,19 +117,33 @@ private:
 	void loadCatalogFile();
 
 	// ------------------------------------------------------------ live.cpp: the preset on your own car
+	/** a decal of the player's own, as the core lists it (presets.json "decals") */
+	struct OwnDecal {
+		std::string id, name, fold, hash;
+		std::string file;   // the picture ready for the game, "" while it is not (asked for with "decal-want")
+		fs::path thumb;
+		int body = 0;
+	};
+	const OwnDecal* ownDecal(const std::string& id) const;
+	int bodyOf(const Preset& p, bool orange) const;  // the car a preset is on
+	void chooseWrap(const std::string& id);
+	std::vector<const OwnDecal*> visibleDecals();
+	void* decalThumb(const OwnDecal& d);
 	struct LiveRequest {
 		Preset preset;
+		wraps::Pair wrap;
 		bool orange = false;
 		int64_t at = 0;
 	};
 	bool canPreview(std::string* why);
-	bool applyLive(const Preset& p, bool orange, std::string* why);  // game thread
+	bool applyLive(const Preset& p, bool orange, std::string* why, const wraps::Pair& wrap = {});  // game thread
 	void stopLive(const std::string& reason, bool ownNow = false);                        // game thread
 	void liveWorn(const LiveRequest& r);
 	void liveAgain();                                                // game thread, every tick
 	void liveWatch();                                                // game thread, every tick: is the player still the one we know?
 	void recoverAfterCrash();
 	CodeTeam ownLook(bool orange, int* drivenBody);
+	int ownBody();                                                   // game thread
 	void refreshCar();
 	std::string method();
 
@@ -213,6 +230,23 @@ private:
 		float none[8] = {};                   // what the mesh holds with no override
 	} liveTint_;
 	void tintCar();
+	void setColours(void* mesh, const float* team, const float* custom);
+	struct WornLook {                         // what we wrote into the player's lists last
+		bool on = false;                      // a look (else: their own loadout)
+		std::vector<int32_t> ids[2], client[2];
+		uint8_t paint[2][16] = {};
+		std::map<int, int> paints[2];
+	} liveWorn_;
+	bool writeWorn(const WornLook& w);
+	bool wornStands();
+	bool lookWorn() const;
+	bool ownPriHere();
+	void keepLook();                          // game thread: after a car has loaded, and every tick
+	uintptr_t keepCar_ = 0;                   // the car we look at
+	int keepTries_ = 0;                       // how often the look was put back on it
+	bool keepSaid_ = false;
+	bool keepNow_ = false;                    // a car has just loaded: look at once
+	void* liveAttrsAt_[2] = {};               // the attribute lists the game made for us
 	std::string liveAttrs_[2];                // which attributes the player's lists hold now ("" = the game's own)
 	std::string liveSig_;                     // everything the player wears now, to see when nothing changes ("" = their own)
 	void* paintMaker_ = nullptr;              // the game's object that makes paint attributes
@@ -223,6 +257,7 @@ private:
 	PriWrapper localPri();
 	struct MatchLook {                        // the preset for a career match (the hub's item mod code)
 		std::string code;
+		wraps::Pair wrap;                     // the decal of their own on it
 		int64_t at = 0;                       // when the hub sent it
 		uintptr_t before = 0;                 // the match that was open when it came, if any
 		uintptr_t server = 0;                 // the match we are in
@@ -231,8 +266,70 @@ private:
 		bool done = false;                    // worn in a match that is over
 	};
 	std::optional<MatchLook> matchLook_;
+	// ------------------------------------------------------------ wraps_game.cpp: decals of the player's own, the others' looks
+	struct WrapPic {                          // a decal: its two textures in the game
+		std::future<wraps::Pixels> loading;
+		wraps::Pixels pixels;
+		void *colour = nullptr, *mask = nullptr;
+		int64_t startedAt = 0, usedAt = 0;
+		int tries = 0;
+		bool failed = false;
+	};
+	struct WrapCar {
+		void* mesh = nullptr;                 // looked at with this mesh: another one is a fresh car
+		bool waiting = true;                  // its decal is not on yet: looked at in every picture
+		int64_t firstAt = nowMs(), seenAt = 0;
+		int tints = 0;                        // how often it got its colours
+	};
+	std::map<std::string, WrapPic> wrapPics_;  // by wraps::Ref::key()
+	std::map<uintptr_t, WrapCar> wrapCars_;
+	int64_t wrapLookAt_ = 0;
+	void* wrapMaker_ = nullptr;               // the game's object that makes textures
+	bool wrapMakerSought_ = false;
+	uobj::ObjectList wrapObjects_;
+	std::map<std::string, uobj::FName> names_;
+	wraps::Pair liveWrap_, freeWrap_, freeWrapWant_;
+	bool liveWrapOrange_ = false;
+	std::vector<wraps::Look> crewLooks_[2];   // team mates (bots), friends
+	bool crewPaintOnly_[2] = {false, false}, crewWraps_ = false, crewColours_ = false;
+	void tintOther(void* mesh, PriWrapper pri, bool mine, WrapCar& w);
+	int64_t crewAt_ = 0;
+	std::set<uintptr_t> crewDone_;            // the players who wear theirs
+	uobj::FName gameName(const char* text);
+	uobj::ObjectList freshList(uobj::ObjectList had);
+	void* makeTexture(const std::vector<uint8_t>& bgra, bool colours);
+	void dropTexture(void* tex);
+	bool alive(void* object);
+	WrapPic* wrapPic(const wraps::Ref& ref, int64_t now);
+	void wrapsForget(int64_t now, bool all);
+	const wraps::Ref* wrapFor(PriWrapper pri, bool mine);
+	bool wrapsAllowed();
+	void wrapsFrame(int64_t now);             // once a picture
+	bool paintCar(void* skin, const WrapPic& pic);
+	struct WrapSkin {                         // the skin a car has without a decal, by its body
+		std::shared_ptr<wraps::Skin> skin;
+		bool asked[2] = {false, false}, sure[2] = {false, false}, early = false, done = false;
+		int64_t againAt[2] = {0, 0};          // read once more, to see that it is all there
+		int64_t since = 0;
+	};
+	std::map<int, WrapSkin> wrapSkins_;
+	void learnSkin(void* mesh, void* skin, int body, int64_t now);
+	void* skinOf(void* mesh);
+	bool skinWanted(void* texture, const std::string& key, bool smaller);  // pictures_game.cpp
+	bool skinTaken(const std::string& key, wraps::Raw* out);
+	std::string skinEmpty();                                 // where it was read, for the log
+	bool madeByGame(void* object);
+	void handleCrewLook(const Json& c);
+	void crewTick(int64_t now);               // every tick
+	int dressPlayer(CarWrapper& car, PriWrapper& pri, int team, const CodeTeam& look);  // 0 not yet, 1 has it, 2 done
+
 	void matchLook(const Json& c);            // game thread
 	void matchLookTick(int64_t now);          // game thread, every tick
+	std::string guestCode_;                   // a friend's match: the code that stands in for the player's own item mod code
+	std::string guestAsked_;                  // the look it was asked for last
+	void guestLocker();                       // game thread, every tick
+	void lockerGiveBack();
+	bool lockerForMatch(const std::string& code);  // the player's own item mod code out of the way, by the base game's locker
 	std::string freeLook_;                    // the active preset for free play (item mod code, "" = the own car)
 	std::string freeCode_;                    // the code that is on the car now
 	int64_t freeHold_ = 0;                    // a match is about to start: no other car until then
@@ -247,7 +344,9 @@ private:
 	std::optional<LiveRequest> pending_;           // from the editor or a command, applied by tick()
 	std::string liveWhy_;                          // why the car does not show the look now ("" = it does)
 	Where where_ = Where::Unknown;
-	int drivenBody_ = 0;              // the body of your car now (game thread writes, the editor reads)
+	int ownBody_ = 0;                 // the body in your garage, as last seen in free play (ownBody())
+	int64_t ownBodyAt_ = 0;
+	int drivenBody_ = 0;              // the body of your car when no preset sets one (game thread writes, the editor reads)
 	std::string liveMethodSetting_ = "itemmod";
 	bool recovered_ = false;
 
@@ -374,6 +473,8 @@ private:
 	std::unique_ptr<ImageWrapper> careerPortrait_;
 	int portraitBoxX_ = 0, portraitBoxY_ = 0, portraitBoxSide_ = 0;
 	uint64_t portraitCheckAt_ = 0;
+	int portraitMisses_ = 0;
+	void portraitWait();
 	void applyCareerName();
 	// the name is held for the whole match, not only set as it begins (game thread)
 	bool cnOn_ = false;           // the hub's match has a name for the user
@@ -414,9 +515,12 @@ private:
 	int64_t gmResumedAt_ = 0;                  // game thread: our last resume (the resume key may reopen the pause)
 	bool gmSwallowPause_ = false;              // game thread: that reopened pause is closed again when it shows
 	bool gmCursor_ = false;                    // render thread: ImGui draws the mouse cursor for our menu
+	gamemenu::Clicks gmClicks_;                // one click, not two
 	bool gmGameClick_ = false;                 // under mx_: a left click Rocket League gave its menus (our menu's click)
 	bool gmForfeitKey_ = false;                // under mx_: the player's forfeit key is held in our pause (game thread sets it)
 	bool gmForfeitMouse_ = false;              // render thread: the mouse is held on the pause's forfeit
+	bool gmSimMouse_ = false;                  // ... on "Sim the rest"
+	void handleMatchResult(const Json& c);     // the core's answer to a result of ours ("match-result")
 	void gameMenuForfeitKey();                 // game thread, every frame: that key
 	bool gmResumeKeyed_ = false;               // under mx_: the resume came with a key Rocket League got too (Escape, Start, B)
 	bool gmResumeViaEsc_ = false;              // game thread: our resume pressed Escape for Rocket League (the fallback knows)
@@ -426,6 +530,7 @@ private:
 		int lastDir = 0;
 		int64_t repeatAt = 0;
 		bool aHeld = false;
+		bool aNew = true;                      // A was let go since "Set result" opened: only then it repeats there
 		bool lt = false, rt = false;           // the triggers (the end screen's player)
 	} gmPad_;
 	float gmAnim_ = 0.f;                       // render thread: 0..1 as the menu fades in
@@ -444,9 +549,14 @@ private:
 	int tfxFails_ = 0;                         // game thread: writes that failed in a row
 	std::map<void*, std::string> tfxLast_;     // game thread: row -> the frame last written
 	std::map<void*, int64_t> tfxWrote_;        // game thread: row -> when it was last written
+	std::map<void*, std::string> tfxShown_;    // game thread: row -> what stands there after Rocket League set the title itself
 	std::map<void*, int64_t> tfxChecked_;      // game thread: row -> when a held title was last looked at
 	int32_t tfxCols_[3] = {0, 0, 0};           // game thread: the name indices of XPTitle, TitleColor, TitleGlowColor
 	int tfxHeldSaid_ = 0;                      // game thread: held titles said in the log (the first few)
+	/** a title with a rank's emblem: set by Rocket League itself, by its id; false when this build does it another way */
+	bool titleById(void* row, const std::string& id);
+	std::map<std::string, std::pair<int32_t, int32_t>> tfxIds_;  // game thread: title id -> its name in the game (index, number)
+	bool tfxIdSaid_ = false;                   // game thread: the log said whether titles go by their id
 
 	// ------------------------------------------------------------ nextmatch_game.cpp: the next ranked match from in game
 	void handleNextMatch(const Json& c);  // the core's "next-match" command (game thread)
@@ -518,6 +628,17 @@ private:
 	std::map<int, int64_t> streamSeen_;       // chat line id -> when it came (under mx_)
 	int64_t streamAt_ = 0;                    // the last "stream" command (under mx_): without one for long, it hides
 	bool streamShow_ = false;                 // under mx_
+
+	// ------------------------------------------------------------ panels_game.cpp: what plugins of the hub show (ctx.rl)
+	void handlePanels(const Json& c);         // the core's "panels" command (game thread)
+	void panelsTick(int64_t now);             // from tick(): whether one shows here (game thread)
+	void renderPanels();                      // render thread, under mx_
+	panels::Set panels_;                      // under mx_
+	int64_t panelsAt_ = 0;                    // the last "panels" command (under mx_): without one for long, they go
+	bool panelsShow_ = false;                 // under mx_
+	bool panelsMatch_ = false, panelsPractice_ = false;  // where the player is (under mx_)
+	int64_t panelsOpenAsked_ = 0;             // under mx_
+	int panelsOpens_ = 0;                     // under mx_
 
 	// the casters (caster_game.cpp): captions in the hub's offline match, its moments back to the core
 	// the hub inside Rocket League (ingame_game.cpp)
@@ -594,6 +715,11 @@ private:
 	std::atomic<uint32_t> igDrawn_{0};
 	void perfTick(int64_t now);
 	int64_t perfAt_ = 0;
+	void perfMatch(int64_t now);              // how fluent a match runs, to the log and the core (game thread)
+	uintptr_t perfMatch_ = 0;
+	int64_t perfMatchAt_ = 0;
+	int64_t perfMatchFrom_ = 0;               // the first touch
+	bool perfMatchSaid_ = false, perfStartSaid_ = false;
 	int perfSaid_ = 0;
 	std::string perfSlow_;
 	int igShownSent_ = -1;  // what the hub was told last: is its page on the screen
@@ -605,7 +731,8 @@ private:
 	int igSize_ = 0;
 	void handleCaster(const Json& c);         // the core's "caster" command (game thread)
 	void casterTick(int64_t now);             // from tick(): the match's moments, the captions' time (game thread)
-	void casterStat(void* params);            // a stat of a player (PRI_TA.EventStatEvent, game thread)
+	void casterStat(void* player, void* params);  // a stat of a player (PRI_TA.EventStatEvent, game thread): epic saves only
+	void casterCounts(ServerWrapper sw, int64_t now);  // goals, assists, saves and demolitions from the players' numbers
 	void casterSend(const Json& ev);          // one "match-event" to the core
 	void renderCaster();                      // render thread, under mx_
 	struct CasterGoal {
@@ -628,6 +755,14 @@ private:
 	caster::Clock casterClock_;
 	caster::Credit casterScorer_[2], casterAssist_[2];
 	std::vector<CasterGoal> casterGoals_;
+	struct CasterSave {
+		caster::Did did;
+		int64_t at;
+	};
+	std::vector<caster::Counts> casterSeen_;
+	std::vector<CasterSave> casterSaves_;     // a save waits a moment: the game may still call it epic
+	caster::Credit casterEpic_;               // the last epic save
+	int64_t casterLookAt_ = 0;
 	int64_t streamOpenAsked_ = 0;             // game thread
 	int streamOpens_ = 0;                     // game thread
 	uintptr_t streamMatch_ = 0;               // the hub match (server) whose score is followed (game thread)
@@ -692,10 +827,18 @@ private:
 	int coopSeconds_ = 0;
 	bool coopOvertime_ = false;
 	std::vector<std::string> coopNames_;                 // the humans in the hosted match
+	bool coopLobbyOurs_ = false;                         // the arena we stand in is a lobby this plugin opened (until the menu or free play)
+	int64_t coopLobbyLeft_ = 0;                          // since when we are in the menu or free play instead
+	int64_t coopRulesAt_ = 0;                            // when the cars were last looked at
+	uintptr_t coopRulesSaid_ = 0;                        // the match whose jumps the log told of
+	void coopRules(int64_t now);                         // our lobby: nobody has unlimited jumps, wherever they come from (but in a fun match with them)
+	bool funJumps_ = false;                              // a fun match alone with unlimited jumps
+	void handleMutators(const Json& c);                  // the core's "mutators" command { match, jumps }
 	std::string coopMe_;                                 // our own player name, read in a match through our car
 	std::set<int> coopBotsReady_;                        // the bots' relays that said "loaded" (bot-ready), by relay pid
 	int64_t coopStartedAt_ = 0, coopSpecAt_ = 0;         // the start; the last spectator moved to blue
 	int coopNudges_ = 0, coopStartSecs_ = 300;           // pushes after a start whose clock stood (at most 3)
+	int coopFullAt_ = -1;                                // the lobby's clock when everybody and every bot was in, -1 not yet
 	void coopStartWatch(ServerWrapper sw, int64_t now);  // after the start: does the clock run?
 
 	// ------------------------------------------------------------ training_game.cpp: training in free play (core plugin "training")
@@ -884,6 +1027,8 @@ private:
 		bool open = false;
 		bool menuOpen = false;  // BakkesMod's window state
 		std::vector<Preset> presets;
+		std::vector<OwnDecal> decals;  // the player's own, the newest first (presets.json)
+		std::set<std::string> wantDecals;  // hashes asked for: not made ready for the game yet
 		int active = 0;
 		int target = -1;         // the preset being edited (-1: a new one)
 		Preset work, original;
@@ -892,6 +1037,7 @@ private:
 		char search[96] = {0};
 		bool fitOnly = true;     // decals: only those for the body
 		std::optional<std::pair<std::string, int>> hover;  // slot, id (0 = your own) under the mouse / pad
+		std::string hoverWrap;   // the same for a decal of the player's own ("" none)
 		std::optional<int> hoverPaint;
 		std::optional<std::pair<std::string, std::string>> hoverColour;  // field, hex
 		int64_t hoverAt = 0;
@@ -918,8 +1064,9 @@ private:
 		bool missing = false;
 	};
 	struct Tile {
-		int kind = 0;  // 0 an item, 1 your own, 2 the same as blue
+		int kind = 0;  // 0 an item, 1 your own, 2 the same as blue, 3 a decal of your own, 4 nothing (the rest of their row)
 		const Product* p = nullptr;
+		const OwnDecal* d = nullptr;
 	};
 	struct ColourCell {
 		std::string field;

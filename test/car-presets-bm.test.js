@@ -4,15 +4,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const link = require("../core/plugins/car-presets/bm-link");
 const items = require("../core/plugins/car-presets/bm-items");
 const install = require("../core/plugins/car-presets/bm-install");
 const thumbs = require("../core/plugins/car-presets/thumbs");
 const model = require("../core/plugins/car-presets/model");
+const { tempDir } = require("./fixtures/temp");
 
-const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), "rlcc-" + name + "-"));
+const tmp = (name) => tempDir("rlcc-" + name + "-");
 
 // ------------------------------------------------------------------ protocol
 
@@ -356,6 +356,70 @@ test("bm main: the preset goes out again when Rocket League restarts for the mat
   }
 });
 
+test("bm main: a look taken while the match is only starting is the one driven in it; in a running match the car stays", () => {
+  const after = {};
+  const g = hubWithBakkes({}, null, { has: (id) => id === "main:exportLocker", after: (id, fn) => (after[id] = fn), around() {} });
+  try {
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+    const looks = () => (fs.existsSync(g.p.inbox) ? fs.readdirSync(g.p.inbox) : []).map((n) => JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"))).filter((c) => c.cmd === "match-look");
+    const where = (w) => link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: w, pid: 100 });
+    const locker = () => fs.readFileSync(g.vars.bmDataFile("locker.txt"), "utf8").trim();
+    const wear = (paint) => g.actions.save({ active: 0, presets: [{ name: "A", items: { wheels: { id: 376, paint } } }] });
+    wear(1);
+    assert.equal(looks().length, 0, "no match: nothing to send");
+    where("freeplay");
+    g.state.pendingMatch = 7;
+    after["main:exportLocker"](undefined, [{ id: 7, homeId: 10 }]);
+    const first = looks()[0].code;
+    wear(0); // Rocket League still loads the arena
+    assert.equal(looks().length, 2);
+    assert.notEqual(looks()[1].code, first);
+    assert.equal(locker(), looks()[1].code, "the game's locker has the new one too");
+    where("offline-match");
+    wear(1);
+    assert.equal(looks().length, 2, "on the pitch: no fresh car in the middle of play");
+    where("freeplay");
+    g.actions.save({ active: 0, presets: [{ name: "Empty", items: {} }] });
+    assert.deepEqual([looks().pop().code, locker()], ["", ""], "no preset any more: the old code is not left behind");
+    g.state.pendingMatch = null;
+    const n = looks().length;
+    wear(1);
+    assert.equal(looks().length, n, "the match is over");
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: a pro's look that will not show says why at once", () => {
+  const settings = {};
+  const g = hubWithBakkes(settings);
+  try {
+    g.vars.presets = { players: () => ({ zen: { name: "zen", presets: [{ id: "1", body: "Octane", blue: { carId: 23, wheelsId: 376 } }] } }) };
+    const why = () => g.pushed.filter(([ch, m]) => ch === "presets" && m.kind === "rests").map(([, m]) => m.why);
+    // a career without presets of its own: the look is added, active, and on the car
+    const v = g.actions.addPro({ key: "zen", id: "1" });
+    assert.equal(v.data.active, v.index);
+    assert.equal(v.data.presets[v.index].items.body.id, 23);
+    assert.deepEqual(why(), []);
+    settings.wear = false;
+    g.actions.addPro({ key: "zen", id: "1" });
+    Object.assign(settings, { wear: true, wearFree: false, body: false });
+    g.actions.equip({ index: 1 });
+    g.actions.equip({ index: 0 }); // an empty one has no body to miss
+    g.vars.LOCKER_READY = true;
+    g.actions.equip({ index: 1 });
+    assert.deepEqual(why(), [["wear"], ["wearFree", "body"], ["wearFree"], ["locker"]]);
+    // the garage full: a look only goes in place of one, and is the active one there as well
+    g.vars.LOCKER_READY = false;
+    while (g.actions.state().data.presets.length < model.MAX_PRESETS) g.actions.addPro({ key: "zen", id: "1" });
+    assert.throws(() => g.actions.addPro({ key: "zen", id: "1" }), /full/);
+    const r = g.actions.addPro({ key: "zen", id: "1", replace: 2 });
+    assert.deepEqual([r.index, r.data.active, r.data.presets.length], [2, 2, model.MAX_PRESETS]);
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
 test("bm main: the active preset goes to the plugin for free play, whenever the plugin has another one", () => {
   const timers = [];
   const realSet = global.setInterval;
@@ -409,6 +473,61 @@ test("bm main: the active preset goes to the plugin for free play, whenever the 
     settings.wear = false;
     second({ look: code });
     assert.equal(looks()[3], "", "no preset in this career: none in free play either");
+  } finally {
+    Date.now = realNow;
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: a preset without a decal says so in a match, in free play, live and to the friends; an older plugin is not asked for ever", () => {
+  const timers = [];
+  const after = {};
+  const provided = {};
+  const realSet = global.setInterval;
+  const realNow = Date.now;
+  let skip = 0;
+  // @ts-ignore: the plugin's own timers, run by hand
+  global.setInterval = (fn, ms) => (timers.push([fn, ms]), { unref() {} });
+  let g;
+  try {
+    g = hubWithBakkes({}, { provide: (name, x) => (provided[name] = x), has: () => false, get: () => null }, { has: (id) => id === "main:exportLocker", after: (id, fn) => (after[id] = fn), around() {} });
+  } finally {
+    global.setInterval = realSet;
+  }
+  try {
+    Date.now = () => realNow() + skip;
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+    fs.mkdirSync(g.p.inbox, { recursive: true });
+    const sent = (cmd) => fs.readdirSync(g.p.inbox).map((n) => JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"))).filter((c) => c.cmd === cmd);
+    const second = (more) => {
+      skip += 1000;
+      link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: "freeplay", pid: 1, look: "", ...more });
+      timers.filter(([, ms]) => ms === 1000).forEach(([fn]) => fn());
+    };
+    const wear = (wrap) => g.actions.save({ active: 0, presets: [{ name: "A", items: { wheels: { id: 376, paint: 1 } }, ...(wrap ? { wrap } : {}) }] });
+    const both = { blue: true, orange: true };
+    // like the game's own encoder: only what an item mod code has room for
+    g.vars.locker.encode = ({ blue, orange }) => "CODE:" + JSON.stringify({ blue, orange });
+    wear({ blue: "none" });
+    after["main:exportLocker"](undefined, [{ id: 7, homeId: 10 }]);
+    provided["bm-plugin"].wearPreset(); // a drill, a match together
+    assert.deepEqual(sent("match-look").map((c) => c.bare), [both, both]);
+    assert.deepEqual(provided["bm-plugin"].myLook().bare, both);
+    second({ lookWrap: "", lookBare: "" });
+    const free = sent("free-look");
+    assert.deepEqual([free.length, free[0].bare], [1, both]);
+    const code = free[0].code;
+    second({ look: code, lookWrap: "", lookBare: "bo" });
+    assert.equal(sent("free-look").length, 1, "it has it");
+    for (let i = 0; i < 3; i++) second({ look: code, lookWrap: "" });
+    assert.equal(sent("free-look").length, 1, "a plugin that knows nothing of it is left alone");
+    // the own decal back: the same code, and still a change
+    wear(null);
+    second({ look: code, lookWrap: "", lookBare: "bo" });
+    const again = sent("free-look");
+    assert.deepEqual([again.length, again[1].code, "bare" in again[1]], [2, code, false]);
+    g.actions.live({ preset: { name: "x", items: {}, wrap: { blue: "none" } }, team: "blue" });
+    assert.deepEqual(sent("preview").pop().bare, both);
   } finally {
     Date.now = realNow;
     g.inst.deactivate();
@@ -567,6 +686,23 @@ test("bm main: a moment of the match (the commentator's feed) reaches the event 
     assert.equal(got[0].type, "goal");
     assert.equal(got[0].player, "ikwy");
     assert.ok(link.COMMANDS.includes("caster"), "the core may send the caster command");
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: frame numbers of the start of a match and of a friend's game are logged, only the host's match judges the bots", async () => {
+  const g = hubWithBakkes();
+  try {
+    const got = [];
+    g.handlers["bm:frames"] = [(p) => got.push(p)];
+    fs.mkdirSync(g.p.outbox, { recursive: true });
+    const send = (n, more) => fs.writeFileSync(path.join(g.p.outbox, link.queueName(Date.now(), n)), JSON.stringify({ v: 1, kind: "rlcareercore-event", at: 1, event: "frames", seconds: 90, fps: 70, low: 20, pauses: 5, ours: 0.1, worst: 2, cars: 6, ...more }));
+    send(1, { start: true });
+    send(2, { guest: true });
+    send(3, { start: false, guest: false, fps: 140 });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.deepEqual(got.map((x) => x.fps), [140]);
   } finally {
     g.inst.deactivate();
   }
@@ -769,7 +905,7 @@ test("clan: BakkesMod gets both Ranked sides and restores the official fixture",
     const commands=fs.readdirSync(g.p.inbox).map(n=>JSON.parse(fs.readFileSync(path.join(g.p.inbox,n),"utf8")));
     const get=(id,cmd)=>commands.find(c=>c.match===id && c.cmd===cmd);
     assert.equal(get(7,"game-menu").quick.token,"a".repeat(32));
-    assert.equal(get(8,"game-menu").quick,undefined);
+    assert.match(get(8,"game-menu").quick.token,/^[a-f0-9]{32}$/);
     assert.equal(get(7,"game-menu").playerName,"[GG] Me");
     assert.equal(get(7,"game-menu").clanScored,true);
     assert.equal(get(7,"game-menu").clanChat,false);
@@ -785,7 +921,7 @@ test("clan: BakkesMod gets both Ranked sides and restores the official fixture",
   } finally { g.inst.deactivate(); }
 });
 
-test("bm main: the user's Quick Chat goes to every match but the RLCS and the EWC, one token per series (issue 81)", () => {
+test("bm main: the user's Quick Chat goes to every match, one token per series; to the RLCS and the EWC as the bots' switch says (issue 81, poggerinho)", () => {
   const g = hubWithBakkes();
   try {
     fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
@@ -809,7 +945,81 @@ test("bm main: the user's Quick Chat goes to every match but the RLCS and the EW
     assert.equal(start(1).quick.token, first.quick.token, "the series' next game");
     assert.notEqual(start(2).quick.token, first.quick.token, "another match");
     assert.ok(start(6).quick, "a showmatch");
-    for (const id of [3, 4, 5]) assert.equal(start(id).quick, undefined, `official: ${id}`);
+    for (const id of [3, 4, 5]) assert.ok(start(id).quick, `official: ${id}`);
+    const pro = (on) => {
+      const ranked = g.ctx.services.get("ranked");
+      g.ctx.services = { has: () => true, get: (id) => (id === "ranked" ? ranked : { proChat: () => on, bots: () => null }) };
+      // what is sent is only sent again when it changed
+      g.state.fixtures.forEach((f) => (f.games = []));
+    };
+    pro(false);
+    for (const id of [3, 4, 5]) assert.equal(start(id).quick, undefined, `official, switched off: ${id}`);
+    assert.ok(start(6).quick, "a showmatch is not the RLCS");
+    pro(true);
+    for (const id of [3, 4, 5]) assert.ok(start(id).quick, `official: ${id}`);
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: your garage car is the one the plugin saw in your garage, not the one a preset was put on (poggerinho)", () => {
+  const around = {};
+  const g = hubWithBakkes({}, null, { has: (id) => id === "main:drivenBody", after() {}, around: (id, fn) => (around[id] = fn) });
+  try {
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+    const driven = () => around["main:drivenBody"](() => 30); // the base game: a Merc was on the pitch last
+    assert.equal(driven(), 30, "nothing seen yet: what the game says");
+    const status = (more) => fs.writeFileSync(g.p.status, JSON.stringify({ v: 1, kind: link.KIND.status, at: Date.now(), where: "freeplay", ...more }));
+    fs.mkdirSync(path.dirname(g.p.status), { recursive: true });
+    status({ ownBody: 23 });
+    assert.equal(driven(), 23);
+    status({});
+    assert.equal(driven(), 23, "kept while Rocket League is closed or only starts");
+    assert.equal(g.globalData.ownBody, 23);
+    status({ ownBody: 4284 });
+    assert.equal(driven(), 4284, "another car in the garage");
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: the editor in Rocket League gets the player's own decals and brings back what it put on", () => {
+  const png = require("../core/plugins/car-presets/png");
+  const timers = [];
+  const realSet = global.setInterval;
+  // @ts-ignore: the plugin's own timers, run by hand
+  global.setInterval = (fn, ms) => (timers.push([fn, ms]), { unref() {} });
+  let g;
+  try {
+    g = hubWithBakkes();
+  } finally {
+    global.setInterval = realSet;
+  }
+  try {
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+    g.ctx.filesDir = tmp("own-decals");
+    const picture = "data:image/png;base64," + png.encode(2048, 2048, Buffer.alloc(2048 * 2048 * 4, 200)).toString("base64");
+    const { decal } = g.actions.decalSave({ name: "Stripes", body: 23, picture, thumb: picture });
+    g.actions.save({ active: 0, presets: [{ name: "A", items: { wheels: { id: 376, paint: 1 } } }] });
+    const file = () => JSON.parse(fs.readFileSync(g.p.presets, "utf8"));
+    const listed = file().decals[0];
+    assert.deepEqual([listed.id, listed.name, listed.body, listed.file], [decal.id, "Stripes", 23, ""]);
+    assert.ok(fs.existsSync(listed.thumb));
+    const id = file().presets[0].id;
+    const event = (ev) => {
+      fs.mkdirSync(g.p.outbox, { recursive: true });
+      fs.writeFileSync(path.join(g.p.outbox, String(Date.now()).padStart(13, "0") + "-0001.json"), JSON.stringify({ v: 1, kind: link.KIND.event, at: Date.now(), ...ev }));
+      for (const [fn] of timers.filter((x) => x[1] < 1000)) fn();
+    };
+    event({ event: "decal-want", hash: listed.hash });
+    assert.ok(fs.existsSync(file().decals[0].file), "made ready for the car, and said");
+    event({ event: "saved", career: file().career, index: 0, preset: { name: "A", items: { body: { id: 23, paint: 0 } }, orange: null, colors: null, wrap: { blue: decal.id } } });
+    const p = file().presets[0];
+    assert.deepEqual([p.id, p.wrap, p.items.body.id], [id, { blue: decal.id }, 23]);
+    event({ event: "saved", career: file().career, index: 0, preset: { name: "A", items: { body: { id: 23, paint: 0 } }, orange: null, colors: null, wrap: null } });
+    assert.equal(file().presets[0].wrap, undefined, "taken off there");
+    g.actions.decalRemove({ id: decal.id });
+    assert.deepEqual(file().decals, []);
   } finally {
     g.inst.deactivate();
   }

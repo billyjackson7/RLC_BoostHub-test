@@ -3,8 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const { tempDir } = require("./fixtures/temp");
 
 const DIR = path.join(__dirname, "..", "core", "plugins", "historical");
 const at = (p) => require(path.join(DIR, p));
@@ -294,7 +294,7 @@ test("Kick Off: somebody who meets himself gets the season behind his name", () 
 });
 
 test("history: your own logos, for every season or for one", (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bh-logos-"));
+  const dir = tempDir("bh-logos-");
   t.after(() => (pictures.setOwn(null), fs.rmSync(dir, { recursive: true, force: true })));
   const put = (f, text) => (fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), fs.writeFileSync(path.join(dir, f), text));
   const kept = {};
@@ -455,17 +455,38 @@ test("history: what the start page sends is checked", () => {
   assert.equal(c.playerAge, 15);
   assert.equal(c.matchLength, 10);
   assert.equal(clean({}).seriesLength, "historical");
+  assert.deepEqual([clean({}).botSystem, clean({ botSystem: "classic" }).botSystem, clean({ botSystem: "bh-brain-v1" }).botSystem], ["switching", "classic", "bh-brain-v1"]);
   assert.deepEqual([clean({}).rosters, clean({ rosters: "draft" }).rosters, clean({ rosters: "x" }).rosters, clean({ picks: ["a", "b", "c", "d"] }).picks.length], ["real", "draft", "real", 3]);
+});
+
+test("history: Asia-Pacific North and South each have their part of the world map (issue 99)", () => {
+  const { mapFor, divide, placeOf } = require("../core/plugins/historical/map");
+  // outlines of the game's map, as boxes around where the countries lie on it (1000 x 733)
+  const box = (x0, x1, y0, y1) => `M${x0} ${y0}L${x1} ${y0}L${x1} ${y1}L${x0} ${y1}Z`;
+  const japan = box(859.5, 894.2, 241.7, 262.4);
+  const india = box(689.4, 770.6, 262, 344);
+  const singapore = box(778, 789.6, 347, 363);
+  const korea = box(850.3, 859.6, 246, 262);
+  const map = { width: 1000, height: 733, view: { x: 0, y: 48, w: 1000, h: 497 }, paths: { eu: box(480, 520, 180, 200), apac: japan + india + singapore + korea } };
+  assert.ok(Math.abs(placeOf(japan, map).lon - 135.7) < 1);
+  assert.deepEqual(divide(map), { apacn: japan + korea, apacs: india + singapore }, "every country is in one of the two");
+  const regions = (...ids) => ids.map((id) => ({ id }));
+  assert.equal(mapFor(map, regions("eu", "apac")), map, "a season with one Asia-Pacific keeps the game's map");
+  const two = mapFor(map, regions("eu", "apacn", "apacs"));
+  assert.ok(two.paths.apacn && two.paths.apacs && two.paths.eu === map.paths.eu);
+  assert.equal(two, mapFor(map, regions("apacn")), "made once");
+  assert.deepEqual(Object.keys(map.paths), ["eu", "apac"], "the game's own map stays as it is");
+  for (const odd of [null, {}, { paths: {} }, { width: 1000, height: 733, paths: { apac: india } }]) assert.equal(mapFor(odd, regions("apacn")), odd);
 });
 
 // ------------------------------------------------------------------ with the installed game's engine
 
 const GAME = path.join(process.env.LOCALAPPDATA || "", "Programs", "RL Career Hub", "resources", "app.asar");
-test("history: a season is played to its end and the next one begins (the game's own engine)", { skip: !fs.existsSync(GAME) && "RL Career Hub is not installed" }, (t) => {
+test("history: a season is played to its end and the next one begins (the game's own engine)", { skip: !fs.existsSync(GAME) && "RL Career Hub is not installed" }, async (t) => {
   const asar = require("../installer/asar");
   const { APPENDS, SCOPED } = require("../installer/patch");
   const archive = asar.readArchive(GAME);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bh-hist-game-"));
+  const dir = tempDir("bh-hist-game-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   // the engine's own files and the data they read
   const walk = (node, p = "") => Object.entries(node.files || {}).flatMap(([k, v]) => (v.files ? walk(v, `${p}${k}/`) : [`${p}${k}`]));
@@ -496,6 +517,16 @@ test("history: a season is played to its end and the next one begins (the game's
   const league = (n) => scopes.league(n);
   const club = starter.clubs("4", "eu")[0].key;
   const eng = { generateLeague: (...a) => league("generateLeague")(...a), makeRand: league("makeRand"), ensureObjectives: league("ensureObjectives"), begin: (s) => hooks.start(s) };
+  // the bot system picked on the start page is the career's; without a pick, or one the game does not have, V3
+  const { clean } = at("main");
+  for (const [pick, has] of [["classic", "classic"], ["players", "players"], ["switching", "switching"], [undefined, "switching"], ["gone", "switching"]])
+    assert.equal(league("botSystemOf")(starter.build(eng, clean({ era: "4", club, botSystem: pick })).state).id, has, String(pick));
+  // BoostHub's own bot stands in the game's list while its plugin is on
+  const systems = league("BOT_SYSTEMS");
+  systems.push({ id: "bh-brain-v1", name: "BH_BrainV1", blurb: "" });
+  assert.equal(league("botSystemOf")(starter.build(eng, clean({ era: "4", club, botSystem: "bh-brain-v1" })).state).id, "bh-brain-v1");
+  assert.deepEqual((await kernel.invoke("historical", "seasons")).bots.map((b) => b.id), ["classic", "players", "switching", "bh-brain-v1"]);
+  systems.pop();
   state = starter.build(eng, { era: "4", club, mode: "manager" }).state;
   kernel.game._checkCareer();
   const rand = league("makeRand")(7);

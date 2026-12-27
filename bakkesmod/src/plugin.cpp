@@ -40,6 +40,7 @@ void RLCareerCore::onLoad() {
 
 	cvarManager->registerCvar("rlcc_botchat_method", "chatbox",
 	                          "BoostHub: how bots' quick chat reaches the chat feed: chatbox (BakkesMod's chat line) or game (the game's own chat call)", true);
+	cvarManager->registerCvar("rlcc_perf_log", "0", "BoostHub: how fluent a match runs, in the log every 15 seconds", true, true, 0, true, 1);
 	cvarManager->registerCvar("rlcc_live", "1", "BoostHub: show presets live on your car in freeplay", true, true, 0, true, 1);
 	cvarManager->registerCvar("rlcc_live_method", "direct",
 	                          "BoostHub: how the live look is put on the car: direct, itemmod_respawn, bot or force");
@@ -154,11 +155,17 @@ void RLCareerCore::onLoad() {
 		// hold the first kickoff: its countdown began (start at once), or held (keys and buttons every frame)
 		if (khCountdown_ && kh_.on && !khHolding_) kickoffTick();
 		if (khHolding_) kickoffFrame();
+		perf::Scope each(perf::Frame);
 		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
+		wrapsFrame(nowMs());  // decals of the player's own on every fresh car (wraps_game.cpp)
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		chatFrame(now);
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
-		if (liveOn_ || freePri_) tintCar();  // a look's colours stay on the car (live.cpp)
+		if (lookWorn()) {  // a look's parts and colours stay on the car (live.cpp)
+			if (keepNow_) keepLook();
+			tintCar();
+		}
+		keepNow_ = false;
 		static int64_t last = 0;
 		if (now - last >= 200) {
 			last = now;
@@ -167,6 +174,8 @@ void RLCareerCore::onLoad() {
 			tick();
 		}
 	});
+	// a car of somebody has all its parts: BakkesMod's item mod does its work now, ours comes after it, next frame
+	gameWrapper->HookEventPost("Function TAGame.PRI_TA.HandleLoadoutLoaded", [this](std::string) { keepNow_ = true; });
 	initCoop();
 	// a forfeit ends the match through the game's own end: this says it in the log when it comes
 	// (and finishes the forfeit there: the hub may leave the match before the next tick sees its end)
@@ -260,6 +269,7 @@ void RLCareerCore::onLoad() {
 	                       "Function TAGame.GFxData_Nameplate_TA.HandlePlayerNameSet",
 	                       "Function TAGame.GFxData_Nameplate_TA.SetNameplateComponent"})
 		gameWrapper->HookEventWithCallerPost<ActorWrapper>(fn, [this](ActorWrapper caller, void*, std::string) {
+			perf::Scope t(perf::Names);
 			clanHudName(reinterpret_cast<void*>(caller.memory_address), true);
 		});
 	for (const char* fn : {"Function TAGame.GFxData_PRI_TA.UpdatePlayerName",
@@ -269,10 +279,12 @@ void RLCareerCore::onLoad() {
 	                       // recovery"): put right within the same frame, else the MMR was gone for one picture each time (issue 61)
 	                       "Function TAGame.GFxData_PRI_TA.UpdatePRIData"})
 		gameWrapper->HookEventWithCallerPost<ActorWrapper>(fn, [this](ActorWrapper caller, void*, std::string) {
+			perf::Scope t(perf::Names);
 			clanHudName(reinterpret_cast<void*>(caller.memory_address), false);
 		});
 	gameWrapper->HookEventPost("Function TAGame.GFxHUD_TA.UpdatePRIData", [this](std::string) {
 		if (boardNamed()) {
+			perf::Scope t(perf::Names);
 			if (scoreboardOpen_) refreshClanHud();
 		}
 	});
@@ -301,8 +313,10 @@ void RLCareerCore::onUnload() {
 		notice_.on = false;
 	}
 	stopLive("plugin unloaded", true);
+	lockerGiveBack();
 	setShowroom(false);
 	picturesStop();
+	wrapsForget(nowMs(), true);  // (waits for a picture that is being read)
 	blockInputNow_ = false;
 	updateInputHook();
 	gameWrapper->UnregisterDrawables();
@@ -314,6 +328,7 @@ void RLCareerCore::onUnload() {
 	box_.writeStatus(st);
 	box_.stop();
 	pads::stop();
+	portraitWait();
 	// the pictures go without our lock: that waits for the thread that draws, and it for the lock (handleGameMenu)
 	std::unique_ptr<ImageWrapper> picture;
 	decltype(thumbs_) thumbs;
@@ -343,7 +358,8 @@ Where RLCareerCore::where() {
 
 void RLCareerCore::tick() {
 	if (unloading_) return;
-	auto step = [](const char* what) { freeze::g_place[freeze::Game].part.store(what, std::memory_order_release); };
+	auto step = [](const char* what) { freeze::g_place[freeze::Game].part.store(what, std::memory_order_release), perf::step(what); };
+	step("the start of tick");
 	const int64_t now = nowMs();
 	const Where before = where_;
 	where_ = where();
@@ -359,7 +375,11 @@ void RLCareerCore::tick() {
 	{
 		CarWrapper car = gameWrapper->GetLocalCar();
 		hasCar = !car.IsNull();
-		int body = car.IsNull() ? 0 : car.GetLoadoutBody();
+		if (hasCar && where_ == Where::Freeplay && now - ownBodyAt_ > 2000) {
+			ownBodyAt_ = now;
+			if (const int own = ownBody()) ownBody_ = own;
+		}
+		const int body = ownBody_ ? ownBody_ : car.IsNull() ? 0 : car.GetLoadoutBody();
 		auto get = [this](const char* n) { return cvarManager->getCvar(n); };
 		CVarWrapper m = get("rlcc_live_method"), sc = get("rlcc_ui_scale"), rot = get("rlcc_showroom_rotate"), plat = get("rlcc_showroom_platform");
 		CVarWrapper dim = get("rlcc_showroom_dim"), block = get("rlcc_block_input"), aut = get("rlcc_showroom_auto");
@@ -411,6 +431,7 @@ void RLCareerCore::tick() {
 	blockInputNow_ = editorOpen && blockInput_ && where_ == Where::Freeplay;
 	step("updateInputHook"), updateInputHook();
 
+	step("commands");
 	std::vector<std::string> bad;
 	for (auto& c : box_.takeCommands(&bad)) handleCommand(c);
 	step("coopPostTick"), coopPostTick(now);
@@ -423,6 +444,7 @@ void RLCareerCore::tick() {
 	step("boardTick"), boardTick();
 	step("streamTick"), streamTick();
 	step("casterTick"), casterTick(now);
+	step("panelsTick"), panelsTick(now);
 	step("teamNamesTick"), teamNamesTick();
 	step("botNamesTick"), botNamesTick();
 	step("coopTick"), coopTick();
@@ -444,9 +466,10 @@ void RLCareerCore::tick() {
 	}
 	step("liveWatch"), liveWatch();
 	step("matchLookTick"), matchLookTick(now);
+	step("guestLocker"), guestLocker();
 	if (req) {
 		std::string why;
-		bool ok = applyLive(req->preset, req->orange, &why);
+		bool ok = applyLive(req->preset, req->orange, &why, req->wrap);
 		if (ok) liveWorn(*req);
 		Lock lk(mx_);
 		liveWhy_ = ok ? "" : why;
@@ -454,6 +477,8 @@ void RLCareerCore::tick() {
 		step("liveAgain"), liveAgain();
 	}
 	step("freeLookTick"), freeLookTick(now);
+	step("crewTick"), crewTick(now);
+	if (!wrapPics_.empty()) step("wrapsForget"), wrapsForget(now, false);
 
 	// a preview only lives in freeplay: anywhere else your own car comes back at once
 	step("the end of tick");
@@ -470,10 +495,57 @@ void RLCareerCore::tick() {
 		}
 	}
 	step("writeStatus"), writeStatus(false);
+	perf::step(nullptr);
 }
 
 /** the menu runs badly on this PC: what took the time goes into the log and to the core (its log is what users send) */
+/** the pictures of a match: said once it is over (the hub keeps it in its log and helps slow PCs by it) */
+void RLCareerCore::perfMatch(int64_t now) {
+	// a friend's game in our co-op lobby is measured too: the lag there was only ever looked for on the host's PC
+	const bool guest = where_ == Where::Online && coopRole_ == "join";
+	const bool in = where_ == Where::Offline || guest;
+	const bool every = [&] {
+		CVarWrapper v = cvarManager->getCvar("rlcc_perf_log");
+		return v && v.getIntValue() > 0;
+	}();
+	if (!in) {
+		perfMatchAt_ = 0;
+		return;
+	}
+	ServerWrapper sw = guest ? gameWrapper->GetOnlineGame() : gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull()) return;
+	const uintptr_t addr = static_cast<uintptr_t>(sw.memory_address);
+	const bool ended = sw.GetbMatchEnded() != 0;
+	if (addr != perfMatch_) perfMatch_ = addr, perfMatchAt_ = 0, perfMatchSaid_ = false, perfStartSaid_ = false;
+	if (perfMatchSaid_ || (!perfMatchAt_ && (ended || sw.GetbBallHasBeenHit() == 0))) return;  // from the first touch on
+	if (!perfMatchAt_) {
+		perfMatchAt_ = perfMatchFrom_ = now;
+		perf::take();
+		return;
+	}
+	const int64_t took = now - perfMatchAt_;
+	// the first minute and a half on its own: the bots, cars and pictures load then, and the whole match's average hid it
+	const bool start = !every && !ended && !perfStartSaid_ && now - perfMatchFrom_ >= perf::kStartMs;
+	if (start) perfStartSaid_ = true;
+	if (!ended && !start && !(every && took >= 15000)) return;
+	const perf::Report r = perf::take();
+	if (every) logLine("frames: " + r.text + " | steps:" + r.steps);
+	char b[200];
+	std::snprintf(b, sizeof b, "frames%s: %.0f s, %.0f fps, slowest 1%% %.0f fps, %u pause(s) of 50 ms and more, BoostHub %.2f ms a picture (longest %.1f)", start ? " (start)" : "", r.seconds, r.fps, r.low, r.pauses, r.ours, r.worst);
+	logLine(b);
+	perfMatchAt_ = now;
+	if (!ended && !start) return;
+	if (ended) perfMatchSaid_ = true;
+	if (took < 20000) return;
+	Json j = Json::object();
+	j.set("seconds", r.seconds), j.set("fps", r.fps), j.set("low", r.low), j.set("pauses", static_cast<int>(r.pauses)), j.set("ours", r.ours), j.set("worst", r.worst);
+	j.set("cars", sw.GetCars().Count()), j.set("start", start), j.set("guest", guest);
+	box_.sendEvent("frames", j);
+}
+
 void RLCareerCore::perfTick(int64_t now) {
+	perfMatch(now);
+	if (where_ == Where::Offline || (where_ == Where::Online && coopRole_ == "join")) return;
 	if (!igOn_ || !showroom_) {
 		perfAt_ = 0;
 		return;
@@ -512,6 +584,7 @@ void RLCareerCore::handleCommand(const Json& c) {
 		LiveRequest r;
 		r.preset = Preset::fromJson(c["preset"]);
 		r.orange = c["team"].str() == "orange";
+		r.wrap = wraps::read(c["wrap"], c["bare"]);
 		r.at = 0;  // at once
 		Lock lk(mx_);
 		pending_ = r;
@@ -547,6 +620,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 			if (kv.second.missing) kv.second.missing = false, kv.second.used = 0;  // look again
 	} else if (cmd == "match-look") {
 		matchLook(c);
+	} else if (cmd == "crew-look") {
+		handleCrewLook(c);
 	} else if (cmd == "free-look") {
 		freeLook(c);
 		writeStatus(true);
@@ -562,10 +637,14 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBoard(c);
 	} else if (cmd == "match-length") {
 		handleMatchLength(c);
+	} else if (cmd == "mutators") {
+		handleMutators(c);
 	} else if (cmd == "next-match") {
 		handleNextMatch(c);
 	} else if (cmd == "game-menu") {
 		handleGameMenu(c);
+	} else if (cmd == "match-result") {
+		handleMatchResult(c);
 	} else if (cmd == "title-fx") {
 		handleTitleFx(c);
 	} else if (cmd == "notices") {
@@ -574,6 +653,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleKeys(c);
 	} else if (cmd == "stream") {
 		handleStream(c);
+	} else if (cmd == "panels") {
+		handlePanels(c);
 	} else if (cmd == "ingame") {
 		handleIngame(c);
 	} else if (cmd == "caster") {
@@ -623,6 +704,14 @@ void RLCareerCore::writeStatus(bool force) {
 	st.set("ingame", igWant_.load());
 	if (igWant_) st.set("still", igStillOn());  // a slow PC: the hub draws its page less often too
 	st.set("where", whereName(where_));
+	{
+		// how big Rocket League's picture is: the core draws what it hands us (banners) for this size
+		const Vector2 size = gameWrapper->GetScreenSize();
+		Json sc = Json::object();
+		sc.set("w", size.X);
+		sc.set("h", size.Y);
+		st.set("screen", sc);
+	}
 	// the match we are in is over (its end screen): a co-op party counts that as ready for the next one (a friend on
 	// the end screen was "still in a game", and the host could not search again)
 	if (where_ == Where::Offline || where_ == Where::Online) {
@@ -633,6 +722,9 @@ void RLCareerCore::writeStatus(bool force) {
 		st.set("overWhy", done && why.empty() ? std::string("co-op over") : why);
 
 	}
+	st.set("lookWrap", freeWrapWant_.key());  // and which decals of the player's own are on it
+	st.set("lookBare", freeWrapWant_.bareKey());  // and the teams without any
+	if (ownBody_) st.set("ownBody", ownBody_);  // the car in the player's own garage
 	st.set("look", freeLook_);  // the core sends "free-look" when this is not the active preset (a reloaded plugin has none)
 	st.set("lookOn", freePri_ != 0);
 	trainingStatus(st);
@@ -666,6 +758,7 @@ void RLCareerCore::writeStatus(bool force) {
 		// the core sends "caster" only to a plugin that knows it (core plugin commentator)
 		st.set("caster", true);
 		st.set("casterFeed", casterOn_);  // the moment feed is on (a reloaded plugin starts with it off)
+		st.set("panels", true);  // panels of the hub's plugins (ctx.rl): sent only to a plugin that knows them
 		st.set("botChat", true);  // the bots' relay writes "bot-chat" only when it sees this
 		st.set("error", lastError_);
 		if (!perfSlow_.empty()) st.set("slow", perfSlow_);
@@ -686,7 +779,22 @@ void RLCareerCore::loadPresetsFile() {
 	Lock lk(mx_);
 	std::string l = j["lang"].str();
 	if (l == "de" || l == "en") lang_ = l;
-	if (ed_.open) return;  // the open editor keeps what it was opened with
+	// the player's own decals: also for the editor that is open (one may be ready for the game now)
+	ed_.decals.clear();
+	for (auto& d : j["decals"].items()) {
+		OwnDecal x;
+		x.id = d["id"].str(), x.name = d["name"].str().substr(0, 80), x.hash = d["hash"].str(), x.file = d["file"].str();
+		x.fold = foldForSearch(x.name);
+		x.thumb = fromUtf8(d["thumb"].str());
+		x.body = d["body"].asInt();
+		if (x.id.empty() || x.body <= 0 || ed_.decals.size() >= 200) continue;
+		if (!x.file.empty()) ed_.wantDecals.erase(x.hash);
+		ed_.decals.push_back(std::move(x));
+	}
+	if (ed_.open) {  // the presets stay as it was opened with
+		previewNow();
+		return;
+	}
 	ed_.presets.clear();
 	for (auto& p : j["presets"].items()) ed_.presets.push_back(Preset::fromJson(p));
 	if (ed_.presets.size() > static_cast<size_t>(kMaxPresets)) ed_.presets.resize(kMaxPresets);
@@ -769,6 +877,7 @@ void RLCareerCore::OnClose() {
 		wasOpen = ed_.open;
 		ed_.open = false;
 		ed_.hover.reset();
+		ed_.hoverWrap.clear();
 		ed_.saveOpen = ed_.discardOpen = false;
 		stageDrag_ = false;
 		userHolding_ = false;

@@ -60,8 +60,12 @@ void RLCareerCore::gameMenuInput() {
 			gmGameButtons_ = true;
 			if (stick) gmGameStick_ = true;
 			if (e.first == Btn::A) gmPad_.aHeld = ev != kReleased;
+			if (e.first == Btn::A && ev != kRepeat) gmPad_.aNew = true;
 			if (fresh || ev == kReleased) continue;
-			if (ev == kRepeat && e.first != Btn::Up && e.first != Btn::Down) continue;
+			const bool editing = gms_.ctx == Context::Pause && gms_.edit;
+			// the press that opened the window is still held: it is no goal for blue
+			if (editing && e.first == Btn::A && ev == kRepeat && !gmPad_.aNew) continue;
+			if (ev == kRepeat && e.first != Btn::Up && e.first != Btn::Down && !(editing && (e.first == Btn::Left || e.first == Btn::Right || e.first == Btn::A || e.first == Btn::LB || e.first == Btn::RB))) continue;
 			if (e.first == Btn::Up) stickStep = -1;
 			else if (e.first == Btn::Down) stickStep = 1;
 			else tapped[static_cast<int>(e.first)] = true;
@@ -92,6 +96,16 @@ void RLCareerCore::gameMenuInput() {
 		return;
 	}
 
+	// a result is on its way to the hub: nothing else until it answers (B gives the menu back, the hub may still take it)
+	if (gms_.ctx == Context::Pause && gms_.asked) {
+		if (now - gms_.asked >= kAnswerMs) gms_.asked = 0, gms_.said = "no-answer";
+		else if (now - gms_.asked < 4000 || !(pressed(Btn::B, XINPUT_GAMEPAD_B) || esc)) return;
+		else {
+			gms_.asked = 0;
+			return;
+		}
+	}
+
 	int dir = 0;
 	if ((gmPad_.buttons & XINPUT_GAMEPAD_DPAD_UP) || ly > 0.6f) dir = -1;
 	else if ((gmPad_.buttons & XINPUT_GAMEPAD_DPAD_DOWN) || ly < -0.6f) dir = 1;
@@ -102,6 +116,32 @@ void RLCareerCore::gameMenuInput() {
 	if (stickStep) step = stickStep;  // Rocket League repeats a held direction itself
 	if (key(ImGuiKey_UpArrow)) step = -1;
 	if (key(ImGuiKey_DownArrow)) step = 1;
+	// "Set result": the arrows go from value to value, A / RB one more, LB one less, digits set it, B back
+	if (gms_.ctx == Context::Pause && gms_.edit) {
+		ResultEdit& e = gms_.result;
+		if (pressed(Btn::B, XINPUT_GAMEPAD_B) || esc) {
+			gms_.edit = false;
+			return;
+		}
+		if (pressed(Btn::Start, XINPUT_GAMEPAD_START)) {
+			gms_.edit = false;
+			gmQueue_.push_back(Action::Resume);
+			return;
+		}
+		auto rkey = [&](ImGuiKey_ k) { return ImGui::IsKeyPressed(ImGui::GetKeyIndex(k), true); };
+		if (step) editMove(e, 0, step);
+		if (pressed(Btn::Left, XINPUT_GAMEPAD_DPAD_LEFT) || rkey(ImGuiKey_LeftArrow)) editMove(e, -1, 0);
+		if (pressed(Btn::Right, XINPUT_GAMEPAD_DPAD_RIGHT) || rkey(ImGuiKey_RightArrow)) editMove(e, 1, 0);
+		for (int d = 0; d <= 9; d++)
+			if (ImGui::IsKeyPressed('0' + d, false) || ImGui::IsKeyPressed(VK_NUMPAD0 + d, false)) editSet(e, d), gms_.said.clear();
+		const bool less = pressed(Btn::LB, XINPUT_GAMEPAD_LEFT_SHOULDER) || rkey(ImGuiKey_Backspace) || ImGui::IsKeyPressed(VK_OEM_MINUS, true) || ImGui::IsKeyPressed(VK_SUBTRACT, true);
+		const bool enter = pressed(Btn::A, XINPUT_GAMEPAD_A) || key(ImGuiKey_Enter);
+		const bool more = enter || pressed(Btn::RB, XINPUT_GAMEPAD_RIGHT_SHOULDER) || ImGui::IsKeyPressed(VK_OEM_PLUS, true) || ImGui::IsKeyPressed(VK_ADD, true);
+		if (e.line == e.applyLine()) {
+			if (enter && editWhy(e).empty()) gmQueue_.push_back(Action::ApplyResult);
+		} else if (less || more) editStep(e, less ? -1 : 1), gms_.said.clear();
+		return;
+	}
 	if (step) move(gms_, list, step);
 
 	// the pages (result, stats, analysis, highlights) are the end screen's; the pause is one small box
@@ -129,21 +169,30 @@ void RLCareerCore::gameMenuInput() {
 	if (gms_.ctx == Context::Pause && (gmForfeitKey_ || gmForfeitMouse_))
 		for (size_t i = 0; i < list.size(); i++)
 			if (list[i].action == Action::Forfeit && list[i].enabled) gms_.focus = static_cast<int>(i), forfeitHold = true;
+	if (gms_.ctx == Context::Pause && gmSimMouse_)
+		for (size_t i = 0; i < list.size(); i++)
+			if (list[i].action == Action::SimRest && list[i].enabled) gms_.focus = static_cast<int>(i), forfeitHold = true;
 
 	const Action a = pick(gms_, list);
 	const bool aPressed = pressed(Btn::A, XINPUT_GAMEPAD_A) || key(ImGuiKey_Enter);
 	const bool aDown = forfeitHold || (gmPad_.buttons & XINPUT_GAMEPAD_A) || gmPad_.aHeld || ImGui::IsKeyDown(ImGui::GetKeyIndex(ImGuiKey_Enter));
-	if (a != Action::Forfeit) gms_.holdSince = 0;
-	if (a == Action::Forfeit) {
-		// giving up is held, never a tap
+	const bool held = a == Action::Forfeit || a == Action::SimRest;
+	if (!held) gms_.holdSince = 0;
+	if (held) {
+		// giving up is held, never a tap; the rest of the match given away as well
 		if (aDown && !gms_.holdSince) gms_.holdSince = now;
 		if (!aDown) gms_.holdSince = 0;
 		if (gms_.holdSince && now - gms_.holdSince >= kForfeitHoldMs) {
 			gms_.holdSince = 0;
-			gmQueue_.push_back(Action::Forfeit);
+			gmSimMouse_ = false;
+			gmQueue_.push_back(a);
 		}
 	} else if (aPressed && a == Action::Stats) {
 		gms_.stats = true;  // shown in the box at once, nothing for the game to do
+	} else if (aPressed && a == Action::SetResult) {
+		gms_.edit = true, gms_.said.clear();
+		gmPad_.aNew = false;
+		gms_.result = editFrom(gmSnap_);
 	} else if (aPressed && a != Action::Cancel) {
 		if (a == Action::Resume) gmResumeKeyed_ = false;  // A / Enter: Rocket League does not resume by itself
 		gmQueue_.push_back(a);
@@ -195,7 +244,7 @@ void RLCareerCore::renderGameMenu() {
 	if (!visible(gms_)) {
 		gmShowHover_ = false;
 		gmSideOpen_ = false;
-		gmForfeitMouse_ = false;
+		gmForfeitMouse_ = gmSimMouse_ = false;
         gmAnim_ = 0.f, gmFocusY_ = -1.f;
 		return;
 	}
@@ -258,7 +307,7 @@ void RLCareerCore::renderGameMenu() {
     }
     in.mouse = io.MousePos;
 	in.mouseMoved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
-	in.click = (ImGui::IsMouseClicked(0) || gmGameClick_) && now - gms_.at >= kFreshMs;  // or the click Rocket League gave its menus
+	in.click = gmClicks_.one(ImGui::IsMouseClicked(0), gmGameClick_, now) && now - gms_.at >= kFreshMs;  // or the click Rocket League gave its menus
 	if (gms_.ctx == Context::Pause && !pauseUses(keys_.pad[keys::Forfeit]) && !pauseUses(keys_.kb[keys::Forfeit])) in.forfeitKeys = keys::label(keys_, keys::Forfeit, de);
 	gmGameClick_ = false;
 	gamemenu::DrawOut out;
@@ -268,6 +317,14 @@ void RLCareerCore::renderGameMenu() {
 	const int left = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
 	if (in.click && out.overForfeit) gmForfeitMouse_ = true;
 	if (!out.overForfeit || !(GetAsyncKeyState(left) & 0x8000)) gmForfeitMouse_ = false;
+	if (in.click && out.overSim) gmSimMouse_ = true;
+	if (!out.overSim || !(GetAsyncKeyState(left) & 0x8000)) gmSimMouse_ = false;
+	if (gms_.edit && !gms_.asked && out.editLine >= 0) {
+		gms_.result.line = out.editLine, gms_.result.col = out.editCol;
+		editMove(gms_.result, 0, 0);
+		if (out.editBy) editStep(gms_.result, out.editBy), gms_.said.clear();
+		if (out.editApply) gmQueue_.push_back(Action::ApplyResult);
+	}
 	if (out.toggleHide && in.now - gmHideAt_ >= 300) {
 		gms_.hidden = !gms_.hidden;
 		gms_.holdSince = 0;
@@ -287,6 +344,7 @@ void RLCareerCore::renderGameMenu() {
 	if (out.clickedPlayer >= 0) gms_.who = out.clickedPlayer;
 	for (auto a2 : out.clicked) {
 		if (a2 == Action::Stats) gms_.stats = true;
+		else if (a2 == Action::SetResult) gms_.edit = true, gms_.said.clear(), gms_.result = editFrom(gmSnap_);
 		else {
 			if (a2 == Action::Resume) gmResumeKeyed_ = false;  // a click: Rocket League does not resume by itself
 			gmQueue_.push_back(a2);

@@ -31,6 +31,10 @@ const T = { HELLO: 1, ACK: 2, DATA: 3, PING: 4, MSG: 5, PONG: 6 };
 const REPORT_MS = 30 * 1000;
 /** a gap in the game data this long is one the player feels (a stutter) */
 const GAP_MS = 120;
+/** a gap this long is uneven already: at 60 packets a second one comes every 17 ms. Many of them are felt as lag */
+const UNEVEN_MS = 45;
+/** the worst stretch of a period is looked for in pieces this long */
+const PIECE_MS = 5000;
 /** a message over the link must fit one packet (bigger ones go over the relays only) */
 const MSG_MAX = 1100;
 /** does a message fit one packet? (what sealing it adds: a time, nonce, tag, the packet's head) */
@@ -69,16 +73,33 @@ function goAhead(on) {
 }
 
 /** a period of the link's numbers */
-function newQuality(now) {
-  return { since: now, in: 0, out: 0, last: 0, gaps: 0, longest: 0, rtt: [] };
+const newQuality = (now) => ({ ...newCount(now), own: newCount(now) });
+/** one direction of it. `own`: what our own game sends, before it goes on its way: uneven there is the PC, uneven only
+ *  at the friend's is the way between them */
+function newCount(now) {
+  return { since: now, in: 0, out: 0, last: 0, gaps: 0, longest: 0, rtt: [], uneven: 0, waited: 0, idle: false, piece: 0, pieceAt: 0, least: null };
 }
 /** a game packet came: a pause before it longer than GAP_MS is a stutter (only while packets flow) */
 function inbound(q, now) {
   if (!q) return;
-  if (q.last && now - q.last > GAP_MS && now - q.last < GONE_MS) {
+  const gap = q.last ? now - q.last : 0;
+  // one lone packet every 200 ms is Rocket League with nothing to say (everybody waits for the kickoff, the match is
+  // over): two long gaps in a row. Nobody feels that, so it is no stutter (issue 103: hundreds of them, none real)
+  const long = gap > GAP_MS && gap < GONE_MS;
+  if (long && q.idle) q.waited++;
+  else if (long) {
     q.gaps++;
-    q.longest = Math.max(q.longest, now - q.last);
+    q.longest = Math.max(q.longest, gap);
+  } else if (gap > UNEVEN_MS && gap <= GAP_MS) q.uneven++;
+  q.idle = long;
+  if (!q.pieceAt) q.pieceAt = now;
+  if (now - q.pieceAt >= PIECE_MS) {
+    const rate = Math.round((q.piece * 1000) / (now - q.pieceAt));
+    q.least = q.least === null ? rate : Math.min(q.least, rate);
+    q.piece = 0;
+    q.pieceAt = now;
   }
+  q.piece++;
   q.last = now;
   q.in++;
 }
@@ -311,6 +332,10 @@ class Link extends EventEmitter {
       return;
     }
     if (!m || Math.abs(this.time() - Number(m.at)) > FRESH_MS) return;
+    // our own greeting: two PCs in two homes often have the same address there (192.168.1.5), and what is sent to the
+    // friend's then comes back to us. Nobody but us has our role in a pairing: the hub linked to itself, and nothing
+    // it said ever reached the friend
+    if (type === T.HELLO && m.role === p.role) return;
     // a sealed packet proves the sender: its address is the peer's (the key only it and we have)
     p.via = p.via || new Map();
     p.via.set(key, this.now());
@@ -394,7 +419,7 @@ class Link extends EventEmitter {
         g.on("error", () => {});
         g.on("message", (data, r) => {
           p.gameFrom = { port: r.port, ip: r.address };
-          if (p.q) p.q.out++;
+          if (p.q) inbound(p.q.own, this.now()), p.q.out++;
           if (p.addr) this.sendTo(packet(T.DATA, p.id6, data), p.addr);
         });
         p.game = g;
@@ -411,7 +436,7 @@ class Link extends EventEmitter {
         const g = dgram.createSocket("udp4");
         g.on("error", () => {});
         g.on("message", (d) => {
-          if (p.q) p.q.out++;
+          if (p.q) inbound(p.q.own, this.now()), p.q.out++;
           if (p.addr) this.sendTo(packet(T.DATA, p.id6, d), p.addr);
         });
         g.connect(this.gamePort, "127.0.0.1");
@@ -441,7 +466,7 @@ class Link extends EventEmitter {
       const worst = rtt.length ? rtt[rtt.length - 1] : null;
       this.log.info(
         `link ${p.id}: round trip ${mid == null ? "?" : mid + " ms"} (worst ${worst == null ? "?" : worst + " ms"}), game ${Math.round(q.in / secs)}/s in, ${Math.round(q.out / secs)}/s out, ` +
-          `${q.gaps} stutter(s) over ${GAP_MS} ms (longest ${q.longest} ms)${p.addr ? ` via ${NET.fmtAddr(p.addr.ip, p.addr.port)}` : ""}`
+          `${q.gaps} stutter(s) over ${GAP_MS} ms (longest ${q.longest} ms), ${q.uneven} uneven over ${UNEVEN_MS} ms (our own game's: ${q.own.uneven + q.own.gaps})${q.least === null ? "" : `, least ${q.least}/s`}${q.waited ? `, ${q.waited} time(s) nothing to say` : ""}${p.addr ? ` via ${NET.fmtAddr(p.addr.ip, p.addr.port)}` : ""}`
       );
     }
     p.q = newQuality(now);
@@ -458,4 +483,4 @@ class Link extends EventEmitter {
   }
 }
 
-module.exports = { Link, T, GAME_PORT, PUNCH_FOR_MS, GONE_MS, GAP_MS, AHEAD_MS, fits };
+module.exports = { Link, newQuality, inbound, T, GAME_PORT, PUNCH_FOR_MS, GONE_MS, GAP_MS, AHEAD_MS, fits };

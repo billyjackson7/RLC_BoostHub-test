@@ -15,6 +15,7 @@ const rating = require("../core/plugins/world-plus/lib/rating");
 const { qualifierField, qualifierNeed, missedStreaks, rememberedField } = require("../core/plugins/world-plus/lib/qualifier");
 const util = require("../core/plugins/world-plus/lib/util");
 const LP = require("../scripts/liquipedia-pack");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN = path.join(__dirname, "..", "core", "plugins", "world-plus");
 const FIX = path.join(__dirname, "fixtures", "liquipedia");
@@ -326,7 +327,7 @@ test("validatePack: bad entries are left out with a warning, the rest is used", 
 });
 
 test("loadPacks: built-in and user folders, priorities, broken files and missing pictures", () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "wp-packs-"));
+  const base = tempDir("wp-packs-");
   const builtin = path.join(base, "builtin");
   const user = path.join(base, "user");
   fs.mkdirSync(builtin);
@@ -935,7 +936,7 @@ test("liquipedia: the pack from parsed pages passes the plugin's check and merge
 });
 
 test("liquipedia: options, plan, user agent and cache (no network)", async () => {
-  const cache = fs.mkdtempSync(path.join(os.tmpdir(), "wp-lp-cache-"));
+  const cache = tempDir("wp-lp-cache-");
   const o = LP.parseArgs(["--dry-run", "--contact", "someone", "--cache", cache, "--max-photos", "10", "--no-images", "--roster-players-only"]);
   assert.equal(o.dryRun, true);
   assert.equal(o.contact, "someone");

@@ -39,6 +39,14 @@ every mate as one of its own characters.
    scene, each series once (`scene.guest`). Not in a career they live in together: there it counts already.
 8. **"Ready" is said whenever the host may not know it** (sayGame in coop/main.js), not only when it changes.
 
+## 1v1 cups
+
+A 1v1 cup belongs to a person: the friend enters, withdraws, plays and simulates by their own click (`road:solo`), nobody
+is asked (`road-to-pro/solo.js`). One cup has one draw, whoever of you is in it, and a round goes on when everybody of you
+has played. The user can have a match that is waited for simulated; a day that passes does the same. A friend's match
+against the scene runs on their PC over the shared queue's way (`q:match`, kind `cup`); against the user it is the user's
+cup match with the friend on orange. The RLCS 1v1 events stay the user's.
+
 ## Try it
 
 `node scripts/road-preview.js duo` starts both hubs: the host on port 5179, the friend on 5180.

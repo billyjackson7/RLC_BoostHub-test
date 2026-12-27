@@ -6,11 +6,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { objectTarget } = require("../core/kernel/hooks");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "titles");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -89,7 +89,7 @@ function career() {
 function hub(t, state) {
   const { T, league, engine } = engineOf();
   const scopes = { titles: T, league, main: { engine } };
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-titles-p-"));
+  const base = tempDir("rlc-titles-p-");
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "titles"), { recursive: true });
   const kernel = new Kernel({
     coreVersion: "0.1.0",

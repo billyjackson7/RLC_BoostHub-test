@@ -213,6 +213,7 @@ upper and lower bracket again.
 | **Last Club Standing** (3v3, region) | the clubs | two or three lives | November |
 | **Legends Cup** (from 2028) | a draft among players from 23 | gauntlet, groups + gauntlet | September |
 | **Midweek Series** (region) | the clubs, 3v3, 2v2 and 1v1 in turn | one-evening knockout, points 10/7/5/3/1; the best eight play a gauntlet seeded by points | 7 or 9 nights, finals in August |
+| **Challenger Cups** (region) | the lower-ranked clubs: those behind the 12 seeded into every Open, with fewer than 24 clubs the lower half; up to 32, another draw each time | one-evening knockout, 3v3, no points | 4 or 6 evenings, on days nothing else wants |
 
 Four of them are in every season (Captains Draft, All-Star Weekend, the clash, Mixed Duos), the others rotate:
 6 a season in realistic, 8 in advanced. A 2026 season has 34 events in realistic (20 before) and 43 in advanced (25); its longest gap shrinks from 36 to 18 days.

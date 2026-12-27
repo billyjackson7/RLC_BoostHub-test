@@ -16,6 +16,7 @@ const WS = require("../core/plugins/coop/ws");
 const R = require("../core/plugins/coop/relays");
 const { Channel } = require("../core/plugins/coop/channel");
 const { fakeRelay } = require("./fixtures/coop-relay");
+const { tempDir } = require("./fixtures/temp");
 
 const hexb = (s) => Buffer.from(s, "hex");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -314,6 +315,32 @@ test("link: a PC without IPv6 gets a link over IPv4, and reaches one that has bo
   }
 });
 
+test("link: a friend with the same address at home as we have: the hub does not link to itself", async () => {
+  const id = "0a0b0c0d0e0f";
+  const key = C.deriveKey(crypto.randomBytes(16), "link");
+  const said = [];
+  const host = new Link({ port: await freePort() });
+  const friend = new Link({ port: await freePort() });
+  host.on("up", () => said.push("up"));
+  try {
+    await host.start();
+    await friend.start();
+    const [hp, fp] = [host.port, friend.port];
+    host.connect(id, key, "host", [`127.0.0.1:${hp}`]); // "the friend's" address is our own
+    await new Promise((r) => setTimeout(r, 1200));
+    assert.equal(host.linked(id), false);
+    assert.deepEqual(said, []);
+    // and the friend is still found once a path to them is known
+    host.connect(id, key, "host", [`127.0.0.1:${hp}`, `127.0.0.1:${fp}`]);
+    friend.connect(id, key, "friend", [`127.0.0.1:${hp}`]);
+    await until(() => host.linked(id) && friend.linked(id));
+    assert.equal(host.peers.get(id).addr.port, fp);
+  } finally {
+    host.stop();
+    friend.stop();
+  }
+});
+
 test("link: hole punching on 127.0.0.1, then the game tunnel both ways (a fake LAN server echoes)", async () => {
   // the host's "Rocket League": a LAN server that answers every packet
   const server = dgram.createSocket("udp4");
@@ -369,7 +396,6 @@ test("link: hole punching on 127.0.0.1, then the game tunnel both ways (a fake L
 // ------------------------------------------------------------------ two hubs, end to end
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { Kernel } = require("../core/kernel/kernel");
@@ -401,7 +427,7 @@ function career(name, rating) {
 }
 function hub(game, relayUrl, again) {
   // again: the base folder of a hub that ran before (its data kept: a restart)
-  const base = again || fs.mkdtempSync(path.join(os.tmpdir(), "rlc-coop-"));
+  const base = again || tempDir("rlc-coop-");
   const builtin = path.join(base, "builtin", "coop");
   fs.mkdirSync(builtin, { recursive: true });
   const dir = path.join(__dirname, "..", "core", "plugins", "coop");
@@ -609,6 +635,52 @@ test("link: a friend paired with two hosts: joining the second host's match free
     assert.ok(friend.peers.get(b).game);
   } finally {
     friend.stop();
+  }
+});
+
+test("co-op: a friend hears why the career open at the host's is none they can live in (it said \"not open\" for all of it)", async () => {
+  const relay = await fakeRelay();
+  const hostGame = fakeGame(career("ikwy", 74));
+  const friendGame = fakeGame(career("quindub", 71));
+  friendGame.run("state = JSON.parse(__v)", "null"); // no career, and no name for co-op yet
+  const host = hub(hostGame, relay.url);
+  const friend = hub(friendGame, relay.url);
+  const peer = () => friend.services.get("coop").peers()[0] || {};
+  const says = async (what, fn) => {
+    for (let k = 0; k < 400 && !fn(peer()); k++) await wait(20);
+    assert.ok(fn(peer()), `${what}: ${JSON.stringify(peer())}`);
+  };
+  const open = (change) => {
+    const s = JSON.parse(JSON.stringify(hostGame.state()));
+    change(s);
+    hostGame.run("state = JSON.parse(__v)", JSON.stringify(s));
+    host.events.emit("game:career-loaded", { state: hostGame.state(), type: s.mode === "player" ? "player" : "manager" });
+  };
+  try {
+    const code = (await inv(host, "careerCode")).code;
+    assert.equal((await inv(friend, "redeem", { code })).ok, true);
+    await says("nothing in the way but our name", (p) => p.online && p.open && p.why === "" && !p.you);
+    assert.equal(friend.services.get("coop").me().name, "");
+    assert.equal((await inv(friend, "setName", { name: "Bob" })).ok, true);
+    await says("with a name we have a player", (p) => p.why === "" && p.you);
+
+    const mine = JSON.stringify(hostGame.state());
+    // a manager has a player of his own and no mode in the save; 0 is a real player's id in the game
+    open((s) => delete s.mode);
+    await says("a manager career", (p) => p.open && p.why === "manager");
+    assert.equal((await inv(host, "view")).manager, true);
+    assert.equal((await inv(host, "careerCode")).ok, true, "the code stays: friends help out in the party");
+    open((s) => ((s.mode = "player"), (s.teams[0].rlcFreeAgent = true)));
+    await says("Road to Pro", (p) => p.open && p.why === "road");
+    open((s) => (delete s.teams[0].rlcFreeAgent, delete s.rlcCore));
+    await says("another career than the code's", (p) => p.open && p.why === "other");
+    open((s) => (Object.assign(s, JSON.parse(mine))));
+    await says("the right one again", (p) => p.open && p.why === "" && p.you);
+    assert.equal((await inv(host, "view")).manager, false);
+  } finally {
+    host.stop();
+    friend.stop();
+    await relay.close();
   }
 });
 
@@ -1180,4 +1252,29 @@ test("link: the hub goes before other programs only while a game together runs",
   link.tick();
   link.stop();
   assert.deepEqual(said, [true, false, true, false]);
+});
+
+test("coop link: the quiet wait before a kickoff is no stutter, a short hitch and a slow stretch are said", () => {
+  const { newQuality, inbound } = require("../core/plugins/coop/link");
+  // Rocket League with nothing to say: one packet every 200 ms
+  let t = 1000;
+  const wait = newQuality(t);
+  for (let i = 0; i < 100; i++) inbound(wait, (t += 200));
+  assert.equal(wait.gaps, 1); // the first one could still be a stutter
+  assert.equal(wait.waited, 98);
+  // a match: 60 a second, with hitches of 60 ms and one real stutter
+  const play = newQuality(t);
+  for (let i = 0; i < 600; i++) inbound(play, (t += i === 300 ? 250 : i % 100 === 50 ? 60 : 17));
+  assert.equal(play.gaps, 1);
+  assert.equal(play.longest, 250);
+  assert.equal(play.uneven, 6);
+  assert.equal(play.waited, 0);
+  // the host's game slows down for a while: the worst five seconds are kept
+  for (let i = 0; i < 200; i++) inbound(play, (t += 40));
+  for (let i = 0; i < 600; i++) inbound(play, (t += 17));
+  assert.ok(play.least >= 24 && play.least <= 30, String(play.least));
+  // our own game's packets are counted beside the friend's
+  inbound(play.own, 1000), inbound(play.own, 1070);
+  assert.equal(play.own.uneven, 1);
+  assert.equal(play.uneven, 6);
 });

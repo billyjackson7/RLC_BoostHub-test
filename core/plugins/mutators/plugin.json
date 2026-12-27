@@ -1,0 +1,526 @@
+{
+  "id": "mutators",
+  "name": "Mutators",
+  "title": {
+    "de": "Mutators",
+    "en": "Mutators"
+  },
+  "version": "0.1.0",
+  "description": {
+    "de": "Andere Regeln für Spass-Matches: Kick Off, Showmatches und eigene Turniere, allein oder mit Freunden. Solche Matches zählen nicht.",
+    "en": "Other rules for fun matches: Kick Off, showmatches and your own tournaments, alone or with friends. Such matches do not count."
+  },
+  "features": [
+    {
+      "de": "Unbegrenzter Boost, Schwerkraft, Ball, Tore und Spiellänge",
+      "en": "Unlimited boost, gravity, ball, goals and match length"
+    },
+    {
+      "de": "Der Host entscheidet, Freunde sehen die Regeln vor dem Beitreten",
+      "en": "The host decides, friends see the rules before they join"
+    },
+    {
+      "de": "Nie in Ranked, der RLCS, Ligaspielen oder 6Mans",
+      "en": "Never in ranked, the RLCS, league matches or 6Mans"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "rules.js",
+    "ui.js"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "provides": [
+    "mutators"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "on",
+      "type": "boolean",
+      "default": false,
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Mutators für Spass-Matches",
+        "en": "Mutators for fun matches"
+      },
+      "description": {
+        "de": "Gelten nur in Kick Off, in Showmatches und in eigenen Turnieren. Solche Matches zählen nicht für MMR, Rekorde, Statistik oder Titel. Die Bots sind mit normalen Regeln trainiert und spielen mit Mutators schwächer. Ohne Community-Bots gelten sie nicht.",
+        "en": "They only apply in Kick Off, in showmatches and in your own tournaments. Such matches do not count for MMR, records, stats or titles. The bots are trained on normal rules and play weaker with mutators. Without the community bots they do not apply."
+      }
+    },
+    {
+      "key": "boost",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Boost",
+        "en": "Boost"
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "unlimited",
+          "label": {
+            "de": "Unbegrenzter Boost",
+            "en": "Unlimited boost"
+          }
+        }
+      ],
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "boostPower",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Boost-Stärke",
+        "en": "Boost strength"
+      },
+      "description": {
+        "de": "Wie stark der Boost schiebt, für alle Autos.",
+        "en": "How hard the boost pushes, for every car."
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "2",
+          "label": {
+            "de": "Boost-Stärke 2×",
+            "en": "Boost strength 2×"
+          }
+        },
+        {
+          "value": "5",
+          "label": {
+            "de": "Boost-Stärke 5×",
+            "en": "Boost strength 5×"
+          }
+        },
+        {
+          "value": "10",
+          "label": {
+            "de": "Boost-Stärke 10×",
+            "en": "Boost strength 10×"
+          }
+        }
+      ],
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "gravity",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Schwerkraft",
+        "en": "Gravity"
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "low",
+          "label": {
+            "de": "Tiefe Schwerkraft",
+            "en": "Low gravity"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "de": "Hohe Schwerkraft",
+            "en": "High gravity"
+          }
+        },
+        {
+          "value": "superHigh",
+          "label": {
+            "de": "Sehr hohe Schwerkraft",
+            "en": "Super high gravity"
+          }
+        }
+      ],
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "ballSpeed",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Tempo des Balls",
+        "en": "Ball speed"
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "slow",
+          "label": {
+            "de": "Langsamer Ball",
+            "en": "Slow ball"
+          }
+        },
+        {
+          "value": "fast",
+          "label": {
+            "de": "Schneller Ball",
+            "en": "Fast ball"
+          }
+        },
+        {
+          "value": "superFast",
+          "label": {
+            "de": "Sehr schneller Ball",
+            "en": "Super fast ball"
+          }
+        }
+      ],
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "ballSize",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Grösse des Balls",
+        "en": "Ball size"
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "small",
+          "label": {
+            "de": "Kleiner Ball",
+            "en": "Small ball"
+          }
+        },
+        {
+          "value": "large",
+          "label": {
+            "de": "Grosser Ball",
+            "en": "Large ball"
+          }
+        },
+        {
+          "value": "gigantic",
+          "label": {
+            "de": "Riesiger Ball",
+            "en": "Gigantic ball"
+          }
+        }
+      ],
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "bounce",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Wie stark der Ball springt",
+        "en": "Ball bounciness"
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "low",
+          "label": {
+            "de": "Ball springt wenig",
+            "en": "Low bounce"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "de": "Ball springt stark",
+            "en": "High bounce"
+          }
+        },
+        {
+          "value": "superHigh",
+          "label": {
+            "de": "Ball springt sehr stark",
+            "en": "Super high bounce"
+          }
+        }
+      ],
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "goals",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Tor-Limit",
+        "en": "Goal limit"
+      },
+      "description": {
+        "de": "Wer zuerst so viele Tore hat, gewinnt das Spiel, auch vor Ablauf der Zeit.",
+        "en": "Whoever has that many goals first wins the game, even before the time is up."
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Kein Limit",
+            "en": "No limit"
+          }
+        },
+        {
+          "value": "1",
+          "label": {
+            "de": "Bis 1 Tor",
+            "en": "First to 1 goal"
+          }
+        },
+        {
+          "value": "3",
+          "label": {
+            "de": "Bis 3 Tore",
+            "en": "First to 3 goals"
+          }
+        },
+        {
+          "value": "5",
+          "label": {
+            "de": "Bis 5 Tore",
+            "en": "First to 5 goals"
+          }
+        },
+        {
+          "value": "7",
+          "label": {
+            "de": "Bis 7 Tore",
+            "en": "First to 7 goals"
+          }
+        }
+      ],
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "jumps",
+      "type": "boolean",
+      "default": false,
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Unbegrenzte Sprünge",
+        "en": "Unlimited jumps"
+      },
+      "description": {
+        "de": "Alle Autos können in der Luft immer wieder springen.",
+        "en": "Every car can jump again and again in the air."
+      },
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "minutes",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Mutators",
+        "en": "Mutators"
+      },
+      "label": {
+        "de": "Spiellänge",
+        "en": "Match length"
+      },
+      "description": {
+        "de": "Statt der Länge, die sonst für dieses Spiel gilt.",
+        "en": "Instead of the length this match would have."
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Wie sonst",
+            "en": "As usual"
+          }
+        },
+        {
+          "value": "1",
+          "label": {
+            "de": "1 Minute",
+            "en": "1 minute"
+          }
+        },
+        {
+          "value": "2",
+          "label": {
+            "de": "2 Minuten",
+            "en": "2 minutes"
+          }
+        },
+        {
+          "value": "3",
+          "label": {
+            "de": "3 Minuten",
+            "en": "3 minutes"
+          }
+        },
+        {
+          "value": "10",
+          "label": {
+            "de": "10 Minuten",
+            "en": "10 minutes"
+          }
+        },
+        {
+          "value": "20",
+          "label": {
+            "de": "20 Minuten",
+            "en": "20 minutes"
+          }
+        }
+      ],
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "inKickoff",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Wo sie gelten",
+        "en": "Where they apply"
+      },
+      "label": {
+        "de": "Kick Off",
+        "en": "Kick Off"
+      },
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "inShow",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Wo sie gelten",
+        "en": "Where they apply"
+      },
+      "label": {
+        "de": "Showmatches",
+        "en": "Showmatches"
+      },
+      "description": {
+        "de": "Ein Showmatch mit Mutators entscheidet nichts: es bleibt danach offen.",
+        "en": "A showmatch with mutators settles nothing: it stays open afterwards."
+      },
+      "showIf": {
+        "key": "on"
+      }
+    },
+    {
+      "key": "inCups",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Wo sie gelten",
+        "en": "Where they apply"
+      },
+      "label": {
+        "de": "Eigene Turniere",
+        "en": "Your own tournaments"
+      },
+      "description": {
+        "de": "Für Turniere, die du ab jetzt selbst ankündigst. Alle Spiele deines Teams darin haben dann diese Regeln, auch die mit Freunden, und niemand gewinnt einen Titel. Laufende Turniere bleiben, wie sie sind.",
+        "en": "For tournaments you announce yourself from now on. All of your team's matches in them then have these rules, also the ones with friends, and nobody wins a title. Tournaments already announced stay as they are."
+      },
+      "showIf": {
+        "key": "on"
+      }
+    }
+  ]
+}

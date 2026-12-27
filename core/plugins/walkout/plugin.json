@@ -1,0 +1,42 @@
+{
+  "id": "walkout",
+  "name": "Final-Intro & Einlaufmusik",
+  "title": { "de": "Final-Intro & Einlaufmusik", "en": "Final intro & walkout music" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Vor einem Final laufen die besten Szenen deines Teams aus deinen Clips, dazu dein eigenes Lied. Das passiert, während Rocket League das Match lädt, und endet, sobald es bereit ist.",
+    "en": "Before a grand final your team's best scenes from your clips are shown, with a song of your own. It runs while Rocket League loads the match and ends the moment it is ready."
+  },
+  "features": [
+    { "de": "Intro vor jedem Final: Szenen aus deinen Clips, dann dein Team mit seinem Weg ins Final", "en": "An intro before every grand final: scenes from your clips, then your team and its way to the final" },
+    { "de": "Mit zu wenig Clips zeigt es dein Team, die Spieler und die Resultate", "en": "With too few clips it shows your team, the players and the results" },
+    { "de": "Jederzeit zu überspringen: Maus, Tastatur oder Controller", "en": "Skip it at any time: mouse, keyboard or controller" },
+    { "de": "Einlaufmusik aus einer eigenen Datei (MP3, OGG, WAV, M4A, FLAC, OPUS), mit eigener Lautstärke", "en": "Walkout music from a file of your own (MP3, OGG, WAV, M4A, FLAC, OPUS), with a volume of its own" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["walkout"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "intro",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Intro vor einem Final", "en": "Intro before a grand final" },
+      "description": { "de": "Läuft, während das Match lädt, und verzögert es nicht. Auf langsamen PCs mit Bildern statt Videos.", "en": "Runs while the match loads and does not delay it. On slow PCs with pictures instead of videos." }
+    },
+    {
+      "key": "music",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Einlaufmusik", "en": "Walkout music" },
+      "description": { "de": "Spielt dein Lied vor einem Final, bis das Match bereit ist. Die Menü-Musik macht so lange Pause.", "en": "Plays your song before a grand final until the match is ready. The menu music pauses meanwhile." }
+    },
+    { "key": "volume", "type": "number", "min": 0, "max": 100, "step": 1, "default": 20, "label": { "de": "Lautstärke der Einlaufmusik", "en": "Volume of the walkout music" } },
+    { "key": "choose", "type": "action", "action": "choose", "label": { "de": "Datei der Einlaufmusik", "en": "File of the walkout music" }, "button": { "de": "Wählen", "en": "Choose" } },
+    { "key": "preview", "type": "action", "action": "preview", "label": { "de": "Einlaufmusik anhören", "en": "Listen to the walkout music" }, "button": { "de": "Anhören", "en": "Listen" } }
+  ]
+}

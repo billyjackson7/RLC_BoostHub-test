@@ -90,8 +90,18 @@ module.exports = function activate(ctx) {
     RLC.events.on("ingame:visible", (p) => see(!!(p && p.on)));
     RLC.invoke("ingame", "state").then((s) => see(!!(s && s.visible)), () => {});
   }
+  /** another plugin plays something of its own (the walkout music): this one waits until it is through */
+  const held = new Set();
+  if (typeof RLC !== "undefined")
+    RLC.menuMusic = {
+      hold(/** @type {string} */ who) {
+        held.add(who);
+        apply();
+      },
+      free: (/** @type {string} */ who) => void (held.delete(who) && apply()),
+    };
   /** may music play right now? */
-  const allowed = () => !unseen && setting("play", true) !== false && (!match || setting("inMatch", false) === true) && !userPaused && (!away || setting("background", false) === true) && tracks.length > 0;
+  const allowed = () => !unseen && !held.size && setting("play", true) !== false && (!match || setting("inMatch", false) === true) && !userPaused && (!away || setting("background", false) === true) && tracks.length > 0;
 
   function fadeTo(target, done) {
     clearInterval(fading);

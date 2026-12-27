@@ -7,6 +7,7 @@ const W = require("../core/plugins/together/world");
 const D = require("../core/plugins/together/delta");
 const CLOCK = require("../core/plugins/together/clock");
 const { Host, Member } = require("../core/plugins/together/session");
+const { tempDir } = require("./fixtures/temp");
 
 const season = () => ({ games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 });
 /** four clubs of four; 1 (club 10) is the host's player, 11 and 12 (club 20) and 21 (club 30) are friends */
@@ -166,8 +167,8 @@ test("crests and photos: a member asks for what is missing, the host sends only 
   const fs = require("node:fs");
   const path = require("node:path");
   const ART = require("../core/plugins/together/art");
-  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "bh-art-"));
-  const other = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "bh-art-"));
+  const dir = tempDir("bh-art-");
+  const other = tempDir("bh-art-");
   const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(20));
   for (const k of [a, b, c]) fs.writeFileSync(path.join(dir, k + ".png"), "png " + k);
   const s = { teams: [{ logo: "custom:" + a }, { logo: "Vitality.png" }], players: [{ customPhoto: b }, {}] };
@@ -208,4 +209,15 @@ test("who leaves the career for the main menu is not waited for", () => {
   assert.equal(host.day().here, 2);
   host.got("p1", "w:bye", {});
   assert.equal(host.day().here, 1);
+});
+
+test("a friend's match of a tournament with mutators: the result counts for the bracket, not for anybody's numbers", () => {
+  const s = career();
+  const calls = [];
+  const league = new Proxy({}, { get: (_t, k) => () => void calls.push(k) });
+  s.fixtures[1].rlcEvent = { owner: "tournaments", event: "T1", mutators: { gravity: "low" } };
+  const x = M.put(s, M.resultOf(played(s.fixtures[1])), { by: 11, league, rand: Math.random });
+  assert.deepEqual([x.ok, x.fixture.played, x.fixture.homeWins], [true, true, 2]);
+  assert.deepEqual(s.players.find((q) => q.id === 11).season, season());
+  assert.equal(calls.includes("applySeriesResult"), false);
 });

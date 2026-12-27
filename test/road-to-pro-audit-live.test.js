@@ -6,6 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Lab = require("./fixtures/road-lab");
 const World = require("../core/plugins/road-to-pro/world");
+const { tempDir } = require("./fixtures/temp");
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 /** enters the next cup that fits and moves to its first day */
@@ -145,7 +146,7 @@ test("Audit live • cancelled between two games: the next one is not started", 
 test("Audit live • after the result: the report of the match still finds it, and names no next rank", async () => {
   const os = require("node:os"), fs = require("node:fs"), path = require("node:path");
   const lab = await Lab.start({ live: true });
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bm-"));
+  const tmp = tempDir("rlc-bm-");
   lab.game.run("bmRoot = __v", tmp);
   await lab.act("sixmans", { type: "queue" });
   const p = await lab.act("sixmans", { type: "play", how: "rl" });

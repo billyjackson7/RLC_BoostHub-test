@@ -73,7 +73,7 @@ function recorder() {
     say: (t, vars) => String(typeof t === "string" ? t : t.en).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? vars[k] : m)),
     mail: (title, body) => log.mails.push({ title, body }),
     news: (n) => log.news.push(n),
-    pay: (teamId, amount) => log.paid.push({ teamId, amount }),
+    pay: (teamId, amount, name, place) => log.paid.push({ teamId, amount, name, place }),
     fame: (teamId, share) => log.fame.push({ teamId, share }),
     board: (d) => log.board.push(d),
     money: (n) => `$${n}`,
@@ -256,6 +256,7 @@ test("ewc: a whole EWC season: LCQ, groups, playoffs, prizes, mails, board", () 
   assert.equal(ewc.placings[0].prize, 400000);
   assert.equal(paidFor(lcq), 100000);
   assert.equal(log.paid.reduce((s, p) => s + p.amount, 0), 1100000);
+  assert.ok(log.paid.every((p) => p.place >= 1 && p.name), "with its place: a player's share is told with it");
 
   // the holder for next season, fame for the champion, a history line
   assert.equal(data.holder, ewc.championId);

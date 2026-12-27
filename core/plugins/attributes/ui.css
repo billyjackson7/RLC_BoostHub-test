@@ -1,0 +1,7 @@
+/* the six values in a player's window */
+.at-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; margin: 8px 0 14px; }
+.at-cell { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 8px; }
+.at-cell span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: 0.75; }
+.at-cell b { font-variant-numeric: tabular-nums; }
+.at-cell i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.at-cell u { display: block; height: 100%; border-radius: 2px; background: var(--rlc-accent, #3fa9ff); }

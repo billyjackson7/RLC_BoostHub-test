@@ -86,5 +86,11 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** a player's six attributes in one row (plugin "attributes"), or null: nobody, or a rating nobody has scouted */
+  ig.attrs = (id) => {
+    const A = typeof RLC !== "undefined" ? RLC.attributes : null;
+    const v = A ? A.of(id) : null;
+    return v ? h("div", { class: "pt-line4" }, A.KEYS.map((k) => h("div", null, h("b", null, v[k]), h("small", null, t(A.LABEL[k].k))))) : null;
+  };
   ig.past = { on: () => typeof RLC !== "undefined" && !!RLC.profiles, player, transfers, title: L("Verlauf", "History") };
 };

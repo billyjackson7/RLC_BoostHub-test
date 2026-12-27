@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -30,6 +31,7 @@ constexpr size_t kNext = 0x60;           // Field.Next
 constexpr size_t kSuperField = 0x80;     // Struct.SuperField
 constexpr size_t kChildren = 0x88;       // Struct.Children
 constexpr size_t kPropOffset = 0x98;     // Property.Offset
+constexpr size_t kBoolMask = 0xC8;       // BoolProperty.BitMask: which bit of the 32 at its offset (read live 2026-12-27)
 constexpr size_t kFuncParmsSize = 0x146; // Function.ParmsSize (uint16)
 constexpr size_t kFuncReturn = 0x148;    // Function.ReturnValueOffset (uint16)
 constexpr size_t kProcessEventSlot = 67; // UObject::ProcessEvent in the vtable
@@ -89,19 +91,24 @@ public:
 	bool isA(const void* obj, const std::string& cls) const;
 
 	/** the function of the object's class (or a parent class) with this name; nullptr when none */
-	void* function(const void* obj, const std::string& fn);
+	void* function(const void* obj, std::string_view fn);
 	/** the byte offset of a property of the object's class (or a parent) with this name; -1 when none */
-	int property(const void* obj, const std::string& prop);
+	int property(const void* obj, std::string_view prop);
+	/** a yes/no property: 1 or 0, -1 when there is none or its bit is not told in a way that makes sense */
+	int flag(const void* obj, std::string_view prop);
 	/** an array property of objects (at most 64 of them); empty when none or unreadable */
-	std::vector<void*> objects(const void* obj, const std::string& prop);
+	std::vector<void*> objects(const void* obj, std::string_view prop);
 	/** calls a function of the object by name with the params block (the caller makes it the right size);
 	 *  false when the function was not found or the call faulted */
-	bool call(void* obj, const std::string& fn, void* params, size_t paramsSize);
+	bool call(void* obj, std::string_view fn, void* params, size_t paramsSize);
+
+	/** the only parameter of a function: its byte offset when it is named `param` and the block is `size` bytes; -1 else */
+	int onlyParam(const void* obj, std::string_view fn, const std::string& param, size_t size);
 
 	/** a pointer property (an object) of the object; nullptr when none or unreadable */
-	void* object(const void* obj, const std::string& prop);
+	void* object(const void* obj, std::string_view prop);
 	/** an FString property as UTF-8 ("" when none) */
-	std::string string(const void* obj, const std::string& prop);
+	std::string string(const void* obj, std::string_view prop);
 
 	/** every object whose class is named `cls` (exactly that class) */
 	std::vector<void*> allOf(const ObjectList& list, const std::string& cls) const;
@@ -116,8 +123,22 @@ private:
 	NameOf nameOf_;
 	IndexOf indexOf_;
 	Invoke invoke_;
-	std::unordered_map<std::string, void*> functions_;  // "Class.fn" -> UFunction
-	std::unordered_map<std::string, int> properties_;   // "Class.prop" -> offset
+	// What was found once, by the class's name (its index in the name table) and the field's. These run many times per
+	// picture: a look that finds something here builds no string and allocates nothing.
+	template <typename T>
+	struct Found {
+		int32_t cls;
+		std::string field;
+		T value;
+	};
+	/** the class's name index, -1 when unreadable */
+	int32_t classIndex(const void* cls) const;
+	static uint64_t keyOf(int32_t cls, std::string_view field);
+	std::unordered_map<uint64_t, Found<void*>> functions_;
+	std::unordered_map<uint64_t, Found<int>> properties_;
+	std::unordered_map<uint64_t, Found<int>> params_;  // onlyParam
+	std::unordered_map<uint64_t, Found<uint32_t>> masks_;  // flag: the bit, 0 none
+	int findOnlyParam(const void* obj, std::string_view fn, const std::string& param, size_t size);
 };
 
 /** an FString the game can read for the length of one call (our memory: the game copies what it keeps) */

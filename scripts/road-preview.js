@@ -8,7 +8,8 @@
  *
  * day1: the first morning. season (default): a team of three some weeks in, with cups, 6Mans, a trial and a permit to
  * ask for. club: signed. duo: with a friend (test/fixtures/road-duo.js); the friend's own hub is on the next port, and
- * POST /lab {score: [3, 1]} ends the running game in the Rocket League stand-in. /?lang=de|en picks the language. POST /lab {days} advances the career. Data goes to dist/road-preview, never to
+ * POST /lab {score: [3, 1]} ends the running game in the Rocket League stand-in, {friend: [3, 1]} the one the friend
+ * plays alone on their PC (a 1v1 cup of their own). /?lang=de|en picks the language. POST /lab {days} advances the career. Data goes to dist/road-preview, never to
  * a real install; Rocket League and the game's own engine are not here, "Play in RL" therefore cannot start.
  */
 
@@ -192,6 +193,7 @@ function freeAgentHtml() { return '<div class="fa"><h1>Your contract is up</h1><
         const q = body ? JSON.parse(body) : {};
         if (url === "/lab" && req.method === "POST") {
           if (q.score && lab.duo) await lab.duo.games([q.score], q.lines);
+          else if (q.friend && lab.duo) lab.duo.rl.friend.finish(q.friend, { zen_rl: { goals: q.friend[0], shots: q.friend[0] + 2, score: 420 } });
           else lab.advance(Math.max(1, Math.min(60, Number(q.days) || 1)));
           return reply(res, 200, "application/json", JSON.stringify({ date: lab.state().currentDate }));
         }

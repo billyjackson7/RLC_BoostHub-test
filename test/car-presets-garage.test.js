@@ -6,12 +6,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const LOOK = require("../core/plugins/car-presets/look");
 const model = require("../core/plugins/car-presets/model");
 const { install, byKey, text } = require("../sdk/testing/fake-dom");
 const DOM = require("../core/renderer/dom");
+const { tempDir } = require("./fixtures/temp");
 
 const PLUGIN = path.join(__dirname, "..", "core", "plugins", "car-presets");
 
@@ -88,7 +88,7 @@ test("garage: the teams' differences and the colours, field by field", () => {
 // ------------------------------------------------------------------ the main part tells the window
 
 function mainSetup() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cp-garage-"));
+  const dir = tempDir("rlc-cp-garage-");
   const pushed = [];
   const actions = {};
   const itemIn = (list, id) => (LISTS[list] || []).find((x) => x[0] === id) || null;
@@ -156,6 +156,7 @@ function windowSetup(opts = {}) {
     club: { name: "Team Vitality", primary: "#112233", secondary: "#ffffff" },
   };
   const asked = [];
+  const toasts = [];
   const pictures = opts.pictures || {};
   const g = globalThis;
   const saved = {};
@@ -210,13 +211,13 @@ function windowSetup(opts = {}) {
       setContextHints() {},
       onBack() {},
       onAction() {},
-      toast() {},
+      toast: (m) => toasts.push(String(m)),
       select() {},
       choice: async () => null,
       overlay() {},
     },
   };
-  for (const f of ["look.js", "stage.js", "ui.js"]) {
+  for (const f of ["look.js", "stage.js", "decal-kit.js", "studio.js", "decals-ui.js", "ui.js"]) {
     const file = path.join(PLUGIN, f);
     delete require.cache[require.resolve(file)];
     require(file)(ctx);
@@ -245,7 +246,7 @@ function windowSetup(opts = {}) {
       else g[k] = v;
     }
   };
-  return { win, view, asked, restore };
+  return { win, view, asked, toasts, restore };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -413,8 +414,50 @@ test("garage page: a new preset and one you change are the ones you drive, looki
   }
 });
 
+test("the garage: \"No decal\" stands among your own decals, goes on and comes off again", async () => {
+  const { win, asked, restore } = windowSetup();
+  const saved = async () => {
+    await new Promise((r) => setTimeout(r, 480));
+    return asked.filter(([a]) => a === "save").pop()[1].presets[0];
+  };
+  try {
+    // @ts-ignore: the small DOM of the tests has no fragments, and the item list is built with them
+    global.document.createDocumentFragment = () => global.document.createElement("div");
+    const el = win.render();
+    await settle(10);
+    win.click(byKey(el, "cp/cat/decal")[0]);
+    await settle();
+    const row = () => byKey(el, "cp/own/none")[0];
+    assert.match(row().textContent, /No decal|Kein Aufkleber/);
+    win.click(row());
+    await settle();
+    assert.deepEqual((await saved()).wrap, { blue: "none" });
+    assert.ok(!/Press again|Nochmal/.test(row().textContent), "nothing to edit there");
+    win.click(row());
+    await settle();
+    assert.deepEqual((await saved()).wrap, { blue: "none" }, "pressed again: it stays");
+    win.click(byKey(el, "cp/it/decal/0")[0]); // "your own"
+    await settle();
+    assert.equal((await saved()).wrap, undefined);
+  } finally {
+    restore();
+  }
+});
+
+test("a preset that was put on and will not show: every page says why, also with the garage closed", () => {
+  const { win, toasts, restore } = windowSetup();
+  try {
+    win.push("presets", { kind: "rests", why: ["wear", "body", "something newer"] });
+    assert.equal(toasts.length, 2);
+    assert.match(toasts[0], /career matches|Karriere-Spielen/);
+    assert.match(toasts[1], /body|Karosserie/);
+  } finally {
+    restore();
+  }
+});
+
 test("the garage in Rocket League: every way to build a preset makes it the active one", () => {
   const src = fs.readFileSync(path.join(PLUGIN, "..", "ingame", "ui", "p-garage.js"), "utf8");
   // a part, a colour, a new one, a copy (a code and a pro's look are made active by the main part)
-  assert.equal(src.split("st.v.data.active = st.edit;").length - 1, 5, "with the Activate button");
+  assert.equal(src.split("st.v.data.active = st.edit;").length - 1, 6, "with the Activate button and a decal of your own");
 });

@@ -107,6 +107,32 @@ const char* effectName(Effect e) {
 	}
 }
 
+NameParts nameParts(const std::string& name) {
+	// Unreal keeps a number at the end apart (one higher, 0: none); "_07" is no number, the name stays whole
+	const size_t at = name.rfind('_');
+	if (at == std::string::npos || at == 0 || at + 1 >= name.size() || name.size() - at > 10) return {name, 0};
+	if (name[at + 1] == '0' && at + 2 < name.size()) return {name, 0};
+	int32_t n = 0;
+	for (size_t i = at + 1; i < name.size(); i++) {
+		if (name[i] < '0' || name[i] > '9') return {name, 0};
+		n = n * 10 + (name[i] - '0');
+	}
+	return {name.substr(0, at), n + 1};
+}
+
+std::string withoutTokens(const std::string& text) {
+	if (text.find_first_of("{}") == std::string::npos) return text;
+	std::string out;
+	bool in = false;
+	for (char c : text) {
+		if (c == '{') in = true;
+		else if (c == '}') in = false;
+		else if (!in && !(c == ' ' && (out.empty() || out.back() == ' '))) out += c;
+	}
+	while (!out.empty() && out.back() == ' ') out.pop_back();
+	return out;
+}
+
 std::vector<Wear> parse(const Json& cmd) {
 	std::vector<Wear> out;
 	if (!cmd.isObject() || !cmd["on"].asBool(true)) return out;
@@ -115,7 +141,8 @@ std::vector<Wear> parse(const Json& cmd) {
 		const Json& x = list[i];
 		Wear w;
 		w.key = x["key"].str("");
-		w.text = x["text"].str("").substr(0, 60);
+		w.text = withoutTokens(x["text"].str("").substr(0, 60));
+		w.id = x["id"].str("").substr(0, 80);
 		const std::string fx = x["fx"].str("");
 		w.fx = effectOf(fx);
 		w.color = hexColor(x["color"].str(""), 0xffffff);

@@ -184,6 +184,24 @@ test("the score from Rocket League becomes moments; a moment of the DLL is check
   assert.equal(E.eventOf({ type: "clock" }), null, "a clock without the time");
 });
 
+test("the casters' score follows the scoreboard when a match is put back to 0:0", () => {
+  const d = E.createDirector({ my: { name: "Nova" }, their: { name: "Bravo" } }, { lang: "en", pace: "calm", rand: () => 0.99 });
+  d.feed({ type: "goal", team: "my" }, 20000);
+  assert.deepEqual([d.state.my, d.state.their], [1, 0]);
+  const back = E.eventsFromScore({ my: 1, their: 0 }, { my: 0, their: 0 });
+  assert.deepEqual(back, [{ type: "score", my: 0, their: 0 }]);
+  assert.deepEqual(d.feed(back[0], 30000), [], "nobody talks about it");
+  assert.equal(d.feed({ type: "goal", team: "their" }, 60000)[0].kind, "opener", "the first goal of the match that is played");
+  // the plugin's goal brings the scoreboard with it: right even when the reset itself was missed
+  const ev = E.eventOf({ type: "goal", my: true, player: "ikwy", score: [1, 0] });
+  assert.deepEqual(ev.score, [1, 0]);
+  const m = E.createDirector({ my: { name: "Nova" }, their: { name: "Bravo" } }, { lang: "en", pace: "calm", rand: () => 0.99 });
+  for (let i = 0; i < 3; i++) m.feed({ type: "goal", team: "their" }, i * 20000);
+  assert.equal(m.feed(ev, 90000)[0].kind, "opener");
+  assert.deepEqual([m.state.my, m.state.their], [1, 0]);
+  assert.equal(E.eventOf({ type: "goal", score: ["x", 1] }).score, undefined);
+});
+
 test("recap: the goals with the game time, overtime, the player of the match; a series the hub played", () => {
   const report = { team: 1, score: [1, 3], overtime: true, goals: [{ team: 1, t: 34 }, { team: 0, t: 120 }, { team: 1, t: 250 }, { team: 1, t: 312 }], players: [{ name: "Zen", team: 0, score: 410 }, { name: "x", you: true, team: 1, score: 690 }] };
   const lines = E.recapOf(report, ctxOf(), { lang: "en", rand: randOf(2), length: 300 });

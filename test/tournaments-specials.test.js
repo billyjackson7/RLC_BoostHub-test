@@ -6,7 +6,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const E = require("../core/plugins/ewc/engine");
@@ -15,6 +14,7 @@ const C = require("../core/plugins/tournaments/circuit");
 const M = require("../core/plugins/tournaments/mixed");
 const S = require("../core/plugins/tournaments/season");
 const R = require("../core/plugins/titles/rewards");
+const { tempDir } = require("./fixtures/temp");
 const { addDays, daysBetween } = E.dates;
 
 const rng = (seed) => {
@@ -343,6 +343,115 @@ test("a full year: nothing dropped, nothing on top of each other, no hole of mor
   }
 });
 
+test("Challenger Cups: every season and region has all of them, as big as its lower-ranked clubs", () => {
+  for (let year = 2026; year <= 2034; year++) {
+    for (const mode of C.MODES) {
+      for (const region of Object.keys(REGIONS)) {
+        const plan = (clubs) => C.plan({ year, mode, region, to: `${year}-10-14`, busy: eventsOf(year), today: `${year - 1}-10-01`, seed: year * 7, clubs });
+        const cups = (p) => p.events.filter((e) => /^challenger-\d/.test(e.series));
+        // 105 clubs: Europe with World plus; 16: a region of the game itself; 7: four lower ones; 6: too few
+        for (const [clubs, size] of [[105, 32], [40, 28], [16, 8], [7, 4]]) {
+          const p = plan(clubs);
+          assert.equal(cups(p).length, C.CHALLENGERS[mode].length, `${year} ${mode} ${region}`);
+          assert.ok(cups(p).every((e) => e.size === size && e.cfg.size === size && e.days === 1 && e.teamSize === 3));
+        }
+        assert.equal(cups(plan(6)).length, 0, "fewer than four clubs: no cup on the calendar");
+        // nothing else moves for them
+        const rest = (p) => p.events.filter((e) => !/^challenger/.test(e.series)).map((e) => `${e.key}@${e.startDate}`);
+        assert.deepEqual(rest(plan(105)), rest(plan(6)));
+      }
+    }
+  }
+});
+
+test("Challenger Cups: only lower-ranked clubs, the user's club is asked when it is one of them", () => {
+  const cup = (user, clubs) => {
+    const state = career({ user });
+    if (clubs) state.teams = state.teams.filter((t) => t.region !== "eu" || t.id <= clubs);
+    return { state, t: C.instantiate(state, T.newData(), planned(state, "challenger-1"), ctxOf(state)) };
+  };
+  // 26 clubs in Europe (ids 1 to 26, best first): the twelve seeded into every Open are not in it
+  let { state, t } = cup(20);
+  assert.deepEqual(t.invites.map((r) => r.teamId).sort((a, b) => a - b), ids(26).slice(12));
+  assert.equal(t.cfg.size, 14, "it says the size it has");
+  // the organizer is the series, not this one cup of it
+  assert.equal(t.host.name, "Challenger Cup");
+  assert.equal(C.instantiate(state, T.newData(), planned(state, "midweek-1"), ctxOf(state)).host.name, "Midweek Series");
+  assert.equal(C.instantiate(state, T.newData(), planned(state, "winter-cup"), ctxOf(state)).host.name, "Winter Cup");
+  assert.equal(t.invites.find((r) => r.teamId === 20).status, "pending");
+  assert.ok(t.invites.filter((r) => r.teamId !== 20).every((r) => r.status === "accepted"));
+  // a top club is not asked, although the sign-up is open
+  for (const user of [2, 12]) assert.ok(!cup(user).t.invites.some((r) => r.teamId === user));
+  // a region of 16 as in the game itself: its lower half
+  ({ t } = cup(9, 16));
+  assert.deepEqual(t.invites.map((r) => r.teamId).sort((a, b) => a - b), ids(16).slice(8));
+  assert.ok(!cup(8, 16).t.invites.some((r) => r.teamId === 8));
+  // more clubs than places: another draw each time, the user's club is always asked
+  state = career({ user: 60 });
+  const cands = Array.from({ length: 105 }, (_, i) => ({ id: i + 1, region: "eu", rank: i + 1 }));
+  const ev = planned(state, "challenger-1");
+  const fields = [1, 2, 3, 4, 5].map((seed) => {
+    const x = C.instantiate(state, T.newData(), ev, { cands, region: "eu", rand: rng(seed * 991), scale: 1 });
+    const list = x.invites.map((r) => r.teamId);
+    assert.equal(new Set(list).size, 32);
+    assert.ok(list.includes(60) && list.every((id) => id > 12));
+    assert.ok(x.reserve.every((id) => id > 12 && !list.includes(id)));
+    return list.slice().sort((a, b) => a - b).join();
+  });
+  assert.equal(new Set(fields).size, 5);
+  assert.ok(new Set(fields.join().split(",")).size > 60, "clubs far down get their turn");
+});
+
+test("a tournament with more places than clubs is played with fewer, in every format of the circuit", () => {
+  for (const [format, size] of [["se", 32], ["de", 16], ["swiss", 16], ["gsl", 16], ["groups", 16], ["open", 32], ["ladder", 8], ["lives", 16]]) {
+    const { cfg } = C.configOf({ format, size, teamSize: 3, tier: "region", prize: 20000, name: "x", field: { kind: "region" } }, "eu");
+    for (let n = T.MIN_FIELD; n <= size; n++) {
+      const sch = T.schedule(cfg, n);
+      let at = 0;
+      const stages = sch.stages.map((s) => Object.assign({}, s, { prefix: s.key, from: at, to: (at += s.days) - 1 }));
+      const ev = { id: "T", startDate: "2026-01-01", endDate: addDays("2026-01-01", at - 1), stage: "live", field: ids(n), stages, stageIndex: 0, slots: [], placings: [] };
+      const state = { currentDate: "2026-01-01", fixtures: [] };
+      let res = null;
+      for (let d = 0; d < 40 && !(res && res.finished); d++) {
+        res = E.runStages(state, ev, { internal: () => true, simulate: (_e, s) => ({ winner: Math.min(s.teamA, s.teamB), score: s.teamA < s.teamB ? [3, 1] : [1, 3], goals: [5, 4] }) });
+        state.currentDate = addDays(state.currentDate, 1);
+      }
+      assert.ok(res.finished, `${format}: ${n} of ${size} clubs end`);
+      assert.deepEqual(ev.placings.map((p) => p.teamId).sort((a, b) => a - b), ids(n), `${format}: ${n} of ${size} clubs all placed`);
+      assert.equal(ev.placings[0].teamId, 1);
+    }
+  }
+});
+
+test("a running season from before the Challenger Cups gets them, everything else keeps its date", async () => {
+  const state = career({ user: 20 });
+  const g = boot(state);
+  const find = (o) => (o && typeof o === "object" ? (o.circuit && o.circuit.plan ? o : Object.values(o).map(find).find(Boolean)) : null);
+  while (state.currentDate < "2026-02-25") g.engine.advance(state);
+  const d = find(state.rlcCore);
+  // the save as the version before wrote it
+  d.circuit.version = 2;
+  d.circuit.plan.events = d.circuit.plan.events.filter((e) => !/^challenger/.test(e.series));
+  for (const k of Object.keys(d.circuit.made)) if (/challenger/.test(k)) delete d.circuit.made[k];
+  const before = d.circuit.plan.events.map((e) => `${e.key}@${e.startDate}`);
+  const free = JSON.stringify(d.circuit.plan.free);
+  state.inbox.length = 0;
+  g.engine.advance(state);
+  const c = d.circuit;
+  const cups = c.plan.events.filter((e) => /^challenger/.test(e.series));
+  assert.equal(c.version, C.PLAN_VERSION);
+  assert.deepEqual(cups.map((e) => e.series), ["challenger-1", "challenger-2"], "the two still ahead");
+  assert.ok(cups.every((e) => e.startDate > state.currentDate));
+  assert.deepEqual(c.plan.events.filter((e) => !/^challenger/.test(e.series)).map((e) => `${e.key}@${e.startDate}`), before);
+  assert.equal(JSON.stringify(c.plan.free), free);
+  const mail = state.inbox.find((m) => /new events/.test(m.title));
+  assert.ok(mail && /Challenger Cup 2026 #1/.test(mail.body) && !/RLCS Kick-Off 2026/.test(mail.body), "the mail names what is still to come");
+  // the sign-up says who it is for, and the cup is played with the user's club in it
+  while (state.currentDate < cups[0].announceOn) g.engine.advance(state);
+  assert.ok(state.inbox.some((m) => /Challenger Cup 2026 #1/.test(m.title) && /lower-ranked clubs/.test(m.body)));
+  g.kernel.stop();
+});
+
 test("two careers get two different calendars, one career always the same", () => {
   const plan = (seed) => C.plan({ year: 2026, mode: "realistic", region: "eu", to: "2026-10-14", busy: eventsOf(2026), today: "2025-10-01", seed }).events.map((e) => `${e.series}@${e.startDate}`);
   assert.deepEqual(plan(1), plan(1));
@@ -361,7 +470,7 @@ function boot(state) {
   const { Kernel } = require("../core/kernel/kernel");
   const { Logger } = require("../core/kernel/logger");
   const { GameAdapter } = require("../core/game/adapter");
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-special-"));
+  const base = tempDir("rlc-special-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(path.join(__dirname, "..", "core", "plugins", "tournaments"), path.join(builtin, "tournaments"), { recursive: true });
   fs.mkdirSync(path.join(builtin, "ewc"), { recursive: true });
@@ -458,6 +567,33 @@ async function season(state, g, yes) {
   return { seen, page };
 }
 
+test("prize money with a friend in the career: their share of every drafted team is theirs, and the game is asked for every club", async () => {
+  const state = career({ mode: "player", user: 2 });
+  const g = boot(state);
+  // the plugin "together" on the host's hub: the friend is the first drafted player who is not the user
+  let friend = null;
+  const owed = new Map();
+  g.kernel.services.provide("together", "test", {
+    prize: (s, pid, x) => {
+      if (friend == null && pid !== state.userPlayerId) friend = pid;
+      if (pid !== friend) return false;
+      assert.equal(s, state);
+      assert.ok(!owed.has(x.id), `${x.id} once`);
+      owed.set(x.id, x);
+      return true;
+    },
+  });
+  g.runLeague("var shares = []; function payPrizeShare(s, ev, team, place, prize) { shares.push([ev.name, team.id, place, prize]); return 0; }");
+  await season(state, g, true);
+  assert.ok(owed.size >= 1, "drafted into at least one event with prize money");
+  for (const x of owed.values()) assert.ok(x.amount > 0 && x.name, JSON.stringify(x));
+  const shares = g.runLeague("shares");
+  const clubs = new Set(shares.map((x) => x[1]));
+  assert.ok(clubs.size > 3 && [...clubs].some((id) => id !== state.userTeamId), "friends of other clubs are asked for too");
+  assert.equal(new Set(shares.map((x) => x.join("|"))).size, shares.length, "each club's prize once");
+  g.kernel.stop();
+});
+
 for (const mode of ["player", "manager"]) {
   test(`two seasons as a ${mode}: every event is played to its winner, the drafted players play, the page adds up`, async () => {
     const state = career({ mode, user: 2 });
@@ -468,7 +604,7 @@ for (const mode of ["player", "manager"]) {
     assert.ok(store, "the plugin's data is in the save");
     assert.ok(seen.mixedMatches > 40, `${seen.mixedMatches} matches with drafted rosters`);
     assert.ok(seen.drafts >= 1, "the user drafted");
-    for (const id of ["captains-draft", "all-star", "rivalry", "mixed-duos", "nations-showdown", "next-gen", "midweek-finals"]) assert.ok(seen.champions.get(id), `${id} has a winner`);
+    for (const id of ["captains-draft", "all-star", "rivalry", "mixed-duos", "nations-showdown", "next-gen", "midweek-finals", "challenger-1", "challenger-4"]) assert.ok(seen.champions.get(id), `${id} has a winner`);
     assert.ok(["Europe", "North America"].includes(seen.champions.get("rivalry")), "a region wins the clash");
     assert.ok(page.totals.events >= (mode === "player" ? 38 : 28));
     assert.equal(page.totals.done, page.totals.events, "the season is over");
