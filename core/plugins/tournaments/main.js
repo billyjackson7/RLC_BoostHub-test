@@ -3,6 +3,7 @@
 const T = require("./logic");
 const C = require("./circuit");
 const MIX = require("./mixed");
+const OFF = require("./official");
 const SEASON = require("./season");
 const { addDays } = require("../ewc/engine").dates;
 
@@ -970,8 +971,29 @@ module.exports = function activate(ctx) {
       career: h.career,
       ownTours: own,
       rand: ctx.career.rand(`tour:plan:${state.currentDate}`),
+      official: isMember() ? null : data.official || null,
     };
   }
+
+  /** the user's name in the scene: all his channels together, and what his results say (official.js) */
+  function nameOf(state) {
+    const hub = ctx.services.has("creator-hub") ? ctx.services.get("creator-hub") : null;
+    const r = hub && typeof hub.reach === "function" ? safe("reach", () => hub.reach(state), null) : null;
+    const who = whoOf(state);
+    const all = r ? (Number(r.y) || 0) + (Number(r.youtube) || 0) + (Number(r.twitch) || 0) : 0;
+    // without the creator hub: the followers the game knows
+    return OFF.standing({ reach: r ? all : Number(who.rep.followers) || 0, results: T.reputation(who.rep).results });
+  }
+  /** in a career together the tournaments are the host's: a member's own application would be gone with the next day */
+  const isMember = () => {
+    const tg = ctx.services.has("together") ? ctx.services.get("together") : null;
+    return !!tg && typeof tg.role === "function" && safe("role", () => tg.role(), null) === "member";
+  };
+  const officialView = (state, data) => {
+    if (isMember()) return null;
+    const v = OFF.viewOf(data.official, state.currentDate, nameOf(state), moneyScale(state));
+    return Object.assign(v, { untilText: v.until ? date(v.until) : "" });
+  };
 
   function checkText(key, vars) {
     return say(T.TEXT.check[key] || { de: key, en: key }, vars);
@@ -1051,8 +1073,22 @@ module.exports = function activate(ctx) {
       asksOpen: (data.asks || []).filter((a) => a.status === "pending" || a.status === "counter").length,
       asksMax: T.HOST_K.maxOpen,
       organized: { used: T.organizedIn(data, state.season), max: T.ORGANIZED_PER_SEASON },
+      official: safe("official", () => officialView(state, data), null),
+      grant: pv.grant || 0,
     };
   });
+
+  /** the user applies as a recognized organizer: grants and titles of his own */
+  ctx.actions.register("applyOfficial", () => {
+    const state = need();
+    if (!state) return ERR("off");
+    if (isMember()) return ERR("official-member", { text: checkText("official-member", {}) });
+    const data = store.get(state);
+    const r = OFF.apply(data, state.currentDate, nameOf(state), T.hostTrack(data, state.currentDate).last, ctx.career.rand(`tour:official:${state.currentDate}`));
+    if (!r.ok) return ERR(r.error, { text: checkText(r.error, { until: r.until ? date(r.until) : "", need: OFF.RULES.reach.toLocaleString("en-US") }) });
+    ctx.log.info(`applied as a recognized organizer (answer on ${r.answerOn})`);
+    return { ok: true, answerOn: r.answerOn, answerText: date(r.answerOn), official: officialView(state, data) };
+  }, { saves: true });
 
   /** the hosts for the wizard: a rough chance each (a band), what a counter-offer would be, the reasons as text */
   function hostOffersFor(state, data, pv, pctx) {

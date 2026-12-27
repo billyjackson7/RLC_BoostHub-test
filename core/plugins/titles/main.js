@@ -514,7 +514,7 @@ module.exports = function activate(ctx) {
       if (!item || !item.data || !item.data.name) return;
       const state = ctx.game.state();
       if (item.type === "tournament:placings") {
-        for (const x of R.eventPlacingTitles("tournaments", item.data.id, item.data.name, item.data.prestige, item.data.places)) {
+        for (const x of R.eventPlacingTitles("tournaments", item.data.id, item.data.name, item.data.prestige, item.data.places, item.data.titles, item.data.field)) {
           const team = Number(x.team);
           // drafted rosters (the Captains Draft, All-Stars ...): the players of the team, not the club that carried it
           const line = item.data.lineups && item.data.lineups[team];
