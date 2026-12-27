@@ -116,7 +116,8 @@ module.exports = function activate(/** @type {any} */ ctx) {
       const state = ctx.game.state();
       const x = data(state);
       if (!x) return;
-      if (ev.type === "kickoff" && live && live.ended) live = null;
+      // (one that was announced and never came to its end lets no other match in later)
+      if (ev.type === "kickoff" && live && (live.ended || (!ctx.game.matchRunning() && Date.now() - live.at > 5 * 60 * 1000))) live = null;
       // a match the player opened in Rocket League himself is not one of the career
       if (!live && !ctx.game.matchRunning()) return;
       if (!live) live = { list: [], at: Date.now() };
@@ -388,7 +389,8 @@ module.exports = function activate(/** @type {any} */ ctx) {
   ctx.events.on("game:match-finished", () => safe("series", () => {
     const state = ctx.game.state();
     const x = data(state);
-    live = null;
+    // the game says so as soon as the match has started, too: its scenes are only over when it runs no more
+    if (!ctx.game.matchRunning()) live = null;
     if (x) scan(state, x);
   }, null));
 

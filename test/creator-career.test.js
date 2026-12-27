@@ -179,6 +179,18 @@ test("plugin: a won final is a scene, played in Rocket League or not, once per e
   assert.deepEqual(await titles(), ["Spring Cup"], "once per event; not one somebody else won, not a group match, not a lost final");
 });
 
+test("plugin: the game's word that a match is over comes as it starts; its scenes stay", async () => {
+  const g = start();
+  await g.main.invoke("view");
+  g.main.ctx.game.matchRunning = () => true;
+  g.main.emit("game:match-starting", { state: g.state });
+  g.main.emit("bm:match-event", { type: "kickoff" });
+  g.main.emit("bm:match-event", { type: "goal", my: true, player: "Nova", left: 200, score: [1, 0] });
+  g.main.emit("game:match-finished", { state: g.state, ok: true });
+  g.main.emit("bm:match-event", { type: "end", score: [1, 0] });
+  assert.ok((await g.main.invoke("view")).moments.some((m) => m.kind === "goal"));
+});
+
 test("plugin: a clip goes to the scene of its own second, a match outside the hub makes no scenes", async () => {
   const g = start();
   await g.main.invoke("view");
