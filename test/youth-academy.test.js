@@ -523,3 +523,108 @@ test("loans: capacity, recall, too few players, season end", async () => {
   assert.equal((await ya(g, "view")).loans.length, 0);
   assert.equal(g.state.players.find((x) => x.id === playerId).absence, null);
 });
+
+// ---------------------------------------------------------------- young prodigies (issue 102)
+
+const P = require("../core/plugins/youth-academy/prodigies");
+
+test("prodigies: aged 7 to 12, nearly all low ranked, 1 in 100 at 1900+, 1 in 10,000 at 2300+", () => {
+  const rand = M.rng("kids");
+  const n = 120000;
+  let high = 0, top = 0;
+  for (let i = 0; i < n; i++) {
+    const k = P.makeProdigy(rand, { id: i, name: "x", nation: null, month: "2026-01" });
+    const best = P.bestOf(k);
+    assert.ok(k.age >= 7 && k.age <= 12 && k.mmr.length === 3 && k.mmr.every((x) => x >= 50 && x <= 2500));
+    assert.equal(k.peak, best);
+    if (best >= 1900) high++;
+    if (best >= 2300) top++;
+    // whoever is up there has the talent for it, and nobody low is a hidden star
+    if (best >= 2300) assert.ok(k.potential >= 92 && k.potential <= 97);
+    else if (best >= 1900) assert.ok(k.potential >= 82 && k.potential <= 91);
+    else assert.ok(k.potential <= 81 && best <= 1850);
+  }
+  assert.ok(Math.abs(high / n - 0.0101) < 0.0015, `1900+: ${high / n}`);
+  assert.ok(top / n > 0.00002 && top / n < 0.0003, `2300+: ${top / n}`);
+  assert.equal(P.chances("high").high.chance, 0.02);
+  assert.equal(P.chances("low").top.chance, 0.00005);
+});
+
+test("prodigies: the MMR grows towards the talent, an estimate gets narrower, at 15 a report like a scout's", () => {
+  for (let seed = 0; seed < 60; seed++) {
+    const rand = M.rng(seed);
+    const k = P.makeProdigy(rand, { id: 1, name: "Mika", nation: "de", month: "2026-01", talent: "high" });
+    const from = P.bestOf(k);
+    k.followed = 0;
+    const wide = P.estimateWidth(k);
+    while (k.age < 15) {
+      for (let m = 0; m < 12; m++) P.growMonth(k, rand), k.followed++;
+      k.age++;
+    }
+    assert.ok(k.log.length <= P.HISTORY);
+    assert.ok(Math.abs(P.bestOf(k) - Math.max(P.mmrAt15(k.potential), from)) < 260, `${from} -> ${P.bestOf(k)}, meant ${P.mmrAt15(k.potential)}`);
+    assert.ok(P.estimateWidth(k) < wide && P.estimateWidth(k) >= 3);
+    const r = P.toProspect(k, rand, 77);
+    assert.equal(r.status, "report");
+    assert.equal(r.age, 15);
+    assert.ok(r.rating < r.potential && r.estLo <= r.potential && r.estHi >= r.potential && r.estLo > r.rating, JSON.stringify(r));
+  }
+});
+
+test("prodigies: the board fills month by month, a pinned one stays and comes of age, the others are forgotten", async () => {
+  const g = start();
+  let v = await ya(g, "view");
+  assert.deepEqual(v.kids, [], "no academy, nobody to look");
+  assert.equal((await ya(g, "build")).ok, true);
+  v = await ya(g, "view");
+  assert.ok(v.kids.length >= P.PER_MONTH);
+  assert.deepEqual((await ya(g, "view")).kids, v.kids, "asking again brings nobody else");
+  assert.ok(v.kids.every((k) => k.potential === undefined), "the true potential stays hidden");
+  assert.ok(v.kids.every((k) => k.prodigy && k.age <= 12 && k.yearsLeft >= 3));
+  const mine = v.kids[0].id;
+  assert.equal((await ya(g, "pin", { id: mine })).pinned, true);
+  assert.equal((await ya(g, "pin", { id: "nobody" })).ok, false);
+  g.advance(150);
+  v = await ya(g, "view");
+  assert.equal(v.kids[0].id, mine, "followed ones first");
+  assert.ok(v.kids[0].followed >= 4 && v.kids[0].log.length >= 5);
+  assert.ok(v.kids.length <= P.STAY_MONTHS * P.PER_MONTH + 1, `${v.kids.length} names`);
+  // none of them is a player of the game
+  const name = v.kids[0].name;
+  assert.ok(!g.state.players.some((p) => p.name === name));
+  // years go by: 15 now
+  const d = g.state[SAVE_KEY].plugins["youth-academy"].data;
+  d.kids.find((k) => k.id === mine).age = 14;
+  const other = d.kids.find((k) => !k.pinned);
+  other.age = 12;
+  const mails = g.state.inbox.length;
+  g.engine.startNextSeason(g.state, () => 0);
+  v = await ya(g, "view");
+  assert.ok(!v.kids.some((k) => k.id === mine) && !v.kids.some((k) => k.id === other.id), "15 now, and 13 without a pin");
+  const report = v.prospects.find((p) => p.name === name);
+  assert.ok(report && report.status === "report" && report.age === 15 && report.rating === undefined);
+  assert.ok(g.state.inbox.length > mails && g.state.inbox.some((m) => m.title.includes(name)));
+  assert.equal((await ya(g, "enroll", { id: report.id })).ok, true, "from here on like every other prospect");
+});
+
+test("prodigies: twelve on the board at most, off in the settings nobody turns up, an older save starts empty", async () => {
+  const g = start();
+  assert.equal((await ya(g, "build")).ok, true);
+  const d = g.state[SAVE_KEY].plugins["youth-academy"].data;
+  let pinned = 0;
+  for (let i = 0; i < 40 && pinned < P.PINS; i++) {
+    for (const k of (await ya(g, "view")).kids) if (!k.pinned && pinned < P.PINS && (await ya(g, "pin", { id: k.id })).ok) pinned++;
+    g.advance(31);
+  }
+  let v = await ya(g, "view");
+  assert.equal(v.kidsRules.pinned, P.PINS);
+  const free = v.kids.find((k) => !k.pinned);
+  assert.equal((await ya(g, "pin", { id: free.id })).ok, false, "the board is full");
+  assert.equal((await ya(g, "pin", { id: v.kids[0].id, on: false })).pinned, false);
+  assert.equal((await ya(g, "pin", { id: free.id })).ok, true);
+  // a save from before has no list at all
+  delete d.kids;
+  delete d.kidsMonth;
+  v = await ya(g, "view");
+  assert.ok(v.kids.length > 0 && v.kids.every((k) => !k.pinned));
+});
