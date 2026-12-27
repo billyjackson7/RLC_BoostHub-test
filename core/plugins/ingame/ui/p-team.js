@@ -211,6 +211,7 @@ module.exports = function activate(ctx) {
     n.style.animation = "none";
     old.replaceWith(n);
   };
+  ig.barNow = barNow;
   const say = (label, value) => [ig.text(label) + " ", h("strong", null, ig.text(value))];
   const flag = (nation, bare) => {
     const src = nation && (snap().flags || {})[nation];
@@ -1385,13 +1386,14 @@ module.exports = function activate(ctx) {
       parts: (v) => {
         if (academy.sub || !v.level) return [];
         const n = v.prospects.filter((p) => p.status === "report").length;
-        return [{ id: "in", title: L("Talente", "Prospects") }, { id: "report", title: L("Berichte", "Reports"), badge: n || null }, { id: "search", title: L("Suche", "Search") }, { id: "grad", title: L("Absolventen", "Graduates") }, { id: "house", title: L("Ausbau", "Facility") }];
+        return [{ id: "in", title: L("Talente", "Prospects") }, { id: "report", title: L("Berichte", "Reports"), badge: n || null }, { id: "search", title: L("Suche", "Search") }, { id: "grad", title: L("Absolventen", "Graduates") }, v.kids ? { id: "kids", title: L("Junge Talente", "Prodigies") } : null, { id: "house", title: L("Ausbau", "Facility") }].filter(Boolean);
       },
       view(v, part, page) {
         if (!v.level) return build(page, v);
         if (part === "report") return prospects(page, v, "report");
         if (part === "search") return search(page, v);
         if (part === "grad") return graduates(page, v);
+        if (part === "kids" && v.kids) return kids(page, v);
         if (part === "house") return facility(page, v);
         return prospects(page, v, "academy");
       },
@@ -1434,6 +1436,28 @@ module.exports = function activate(ctx) {
       run: main,
     });
     return { left: { nodes: ig.scroll("ya/" + kind, ld.list) }, right: { nodes: ld.detail }, bar: barOf(ld.at()) };
+  }
+  /** children of 7 to 12 on the ranked ladder, and the club's scouting board (issue 102) */
+  function kids(page, v) {
+    const r = v.kidsRules;
+    if (!v.kids.length) return { left: { nodes: ig.empty("search", L("Diesen Monat fällt niemand auf", "Nobody stands out this month"), L("Jeden Monat kommen neue Namen dazu.", "New names turn up every month.")) } };
+    const full = r.pinned >= r.pins;
+    const toggle = (k) => (!k.pinned && full ? null : yaDo(page, "pin", { id: k.id, on: !k.pinned }, k.pinned ? L(`${k.name} steht nicht mehr auf der Liste`, `${k.name} is off the board`) : L(`${k.name} steht auf deiner Beobachtungsliste`, `${k.name} is on your scouting board`)));
+    const barOf = (k) => ({ say: [k.name, say(L("Beobachtungsliste", "Scouting board"), `${r.pinned} / ${r.pins}`)], cta: { key: "ya/pin", title: k.pinned ? L("Nicht mehr beobachten", "Stop following") : L("Beobachten", "Follow"), icon: k.pinned ? "close" : "star", off: !k.pinned && full, sub: !k.pinned && full ? t(L("Liste voll", "Board full")) : null, run: () => toggle(k) } });
+    const years = (k) => n1(k.age, "{n} Jahr", "{n} Jahre", "{n} year", "{n} years");
+    const ld = ig.listDetail({
+      id: "ya/kids", items: v.kids, key: (k) => k.id,
+      row: (k) => ({ cls: "pt-tall", art: h("span", { class: "ig-photo pt-noface" }, h("b", null, initials(k.name))), title: k.name, sub: h("span", null, dots(years(k), flag(k.nation))), side: h("span", { class: "pt-up" }, h("b", null, num(k.best)), h("small", null, k.pinned ? t(L("Beobachtet", "Followed")) : k.bestMode)) }),
+      detail: (k) =>
+        h("div", { class: "g-panel g-glass" },
+          h("div", { class: "pt-who" }, h("span", { class: "ig-photo pt-noface" }, h("b", null, initials(k.name))), h("div", null, h("b", null, k.name), h("span", null, dots(t(k.prodigy ? L("Junges Talent", "Young prodigy") : L("Bald alt genug", "Soon old enough")), years(k), flag(k.nation))))),
+          h("div", { class: "pt-gap" }, ig.big(Object.entries(k.mmr).map(([mode, mmr]) => ({ label: mode, value: num(mmr) })))),
+          h("div", { class: "pt-gap" }, ig.kv([[L("Bestwert", "Peak"), num(k.peak)], [L("RLCS erlaubt", "RLCS allowed"), k.yearsLeft === 1 ? t(L("In einem Jahr", "In one year")) : t(L("In {n} Jahren", "In {n} years"), { n: k.yearsLeft })], k.pinned && k.followed ? [L("Beobachtet", "Followed for"), n1(k.followed, "{n} Monat", "{n} Monate", "{n} month", "{n} months")] : null, k.change ? [L("Letzter Monat", "Last month"), (k.change > 0 ? "+" : "−") + Math.abs(k.change), k.change > 0 ? "good" : "bad"] : null])),
+          ig.line(L(`Wer mit ${r.ofAge} auf deiner Liste steht, kommt als Bericht in die Akademie.`, `Whoever is on your board at ${r.ofAge} comes to the academy as a report.`), "dim")),
+      onPick: (k) => barNow(barOf(k)),
+      run: toggle,
+    });
+    return { sub: t(L("{a} von {b} auf der Beobachtungsliste", "{a} of {b} on the scouting board"), { a: r.pinned, b: r.pins }), left: { nodes: ig.scroll("ya/kids", ld.list) }, right: { nodes: ld.detail }, bar: barOf(ld.at()) };
   }
   function search(page, v) {
     const p = v.plan;

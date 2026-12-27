@@ -122,6 +122,39 @@ module.exports = function activate(ctx) {
     },
   });
 
+  // ------------------------------------------------------------------ add-ons of the Addon Manager and what BoostHub has for them
+
+  ig.own("addon-guide.main", {
+    place: "settings",
+    mid: 0.1,
+    title: L("Addon Manager", "Addon Manager"),
+    when: () => !!RLC.addonGuide && RLC.addonGuide.has(),
+    load: () => RLC.addonGuide.load(),
+    every: 60000,
+    sub: (v) => (v ? t(L("{yes} von {all} macht BoostHub selbst", "BoostHub does {yes} of {all} itself"), { yes: v.rows.filter((r) => r.has === "yes").length, all: v.rows.length }) : ""),
+    view(v) {
+      const G = RLC.addonGuide;
+      const tone = { yes: "g-up", part: "g-warn", no: "", unknown: "" };
+      const ld = ig.listDetail({
+        id: "addons",
+        items: v.rows,
+        key: (r) => r.id,
+        row: (r) => ({ title: r.name, sub: [r.author, r.career ? t(L("in dieser Karriere", "in this career")) : null].filter(Boolean).join(" · "), side: h("strong", { class: tone[r.has] }, t(G.WORD[r.has])) }),
+        detail: (r) =>
+          h(
+            "div",
+            { class: "g-panel g-glass mv" },
+            h("div", { class: "y-top" }, h("h2", null, r.name), h("strong", { class: tone[r.has] }, t(G.WORD[r.has]))),
+            ig.line([r.version ? "v" + r.version : null, r.author, r.license].filter(Boolean).join(" · "), "dim"),
+            ig.line(G.advice(r)),
+            r.data === "yes" ? ig.line(L("Die Daten aus deiner Karriere sind übernommen.", "Its data in your career came along."), "g-up") : null,
+            r.note ? ig.line(r.note, "dim") : null
+          ),
+      });
+      return { left: { nodes: ig.scroll("addons", ld.list) }, right: { nodes: ld.detail } };
+    },
+  });
+
   // ------------------------------------------------------------------ the game's setup page, the same as before a career
 
   ig.own("hub.setup", {

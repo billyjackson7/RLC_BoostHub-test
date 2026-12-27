@@ -9,6 +9,42 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Young prodigies in the academy** (Will, issue 102) *(not released yet; tests pass; looked at in a separate hub, in its window and in the look of the menu inside Rocket League)*
+- **Team → Academy → Prodigies.** Every month a few children of 7 to 12 stand out on the ranked ladder: far too young for the RLCS, but worth a look. You see age, country and MMR in every mode, and how it moved over the months.
+- **Your scouting board holds 12 of them.** They grow, stall or lose interest. The longer you follow somebody, the better the estimate. At 15 they come to the academy as a report, and you decide.
+- **Rare ones are rare:** about one in a hundred is at 1900 MMR or more, one in ten thousand at 2300. The whole ladder talks about those. Manager careers only, can be switched off (youth-academy 0.3.0).
+
+**A recognized organizer: grants and titles of your own** (Will, issue 104) *(not released yet; tests pass; the pages seen in a separate hub; no tournament with a grant played there from start to end)*
+- **Apply in the budget step of your tournament.** It takes a big name: 200,000 followers on Y, YouTube and Twitch together, or results the RLCS knows. The answer comes by mail after a few days, and a yes holds for a year.
+- **A grant towards the prize pool** for three tournaments a year, 30 to 60% of it and $300,000 at most, paid on the first day. Fewer teams than announced: less of it. Called off before the start: the grant is free for another one.
+- **Titles in your own words** for the winner, the finalist and everybody who plays, in one of six colours. They are earned like every other title and show over the car.
+- In a career together the host applies: the tournaments are part of the host's world (tournaments 0.5.0, titles 0.3.12).
+
+**Creator career** (ikwy, issue 106) *(not released yet; tests pass; seen in a separate hub; not played with real matches yet)*
+- **Career → Creator: the scenes of your matches** are there to post: goals, saves, hat tricks, late winners, titles and now and then something funny. On TikTok, YouTube Shorts or Y, or three and more as a montage on YouTube. How many people watch depends on the scene, how fresh it is, your followers and your name in the RLCS. Some go viral, some nobody sees, and people comment.
+- **TikTok** is a third channel beside YouTube and Twitch.
+- **Weekly goals** (streams, videos, clips) make every channel grow, more with every week in a row. **Milestones** like Twitch Partner and the play buttons come once.
+- **Brand deals** from 5,000 followers on: deliver in time and get paid, or the deal is off and others stay away for a while.
+- **A lot of content costs training:** from about four streams or videos in seven days on, up to 20% less. Can be switched off (new plugin creator-career 0.1.0, creator-hub 0.7.5).
+
+**Clips and montages of Rocket League** (Will, issue 108) *(not released yet; tests pass; recorded, cut and rendered in a separate hub with a stand-in window; not tried with Rocket League itself yet, so what it costs in frames is unknown)*
+- **Off until you switch it on** (Career → Clips). Then your matches from the hub are recorded in the background, and goals, saves and demolitions become short clips by themselves. Only Rocket League's window is filmed, and only in the hub's matches.
+- **Montages:** choose clips or take the best ones, give it a title, and the hub cuts them with slow motion at the best moment, a cinema picture and music from your music folder. A video file in Videos\BoostHub, 720p to 4K, 30 or 60 frames a second.
+- **Everything stays on your PC.** Sound is a second switch, off as well: it records all the sound of the PC, voices from Discord too.
+- When the space you allow is full, the oldest clips go. Marked ones stay (new plugin clips 0.1.0, menu-music 0.2.2, commentator 0.2.4).
+
+**Coming from the Addon Manager** (poggerinho, issue 86) *(not released yet; tests pass; seen in a separate hub with a copy of a career that had add-ons)*
+- **Settings → Addon Manager** lists every add-on of your career, which BoostHub plugin does the same, whether its data came along, and plainly what BoostHub does not have.
+- **An academy of the Youth Academy add-on comes along:** its level, the prospects, the open reports and the graduates. Once per career, and never over an academy built here.
+- **BoostHub does not run other people's add-ons:** they belong to their authors, and two mods in the same place of the game can damage saves. Away on Orange stays out for now: the hub itself puts you on blue in every career match (new plugin addon-guide 0.1.0).
+
+**Fix: unlimited jumps in co-op matches** (PaLeRider, issue 101) *(in progress; the plugin's self test passes; cause measured with two Rocket Leagues on one PC, and that the flag goes away for the friend too; the new plugin not played in a whole co-op match yet, not confirmed by the tester)*
+- **Unlimited jumps saved in the host's private match rules** came back with every further game of the lobby, and a car that joined during play kept them until the next kickoff. The rules are taken out of every game in our lobby now, and a car that has them anyway loses them within half a second.
+- Only in the co-op lobby BoostHub opened. Your own private matches keep their rules (car-presets 0.4.44, new BakkesMod plugin).
+
+**Co-op: less load as a match begins** (PaLeRider, issue 103) *(in progress; tests pass; the stutter before the first goal did not show up on our PC, so this is the most likely cause and not a proven one)*
+- **The bots load behind the game.** In a lobby with friends everybody drives already while the bots load their brains, and that took the CPU from the game that runs the match for everybody. They load with less priority now and have their normal one back before they play (coop 0.6.3, bot-tuning 0.5.6).
+
 **Fix: your name was gone after a long pause** (a friend of the owner's) *(in progress; the plugin's self test passes; the cause is read from the code; not tried in Rocket League yet)*
 - **Your career's name stays for the whole match.** Somebody paused for 5 to 10 minutes, and after that the name was gone until Rocket League was restarted. With Rocket League's own scoreboard ("Game default") the name was only set as the match began, so one the game put back stayed. It is looked at five times a second now, with every scoreboard, and put back at once.
 - If Rocket League changes it in a match, BakkesMod's log says so with the name it had ("career name: ...").

@@ -86,6 +86,8 @@ module.exports = function activate(ctx) {
     "club-business.main": L("Sponsoren, Budget, Fans", "Sponsors, budget, fans"),
     "wellbeing.main": L("Form, Schlaf, Erholung", "Form, sleep, recovery"),
     "creator-hub.hub": L("Y, Videos und dein Stream", "Y, videos and your stream"),
+    "creator-career.main": L("Szenen posten, Werbedeals", "Post scenes, brand deals"),
+    "clips.main": L("Deine Tore als Video", "Your goals as videos"),
     "hub.inbox": L("Mails und Entscheidungen", "Mails and decisions"),
     "hub.objectives": L("Was der Vorstand erwartet", "What the board expects"),
     "hub.agency": L("Dein Vertrag und dein Agent", "Your contract and your agent"),
@@ -121,6 +123,7 @@ module.exports = function activate(ctx) {
     "core.plugins": L("Erweiterungen an und aus", "Extensions on and off"),
     "editor.main": L("Jeden Spieler, Club und ganze Regionen ändern", "Change every player, club and whole regions"),
     "core.system": L("Versionen und Protokoll", "Versions and log"),
+    "addon-guide.main": L("Was BoostHub für deine Addons hat", "What BoostHub has for your add-ons"),
   };
   /** pages whose name only makes sense under their section */
   const NAMES = { "ranked.play": L("Ranked", "Ranked"), "ranked.boards": L("Bestenliste", "Leaderboard") };

@@ -17,6 +17,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Setup wizard.** Opens once on the first start: checks Rocket League, BakkesMod and its parts, bots, plugins and saves, says what each is for, fixes with one click where it can, explains "BakkesMod did not connect", and ends with what works and what is missing. Again under Settings → Setup.
 - ✅ **Plug and play.** Unpack, double-click `Install.bat`, play: no questions, no Node.js, hub found by itself, every plugin on, BakkesMod optional.
 - ✅ **Repair & update.** The installer detects the current state and rebuilds. After a game update, a double-click is all it takes.
+- 🛠️ **Coming from the RLC Hub Addon Manager.** Settings → Addon Manager shows for every add-on of your career which BoostHub plugin does the same, whether its data came along, and plainly what BoostHub does not have. Add-ons themselves are not run.
 - ✅ **Uninstall with one click.** Settings → Setup → "Uninstall BoostHub" (or `Uninstall RLC BoostHub.bat`): asks whether a copy of your BoostHub saves stays in Documents, then removes the install folder, the shortcut and our BakkesMod plugin, and gives the "RL Career Hub" icon back to the plain game. RL Career Hub, Rocket League and BakkesMod stay.
 - ✅ **Plugin system.** A folder with a `plugin.json` is enough. Plugins get:
   - dependencies, conflicts and capabilities (`provides`): only one plugin runs per capability, so no more duplicate systems;
@@ -309,7 +310,13 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - afterwards you decide how to react on Y.
 - 📋 **Event chains with decisions.** A rumour comes up, you reply, your teammate reacts, the press picks it up.
 - 📋 **Press conferences** before and after big matches. Your answers affect morale, reputation and rivals.
-- 📋 **Streaming career.** Clips from your streams; too much streaming costs training time (see Twitch streams above).
+- 🛠️ **Creator career.** Career → Creator:
+  - the scenes of your matches (goals, saves, hat tricks, titles, funny moments) to post on TikTok, YouTube Shorts and Y, or several as a montage on YouTube; views by how good and how fresh the scene is, your reach and your name in the RLCS, with comments that fit;
+  - TikTok as a third channel beside YouTube and Twitch;
+  - weekly goals that make your channels grow, milestones like Twitch Partner and the play buttons;
+  - brand deals with a deadline: deliver and get paid, or the deal is off;
+  - a lot of content in one week costs some of your training gains (setting).
+- 🛠️ **Clips & montages of Rocket League.** Career → Clips. Records your matches in the background when you switch it on (only Rocket League's window, only the hub's matches), keeps your goals, saves and demolitions as short clips and cuts them into a montage: title, slow motion, cinema picture, music of your own, a video file up to 4K and 60 frames a second. Everything stays on your PC.
 - 📋 **Fan events & merch.** Meet & greets, signing sessions, your own merch line.
 - 📋 **Transfer deadline day.** A live ticker with last-minute offers.
 
@@ -326,6 +333,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - formats: knockout, double elimination with reset, groups (round robin or GSL), Swiss, an open qualifier; series lengths per stage, dates on the season calendar, online or LAN;
   - a real budget: production, venue, staff, travel, licence, prize pool against sponsors, tickets, stream, merch and entry fees;
   - invitations and sponsor offers by mail, teams accept or decline; your team plays real match days; an archive with placings and the money sheet.
+- 🛠️ **Recognized organizer.** With a big name in the scene (followers on all channels, or results the RLCS knows) you can apply in the budget step of your tournament. Accepted, you get a grant of 30 to 60% of the prize pool for three tournaments a year, and may award titles of your own to the winner, the finalist and everybody who plays; they show over the car like every other title.
 - 🛠️ **Season calendar page.** Competitions → Season calendar: the whole season on one screen in five acts, with your places, your invitations, the event that counts next with a countdown, and the buttons to accept, draft or watch.
 - 🛠️ **Special events with other teams.** Captains Draft (you draft your own team), Mixed Duos with a partner from another club, All-Star Weekend (region selections), Nations Showdown, Next Gen Cup, Generations Cup and, from 2028, the Legends Cup. You play your matches with the drafted players; prize money and titles go to the players.
 - 🛠️ **Formats without an upper and lower bracket.** The gauntlet (the winner stays on), lives (a new draw every round, the last one standing wins) and region against region on points (Atlantic Cup and others). Gauntlet and lives for your own tournaments too.
@@ -439,7 +447,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Media coach takes media offers.** He accepts the best offer that fits the schedule by himself, or recommends it by mail.
 - 📋 **Loans of first-team players.** Loan out squad players, not only academy graduates.
 - 🛠️ **Small start.** A new manager career begins with one scout instead of three, so wages are affordable at the beginning (setting).
-- ✅ **Youth academy.** Build it, scout talents worldwide, develop, sign and loan them out.
+- ✅ **Youth academy.** Build it, scout talents worldwide, develop, sign and loan them out. An academy of Billy's Youth Academy add-on comes along.
+- 🛠️ **Young prodigies.** Team → Academy → Prodigies: children of 7 to 12 who stand out on the ranked ladder, far too young for the RLCS. Put up to 12 on your scouting board and watch their MMR month by month; at 15 they come to the academy as a report. About one in a hundred is special, one in ten thousand a wonder.
 - ✅ **Club offers.** Other clubs try to poach you, depending on your reputation over several seasons; after being fired, you get a fresh start.
 - ✅ **Club business.** Club shop, stream studio and bootcamp rentals with weekly income.
 - 📋 **From player to coach to owner.** After retiring, carry on as a coach, later found your own org.

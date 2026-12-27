@@ -2095,11 +2095,11 @@ module.exports = function activate(ctx) {
     clearTimeout(W.timer);
     const seq = ++W.seq;
     W.timer = setTimeout(async () => {
-      const pv = await TR().call("preview", { cfg: W.cfg }).catch(() => null);
+      const pv = await TR().call("preview", { cfg: { ...W.cfg, grant: !!W.cfg.grant && W.host === "self" } }).catch(() => null);
       if (seq !== W.seq || !pv) return;
-      const name = W.cfg.name;
+      const { name, titles, grant } = W.cfg;
       W.pv = pv;
-      W.cfg = Object.assign(pv.cfg, { name });
+      W.cfg = Object.assign(pv.cfg, { name, titles }, W.host === "self" ? {} : { grant });
       page.draw();
     }, 90);
     page.draw();
@@ -2268,7 +2268,7 @@ module.exports = function activate(ctx) {
         items,
         key: (x) => x.id,
         row: (x) => ({ cls: W.host === x.id ? "c-chosen" : "", art: ctx.icon(x.icon, 30), title: x.name, sub: x.sub, side: W.host === x.id ? ctx.icon("check", 26) : x.o ? tag(x.o.blocked ? (x.o.blocked === "pending" ? L("Anfrage offen", "Request open") : L("Noch nicht wieder", "Not again yet")) : x.o.bandText, x.o.blocked || x.o.band < 2 ? "bad" : x.o.band > 2 ? "good" : "gold") : null }),
-        run: (x) => { W.host = x.id; page.draw(); },
+        run: (x) => { W.host = x.id; page.draw(); changed(page); },
         detail: (x) => {
           if (x.id === "self") return ig.panel(x.name, ig.big([{ label: L("Anzahlung jetzt", "Deposit now"), value: cash(pv.eco.deposit), cls: "c-mid" }, { label: L("Rest am ersten Tag", "Rest on the first day"), value: cash(pv.eco.rest), cls: "c-mid" }]), ig.line(L("Du trägst Kosten und Risiko, die Einnahmen gehören dir.", "You carry the costs and the risk, the income is yours.")), pv.funds < pv.eco.deposit ? ig.line(t(L("Du hast {m}: zu wenig.", "You have {m}: not enough."), { m: cash(pv.funds) }), "c-bad") : null, ig.line(L("Sponsoren und Startgelder verrechnen sich mit der Restzahlung; Tickets, Stream und Merch kommen nach dem Turnier.", "Sponsors and entry fees are set against the rest; tickets, stream and merch come after the tournament."), "dim"));
           if (x.id === "organizer") return [ig.panel(x.name, ig.kv([[L("Du zahlst", "You pay"), cash(0), "good"], [L("Name", "Name"), W.organizer || theName()]]), ig.line(L("Der Veranstalter bezahlt Preisgeld und Kosten, dein Team spielt mit. Du bekommst nur das Preisgeld deines Platzes.", "The organizer pays the prize pool and the costs, your team plays. You only get the prize money of your place."))), btns(ig.btn2("comp/w/oname", "edit", L("Name des Veranstalters", "Organizer's name"), async () => { const k = await write({ title: L("Name des Veranstalters", "Organizer's name"), value: W.organizer, max: 40, ok: L("Übernehmen", "Apply") }); if (k != null) { W.organizer = k; page.draw(); } }))];
@@ -2278,6 +2278,57 @@ module.exports = function activate(ctx) {
         },
       });
       return { title: L("Wer bezahlt?", "Who pays?"), sub: theName(), left: { nodes: [ig.scroll("comp/w/host", ld.list)] }, right: { nodes: [ld.detail] } };
+    },
+  });
+
+  /** a recognized organizer: the grant and titles of his own, or how to become one (tournaments' official.js) */
+  const officialSub = () => {
+    const o = W.pv && W.pv.official;
+    if (!o) return "";
+    if (o.status === "yes") return t(W.cfg.grant && W.host === "self" ? L("Mit Zuschuss: {m}", "With a grant: {m}") : L("Zuschuss und eigene Titel", "Grant and titles of your own"), { m: cash(W.pv.grant) });
+    return o.status === "pending" ? t(L("Antwort am {d}", "Answer on {d}"), { d: o.untilText }) : t(L("Zuschüsse und eigene Titel", "Grants and titles of your own"));
+  };
+  const officialEdit = (page) => ({
+    title: L("Anerkannter Veranstalter", "Recognized organizer"),
+    view: () => {
+      const { pv, cfg: c } = W;
+      const o = pv.official;
+      const head = { title: L("Anerkannter Veranstalter", "Recognized organizer"), sub: theName() };
+      if (o.status !== "yes") {
+        const send = async () => {
+          const r = await TR().call("applyOfficial").catch((e) => ({ text: e.message }));
+          if (!r || !r.ok) return oops(r);
+          W.pv.official = r.official;
+          ctx.ui.toast(t(L("Beworben: die Antwort kommt am {d}", "Applied: the answer comes on {d}"), { d: r.answerText }), "success");
+          page.draw();
+        };
+        return {
+          ...head,
+          left: { nodes: [ig.panel(null, ig.meter(L("Follower auf allen Kanälen", "Followers on all channels"), Math.min(1, o.reach / o.need), `${nf(o.reach)} / ${nf(o.need)}`), ig.line(L("Oder Ergebnisse, die man in der RLCS kennt.", "Or results the RLCS knows."), "dim"))] },
+          right: { nodes: [ig.panel(L("Das bringt es", "What it brings"), ig.line(t(L("Zuschuss zum Preisgeld für {n} eigene Turniere im Jahr.", "A grant towards the prize pool for {n} tournaments of your own a year."), { n: o.grants })), ig.line(L("Eigene Titel für Sieger, Finalist und alle Teilnehmer.", "Titles of your own for the winner, the finalist and everybody who plays.")), o.status === "no" ? ig.line(t(L("Diesmal hat es nicht gereicht. Ab {d} geht es wieder.", "It was not enough this time. You can apply again from {d}."), { d: o.untilText }), "c-bad") : null)] },
+          bar: { say: [o.status === "pending" ? t(L("Die Antwort kommt am {d} per Mail", "The answer comes by mail on {d}"), { d: o.untilText }) : o.can ? t(L("Dein Name reicht dafür", "Your name is big enough")) : t(L("Dein Name ist noch nicht gross genug", "Your name is not big enough yet"))], cta: { key: "comp/w/off", first: true, icon: "star", title: L("Bewerben", "Apply"), off: !o.can, run: send } },
+        };
+      }
+      const own = c.titles || {};
+      const self = W.host === "self";
+      const put = (k, v) => { W.cfg.titles = Object.assign({ look: "gold" }, W.cfg.titles || {}, { [k]: v }); page.draw(); };
+      const row = (k, title, hold, i) => ig.row({ key: "comp/w/own/" + k, i, first: !i, art: ctx.icon("medal", 30), title, sub: own[k] || hold, side: ctx.icon("edit", 22), run: async () => { const x = await write({ title, value: own[k] || "", hold, max: 40, ok: L("Übernehmen", "Apply") }); if (x != null) put(k, x); } });
+      return {
+        ...head,
+        left: {
+          nodes: [
+            h("div", { class: "g-cards g-rows" }, row("champion", L("Titel für den Sieger", "Title for the winner"), `${theName()} Champion`, 0), row("finalist", L("Titel für den Finalisten", "Title for the finalist"), `${theName()} Finalist`, 1), row("participant", L("Titel für alle Teilnehmer", "Title for everybody who plays"), t(L("Keiner", "None")), 2)),
+            h("div", { class: "g-k" }, t(L("Farbe des Siegertitels", "Colour of the winner's title"))),
+            optRow("comp/w/look", X().LOOKS.map(([id, title]) => ({ id, title })), own.look || "gold", (id) => put("look", id)),
+          ],
+        },
+        right: {
+          nodes: [
+            h("div", { class: "g-cards g-rows" }, swRow("comp/w/grant", L("Zuschuss zum Preisgeld", "Grant towards the prize pool"), !self ? L("Nur wenn du selbst bezahlst", "Only when you pay yourself") : o.left > 0 || c.grant ? t(L("Noch für {n} Turniere", "For {n} more tournaments"), { n: o.left }) : L("Alle Zuschüsse sind vergeben", "All grants are used"), self && !!c.grant, () => self && (o.left > 0 || c.grant) && set(page, (x) => (x.grant = !x.grant), false), 3)),
+            ig.panel(null, ig.kv([[L("Anteil am Preisgeld", "Share of the prize pool"), Math.round(o.share * 100) + " %"], [L("Höchstens", "At most"), cash(o.cap)], [L("Gültig bis", "Valid until"), o.untilText], self && c.grant && pv.grant ? [L("Für dieses Turnier", "For this tournament"), cash(pv.grant), "good"] : null])),
+          ],
+        },
+      };
     },
   });
 
@@ -2306,6 +2357,7 @@ module.exports = function activate(ctx) {
         ["where", "globe", L("Austragung", "Where"), c.lan ? `LAN · ${word(X().VENUE, c.venue)}` : t(L("Online", "Online")), venueEdit],
         ["prize", "medal", L("Preisgeld", "Prize pool"), cash(c.prize), prizeEdit],
         ["host", "coin", L("Wer bezahlt?", "Who pays?"), o ? o.name : org ? t(L("Ein Veranstalter", "An organizer")) : t(L("Du selbst", "Yourself")), hostEdit],
+        ...(pv.official && !org ? [["official", "star", L("Anerkannter Veranstalter", "Recognized organizer"), officialSub(), officialEdit]] : []),
       ];
       return { ...head, bar, left: { nodes: [h("div", { class: "g-cards g-rows" }, rows.map(([k, icon, title, sub, ed], i) => ig.row({ key: "comp/w/t/" + k, i, first: !i, art: ctx.icon(icon, 30), title, sub, side: ctx.icon("chevron", 22), run: () => page.open(ed(page)) })))] }, right: { nodes: [budget(), extra] } };
     },
