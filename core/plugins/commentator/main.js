@@ -234,6 +234,8 @@ module.exports = function activate(ctx) {
    * without moments there are no lines to send (the stream's score is the other way in, only while streaming).
    */
   let feedPid = null;
+  /** other plugins that need the moments too (clips, creator-career), also with the casters switched off */
+  const wanted = new Set();
   function syncFeed() {
     const bm = service("bm-plugin");
     if (!bm || typeof bm.status !== "function" || typeof bm.send !== "function") return;
@@ -243,7 +245,7 @@ module.exports = function activate(ctx) {
       return;
     }
     const state = ctx.game.state();
-    const want = !!state && on(state);
+    const want = !!state && (on(state) || wanted.size > 0);
     const pid = st.pid != null ? String(st.pid) : "?";
     // a plugin reloaded inside the same Rocket League starts with its feed off: casterFeed says so
     if (want && (feedPid !== pid || st.casterFeed === false)) {
@@ -540,6 +542,8 @@ module.exports = function activate(ctx) {
     version: 1,
     /** the casters' lines of the current (or last) match, oldest first: [{ id, who, name, kind, text }] */
     lines: () => (live ? live.lines.slice() : []),
+    /** a plugin that listens to "bm:match-event" says so: the moments come also while the casters are off */
+    needMoments: (who, yes) => void (yes === false ? wanted.delete(String(who)) : wanted.add(String(who))),
     /** the interview waiting for the user's answers, or null */
     pending: (state) => safe("pending", () => pendingOut(store.get(state || ctx.game.state()).pending), null),
   });

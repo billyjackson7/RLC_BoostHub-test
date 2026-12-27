@@ -1785,6 +1785,38 @@ module.exports = function activate(ctx) {
         () => (x && x.kind === "club" ? M.clubReach(x) : x && x.platform ? M.creatorReach(x) : M.playerReach(x)),
         null
       ),
+    /** the user's channels for the creator career: who they belong to, their size, what was made on them; or null */
+    numbers: (state) =>
+      safe(
+        "numbers",
+        () => {
+          const st = state || ctx.game.state();
+          const me = owner(st);
+          const ch = me && channels(st);
+          if (!ch) return null;
+          return {
+            owner: { kind: me.kind, id: me.id, name: me.name, followers: me.followers, teamId: me.teamId },
+            youtube: { subs: Number(ch.youtube.subs) || 0, videos: Number(ch.youtube.count) || 0 },
+            twitch: { followers: Number(ch.twitch.followers) || 0, streams: Number(ch.twitch.count) || 0 },
+          };
+        },
+        null
+      ),
+    /** people who found the user somewhere else: { youtube, twitch } more (or fewer) followers */
+    add: (state, d) =>
+      safe(
+        "add",
+        () => {
+          const st = state || ctx.game.state();
+          const ch = owner(st) && channels(st);
+          if (!ch || !d) return false;
+          const n = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x)) : 0);
+          ch.youtube.subs = Math.max(0, (Number(ch.youtube.subs) || 0) + n(d.youtube));
+          ch.twitch.followers = Math.max(0, (Number(ch.twitch.followers) || 0) + n(d.twitch));
+          return true;
+        },
+        false
+      ),
     /** the social media manager working for the user ({ name, tier, reach, log }: his last posts, newest first), or
      *  null; the staff pages show his posts */
     socialManager: (state) =>
