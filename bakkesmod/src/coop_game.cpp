@@ -163,10 +163,9 @@ void RLCareerCore::coopLogins(bool on) {
 // own MatchSettings does not help, the game reads the saved ones again (tried 2026-12-25).
 void RLCareerCore::initCoop() {
 	gameWrapper->HookEventWithCaller<ActorWrapper>("Function Engine.GameInfo.ProcessServerTravel", [this](ActorWrapper, void* params, std::string) {
-		// our lobby only: the match running now, or the one that just ended here
-		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
-		const uintptr_t at = sw.IsNull() ? 0 : static_cast<uintptr_t>(sw.memory_address);
-		if (!params || !(coopRole_ == "host" || (at && at == coopDoneServer_))) return;
+		// a lobby we opened, for as long as we stand in it. (Before, only while the hub's match ran or its finished match
+		// was still known here: between two games there is no match for a moment, and then the saved rules came in.)
+		if (!params || !(coopRole_ == "host" || coopLobbyOurs_)) return;
 		GameString s{};
 		if (!uobj::get(params, 0, &s)) return;
 		const std::wstring url = textOf(s), then = coop::ownRules(url, fromUtf8(coop_.tags));
@@ -175,6 +174,41 @@ void RLCareerCore::initCoop() {
 		if (uobj::write(s.text, then.c_str(), static_cast<size_t>(n) * sizeof(wchar_t)) && uobj::write(static_cast<uint8_t*>(params) + sizeof(wchar_t*), &n, sizeof n))
 			logLine("coop: host: the lobby's next game without this game's saved private match rules: " + toUtf8(then));
 	});
+}
+
+// Unlimited jumps never count in a match with friends, whatever way they came in (PaLeRider had them again after the fix
+// above). Measured in the game on 2026-12-27 with two of them: a lobby whose address carries them gives them to every car
+// that spawns while the game runs, a friend who joins then or anybody after a demolition, and takes them away only at the
+// next kickoff ("until the first goal"). Rocket League's own switch on the server's car turns them off there and in every
+// friend's game.
+void RLCareerCore::coopRules(int64_t now) {
+	if (where_ == Where::Menu || where_ == Where::Freeplay) {
+		// between two games of a lobby the menu can show for a moment
+		if (!coopLobbyLeft_) coopLobbyLeft_ = now;
+		if (now - coopLobbyLeft_ > 3000 && coopPhase_ != "opening") coopLobbyOurs_ = false;
+		return;
+	}
+	coopLobbyLeft_ = 0;
+	if (!coopLobbyOurs_ || where_ != Where::Offline || now - coopRulesAt_ < 400) return;
+	coopRulesAt_ = now;
+	if (coop::hasTag(coop_.tags, "UnlimitedJumps") || !uobjReady() || gameWrapper->IsInOnlineGame()) return;
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull()) return;
+	ArrayWrapper<CarWrapper> cars = sw.GetCars();
+	int off = 0;
+	for (int i = 0; i < cars.Count(); i++) {
+		CarWrapper car = cars.Get(i);
+		if (car.IsNull()) continue;
+		void* at = reinterpret_cast<void*>(car.memory_address);
+		if (reflect_->flag(at, "bUnlimitedJumps") != 1) continue;
+		uint32_t no[4] = {0, 0, 0, 0};
+		if (reflect_->call(at, "SetUnlimitedJumpsEnabled", no, sizeof no)) off++;
+	}
+	const uintptr_t match = static_cast<uintptr_t>(sw.memory_address);
+	if (off && coopRulesSaid_ != match) {
+		coopRulesSaid_ = match;
+		logLine("coop: host: unlimited jumps were on for " + std::to_string(off) + " car(s) (this game's saved private match rules): off");
+	}
 }
 
 void RLCareerCore::handleCoop(const Json& c) {
@@ -332,6 +366,7 @@ void RLCareerCore::coopStartWatch(ServerWrapper sw, int64_t now) {
  * Runs whatever the co-op role is: the hub stops the role at the result.
  */
 void RLCareerCore::coopPostTick(int64_t now) {
+	coopRules(now);
 	const bool inMatch = where_ == Where::Offline || where_ == Where::Online;
 	ServerWrapper sw = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : where_ == Where::Online ? gameWrapper->GetOnlineGame() : ServerWrapper(0);
 	const uintptr_t addr = sw.IsNull() ? 0 : static_cast<uintptr_t>(sw.memory_address);
@@ -502,6 +537,7 @@ void RLCareerCore::coopTick() {
 		const uintptr_t addr = sw.IsNull() ? 0 : static_cast<uintptr_t>(sw.memory_address);
 		if (addr && addr != coopPrev_) {
 			coopServer_ = addr;
+			coopLobbyOurs_ = true;
 			sw.SetbFillWithAI(0);
 			coopLogins(true);
 			// nobody drives around alone in the lobby: the cars stand at kickoff until everyone is in (coopHoldLobby)

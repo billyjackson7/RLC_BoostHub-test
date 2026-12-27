@@ -483,6 +483,27 @@ test("host start: which bots will say they have loaded is read from their files"
   }
 });
 
+test("host start: the bots behind our relay load behind the game, the others as always (issue 103)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-soft-"));
+  try {
+    const car = (n, toml, spec) => {
+      const f = path.join(dir, `${n}.bot.toml`);
+      fs.writeFileSync(f, toml);
+      if (spec) fs.writeFileSync(path.join(dir, `${n}.bots.json`), typeof spec === "string" ? spec : JSON.stringify(spec));
+      return { type: "rlbot", botToml: f };
+    };
+    const relay = 'run_command = "python #bots_relay"';
+    const cars = [car("ours", relay, { cmd: "x", perf: { level: 2 } }), car("old", 'run_command = "python"', { cmd: "y" }), car("broken", relay, "{"), car("original", 'run_command = "python"'), { type: "psyonix", skill: "Pro" }];
+    const g = require("../core/plugins/coop/game").makeGame({ ctx: { game: { get: () => null }, log: { info() {}, warn() {} } }, log: { info() {}, warn() {} } });
+    assert.equal(g.loadSoftly(cars), 1);
+    const spec = (n) => JSON.parse(fs.readFileSync(path.join(dir, `${n}.bots.json`), "utf8"));
+    assert.deepEqual(spec("ours"), { cmd: "x", perf: { level: 2 }, softLoad: true }, "everything else in the file stays");
+    assert.deepEqual(spec("old"), { cmd: "y" }, "a file left from an earlier match is not touched");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("party state: each mate's rank as the host has it, bounded", () => {
   const st = P.clean("party:state", { mode: 2, phase: "idle", mates: [{ name: "champ", host: true, mmr: 1477, tier: 9, div: 2 }, { name: "x", mmr: 99999, tier: 99, div: 9 }, { name: "y" }] });
   assert.deepEqual([st.mates[0].mmr, st.mates[0].tier, st.mates[0].div], [1477, 9, 2]);

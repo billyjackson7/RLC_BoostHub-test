@@ -231,6 +231,18 @@ int Reflect::property(const void* obj, const std::string& prop) {
 	return off;
 }
 
+int Reflect::flag(const void* obj, const std::string& prop) {
+	const int off = property(obj, prop);
+	const int32_t idx = off >= 0 ? indexOf_(prop) : -1;
+	const void* p = idx >= 0 ? findField(classOf(obj), idx, "BoolProperty") : nullptr;
+	uint64_t mask = 0;
+	uint32_t bits = 0;
+	// exactly one of 32 bits: anything else is not the mask (the engine's layout moved), and nothing is guessed
+	if (!p || !get(p, kBoolMask, &mask) || !mask || (mask & (mask - 1)) || mask > 0x80000000ull) return -1;
+	if (!get(obj, static_cast<size_t>(off), &bits)) return -1;
+	return (bits & static_cast<uint32_t>(mask)) ? 1 : 0;
+}
+
 std::vector<void*> Reflect::objects(const void* obj, const std::string& prop) {
 	std::vector<void*> out;
 	const int off = property(obj, prop);

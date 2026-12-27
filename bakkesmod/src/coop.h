@@ -71,6 +71,9 @@ std::wstring loginOptions(const std::wstring& options, const std::wstring& ours,
 std::wstring ownRules(const std::wstring& url, const std::wstring& ours);
 
 /** may the host or join command run now? only in the menu or free play (never in a match or online) */
+/** does a list of game tags ("PlayerCount4,UnlimitedJumps") hold this one? */
+bool hasTag(const std::string& tags, const std::string& tag);
+
 bool canTravel(const std::string& where);
 
 /** a player's line of the scoreboard */

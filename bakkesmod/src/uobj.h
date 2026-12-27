@@ -30,6 +30,7 @@ constexpr size_t kNext = 0x60;           // Field.Next
 constexpr size_t kSuperField = 0x80;     // Struct.SuperField
 constexpr size_t kChildren = 0x88;       // Struct.Children
 constexpr size_t kPropOffset = 0x98;     // Property.Offset
+constexpr size_t kBoolMask = 0xC8;       // BoolProperty.BitMask: which bit of the 32 at its offset (read live 2026-12-27)
 constexpr size_t kFuncParmsSize = 0x146; // Function.ParmsSize (uint16)
 constexpr size_t kFuncReturn = 0x148;    // Function.ReturnValueOffset (uint16)
 constexpr size_t kProcessEventSlot = 67; // UObject::ProcessEvent in the vtable
@@ -92,6 +93,8 @@ public:
 	void* function(const void* obj, const std::string& fn);
 	/** the byte offset of a property of the object's class (or a parent) with this name; -1 when none */
 	int property(const void* obj, const std::string& prop);
+	/** a yes/no property: 1 or 0, -1 when there is none or its bit is not told in a way that makes sense */
+	int flag(const void* obj, const std::string& prop);
 	/** an array property of objects (at most 64 of them); empty when none or unreadable */
 	std::vector<void*> objects(const void* obj, const std::string& prop);
 	/** calls a function of the object by name with the params block (the caller makes it the right size);

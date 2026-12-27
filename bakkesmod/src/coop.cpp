@@ -104,6 +104,8 @@ std::wstring ownRules(const std::wstring& url, const std::wstring& ours) {
 	return t == url ? L"" : t;
 }
 
+bool hasTag(const std::string& tags, const std::string& tag) { return !tag.empty() && ("," + tags + ",").find("," + tag + ",") != std::string::npos; }
+
 bool canTravel(const std::string& where) { return where == "menu" || where == "freeplay"; }
 
 Json result(int match, int blue, int orange, bool overtime, const std::vector<Line>& lines) {

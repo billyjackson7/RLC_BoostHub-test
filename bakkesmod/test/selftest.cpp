@@ -1081,6 +1081,7 @@ static void testCoop() {
 	CHECK(loginOptions(L"?Lan?Name=P", L"boosthub42", L"abc").empty() && loginOptions(L"?Lan?Password=boosthub42", L"boosthub42", L"").empty());
 	CHECK(loginOptions(L"?Lan?Password=boosthub42", L"boosthub42", L"a?b").empty());
 	// the lobby's own next game: none of the rules the player saved for private matches
+	CHECK(hasTag("PlayerCount4,UnlimitedJumps", "UnlimitedJumps") && hasTag("UnlimitedJumps", "UnlimitedJumps") && !hasTag("", "UnlimitedJumps") && !hasTag("UnlimitedJumpsX,A", "UnlimitedJumps") && !hasTag("A,,B", ""));
 	CHECK(ownRules(L"Stadium_P?Game=X?Lan?Listen?GameTags=UnlimitedJumps,PlayerCount2", L"") == L"Stadium_P?Game=X?Lan?Listen?GameTags=PlayerCount2");
 	CHECK(ownRules(L"M?Lan?GameTags=Max1,PlayerCount4,UnlimitedBooster?Listen", L"") == L"M?Lan?GameTags=PlayerCount4?Listen");
 	CHECK(ownRules(L"M?Lan?GameTags=BotsHard,Max1,PlayerCount4", L"BotsHard,Foo") == L"M?Lan?GameTags=BotsHard,PlayerCount4");
@@ -1317,6 +1318,26 @@ static void testUObj() {
 	void* store = &parent;
 	std::memcpy(obj.b + 0xD0, &store, 8);
 	CHECK(r.object(&obj, "DataStore") == &parent);
+	// a yes/no property: the bit its mask names, and nothing guessed when the mask makes no sense
+	{
+		names.push_back("BoolProperty"), names.push_back("bUnlimitedJumps");
+		static Blob boolProp, pJumps, carCls, car;
+		boolProp.name(12), pJumps.name(13), pJumps.cls(&boolProp), pJumps.offset(0x150);
+		auto mask = [&](uint64_t m) { std::memcpy(pJumps.b + kBoolMask, &m, 8); };
+		auto bits = [&](uint32_t v) { std::memcpy(car.b + 0x150, &v, 4); };
+		carCls.name(10), carCls.children(&pJumps), car.name(11), car.cls(&carCls);
+		mask(4), bits(0x905);  // as read in the game: on
+		CHECK(r.flag(&car, "bUnlimitedJumps") == 1);
+		bits(0x901);  // off, its neighbours still on
+		CHECK(r.flag(&car, "bUnlimitedJumps") == 0);
+		mask(0x80000000ull), bits(0x80000000u);
+		CHECK(r.flag(&car, "bUnlimitedJumps") == 1);
+		for (uint64_t bad : {0ull, 6ull, 0x100000000ull}) {
+			mask(bad);
+			CHECK(r.flag(&car, "bUnlimitedJumps") == -1);
+		}
+		CHECK(r.flag(&obj, "DataStore") == -1 && r.flag(&obj, "NoSuchName") == -1 && r.flag(nullptr, "bUnlimitedJumps") == -1);
+	}
 	// broken memory: no crash, nothing found
 	CHECK(r.className(reinterpret_cast<void*>(0x10)).empty());
 	CHECK(!r.isA(nullptr, "GFxShell_TA") && r.function(reinterpret_cast<void*>(0x20), "SetGamePaused") == nullptr);

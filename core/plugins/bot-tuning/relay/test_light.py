@@ -4,6 +4,7 @@ relay at a light level over real sockets. The flatbuffer parts need the rlbot pa
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -18,6 +19,65 @@ except ImportError:          # not the hub's Python
     flat = None
 
 import light as L  # noqa: E402
+
+
+class SoftLoad(unittest.TestCase):
+    """Bots that load behind the game (a lobby with friends), and play with the normal priority."""
+
+    class Load:
+        ready = False
+
+    def test_only_when_the_hub_asks(self):
+        for spec in ({}, {"softLoad": False}, {"softLoad": "yes"}, None, []):
+            self.assertEqual(L.soft_flags(spec), 0)
+
+    @unittest.skipUnless(os.name == "nt", "Windows priorities")
+    def test_low_while_loading_normal_once_loaded(self):
+        try:
+            import psutil
+        except ImportError:
+            self.skipTest("psutil (the hub's Python has it)")
+        flags = L.soft_flags({"softLoad": True})
+        self.assertEqual(flags, L.BELOW_NORMAL)
+        # the hub's command runs through a shell: what it starts has to be found too
+        child = subprocess.Popen('"%s" -c "import time; time.sleep(20)"' % sys.executable, shell=True, creationflags=flags)
+        try:
+            tree, load, stop = L.Tree(child.pid), self.Load(), threading.Event()
+            end = time.time() + 8
+            while len(tree.processes()) < 2 and time.time() < end:
+                time.sleep(0.05)
+            self.assertGreaterEqual(len(tree.processes()), 2)
+            self.assertEqual({p.nice() for p in tree.processes()}, {psutil.BELOW_NORMAL_PRIORITY_CLASS})
+            done = []
+            t = threading.Thread(target=lambda: done.append(L.soft_end(tree, load, stop, limit=30, step=0.05)))
+            t.start()
+            time.sleep(0.3)
+            self.assertEqual({p.nice() for p in tree.processes()}, {psutil.BELOW_NORMAL_PRIORITY_CLASS}, "still loading")
+            load.ready = True
+            t.join(5)
+            self.assertEqual({p.nice() for p in tree.processes()}, {psutil.NORMAL_PRIORITY_CLASS}, "it plays now")
+            self.assertGreaterEqual(done[0], 2)
+        finally:
+            for p in L.Tree(child.pid).processes():
+                p.kill()
+            child.wait(5)
+
+    @unittest.skipUnless(os.name == "nt", "Windows priorities")
+    def test_a_bot_that_never_answers_gets_it_back_too(self):
+        class Proc:
+            value = L.BELOW_NORMAL
+
+            def nice(self, v=None):
+                if v is None:
+                    return self.value
+                self.value = v
+        p = Proc()
+
+        class Tree:
+            def processes(self):
+                return [p]
+        self.assertEqual(L.soft_end(Tree(), self.Load(), threading.Event(), limit=0.1, step=0.02), 1)
+        self.assertEqual(p.value, 0x20)
 
 
 class Clock:

@@ -692,6 +692,11 @@ private:
 	int coopSeconds_ = 0;
 	bool coopOvertime_ = false;
 	std::vector<std::string> coopNames_;                 // the humans in the hosted match
+	bool coopLobbyOurs_ = false;                         // the arena we stand in is a lobby this plugin opened (until the menu or free play)
+	int64_t coopLobbyLeft_ = 0;                          // since when we are in the menu or free play instead
+	int64_t coopRulesAt_ = 0;                            // when the cars were last looked at
+	uintptr_t coopRulesSaid_ = 0;                        // the match whose jumps the log told of
+	void coopRules(int64_t now);                         // our lobby: nobody has unlimited jumps, wherever they come from
 	std::string coopMe_;                                 // our own player name, read in a match through our car
 	std::set<int> coopBotsReady_;                        // the bots' relays that said "loaded" (bot-ready), by relay pid
 	int64_t coopStartedAt_ = 0, coopSpecAt_ = 0;         // the start; the last spectator moved to blue

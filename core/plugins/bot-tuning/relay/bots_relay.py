@@ -587,13 +587,16 @@ def serve(spec, flat, listener, server, brain, child_env=None):
     port = listener.getsockname()[1]
     env = dict(child_env if child_env is not None else os.environ,
                RLBOT_SERVER_IP="127.0.0.1", RLBOT_SERVER_PORT=str(port))
-    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True)
+    soft = L.soft_flags(spec)
+    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True, creationflags=soft)
     links = []
     level, label = brain.level, str((spec.get("perf") or {}).get("label") or "bot")
     stop = threading.Event()
     if level is not None:
         tree = L.Tree(child.pid)
         threading.Thread(target=L.watch, args=(tree, note, label, stop), daemon=True).start()
+    if soft:
+        threading.Thread(target=L.soft_end, args=(L.Tree(child.pid), brain.load, stop), daemon=True).start()
     try:
         while True:
             if child.poll() is not None and all(l.closed for l in links):
