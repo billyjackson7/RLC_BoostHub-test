@@ -55,6 +55,7 @@ module.exports = function activate(ctx) {
     const real = league("realMoney");
     const base = league("budgetForBaseline");
     const big = ctx.game.get("league", "BIG_ORGS") || {};
+    /** @type {Set<number>|null} */ let friends = null;
     const isReal = (s) => (real ? !!real(s) : s.economy === "real");
     return {
       key: f.windowKey,
@@ -64,7 +65,8 @@ module.exports = function activate(ctx) {
         f.completeTransfer(s, p, from, to, fee, to ? seasons : 0, to ? wage : null, tell ? dayRand : null);
         if (tell) report(s, p, from, to, fee, wage);
       },
-      manages: f.aiManages,
+      manages: (s, t) => !!f.aiManages(s, t) && !(friends || (friends = theirs(s))).has(t.id),
+      people,
       value: f.playerValue,
       wage: f.wageFor ? (s, p) => f.wageFor(p, s) : null,
       home: f.homeOf,
@@ -81,6 +83,15 @@ module.exports = function activate(ctx) {
       own: ownClubs,
       parts: editorParts(),
     };
+  }
+  /** the players somebody real plays in a career together (the user aside), and their clubs */
+  function people() {
+    const tg = service("together");
+    return tg && typeof tg.people === "function" ? safe("the people here", () => tg.people(), new Set()) : new Set();
+  }
+  function theirs(s) {
+    const ids = people();
+    return new Set(ids.size ? s.players.filter((p) => p && ids.has(p.id)).map((p) => p.teamId) : []);
   }
   /** clubs somebody made or changed by hand (the editor, "My world", a world of the World editor): they stay */
   function ownClubs(s) {
@@ -144,10 +155,16 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the world, as the market sees it
 
   /** @type {M.World|null} */ let world = null;
+  /** the game's parts for that world: asked for every club of a list, so made once */
+  let kit = null;
+  const kitOf = (state) => (worldOf(state), kit || (kit = parts()));
   /** the game's chance generator of the running day */
   let dayRand = null;
   function worldOf(state) {
-    if (!world || world.state !== state || world.date !== state.currentDate) world = new M.World(state);
+    if (!world || world.state !== state || world.date !== state.currentDate) {
+      world = new M.World(state);
+      kit = null;
+    }
     return world;
   }
   const safe = (what, fn, or) => {
@@ -215,12 +232,12 @@ module.exports = function activate(ctx) {
   around("league:residencyBlock", (next, state, club, p, ...rest) => {
     const block = next(state, club, p, ...rest);
     if (block || !guard || !club || !p || p.isUser) return block;
-    if (safe("a move abroad", () => M.wouldGo(worldOf(state), parts(), p, club), "home")) return block;
+    if (safe("a move abroad", () => M.wouldGo(worldOf(state), kitOf(state), p, club), "home")) return block;
     return { home: league("homeOf")(state, p), region: club.region, imports: [] };
   });
   around("league:bestFreeAgent", (next, state, club, top, ...rest) => {
     if (!club || !on(state) || !league("aiManages")(state, club) || club.id === state.userTeamId) return next(state, club, top, ...rest);
-    return safe("a free agent", () => M.freeAgentFor(worldOf(state), parts(), club, top == null ? null : top), null);
+    return safe("a free agent", () => M.freeAgentFor(worldOf(state), kitOf(state), club, top == null ? null : top), null);
   });
   around("league:completeTransfer", (next, state, p, from, to, fee, ...rest) => {
     const out = next(state, p, from, to, fee, ...rest);

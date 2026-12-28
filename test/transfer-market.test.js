@@ -73,6 +73,7 @@ function game(over = {}) {
     score: (p) => p.rating,
     budget: (s, level) => (level - 60) * 15000,
     big: () => false,
+    people: () => new Set(),
     own: () => () => false,
     transfer(s, p, from, to, fee, seasons, wage) {
       moves.push({ p, from, to, fee });
@@ -158,7 +159,8 @@ test("transfer market: a disappointing club changes more than one that did well"
 test("transfer market: the user's club, the user, co-op friends and players in talks are left alone", () => {
   for (let seed = 1; seed < 12; seed++) {
     const s = world();
-    const g = game();
+    const lives = s.players.find((p) => p.teamId === 6);
+    const g = game({ people: () => new Set([lives.id]) });
     const mine = s.teams[5];
     const before = mine.playerIds.slice();
     const budget = mine.budget;
@@ -172,7 +174,7 @@ test("transfer market: the user's club, the user, co-op friends and players in t
     assert.ok(g.moves.length > 5, `${g.moves.length} moves`);
     assert.deepEqual(mine.playerIds, before);
     assert.equal(mine.budget, budget);
-    for (const p of [friend, talks, scouted]) assert.ok(!g.moves.some((m) => m.p === p), p.name);
+    for (const p of [friend, talks, scouted, lives]) assert.ok(!g.moves.some((m) => m.p === p), p.name);
   }
 });
 

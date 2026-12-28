@@ -12,7 +12,7 @@
  *   - wouldGo: a move to another region needs a reason (a stronger club, more wage, a place in the line-up), and a
  *     smaller region only gets who finds no place at home
  *
- * Never touched: the user's club, the user, a co-op friend's player, somebody the user is talking to, and whoever has
+ * Never touched: the user's club, the user, a co-op friend's player (and the clubs of the friends in a career together), somebody the user is talking to, and whoever has
  * just signed.
  *
  * data (in the save): { win, wants: { teamId: n }, orgs: { teamId: { t, s } }, ... } (books.js and orgs.js have the rest)
@@ -114,8 +114,8 @@ class World {
 }
 
 /** whom the market leaves alone */
-function hands(/** @type {any} */ state) {
-  const off = new Set();
+function hands(/** @type {any} */ state, /** @type {Iterable<number>} */ people) {
+  const off = new Set(people || []); // the friends of a career together
   const busy = new Set(["pending", "countered", "fee_accepted", "awaiting_player"]);
   for (const o of state.offersOut || []) if (o && busy.has(o.status)) off.add(o.playerId);
   for (const o of [...(state.pendingDeals || []), ...((state.scouts && state.scouts.jobs) || [])]) if (o && o.playerId != null) off.add(o.playerId);
@@ -309,7 +309,7 @@ function day(/** @type {World} */ w, /** @type {any} */ data, /** @type {any} */
   const manages = new Map();
   const x = {
     rand,
-    off: hands(s),
+    off: hands(s, g.people(s)),
     how: moods(w),
     aim: aims(w, g, data),
     manages: (/** @type {any} */ t) => {
@@ -341,7 +341,7 @@ function freeAgentFor(/** @type {World} */ w, /** @type {any} */ g, /** @type {a
   const s = w.state;
   const me = w.info(club);
   const cap = Math.min(top == null ? 99 : top, me.strength ? Math.round(me.strength + 8) : 99);
-  const off = hands(s);
+  const off = hands(s, g.people(s));
   /** @type {any[]} */ const list = [];
   for (const p of w.players.values()) if (p.teamId === -1 && !p.retired && !off(p) && num(p.rating) <= cap) list.push({ p, v: g.score(p) });
   list.sort((a, b) => b.v - a.v);
