@@ -1,36 +1,24 @@
 "use strict";
 
+const { teamTags, fromName, given } = require("./tags");
+
+/** the clans of friends, for players without a team */
 const fun = [
   { tag: "AIR", name: "Air Time" },
   { tag: "GG", name: "Good Games" },
   { tag: "OT", name: "Overtime" },
   { tag: "BUMP", name: "Bumper Cars" },
 ];
-function suggestions(team) {
-  const clean = (s) =>
-    String(s || "")
-      .replace(/[^a-z0-9]/gi, "")
-      .toUpperCase();
-  const n = clean(team.name) || "RL";
-  return [
-    ...new Set(
-      [
-        clean(team.abbrev),
-        clean(
-          team.name
-            .split(/\s+/)
-            .map((w) => w[0])
-            .join(""),
-        ),
-        n,
-        n.slice(0, 2) + "G",
-        n[0] + n.slice(-1),
-        "RL" + n,
-      ]
-        .map((x) => x.slice(0, 4))
-        .filter((x) => x.length >= 2),
-    ),
-  ].slice(0, 3);
+/** the share of players without a team who are in a clan of friends, and how many are in one */
+const FRIENDS = 0.18;
+const FRIENDS_SIZE = 4;
+
+/** what beta.30 and before gave a team's clan first (only to see in an old save whether the user changed it) */
+function oldTag(team) {
+  const clean = (x) => String(x || "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  const name = clean(team.name) || "RL";
+  const initials = clean(String(team.name || "").split(/\s+/).map((w) => w[0]).join(""));
+  return [clean(team.abbrev), initials, name, name + "G"].map((x) => x.slice(0, 4)).find((x) => x.length >= 2) || "RL";
 }
 
 module.exports = function activate(ctx) {
@@ -39,6 +27,10 @@ module.exports = function activate(ctx) {
     defaults: () => ({
       clans: [],
       next: 1,
+      // tags the user gave a team (team id -> tag), and the team whose clan the user broke up
+      tags: {},
+      off: null,
+      // not used any more; a save that goes back to beta.30 needs it
       seen: {},
       former: [],
       invites: [],
@@ -54,16 +46,9 @@ module.exports = function activate(ctx) {
   const find = (d, id) => d.clans.find((c) => c.members.includes(id));
   const mine = (s, d) => (user(s) == null ? d.clans.find((c) => c.managed && c.team === s.userTeamId) : find(d, user(s)));
   const player = (s, id) => s.players.find((p) => p.id === id);
+  const isClub = (t) => t.id >= 0 && !t.rlcFreeAgent && !t.national && !t.duelSide;
   const club = (s) =>
-    !s.freeAgency &&
-    s.teams.find(
-      (t) =>
-        !t.rlcFreeAgent &&
-        t.id >= 0 &&
-        t.id === (user(s) == null ? s.userTeamId : player(s, user(s))?.teamId) &&
-        !t.national &&
-        !t.duelSide,
-    );
+    !s.freeAgency && s.teams.find((t) => t.id === (user(s) == null ? s.userTeamId : player(s, user(s))?.teamId) && isClub(t));
   const roster = (s, t) =>
     (t.playerIds || []).filter((id) => {
       const p = player(s, id);
@@ -78,104 +63,172 @@ module.exports = function activate(ctx) {
     c.members = c.members.filter((x) => x !== id);
     if (c.leader === id) c.leader = c.members[0] ?? null;
   }
-  function join(d, c, id) {
+  function join(s, d, c, id) {
     const before = find(d, id);
     if (before) remove(before, id);
     c.members.push(id);
     c.leader ??= id;
     delete c.cooldown[id];
+    // somebody with a team in a clan of friends: there until the next move
+    if (c.team == null) (c.at ||= {})[id] = player(s, id)?.teamId;
+  }
+
+  // ---- the tag of a player: from the team they are in now, so every transfer changes it at once
+  /** the tags of all teams, worked out again only when a team changed @type {WeakMap<any, { rows: any[], tags: Map<number, string> }>} */
+  const worked = new WeakMap();
+  const chosen = (d, team) => d.tags?.[team.id] || team.clanTag || null;
+  const same = (row, team, d) => row && row[0] === team.id && row[1] === team.name && row[2] === team.abbrev && row[3] === team.region && row[4] === chosen(d, team);
+  function tagsOf(s, d) {
+    const teams = s.teams.filter(isClub);
+    const old = worked.get(s);
+    if (old && old.rows.length === teams.length && teams.every((team, i) => same(old.rows[i], team, d))) return old.tags;
+    const tags = teamTags(teams, (team) => chosen(d, team), fun.map((x) => x.tag));
+    worked.set(s, { rows: teams.map((team) => [team.id, team.name, team.abbrev, team.region, chosen(d, team)]), tags });
+    return tags;
+  }
+  /** the clan of friends of a player without a team: always the same one for the same player */
+  function friendsOf(id) {
+    const n = roll("fan:" + id);
+    return n < FRIENDS ? fun[Math.floor((n / FRIENDS) * fun.length) % fun.length] : null;
+  }
+  /** the clan whose tag a player wears: { tag, name, team, managed }, or null */
+  function clanOf(s, d, id) {
+    if (id === user(s)) return find(d, id) || null;
+    const p = player(s, id);
+    if (!p || p.retired) return null;
+    const own = d.clans.find((c) => c.team == null && c.members.includes(id));
+    const team = s.teams.find((t) => t.id === p.teamId && isClub(t));
+    if (!team) return own || friendsOf(id);
+    if (own && stays(s, own, p)) return own;
+    if (d.off === team.id) return null;
+    return { tag: tagsOf(s, d).get(team.id), name: team.name, team: team.id, managed: user(s) == null && team.id === s.userTeamId };
+  }
+  /** the user's own clan keeps somebody they invited, until that player changes teams */
+  const stays = (s, c, p) => user(s) != null && c.members.includes(user(s)) && c.at?.[p.id] === p.teamId;
+
+  /** a save of beta.30 or before: a clan for some teams, each with its members */
+  function upgrade(s, d, t) {
+    const uid = user(s);
+    if (d.tags) return;
+    d.tags = {};
+    d.off = null;
+    const teams = new Map(s.teams.map((x) => [x.id, x]));
+    const made = (id) => d.seen[id] && roll("team:" + id) <= 0.67; // the clan came with the career, not from the user
+    for (const c of d.clans) {
+      const team = teams.get(c.team);
+      const byUser = uid == null ? c.managed && !made(c.team) : c.leader === uid;
+      if (team && (byUser || c.tag !== oldTag(team))) choose(d, team, c.tag);
+      if (c.team == null && uid != null && c.members.includes(uid)) {
+        c.at = {};
+        for (const id of c.members) c.at[id] = player(s, id)?.teamId;
+      }
+      delete c.roster;
+    }
+    // a manager's team that had a clan and has none: broken up by the user
+    if (uid == null && t && made(t.id) && !d.clans.some((c) => c.team === t.id)) d.off = t.id;
+    // the clans of friends nobody asked the user into come from the players themselves now (friendsOf)
+    d.clans = d.clans.filter(
+      (c) => c.team != null || c.members.includes(uid) || d.invites.includes(c.id) || d.declined[c.id] || !fun.some((f) => f.name === c.name && f.tag === c.tag),
+    );
+    d.seen = {};
+    delete d.seeded;
+  }
+  /** the user gives a team its tag; on the team itself it travels with the world of a career together */
+  function choose(d, team, tag) {
+    d.tags[team.id] = tag;
+    team.clanTag = tag;
   }
   function invite(s, d, c, p) {
     const id = p.id,
       now = day(s);
     if (c.cooldown[id] > now) return { error: "Wait before inviting again", days: c.cooldown[id] - now };
-    const old = find(d, id);
+    const old = clanOf(s, d, id);
     const me = player(s, user(s));
-    const rel = score(id, me?.id ?? "coach:" + c.team);
+    const rel = score(id, me?.id);
     const ties = c.members.reduce((v, x) => v + score(id, x), 0) / Math.max(1, c.members.length);
     const base = rel >= 40 ? 0.84 : d.former.includes(id) ? 0.55 : 0.18;
-    const chance =
-      c.team != null
-        ? old?.team === null || rel < -60
-          ? 0.925
-          : 1
-        : Math.max(0.03, Math.min(0.98, base + rel / 500 + ties / 600 + ((me?.rating || 60) - (p.rating || 60)) / 180 - (old ? 0.1 : 0)));
+    const chance = Math.max(0.03, Math.min(0.98, base + rel / 500 + ties / 600 + ((me?.rating || 60) - (p.rating || 60)) / 180 - (old ? 0.1 : 0)));
     if (roll([c.id, id, now]) >= chance) {
       const days = rel < -40 ? 30 : rel < 20 ? 14 : rel < 60 ? 10 : 5;
       c.cooldown[id] = now + days;
       return { ok: true, refused: true, days, reason: old ? "Playing with friends" : "Tags aren't for me", tag: old?.tag };
     }
-    join(d, c, id);
+    join(s, d, c, id);
     return { ok: true };
   }
 
+  /** keeps the stored clans right: the user's, the one of the user's team, and those the user was asked into */
   function sync(s) {
     const d = store.get(s),
       uid = user(s),
       t = club(s) || null;
-    const teams = new Map(s.teams.filter((x) => x.id >= 0 && !x.rlcFreeAgent && !x.national && !x.duelSide).map((x) => [x.id, x]));
-    const players = new Map(s.players.map((p) => [p.id, p]));
+    upgrade(s, d, t);
+    const teams = new Map(s.teams.filter(isClub).map((x) => [x.id, x]));
     const own = t ? roster(s, t) : [];
     for (const id of d.roster || []) if (id !== uid && !own.includes(id) && !d.former.includes(id)) d.former.push(id);
     d.roster = own;
+    if (d.off != null && d.off !== t?.id) d.off = null;
+    const players = d.clans.length ? new Map(s.players.map((p) => [p.id, p])) : null;
     for (const c of d.clans) {
-      const team = teams.get(c.team);
-      if (team) c.name = team.name;
-      if (c.managed && c.team !== t?.id) c.managed = false;
+      if (c.team != null) {
+        if (c.team === t?.id) continue;
+        c.managed = false;
+        c.members = [];
+        c.leader = null;
+        continue;
+      }
       for (const id of [...c.members]) {
+        if (id === uid) continue;
         const p = players.get(id);
-        if (!p || p.retired || (c.team != null && ((id === uid && !t) || !team?.playerIds?.includes(id) || p.teamId !== c.team)))
-          remove(c, id);
+        if (p && !p.retired && (!teams.has(p.teamId) || stays(s, c, p))) continue;
+        remove(c, id);
+        if (c.at) delete c.at[id];
       }
     }
-    const occupied = new Set(d.clans.flatMap((c) => c.members));
-    for (const team of teams.values()) {
-      if (d.seen[team.id] || !team.playerIds?.length) continue;
-      d.seen[team.id] = true;
-      if (roll("team:" + team.id) > 0.67) continue;
-      const ids = team.playerIds.filter(
-        (id) => id !== uid && !occupied.has(id) && players.get(id)?.teamId === team.id && !players.get(id).retired,
-      );
-      if (!ids.length) continue;
-      const c = create(d, suggestions(team)[0], team.name, team.id, ids[0]);
-      c.members = ids;
-      c.roster = [...team.playerIds];
-      ids.forEach((id) => occupied.add(id));
-      if (uid == null && t === team) c.managed = true;
-    }
-    if (!d.seeded) {
-      d.seeded = true;
-      const pool = s.players.filter((p) => p.id !== uid && !p.retired && !occupied.has(p.id) && roll("fan:" + p.id) < 0.18);
-      for (let i = 0; i < pool.length; i += 4) {
-        const f = fun[(i / 4) % fun.length];
-        create(d, f.tag, f.name, null, pool[i].id).members = pool.slice(i, i + 4).map((p) => p.id);
+    if (t && d.off !== t.id) {
+      let c = d.clans.find((x) => x.team === t.id);
+      const mates = own.filter((id) => id !== uid && !d.clans.some((x) => x.team == null && x.members.includes(id)));
+      if (!c && (mates.length || uid == null)) c = create(d, "", t.name, t.id, null);
+      if (c) {
+        c.tag = tagsOf(s, d).get(t.id);
+        c.name = t.name;
+        c.managed = uid == null;
+        c.members = c.members.filter((id) => mates.includes(id) || (id === uid && own.includes(uid)));
+        for (const id of mates) if (!c.members.includes(id)) c.members.push(id);
+        if (!c.members.includes(c.leader)) c.leader = c.members[0] ?? null;
       }
     }
-    for (const c of d.clans) {
-      if (c.team == null) continue;
-      const team = teams.get(c.team);
-      if (!team) continue;
-      if (uid == null && t === team) c.managed = true;
-      for (const id of team.playerIds || []) {
-        if (id === uid || c.roster?.includes(id) || c.members.includes(id)) continue;
-        const p = players.get(id);
-        if (p && !p.retired && p.teamId === team.id) {
-          if (!occupied.has(id)) {
-            c.members.push(id);
-            c.leader ??= id;
-            occupied.add(id);
-          } else invite(s, d, c, p);
-        }
-      }
-      c.roster = [...(team.playerIds || [])];
-    }
-    d.clans = d.clans.filter((c) => c.members.length || c.managed);
+    // a team the user left keeps its clan only for what the user did there: matches together, a declined invitation
+    d.clans = d.clans.filter((c) => c.members.length || c.managed || (c.team != null && teams.has(c.team) && (c.games || d.declined[c.id])));
     d.invites = d.invites.filter((id) => d.clans.some((c) => c.id === id && (c.team == null ? c.members.length < 20 : c.team === t?.id)));
     if (uid != null) {
       const c = t && d.clans.find((x) => x.team === t.id);
       if (c && !c.members.includes(uid) && own.includes(uid) && !d.declined[c.id] && !d.invites.includes(c.id)) d.invites.push(c.id);
     }
     return d;
+  }
+  /** a clan of friends the user can be asked into: somebody they know, and others with the same tag */
+  function friendsClan(s, d, knows) {
+    const busy = new Set(d.clans.flatMap((c) => c.members));
+    const teams = new Set(s.teams.filter(isClub).map((x) => x.id));
+    const lists = new Map(fun.map((f) => [f, []]));
+    for (const p of s.players) {
+      if (p.id === user(s) || p.retired || p.role === "coach" || teams.has(p.teamId) || busy.has(p.id)) continue;
+      lists.get(friendsOf(p.id))?.push(p.id);
+    }
+    for (const [f, ids] of lists) {
+      const i = ids.findIndex(knows);
+      if (i < 0) continue;
+      const from = i - (i % FRIENDS_SIZE);
+      const c = create(d, f.tag, f.name, null, ids[from]);
+      c.members = ids.slice(from, from + FRIENDS_SIZE);
+      return c;
+    }
+    return null;
+  }
+  function suggestions(s, d, t) {
+    const list = [tagsOf(s, d).get(t.id), given(t), ...fromName(t.name)];
+    return list.filter((x, i) => x && list.indexOf(x) === i).slice(0, 3);
   }
   function offers(s, d) {
     return d.invites
@@ -208,7 +261,7 @@ module.exports = function activate(ctx) {
       if (!next || uid == null) return fail;
       if (q.yes) {
         if (c || (next.team == null ? next.members.length >= 20 : !t || next.team !== t.id || !roster(s, t).includes(uid))) return fail;
-        join(d, next, uid);
+        join(s, d, next, uid);
       } else d.declined[next.id] = true;
       d.invites = d.invites.filter((id) => id !== next.id);
     } else if (q.op === "create" || q.op === "edit") {
@@ -222,8 +275,12 @@ module.exports = function activate(ctx) {
       if (!team && (name.length < 3 || name.length > 32 || /[\x00-\x1f]/.test(name))) return { error: "Use 3–32 characters" };
       const next = c || create(d, tag, name, team ? t.id : null, uid);
       Object.assign(next, { tag: tag.toUpperCase(), name });
+      if (team) {
+        choose(d, t, next.tag);
+        d.off = null;
+      }
       if (!c) {
-        if (uid != null) join(d, next, uid);
+        if (uid != null) join(s, d, next, uid);
         else next.managed = true;
         if (team) sync(s);
       }
@@ -233,7 +290,14 @@ module.exports = function activate(ctx) {
       remove(c, uid);
       d.declined[c.id] = true;
     } else if (!leader) return fail;
-    else if (q.op === "disband") d.clans = d.clans.filter((x) => x !== c);
+    else if (q.op === "disband") {
+      d.clans = d.clans.filter((x) => x !== c);
+      if (c.team != null) {
+        delete d.tags[c.team];
+        delete t.clanTag;
+        d.off = c.team;
+      }
+    }
     else if (q.op === "invite") {
       const p = player(s, q.id);
       if (
@@ -283,7 +347,7 @@ module.exports = function activate(ctx) {
       manager: uid == null,
       me: uid == null ? t?.name : name(uid),
       team: t?.name,
-      suggestions: t ? suggestions(t) : [],
+      suggestions: t ? suggestions(s, d, t) : [],
       existing: t && d.clans.some((x) => x.team === t.id),
       declined: t && d.clans.some(x => x.team === t.id && d.declined[x.id]),
       show: d.show,
@@ -314,44 +378,20 @@ module.exports = function activate(ctx) {
       uid = user(s);
     if (d.lastDay === s.currentDate || uid == null) return;
     d.lastDay = s.currentDate;
-    // A squad without a clan can form one later in the season.
-    const current = club(s);
-    if (current && !d.clans.some(x=>x.team===current.id) && roll("form:"+d.lastDay)<.004) {
-      const mates = d.roster.filter(id=>id!==uid && !find(d,id));
-      if (mates.length >= 2) {
-        const team = create(d,suggestions(current)[0],current.name,current.id,mates[0]);
-        team.members = mates;
-        team.roster = [...d.roster];
-        d.invites.push(team.id);
-      }
-    }
     if (c)
       for (const id of [...c.members]) {
-        if (id === uid || id === c.leader) continue;
-        const p = player(s, id);
-        const team = c.team == null && d.clans.find((x) => x.team != null && x.team === p.teamId && x.roster.includes(id));
-        if ((score(id, uid) < -65 || team) && roll(["exit", id, d.lastDay]) < 0.003) {
-          if (team) join(d, team, id);
-          else remove(c, id);
-        }
+        if (c.team != null || id === uid || id === c.leader) continue;
+        if (score(id, uid) < -65 && roll(["exit", id, d.lastDay]) < 0.003) remove(c, id);
       }
     if (d.invites.length < 3 && roll("offer:" + d.lastDay) < 0.04) {
-      const x = d.clans.find(
-        (x) =>
-          x.team == null &&
-          x !== c &&
-          x.members.length < 20 &&
-          !d.declined[x.id] &&
-          !d.invites.includes(x.id) &&
-          x.members.some((id) => score(id, uid) > 25 || d.former.includes(id)),
-      );
+      const x = friendsClan(s, d, (id) => score(id, uid) > 25 || d.former.includes(id));
       if (x) d.invites.push(x.id);
     }
   });
 
   function visible(s, d, id) {
-    const c = find(d, id);
     if (id !== user(s) && ctx.settings.get("npc", s) === false) return null;
+    const c = clanOf(s, d, id);
     return c && (d.show || (id !== user(s) && !c.managed)) ? c : null;
   }
   function match(s, p) {
