@@ -627,6 +627,10 @@ static void testKickoff() {
 		stuck.start(9, 100500);
 		CHECK(!releaseAfterPress(stuck, 100000, 102000, 102000 + kBotWaitMs - 1));
 		CHECK(releaseAfterPress(stuck, 100000, 102000, 102000 + kBotWaitMs));  // never longer than that
+		CHECK(kBotWaitMs > 30000);                                       // SeerV6: about 30 s on a slow disk
+		CHECK(!startWithoutBots(0, 200000));                             // nothing pressed yet
+		CHECK(!startWithoutBots(102000, 102000 + kBotSkipMs - 1));       // a double press is not "without them"
+		CHECK(startWithoutBots(102000, 102000 + kBotSkipMs));
 		BotWait late;
 		late.reset(100000);
 		CHECK(late.ready(4, 103000) && late.started() == 1 && !late.pending());  // a ready without its start counts

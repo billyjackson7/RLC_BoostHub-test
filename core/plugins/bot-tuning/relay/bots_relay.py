@@ -40,6 +40,7 @@ is run directly, as if we were not there. A bot must never stand still because o
 """
 
 import json
+import math
 import os
 import random
 import socket
@@ -68,7 +69,10 @@ MAX_MESSAGE = 65535
 
 def note(msg):
     line = f"[bots relay {os.getpid()}] {msg}"
-    print(line, flush=True)
+    try:
+        print(line, flush=True)
+    except (OSError, ValueError):      # no output any more, or a name it can't write: never the bot's problem
+        pass
     if LOG_FILE:
         try:
             with open(LOG_FILE, "a", encoding="utf-8") as out:
@@ -98,6 +102,13 @@ def framed(body):
     return len(body).to_bytes(2, "big") + body
 
 
+def sound(value):
+    """A stick value as the game takes it: a number from -1 to 1 (a bot's NaN or infinity would stay in the car)."""
+    v = float(value)
+    return max(-1.0, min(1.0, v)) if math.isfinite(v) else 0.0
+
+
+AXES = ("throttle", "steer", "pitch", "yaw", "roll")
 CONTROL_FIELDS = ("throttle", "steer", "pitch", "yaw", "roll", "jump", "boost", "handbrake", "use_item")
 
 
@@ -439,8 +450,10 @@ class Brain:
             if self.human.on:
                 with self.lock:
                     seen = self.seen.get(index)
-            if ov is not None or seen is not None:
+            if ov is not None or seen is not None or out is not wanted:
                 values = {k: getattr(out, k) for k in CONTROL_FIELDS}
+                for k in AXES:
+                    values[k] = sound(values[k])
                 if ov is not None:
                     values = R.apply(values, ov)
                 if seen is not None and (ov is None or ov.rule != "quick"):
@@ -449,6 +462,8 @@ class Brain:
                         shaper = self.shapers[index] = H.Shaper(self.human, seed=os.getpid() * 31 + index)
                     me, ball, now, kickoff = seen
                     values = shaper.controls(values, me, ball, now, kickoff)
+                for k in AXES:
+                    values[k] = sound(values[k])
                 values["jump"], values["boost"] = bool(values["jump"]), bool(values["boost"])
                 values["handbrake"], values["use_item"] = bool(values["handbrake"]), bool(values["use_item"])
                 out = self.flat.ControllerState(**values)
@@ -464,6 +479,11 @@ class Link:
     def __init__(self, bot, server, brain, flat):
         self.bot, self.server, self.brain, self.flat = bot, server, brain, flat
         self.closed = False
+        self.ended = None          # who hung up first and how it looked then (the log)
+        self.end_lock = threading.Lock()
+        self.opened = time.monotonic()
+        self.n_up = self.n_down = 0
+        self.empty = set()         # sides that sent a message without content (said once each)
         self.up_lock = threading.Lock()
         # light bots: the server is read as fast as it comes and the bot gets what light.Gate lets on
         self.gate = L.Gate(brain.level) if brain.level else None
@@ -476,7 +496,14 @@ class Link:
         if self.gate is not None:
             threading.Thread(target=self.to_bot, daemon=True).start()
 
-    def close(self):
+    def close(self, why="the relay ended"):
+        with self.end_lock:
+            first = self.ended is None
+            if first:
+                self.ended = why
+        if first:
+            note(f"{self.brain.load.name}: connection closed after {time.monotonic() - self.opened:.0f} s: {why} "
+                 f"({self.n_down} messages to the bot, {self.n_up} from it)")
         self.closed = True
         if self.gate is not None:
             self.gate.close()
@@ -490,6 +517,12 @@ class Link:
             except OSError:
                 pass
 
+    def left_out(self, side):
+        """A message without content (length 0) says nothing and no bot can read it: the Python bots end over it."""
+        if side not in self.empty:
+            self.empty.add(side)
+            note(f"{self.brain.load.name}: an empty message from the {side} was left out")
+
     def is_init(self, body):
         try:
             return isinstance(self.flat.InterfacePacket.unpack(body).message, getattr(self.flat, "InitComplete", ()))
@@ -502,11 +535,16 @@ class Link:
 
     def upstream(self):
         """Bot -> server: as it came, but for the controls of a car a rule or the hold changes."""
+        why = "the bot hung up"
         try:
             while True:
                 body = read_message(self.bot)
                 if body is None:
                     break
+                if not body:
+                    self.left_out("bot")
+                    continue
+                self.n_up += 1
                 kind = self.bot_kinds.of(body)
                 if not self.brain.load.ready and (kind == "init" or (kind is None and self.is_init(body))):
                     # the bot has loaded (RLBot's InitComplete, sent once after the bot's initialize)
@@ -526,9 +564,9 @@ class Link:
                     except Exception as exc:
                         self.brain.fail("reading the bot", exc)
                 self.send_up(body)
-        except OSError:
-            pass
-        self.close()
+        except Exception as exc:   # whatever it was: a thread that ends must hang up, or the car stands for good
+            why = f"bot -> server: {exc!r}"
+        self.close(why)
 
     def for_bot(self, body, kind):
         """A server message as the bot gets it: as it came, but for the boost pads of an unusual arena."""
@@ -543,11 +581,16 @@ class Link:
 
     def downstream(self):
         """Server -> bot: as it came (for_bot); read after it has gone on (light bots: handed to the gate first)."""
+        why = "RLBotServer hung up"
         try:
             while True:
                 body = read_message(self.server)
                 if body is None:
                     break
+                if not body:
+                    self.left_out("server")
+                    continue
+                self.n_down += 1
                 kind = self.brain.kinds.of(body)
                 ours = framed(self.for_bot(body, kind))
                 if self.gate is None:
@@ -557,21 +600,22 @@ class Link:
                 for extra in self.brain.server_message(body, kind):
                     if len(extra) <= MAX_MESSAGE:
                         self.send_up(extra)
-        except OSError:
-            pass
-        self.close()
+        except Exception as exc:
+            why = f"server -> bot: {exc!r}"
+        self.close(why)
 
     def to_bot(self):
         """Light bots: here -> bot, what the gate lets on, as fast as the bot takes it."""
+        why = "the relay ended"
         try:
             while True:
                 item = self.gate.take()
                 if item is None:
                     break
                 self.bot.sendall(item[1])
-        except OSError:
-            pass
-        self.close()
+        except Exception as exc:
+            why = f"relay -> bot: {exc!r}"
+        self.close(why)
 
 
 def kill_tree(proc):
@@ -642,6 +686,8 @@ def serve(spec, flat, listener, server, brain, child_env=None):
         kill_tree(child)
         for l in links:
             l.close()
+        if not brain.load.ready and brain.load.loaded():
+            note(f"{brain.load.name}: ended before it had loaded, the kickoff does not wait for it")
     code = child.poll()
     return 0 if links else (code or 0)
 
