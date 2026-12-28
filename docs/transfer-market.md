@@ -81,9 +81,11 @@ that did well makes contracts longer before they end. Fees and wages stay inside
 
 **New organisations** (`orgs.js`, `orgs.json`, issue 148). Every summer about 3 % of the clubs change hands, at most
 eight. An up-and-coming team of a small club is bought: the three go on under the new name with its money, its points and
-its aims. Or a club of the lower part closes and an organisation builds a new team from the region's free players. 133
+its aims. Or a club of the lower part closes and an organisation builds a new team from the region's free players. 124
 names in three sizes: big ones (Team Liquid, Cloud9 ...) only buy strong teams and look for the best, small ones cannot
-pay them. The names are those of the packs World plus ships and made-up ones; World plus draws the crests, no logo of
+pay them. Half of the names are esports organisations that once had a
+Rocket League team, as the packs World plus ships know them, the others are made up; football clubs, brands from outside
+esports and organisations that stand for one person are left out; World plus draws the crests, no logo of
 anybody is used. Old matches and titles keep the old club's name (the editor's way of closing a club). Clubs somebody
 made or changed by hand (editor, My world, World editor) are never closed or bought.
 
@@ -94,8 +96,10 @@ negotiating with or scouting, who has just signed, legends on their one-season c
 career together (the host's hub decides for all). On the Road to Pro moves and money are lively, but no clubs change
 hands, because its scene knows them by name.
 
-**A running career** changes from the next window on; its first window has 40 % of the usual changes, and no club changes
-hands before the summer after it. Balances saved up over years go down over years.
+**A career that was already running** when the plugin sees it first stays as before: the setting is written down as "As
+before" and one mail says what there is and where to switch it on. Careers that begin with this version are lively. Whoever
+switches it on gets it from the next window on: the first one has 40 % of the usual changes, and no club changes hands
+before the summer after it. Balances saved up over years go down over years.
 
 ## Measured, before and after
 
