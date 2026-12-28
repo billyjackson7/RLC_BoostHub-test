@@ -560,7 +560,9 @@ module.exports = function activate(ctx) {
     if (!region) return null;
     // the team of a free agent (Road to Pro) is no club: it plays the Opens in its own scene, from the open bracket on
     const teams = state.teams.filter((t) => t && t.region === region && !t.national && !t.rlcFreeAgent);
-    const size = Number(league("EVENT_FIELD")) || FIELD;
+    // (the player can give the Opens another number of clubs: plugin event-formats)
+    const formats = ctx.services.has("event-formats") ? ctx.services.get("event-formats") : null;
+    const size = (formats && formats.openSize(state, ev)) || Number(league("EVENT_FIELD")) || FIELD;
     if (teams.length <= size) return null;
     const data = store.get(state);
     data.fields = data.fields && typeof data.fields === "object" ? data.fields : {};

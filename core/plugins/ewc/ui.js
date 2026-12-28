@@ -81,7 +81,7 @@ module.exports = function activate(ctx) {
   const placeRange = (p, prizes) => {
     const lines = prizes.map((x) => x.place).sort((a, b) => a - b);
     const next = lines.find((x) => x > p);
-    const last = next ? next - 1 : 16;
+    const last = next ? next - 1 : (prizes[0] && prizes[0].to) || 16;
     return last > p ? `${place(p)}–${place(last)}` : place(p);
   };
   const dateRange = (ev) => `${shortDate(ev.startDate)} – ${shortDate(ev.endDate)}`;
@@ -282,7 +282,7 @@ module.exports = function activate(ctx) {
   /** the line under the page title: the season, the dates, the stage */
   function headSub(v, ev) {
     const stage = { pending: L("Noch nicht ausgelost", "Not drawn yet"), groups: L("Gruppenphase", "Group stage"), playoffs: L("Playoffs", "Playoffs"), done: L("Beendet", "Finished"), skipped: L("Diese Saison nicht", "Not this season") }[ev.stage];
-    return [t(L("Saison {s} · 3v3 · 16 Clubs", "Season {s} · 3v3 · 16 clubs"), { s: v.season }), dateRange(ev), stage ? t(stage) : null].filter(Boolean).join(" · ");
+    return [ev.size && ev.size !== 16 ? t(L("Saison {s} · 3v3 · {n} Clubs", "Season {s} · 3v3 · {n} clubs"), { s: v.season, n: ev.size }) : t(L("Saison {s} · 3v3 · 16 Clubs", "Season {s} · 3v3 · 16 clubs"), { s: v.season }), dateRange(ev), stage ? t(stage) : null].filter(Boolean).join(" · ");
   }
 
   /** one strip under the head: your club, the winner when there is one, then the facts as numbers without boxes */
