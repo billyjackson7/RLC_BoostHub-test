@@ -38,11 +38,12 @@ module.exports = function activate(ctx) {
   /** a peak with its rank: "1,550 · Grand Champion I · Div II" (slipz: the peak as a rank too) */
   const peakText = (mmr, pr) => (mmr == null ? "–" : pr ? `${fmt(mmr)} · ${rankLabel(pr.tier, pr.div)}` : fmt(mmr));
   /** the short form for tight places: "GC3 DIV3", "SSL" (rating.js rankShort) */
-  const rankShort = (tier, div) => (tier == null || tier < 0 ? "" : `${RK.shortOf(tier)}${div ? ` DIV${div}` : ""}`);
+  const rankShort = (tier, div) => (tier == null || tier < 0 ? "" : `${RK.shortOf(tier)}${div && tier !== 21 ? ` DIV${div}` : ""}`);
   /** a peak in a tight place: "1,795 · GC3 DIV3" */
   const peakShort = (mmr, pr) => (mmr == null ? "–" : pr ? `${fmt(mmr)} · ${rankShort(pr.tier, pr.div)}` : fmt(mmr));
   const rankLabel = (tier, div, withDiv = true) => {
     if (tier == null || tier < 0) return t(L("Nicht platziert", "Unranked"));
+    if (tier === 21) withDiv = false; // the Supersonic Legend has none
     const step = stepOf(tier);
     const name = familyName(familyOf(tier)) + (step ? ` ${RK.STEPS[step]}` : "");
     return withDiv && div ? `${name} · Div ${ROMAN[div - 1]}` : name;

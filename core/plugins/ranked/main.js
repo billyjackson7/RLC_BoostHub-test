@@ -4372,7 +4372,7 @@ module.exports = function activate(ctx) {
       tier: r.i,
       div: r.div,
       next: r.hi,
-      nextTier: r.up == null ? r.i + 1 : r.up,
+      nextTier: r.hi == null ? null : r.up == null ? r.i + 1 : r.up,
       lo: r.lo,
       peak: m.peak,
       peakRank: pl.done ? peakRank(m.peak, mode) : null,
