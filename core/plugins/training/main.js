@@ -151,6 +151,7 @@ module.exports = function activate(ctx) {
       d.totals.xp = (Number(d.totals.xp) || 0) + got;
       note(d, { date: state.currentDate, kind: "goal", goal: g.id, target: g.target, xp: got });
       push("goal", { goal: g.id, xp: got });
+      ctx.events.emit("training:goal", { state, goal: g.id });
       toastInGame(L("WOCHENZIEL", "WEEKLY GOAL"), L(`Geschafft: +${got} XP`, `Done: +${got} XP`));
     }
   }

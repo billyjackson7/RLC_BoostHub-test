@@ -1753,6 +1753,7 @@ module.exports = function activate(ctx) {
     const prize=Circuit.prizeFor(e,place);
     const prizeShare=Math.round(prize*(en.strict && e.mode===3?0.4:1/e.mode));
     Life.finish(r,en,champion,place);
+    ctx.events.emit("road-to-pro:cup", { state, id: eventId, place, small: e.tier === "G" });
 
     // Living series promotion
     const promoMsg = World.growSeries(r, e, champion || (result?.fieldQuality||0)>=0.5);
