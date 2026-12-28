@@ -1798,7 +1798,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 **Fixed**
 - Co-op: a friend could stand in the lists several times.
-- The menu inside Rocket League: some clicks did nothing while the page was drawing itself anew, and the page behind showed through the match screen.
+- The menu inside Rocket League: a click could be lost while the page was drawing itself anew, and an open window could show through the match screen. If you still see either, please tell us.
 
 **Good to know**
 - If you play together, everybody needs this version. In a career with friends the host chooses whether there is an inventory; items and money are your own.
