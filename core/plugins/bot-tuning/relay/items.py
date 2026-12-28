@@ -19,7 +19,9 @@ import json
 import math
 import os
 import random
+import re
 import time
+import unicodedata
 
 from ingame import write_command
 
@@ -211,7 +213,9 @@ def kind_of(kind, own=""):
 
 
 def fold(name):
-    return "".join(c for c in str(name).lower() if c.isascii() and c.isalnum())
+    """a name to compare: without a clan tag in front, a crew role behind ("[GG] Kerian | Tester") and accents"""
+    core = re.sub(r"^\[[^\]]*\] (?=.)", "", str(name)).rsplit(" | ", 1)[0]
+    return "".join(c for c in unicodedata.normalize("NFKD", core).lower() if c.isascii() and c.isalnum())
 
 
 class Held:
@@ -253,14 +257,22 @@ class Held:
         except (OSError, ValueError, TypeError, AttributeError):
             return False                           # written this very moment: the next look
 
+    def named(self, name, team):
+        """the one car of the file that has this name, else None"""
+        there = [c for c in self.cars or () if c.get("team") == team and fold(c.get("name", "")) == fold(name) != ""]
+        return there[0] if len(there) == 1 else None
+
     def pair(self, cars, standing=False):
-        """Which car is which in the file, by where they are: called when it has just been written. The names do not say it:
-        a team's crew bots can carry each other's in the game (seen 2026-12-28, one relay pressed for another car).
+        """The cars whose names the file does not have (one without a Latin letter, two alike): which one is which there, by
+        where they are. Called when it has just been written.
 
         `standing`: the cars wait for a kickoff, every one is where the file says. In play only a car nobody has placed yet
         is looked for, and never with another one near it. What a kickoff has said holds until the next one."""
         late = self.clock() * 1000.0 - self.at
         if late > (400.0 if standing else 250.0):
+            return
+        lost = {m.index for m in cars if self.named(m.name, m.team) is None}
+        if not lost:
             return
         names = [(c.get("team"), c.get("name")) for c in self.cars or ()]
         for c in self.cars or ():
@@ -273,7 +285,7 @@ class Held:
             if near[0][0] > (80.0 if standing else 600.0) or far < 2.0 * near[0][0] + (300.0 if standing else 700.0):
                 continue
             index = near[0][1]
-            if standing or not self.knows(index):
+            if index in lost and (standing or not self.knows(index)):
                 self.whose[index] = c["name"]
 
     def knows(self, index):
@@ -282,13 +294,13 @@ class Held:
 
     def of(self, name, team, index=None):
         """the power-up of this car, "" for none, None when nobody knows which car in the file it is"""
-        ours = [c for c in self.cars or () if c.get("team") == team]
-        there = [c for c in ours if index in self.whose and c.get("name") == self.whose[index]]
-        if len(there) != 1:                        # not placed yet: only a name that is his beyond doubt
-            there = [c for c in ours if fold(c.get("name", "")) == fold(name) != ""]
-        if len(there) != 1:
-            return None
-        return "" if there[0].get("used") else kind_of(there[0].get("kind"), there[0].get("own", ""))
+        car = self.named(name, team)
+        if car is None:
+            there = [c for c in self.cars or () if index in self.whose and (c.get("team"), c.get("name")) == (team, self.whose[index])]
+            if len(there) != 1:
+                return None
+            car = there[0]
+        return "" if car.get("used") else kind_of(car.get("kind"), car.get("own", ""))
 
 
 class Hands:

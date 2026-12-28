@@ -148,7 +148,8 @@ class ItemsTest(unittest.TestCase):
             os.utime(os.path.join(box, "rumble.json"), ns=(1, 2))
             held.look()
             self.assertEqual(held.of("J\u00f6sh.", 0), "freezer")
-            self.assertIsNone(held.of("Josh.", 0), "another spelling, nobody has placed it: nothing is pressed")
+            self.assertEqual(held.of("[GG] Josh. | Tester", 0), "freezer", "without clan tag, crew role and accents")
+            self.assertIsNone(held.of("Joshua", 0), "nobody has placed it: nothing is pressed")
             self.assertEqual(held.of("Nico", 0), "", "it has none")
             self.assertEqual(held.of("Bot", 0), "", "at work already")
             self.assertIsNone(held.of("Nico", 1), "nobody of that team")
@@ -158,46 +159,45 @@ class ItemsTest(unittest.TestCase):
     def written(self, held, ms, *cars):
         held.cars, held.at = list(cars), ms
 
-    def test_cars_are_told_apart_by_where_they_are_not_by_name(self):
-        """in the game a team's crew bots carried each other's names: every relay pressed for another car"""
+    def test_a_car_the_file_has_no_name_for_is_found_by_where_it_stands(self):
         now = [1000.0]
         held = I.Held(None, clock=lambda: now[0])
         car = lambda name, x, kind, team=1: {"name": name, "team": team, "x": x, "y": 0, "kind": kind, "own": "", "used": False}  # noqa: E731
         swapper, tornado = "SpecialPickup_Swapper_TA", "SpecialPickup_Tornado_TA"
-        a, b, c = R.Car(3, 1, x=0), R.Car(4, 1, x=512), R.Car(0, 0, x=0)
-        # the kickoff: they stand 512 apart
-        self.written(held, 999900.0, car("B", 0, swapper), car("A", 512, tornado), car("C", 0, "", 0))
-        self.assertIsNone(held.of("A | Tester", 1, 3), "a name that is not exactly his says nothing")
+        a, b, c = R.Car(3, 1, x=0, name="\u3086\u308a"), R.Car(4, 1, x=512, name="B | Tester"), R.Car(0, 0, x=0, name="C")
+        self.written(held, 999900.0, car("Slider", 0, swapper), car("B", 512, tornado), car("C", 0, "", 0))
+        self.assertIsNone(held.of(a.name, 1, 3))
         held.pair([a, b, c], standing=True)
-        self.assertEqual(held.of("A | Tester", 1, 3), "swapper")
-        self.assertEqual(held.of("B | Tester", 1, 4), "tornado")
+        self.assertEqual(held.whose, {3: "Slider"}, "only the car without its name")
+        self.assertEqual(held.of(a.name, 1, 3), "swapper")
+        self.assertEqual(held.of(b.name, 1, 4), "tornado", "by its name, wherever it is")
         # in play a placed car stays who it is, whoever is where
-        self.written(held, 999900.0, car("B", 3000, swapper), car("A", 0, tornado))
-        held.pair([a, R.Car(4, 1, x=3000)])
-        self.assertEqual(held.of("A | Tester", 1, 3), "swapper")
+        self.written(held, 999900.0, car("Slider", 3000, swapper), car("Other", 0, tornado))
+        held.pair([a])
+        self.assertEqual(held.of(a.name, 1, 3), "swapper")
         # the next kickoff may say otherwise
-        self.written(held, 999900.0, car("A", 0, tornado), car("B", 512, swapper))
-        held.pair([a, b, c], standing=True)
-        self.assertEqual(held.of("A | Tester", 1, 3), "tornado")
+        held.pair([a], standing=True)
+        self.assertEqual(held.of(a.name, 1, 3), "tornado")
 
     def test_in_play_only_an_unknown_car_is_placed_and_never_beside_another(self):
         now = [1000.0]
         held = I.Held(None, clock=lambda: now[0])
         car = lambda name, x: {"name": name, "team": 1, "x": x, "y": 0, "kind": "SpecialPickup_Swapper_TA", "own": "", "used": False}  # noqa: E731
+        two = lambda x, y: [R.Car(3, 1, x=x, name="?"), R.Car(4, 1, x=y, name="!")]  # noqa: E731
         self.written(held, 999900.0, car("B", 0), car("A", 600))
-        held.pair([R.Car(3, 1, x=30), R.Car(4, 1, x=630)])
+        held.pair(two(30, 630))
         self.assertEqual(held.whose, {}, "two cars close together")
         self.written(held, 999900.0, car("B", 0), car("A", 3000))
         now[0] += 1
-        held.pair([R.Car(3, 1, x=100), R.Car(4, 1, x=2900)])
+        held.pair(two(100, 2900))
         self.assertEqual(held.whose, {}, "an old file says nothing about where they are now")
         now[0] -= 1
-        held.pair([R.Car(3, 1, x=100), R.Car(4, 1, x=2900)])
+        held.pair(two(100, 2900))
         self.assertEqual(held.whose, {3: "B", 4: "A"})
-        # two of one name: neither is placed, nothing is pressed
+        # two of one name in the file: neither is placed, nothing is pressed
         held.whose.clear()
         self.written(held, 999900.0, car("Bot", 0), car("Bot", 3000))
-        held.pair([R.Car(3, 1, x=0), R.Car(4, 1, x=3000)], standing=True)
+        held.pair([R.Car(3, 1, x=0, name="Bot"), R.Car(4, 1, x=3000, name="Bot")], standing=True)
         self.assertIsNone(held.of("Bot", 1, 3))
 
     def test_without_the_plugin_nothing_is_pressed(self):
