@@ -7,6 +7,13 @@
  *
  * A row: { name, team (0 blue, 1 orange), me, bot, goals, assists, saves, shots, score, bonus?, mmr? }. `bonus` is what
  * of the points came from touches, centres and clears: the points are always the numbers' own plus that.
+ *
+ * What no scoreboard can say (issue 134), the same for the pause menu inside Rocket League (gamemenu.cpp "Set result"):
+ *  - nobody assists their own goal: a player's assists and goals together are at most the team's goals;
+ *  - a team has no more assists than goals;
+ *  - a goal is a shot, and so is what the other side saves: a team's shots are at least its goals plus the saves
+ *    against it.
+ * What depends on a number follows it. The user's own numbers are the last to give way.
  */
 
 const MAX = 99;
@@ -25,6 +32,42 @@ const pointsOf = (p) => p.goals * 100 + p.assists * 50 + p.saves * 50 + p.shots 
 const sideOf = (rows, team) => rows.filter((p) => p.team === team);
 /** @param {any[]} side @param {string} key */
 const sum = (side, key) => side.reduce((n, p) => n + p[key], 0);
+
+/**
+ * No more assists than there can be: for each player the team's goals without their own, for the team its goals. Too
+ * many go from the last player on, `keep` (whose number was just entered) after the others and the user last of all.
+ * @param {any[]} side @param {number} goals @param {any} [keep]
+ */
+function trimAssists(side, goals, keep) {
+  for (const p of side) p.assists = Math.min(p.assists, Math.max(0, goals - p.goals));
+  const late = (/** @type {any} */ p) => (p.me ? 2 : p === keep ? 1 : 0);
+  let over = sum(side, "assists") - goals;
+  for (const p of side.slice().reverse().sort((a, b) => late(a) - late(b))) {
+    if (over <= 0) break;
+    const cut = Math.min(over, p.assists);
+    p.assists -= cut;
+    over -= cut;
+  }
+}
+
+/**
+ * Every save was a shot of the other side that did not go in. Shots that are missing go to that side's players, always
+ * to the one with the fewest of them; the user only gets some when nobody else is there.
+ * @param {any[]} rows
+ */
+function coverSaves(rows) {
+  for (const team of [0, 1]) {
+    const side = sideOf(rows, team);
+    const others = side.filter((p) => !p.me);
+    const takers = others.length ? others : side;
+    for (const p of side) p.shots = Math.max(p.shots, p.goals);
+    for (let open = sum(sideOf(rows, 1 - team), "saves") - (sum(side, "shots") - sum(side, "goals")); open > 0 && takers.length; open--) {
+      const p = takers.reduce((a, b) => (b.shots - b.goals < a.shots - a.goals ? b : a));
+      p.shots++;
+      p.score = (Number(p.score) || 0) + 10;
+    }
+  }
+}
 
 /**
  * How much everybody has to do with what happens, by their MMR against the lobby's. Somebody whose MMR is not known
@@ -96,31 +139,33 @@ function draftOf(live) {
     const row = { name: String(p.name || ""), team: p.team, bot: !!p.bot, me: !!p.me, goals: count(p.goals), assists: count(p.assists), saves: count(p.saves), shots: count(p.shots), score: 0, bonus: 0, mmr: Number(p.mmr) || null };
     row.shots = Math.max(row.shots, row.goals);
     row.bonus = count(count(p.score, 20000) - pointsOf(row), BONUS_MAX);
+    row.own = row.shots;
     return row;
   });
   return fit({ score: [count(live.score[0]), count(live.score[1])], overtime: !!live.overtime, myTeam: live.myTeam === 1 ? 1 : 0, players });
 }
 
-/** everything that follows from the score and the goals: assists that cannot be, the points @param {Draft} d @returns {Draft} */
-function fit(d) {
+/**
+ * Everything that follows from the numbers: assists that cannot be go, saves get the shots they were, the points.
+ * `own` keeps a player's shots as they were entered: with fewer saves again the shots go back too.
+ * @param {Draft} d @param {any} [keep] whose number was just entered @returns {Draft}
+ */
+function fit(d, keep) {
   for (const team of [0, 1]) {
     const side = sideOf(d.players, team);
     d.score[team] = Math.min(MAX, Math.max(d.score[team], sum(side, "goals")));
-    trimAssists(side, d.score[team]);
-    for (const p of side) p.score = pointsOf(p);
+    trimAssists(side, d.score[team], keep);
   }
+  for (const p of d.players) p.shots = p.own = Math.max(p.own, p.goals);
+  coverSaves(d.players);
+  for (const p of d.players) p.score = pointsOf(p);
   return d;
 }
 
-/** nobody assists their own goal, and a team has no more assists than goals @param {any[]} side @param {number} goals */
-function trimAssists(side, goals) {
-  for (const p of side) p.assists = Math.min(p.assists, Math.max(0, goals - p.goals));
-  for (let over = sum(side, "assists") - goals, i = side.length - 1; over > 0 && i >= 0; i--) {
-    const cut = Math.min(over, side[i].assists);
-    side[i].assists -= cut;
-    over -= cut;
-  }
-}
+/** the lowest score a team can have: what its players scored, and what the user's own goals and assists need @param {Draft} d @param {number} team */
+const leastScore = (d, team) => sideOf(d.players, team).reduce((n, p) => (p.me ? Math.max(n, p.goals + p.assists) : n), sum(sideOf(d.players, team), "goals"));
+/** the most assists a player can have @param {Draft} d @param {any} p */
+const mostAssists = (d, p) => Math.max(0, d.score[p.team] - p.goals);
 
 /** @param {Draft} d @returns {Draft} */
 const copy = (d) => ({ ...d, score: [...d.score], players: d.players.map((p) => ({ ...p })) });
@@ -136,17 +181,19 @@ function step(d, i, key, by) {
   if (!p || !["goals", "assists", "saves", "shots"].includes(key)) return out;
   const was = p[key];
   p[key] = count(was + by, key === "shots" ? 199 : MAX);
-  // a new goal is a new shot, and one that never was takes its shot along
-  if (key === "goals") p.shots = Math.max(p.goals, p.shots + p.goals - was);
-  p.shots = Math.max(p.shots, p.goals);
-  if (key === "goals") out.score[p.team] = count(out.score[p.team] + p.goals - was);
-  return fit(out);
+  if (key === "shots") p.own = p.shots;
+  if (key === "goals") {
+    // a new goal is a new shot, and one that never was takes its shot along
+    p.own = Math.max(p.goals, p.own + p.goals - was);
+    out.score[p.team] = Math.min(MAX, Math.max(leastScore(out, p.team), out.score[p.team] + p.goals - was));
+  }
+  return fit(out, p);
 }
 
-/** one press on + or - at a team's score: not under what its players scored @param {Draft} d @param {number} team @param {number} by */
+/** one press on + or - at a team's score: not under leastScore @param {Draft} d @param {number} team @param {number} by */
 function stepScore(d, team, by) {
   const out = copy(d);
-  out.score[team] = count(out.score[team] + by);
+  out.score[team] = Math.max(leastScore(out, team), count(out.score[team] + by));
   return fit(out);
 }
 
@@ -171,7 +218,7 @@ const whyNot = (d) => (d.score[0] === d.score[1] ? "draw" : "");
 function realistic(d, rand = Math.random) {
   const out = copy(d);
   const weight = weightsOf(out.players);
-  for (const p of out.players) Object.assign(p, { assists: 0, saves: 0, shots: p.goals, bonus: 0, score: 0 });
+  for (const p of out.players) Object.assign(p, { assists: 0, saves: 0, shots: p.goals, own: 0, bonus: 0, score: 0 });
   for (const team of [0, 1]) {
     const side = sideOf(out.players, team);
     const others = side.filter((p) => !p.me);
@@ -187,6 +234,7 @@ function realistic(d, rand = Math.random) {
       }
   }
   play(out.players, inOvertime(out) ? 1.1 : 1, rand);
+  for (const p of out.players) p.own = p.shots;
   return fit(out);
 }
 
@@ -206,6 +254,6 @@ function random(d, rand = Math.random) {
   return realistic(out, rand);
 }
 
-module.exports = { count, pointsOf, weightsOf, pick, play, trimAssists, draftOf, step, stepScore, turnOvertime, overtimeFits, inOvertime, openGoals, whyNot, realistic, random };
+module.exports = { count, pointsOf, weightsOf, pick, play, trimAssists, coverSaves, draftOf, step, stepScore, leastScore, mostAssists, turnOvertime, overtimeFits, inOvertime, openGoals, whyNot, realistic, random };
 // the window has no require between a plugin's files: ui.js reads it from here
 if (typeof ctx === "object" && ctx) ctx.simRestStats = module.exports;

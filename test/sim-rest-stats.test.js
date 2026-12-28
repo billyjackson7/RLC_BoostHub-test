@@ -213,3 +213,100 @@ test("set result: the window gets the numbers' file before the panel", () => {
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, "../core/plugins/sim-rest/plugin.json"), "utf8"));
   assert.deepEqual(m.renderer, ["stats.js", "ui.js"]);
 });
+
+// ------------------------------------------------------------------ numbers that cannot be (issue 134)
+
+/** what Rocket League could never show @param {any[]} rows @param {number[]} score */
+function possible(rows, score, why) {
+  for (const team of [0, 1]) {
+    const side = rows.filter((p) => p.team === team);
+    assert.ok(sum(side, "assists") <= score[team], `${why}: a team's assists`);
+    assert.ok(sum(side, "shots") >= sum(side, "goals") + sum(rows, "saves", 1 - team), `${why}: ${sum(rows, "saves", 1 - team)} saves of ${sum(side, "shots") - sum(side, "goals")} shots`);
+    for (const p of side) assert.ok(p.shots >= p.goals && p.goals + p.assists <= score[team], `${why}: ${p.name}`);
+  }
+}
+
+test("impossible numbers: both games of the report come out as games that can be", () => {
+  // 3:1 with 20 saves against three shots that were no goals, and 5:1 with four goals and five assists of one player
+  const saves = logic.enteredResult({ score: [3, 1], players: [row("me", 0, { goals: 2, assists: 3, saves: 20, shots: 2 }), row("a", 0, { goals: 1, shots: 1 }), row("b", 0), row("x", 1, { assists: 1, saves: 1, shots: 2 }), row("y", 1, { goals: 1, shots: 2 }), row("z", 1)] });
+  possible(saves.players, [3, 1], "saves");
+  assert.deepEqual(saves.players.slice(0, 1).map((p) => [p.goals, p.assists, p.saves, p.shots]), [[2, 1, 20, 2]], "their own goals and saves stay");
+  assert.deepEqual(saves.players.slice(3).map((p) => p.shots), [7, 8, 6], "21 shots, shared out");
+  const alone = logic.enteredResult({ score: [5, 1], players: [row("me", 0, { goals: 4, assists: 5, shots: 4 }), row("a", 0, { goals: 1, shots: 1 }), row("b", 0, { shots: 1 }), row("x", 1, { goals: 1, saves: 1, shots: 1 }), row("y", 1, { assists: 1, saves: 1 }), row("z", 1)] });
+  possible(alone.players, [5, 1], "assists");
+  assert.equal(alone.players[0].assists, 1);
+  assert.equal(alone.players[0].shots, 4, "the shot that is missing was a team-mate's");
+});
+
+test("impossible numbers: whatever is pressed in the hub's panel, in any order, it stays a game", () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const rand = rng(seed * 97);
+    const size = 1 + (seed % 3);
+    let d = X.draftOf({ score: [2, 1], overtime: false, myTeam: 0, players: six({ goals: 1, shots: 2, saves: 3 }).filter((p, i) => i % 3 < size) });
+    for (let n = 0; n < 60; n++) {
+      const i = Math.floor(rand() * d.players.length);
+      const key = ["goals", "assists", "saves", "shots"][Math.floor(rand() * 4)];
+      const by = rand() < 0.65 ? 1 : -1;
+      const was = d;
+      d = rand() < 0.15 ? X.stepScore(d, Math.floor(rand() * 2), by) : X.step(d, i, key, by);
+      possible(d.players, d.score, `${seed}/${n} ${key} ${by}`);
+      if (d.players.length > 2 && by > 0) {
+        const mine = (x) => x.players.filter((p) => p.me).map((p) => [p.goals, p.assists, p.saves, p.shots]).flat();
+        const other = d.players[i];
+        if (!other.me) assert.deepEqual(mine(d), mine(was), "somebody else's number never changes the user's");
+      }
+      sound(d, `${seed}/${n}`);
+    }
+    // what arrives is what the panel showed; open goals go to the mates
+    if (X.whyNot(d)) continue;
+    const r = logic.enteredResult({ ...d }, rand);
+    possible(r.players, d.score, "handed in " + seed);
+    if (!X.openGoals(d)) assert.deepEqual(r.players.map((p) => [p.goals, p.assists, p.saves, p.shots, p.score]), d.players.map((p) => [p.goals, p.assists, p.saves, p.shots, p.score]));
+  }
+});
+
+test("impossible numbers: saves bring the other side's shots and take them back again", () => {
+  let d = X.draftOf({ score: [2, 1], overtime: false, myTeam: 0, players: [row("me", 0, { goals: 1, shots: 1 }), row("a", 0, { goals: 1, shots: 1 }), row("x", 1, { goals: 1, shots: 2 }), row("y", 1)] });
+  for (let i = 0; i < 6; i++) d = X.step(d, 0, "saves", 1);
+  assert.deepEqual(d.players.slice(2).map((p) => p.shots), [4, 3]);
+  for (let i = 0; i < 5; i++) d = X.step(d, 0, "saves", -1);
+  assert.deepEqual(d.players.slice(2).map((p) => p.shots), [2, 0], "as they were read");
+  // one more assist for a mate takes another mate's, never the user's
+  let e = X.draftOf({ score: [3, 0], overtime: false, myTeam: 0, players: [row("me", 0, { assists: 1 }), row("a", 0, { assists: 2 }), row("b", 0, { goals: 1 }), row("x", 1)] });
+  e = X.step(e, 2, "assists", 1);
+  assert.deepEqual(e.players.map((p) => p.assists), [1, 1, 1, 0]);
+  assert.equal(X.step(X.step(e, 2, "assists", 1), 2, "assists", 1).players[0].assists, 1);
+  assert.equal(X.leastScore(e, 0), 1);
+});
+
+test("impossible numbers: goals nobody has go to somebody whose assists still fit", () => {
+  for (let i = 1; i < 40; i++) {
+    const r = logic.enteredResult({ score: [4, 1], players: [row("me", 0, { goals: 1, shots: 1 }), row("a", 0, { assists: 3 }), row("b", 0), row("x", 1, { goals: 1, shots: 1 })] }, rng(i));
+    possible(r.players, [4, 1], "open " + i);
+    assert.equal(r.players[1].assists, 3);
+  }
+});
+
+test("sim the rest: a game that stands impossible ends possible, nothing that was played is taken away", () => {
+  for (let i = 1; i < 60; i++) {
+    const was = six({ saves: 6, score: 300 });
+    const rows = logic.scoreboardAfter(was, 0, { ours: 1, theirs: 1 }, rng(i), 0.6, { secondsLeft: i, overtime: false });
+    possible(rows, [1, 1], "rest " + i);
+    assert.equal(rows[0].saves >= 6 && rows[0].score >= 300, true);
+  }
+});
+
+test("a game without a scoreboard: what the career draws for the others fits the user's numbers, season included", () => {
+  const line = (id, goals, assists, saves, shots) => ({ id, goals, assists, saves, shots, points: goals * 100 + assists * 50 + saves * 50 + shots * 10 });
+  const game = { ourLines: [line(1, 1, 2, 9, 2), line(2, 1, 1, 0, 1), line(3, 0, 1, 1, 2)], theirLines: [line(4, 1, 0, 2, 2), line(5, 0, 0, 1, 1), line(6, 0, 0, 0, 0)], ourShots: 5, theirShots: 3, ourSaves: 10, theirSaves: 3, you: { goals: 1, assists: 2, saves: 9, shots: 2 } };
+  const changed = logic.fitModelled(game, 1);
+  const rows = [game.ourLines, game.theirLines].flatMap((l, team) => l.map((p) => ({ ...p, team, name: String(p.id) })));
+  // (the user's two assists cannot be: one of the two goals was their own)
+  possible(rows, [2, 1], "modelled");
+  assert.deepEqual([game.ourShots, game.theirShots], [sum(rows, "shots", 0), sum(rows, "shots", 1)]);
+  assert.deepEqual(game.you, { goals: 1, assists: 1, saves: 9, shots: 2 });
+  for (const p of rows) assert.equal(p.points, base(p));
+  assert.equal(changed.reduce((n, x) => n + x.shots, 0), sum(rows, "shots") - 8);
+  assert.deepEqual(logic.fitModelled(game, 1), [], "a second time changes nothing");
+  assert.deepEqual(logic.fitModelled(null, 1), []);
+});

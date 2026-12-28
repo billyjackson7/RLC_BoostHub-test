@@ -511,6 +511,21 @@ test("set result on the hub's match screen: the match with everybody's MMR, and 
   kernel.stop();
 });
 
+test("a played game without a scoreboard: the career's own numbers for the others are put right as they are drawn", () => {
+  const game = fakeGame();
+  game.league.run(`function modelledGame(state) {
+    var l = function (id, goals, saves, shots) { return { id: id, goals: goals, assists: 0, saves: saves, shots: shots, points: goals * 100 + saves * 50 + shots * 10 }; };
+    return { ourLines: [l(1, 1, 7, 2)], theirLines: [l(4, 0, 0, 1), l(5, 0, 1, 0)], ourShots: 2, theirShots: 1, ourSaves: 7, theirSaves: 1 };
+  }`);
+  const { kernel } = start(game, packet());
+  const state = { userPlayerId: 1, players: [1, 4, 5].map((id) => ({ id, season: { shots: 10, assists: 0 } })) };
+  const g = game.league.run("modelledGame(__v)", state);
+  assert.deepEqual([...g.theirLines].map((p) => p.shots), [4, 3]);
+  assert.equal(g.theirShots, 7);
+  assert.deepEqual(state.players.map((p) => p.season.shots), [10, 13, 13]);
+  kernel.stop();
+});
+
 test("ranked: the rest goes by the lobby's win chance, and only a match of the player's own is offered", () => {
   const base = { ours: 2, theirs: 2, otShare: 0.5, assistRate: 0.5 };
   const strong = logic.ratesBy(base, 0.8);
