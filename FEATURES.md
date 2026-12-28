@@ -277,7 +277,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - your own YouTube and Twitch channels grow with your Y followers; in a manager career they belong to the club;
   - the Y card and "Create post" open the game's Y; closing Y brings you back to the Social Hub;
   - a red count on Y, YouTube and Twitch (and on the Socials tab) shows where something new is, until you look.
-  - 🛠️ **One browser for all of it:** Y, YouTube, Twitch and Boostcord (every chat and invitation) as four tabs over the menu, in Rocket League and in the hub (Alt+B);
+  - 🛠️ **One browser for all of it:** Y, YouTube, Twitch and Boostcord (every chat and invitation) as four tabs over the menu, in Rocket League and in the hub (B, on a controller View or the touchpad);
 - 🛠️ **YouTube videos.** Upload a video from presets that need something that really happened (latest games, champion run, MVP highlights, tutorial, rival, ranked, event vlog, settings, Q&A) or with your own title; a thumbnail with your face; views, likes, comments and new subscribers day by day; a monthly payout. Club videos in a manager career.
   - YouTube like the real thing: most views come in the first days, some videos flop, and now and then one goes viral (rare, more likely for a title, an overtime winner or a game against a famous pro; how often is a setting). Likes, dislikes and the mood of the comments follow how good and how controversial the video is.
   - Comments that fit the video: they talk about the opponent, the score, the title, the tutorial's mechanic, the rival, mixed with "first!", timestamps, questions, hate and the inside jokes of the channel's regulars. The top comment shows first; you can heart, pin or answer one (a few short answers), and your fans notice.

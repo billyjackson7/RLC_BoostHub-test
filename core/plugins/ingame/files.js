@@ -28,10 +28,11 @@ function freeName(dir, name) {
 }
 
 /**
- * @param {{ dialog: any, nativeImage?: any, dirs: () => string[], downloads: () => string, ask: (q: any) => void, saved: (name: string) => void, log: any }} deps
+ * @param {{ dialog: any, nativeImage?: any, dirs: () => string[], downloads: () => string, ask: (q: any) => void, saved: (name: string) => void, log: any, windows?: () => Promise<boolean> }} deps
  *   ask: shows the list in the menu; the answer comes back through answer()
+ *   windows: may Windows' own window come? (the menu in its own window, with mouse and keyboard)
  */
-function create({ dialog, nativeImage, dirs, downloads, ask, saved, log }) {
+function create({ dialog, nativeImage, dirs, downloads, ask, saved, log, windows: own }) {
   /** @type {{ file: string, name: string, at: number, size: number }[]} */ let last = [];
   /** @type {null | ((v: any) => void)} */ let open = null;
   let round = 0;
@@ -58,6 +59,7 @@ function create({ dialog, nativeImage, dirs, downloads, ask, saved, log }) {
     const exts = extsOf(opts.filters);
     // without its owner (the hub is not on the screen) the window can be reached with Alt+Tab
     const windows = () => real.open.call(dialog, opts);
+    if (own && (await own())) return real.open.apply(dialog, args); // with its owner: it stands in front of our window
     if (exts.includes(".exe") || (opts.properties || []).includes("openDirectory")) return windows();
     const got = await list(exts);
     answer(null); // one question at a time
@@ -71,6 +73,7 @@ function create({ dialog, nativeImage, dirs, downloads, ask, saved, log }) {
     return file ? { canceled: false, filePaths: [file] } : { canceled: true, filePaths: [] };
   };
   dialog.showSaveDialog = async (/** @type {any[]} */ ...args) => {
+    if (own && (await own())) return real.save.apply(dialog, args);
     const name = path.basename(String(split(args).defaultPath || "BoostHub file")).replace(/[<>:"/\\|?*]/g, " ").trim() || "BoostHub file";
     const file = freeName(downloads(), name);
     log.info(`saved to Downloads: ${path.basename(file)}`);

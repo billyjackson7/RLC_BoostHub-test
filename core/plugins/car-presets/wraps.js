@@ -12,10 +12,12 @@
  *   decals\<id>\anim.png    where it moves (decal-kit.js paintMasks), 1024 x 1024
  *   decals\<id>\tile.png    the picture a pattern on it is made of, 512 x 512; mostly missing
  *   decals\friends\<hash>.png   decals friends wear in matches together; not in the lists. <hash>.webp: as it came
- *   decals\designs\          whole designs of our own, locked until they are not (decal-designs.js)
+ *   decals\designs\          whole designs of our own while they are made (decal-designs.js, developer installs only)
  *   decals\game\<hash>.rlw      a worn decal unpacked for Rocket League (bakkesmod/src/wraps.h), so the game does not
  *                               wait for that; the last few, made again when they are needed
  *   decals\game\<hash>.rla      its recipe with the masks (decal-map.js), for one that moves
+ *   decals\game\<hash>.rld, .png, .thumb.png, .webp   one of our own special decals (gifts.js), opened out of its package
+ *                               anew every time the app runs: what lies there from before is not trusted
  *
  * A preset names a decal by its id, which stays when the decal is painted on; `hash` is the picture itself: Rocket
  * League and friends go by it, so a changed decal is a new picture to them. What moves on it is noted in the picture, so another
@@ -55,8 +57,11 @@ function put(file, data) {
 /** is this what a canvas makes of a picture for the web ("RIFF….WEBP")? */
 const isWebp = (b) => Buffer.isBuffer(b) && b.length > 16 && b.length <= MAX_SHARE && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP";
 
-/** dir: the library's folder, or a function that says it (asked for when it is needed) */
-function create({ dir, log = console, now = Date.now }) {
+/**
+ * dir: the library's folder, or a function that says it (asked for when it is needed); gifts: () => the special decals
+ * this player has (gifts.js list); dev: a developer install, where the designs in decals\\designs count too
+ */
+function create({ dir, log = console, now = Date.now, gifts = () => [], dev = false }) {
   const home = () => (typeof dir === "function" ? dir() : dir);
   const at = (id, name) => path.join(home(), id, name);
   /** @type {Map<string, any> | null} */ let all = null;
@@ -86,17 +91,37 @@ function create({ dir, log = console, now = Date.now }) {
     }
     return all;
   }
-  /** our own designs, those the player has: read once, with everything in them */
+  /**
+   * our own decals, those the player has: { id, name, body, hash, anim, picture(), thumb(), share(), rld() }. Read once,
+   * and again when one came (`again`)
+   */
   /** @type {any[] | null} */ let ours = null;
   function owned() {
     if (ours) return ours;
     try {
-      return (ours = designs.list(path.join(home(), "designs"), log));
+      const all = [...designs.list(path.join(home(), "designs"), log, dev), ...gifts()];
+      return (ours = all.filter((d, i) => all.findIndex((x) => x.id === d.id) === i));
     } catch (e) {
       return []; // no folder for files (yet)
     }
   }
-  const asDecal = (d) => ({ id: d.id, name: d.name, body: d.body, hash: d.hash, at: 0, made: 0, from: "design", layers: false, anim: true });
+  const again = () => void (ours = null);
+  /** a file of one of ours, taken out of its package the first time it is needed since the app started; null: it has none */
+  const out = new Map();
+  function taken(d, what, ext) {
+    const f = path.join(home(), "game", `${d.hash}.${ext}`);
+    if (out.has(f) && (!out.get(f) || fs.existsSync(f))) return out.get(f) ? f : null;
+    try {
+      const data = what();
+      if (data) fs.mkdirSync(path.dirname(f), { recursive: true }), put(f, data), prune(path.dirname(f), "." + ext, UNPACKED);
+      out.set(f, !!data);
+      return data ? f : null;
+    } catch (e) {
+      log.warn(`one of our decals: its .${ext} could not be opened: ${(e && e.message) || e}`);
+      return null;
+    }
+  }
+  const asDecal = (d) => ({ id: d.id, name: d.name, body: d.body, hash: d.hash, at: 0, made: 0, from: "design", layers: false, anim: d.anim });
   /** the newest first, our own designs before them */
   const list = () => [...owned().map(asDecal), ...[...load().values()].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))];
   const design = (key) => owned().find((d) => d.id === key || d.hash === key) || null;
@@ -172,7 +197,7 @@ function create({ dir, log = console, now = Date.now }) {
   }
   const file = (id, name) => {
     const d = made(id) ? null : design(String(id || ""));
-    if (d) return ["decal.png", "thumb.png"].includes(name) ? d.still : null;
+    if (d) return name === "decal.png" ? taken(d, d.picture, "png") : name === "thumb.png" ? taken(d, d.thumb, "thumb.png") || taken(d, d.picture, "png") : name === "share.webp" ? taken(d, d.share, "webp") : null;
     const m = get(id);
     const f = m && at(m.id, name);
     return f && fs.existsSync(f) ? f : null;
@@ -184,7 +209,7 @@ function create({ dir, log = console, now = Date.now }) {
   /** a friend's decal by its picture: ours when we have the same one, else what came */
   function byHash(hash) {
     for (const m of load().values()) if (m.hash === hash) return at(m.id, "decal.png");
-    if (hash && design(String(hash))) return design(String(hash)).still;
+    if (hash && design(String(hash))) return file(design(String(hash)).id, "decal.png");
     const f = friendFile(hash);
     return f && fs.existsSync(f) ? f : null;
   }
@@ -265,7 +290,10 @@ function create({ dir, log = console, now = Date.now }) {
   /** the small copy of one of ours for a friend's PC, with what moves on it behind it; null when there is none */
   function forFriend(hash) {
     const d = design(String(hash || ""));
-    if (d) return d.share ? fs.readFileSync(d.share) : null;
+    if (d) {
+      const small = file(d.id, "share.webp");
+      return small ? fs.readFileSync(small) : null;
+    }
     const m = [...load().values()].find((x) => x.hash === hash);
     const f = m && file(m.id, "share.webp");
     if (!f) return friendSmall(hash) ? fs.readFileSync(friendSmall(hash)) : null;
@@ -280,16 +308,7 @@ function create({ dir, log = console, now = Date.now }) {
   /** one of our own designs for Rocket League, or null */
   function designed(hash) {
     const d = design(String(hash || ""));
-    if (!d) return null;
-    const box = path.join(home(), "game");
-    const f = path.join(box, hash + ".rld");
-    try {
-      if (!fs.existsSync(f)) fs.mkdirSync(box, { recursive: true }), put(f, designs.pack(d)), prune(box, ".rld", UNPACKED);
-      return f;
-    } catch (e) {
-      log.warn(`a design stands still in Rocket League: ${(e && e.message) || e}`);
-      return null;
-    }
+    return d && d.rld ? taken(d, d.rld, "rld") : null;
   }
   /** the recipe of a decal that moves, for Rocket League; null for a still one, or when it is damaged */
   function animated(hash) {
@@ -327,7 +346,7 @@ function create({ dir, log = console, now = Date.now }) {
     }
   }
 
-  return { list, get, save, rename, remove, layers, file, byHash, keepFriend, friendSmall, unpacked, ready, animated, readyAnim, made, forFriend, designed };
+  return { list, get, save, rename, remove, layers, file, byHash, keepFriend, friendSmall, unpacked, ready, animated, readyAnim, made, forFriend, designed, again };
 }
 
 module.exports = { create, hashOf, isWebp, SIDE, MAX, HASH, MAX_SHARE };

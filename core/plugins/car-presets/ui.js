@@ -289,9 +289,26 @@ module.exports = function activate(ctx) {
     return { look, decal };
   }
 
+  /**
+   * The car somebody wears, on the stage of the menu in its own window.
+   * @param {HTMLElement} host @param {{ preset: any, team: string }} worn as Rocket League gets it @param {any} v the garage's state
+   */
+  async function showCar(host, worn, v) {
+    if (!ctx.showCar) return "";
+    if (!cat) await loadCatalogue().catch(() => null);
+    const o = v || {};
+    const car = carOf(worn.preset, worn.team, { kit: o.clubKit && o.club ? o.club : null, own: o.own, useBody: o.useBody !== false, drivenBody: o.drivenBody || 0 });
+    const picture = async () => {
+      const id = car.look.bodyId;
+      const r = id ? await ctx.invoke("pictures", { list: "body", ids: [id] }) : null;
+      return (r && r[id]) || null;
+    };
+    return ctx.showCar.put(host, car, { picture });
+  }
+
   // the menu inside Rocket League has a garage of its own (core/plugins/ingame/ui/p-garage.js): the item list, the names
   // and the pictures come from here
-  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).carPresets = { LOOK, ORDER, own: OWN, catalogue: loadCatalogue, decalFor, paintable, slotLabel, paintName, paintHex, swatchName, itemName, presetName: (p) => presetName(p), withPic, fold, letterOf, sortKey };
+  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).carPresets = { LOOK, ORDER, own: OWN, catalogue: loadCatalogue, decalFor, paintable, slotLabel, paintName, paintHex, swatchName, itemName, presetName: (p) => presetName(p), withPic, fold, letterOf, sortKey, showCar, turnCar: (dx, dy) => ctx.showCar && ctx.showCar.turn(dx, dy), editInGame: editThere };
 
   if (OWN) OWN.bodyName = (id) => itemName("body", id);
 
@@ -1368,6 +1385,14 @@ module.exports = function activate(ctx) {
     (saveTimer ? flush() : Promise.resolve()).then(go);
   }
 
+  /** the same for the menu's garage in its own window: true when the editor is open in Rocket League; else it says why not */
+  async function editThere(/** @type {number} */ index, /** @type {string} */ team) {
+    rl.state = (await ctx.invoke("bmState").catch(() => null)) || rl.state;
+    const r = await ctx.invoke("editInGame", { index, team }).catch((e) => ({ ok: false, said: String((e && e.message) || e) }));
+    ctx.ui.toast(r && r.ok ? t(L("Der Editor ist in Rocket League offen.", "The editor is open in Rocket League.")) : (r && r.said) || rlWhy(r && r.why), r && r.ok ? undefined : "error");
+    return !!(r && r.ok);
+  }
+
   /** why Rocket League cannot do it now, in words */
   function rlWhy(why) {
     const s = rl.state || {};
@@ -1770,6 +1795,13 @@ module.exports = function activate(ctx) {
     }
     wearWrap(r.decal.id);
   }
+  /** a code for a special decal; the car it is made for comes with it */
+  async function redeemCode() {
+    ctx.ui.setContextHints("car-presets", []);
+    const d = await OWN.redeem();
+    if (els) drawUnder(), drawPanel();
+    if (d) wearWrap(d.id);
+  }
   /** your own decals, above Rocket League's */
   function ownRows() {
     const q = fold(st.query).trim();
@@ -1779,9 +1811,10 @@ module.exports = function activate(ctx) {
     return [
       h("div", { class: "cp-group-h cp-group-in" }, t(L("Eigene Aufkleber", "Your own decals"))),
       q ? null : h("button", { class: "cp-it cp-it-own", "data-focus-key": "cp/own/new", onfocus: clearPreview, onclick: () => ownDecal(null) }, h("i", { class: "cp-sw cp-sw-new" }, "+"), h("span", { class: "cp-it-name" }, t(L("Neuer Aufkleber", "New decal")), h("small", null, t(L("Malen, hochladen oder von einer KI machen lassen", "Paint one, upload one or have an AI make it"))))),
+      q || !OWN.codes() ? null : h("button", { class: "cp-it cp-it-own", "data-focus-key": "cp/own/code", onfocus: clearPreview, onclick: redeemCode }, h("i", { class: "cp-sw cp-sw-new" }, icon("star", 18)), h("span", { class: "cp-it-name" }, t(L("Code einlösen", "Redeem a code")), h("small", null, t(L("Für einen besonderen Aufkleber", "For a special decal"))))),
       ...mine.map((d) => {
         const look = () => setPreview({ kind: "wrap", id: d.id });
-        return h("button", { class: ["cp-it", d.id === on && "active"], "data-focus-key": "cp/own/" + d.id, onfocus: look, onmouseenter: look, onclick: () => ownDecal(d.id), oncontextmenu: (e) => (e.preventDefault(), OWN.menu(d.id, studioLook(), d.id === on).then((r) => r && (r.did === "removed" ? ctx.invoke("state").then((v) => ((view = v || view), els && drawAll())) : wearWrap(r.decal.id)))) }, OWN.pic(d), h("span", { class: "cp-it-name" }, d.name, d.id === on && !d.none ? h("small", null, t(L("Nochmal drücken: bearbeiten, umbenennen, weitergeben", "Press again: edit, rename, hand on"))) : null), h("span", { class: "cp-check" }, d.id === on ? icon("check", 16) : null));
+        return h("button", { class: ["cp-it", d.id === on && "active"], "data-focus-key": "cp/own/" + d.id, onfocus: look, onmouseenter: look, onclick: () => ownDecal(d.id), oncontextmenu: (e) => (e.preventDefault(), OWN.menu(d.id, studioLook(), d.id === on).then((r) => r && (r.did === "removed" ? ctx.invoke("state").then((v) => ((view = v || view), els && drawAll())) : wearWrap(r.decal.id)))) }, OWN.pic(d), h("span", { class: "cp-it-name" }, d.name, d.id === on && !d.none ? h("small", null, t(OWN.pressAgain(d))) : null), h("span", { class: "cp-check" }, d.id === on ? icon("check", 16) : null));
       }),
       h("div", { class: "cp-group-h cp-group-in" }, "Rocket League"),
     ].filter(Boolean);

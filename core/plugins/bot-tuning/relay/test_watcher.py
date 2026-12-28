@@ -105,6 +105,9 @@ class WatcherTest(unittest.TestCase):
         self.assertEqual((hello.agent_id, hello.close_between_matches, hello.wants_ball_predictions), ("", True, False),
                          "a guest without a car, sent away when the next match starts")
 
+        self.assertIsInstance(flat.InterfacePacket.unpack(B.read_message(conn)).message, flat.InitComplete,
+                              "else RLBotServer sends no game states")
+
         def listen():
             while True:
                 b = B.read_message(conn)
@@ -128,7 +131,7 @@ class WatcherTest(unittest.TestCase):
         self.assertEqual({(x["cmd"], x["name"], x["team"]) for x in lines}, {("bot-chat", "zen", 0)})
         self.assertTrue({x["text"] for x in lines} <= set(C.LINES["nice_shot"]["en"]))
         ear.join(5.0)
-        self.assertEqual([type(m).__name__ for m in got], [], "nothing goes to the server but the hello")
+        self.assertEqual([type(m).__name__ for m in got], [], "nothing goes to the server but these two")
         self.assertFalse(os.path.exists(path), "the spec is gone")
         with open(spec["timeline"], encoding="utf-8") as f:
             self.assertEqual([e["kind"] for e in json.load(f)], ["Goal"] * 6, "ranked's record of the match")

@@ -52,7 +52,7 @@ function start(boot, globals, plugins) {
   const log = makeLogger(bridge, "core");
   const events = new EventBus({ logger: log });
   const hooks = new HookRegistry({ logger: log });
-  // inside Rocket League every style sheet goes through the in-game look (ingame-skin.js)
+  // in the menu, wherever it stands, every style sheet goes through its look (ingame-skin.js)
   const ingame = skin.active();
   /** @type {(css: string) => string} */
   const dress = ingame ? skin.recolour : (css) => css;
@@ -163,8 +163,8 @@ function start(boot, globals, plugins) {
     /** what each plugin's window part added: id → { tabs, cards, sections } (the plugins page shows it) */
     contrib: new Map(),
     shell,
-    /** what plugins build into the menu inside Rocket League (ctx.ingame); that menu takes it from here */
-    ingameApi: createIngameApi({ active: ingame, log }),
+    /** what plugins build into the menu (ctx.ingame); that menu takes it from here */
+    ingameApi: createIngameApi({ active: ingame, place: skin.place(), log }),
     /** what the window parts of plugins offer each other (ctx.plugins) */
     shared: new Shared({
       info: (id) => {
@@ -859,18 +859,20 @@ function runPlugin(RLC, p, inner) {
     },
   };
 
-  // the menu inside Rocket League is only drawn there. In the hub's own window its style sheets would only hit the
+  // the menu's style sheets only with the menu. With the old look they would only hit the
   // game's pages: its `.r` (a result screen) painted a dark layer over everything the game itself calls "r"
   const styles = p.id === "ingame" && !skin.active() ? [] : p.styles || [];
   for (const css of styles) {
     const el = document.createElement("style");
     el.dataset.rlcPlugin = p.id;
     el.dataset.rlcStyle = p.id;
-    el.textContent = p.id === "ingame" ? css : RLC.shell.overlays.dress(css);
+    const text = p.id === "ingame" ? skin.own(css) : RLC.shell.overlays.dress(css);
+    el.textContent = text;
     document.head.appendChild(el);
     // overlays live in a shadow root of their own: the in-game menu draws whole screens there (a found match)
-    if (p.id === "ingame") RLC.shell.overlays.addStyle(css);
+    if (p.id === "ingame") RLC.shell.overlays.addStyle(text);
   }
+  let failed = "";
   for (const f of p.files) {
     try {
       const module = { exports: {} };
@@ -879,8 +881,11 @@ function runPlugin(RLC, p, inner) {
       if (typeof entry === "function") entry(ctx);
     } catch (e) {
       log.error(`${f.name} failed:`, e);
+      failed = failed || `${f.name}: ${(e && e.message) || e}`;
     }
   }
+  // in another design than its standard one: that one comes back, instead of a page with a hole (boot/window.js)
+  if (failed && p.info.design) RLC.bridge.invoke("core", "design.failed", { id: p.id, error: failed }).catch(() => {});
   RLC.plugins.set(p.id, { info: p.info, ctx });
 }
 

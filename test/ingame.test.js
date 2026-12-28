@@ -71,8 +71,8 @@ test("ingame: the page has the screen's shape, 2560x1440 at most", () => {
 });
 
 test("ingame: the panel says it in both languages, German with ss", () => {
-  assert.match(I.panelPage("de"), /antwortet nicht.*Rocket League öffnen.*Altes Menü/s);
-  assert.match(I.panelPage("en"), /does not answer.*Open Rocket League.*Old menu/s);
+  assert.match(I.panelPage("de"), /antwortet nicht.*Rocket League öffnen.*Menü im eigenen Fenster/s);
+  assert.match(I.panelPage("en"), /does not answer.*Open Rocket League.*Menu in its own window/s);
   assert.ok(!I.panelPage("de").includes("ß"));
 });
 
@@ -293,7 +293,7 @@ test("ingame: every file of the menu is there, listed and free of syntax errors"
     }
 });
 
-test("ingame: in the hub's own window the plugin answers too, and the way to the menu shows", () => {
+test("ingame: with the old look the plugin answers too, and the way to the menu shows", () => {
   // Super Shad, 2026-12-24: back in the window, no way to the menu in Rocket League again. "state" threw there
   // ("Cannot access 'visible' before initialization"), so the window never showed the way.
   const actions = {};
@@ -309,7 +309,7 @@ test("ingame: in the hub's own window the plugin answers too, and the way to the
   };
   assert.equal(globalThis.__rlcIngameHost, undefined);
   const stop = activate(ctx);
-  assert.deepEqual(actions.state(), { active: false, visible: false, needs: "" });
+  assert.deepEqual(actions.state(), { active: false, place: "old", visible: false, needs: "" });
   stop();
   // the page's side: the button in the main menu, for everybody
   const src = fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "ingame", "ui", "switch.js"), "utf8");

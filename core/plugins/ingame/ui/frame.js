@@ -2,7 +2,8 @@
 
 /**
  * The frame of the menu inside Rocket League: which screen is up, the slides between them, the way back with the
- * title, the panel from the left (hold L2) with every page, the friends from the right (R2), the key hints.
+ * title, the panel from the left (hold L2) with every page, the friends from the right (R2), the key hints. The bar at the
+ * top is a file of its own (ui/top.js): each design has its own one.
  *
  * A "front" screen (title, main menu, the career's menu) covers the page; everything else is a page of the core, of
  * a plugin or of the game, shown on glass under the frame's title.
@@ -50,13 +51,13 @@ module.exports = function activate(ctx) {
   const scrim = h("div", { id: "ig-scrim" });
   document.body.prepend(scrim);
   const stage = h("div", { class: "ig-stage" });
-  const right = h("div", { class: "ig-top g-glass" });
+  const top = h("div", { class: "ig-top g-glass" }); // what stands in it: ui/top.js
   const head = h("div", { class: "ig-frame-head" });
   const edge = h("button", { class: "ig-edge g-glass rlc-no-focus", tabindex: "-1", onclick: () => drawer(true) });
   const hints = h("div", { class: "ig-hints" });
   const panel = h("aside", { class: "ig-drawer" });
   const veil = h("div", { class: "ig-veil", onclick: () => drawer(false) });
-  root.append(stage, head, right, edge, hints);
+  root.append(stage, head, top, edge, hints);
   // the panel lies over the pages and the game's dialogs, under the friends panel
   const over = h("div", { id: "ig-over" }, veil, panel);
   document.body.append(over);
@@ -330,7 +331,7 @@ module.exports = function activate(ctx) {
     const y = !front && !!document.querySelector("#office-root .ow-x"); // Y: an app over the arena (css/y.css)
     de.classList.toggle("ig-y", y);
     de.classList.toggle("ig-career", !!c);
-    drawRight(c);
+    ig.drawTop(c);
     drawHead(front, win);
     drawHints(front, win);
     if (!front) ig.shot(y ? "social" : ig.pageShot ? ig.pageShot(pageNow(), win) : "page");
@@ -455,45 +456,6 @@ module.exports = function activate(ctx) {
     );
   }
 
-  // ------------------------------------------------------------------ top right: who, when, how much; friends, settings
-
-  /** things in the window's header that have another place here: the home screen, and Rocket League itself */
-  const HEADER_OF_THE_WINDOW = /^(career-ui\.|keep-rl-open\.|road-to-pro\.|coop\.)/;
-  let rightSig = "";
-  function drawRight(c) {
-    // in a friend's career: who one is there, not at home
-    const there = ig.abroad ? ig.abroad() : null;
-    const own = c ? ig.facts() : null;
-    // (the crest is the own club's: never beside a friend's club)
-    const f = there ? { avatar: "", ...own, crest: "", ...there } : own;
-    const side = shell.sideAvailable ? shell.sideBadgeTotal() : 0;
-    const mail = shell.tabs.has("hub.inbox") ? safe(() => shell.tabBadge(shell.tabs.get("hub.inbox")), 0) : 0;
-    const extra = [...shell.headerItems.values()].filter((x) => !HEADER_OF_THE_WINDOW.test(x.id)).sort((a, b) => a.order - b.order);
-    const nodes = extra.map((x) => safe(() => x.render(), null)).filter(Boolean);
-    const sig = JSON.stringify([f && [f.name, f.ovr, f.avatar.slice(-40), f.date, f.money, f.crest], there && [there.club, there.moneyIs], !!c, side, mail, shell.mode, state.front, nodes.map((n) => n.outerHTML)]);
-    if (sig === rightSig) return;
-    rightSig = sig;
-    right.replaceChildren();
-    const s = state.front ? screens.get(state.front) : null;
-    right.style.display = state.front === "title" || (s && s.bare) || !f ? "none" : "";
-    if (right.style.display) return;
-    const btn = (icon, key, label, run, badge) => h("button", { class: "ig-ib rlc-no-focus", tabindex: "-1", title: label, "aria-label": label, onclick: run }, ...keys(key), ctx.icon(icon, 22), badge ? h("em", null, badge === "dot" ? "" : String(badge)) : null);
-    right.append(
-      h("button", { class: "g-cell rlc-no-focus", tabindex: "-1", onclick: () => c && ig.system && ig.system() }, h("span", { class: "g-pic", style: f.avatar ? { backgroundImage: `url("${f.avatar}")` } : null }, f.avatar ? null : f.crest ? h("img", { src: f.crest, alt: "" }) : ctx.icon("user", 24)), h("span", null, h("b", null, f.name), h("small", null, there ? [f.ovr ? "OVR " + f.ovr : "", f.club].filter(Boolean).join(" · ") : f.ovr ? "OVR " + f.ovr : f.club))),
-      h("div", { class: "g-cell" }, ctx.icon("calendar", 29), h("span", null, h("small", null, t(L("Datum", "Date"))), h("b", null, f.date))),
-      typeof f.money === "number" ? h("div", { class: "g-cell coin" }, ctx.icon("coin", 29), h("span", null, h("small", null, t(there ? there.moneyIs : f.player ? L("Vermögen", "Wealth") : L("Budget", "Budget"))), h("b", null, ctx.ui.money(f.money, { full: true })))) : "",
-      // (without a career of one's own there is nothing to open from here)
-      !c ? "" : h(
-        "div",
-        { class: "end" },
-        ...nodes,
-        shell.sideAvailable ? h("button", { class: "ig-ib rlc-no-focus", tabindex: "-1", onclick: () => side2() }, "+ " + t(L("Einladen", "Invite"))) : "",
-        shell.sideAvailable ? btn("users", "menuR", t(L("Freunde und Nachrichten", "Friends and messages")), () => side2(), side) : "",
-        shell.tabs.has("hub.inbox") ? h("button", { class: "ig-ib rlc-no-focus", tabindex: "-1", onclick: () => openPage("hub.inbox") }, ctx.icon("inbox", 22), mail ? h("em", null, mail === "dot" ? "" : String(mail)) : null) : "",
-        btn("gear", "options", t(L("Einstellungen", "Settings")), () => settings())
-      )
-    );
-  }
   const side2 = () => {
     if (shell.sideOpen) return shell.closeMenu();
     const first = shell.openSide();
@@ -741,7 +703,11 @@ module.exports = function activate(ctx) {
         if (s.back) s.back();
         return true;
       }
-      if (a === "pagePrev" || a === "pageNext") return (state.front.startsWith("tab/") && step(a === "pageNext" ? 1 : -1)) || true;
+      if (a === "pagePrev" || a === "pageNext") {
+        const n = a === "pageNext" ? 1 : -1;
+        // (on the lists there is nothing to turn, unless the design has all menus in one row: broadcast/top.js)
+        return (state.front.startsWith("tab/") ? step(n) : ig.turnMenu && state.front.startsWith("home/") && ig.turnMenu(n)) || true;
+      }
       return false;
     }
     if (state.window) return false;
@@ -766,7 +732,9 @@ module.exports = function activate(ctx) {
   RLC.ui.onAction((/** @type {string} */ action, /** @type {string} */ source, /** @type {any} */ e) => {
     // something covers everything and wants the buttons for itself (joining a friend's career: back gives up)
     if (ig.grab) return ig.grab(action) !== false;
+    if (action === "browser") return false; // the browser's own button: it knows when it may open
     if (!covers()) return false;
+    if (action === "scroll" && ig.backdrop && e && ig.backdrop.turn(e.dx || 0, e.dy || 0)) return true;
     if (action === "scroll") return ig.scrollBy && e && ig.scrollBy(e.dx || 0, e.dy || 0) ? true : "stop";
     if (handle(action, source)) return true;
     if (state.front.startsWith("home/") && !state.drawer) return false; // the home shows the hub's own hints: they work
@@ -774,7 +742,7 @@ module.exports = function activate(ctx) {
   }, { first: true });
   // (a window of its own over everything, the awards' ceremony: the keys are its own. Back turned the pages behind it, so
   // the ceremony could not be skipped)
-  RLC.ui.onAction((/** @type {string} */ action, /** @type {string} */ source) => (covers() || modalUp() ? false : handle(action, source)));
+  RLC.ui.onAction((/** @type {string} */ action, /** @type {string} */ source) => action !== "browser" && (covers() || modalUp() ? false : handle(action, source)));
 
   // the holds: the light on the edge fills while L2 is held
   ctx.input.onHold((e) => {
@@ -797,7 +765,12 @@ module.exports = function activate(ctx) {
     if (a === "prevTab") return state.window;
     return canHold(a);
   };
-  ctx.focus.setFront(() => (state.drawer ? panel : state.front && state.el ? state.el : null));
+  ctx.focus.setFront(() => {
+    if (state.drawer) return panel;
+    if (!state.front || !state.el) return null;
+    const more = ig.alsoFront && ig.alsoFront(); // a bar of the design's own that can be selected too
+    return more ? [state.el, more] : state.el;
+  });
 
   shell.onChange(() => queue());
   let queued = false;
@@ -813,11 +786,15 @@ module.exports = function activate(ctx) {
   /** the page is not on the screen (a match runs over it): everything that only draws rests, and a look every 2 s is enough */
   ig.away = false;
   let rests = 0;
+  let broken = 0;
   const look = () => {
     try {
       sync();
+      broken = 0;
     } catch (e) {
       ctx.log.error("menu:", e);
+      // another design than the standard one that cannot draw: the standard one comes back (core/boot/window.js)
+      if (ctx.info.design && ++broken === 4) RLC.invoke("core", "design.failed", { id: ctx.id, error: String((e && e.stack) || e) }).catch(() => {});
     }
   };
   setInterval(() => {
@@ -832,7 +809,8 @@ module.exports = function activate(ctx) {
 
   /** does Back lead to another page (not to the menu)? */
   const cameFrom = () => !!trail.from((shell.activeTab() || { id: "" }).id);
-  Object.assign(ig, { cameFrom, screens, state, groups, listed, badgeOf, tabBadge, subOf, nameOf, openPage, home, goBack, drawer, settings, side: side2, sync, redraw, pageNow, handle, front: showFront });
+  Object.assign(ig, { cameFrom, screens, state, groups, listed, badgeOf, tabBadge, subOf, nameOf, openPage, home, goBack, drawer, settings, side: side2, sync, redraw, pageNow, handle, front: showFront, top });
+  ig.drawTop = ig.drawTop || (() => {}); // (ui/top.js, the next file)
 };
 
 module.exports.createTrail = createTrail;

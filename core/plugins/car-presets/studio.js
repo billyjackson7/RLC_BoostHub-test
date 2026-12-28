@@ -168,10 +168,11 @@ module.exports = function activate(ctx) {
   }
 
   /**
-   * a small stage of its own: { el, texture(), turn(dx, dy), stop() }, and for what moves: masks(canvas | null) where it
-   * does, moves(tracks) the recipes, play(on) @param {any} mesh @param {HTMLCanvasElement} skin
+   * a small stage of its own: { el, texture(), turn(dx, dy), own(colour), stop() }, and for what moves: masks(canvas | null)
+   * where it does, moves(tracks) the recipes, play(on) @param {any} mesh @param {HTMLCanvasElement} skin @param {string} primary
+   * @param {string} secondary @param {{ yaw?: number, pitch?: number, far?: number }} [eye] where it is looked at from
    */
-  function stage(mesh, skin, primary, secondary) {
+  function stage(mesh, skin, primary, secondary, eye = {}) {
     const T = window.THREE;
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -283,8 +284,8 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     car.position.set(-mid.x, -mid.y, -mid.z);
     scene.add(car);
     const camera = new T.PerspectiveCamera(26, 1.6, 1, 2000);
-    const far = box.getSize(new T.Vector3()).length() * 1.32;
-    let yaw = 0.75, pitch = 0.38, raf = 0, stopped = false;
+    const far = box.getSize(new T.Vector3()).length() * (eye.far || 1.32);
+    let yaw = eye.yaw != null ? eye.yaw : 0.75, pitch = eye.pitch != null ? eye.pitch : 0.38, raf = 0, stopped = false;
     let away = far; // a narrow place needs the camera further back
     const draw = (now) => {
       raf = 0;
@@ -301,7 +302,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
       if (size.x !== w || size.y !== hh) {
         renderer.setSize(w, hh, false);
         camera.aspect = w / hh;
-        away = far * Math.max(1, 1.85 / camera.aspect);
+        away = eye.far ? far : far * Math.max(1, 1.85 / camera.aspect); // (a place of its own knows how far)
         camera.updateProjectionMatrix();
       }
       camera.position.set(Math.cos(yaw) * Math.cos(pitch) * away, Math.sin(pitch) * away, Math.sin(yaw) * Math.cos(pitch) * away);
@@ -321,6 +322,8 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     return {
       el,
       turn,
+      /** another colour of its own paint */
+      own: (/** @type {string} */ colour) => (own.value.set(colour), soon()),
       watch: (host) => ro.observe(host),
       texture(drawing) {
         if (drawing) {
@@ -1347,7 +1350,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     });
   }
 
-  ctx.decalStudio = { pickTemplate, isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf };
+  ctx.decalStudio = { pickTemplate, isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf, stage };
   ctx.ui.addStyle(CSS);
 };
 

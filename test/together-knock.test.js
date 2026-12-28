@@ -9,6 +9,7 @@ function hub(s, peers) {
   const L = { addDays, lineupFor: (st, t) => t.lineup, sideLineup: () => [1, 2, 7], SCHEMA_VERSION: 1 };
   const coop = { peers: () => peers, fast: (id, type, body) => (sent.push([id, type, JSON.parse(JSON.stringify(body))]), true), send: async (id, type, body) => (slow.push([id, type, body]), true), seat: () => true, introduction: () => "", me: () => ({ name: "x" }), startMatch: async () => ({ ok: true }) };
   const ctx = {
+    menu: require("../core/kernel/menu-place"),
     log: { info() {}, warn: (...a) => bad.push(a), error: (...a) => bad.push(a) },
     store: { define: (d) => ({ get: () => (box.v = box.v || d.defaults()), has: () => true }) },
     data: null, services: { has: (n) => n === "coop", get: () => coop, provide() {} }, settings: { get: () => 30 },
@@ -26,7 +27,7 @@ const career = () => ({ mode: "player", userPlayerId: 1, userTeamId: 10, season:
 
 test("a career together: who knocks and cannot come in is told at once, by the host and on their own screen", async () => {
   const before = globalThis.__rlcIngameHost;
-  globalThis.__rlcIngameHost = {};
+  globalThis.__rlcIngameHost = {}; // the full menu is on (kernel/menu-place.js)
   const made = [];
   try {
     // the host has a career open: one friend lives in it, another one is only a guest of another career of theirs
@@ -72,7 +73,7 @@ test("a career together: who knocks and cannot come in is told at once, by the h
 
 test("a career together: every reason a friend's career cannot be entered is named", async () => {
   const before = globalThis.__rlcIngameHost;
-  globalThis.__rlcIngameHost = {};
+  globalThis.__rlcIngameHost = {}; // the full menu is on (kernel/menu-place.js)
   const made = [];
   try {
     const p = { id: "h1", mine: false, name: "ikwy", online: true, open: true, you: true, life: true, together: true, why: "" };
@@ -125,7 +126,7 @@ test("a career together: every reason a friend's career cannot be entered is nam
 
 test("a career together: a knock that gets lost is said again, over the relays too; the host answers before the world comes", async () => {
   const before = globalThis.__rlcIngameHost;
-  globalThis.__rlcIngameHost = {};
+  globalThis.__rlcIngameHost = {}; // the full menu is on (kernel/menu-place.js)
   const made = [];
   try {
     // the link looks up but carries nothing to the other side

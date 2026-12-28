@@ -98,6 +98,9 @@ test("wearing a decal of your own sets the car it is made for", () => {
   require("../core/plugins/car-presets/decals-ui.js")(ctx);
   ctx.push({ kind: "decals", list: [{ id: "aaaaaaaaaaaaaaaa", name: "Merc", body: 30 }] });
   const own = ctx.ownDecals;
+  assert.equal(own.codes(), false, "no server for codes: no field for them");
+  ctx.push({ kind: "decals", codes: true, list: own.list() });
+  assert.equal(own.codes(), true, "also when the list came before anybody asked for it");
   const p = { items: {} };
   assert.equal(own.wear(p, "blue", "aaaaaaaaaaaaaaaa", true), true, "your garage car: now a Merc for good");
   assert.deepEqual([p.items.body, p.wrap], [{ id: 30, paint: 0 }, { blue: "aaaaaaaaaaaaaaaa" }]);

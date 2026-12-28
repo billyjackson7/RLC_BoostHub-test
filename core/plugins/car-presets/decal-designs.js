@@ -2,8 +2,11 @@
 
 /**
  * Whole designs of BoostHub's own: decals whose movement is no recipe out of the list (decal-fx.js) but a shader of its
- * own. They are data, not part of this repository: packages in a folder of the player's files, and one that is not
- * unlocked is nowhere to be seen. `unlocked` below is the one place where that is asked.
+ * own. They are data, not part of this repository. A player gets one with a code (gifts.js): signed by us, sealed for
+ * them, opened from its package (gift-package.js) with the same files in it as the folder below.
+ *
+ * The folder is for making them, and only a developer install looks at it (`unlocked`): nothing unsigned runs on a
+ * player's PC.
  *
  *   decals\designs\<id>\design.json   { v: 1, id: 16 hex, name, body, side: 512 | 1024 | 2048, loop: seconds (2..30),
  *                                       maps: [{ file, side, kind: "r8" | "rg8" | "rgba8" | "rgba16" }] (at most 5) }
@@ -12,7 +15,7 @@
  *   decals\designs\<id>\share.webp    may be missing: the same small, for a friend who does not have the design
  *   decals\designs\<id>\<map file>    side x side points, 1, 2 or 4 numbers each, red first, top row first, nothing else in it;
  *                                     what the shader needs ready made: places on the car, distances, cells, noise
- *   decals\designs\open.json          { open: [ids] }: the switch for trying them, until ranks or codes ask
+ *   decals\designs\open.json          { open: [ids] }: the switch for trying them
  *
  * A shader's text only ever comes out of these packages: never from a friend, an upload or a recipe.
  *
@@ -51,8 +54,9 @@ const MAPS = 5;
 const TEXT_MAX = 64 * 1024;
 const BYTES = { r8: 1, rg8: 2, rgba8: 4, rgba16: 8 };
 
-/** is this design unlocked for the player? THE place for it: a rank or a code will be asked here (not built yet) */
-function unlocked(design, home) {
+/** may this folder be used? Only a developer's own, and only when open.json names it; players have packages (gifts.js) */
+function unlocked(design, home, dev) {
+  if (!dev) return false;
   try {
     const list = JSON.parse(fs.readFileSync(path.join(home, "open.json"), "utf8")).open;
     return Array.isArray(list) && list.includes(design.id);
@@ -61,10 +65,20 @@ function unlocked(design, home) {
   }
 }
 
-/** one package, checked; throws with what is wrong with it */
-function read(dir) {
-  const j = JSON.parse(fs.readFileSync(path.join(dir, "design.json"), "utf8"));
-  const id = path.basename(dir);
+/** a folder as `from` in read() */
+const folder = (dir) => ({
+  id: path.basename(dir),
+  has: (name) => fs.existsSync(path.join(dir, name)),
+  sizeOf: (name) => fs.statSync(path.join(dir, name)).size,
+  read: (name) => fs.readFileSync(path.join(dir, name)),
+});
+
+/** one design, checked; throws with what is wrong with it. from: folder(dir), or an opened package (gift-package.js) */
+function read(from) {
+  if (typeof from === "string") from = folder(from);
+  const head = from.read("design.json");
+  const j = JSON.parse(head.toString("utf8"));
+  const id = from.id;
   if (!j || j.v !== 1 || j.id !== id || !ID.test(id)) throw new Error("design.json does not fit its folder");
   const name = String(j.name || "").replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 32);
   const [body, side, loop] = [Number(j.body), Number(j.side), Number(j.loop)];
@@ -75,37 +89,47 @@ function read(dir) {
   if (maps.length > MAPS) throw new Error(`${MAPS} maps at most`);
   for (const m of maps) {
     if (!m || !FILE.test(String(m.file)) || !SIDES.includes(m.side) || !Object.prototype.hasOwnProperty.call(BYTES, m.kind)) throw new Error("a map: file, side, kind");
-    if (fs.statSync(path.join(dir, m.file)).size !== m.side * m.side * BYTES[m.kind]) throw new Error(`${m.file} has not the size of ${m.side} x ${m.side} ${m.kind}`);
+    if (from.sizeOf(m.file) !== m.side * m.side * BYTES[m.kind]) throw new Error(`${m.file} has not the size of ${m.side} x ${m.side} ${m.kind}`);
   }
-  const text = fs.readFileSync(path.join(dir, "shader.txt"), "utf8");
+  const shader = from.read("shader.txt");
+  const text = shader.toString("utf8");
   if (text.length > TEXT_MAX || !/\bvec3\s+design\s*\(\s*vec2\s+\w+\s*,\s*float\s+\w+\s*,\s*float\s+\w+\s*\)/.test(text)) throw new Error("shader.txt has no vec3 design(vec2 uv, float at, float soft)");
   if (/#|\bmain\s*\(|\buniform\b|\bregister\b|"/.test(text)) throw new Error("shader.txt has a word that is not for it");
-  const still = path.join(dir, "still.png");
-  const share = path.join(dir, "share.webp");
-  const hash = crypto.createHash("sha256");
-  for (const f of ["design.json", "shader.txt", "still.png", ...maps.map((m) => m.file)]) hash.update(fs.readFileSync(path.join(dir, f)));
-  return { id, name, body, side, loop, maps: maps.map((m) => ({ file: path.join(dir, m.file), side: m.side, kind: m.kind })), text, still, share: fs.existsSync(share) ? share : null, dir, hash: hash.digest("hex").slice(0, 20) };
+  /** what makes it this design and no other: friends and Rocket League go by it. Reads every file */
+  const hash = () => {
+    const all = crypto.createHash("sha256");
+    for (const f of ["design.json", "shader.txt", "still.png", ...maps.map((m) => m.file)]) all.update(from.read(f));
+    return all.digest("hex").slice(0, 20);
+  };
+  return { id, name, body, side, loop, text, maps: maps.map((m) => ({ file: m.file, side: m.side, kind: m.kind })), hash, from };
 }
 
-/** the designs the player has unlocked; home: decals\designs. What is broken is left out, with a word to the log */
-function list(home, log = console) {
+/** the folders in decals\\designs that may be used (dev: is this a developer install?), as wraps.js takes our own decals:
+ *  { id, name, body, hash, anim, picture(), thumb(), share(), rld() }. What is broken is left out, with a word to the log */
+function list(home, log = console, dev = false) {
   let names = [];
   try {
-    names = fs.readdirSync(home).filter((n) => ID.test(n));
+    names = dev ? fs.readdirSync(home).filter((n) => ID.test(n)) : [];
   } catch (e) {
-    return []; // nobody has any
+    return []; // there are none
   }
   const out = [];
   for (const n of names) {
-    if (!unlocked({ id: n }, home)) continue;
+    if (!unlocked({ id: n }, home, dev)) continue;
     try {
-      out.push(read(path.join(home, n)));
+      const d = read(path.join(home, n));
+      out.push(decal(d, d.hash()));
     } catch (e) {
       log.warn(`a design is left out: ${(e && e.message) || e}`);
     }
   }
   return out;
 }
+/** a design as one of our own decals */
+const decal = (d, hash) => {
+  const may = (name) => (d.from.has(name) ? d.from.read(name) : null);
+  return { id: d.id, name: d.name, body: d.body, hash, anim: true, picture: () => d.from.read("still.png"), thumb: () => may("thumb.png"), share: () => may("share.webp"), rld: () => pack(d) };
+};
 
 /**
  * The package as one file for our plugin: "RLD1" | uint32 length | { v, side, loop, maps: [{ side, kind }] } as text |
@@ -119,7 +143,7 @@ function pack(d) {
     b.writeUInt32LE(v, 0);
     return b;
   };
-  return Buffer.concat([Buffer.from("RLD1", "latin1"), n(head.length), head, n(text.length), text, ...d.maps.map((m) => fs.readFileSync(m.file))]);
+  return Buffer.concat([Buffer.from("RLD1", "latin1"), n(head.length), head, n(text.length), text, ...d.maps.map((m) => d.from.read(m.file))]);
 }
 
 module.exports = { unlocked, read, list, pack, ID };

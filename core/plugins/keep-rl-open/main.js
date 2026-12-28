@@ -295,7 +295,8 @@ module.exports = function activate(ctx) {
     }
   };
   /** force: the player asked for it (the header's Rocket League chip), so "start with the hub" being off does not stop it */
-  async function openWithHub(force = false) {
+  /** @param {boolean} [force] @param {"hub" | "game"} [then] who is in front once it is open: the hub, or the game the player asked for */
+  async function openWithHub(force = false, then = "hub") {
     if (testRun() || opening) return;
     if (!force && (!setting("enabled") || setting("withHub") === false)) return;
     // an update of BoostHub goes in first, while the game is closed (core/boot/self-update.js)
@@ -313,8 +314,8 @@ module.exports = function activate(ctx) {
     if (!machine.bmDir) return ctx.log.info("Rocket League with the hub: BakkesMod is not set up yet, the hub waits for the first match");
     const bots = mainFn("rlbotAvailable");
     // the menu inside Rocket League is nowhere without the game: it opens whatever is still missing
-    const inGame = !!(/** @type {any} */ (globalThis).__rlcIngameHost);
-    if (!inGame && bots && !bots()) return ctx.log.info("Rocket League with the hub: the community bots are not installed yet, the hub waits for the first match");
+    const inGame = !!ctx.menu?.inGame;
+    if (!inGame && !force && bots && !bots()) return ctx.log.info("Rocket League with the hub: the community bots are not installed yet, the hub waits for the first match");
     let there = module.exports.rlRunning();
     if (there) {
       // held while it is looked at and closed: whoever sees it gone in between must not open a second one
@@ -372,6 +373,7 @@ module.exports = function activate(ctx) {
     }
     if (bots && !bots()) ctx.log.info("Rocket League with the hub: open for the menu (the community bots are not installed yet)");
     else trust("open and ready for every match");
+    if (then === "game") return void svcFocus("game", "the player asked for it", [500, 3000], true);
     // the hub is where the player is now: back in front of the game that just opened
     if (setting("hubToFront") !== false) setTimeout(() => toHub(), 1500);
   }
@@ -387,6 +389,9 @@ module.exports = function activate(ctx) {
       if (!w || (typeof w.isDestroyed === "function" && w.isDestroyed())) return;
       w.focus();
       if (w.webContents && typeof w.webContents.focus === "function") w.webContents.focus();
+      // (Windows said so: the menu in its own window may listen to the controller again, boot/menu-window.js)
+      const host = ctx.menu && ctx.menu.host;
+      if (host && typeof host.sure === "function") host.sure();
     } catch (e) {
       /* the window is gone */
     }
@@ -538,7 +543,7 @@ module.exports = function activate(ctx) {
     if ((await module.exports.rlRunningAsync()) === true && (await dropGuest("the match"))) return;
     if (!setting("enabled") || testRun() || ctx.game.get("main", "rlbotSession") === true || !(await module.exports.rlRunningAsync())) return;
     if (await module.exports.startedForRlbot()) return trust("it is open already, started for RLBot: the match uses it");
-    if (!(/** @type {any} */ (globalThis).__rlcIngameHost)) return;
+    if (!ctx.menu?.inGame) return;
     ctx.log.info("the match needs Rocket League with RLBot's link, the open one has none: it is opened again for it");
     const status = mainFn("sendStatus");
     try {
@@ -782,12 +787,11 @@ module.exports = function activate(ctx) {
       return null;
     }
   };
-  /** @param {"game"|"hub"} to @param {string} why @param {number[]} delays */
+  /** @param {"game"|"hub"} to @param {string} why @param {number[]} delays @param {boolean} [asked] by the player */
   /** Rocket League is being closed to be opened again: nobody takes it for "the player closed it" */
   let again = false;
-  const svcFocus = (to, why, delays) => {
-    if (!setting("enabled")) return false;
-    if (to === "game" && !setting("gameToFront")) return false;
+  const svcFocus = (to, why, delays, asked = false) => {
+    if (!asked && (!setting("enabled") || (to === "game" && !setting("gameToFront")))) return false;
     for (const t of svcTimers.splice(0)) clearTimeout(t);
     if (to === "game") {
       for (const t of hubTimers.splice(0)) clearTimeout(t);
@@ -827,6 +831,8 @@ module.exports = function activate(ctx) {
   };
   ctx.services.provide("rl-window", {
     toGame: (/** @type {string} */ why) => svcFocus("game", String(why || "asked"), [0, 1500, 4000]),
+    /** the player pressed a button for it: also when "Rocket League to the front" is off */
+    front: (/** @type {string} */ why) => svcFocus("game", String(why || "asked"), [0, 1200], true),
     toHub: (/** @type {string} */ why) => svcFocus("hub", String(why || "asked"), [0, 1200]),
     /** the process list, asked now: true, false, null (cannot be told) */
     running: () => module.exports.rlRunningAsync(),
@@ -863,8 +869,8 @@ module.exports = function activate(ctx) {
       return (await module.exports.startedForRlbot()) === true;
     },
     /** opens Rocket League the way the hub does (nothing when it is open) */
-    open: () => {
-      openWithHub(true).catch((e) => ctx.log.warn("Rocket League with the hub:", e));
+    open: (/** @type {{ front?: boolean }} */ o) => {
+      openWithHub(true, o && o.front ? "game" : "hub").catch((e) => ctx.log.warn("Rocket League with the hub:", e));
     },
   });
   undo.push(() => {

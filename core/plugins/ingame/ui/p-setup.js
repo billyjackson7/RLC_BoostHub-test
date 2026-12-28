@@ -122,7 +122,7 @@ module.exports = function activate(ctx) {
     if (!v) return;
     // behind the title nothing can stand over the page: once the player is in the menu
     const wait = setInterval(() => {
-      if (!ig.state.front || ig.state.front === "title" || /^(match|win)\//.test(ig.state.front) || ig.over || ig.state.window) return;
+      if (ig.asking || !ig.state.front || ig.state.front === "title" || /^(match|win)\//.test(ig.state.front) || ig.over || ig.state.window) return;
       clearInterval(wait);
       page.show();
     }, 400);

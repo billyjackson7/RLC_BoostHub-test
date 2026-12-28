@@ -1,0 +1,8 @@
+/* Over css/start.css. */
+.ig-seg { gap: 4px; border-radius: 10px; background: rgba(14, 17, 22, .9); border: 1px solid var(--edge); }
+.ig-seg button { border-radius: 7px; font-family: "BH-Grotesk", sans-serif; font-size: 17px !important; font-weight: 600 !important; transition: background .15s, color .15s; }
+.ig-seg button.on { color: #1c1406 !important; background: linear-gradient(135deg, #f2cf83, #e5b453) !important; box-shadow: 0 4px 16px rgba(229, 180, 83, .3); font-weight: 700 !important; }
+.ig-seg button:not(.on):hover { color: #f2cf83 !important; background: var(--gold-soft) !important; }
+.ig-tile.on { box-shadow: 0 0 0 1px var(--coral), 0 0 28px rgba(229, 180, 83, .34), inset 0 0 36px rgba(229, 180, 83, .12); }
+.ig-in:is(:focus, .rlc-gp-focus), .ig-pap:is(:hover, .rlc-gp-focus) { box-shadow: 0 0 0 1px var(--coral), 0 0 22px rgba(229, 180, 83, .36) !important; }
+.ig-pap.on { box-shadow: 0 0 22px rgba(229, 180, 83, .32); }

@@ -24,6 +24,7 @@ const vm = require("vm");
 
 const ROOT = path.resolve(__dirname, "..");
 const { validateManifest } = require(path.join(ROOT, "core", "kernel", "manifest.js"));
+const designs = require(path.join(ROOT, "core", "kernel", "designs.js"));
 const { windowCodeError } = require(path.join(ROOT, "core", "boot", "window.js"));
 
 /** patterns that are never fine in a plugin */
@@ -90,7 +91,8 @@ function checkPlugin(dir) {
   });
 
   // files
-  const named = [m.main, ...m.renderer, ...m.styles, ...m.languages.map((/** @type {any} */ l) => l.file)].filter(Boolean);
+  const more = designs.names(m).flatMap((/** @type {string} */ n) => designs.filesOf(m.designs[n]));
+  const named = [m.main, ...m.renderer, ...m.styles, ...more, ...m.languages.map((/** @type {any} */ l) => l.file)].filter(Boolean);
   for (const f of named) {
     const full = path.resolve(dir, f);
     if (!full.startsWith(path.resolve(dir) + path.sep)) errors.push(`"${f}": outside the plugin folder`);
@@ -106,7 +108,7 @@ function checkPlugin(dir) {
       errors.push(`${m.main} does not compile: ${/** @type {Error} */ (e).message}`);
     }
   }
-  const windowFiles = m.renderer.filter((/** @type {string} */ f) => fs.existsSync(path.join(dir, f))).map((/** @type {string} */ f) => ({ name: f, code: fs.readFileSync(path.join(dir, f), "utf8") }));
+  const windowFiles = [...m.renderer, ...more.filter((/** @type {string} */ f) => f.endsWith(".js"))].filter((/** @type {string} */ f) => fs.existsSync(path.join(dir, f))).map((/** @type {string} */ f) => ({ name: f, code: fs.readFileSync(path.join(dir, f), "utf8") }));
   const bad = windowCodeError(windowFiles);
   if (bad) errors.push(`window code does not compile (the core would leave the plugin out of the window): ${bad}`);
   for (const f of windowFiles) {

@@ -356,7 +356,7 @@ module.exports = function activate(ctx) {
     // the menu inside Rocket League: the player cannot close the game without closing the hub
     get relink() {
       const w = rlWindow();
-      return /** @type {any} */ (globalThis).__rlcIngameHost && w && typeof w.relink === "function" ? () => w.relink("for the training") : null;
+      return ctx.menu?.inGame && w && typeof w.relink === "function" ? () => w.relink("for the training") : null;
     },
     env: hubEnv,
     start: startServer,

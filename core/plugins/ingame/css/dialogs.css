@@ -41,3 +41,10 @@
 .ig-kb-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; font-size: 18px; color: #d3dce7; } .ig-kb-h { display: inline-flex; align-items: center; gap: 7px; } .ig-kb-h svg { width: auto; height: 26px; display: block; }
 .rlc-ov-box { transition: translate .22s cubic-bezier(.16, .9, .24, 1); } .rlc-ov-box.ig-kb-above { translate: 0 -270px; }
 :host-context(html.ig-running) .rlc-notes { display: none; } /* the match loads: notes wait */
+/* which design: two pictures side by side (ui/design.js) */
+.ig-designs .rlc-ov-body { padding: 14px 32px 30px; } .dq-two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.dq-one { display: flex !important; flex-direction: column; justify-content: flex-start; align-items: stretch; min-width: 0; padding: 12px 12px 18px !important; border-radius: 12px; border: 1.5px solid rgba(146, 178, 208, .3) !important; background: rgba(16, 24, 37, .55) !important; color: #f1f5fa; font: inherit; text-align: left; cursor: pointer; outline: none; transition: border-color .15s, transform .2s cubic-bezier(.16, .9, .24, 1); }
+.dq-one img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 7px; background: #0b1220; } .dq-one b { display: block; margin: 15px 6px 3px; font-size: 27px; font-weight: 600; line-height: 1.15; } .dq-one small { display: block; margin: 0 6px; font-size: 18px; line-height: 1.35; color: #b4c1d0; }
+.dq-two:not(:has(.gp-focus, .dq-one:hover)) .dq-one.on, .dq-one:is(:hover, .gp-focus, .rlc-gp-focus) { border-color: #ff8266 !important; box-shadow: 0 0 0 1.5px #ff8266, 0 0 30px rgba(255, 112, 84, .4); transform: translateY(-3px); }
+.dq-note { margin: 20px 6px 0; font-size: 18px; color: #b4c1d0; }
+:host-context(html.rlc-ingame) .rlc-ov.ig-designs:not(.full, .ig-clear) .rlc-ov-box { width: min(1320px, 92vw); }

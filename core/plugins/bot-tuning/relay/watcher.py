@@ -139,6 +139,8 @@ def watch(spec, flat, sock):
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     send(flat.InterfacePacket(flat.ConnectionSettings(agent_id="", wants_ball_predictions=False, wants_comms=False,
                                                       close_between_matches=True)).pack())
+    # "I am ready": without it RLBotServer sends the match and the field, but never a game state (seen in a live match)
+    send(flat.InterfacePacket(flat.InitComplete()).pack())
     watcher, n = Watcher(spec, flat, send), 0
     try:
         while True:

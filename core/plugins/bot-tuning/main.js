@@ -142,7 +142,7 @@ module.exports = function activate(ctx) {
     } catch (e) {
       warnOnce("presets", e);
     }
-    return { ...P.withPresets(cfg, sides), presets: sides };
+    return { ...P.withPresets(cfg, sides), presets: sides, ownChat: { chatAmount: cfg.chatAmount, chatOpponents: cfg.chatOpponents } };
   }
 
   // ---------------------------------------------------------------- bot presets
@@ -1247,6 +1247,11 @@ module.exports = function activate(ctx) {
    * has our relay in front (watchOnly).
    */
   const watch = makeWatch({ log, python: pythonExe, script: path.join(RELAY_DIR, "watcher.py"), env: () => process.env });
+  /** original bots play no preset, so a preset does not say how much they talk either: the quick chat settings do */
+  const originalCfg = () => {
+    const cfg = config();
+    return { ...cfg, ...cfg.ownChat };
+  };
   function talks(cfg) {
     return ctx.settings.get("originalChat") === true && cfg.chatAmount !== "off" && !!pythonExe() && ctx.hooks.has("main:launchBotMatch");
   }
@@ -1263,7 +1268,7 @@ module.exports = function activate(ctx) {
   /** the match (every game of a series anew) is on: alone from the game's own start, with friends from the co-op's */
   function watchMatch() {
     try {
-      const cfg = config();
+      const cfg = originalCfg();
       if (ctx.settings.get("originalBots") !== true || !talks(cfg)) return watch.stop(), false;
       const on = watch.start(matchKey(), (/** @type {any} */ parts) => ({
         ...parts,
@@ -1292,7 +1297,7 @@ module.exports = function activate(ctx) {
           const match = (ctx.game.state() || {}).pendingMatch;
           if (originalSaid !== match) log.info("original bots: this match's bots play as RL Career Hub makes them");
           originalSaid = match;
-          const cfg = config();
+          const cfg = originalCfg();
           if (watched(player, slot, cfg, difficulty)) return toml;
           watch.forget();
           return watchOnly(toml, player, slot, cfg);

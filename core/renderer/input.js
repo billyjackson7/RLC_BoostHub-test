@@ -11,6 +11,7 @@ const { EventBus } = require("../kernel/events");
  *   prev next            L1/R1 LB/RB   (Q, E)     sections
  *   prevTab nextTab      L2/R2 LT/RT   (1, 3)     tabs
  *   menu                 Options/Start (F10)
+ *   browser              View/Back, on PlayStation Create or the touchpad (B)     the browser: opens and closes it
  *   quick                hold L2/LT    (hold 1)   the quick navigation (left)
  *   social               hold △/Y      (Tab)      the side panel (right): friends, messages, inbox ...
  *   scroll               right stick   (sent every frame while it is pushed, with { dx, dy } in pixels)
@@ -19,7 +20,7 @@ const { EventBus } = require("../kernel/events");
  * shows the right symbols. The controller is only read while the game window has focus.
  */
 
-const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, TOUCH: 17, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const REPEAT_DELAY = 360;
 /**
  * Buttons with a second meaning when held: a short press does what the button always does, holding it this long
@@ -49,6 +50,8 @@ const KEYS = {
   1: "prevTab",
   3: "nextTab",
   Tab: "social",
+  b: "browser",
+  B: "browser",
 };
 
 class Input {
@@ -179,6 +182,7 @@ class Input {
       }
       return;
     }
+    if (action === "browser" && e.repeat) return; // held, it would open and close again and again
     if (this.emit(action, "keyboard", e)) {
       e.preventDefault();
       e.stopPropagation();
@@ -285,6 +289,7 @@ class Input {
       prevTab: b(PAD.LT),
       nextTab: b(PAD.RT),
       menu: b(PAD.START),
+      browser: b(PAD.BACK) || b(PAD.TOUCH),
     };
     const key = pad.index + ":";
     // right stick: smooth scrolling, faster the further it is pushed

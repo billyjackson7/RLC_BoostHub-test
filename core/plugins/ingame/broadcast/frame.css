@@ -1,0 +1,19 @@
+/* Over css/frame.css. */
+#ig-scrim { background: linear-gradient(180deg, rgba(11, 13, 17, .72), rgba(11, 13, 17, .82)); }
+.ig-frame-head .g-chip { margin-top: 12px; }
+.ig-frame-head h1 { font-size: 40px; }
+.ig-frame-head { top: 86px; }
+.ig-frame-head p { margin-top: 4px; font-size: 14px; }
+.ig-veil { background: linear-gradient(90deg, rgba(11, 13, 17, .92), rgba(11, 13, 17, .68) 40%, rgba(11, 13, 17, .14) 75%); }
+.ig-dr-group { border-radius: 10px; background: rgba(16, 19, 24, .88) !important; border: 1px solid var(--edge) !important; }
+.ig-dr-group:not(.on):hover { transform: translateX(8px); border-color: var(--gold-edge) !important; background: var(--gold-soft) !important; color: var(--amber); }
+.ig-dr-group.on { border-color: var(--coral) !important; background: linear-gradient(120deg, rgba(229, 180, 83, .24), rgba(16, 19, 24, .96) 65%) !important; box-shadow: 0 14px 36px rgba(0, 0, 0, .55), inset 4px 0 0 #e5b453; color: #f2cf83; }
+.ig-dr-group.on > svg { color: #f2cf83; }
+.ig-dr-group em, .ig-dr-page em { background: #e5b453; color: #1c1406; font: 700 14px/1 Bahnschrift, sans-serif; }
+.ig-dr-pages h2 { font-weight: 600; color: var(--amber); }
+.ig-dr-page { border-radius: 9px; border: 1px solid transparent !important; }
+.ig-dr-page:hover, #ig-over .ig-dr-page.rlc-gp-focus { background: var(--gold-soft) !important; box-shadow: 0 12px 28px rgba(0, 0, 0, .4); }
+html.rlc-ingame :is(#app, #modal-root, #office-root) .rlc-gp-focus { box-shadow: 0 0 0 2px var(--coral), 0 0 24px rgba(229, 180, 83, .45) !important; }
+.ig-dr-group em, .ig-dr-page em { font-family: "BH-Mono", monospace; }
+/* the bar at the top holds L2 */
+html:is(.ig-page, .ig-bare).ig-career:not(.ig-window) .ig-edge { display: none !important; }
