@@ -61,6 +61,8 @@ module.exports = function activate(ctx) {
       const same = i >= 0 && parts[i].src === p.src;
       i = n;
       const from = () => {
+        // its page went while it was still loading: started now, it would be heard with nothing on the screen to stop it
+        if (!v.isConnected) return;
         try {
           v.currentTime = p.in || 0;
         } catch (e) {
