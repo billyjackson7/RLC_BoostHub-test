@@ -51,6 +51,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - Road to Pro: new cups up to Champion III, up to Grand Champion I and from Grand Champion I.
   - Road to Pro's Discord: answers that fit the message, clearer news of 6Mans upsets, and the reactions no longer cover "Reply".
 - **Fix: crew members in one team no longer swap names in Rocket League.** With two or more of them ("X | Tester") the names could stand on each other's cars, and with the name went their goals, saves, title and decal.
+- **Fix:** a match report left over from hours before no longer counts for the next match, for example when BoostHub decides about light bots.
 - **Fix: a co-op friend's place in their profile** does not jump after a season's reset.
 - **Fix: the sound of a clip no longer goes on** after you left it. Going through clips quickly, or leaving the page while one was still loading, let it play on unseen, several at once, until the hub was closed.
 

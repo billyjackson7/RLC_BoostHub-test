@@ -55,6 +55,13 @@ test("the user's team is blue, the series is seen from blue", () => {
   assert.equal(board.profile(state, 618, { lang: "en" }).round, "Group stage");
 });
 
+test("an event with a format of its own: its Swiss stage is called one, its groups stay groups", () => {
+  const own = (/** @type {number} */ at) => ({ ...state, events: [{ id: 1002, kind: "open", name: "Open 3", stages: [{ t: "swiss" }, { t: "gsl" }, { t: "se" }], at }] });
+  assert.equal(board.profile(own(0), 618, { lang: "en" }).round, "Swiss stage");
+  assert.equal(board.profile(own(1), 618, { lang: "en" }).round, "Group stage");
+  assert.equal(board.profile({ ...state, events: [{ id: 1002, stages: [{ t: "swiss" }] }] }, 618, { lang: "en" }).round, "Group stage");
+});
+
 test("home is blue when the user is home or not playing", () => {
   const p = board.profile(state, 700, { setting: "auto", lang: "en" });
   assert.equal(p.design, "pro");

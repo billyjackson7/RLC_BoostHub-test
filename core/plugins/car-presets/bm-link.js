@@ -115,8 +115,12 @@ function readEvent(value) {
   return value;
 }
 
-/** the plugin's events, oldest first; every file is deleted once read (unreadable ones too) */
-function takeEvents(dir) {
+/** what is only about the match just played: left over from an earlier session it would count for the wrong one */
+const OF_NOW = new Set(["match-report", "frames"]);
+const OLD_MS = 10 * 60 * 1000;
+
+/** the plugin's events, oldest first; every file is deleted once read (unreadable ones too, and old reports: OF_NOW) */
+function takeEvents(dir, now = Date.now()) {
   const p = typeof dir === "string" ? { outbox: path.join(dir, "to-core") } : dir;
   let names = [];
   try {
@@ -128,12 +132,14 @@ function takeEvents(dir) {
   for (const n of names) {
     const file = path.join(p.outbox, n);
     const ev = readEvent(readJson(file));
+    let old = false;
     try {
+      old = !!ev && OF_NOW.has(ev.event) && now - fs.statSync(file).mtimeMs > OLD_MS;
       fs.rmSync(file, { force: true });
     } catch (e) {
       continue; // still held by the writer: next time
     }
-    if (ev) out.push(ev);
+    if (ev && !old) out.push(ev);
   }
   return out;
 }

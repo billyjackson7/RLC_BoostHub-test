@@ -297,7 +297,9 @@ function profile(state, fixtureId, opts = {}) {
   }
   const eventName = ev && ev.name ? String(ev.name) : state && state.leagueName ? String(state.leagueName) : "";
   if (eventName) out.event = eventName.slice(0, 60);
-  const stage = fx && STAGES[fx.stage];
+  // (an event with a format of its own calls its Swiss stage "group" as well: plugin event-formats)
+  const now = fx && fx.stage === "group" && ev && Array.isArray(ev.stages) ? ev.stages[ev.at] : null;
+  const stage = fx && STAGES[now && now.t === "swiss" ? "swiss" : fx.stage];
   if (stage) out.round = stage[lang];
   return out;
 }
