@@ -45,9 +45,13 @@ class Rate:
             self.since = now
 
     def answered(self, now):
-        if self.since is not None:
-            self.took.append((now - self.since) * 1000.0)
-            self.since = None
+        """ms since the game state it answers, or None when nobody waited (the other cars' controls)"""
+        if self.since is None:
+            return None
+        ms = (now - self.since) * 1000.0
+        self.took.append(ms)
+        self.since = None
+        return ms
 
     def frame(self, frame, seconds, now):
         """A game state read at wall time `now`: a log line when one is due, else None."""

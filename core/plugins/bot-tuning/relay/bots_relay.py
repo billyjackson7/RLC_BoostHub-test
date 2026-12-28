@@ -35,7 +35,8 @@ is run directly, as if we were not there. A bot must never stand still because o
                 "where": game|rlbot, "box": the plugin's link folder (data\\rlcareercore) or null},
        "attrs": {"off", "def", "pas", "com", "dem", "mec"} how far each value of the player is from his overall
                 (attrs.py); missing: he plays by his overall alone,
-       "team": {"stand_ins": [{"name", "cmd", "cwd", "agent"}, one for each car], "load": seconds, "report": file, "env": {}} for one
+       "team": {"stand_ins": [{"name", "cmd", "cwd", "agent"}, one for each car], "load": seconds, "report": file, "env": {},
+                "ms": what a decision of it takes here, missing: it sees the match as it is (ahead.py)} for one
                 program that drives a whole team (hivemind.js): the usual bots, if it does not come (standin.py),
        "pads": "own" for a bot that copes with any arena's boost pads (else pads.py tells it the usual ones),
        "log": file for our few lines}
@@ -55,6 +56,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import ahead as AH  # noqa: E402
 import attrs as A  # noqa: E402
 import chat as C  # noqa: E402
 import human as H  # noqa: E402
@@ -201,7 +203,11 @@ class Brain:
         self.since = None          # game states since the last one we read
         # how fast the game reaches the bot and the bot answers (rate.py): a line in the log now and then
         self.rate = RT.Rate()
-        self.timed = bool(spec.get("team"))
+        team = spec.get("team") or {}
+        self.timed = bool(team)
+        # and it is shown the match as it will be when its answer arrives (ahead.py)
+        self.lead = AH.Lead(team["ms"]) if team.get("ms") else None
+        self.ahead = AH.Ahead(flat) if self.lead else None
 
     def fail(self, where, exc):
         if not self.broken:
@@ -581,7 +587,9 @@ class Link:
                     if self.brain.load.loaded():
                         note(f"{self.brain.load.name}: loaded, told the plugin")
                 if self.timed and kind == "input":
-                    self.brain.rate.answered(L.clock())
+                    ms = self.brain.rate.answered(L.clock())
+                    if ms is not None and self.brain.lead is not None:
+                        self.brain.lead.answered(ms)
                 if kind == "input" and self.gate is not None:
                     self.gate.answered()
                 if kind in ("input", None) and not self.brain.broken and self.brain.own and not (
@@ -601,7 +609,14 @@ class Link:
         self.close(why)
 
     def for_bot(self, body, kind):
-        """A server message as the bot gets it: as it came, but for the boost pads of an unusual arena."""
+        """A server message as the bot gets it: as it came, but for the boost pads of an unusual arena, and for a team's
+        one program a few ticks further on."""
+        if kind == "packet" and self.brain.ahead is not None:
+            try:
+                body = self.brain.ahead.message(body, self.brain.lead.ticks)
+            except Exception as exc:
+                self.brain.ahead = None
+                note(f"{self.brain.load.name}: looking ahead: {exc!r}; it sees the match as it is")
         if self.pads is None:
             return body
         try:
@@ -705,7 +720,7 @@ def report(crew, brain, why):
         return
     try:
         with open(crew["report"], "w", encoding="utf-8") as f:
-            json.dump({"failed": why, "loaded": brain.load.ready, "rates": brain.rate.seen, "ms": brain.rate.slow, "at": int(time.time() * 1000)}, f)
+            json.dump({"failed": why, "loaded": brain.load.ready, "rates": brain.rate.seen, "ms": brain.rate.slow, "ahead": brain.lead.ticks if brain.lead else 0, "at": int(time.time() * 1000)}, f)
     except OSError as exc:
         note(f"{brain.load.name}: no report: {exc!r}")
 
