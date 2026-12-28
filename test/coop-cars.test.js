@@ -95,6 +95,23 @@ test("many decals at once all arrive, and one that got lost is asked for again",
   assert.ok(await until(() => hashes.every((h) => bob.pics.has(h)), 8000), "eight different ones");
 });
 
+test("the accent finish on a decal goes along; whatever else stands there does not", async () => {
+  const yes = CARS.cleanLook({ code: CODE, wrap: { blue: { hash: H("a"), body: 23, finish: true }, orange: { hash: H("a"), body: 23, finish: "1", file: "x" } } });
+  assert.deepEqual(yes.wrap, { blue: { hash: H("a"), body: 23, finish: true }, orange: { hash: H("a"), body: 23 } });
+  const { ann, bob } = world(["ann", "bob"]);
+  party(ann, bob);
+  ann.pics.set(H("a"), crypto.randomBytes(1000));
+  const mine = look(H("a"));
+  mine.wrap.blue.finish = true;
+  ann.cars.prepare(["bob"], [mine]);
+  assert.ok(await until(() => bob.pics.has(H("a"))));
+  ann.cars.match("m1", [{ name: "Ann", look: mine }, { id: "bob", name: "Bob" }]);
+  assert.ok(await until(() => bob.shown.length));
+  const got = last(bob).list.find((x) => x.name === "Ann").wrap;
+  assert.equal(got.blue.finish, true);
+  assert.equal(got.orange.finish, undefined);
+});
+
 test("a changed car goes out again, the same one does not, and leaving forgets it", async () => {
   const { ann, bob } = world(["ann", "bob"]);
   party(ann, bob);

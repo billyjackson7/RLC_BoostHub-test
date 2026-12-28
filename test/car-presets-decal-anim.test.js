@@ -131,6 +131,25 @@ test("the library: the recipe is part of what the decal is", (t) => {
   assert.equal(lib.animated(other.hash), null);
 });
 
+test("the accent finish on a decal: off it is what it always was, on it is another decal", () => {
+  const doc = { base: "#112233", layers: [] };
+  assert.equal(JSON.stringify(kit.clean({ ...doc, finish: false })), JSON.stringify(kit.clean(doc)));
+  assert.equal(JSON.stringify(kit.clean({ ...doc, finish: "yes" })), JSON.stringify(kit.clean(doc)), "only a plain yes counts");
+  assert.equal(kit.clean({ ...doc, finish: true }).finish, true);
+  assert.equal(kit.clean({ ...doc, finish: true, anim: { fx: "flow" } }).finish, true, "one that moves can have it, too");
+
+  const dir = tempDir("rlcc-finish-");
+  const lib = wraps.create({ dir, log: quiet });
+  const plainOne = lib.save({ name: "A", body: 23, picture: RED });
+  const off = lib.save({ name: "A", body: 23, picture: RED, finish: false });
+  const on = lib.save({ name: "A", body: 23, picture: RED, finish: true });
+  assert.equal(off.hash, plainOne.hash);
+  assert.equal(plainOne.finish, undefined);
+  assert.notEqual(on.hash, plainOne.hash, "the plugin and friends know a decal by its hash");
+  assert.equal(wraps.create({ dir, log: quiet }).get(on.id).finish, true, "there after a restart");
+  assert.equal(lib.save({ id: on.id, name: "A", body: 23, picture: RED }).finish, undefined, "switched off again");
+});
+
 test("a friend gets the recipe behind the picture they always got; an older BoostHub still finds the picture", (t) => {
   const dir = tempDir("rlcc-anim-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

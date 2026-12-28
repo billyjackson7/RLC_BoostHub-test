@@ -400,7 +400,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
   }
 
   function editor(host, q, done) {
-    let doc = KIT.clean(q.layers || (q.picture ? KIT.fromPicture(q.picture) : null));
+    let doc = KIT.clean(q.layers || (q.picture ? { ...KIT.fromPicture(q.picture), finish: q.finish === true } : null));
     let name = q.name || "";
     let id = q.id || null;
     let tool = q.picture || q.id || q.moving ? "select" : "brush";
@@ -1090,10 +1090,18 @@ vec3 dsMove(vec3 ink, vec2 uv) {
         if (["rect", "ellipse", "triangle"].includes(tool)) nodes.push(swatches("line", t(L("Rand", "Outline")), pen.outline ? pen.line : null, (v) => ((pen.outline = !!v), (pen.line = v || pen.line)), t(L("Kein Rand", "No outline"))));
         nodes.push(slider("lw", tool === "eraser" || tool === "brush" ? t(L("Grösse", "Size")) : t(L("Dicke", "Width")), pen.lw, 2, 300, (v) => (pen.lw = v)));
         if (tool !== "eraser") nodes.push(slider("o", t(L("Deckkraft", "Opacity")), pen.o * 100, 5, 100, (v) => (pen.o = v / 100)));
-      } else nodes.push(swatches("base", t(L("Grundfarbe des ganzen Autos", "Base colour of the whole car")), doc.base, (v) => change({ ...doc, base: v }), t(L("Die eigene Farbe des Autos", "The car's own colour"))));
+      } else nodes.push(swatches("base", t(L("Grundfarbe des ganzen Autos", "Base colour of the whole car")), doc.base, (v) => change({ ...doc, base: v }), t(L("Die eigene Farbe des Autos", "The car's own colour"))), finishSwitch());
       swap(props, nodes);
       drawLayers();
     }
+    /** for the whole decal: in Rocket League the car's accent finish acts on it, as on the game's own (bakkesmod wraps.h) */
+    const finishSwitch = () =>
+      h(
+        "button",
+        { class: "ds-switch", role: "switch", "aria-checked": String(!!doc.finish), "data-focus-key": "ds/finish", onclick: () => change(KIT.clean({ ...doc, finish: !doc.finish })) },
+        h("span", { class: ["rlc-toggle", doc.finish && "on"] }),
+        h("span", null, h("b", null, t(L("Akzent-Finish auf dem Aufkleber", "Accent finish on the decal"))), h("small", null, t(L("Matt, Metall oder Perlglanz deines Akzent-Finishs, in Rocket League. Die Farben bleiben.", "Matte, metal or pearl of your accent finish, in Rocket League. The colours stay."))))
+      );
     /** stop and go, on the car */
     const playBox = h("div", { class: "ds-play" });
     function drawPlay() {
@@ -1384,6 +1392,8 @@ const CSS = `
 .ds-3d { position: absolute; inset: 0; width: 100% !important; height: 100% !important; cursor: grab; touch-action: none; }
 .ds-none { margin: 0; padding: 14px 20px; color: var(--rlc-text-dim); font-size: 13.5px; line-height: 1.5; text-align: center; }
 .ds-props { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--rlc-line); overflow: hidden auto; max-height: 46vh; }
+.ds-switch { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid transparent; border-radius: 12px; background: rgba(255,255,255,.035); text-align: left; }
+.ds-switch b { display: block; font-size: 13.5px; } .ds-switch small { display: block; margin-top: 3px; color: var(--rlc-text-faint); font-size: 12.5px; line-height: 1.35; } .ds-switch.gp-focus { box-shadow: none !important; border-color: rgba(229,180,83,.7); }
 .ds-row { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--rlc-text-dim); }
 .ds-row > span { flex: 0 0 84px; } .ds-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--rlc-gold); } .ds-row em { width: 34px; text-align: right; font-style: normal; color: var(--rlc-text); font-variant-numeric: tabular-nums; }
 .ds-wide { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.04); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

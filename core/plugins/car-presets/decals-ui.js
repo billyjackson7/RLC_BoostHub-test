@@ -190,7 +190,7 @@ module.exports = function activate(ctx) {
   async function edit(id, look) {
     const d = await ctx.invoke("decal", { id }).catch(() => null);
     if (!d) return problem(null), null;
-    return ctx.decalStudio.open({ ...look, body: d.body, bodyName: ctx.ownDecals.bodyName(d.body) || look.bodyName, id: d.id, name: d.name, layers: d.layersData || null, picture: d.layersData ? null : d.picture });
+    return ctx.decalStudio.open({ ...look, body: d.body, bodyName: ctx.ownDecals.bodyName(d.body) || look.bodyName, id: d.id, name: d.name, layers: d.layersData || null, picture: d.layersData ? null : d.picture, finish: !!d.finish });
   }
 
   /** the line under a decal that is on: what pressing it again does */

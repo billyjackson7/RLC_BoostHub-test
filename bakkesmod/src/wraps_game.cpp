@@ -53,7 +53,7 @@ std::vector<uint8_t> loadFile(const std::string& file) {
 	return f;
 }
 wraps::Pixels loadPixels(wraps::Ref ref, std::shared_ptr<wraps::Skin> skin) {
-	wraps::Pixels p = wraps::compose(loadFile(ref.file), skin.get(), ref.all);
+	wraps::Pixels p = wraps::compose(loadFile(ref.file), skin.get(), ref.all, ref.finish && !wraps::ownAccent(skin.get()));
 	if (!p.ok || !ref.moves()) return p;
 	// one that moves: what is wrong with its recipe only takes the movement away (moves->why goes into the log)
 	auto m = std::make_shared<anim::Moves>(ref.design.empty() ? anim::read(loadFile(ref.anim)) : anim::readDesign(loadFile(ref.design)));
@@ -192,6 +192,8 @@ RLCareerCore::WrapPic* RLCareerCore::wrapPic(const wraps::Ref& ref, int64_t now)
 	}
 	if (moves) w.moves = w.pixels.moves, w.madeAt = now;
 	else if (w.pixels.moves) logLine("BoostHub: a decal that moves stands still: " + (w.pixels.moves->why.empty() ? std::string("it shows nowhere") : w.pixels.moves->why));
+	w.finish = w.pixels.finish;
+	if (ref.finish && !w.finish) logLine("BoostHub: this car has accent colour of its own, the decal stays without its finish");
 	w.pixels = wraps::Pixels{};
 	igMoves(600);
 	logLine("BoostHub: a decal of your own is ready (" + std::to_string(now - w.startedAt) + " ms after it was asked for)");
@@ -408,7 +410,17 @@ bool RLCareerCore::paintCar(void* skin, const WrapPic& pic) {
 		memcpy(set, &name, sizeof name), memcpy(set + 8, &tex, sizeof tex);
 		ok = reflect_->call(skin, "SetTextureParameterValue", set, sizeof set) && ok;
 	}
-	return ok;
+	if (!pic.finish) return ok;
+	// the accent colour of the skin alone (not the mesh's: wheels and the rest keep theirs); the game sets it again when
+	// the car's colours change
+	const float white[4] = {1.f, 1.f, 1.f, 1.f};
+	const uobj::FName name = gameName("CustomColor");
+	uint8_t ask[32] = {};  // the name, the colour that comes back, yes or no
+	memcpy(ask, &name, sizeof name);
+	if (reflect_->call(skin, "GetVectorParameterValue", ask, sizeof ask) && memcmp(ask + 8, white, sizeof white) == 0) return ok;
+	uint8_t set[32] = {};
+	memcpy(set, &name, sizeof name), memcpy(set + 8, white, sizeof white);
+	return reflect_->call(skin, "SetVectorParameterValue", set, sizeof set) && ok;
 }
 
 /** is this object one the game made while it runs (it lives in the "Transient" package or in the car), not one of a file? */
