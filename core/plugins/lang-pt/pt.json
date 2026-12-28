@@ -511,6 +511,7 @@
   "There was a problem in the last match: the usual bots play until you test it again": "Houve um problema na última partida: os bots de sempre jogam até você testar de novo",
   "They only apply in Kick Off, in showmatches and in your own tournaments. Such matches do not count for MMR, records, stats or titles. The bots are trained on normal rules and play weaker with mutators. Without the community bots they do not apply.": "Só valem no Kick Off, em showmatches e nos seus próprios torneios. Essas partidas não contam para MMR, recordes, estatísticas ou títulos. Os bots são treinados com as regras normais e jogam pior com mutadores. Sem os bots da comunidade eles não valem.",
   "This code does not exist.": "Este código não existe.",
+  "This code is used up: every place is taken.": "Este código está esgotado: todas as vagas foram preenchidas.",
   "This code has been used already.": "Este código já foi usado.",
   "This code has expired.": "Este código expirou.",
   "This code is no longer valid.": "Este código não vale mais.",

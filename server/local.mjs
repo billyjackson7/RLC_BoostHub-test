@@ -38,22 +38,23 @@ export function memoryStore({ now = Date.now, base = () => "" } = {}) {
         return { ok: false, why: "wrong" };
       }
       if (c.off) return { ok: false, why: "off" };
-      if (c.used_by) return c.used_by === p_account ? { ok: true, fresh: false, gift: c.gift } : { ok: false, why: "used" };
+      if (c.by.has(p_account)) return { ok: true, fresh: false, gift: c.gift };
+      if (c.by.size >= c.uses) return { ok: false, why: c.uses === 1 ? "used" : "full" };
       if (c.ends && c.ends < day()) return { ok: false, why: "ended" };
-      if ([...codes.values()].some((x) => x.used_by === p_account && x.gift === c.gift && !x.off)) return { ok: true, spare: true, gift: c.gift };
-      Object.assign(c, { used_by: p_account, used_on: day() });
+      if ([...codes.values()].some((x) => x.by.has(p_account) && x.gift === c.gift && !x.off)) return { ok: true, spare: true, gift: c.gift };
+      c.by.set(p_account, { on: day(), fetched: 0 });
       return { ok: true, fresh: true, gift: c.gift };
     },
     gifts_mine({ p_account, p_gift }) {
-      const mine = [...codes.values()].filter((c) => c.used_by === p_account && !c.off && (!p_gift || c.gift === p_gift));
-      for (const c of mine) c.fetched++;
-      return mine.map((c) => gifts.get(c.gift));
+      const mine = [...codes.values()].filter((c) => c.by.has(p_account) && !c.off && (!p_gift || c.gift === p_gift));
+      for (const c of mine) c.by.get(p_account).fetched++;
+      return [...new Set(mine.map((c) => c.gift))].map((g) => gifts.get(g));
     },
     gifts_put: ({ p_id, p_file, p_size, p_sha256, p_key }) => (gifts.set(p_id, { id: p_id, file: p_file, size: p_size, sha256: p_sha256, key: p_key }), { id: p_id }),
-    gifts_add({ p_gift, p_label, p_ends, p_hashes }) {
+    gifts_add({ p_gift, p_label, p_ends, p_hashes, p_uses = 1 }) {
       if (!gifts.has(p_gift)) return { ok: false, why: "gift" };
       const fresh = p_hashes.filter((h) => !codes.has(h));
-      for (const h of fresh) codes.set(h, { hash: h, gift: p_gift, label: p_label, made: day(), ends: p_ends, off: false, used_by: null, used_on: null, fetched: 0 });
+      for (const h of fresh) codes.set(h, { hash: h, gift: p_gift, label: p_label, made: day(), ends: p_ends, off: false, uses: p_uses, by: new Map() });
       return { ok: true, added: fresh.length };
     },
     gifts_switch({ p_hashes, p_off }) {
@@ -61,7 +62,7 @@ export function memoryStore({ now = Date.now, base = () => "" } = {}) {
       for (const h of list) codes.get(h).off = p_off;
       return { changed: list.length };
     },
-    gifts_list: () => ({ gifts: [...gifts.values()].map(({ id, size, sha256 }) => ({ id, size, sha256 })), codes: [...codes.values()].map(({ used_by, ...c }) => ({ ...c, used: !!used_by })) }),
+    gifts_list: () => ({ gifts: [...gifts.values()].map(({ id, size, sha256 }) => ({ id, size, sha256 })), codes: [...codes.values()].map(({ by, ...c }) => ({ ...c, taken: by.size, used: by.size >= c.uses, used_on: [...by.values()].map((x) => x.on).sort().pop() || null, fetched: Math.max(0, ...[...by.values()].map((x) => x.fetched)) })) }),
   };
   const link = (file, put) => {
     const t = randomBytes(12).toString("hex");

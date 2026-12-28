@@ -1,7 +1,7 @@
 # Codes for special decals
 
-A special decal is a decal of ours that is not in BoostHub and not in this repository. Somebody gets it with a code. Each
-code works once, for one player, and the decal is then in all of that player's careers.
+A special decal is a decal of ours that is not in BoostHub and not in this repository. Somebody gets it with a code. A code
+is for one player, or for as many as we say, and each player can use it once. The decal is then in all of that player's careers.
 
 For players the field is where the decals are: Garage > Decal > **Redeem a code**, in the window and in the menu inside
 Rocket League. While `core/plugins/car-presets/gifts.json` names no server, the field is not there at all.
@@ -19,6 +19,7 @@ in a public channel belongs to whoever is fastest: good for a giveaway, bad for 
 
 | | |
 | --- | --- |
+| one code for many | `make "<decal>" 1 giveaway --players 100`: the first 100 players, each once. Fine to post in a channel |
 | codes that run out | `make "<decal>" 5 giveaway --until 2027-01-31` (that day still counts) |
 | who has used theirs | `list`, or `list supporters` |
 | a code went to the wrong person | `off <code>` (and `on <code>`), as long as it is not used |
@@ -111,6 +112,7 @@ key for this user, so it is worth nothing in a copied folder.
 
 ## What cannot be prevented
 
+- **Using a code for many twice.** "Once per player" goes by the BoostHub account on that PC. Who deletes their BoostHub data and starts anew is a new player to the server. We could ask for a mark of the PC itself; we do not, because it would be something about the person.
 - **Handing the recovery word on.** Whoever has it has the decals. `list` says so when a decal was fetched more than five
   times; `off <code>` stops further PCs, but what is on a PC stays there.
 - **Copying the picture.** The decal has to be drawn on the player's PC, so it can be taken from there: a screenshot, or

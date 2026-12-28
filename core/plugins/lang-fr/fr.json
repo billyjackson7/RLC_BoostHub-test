@@ -532,6 +532,7 @@
   "There was a problem in the last match: the usual bots play until you test it again": "Il y a eu un problème au dernier match : les bots habituels jouent jusqu'à ce que tu le testes à nouveau",
   "They only apply in Kick Off, in showmatches and in your own tournaments. Such matches do not count for MMR, records, stats or titles. The bots are trained on normal rules and play weaker with mutators. Without the community bots they do not apply.": "Ils ne s'appliquent qu'en Kick Off, dans les showmatchs et dans tes propres tournois. Ces matchs ne comptent pas pour le MMR, les records, les stats ou les titres. Les bots sont entraînés avec les règles normales et jouent moins bien avec des mutateurs. Sans les bots de la communauté, ils ne s'appliquent pas.",
   "This code does not exist.": "Ce code n'existe pas.",
+  "This code is used up: every place is taken.": "Ce code est épuisé : toutes les places sont prises.",
   "This code has been used already.": "Ce code a déjà été utilisé.",
   "This code has expired.": "Ce code a expiré.",
   "This code is no longer valid.": "Ce code n'est plus valable.",

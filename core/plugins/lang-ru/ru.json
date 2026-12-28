@@ -6671,6 +6671,7 @@
   "There was a problem in the last match: the usual bots play until you test it again": "В последнем матче была проблема: обычные боты играют, пока ты не проверишь его снова",
   "They only apply in Kick Off, in showmatches and in your own tournaments. Such matches do not count for MMR, records, stats or titles. The bots are trained on normal rules and play weaker with mutators. Without the community bots they do not apply.": "Действуют только в Kick Off, в шоу-матчах и в своих турнирах. Такие матчи не идут в зачёт MMR, рекордов, статистики и титулов. Боты обучены на обычных правилах и с мутаторами играют слабее. Без ботов сообщества они не действуют.",
   "This code does not exist.": "Такого кода нет.",
+  "This code is used up: every place is taken.": "Этот код исчерпан: все места заняты.",
   "This code has been used already.": "Этот код уже использован.",
   "This code has expired.": "Срок действия этого кода истёк.",
   "This code is no longer valid.": "Этот код больше не действует.",

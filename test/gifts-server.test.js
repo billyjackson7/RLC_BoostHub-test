@@ -32,7 +32,8 @@ async function pgStore() {
   await pool.query(`do $$ begin create role anon; create role authenticated; create role service_role bypassrls; exception when duplicate_object then null; end $$;
     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
     create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint)`);
-  await pool.query(fs.readFileSync(path.join(__dirname, "../server/supabase/migrations/20261228000000_gifts.sql"), "utf8"));
+  const dir = path.join(__dirname, "../server/supabase/migrations");
+  for (const f of fs.readdirSync(dir).sort()) await pool.query(fs.readFileSync(path.join(dir, f), "utf8"));
   const as = async (role, sql, args) => {
     const c = await pool.connect();
     try {
@@ -116,6 +117,22 @@ for (const [kind, make] of Object.entries(kinds)) {
       }
     });
 
+    await t.test("a code for many: once per player, never more than its places, also in the same moment", async () => {
+      const [code] = await make2(1, { uses: 7 });
+      const a = person();
+      const row = async () => (await admin({ do: "admin.list" })).codes.find((c) => c.hash === codes.hashOf(code));
+      const twice = await Promise.all([redeem(a, code), redeem(a, code), redeem(a, code)]);
+      assert.deepEqual([twice.every((r) => r.ok), twice.filter((r) => r.fresh).length], [true, 1]);
+      assert.deepEqual([(await row()).taken, (await row()).used], [1, false], "the same player takes one place");
+      const all = await Promise.all(Array.from({ length: 30 }, () => redeem(person(), code)));
+      assert.deepEqual([all.filter((r) => r.ok).length, all.filter((r) => r.why === "full").length], [6, 24]);
+      assert.deepEqual([(await row()).taken, (await row()).uses, (await row()).used], [7, 7, true]);
+      assert.equal((await redeem(a, code)).ok, true, "who has it can still ask again");
+      const [ended] = await make2(1, { uses: 5, ends: day(-1) });
+      assert.equal((await redeem(person(), ended)).why, "ended");
+      for (const uses of [0, -1, 1.5, "7", 100001]) assert.equal((await admin({ do: "admin.add", gift: GIFT, hashes: [codes.hashOf(codes.newCode())], uses })).why, "bad");
+    });
+
     await t.test("two codes for the same decal and account: the second stays good", async () => {
       const [x, y] = await make2(2);
       const a = person();
@@ -168,7 +185,7 @@ for (const [kind, make] of Object.entries(kinds)) {
         }
         await assert.rejects(store.as("service_role", "select * from gifts.codes"), { code: "42501" }, "the secret key too only through the functions");
         const { rows } = await store.pool.query("select relname, relrowsecurity from pg_class where relnamespace = 'gifts'::regnamespace and relkind = 'r'");
-        assert.deepEqual([rows.length, rows.every((x) => x.relrowsecurity)], [3, true]);
+        assert.deepEqual([rows.length, rows.every((x) => x.relrowsecurity)], [4, true]);
       });
   });
 }

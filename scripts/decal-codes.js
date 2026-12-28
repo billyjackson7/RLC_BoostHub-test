@@ -13,7 +13,8 @@
  *   node scripts/decal-codes.js pack <folder>              a design's folder (decal-designs.js) becomes a package
  *   node scripts/decal-codes.js pack <picture.png> --name <name> --body <car's number>     a still decal, 2048 x 2048
  *   node scripts/decal-codes.js upload <decal>             the package goes to the server
- *   node scripts/decal-codes.js make <decal> <how many> [label] [--until 2027-01-31]
+ *   node scripts/decal-codes.js make <decal> <how many> [label] [--until 2027-01-31] [--players 100]
+ *                                                        --players: how many players each code is for (without it: one)
  *   node scripts/decal-codes.js list [label or decal]      the codes: free, used, off
  *   node scripts/decal-codes.js off <code> | on <code>
  *   node scripts/decal-codes.js replace <code>             a new code for somebody who lost theirs; the old one goes off
@@ -167,11 +168,13 @@ function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP
       if (!(Number.isInteger(n) && n > 0 && n <= 1000)) throw new Error("how many? 1 to 1000");
       const until = opt.until || null;
       if (until && !(/^\d{4}-\d\d-\d\d$/.test(until) && until >= new Date().toISOString().slice(0, 10))) throw new Error("--until needs a day that is still to come: 2027-01-31");
+      const uses = opt.players == null ? 1 : Number(opt.players);
+      if (!(Number.isInteger(uses) && uses >= 1 && uses <= 100000)) throw new Error("--players needs a number: 100");
       const made = Array.from({ length: n }, codes.newCode);
       // written down here once the server knows them: a code in the list is one that works
-      await ask({ do: "admin.add", gift: d.id, label: label || "", ends: until, hashes: made.map(codes.hashOf) });
-      save("codes.json", [...load("codes.json", []), ...made.map((code) => ({ code, decal: d.id, label: label || "", made: new Date().toISOString().slice(0, 10), ...(until ? { until } : {}) }))]);
-      say(`${n} code(s) for ${d.name}${label ? ` (${label})` : ""}, each works once:\n${made.join("\n")}`);
+      await ask({ do: "admin.add", gift: d.id, label: label || "", ends: until, uses, hashes: made.map(codes.hashOf) });
+      save("codes.json", [...load("codes.json", []), ...made.map((code) => ({ code, decal: d.id, label: label || "", made: new Date().toISOString().slice(0, 10), ...(until ? { until } : {}), ...(uses > 1 ? { uses } : {}) }))]);
+      say(`${n} code(s) for ${d.name}${label ? ` (${label})` : ""}, each ${uses > 1 ? `for ${uses} players, once per player` : "works once"}:\n${made.join("\n")}`);
       return made;
     },
     async list(/** @type {string} */ what) {
@@ -184,8 +187,8 @@ function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP
         const name = names.get(c.decal) || c.decal;
         if (w && ![c.label, name, c.decal].some((x) => String(x).toLowerCase() === w)) continue;
         const s = there.get(codes.hashOf(c.code));
-        const is = !s ? "not on the server" : s.off ? "off" : s.used ? `used ${s.used_on}` : s.ends && s.ends < new Date().toISOString().slice(0, 10) ? "ended" : "free";
-        if (is === "free") free++;
+        const is = !s ? "not on the server" : s.off ? "off" : s.used ? (s.uses > 1 ? `full ${s.taken}/${s.uses}` : `used ${s.used_on}`) : s.ends && s.ends < new Date().toISOString().slice(0, 10) ? "ended" : s.uses > 1 ? `free ${s.uses - s.taken}/${s.uses}` : "free";
+        if (is.startsWith("free")) free++;
         shown++;
         // fetched often: somebody handed their recovery word around
         say(`${is.padEnd(17)}  ${c.code}  ${name}${c.label ? `  (${c.label})` : ""}${s && s.fetched > 5 ? `  fetched ${s.fetched} times` : ""}`);
@@ -198,6 +201,7 @@ function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP
       const code = findCode(c);
       const old = load("codes.json", []).find((/** @type {any} */ x) => x.code === code);
       if (!old) throw new Error("this code is not one of ours");
+      if (old.uses > 1) throw new Error("this code is for many players: make a new one, and off for the old one");
       const [next] = await does.make(old.decal, "1", old.label, {});
       await turn(code, true);
       return next;

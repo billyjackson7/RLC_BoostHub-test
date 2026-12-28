@@ -7,11 +7,11 @@
  *        { v: 1, do: "ping" }
  *     -> { v: 1, ok: true, box }                   box: only this account can open it (gift-codes.js), so nobody has to
  *                                                  prove who they are: { fresh, spare, gifts: [{ id, key, size, sha256, url }] }
- *        { v: 1, ok: false, why, wait? }           wrong, used, off, ended, slow (wait: seconds), old, bad, trouble
+ *        { v: 1, ok: false, why, wait? }           wrong, used, full, off, ended, slow (wait: seconds), old, bad, trouble
  *
  *   for the owner, with the header x-boosthub-admin (only its SHA-256 is known here):
  *        { do: "admin.upload", file } -> { url }   where the package goes (PUT)
- *        { do: "admin.put", id, file, size, sha256, key }, { do: "admin.add", gift, label, ends, hashes },
+ *        { do: "admin.put", id, file, size, sha256, key }, { do: "admin.add", gift, label, ends, uses, hashes },
  *        { do: "admin.switch", hashes, off }, { do: "admin.list" }
  *
  * Nothing about a question is ever logged: no code, no account, no address.
@@ -87,7 +87,7 @@ export function createHandler(store, o = {}) {
     if (q.do === "admin.upload" && FILE.test(q.file)) return say({ ok: true, url: await store.upload(q.file) });
     if (q.do === "admin.put" && ID.test(q.id) && FILE.test(q.file) && Number.isInteger(q.size) && HASH.test(q.sha256) && typeof q.key === "string") return say({ ok: true, ...(await store.rpc("gifts_put", { p_id: q.id, p_file: q.file, p_size: q.size, p_sha256: q.sha256, p_key: q.key })) });
     const hashes = Array.isArray(q.hashes) && q.hashes.length && q.hashes.length <= 1000 && q.hashes.every((h) => HASH.test(h));
-    if (q.do === "admin.add" && hashes && ID.test(q.gift) && (q.ends == null || DAY.test(q.ends))) return say(await store.rpc("gifts_add", { p_gift: q.gift, p_label: String(q.label || "").slice(0, 60), p_ends: q.ends || null, p_hashes: q.hashes }));
+    if (q.do === "admin.add" && hashes && ID.test(q.gift) && (q.ends == null || DAY.test(q.ends)) && (q.uses == null || (Number.isInteger(q.uses) && q.uses >= 1 && q.uses <= 100000))) return say(await store.rpc("gifts_add", { p_gift: q.gift, p_label: String(q.label || "").slice(0, 60), p_ends: q.ends || null, p_hashes: q.hashes, p_uses: q.uses || 1 }));
     if (q.do === "admin.switch" && hashes && typeof q.off === "boolean") return say({ ok: true, ...(await store.rpc("gifts_switch", { p_hashes: q.hashes, p_off: q.off })) });
     return no("bad");
   }

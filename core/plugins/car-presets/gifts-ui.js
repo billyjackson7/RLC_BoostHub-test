@@ -15,6 +15,7 @@ const WHY = {
   wrong: L("Diesen Code gibt es nicht.", "This code does not exist."),
   used: L("Dieser Code wurde schon eingelöst.", "This code has been used already."),
   off: L("Dieser Code gilt nicht mehr.", "This code is no longer valid."),
+  full: L("Dieser Code ist aufgebraucht: alle Plätze sind vergeben.", "This code is used up: every place is taken."),
   ended: L("Dieser Code ist abgelaufen.", "This code has expired."),
   slow: L("Zu viele falsche Versuche. Warte {n} Minuten.", "Too many wrong tries. Wait {n} minutes."),
   old: L("Dafür brauchst du eine neuere Version von BoostHub.", "You need a newer version of BoostHub for this."),
