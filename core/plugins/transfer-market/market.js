@@ -29,7 +29,7 @@ const FIRST = 0.4;
 const PER_DAY = 9;
 const SQUAD_MAX = 5;
 /** looking abroad: how often a club that can afford it does */
-const ABROAD = 0.12;
+const ABROAD = 0.3;
 
 const num = (/** @type {any} */ v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const clamp = (/** @type {number} */ v, /** @type {number} */ a, /** @type {number} */ b) => Math.max(a, Math.min(b, v));
@@ -228,7 +228,7 @@ function change(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */
   if (!mine.length) return false;
   // mostly the weakest of the three goes; now and then somebody else has had enough
   const out = mine[x.rand() < 0.65 ? mine.length - 1 : Math.floor(x.rand() * mine.length)];
-  const abroad = tier(club.region) === 3 && aim > 0.7 && x.rand() < ABROAD;
+  const abroad = tier(club.region) === 3 && aim > 0.5 && x.rand() < ABROAD;
   const lo = Math.max(num(out.rating) - (x.how.get(club.id) === "bad" ? 1 : 0) - (aim < 0.35 ? 2 : 0), aim > 0.85 ? w.mid(club.region) : 0);
   const hi = Math.max(num(out.rating) + 3, me.strength + 2 + 6 * aim);
   /** @type {any[]} */ const list = [];

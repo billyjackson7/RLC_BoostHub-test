@@ -78,7 +78,18 @@ module.exports = function activate(ctx) {
       scale: (s) => (isReal(s) ? 1 : Number(scale) || 1),
       budget: (s, level) => (base ? base(level, isReal(s)) : 200000),
       big: (t) => !!(big[t.origName || t.name] || 0),
+      own: ownClubs,
       parts: editorParts(),
+    };
+  }
+  /** clubs somebody made or changed by hand (the editor, "My world", a world of the World editor): they stay */
+  function ownClubs(s) {
+    const wp = service("world-plus");
+    const box = (((s.rlcCore || {}).plugins || {}).editor || {}).data || {};
+    return (t) => {
+      if ((t.rlcMade && !t.rlcOrg) || (box.originals && box.originals[t.id])) return true;
+      const org = wp && typeof wp.orgProfile === "function" ? wp.orgProfile(t.name) : null;
+      return org ? org.pack === "my-world" : !!(s.world && t.custom);
     };
   }
   /** what editor/clubs.js needs to close a club and to make one */

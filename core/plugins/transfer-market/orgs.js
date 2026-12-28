@@ -62,6 +62,7 @@ function named(/** @type {any} */ state, /** @type {any[]} */ squad) {
 /** may this club change hands now */
 function may(/** @type {any} */ state, /** @type {any} */ data, /** @type {any} */ g, /** @type {any} */ t) {
   if (t.id === state.userTeamId || !g.manages(state, t) || t.rlcMade === state.currentDate) return false;
+  if (g.mine(t)) return false; // somebody's own club
   const org = data.orgs && data.orgs[t.id];
   if (org && state.season - org.s < YOUNG_CLUB) return false;
   return C.canClose(state, {}, t).ok && C.busyWith(state, t.id, g.parts) == null;
@@ -98,6 +99,7 @@ function enter(/** @type {any} */ state, /** @type {any} */ data, /** @type {any
 function summer(/** @type {import("./market").World} */ w, /** @type {any} */ data, /** @type {any} */ g, /** @type {Map<number, string>} */ how, /** @type {() => number} */ rand) {
   const s = w.state;
   if (!g.parts.make || !g.parts.manager) return [];
+  g = { ...g, mine: g.own(s) };
   const out = [];
   const regions = [...new Set(w.clubs.map((t) => t.region))].sort(() => rand() - 0.5);
   let left = Math.min(MAX, Math.max(1, Math.round(w.clubs.length * SHARE * 0.75)));
