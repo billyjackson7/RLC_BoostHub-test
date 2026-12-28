@@ -117,6 +117,27 @@ module.exports = function activate(ctx) {
     if (isMine(e) && e.careerId === cid && e.friend && e.friend.playerId != null) return Number(e.friend.playerId); // pairings from before
     return null;
   }
+  const pubOf = (e) => (peerOf(e) || {}).pub || "";
+  /** every pairing with the person of this one: each of the two can have entered a code of the other */
+  const sameFriend = (e) => (pubOf(e) ? allEntries().filter((x) => pubOf(x) === pubOf(e)) : [e]);
+  /** the players a friend has in this career: one, or two from the time when every pairing made its own (Darkau) */
+  function playersOfFriend(s, e) {
+    const ids = new Set(sameFriend(e).map((x) => x.id));
+    return s.players.filter((p) => p && !p.retired && ((p.rlcCoop != null && ids.has(p.rlcCoop)) || (pubOf(e) && p.rlcCoopWas === pubOf(e))));
+  }
+  /** a pairing has ended: its player is one like any other, unless another pairing with the same friend goes on. Paired
+   *  again, they get this player back */
+  function letGo(e, p) {
+    if (!p) return;
+    const s = state();
+    const cid = isCareer(s) ? careerId(s) : null;
+    const other = sameFriend(e).find((x) => x.id !== e.id && pidOf(x, cid) === p.id);
+    if (other) p.rlcCoop = other.id;
+    else {
+      delete p.rlcCoop;
+      if (pubOf(e)) p.rlcCoopWas = pubOf(e);
+    }
+  }
   function setPid(e, cid, pid) {
     e.players = { ...(e.players || {}), [cid]: pid };
     if (isMine(e) && e.careerId === cid && e.friend) e.friend.playerId = pid;
@@ -953,7 +974,9 @@ module.exports = function activate(ctx) {
   const entryOfPlayer = (pid) => {
     const s = state();
     const cid = isCareer(s) ? careerId(s) : null;
-    return (cid && pid != null && allEntries().find((e) => pidOf(e, cid) === Number(pid))) || null;
+    const all = cid && pid != null ? allEntries().filter((e) => pidOf(e, cid) === Number(pid)) : [];
+    // paired twice with one friend: the pairing that is in use
+    return all.find((e) => host.members.has(e.id)) || all.find((e) => ((lineOf(e.id) || {}).ch || {}).online) || all[0] || null;
   };
   const lineOf = (id) => lines.get(id) || null;
   /** a message to the other side: over the direct link at once when it is up (party invites in a moment, not after
@@ -2248,13 +2271,24 @@ module.exports = function activate(ctx) {
     const s = state();
     const peer = peerOf(entry);
     if (!isCareer(s) || !peer || !peer.name) return null;
+    if (entryById(entry.id) !== entry) return null; // the pairing has ended, a late message of it still came
     const cid = careerId(s);
     if (!any && !(isMine(entry) && entry.careerId === cid)) return null;
     const known = pidOf(entry, cid);
     const have = known != null ? playerOf(s, known) : null;
     // somebody we met in a career we live in: their player is there already
     if (entry.met) return have;
-    if (have && have.rlcCoop === entry.id) return inSquad(s, have);
+    if (have && sameFriend(entry).some((x) => x.id === have.rlcCoop)) return inSquad(s, have);
+    // the same friend by another pairing, or paired once more: their player is there already
+    const there = playersOfFriend(s, entry).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0) || a.id - b.id)[0];
+    if (there) {
+      if (there.rlcCoop == null) there.rlcCoop = entry.id;
+      delete there.rlcCoopWas;
+      setPid(entry, cid, there.id);
+      save();
+      log.info(`co-op: ${there.name} (id ${there.id}) is the player of this pairing too`);
+      return inSquad(s, there);
+    }
     const make = league("makePlayer");
     const host = userOf(s);
     if (!make || !host) return null;
@@ -2784,7 +2818,7 @@ module.exports = function activate(ctx) {
     const s = state();
     const known = isCareer(s) ? pidOf(e, careerId(s)) : null;
     const p = known != null ? playerOf(s, known) : null;
-    if (p) delete p.rlcCoop;
+    letGo(e, p);
     if (friend.party === e.id) {
       friend.party = null;
       friend.state = null;
@@ -2813,7 +2847,7 @@ module.exports = function activate(ctx) {
     const s = state();
     const known = isCareer(s) ? pidOf(e, careerId(s)) : null;
     const pl = known != null ? playerOf(s, known) : null;
-    if (pl) delete pl.rlcCoop;
+    letGo(e, pl);
     const l = lines.get(e.id);
     if (l) {
       // the other side forgets it too (both ways now: they may have invited us, or have us in their party)
@@ -2846,7 +2880,7 @@ module.exports = function activate(ctx) {
     const s = state();
     const known = isCareer(s) ? pidOf(e, careerId(s)) : null;
     const pl = known != null ? playerOf(s, known) : null;
-    if (pl) delete pl.rlcCoop;
+    letGo(e, pl);
     const l = lines.get(id);
     if (l) l.ch.stop(false);
     lines.delete(id);
@@ -2885,9 +2919,36 @@ module.exports = function activate(ctx) {
           const l = lineOf(e.id);
           if (l && l.ch.online && peerName(e)) safe("friend player", () => ensureFriendPlayer(e, true));
         }
-        if (pidOf(e, cid) != null) out.push(friendOf(e));
+        // (paired twice: one friend, not two)
+        if (pidOf(e, cid) != null && entryOfPlayer(pidOf(e, cid)) === e) out.push(friendOf(e));
       }
       return out;
+    },
+    /**
+     * A friend who has two players here: may this one go? null: they have only this one. { ok: false }: it is the one they
+     * live with in the career together. go: take the friend off it (the editor removes it from the career)
+     */
+    double: (pid, go) => {
+      const s = state();
+      const p = isCareer(s) ? playerOf(s, pid) : null;
+      const e = p && p.rlcCoop != null ? entryById(p.rlcCoop) : null;
+      const all = e ? playersOfFriend(s, e) : [];
+      if (all.length < 2) return null;
+      const cid = careerId(s);
+      const pairs = sameFriend(e);
+      const lives = pairs.filter((x) => x.met || (isMine(x) && x.careerId === cid)).map((x) => pidOf(x, cid));
+      const keep = all.filter((x) => x.id !== p.id).sort((a, b) => Number(lives.includes(b.id)) - Number(lives.includes(a.id)) || (Number(b.rating) || 0) - (Number(a.rating) || 0))[0];
+      if (lives.includes(p.id) && !lives.includes(keep.id)) return { ok: false, name: keep.name, rating: keep.rating };
+      if (go) {
+        if (midMatch(s)) return { ok: false, busy: true };
+        for (const x of pairs) if (pidOf(x, cid) === p.id) setPid(x, cid, keep.id);
+        if (keep.rlcCoop == null) keep.rlcCoop = e.id;
+        delete p.rlcCoop;
+        ctx.data.saveNow();
+        log.info(`co-op: ${p.name} had two players, id ${p.id} goes, id ${keep.id} stays`);
+        pushView();
+      }
+      return { ok: true };
     },
     /** the friend behind a player of this career, or null */
     friendOfPlayer: (pid) => {

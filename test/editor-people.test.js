@@ -142,6 +142,17 @@ test("a new player, taken out again and brought back", () => {
   assert.equal(P.remove(s, p.id, g).ok, true);
   assert.ok(p.retired && !s.teams[2].playerIds.includes(p.id));
   assert.deepEqual(P.removed(s).map((x) => x.name), ["Star"]);
+  // a friend's player stays; of a friend who has two, the one they do not play with may go
+  const mate = s.players.find((x) => x && !x.isUser && !x.retired && x.teamId >= 0 && x.id !== p.id);
+  mate.rlcCoop = "f1";
+  assert.equal(P.remove(s, mate.id, g).error, "coop");
+  assert.equal(P.remove(s, mate.id, g, () => null).error, "coop");
+  assert.equal(P.remove(s, mate.id, g, () => ({ ok: false })).error, "coop-lives");
+  assert.equal(P.remove(s, mate.id, g, (id, go) => ({ ok: !go })).error, "coop-busy");
+  assert.equal(!!mate.retired, false);
+  assert.equal(P.remove(s, mate.id, g, () => (delete mate.rlcCoop, { ok: true })).ok, true);
+  assert.equal(mate.retired, true);
+  P.back(s, mate.id);
   assert.equal(P.back(s, p.id).ok, true);
   assert.deepEqual([p.retired, p.teamId, P.removed(s).length], [false, -1, 0]);
 });

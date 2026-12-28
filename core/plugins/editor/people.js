@@ -90,11 +90,15 @@ function create(/** @type {any} */ state, /** @type {any} */ q, /** @type {any} 
 }
 
 /** a player leaves the career: he stays in old results, plays for nobody and can be brought back */
-function remove(/** @type {any} */ state, /** @type {any} */ id, /** @type {any} */ g) {
+function remove(/** @type {any} */ state, /** @type {any} */ id, /** @type {any} */ g, /** @type {((pid: any, go?: boolean) => any) | undefined} */ double) {
   const p = playerOf(state, id);
   if (!p || p.retired) return NOBODY();
   if (p.isUser) return bad("own", "Deinen eigenen Spieler kannst du nicht entfernen.", "You cannot remove your own player.");
-  if (p.rlcCoop != null) return bad("coop", "Das ist der Spieler eines Freundes.", "This is a friend's player.");
+  // a friend's player stays, but for the second one of a friend who has two
+  const two = p.rlcCoop != null && double ? double(p.id) : null;
+  if (two && !two.ok) return bad("coop-lives", "Mit diesem Spieler spielt dein Freund. Entferne den anderen.", "This is the one your friend plays with. Remove the other one.");
+  if (p.rlcCoop != null && !two) return bad("coop", "Das ist der Spieler eines Freundes.", "This is a friend's player.");
+  if (two && !(double(p.id, true) || {}).ok) return bad("coop-busy", "Das geht nach dem Match.", "That works after the match.");
   let signed = [];
   if (p.teamId >= 0) {
     const r = C.transfer(state, { playerId: p.id, to: -1 }, g);
