@@ -67,7 +67,7 @@ const WARN_SHARE = 0.5;
 /** sponsors carry a prize pool up to here (real dollars), of everything above only a part */
 const SPONSOR_MARKET = { full: 1500000, above: 0.3 };
 /** a big tournament (big.js): its income is counted in full before the sponsors help, and they never cover it all */
-const BIG_K = { shareMax: 0.72, prestigeShare: 0.2, starClubs: 16, fameClubs: 32, hostViews: 300000, clubViews: 500000 };
+const BIG_K = { prestigeShare: 0.2, starClubs: 16, fameClubs: 32, hostViews: 300000, clubViews: 500000 };
 /** cancelled this many days (or more) before the start: half of the paid production/venue/marketing comes back */
 const REFUND_DAYS = 14;
 const MIN_LEAD = 7;
@@ -650,6 +650,12 @@ function economics(cfg, ctx) {
   const rights = prod.rights * D * scale * prestige * clamp(Math.sqrt(realPool / 100000), 0.5, 4) * clamp(viewers / INCOME_K.rightsViewers, 0.3, 1.5) * cred;
   if (rights > 0) line("rights", rights, 0.8, 1.2, { days: D });
   line("merch", (attendance * 4 + viewers * D * 0.03 + hostView * 0.005) * scale, 0.6, 1.3);
+  if (big) {
+    const media = inc.filter((l) => l.key !== "tickets");
+    const sum = (list) => list.reduce((a, l) => a + l.exp, 0) / boost;
+    const left = BIG.mediaLeft(sum(media), Math.max(0.05 * costTotal, costTotal - sum(inc.filter((l) => l.key === "tickets"))) / cut, hostF);
+    for (const l of media) for (const k of ["exp", "low", "high"]) l[k] = Math.round(l[k] * left);
+  }
   if (ctx.grant > 0) inc.push({ key: "grant", exp: ctx.grant, low: ctx.grant, high: ctx.grant, vars: { share: Math.round((ctx.grant / Math.max(1, P)) * 100) } });
   if (cfg.entryFee) inc.push({ key: "entry", exp: cfg.entryFee * N, low: cfg.entryFee * N, high: cfg.entryFee * N, vars: { fee: cfg.entryFee, teams: N } });
   // sponsors underwrite the budget that tickets, media and merch leave open (they count on part of that money),
@@ -659,7 +665,7 @@ function economics(cfg, ctx) {
   const above = Math.max(0, P - SPONSOR_MARKET.full * scale) * (1 - SPONSOR_MARKET.above);
   const open = (big ? Math.max(0, costTotal - reserve - above - others) : Math.max(INCOME_K.minOpen * (costTotal - reserve - above), costTotal - reserve - above - INCOME_K.othersCounted * others)) / cut;
   const cover = big
-    ? clamp(share * fieldMult * (1 + (prestige - 1) * BIG_K.prestigeShare), 0.03, BIG_K.shareMax)
+    ? clamp(share * fieldMult * (1 + (prestige - 1) * BIG_K.prestigeShare), 0.03, BIG.coverMax(hostF))
     : clamp(share * fieldMult * (1 + (prestige - 1) * INCOME_K.prestigeShare), 0.03, INCOME_K.coverMax);
   const title = cover >= 0.6 && P > 0 ? Math.min(1, (open * cover * SPONSOR_TIERS[0].share) / P) : 0;
   line("sponsors", open * cover * leadFactor(ctx.lead), 0.8, 1.15, { share: Math.round(cover * 100), standing: Math.round(standing * 100) / 100, needed: Math.round(needed), title: Math.round(title * 100) });

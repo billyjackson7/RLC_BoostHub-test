@@ -205,6 +205,24 @@ const BRANDS = [
 ];
 const BRAND_K = { cap: 1500000, second: 1000000, nameMin: 0.5 };
 
+/**
+ * What a big tournament can bring goes by the host's name (followers), so that a known host who plans well ends in the
+ * black about four times in ten and a beginner pays. Measured with scripts/tournament-balance.js; each pair is
+ * [a beginner's, a known host's].
+ *  cover: the most sponsors carry of the costs that are still open
+ *  media: stream, rights and merch together stay below this share of the costs that tickets leave open. Broadcasters
+ *         do not pay in full for every day of a long event: without it a cheap one online would print money.
+ */
+const NAME = { small: 30000, known: 300000, cover: [0.68, 0.78], media: [0.75, 0.78] };
+const byName = (pair, followers) => pair[0] + (pair[1] - pair[0]) * clamp(Math.log10(Math.max(1, followers) / NAME.small) / Math.log10(NAME.known / NAME.small), 0, 1);
+const coverMax = (followers) => byName(NAME.cover, followers);
+/** what is left of `media` when the costs that tickets leave open are `open`: small sums stay, big ones level off */
+function mediaLeft(media, open, followers) {
+  if (!(media > 0)) return 1;
+  const x = media / Math.max(1, open * byName(NAME.media, followers));
+  return x <= 0.5 ? 1 : (0.5 + 0.5 * (1 - Math.exp(-(x - 0.5) / 0.5))) / x;
+}
+
 /** how many clubs of the top ten of the ranking are in a field */
 const starsIn = (clubs) => clubs.filter((c) => c && c.rank != null && c.rank <= 10).length;
 
@@ -296,4 +314,4 @@ function mishapSum(keys) {
   return out;
 }
 
-module.exports = { KIND, VENUES, venue, venues, demand, TOTALS, MAIN_MAX, SIGNUP, totalsFor, slotsOf, isBig, teamNames, runQualifier, BRANDS, BRAND_K, starsIn, demandOf, brandOffers, met, MISHAPS, riskOf, drawMishaps, mishapSum };
+module.exports = { NAME, coverMax, mediaLeft, KIND, VENUES, venue, venues, demand, TOTALS, MAIN_MAX, SIGNUP, totalsFor, slotsOf, isBig, teamNames, runQualifier, BRANDS, BRAND_K, starsIn, demandOf, brandOffers, met, MISHAPS, riskOf, drawMishaps, mishapSum };

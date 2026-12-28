@@ -9,7 +9,7 @@ const path = require("path");
 const E = require("../core/plugins/ewc/engine");
 const T = require("../core/plugins/tournaments/logic");
 const BIG = require("../core/plugins/tournaments/big");
-const { play, HOSTS } = require("../scripts/tournament-balance");
+const { play, goodPlan, HOSTS } = require("../scripts/tournament-balance");
 const { amountOf } = require("../core/plugins/tournaments/ui");
 
 const { addDays, daysBetween } = E.dates;
@@ -374,6 +374,26 @@ test("balance: big tournaments cost money on average, no host has a sure thing",
     assert.ok(avg(arena) < 0.05 && Math.min(...arena) < 0, `${host.name}: ${avg(arena)}`);
     const pool = run(host, { preset: "worlds", size: 64, format: SE, lan: true, site: "eu-dome", production: "premium", prize: 10000000 });
     assert.ok(!pool.length || avg(pool) < -0.2, `${host.name}: sponsors do not carry ten million (${avg(pool)})`);
+  }
+});
+
+test("balance: planned well a known host is in the black about four times in ten, a beginner pays, a cheap one online is no money printer", () => {
+  const nets = (host, cfgOf, n = 24) => Array.from({ length: n }, (_, i) => play(host, cfgOf(i + 1), i + 1)).filter((r) => r.t && r.t.status === "done").map((r) => r.t.budget.net / r.t.budget.forecast.cost);
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const black = (a) => a.filter((x) => x > 0).length / a.length;
+  const sizes = [[64], [128], [64, 256], [128, 512]];
+  const all = (host) => sizes.flatMap(([n, q]) => nets(host, (i) => goodPlan(n, q, host, i), 40));
+  for (const host of [KNOWN, STAR, LEGEND]) {
+    const a = all(host);
+    assert.ok(black(a) > 0.25 && black(a) < 0.65, `${host.name}: ${black(a)} in the black`);
+    assert.ok(avg(a) < 0.1, `${host.name}: ${avg(a)}`);
+  }
+  const small = all(HOSTS[0]);
+  assert.ok(black(small) < 0.2 && avg(small) < -0.1, `a beginner: ${black(small)}, ${avg(small)}`);
+  // the longest and cheapest one: ten days online for the smallest prize pool
+  for (const host of HOSTS) {
+    const cheap = nets(host, () => ({ preset: "worlds", size: 128, quali: 256, format: { type: "groups", groups: 16, advance: 2, playoff: "se" }, lan: false, production: "premium", prize: 64000 }));
+    assert.ok(cheap.length && avg(cheap) < 0.1 && Math.min(...cheap) < 0, `${host.name}: ${avg(cheap)}, worst ${Math.min(...cheap)}`);
   }
 });
 

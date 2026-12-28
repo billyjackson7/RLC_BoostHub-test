@@ -121,6 +121,35 @@ function plan(size, quali, host, seed) {
   return cfg;
 }
 
+/** what the planning window forecasts for a plan: the share of its costs that is left over (the middle of the forecast) */
+function forecast(host, cfg) {
+  const state = career(host);
+  const cands = T.candidates(state, cfg.teamSize || 3);
+  const c = T.normalize(cfg).cfg;
+  const field = cands.slice(0, c.size);
+  const days = T.schedule(c, c.size).days;
+  const eco = T.economics(c, { field, hostRegion: "eu", hostFollowers: host.followers, scale: 1, days, lead: 28 });
+  return { share: eco.netExp / Math.max(1, eco.cost), deposit: eco.deposit };
+}
+
+/**
+ * A host who plans well: draws up six big plans, looks at each with its prize pool, half and a quarter of it, and takes
+ * the one with the best forecast that leaves a fifth of the money.
+ */
+function goodPlan(size, quali, host, seed) {
+  const list = [];
+  for (let i = 0; list.length < 18 && i < 40; i++) {
+    const cfg = plan(size, quali, host, seed * 100 + i);
+    if (!T.BIG.isBig(T.normalize(cfg).cfg)) continue;
+    for (const part of [1, 0.5, 0.25]) {
+      const c = { ...cfg, prize: Math.max(T.minPrize(T.normalize(cfg).cfg, 1), Math.round((cfg.prize * part) / 1000) * 1000) };
+      list.push({ cfg: c, f: forecast(host, c) });
+    }
+  }
+  const can = list.filter((x) => x.f.deposit < host.money * 0.8).sort((x, y) => y.f.share - x.f.share);
+  return (can[0] || list[0]).cfg;
+}
+
 const m = (n) => `${n < 0 ? "-" : ""}$${Math.abs(n) >= 1e6 ? (Math.abs(n) / 1e6).toFixed(2) + "M" : Math.round(Math.abs(n) / 1000) + "k"}`;
 const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 
@@ -151,10 +180,11 @@ function table(title, rowsOf, only) {
 if (require.main === module) {
   const sizes = [[16], [32], [64], [96], [128], [32, 128], [64, 256], [128, 256], [128, 512]];
   table(`${COUNT} tournaments per size, four hosts in turn (30k, 300k, 2M and 12M followers)`, sizes.map(([n, q]) => [q ? `${q} teams, ${n} in the main event` : `${n} teams`, (h, i) => plan(n, q, h, i)]));
+  for (const h of HOSTS) table(`planned well (the best forecast of six plans, each with three prize pools), ${h.name} (${h.followers.toLocaleString("en-US")} followers), ${COUNT} each`, sizes.map(([n, q]) => [q ? `${q} teams, ${n} in the main event` : `${n} teams`, (x, i) => goodPlan(n, q, x, i)]), h);
   table(`${COUNT} per venue kind, 32 teams, the same four hosts, $1M prize pool`, KINDS.map((k) => [k, (h, i) => ({ preset: "major", size: 32, format: FORMATS[1], bo, lan: true, site: `eu-${k}`, production: "pro", dist: "balanced", prize: 1000000, name: `x${i}` })]));
   // the same plan for one host after the other
   for (const h of HOSTS) table(`${h.name} (${h.followers.toLocaleString("en-US")} followers), ${COUNT} each`, [["32 teams, arena, $300k", () => ({ preset: "major", size: 32, format: FORMATS[1], bo, lan: true, site: "eu-bigarena", production: "pro", prize: 300000 })], ["128 teams online, $250k", () => ({ preset: "major", size: 128, format: FORMATS[0], bo, lan: false, production: "pro", prize: 250000 })], ["512 teams, stadium, $2M", () => ({ preset: "worlds", size: 128, quali: 512, format: FORMATS[0], bo, lan: true, site: "eu-stadium", production: "premium", prize: 2000000 })]], h);
   if (process.argv.includes("--all")) table("sizes and venues from before", [16, 32, 64].map((n) => [`${n} teams, plain arena`, () => ({ preset: "major", size: n, format: FORMATS[1], bo, lan: true, venue: "arena", production: "pro", dist: "balanced", prize: 300000 })]));
 }
 
-module.exports = { play, plan, career, HOSTS };
+module.exports = { play, plan, goodPlan, career, HOSTS };
