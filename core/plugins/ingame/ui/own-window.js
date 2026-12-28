@@ -2,7 +2,7 @@
 
 /**
  * The menu in its own window: it rests while nobody looks at it, and it takes the player to Rocket League. And in both
- * places: the menu comes back on the page it was left on when it changed its place.
+ * places: the menu comes back on the page it was left on when it changed its place or its design.
  */
 module.exports = function activate(ctx) {
   const ig = ctx.ig;
@@ -11,11 +11,24 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ back on the same page (boot/menu.js, main.js)
 
+  /** what was selected with keys or a controller is selected again, once the page has drawn it @param {string} key */
+  function select(key) {
+    let n = 0;
+    const look = setInterval(() => {
+      const el = key && !ctx.input.pointer && ig.root.querySelector(`.ig-screen:not(.out) [data-focus-key="${CSS.escape(key)}"]`);
+      if (el) ctx.focus.mark(el, true);
+      if (el || !key || ++n > 25) clearInterval(look);
+    }, 120);
+  }
   ctx
     .invoke("return")
     .then((/** @type {any} */ at) => {
       if (!at) return;
-      if (!at.save) return void ig.start("auto");
+      if (!at.save) {
+        ig.start("auto");
+        if (at.tab && (RLC.shell.tabs.get(at.tab) || {}).section === "settings") ig.openPage(at.tab, at.part || "", true);
+        return;
+      }
       const t0 = Date.now();
       const wait = setInterval(() => {
         if (Date.now() - t0 > 30000) return clearInterval(wait);
@@ -23,6 +36,7 @@ module.exports = function activate(ctx) {
         clearInterval(wait);
         if (at.tab && RLC.shell.tabs.has(at.tab)) ig.openPage(at.tab, at.part || "", true);
         else if (at.level) ig.home(at.level);
+        select(at.focus);
       }, 200);
     })
     .catch(() => {});

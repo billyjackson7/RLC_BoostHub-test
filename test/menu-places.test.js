@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { tempDir } = require("./fixtures/temp");
 
 const CORE = path.join(__dirname, "..", "core");
 const DIR = path.join(CORE, "plugins", "ingame");
@@ -110,7 +111,7 @@ test("places: other plugins ask the right question", () => {
 });
 
 test("places: which one comes: Rocket League, the window without BakkesMod or by choice, the old look only when asked for", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-place-"));
+  const dir = tempDir("rlc-place-");
   const was = { a: process.env.BOOSTHUB_INGAME, b: process.env.BOOSTHUB_OLD_MENU };
   delete process.env.BOOSTHUB_INGAME;
   delete process.env.BOOSTHUB_OLD_MENU;
@@ -131,23 +132,18 @@ test("places: which one comes: Rocket League, the window without BakkesMod or by
   } finally {
     if (was.a !== undefined) process.env.BOOSTHUB_INGAME = was.a;
     if (was.b !== undefined) process.env.BOOSTHUB_OLD_MENU = was.b;
-    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("places: the note for the way back is read once, and an old one counts for nothing", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-note-"));
-  try {
-    assert.equal(menu.takeNote(dir), null);
-    menu.leaveNote(dir, { save: "nip-mods", tab: "hub.squad", part: "tactics", level: { a: 1 } });
-    assert.deepEqual(menu.takeNote(dir), { save: "nip-mods", tab: "hub.squad", part: "tactics", level: "" });
-    assert.equal(menu.takeNote(dir), null);
-    fs.writeFileSync(path.join(dir, "menu-return.json"), JSON.stringify({ at: Date.now() - 36e5, save: "x" }));
-    assert.equal(menu.takeNote(dir), null);
-    assert.equal(fs.existsSync(path.join(dir, "menu-return.json")), false);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = tempDir("rlc-note-");
+  assert.equal(menu.takeNote(dir), null);
+  menu.leaveNote(dir, { save: "nip-mods", tab: "hub.squad", part: "tactics", level: { a: 1 } });
+  assert.deepEqual(menu.takeNote(dir), { save: "nip-mods", tab: "hub.squad", part: "tactics", level: "" });
+  assert.equal(menu.takeNote(dir), null);
+  fs.writeFileSync(path.join(dir, "menu-return.json"), JSON.stringify({ at: Date.now() - 36e5, save: "x" }));
+  assert.equal(menu.takeNote(dir), null);
+  assert.equal(fs.existsSync(path.join(dir, "menu-return.json")), false);
 });
 
 test("window: the page keeps its size from 1280x720 to 4K, ultrawide and narrow", () => {
@@ -227,7 +223,7 @@ test("window: F11 and the setting switch full screen, and leaving it brings the 
     maximize() { this.did.push("max"); }
     removeMenu() {}
   }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-win-"));
+  const dir = tempDir("rlc-win-");
   try {
     const electron = { BrowserWindow, screen: { getPrimaryDisplay: () => ({ id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }), getAllDisplays: () => [] } };
     let src = "function createWindow() { return new BrowserWindow({ width: 1280 }); }";
@@ -255,7 +251,6 @@ test("window: F11 and the setting switch full screen, and leaving it brings the 
     clearTimeout(g.timer);
   } finally {
     delete globalThis.__rlcHubWindow;
-    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -866,11 +866,13 @@ function runPlugin(RLC, p, inner) {
     const el = document.createElement("style");
     el.dataset.rlcPlugin = p.id;
     el.dataset.rlcStyle = p.id;
-    el.textContent = p.id === "ingame" ? css : RLC.shell.overlays.dress(css);
+    const text = p.id === "ingame" ? skin.own(css) : RLC.shell.overlays.dress(css);
+    el.textContent = text;
     document.head.appendChild(el);
     // overlays live in a shadow root of their own: the in-game menu draws whole screens there (a found match)
-    if (p.id === "ingame") RLC.shell.overlays.addStyle(css);
+    if (p.id === "ingame") RLC.shell.overlays.addStyle(text);
   }
+  let failed = "";
   for (const f of p.files) {
     try {
       const module = { exports: {} };
@@ -879,8 +881,11 @@ function runPlugin(RLC, p, inner) {
       if (typeof entry === "function") entry(ctx);
     } catch (e) {
       log.error(`${f.name} failed:`, e);
+      failed = failed || `${f.name}: ${(e && e.message) || e}`;
     }
   }
+  // in another design than its standard one: that one comes back, instead of a page with a hole (boot/window.js)
+  if (failed && p.info.design) RLC.bridge.invoke("core", "design.failed", { id: p.id, error: failed }).catch(() => {});
   RLC.plugins.set(p.id, { info: p.info, ctx });
 }
 

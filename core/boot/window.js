@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { buildRendererBundle, coreRendererModules, topLevelNames } = require("../kernel/bundle");
+const designs = require("../kernel/designs");
 const { logoMarks } = require("./logos");
 
 /**
@@ -62,6 +63,8 @@ class WindowLink {
     this.logos = null;
     /** @type {any} set by boot once the language packs are read */
     this.languages = null;
+    /** @type {Map<string, string>} plugin -> its design that did not work: the standard is loaded until another choice is made */
+    this.broken = new Map();
   }
 
   attach() {
@@ -103,6 +106,13 @@ class WindowLink {
         this.log.error("could not build the early styles:", e);
         event.returnValue = {};
       }
+    });
+
+    // a design that does not start is left out, and the page comes up again in the standard one
+    this.kernel.registerAction("core", "design.failed", (/** @type {any} */ p) => this.designFailed(String((p && p.id) || ""), String((p && p.error) || "")), { duringMatch: true });
+    this.kernel.events.on("settings:changed", (/** @type {any} */ e) => {
+      const r = e && this.kernel.plugins.active().find((/** @type {any} */ x) => x.id === e.owner);
+      if (r && r.manifest.designs && r.manifest.designs.setting === e.key) this.broken.delete(r.id);
     });
 
     ipcMain.handle("rlccore:invoke", async (/** @type {any} */ _event, /** @type {any} */ msg) => {
@@ -154,7 +164,11 @@ class WindowLink {
       return;
     }
     wc.executeJavaScript(code, true).then(
-      () => this.log.info("core UI started in the game window"),
+      (/** @type {any} */ wrong) => {
+        if (!wrong) return this.log.info("core UI started in the game window");
+        this.log.error("the core UI did not start:", wrong);
+        for (const r of this.kernel.plugins.active()) if (this.designFailed(r.id, "the page did not start with it")) return;
+      },
       (/** @type {any} */ e) => this.log.error("the core UI failed in the game window:", e)
     );
   }
@@ -164,7 +178,7 @@ class WindowLink {
     const k = this.kernel;
     const styles = k.plugins.active().flatMap((rec) => {
       const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
-      return this.filesOf(r, r.manifest.styles) || [];
+      return this.filesOf(r, this.partsOf(r).styles) || [];
     });
     return { css: [BOOT_CSS, ...styles].join("\n"), lite: k.settings.get("core", "lite") === true };
   }
@@ -183,6 +197,42 @@ class WindowLink {
     }
   }
 
+  /**
+   * The files of a plugin's window part in the design the player chose (kernel/designs.js). One with a file that is
+   * missing or does not compile is not taken: the standard comes up, and the log says why.
+   * @param {import("../kernel/plugins").PluginRecord} r
+   */
+  partsOf(r) {
+    const d = r.manifest.designs;
+    if (!d) return designs.pick(r.manifest);
+    const want = String(safeCall(() => this.kernel.settings.get(r.id, d.setting), "") || "");
+    if (this.broken.get(r.id) === want) return designs.pick(r.manifest);
+    const parts = designs.pick(r.manifest, want);
+    if (!parts.name) return parts;
+    try {
+      const code = designs.filesOf(d[want]).filter((f) => f.endsWith(".js")).map((f) => ({ name: f, code: readText(path.join(r.dir, f)) }));
+      for (const f of parts.styles) if (!fs.existsSync(path.join(r.dir, f))) throw new Error(`${f} is missing`);
+      const bad = windowCodeError(code);
+      if (bad) throw new Error(bad);
+    } catch (e) {
+      this.broken.set(r.id, want);
+      this.log.error(`plugin "${r.id}": its design "${want}" cannot be loaded, the standard one is used:`, /** @type {Error} */ (e).message);
+      return designs.pick(r.manifest);
+    }
+    return parts;
+  }
+
+  /** a design broke while it ran: the page loads again without it @param {string} id @param {string} why @returns {boolean} */
+  designFailed(id, why) {
+    const r = this.kernel.plugins.active().find((/** @type {any} */ x) => x.id === id);
+    const parts = r && this.partsOf(r);
+    if (!parts || !parts.name) return false;
+    this.broken.set(id, parts.name);
+    this.log.error(`plugin "${id}": its design "${parts.name}" failed, the standard one is used:`, why);
+    for (const wc of this.windows) if (!wc.isDestroyed()) wc.reload();
+    return true;
+  }
+
   /** Every active plugin's styles for the game's training loading window. */
   drillStyle() {
     return this.kernel.plugins
@@ -197,20 +247,24 @@ class WindowLink {
   /** Build the renderer script (rebuilt on every load, so a window reload picks up changes). */
   bundle() {
     const k = this.kernel;
+    const modules = coreRendererModules(this.coreDir);
     const plugins = k.plugins
       .active()
       // installed anew since the start: its main part is still the old one, so the new window code waits for the restart
       .filter((/** @type {any} */ rec) => !(k.plugins.fresh && k.plugins.fresh.has(rec.id)))
       .map((rec) => {
         const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
-        const code = this.filesOf(r, r.manifest.renderer);
-        const styles = code && this.filesOf(r, r.manifest.styles);
+        const parts = this.partsOf(r);
+        const code = this.filesOf(r, parts.renderer);
+        const styles = code && this.filesOf(r, parts.styles);
         if (!code || !styles) return null;
+        // a design may bring a part of the core's window with it (the menu: the colours of everything)
+        if (r.source === "builtin") for (const m of modules) if (Object.hasOwn(parts.modules, m.id)) m.file = path.join(r.dir, parts.modules[m.id]);
         return {
           id: r.id,
           // base: the plugin folder as a file URL, for its own pictures (window ctx.asset)
-          info: { name: r.manifest.name, version: r.manifest.version, careers: r.manifest.careers, base: safeCall(() => require("url").pathToFileURL(r.dir).href, "") },
-          files: r.manifest.renderer.map((/** @type {string} */ f, /** @type {number} */ i) => ({ name: f, code: code[i] })),
+          info: { name: r.manifest.name, version: r.manifest.version, careers: r.manifest.careers, base: safeCall(() => require("url").pathToFileURL(r.dir).href, ""), ...(parts.name ? { design: parts.name } : {}) },
+          files: parts.renderer.map((/** @type {string} */ f, /** @type {number} */ i) => ({ name: f, code: code[i] })),
           styles,
         };
       })
@@ -223,7 +277,7 @@ class WindowLink {
         return !bad;
       });
     return buildRendererBundle({
-      modules: coreRendererModules(this.coreDir),
+      modules,
       entry: "renderer/main",
       boot: {
         version: k.version,

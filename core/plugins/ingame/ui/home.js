@@ -1,6 +1,9 @@
 "use strict";
 
-/** The career's menu: a few big entries; each slides away to the left and brings its own list. Play is two presses. */
+/**
+ * The career's menu: a few big entries; each slides away to the left and brings its own list. Play is two presses. The
+ * first screen, with those entries, is a file of its own (ui/root.js): each design has its own one.
+ */
 module.exports = function activate(ctx) {
   const ig = ctx.ig;
   if (!ig) return;
@@ -26,7 +29,6 @@ module.exports = function activate(ctx) {
     return { d, s, over: !!safe(() => career().seasonOver(), false), choices: (ig.notMine && ig.notMine() ? null : d && d.choices) || [], busy: !!(s.next || s.running) };
   }
 
-  const brand = (f) => h("div", { class: "g-brand" }, crest(f.crest, f.club), h("div", null, h("b", null, f.name), h("span", null, f.club)));
   /** the week in five small days; it runs while the calendar moves */
   function week(d) {
     const days = (d.d && d.d.advance && d.d.advance.days) || [];
@@ -36,7 +38,7 @@ module.exports = function activate(ctx) {
 
   const menuHints = (back) => () => [["confirm", L("Auswählen", "Select")], ["back", back], ...(RLC.shell.sideAvailable ? [["menuR", L("Freunde", "Friends")]] : [])];
 
-  // ------------------------------------------------------------------ the first list
+  // ------------------------------------------------------------------ where the menus stand
 
   /** one place for each menu: its list and all its pages stand there (Play has its own for ranked and training) */
   const PLACE = { "road-to-pro": "career", career: "career", team: "team", garage: "garage", competitions: "cups", wealth: "money", social: "social", stats: "stats" };
@@ -56,52 +58,31 @@ module.exports = function activate(ctx) {
     go("play");
   }
 
-  ig.screens.set("home/root", {
-    // the scene stays as it is while the light goes down the list, whatever is selected
-    shot: "home",
-    sig: () => JSON.stringify([ig.facts(), ig.groups().map((g) => [g.id, ig.badgeOf(g.tabs)]), ig.entriesSig("root"), day().choices.length, day().busy, day().over, ig.companySig && ig.companySig(), ig.visitingSig && ig.visitingSig(), ig.clubBadge && ig.clubBadge(), ig.clubOn && ig.clubOn()]),
-    draw(el) {
-      const f = ig.facts();
-      if (!f) return;
-      const d = day();
-      const own = ig.groups().map((g) => ({
-        id: g.id,
-        title: g.id === "play" ? L("Spielen", "Play") : g.title,
-        icon: g.id === "play" ? "play" : null,
-        hero: g.id === "play",
-        sub: g.id === "play" ? (d.over ? L("Saison beendet", "Season complete") : f.next ? "vs " + f.next.name : L("Match, Ranked, Training", "Match, ranked, training")) : null,
-        tag: g.tag ? f.tag : "",
-        badge: g.id === "play" ? 0 : ig.badgeOf(g.tabs),
-        on: g.id === (ig.lastGroup || "play"),
-        run: () => {
-          ig.lastGroup = g.id;
-          if (g.id !== "play" && g.tabs.length === 1 && !ig.listed(g)) return ig.openPage(g.tabs[0].id);
-          if (g.id === "play") toPlay();
-          else go(g.id);
-        },
-      }));
-      // the club as a place, right after the matches
-      if (ig.clubOn && ig.clubOn()) own.splice(1, 0, { id: "club", title: L("Vereinsheim", "Clubhouse"), icon: null, hero: false, sub: null, tag: "", badge: ig.clubBadge(), on: ig.lastGroup === "club", run: () => ((ig.lastGroup = "club"), ig.club()) });
-      const items = ig.withEntries("root", own, (x) => ({ id: x.id, title: x.title, icon: null, hero: false, sub: x.sub, tag: "", badge: x.badge, on: ig.lastGroup === x.id, run: () => ((ig.lastGroup = x.id), x.run()) }));
-      el.append(
-        brand(f),
-        h("div", { class: "g-hello", style: { "--i": 1 } }, h("i", null, t(ig.firstDay() ? L("Willkommen,", "Welcome,") : L("Willkommen zurück,", "Welcome back,"))), h("b", null, f.name), h("span", null, t(L("Kämpfe um Titel, klettere im Ranking", "Fight for titles, climb the rankings")))),
-        menuList(items, {
-          id: "root",
-          fit: 10,
-          onPick: (it) => (ig.lastGroup = it.id),
-        }),
-        nextCard(f, d) || "",
-        (ig.company && ig.company()) || (ig.visiting && ig.visiting()) || "",
-        h("button", { class: "g-quick rlc-no-focus", style: { "--i": 9 }, tabindex: "-1", onclick: quick }, ...ig.keys("aux"), t(L("Schnelles Match", "Quick match"))),
-        RLC.browser ? h("button", { class: "g-quick g-browse rlc-no-focus", style: { "--i": 10 }, tabindex: "-1", onclick: () => RLC.browser.open() }, ctx.icon("globe", 26), h("span", null, t(L("Browser", "Browser"))), h("small", null, "Alt+B"), RLC.browser.unread() ? h("em", null, RLC.browser.unread() > 99 ? "99+" : String(RLC.browser.unread())) : null) : ""
-      );
-    },
-    back: () => ig.system(),
-    // a card with a button of its own is up: the press is for it, as the hint says
-    action: (a) => (a === "aux" && !RLC.shell.contextHints.has("rlc.note") ? (quick(), true) : false),
-    hints: menuHints(L("Spielmenü", "Game menu")),
-  });
+  /**
+   * The entries of the first screen: every menu, the club as a place, what plugins build in. Every design shows these.
+   * @param {any} [f] the career's facts @param {any} [d] today
+   */
+  ig.rootItems = (f = ig.facts() || {}, d = day()) => {
+    const own = ig.groups().map((g) => ({
+      id: g.id,
+      title: g.id === "play" ? L("Spielen", "Play") : g.title,
+      icon: g.id === "play" ? "play" : null,
+      hero: g.id === "play",
+      sub: g.id === "play" ? (d.over ? L("Saison beendet", "Season complete") : f.next ? "vs " + f.next.name : L("Match, Ranked, Training", "Match, ranked, training")) : null,
+      tag: g.tag ? f.tag : "",
+      badge: g.id === "play" ? 0 : ig.badgeOf(g.tabs),
+      on: g.id === (ig.lastGroup || "play"),
+      run: () => {
+        ig.lastGroup = g.id;
+        if (g.id !== "play" && g.tabs.length === 1 && !ig.listed(g)) return ig.openPage(g.tabs[0].id);
+        if (g.id === "play") toPlay();
+        else go(g.id);
+      },
+    }));
+    // the club as a place, right after the matches
+    if (ig.clubOn && ig.clubOn()) own.splice(1, 0, { id: "club", title: L("Vereinsheim", "Clubhouse"), icon: null, hero: false, sub: null, tag: "", badge: ig.clubBadge(), on: ig.lastGroup === "club", run: () => ((ig.lastGroup = "club"), ig.club()) });
+    return ig.withEntries("root", own, (x) => ({ id: x.id, title: x.title, icon: null, hero: false, sub: x.sub, tag: "", badge: x.badge, on: ig.lastGroup === x.id, run: () => ((ig.lastGroup = x.id), x.run()) }));
+  };
 
   /** straight into what is next: today's match, else the way to the next one */
   function quick() {
@@ -116,13 +97,6 @@ module.exports = function activate(ctx) {
   function kick(x) {
     ig.car("go");
     setTimeout(() => career().play(x.index), 420);
-  }
-
-  /** bottom right: the next match; a click goes to it */
-  function nextCard(f, d) {
-    const n = f.next;
-    if (!n || d.over) return null;
-    return h("button", { class: "ig-next g-glass rlc-no-focus", tabindex: "-1", onclick: () => toPlay() }, h("small", null, t(L("Nächstes Match", "Next match")) + (n.event ? " • " + n.event : "")), h("div", null, crest(f.crest, f.club), f.tag, h("i", null, "vs"), crest(n.logo, n.name), n.tag, h("span", { class: "d" }, d.choices.length ? t(L("Heute", "Today")) : n.date)));
   }
 
   // ------------------------------------------------------------------ Play: the ways to a match, today's one selected
@@ -274,6 +248,9 @@ module.exports = function activate(ctx) {
     const r = await ctx.invoke("place", { to, tab: tab && tab.section !== "home" ? tab.id : "", part: (page && page.part) || "", level: front.startsWith("home/") ? front.slice(5) : "" }).catch((e) => ({ ok: false, why: e.message }));
     if (r && r.ok === false) ctx.ui.toast(NEEDS[/** @type {keyof typeof NEEDS} */ (r.why)] || r.why, "error");
   };
+
+  /** for the first screen */
+  Object.assign(ig, { day, quick, toPlay, toLevel: go, menuHints });
 
   /** which front screen a career shows: the menu, unless a page or a window of the game is up */
   ig.homeFront = ({ win }) => {

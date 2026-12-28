@@ -16,6 +16,13 @@ Nothing the hub page can do may be missing, but it may be hidden one press away.
 (For a plugin outside this folder the way in is `ctx.ingame`, sdk/docs/ingame.md: ui/plugins.js hands it the same blocks.
 What is said there about `ui.*`, page ids, screens and entries is a promise to other developers.)
 
+**Two designs.** The player chooses one (`designs` in plugin.json, core/kernel/designs.js): "Standard", this file's, and
+"Broadcast", made by slipz (`broadcast/`). Only the files of the chosen one are loaded. A design has its own bar at the top
+(`ui/top.js`), its own first screen (`ui/root.js`) and its own colours; every page is the same file in both. So a page works
+in both by itself when it uses the blocks below and the variables of css/look.css; coral and navy that are written out are
+turned into the other design's colours (`own` in broadcast/look.js). A new class in css/home.css needs its rule in
+broadcast/home.css too: test/menu-designs.test.js says so. Look at a new page once in both.
+
 ## The look
 
 - 1920 x 1080 always (the window scales itself). Free middle: roughly x 745-1247. Car and platform stand there.

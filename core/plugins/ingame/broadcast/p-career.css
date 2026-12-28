@@ -1,0 +1,5 @@
+/* Over css/p-career.css. */
+.cr-go.soft { background: rgba(229, 180, 83, .16) !important; color: #f2cf83 !important; }
+.cr-chip.hot { background: rgba(229, 180, 83, .22); color: #f2cf83; }
+.cr-dot { box-shadow: 0 0 12px rgba(229, 180, 83, .75); }
+.cr-msg.me { background: rgba(229, 180, 83, .2); border-color: rgba(229, 180, 83, .46); }

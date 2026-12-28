@@ -16,7 +16,9 @@ const path = require("path");
  *   - the core's renderer modules,
  *   - accessors for the game window's own globals (S, render, homeHtml, ...). They are written out
  *     as plain code, because looking a global up by name at runtime would need eval,
- *   - each plugin's renderer files and styles.
+ *   - each plugin's renderer files and styles; of a plugin with several designs only the chosen one (designs.js).
+ *
+ * The script answers with nothing when it started, else with what went wrong.
  */
 
 /**
@@ -69,6 +71,7 @@ function __require(from, req) {
   __require("", ${JSON.stringify(opts.entry)}).start(${JSON.stringify(opts.boot)}, __globals, __plugins);
 } catch (e) {
   console.error("[rlc-core] the game window part failed to start", e);
+  return String((e && e.stack) || e);
 }
 })();
 //# sourceURL=rlc-core-renderer.js

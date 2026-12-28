@@ -101,7 +101,7 @@ class FocusNav {
 
   /** the game's window that takes the selection; none while a screen of ours stands in for it ("win/...") */
   modalNow() {
-    const front = this.findFront ? this.findFront() : null;
+    const front = this.frontNow()[0];
     if (front && front.dataset && String(front.dataset.screen).startsWith("win/")) return null;
     return this.findModal ? this.findModal() : null;
   }
@@ -110,9 +110,15 @@ class FocusNav {
     this.findGameRoot = fn;
   }
 
-  /** fn() gives the element that takes the whole screen now (its things are the only ones to select), or null */
+  /** fn() gives the element that takes the whole screen now (its things are the only ones to select), or null. Also a list:
+   *  the screen, then what else can be reached from it (a bar with the menus) */
   setFront(fn) {
     this.findFront = fn;
+  }
+
+  /** @returns {any[]} */
+  frontNow() {
+    return frontOf(this);
   }
 
   /**
@@ -142,8 +148,8 @@ class FocusNav {
     const modal = this.modalNow();
     if (modal) return [modal];
     // a screen of a plugin in front of everything else (the menu inside Rocket League)
-    const front = this.findFront ? this.findFront() : null;
-    if (front) return [front];
+    const front = this.frontNow();
+    if (front.length) return front;
     const list = [];
     if (!s.chromeEl.classList.contains("hidden")) list.push(s.chromeEl);
     if (s.page) list.push(s.pageEl);
@@ -171,7 +177,7 @@ class FocusNav {
     if (!all.length) return false;
     let cur = this.resolveCurrent(all);
     if (!cur) {
-      this.mark(this.firstIn(all), true);
+      this.mark(this.firstIn(all, true), true);
       return true;
     }
     const a = cur.getBoundingClientRect();
@@ -220,10 +226,13 @@ class FocusNav {
     return true;
   }
 
-  /** the element to start from when nothing is focused: the content, not the header */
-  firstIn(all) {
+  /** the element to start from when nothing is focused: the content, not the header @param {any[]} all @param {boolean} [bar] else a bar beside the screen */
+  firstIn(all, bar) {
     const s = this.shell;
-    const content = all.filter((el) => !s.chromeEl.contains(el));
+    const [, ...beside] = frontOf(this);
+    const content = all.filter((el) => !s.chromeEl.contains(el) && !beside.some((x) => x.contains(el)));
+    // (a screen that still slides in has nothing to select for a moment: the bar beside it is no start)
+    if (!content.length && beside.length && !bar) return null;
     const pool = content.length ? content : all;
     // the screen's own start: a page's data-focus-default, then the rules (preferStart)
     for (const sel of ["[data-focus-default]", ...(this.starts || [])]) {
@@ -331,6 +340,12 @@ class FocusNav {
   isIn(area) {
     return !!(this.current && area && area.contains(this.current));
   }
+}
+
+/** the screen in front, and what else can be reached from it (setFront) @param {any} nav @returns {any[]} */
+function frontOf(nav) {
+  const front = nav.findFront ? nav.findFront() : null;
+  return Array.isArray(front) ? front.filter(Boolean) : front ? [front] : [];
 }
 
 /** does this element take letters? @param {any} el */

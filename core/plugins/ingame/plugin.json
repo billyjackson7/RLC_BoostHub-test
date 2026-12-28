@@ -22,7 +22,9 @@
     "ui/backdrop.js",
     "ui/page.js",
     "ui/frame.js",
+    "ui/top.js",
     "ui/home.js",
+    "ui/root.js",
     "ui/start.js",
     "ui/ranked.js",
     "ui/versus.js",
@@ -60,6 +62,7 @@
     "ui/free.js",
     "ui/notes.js",
     "ui/own-window.js",
+    "ui/design.js",
     "ui/plugins.js"
   ],
   "styles": [
@@ -96,6 +99,32 @@
     "css/slow.css",
     "css/window.css"
   ],
+  "designs": {
+    "setting": "design",
+    "broadcast": {
+      "instead": {
+        "ui/top.js": "broadcast/top.js",
+        "ui/root.js": "broadcast/root.js",
+        "css/home.css": "broadcast/home.css"
+      },
+      "after": {
+        "css/look.css": ["broadcast/look.css"],
+        "css/frame.css": ["broadcast/frame.css"],
+        "css/select.css": ["broadcast/select.css"],
+        "css/dialogs.css": ["broadcast/dialogs.css"],
+        "css/own.css": ["broadcast/own.css"],
+        "css/p-career.css": ["broadcast/p-career.css"],
+        "css/p-comp.css": ["broadcast/p-comp.css"],
+        "css/p-road.css": ["broadcast/p-road.css"],
+        "css/p-settings.css": ["broadcast/p-settings.css"],
+        "css/pages.css": ["broadcast/pages.css"],
+        "css/start.css": ["broadcast/start.css"]
+      },
+      "modules": {
+        "renderer/ingame-look": "broadcast/look.js"
+      }
+    }
+  },
   "defaultEnabled": true,
   "settings": [
     {
@@ -127,6 +156,35 @@
         }
       ],
       "requiresRestart": true
+    },
+    {
+      "key": "design",
+      "type": "select",
+      "default": "standard",
+      "label": {
+        "de": "Menü-Design",
+        "en": "Menu design"
+      },
+      "description": {
+        "de": "Wie das Menü aussieht, in Rocket League und im eigenen Fenster. Standard: ruhig und schnell. Broadcast: von slipz gemacht, mit allen Menüs oben und Kacheln auf dem Startbildschirm. Beim Wechsel lädt nur das Menü kurz neu.",
+        "en": "How the menu looks, in Rocket League and in its own window. Standard: calm and quick. Broadcast: made by slipz, with all menus at the top and tiles on the first screen. A change only loads the menu again for a moment."
+      },
+      "options": [
+        {
+          "value": "standard",
+          "label": {
+            "de": "Standard",
+            "en": "Standard"
+          }
+        },
+        {
+          "value": "broadcast",
+          "label": {
+            "de": "Broadcast",
+            "en": "Broadcast"
+          }
+        }
+      ]
     },
     {
       "key": "fullScreen",

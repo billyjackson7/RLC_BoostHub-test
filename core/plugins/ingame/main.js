@@ -13,6 +13,7 @@ const os = require("os");
 const { next, sceneOf, shotOf, arenaAfter, ARENAS } = require("./scene");
 const FILES = require("./files");
 const inWindow = require("./window");
+const design = require("./design");
 
 /** the phases in which a drill (the game's drills.js) or a co-op game (our plugin's status) has Rocket League */
 const DRILL_BUSY = new Set(["preparing", "launching", "loading", "ready", "running", "choice", "between", "restarting", "closing"]);
@@ -119,6 +120,15 @@ module.exports = function activate(ctx) {
     /** @type {any} */ (globalThis).__rlcMenuReturn = null;
     return at;
   });
+  // the menu's design: another one loads the page again, never while something runs
+  const designs = !menu.full ? () => {} : design(ctx, {
+    page: () => (menu.host.win && !menu.host.win.isDestroyed() ? menu.host.win.webContents : null),
+    busy: () => {
+      const link = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+      return busy((link && typeof link.status === "function" && link.status()) || {});
+    },
+    keep: (at) => (/** @type {any} */ (globalThis).__rlcMenuReturn = at),
+  });
   if (menu.inWindow) {
     const w = menu.host;
     const pick = fileWindows(ctx, async () => (await w.mode()) === "keyboard");
@@ -126,9 +136,10 @@ module.exports = function activate(ctx) {
     return () => {
       if (pick) pick.stop();
       stop();
+      designs();
     };
   }
-  if (!host) return () => {};
+  if (!host) return designs;
   const files = fileWindows(ctx);
   // the menu flies the camera (scene.js names the shots) and moves the car
   let arena = ""; // the one behind the menu now
@@ -499,5 +510,6 @@ module.exports = function activate(ctx) {
     const link = bm();
     // Rocket League stays open: its own menu back
     if (link) link.send("ingame", { on: false });
+    designs();
   };
 };

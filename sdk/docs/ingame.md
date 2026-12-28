@@ -26,6 +26,9 @@ look all these calls do nothing, so you need no `if`. (`ctx.ingame.active` tells
 League itself is a part of what you do: in the window it may be closed, or not even installed. Then say what is missing
 instead of doing nothing. Everything else is the same in both, places in the arena too: the window shows their light and
 their side of the arena.
+The player can choose between two designs of the menu (Settings: "Menu design"). Your page is in both without extra work: use the
+building blocks and the colour variables (`--text`, `--dim`, `--coral`, `--glass`, `--edge` ...), then it wears the colours of each.
+
 Every call returns a function that takes its thing away again.
 
 A plugin without a word about `ctx.ingame` still works: its tabs are listed, and the player sees the page it draws for

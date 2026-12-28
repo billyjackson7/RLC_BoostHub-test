@@ -1,0 +1,21 @@
+/* Over css/select.css. */
+:is(#ig, #ig-over, .ig-lay) :is(.g-card, .g-row, .ig-tile, .g-btn2, .g-who, .g-chip, .ig-ib, .pt-arena, .a-opt, .g-tr, .gr-item, .cr-odd, .ig-dr-page, .g-lead, .s-discord):is(.rlc-gp-focus, .gp-focus) { border-color: #f2cf83 !important; background: linear-gradient(120deg, rgba(229, 180, 83, .28), rgba(18, 21, 28, .96) 72%) !important; box-shadow: 0 0 0 1.5px rgba(242, 207, 131, .85), 0 14px 36px rgba(0, 0, 0, .55), inset 3.5px 0 0 #e5b453 !important; }
+:is(#ig, #ig-over, .ig-lay) .g-card:is(.rlc-gp-focus, .gp-focus) .g-side { border-color: rgba(242, 207, 131, .36); }
+:is(#ig, #ig-over, .ig-lay) .g-card:is(.rlc-gp-focus, .gp-focus) .g-tag { border-color: #f2cf83; background: rgba(229, 180, 83, .2); color: #f2cf83 !important; }
+:is(#ig, #ig-over, .ig-lay) :is(.g-cta, .v-go):is(.rlc-gp-focus, .gp-focus) { box-shadow: 0 0 0 3px #fff2cc, 0 0 48px rgba(229, 180, 83, .72) !important; }
+:is(#ig, #ig-over, .ig-lay) :is(.g-card, .g-row, .ig-tile, .pt-arena).on:not(.rlc-gp-focus, .gp-focus) { border-color: rgba(229, 180, 83, .55) !important; box-shadow: inset 3px 0 0 #e5b453 !important; background: linear-gradient(90deg, rgba(229, 180, 83, .16), rgba(229, 180, 83, .03)), var(--glass) !important; }
+html:not(.rlc-pad) #ig .ig-tile.on:not(.rlc-gp-focus) { border-color: #f2cf83 !important; background: linear-gradient(145deg, rgba(229, 180, 83, .26), rgba(16, 19, 24, .96) 72%) !important; box-shadow: 0 0 0 1.5px rgba(242, 207, 131, .75), 0 14px 36px rgba(0, 0, 0, .52) !important; }
+html:not(.rlc-pad) :is(#ig, #ig-over) :is(.g-card, .g-row, .ig-tile, .pt-arena, .g-btn2, .g-who):hover:not(.rlc-gp-focus, .ig-tile.on) { border-color: rgba(229, 180, 83, .62) !important; background: linear-gradient(120deg, rgba(229, 180, 83, .14), rgba(20, 23, 30, .94) 72%) !important; }
+html.rlc-ingame #statusbar:not(.hidden) { right: 36px !important; border: 1px solid rgba(229, 180, 83, .36) !important; border-radius: 12px !important; background: linear-gradient(180deg, rgba(20, 23, 30, .97), rgba(11, 13, 17, .98)) !important; font: 500 18px/1.35 "BH-Manrope", "Segoe UI", sans-serif !important; }
+.ig-screen > .ig-list:not(.g-head ~ .ig-list) { width: 510px; min-width: 400px; max-width: 560px; }
+:is(#ig, #ig-over, .ig-lay) .v-link { border: 1px solid rgba(255, 255, 255, .18) !important; background: rgba(16, 19, 24, .82) !important; color: #e5e8ee !important; font-size: 18px; }
+:is(#ig, #ig-over, .ig-lay) .v-link:is(.rlc-gp-focus, .gp-focus, :hover) { border-color: #f2cf83 !important; background: linear-gradient(135deg, rgba(229, 180, 83, .28), rgba(16, 19, 24, .96)) !important; color: #f2cf83 !important; box-shadow: 0 0 24px rgba(229, 180, 83, .36); }
+html.rlc-ingame #statusbar:not(.hidden) { font-stretch: 100% !important; }
+:is(#ig, #ig-over, .ig-lay) .ig-item.lead:is(.rlc-gp-focus, .gp-focus) { box-shadow: none !important; }
+/* the bar at the top and the first screen, selected with keys or a controller */
+#ig .ig-top :is(.bos-nav-tab, .bos-logo-btn, .g-cell, .ig-ib):is(.rlc-gp-focus, .gp-focus), #ig .bos-perf-pill:is(.rlc-gp-focus, .gp-focus) { color: #fff6d9 !important; background: rgba(229, 180, 83, .2) !important; box-shadow: inset 0 0 0 2px #f2cf83 !important; }
+#ig .bos-mini-btn:is(.rlc-gp-focus, .gp-focus), #ig .bos-btn-ghost:is(.rlc-gp-focus, .gp-focus) { box-shadow: 0 0 0 2px #fff2cc, 0 0 26px rgba(229, 180, 83, .45) !important; }
+#ig .bos-tile:has(.rlc-gp-focus) { border-color: rgba(229, 180, 83, .6); }
+/* messages stand over the tiles, not on them */
+:host-context(html.rlc-ingame.bos-root) .rlc-notes { bottom: 300px; } html.rlc-ingame.bos-root #statusbar:not(.hidden) { bottom: 300px !important; }
+:host-context(html.rlc-ingame.bos-root.ig-line) .rlc-notes { bottom: 422px; }

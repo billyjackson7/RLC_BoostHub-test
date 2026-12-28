@@ -1,0 +1,5 @@
+/* Over css/p-settings.css. */
+.s-switch.on { background: rgba(229, 180, 83, .92); border-color: #f2cf83; }
+.s-switch.on::after { background: #1c1406; }
+.s-opts button.on { background: rgba(229, 180, 83, .22) !important; color: #f2cf83 !important; }
+.s-opts button:hover { border-color: var(--gold-edge) !important; }

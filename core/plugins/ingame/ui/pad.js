@@ -392,7 +392,7 @@ module.exports = function activate(ctx) {
    * panel with the long text comes first; then what is around the selection; then whatever scrolls here.
    */
   function scroller() {
-    const root = ctx.focus.findFront ? ctx.focus.findFront() : null;
+    const root = ctx.focus.frontNow()[0] || null;
     if (!root) return null;
     const cur = ctx.focus.current && root.contains(ctx.focus.current) ? ctx.focus.current : null;
     const left = cur && cur.closest(".g-left");
@@ -409,9 +409,9 @@ module.exports = function activate(ctx) {
   };
   /** up and down where nothing (more) can be selected: a list to read moves on by itself */
   function readOn(/** @type {string} */ dir) {
-    const front = ctx.focus.findFront ? ctx.focus.findFront() : null;
+    const front = ctx.focus.frontNow()[0] || null;
     const areas = ctx.focus.areas();
-    if (!front || areas.length !== 1 || areas[0] !== front) return false;
+    if (!front || areas[0] !== front) return false;
     const cur = ctx.focus.current && front.contains(ctx.focus.current) ? ctx.focus.current : null;
     const el = scrolls(cur ? cur.closest(".g-left, .g-right") : front);
     if (!el) return false;
@@ -460,6 +460,14 @@ module.exports = function activate(ctx) {
       moved = move(dir);
     } finally {
       beside = null;
+    }
+    // out of the screen into a bar above it (a design with one): first a text that is scrolled goes back to its start
+    const bar = dir === "up" && moved && was ? ctx.focus.frontNow()[1] : null;
+    if (bar && bar.contains(ctx.focus.current) && !bar.contains(was)) {
+      const to = ctx.focus.current;
+      ctx.focus.mark(was, true, true);
+      if (!readOn(dir)) ctx.focus.mark(to, true);
+      return true;
     }
     if (dir === "up" || dir === "down") return moved || readOn(dir);
     if (ctx.focus.current !== was) return moved;
