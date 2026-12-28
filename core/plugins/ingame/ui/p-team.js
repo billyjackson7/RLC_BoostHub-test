@@ -1410,12 +1410,14 @@ module.exports = function activate(ctx) {
       load: () => RLC.youthAcademy.view(),
       sub: (v) => (v ? t(L("{a} von {b} Plätzen belegt", "{a} of {b} places taken"), { a: v.prospects.filter((p) => p.status === "academy").length, b: v.places }) : ""),
       parts: (v) => {
-        if (academy.sub || !v.level) return [];
+        if (academy.sub) return [];
+        // without an academy there are still the loans of the squad, once somebody looks after them
+        if (!v.level) return v.loanManager || v.loans.length ? [{ id: "in", title: L("Akademie", "Academy") }, { id: "grad", title: L("Leihen", "Loans") }] : [];
         const n = v.prospects.filter((p) => p.status === "report").length;
-        return [{ id: "in", title: L("Talente", "Prospects") }, { id: "report", title: L("Berichte", "Reports"), badge: n || null }, { id: "search", title: L("Suche", "Search") }, { id: "grad", title: L("Absolventen", "Graduates") }, v.kids ? { id: "kids", title: L("Junge Talente", "Prodigies") } : null, { id: "house", title: L("Ausbau", "Facility") }].filter(Boolean);
+        return [{ id: "in", title: L("Talente", "Prospects") }, { id: "report", title: L("Berichte", "Reports"), badge: n || null }, { id: "search", title: L("Suche", "Search") }, { id: "grad", title: L("Leihen", "Loans") }, v.kids ? { id: "kids", title: L("Junge Talente", "Prodigies") } : null, { id: "house", title: L("Ausbau", "Facility") }].filter(Boolean);
       },
       view(v, part, page) {
-        if (!v.level) return build(page, v);
+        if (!v.level) return part === "grad" ? graduates(page, v) : build(page, v);
         if (part === "report") return prospects(page, v, "report");
         if (part === "search") return search(page, v);
         if (part === "grad") return graduates(page, v);
@@ -1510,22 +1512,25 @@ module.exports = function activate(ctx) {
     };
   }
   function graduates(page, v) {
-    const list = v.graduates.filter((x) => x.here).reverse();
+    const kids = v.graduates.filter((x) => x.here).reverse();
+    const rest = v.squadLoans || [];
+    const list = [...kids, ...rest];
+    const items = [...(kids.length ? [{ playerId: "h1", line: L("Absolventen der Akademie", "Academy graduates") }, ...kids] : []), ...(rest.length ? [{ playerId: "h2", line: L("Kader", "Squad") }, ...rest] : [])];
     const lm = v.loanManager;
     if (page.sub) {
       const x = list.find((y) => y.playerId === page.sub.id);
       if (x && x.canLoan) return loans(page, v, x);
     }
-    if (!list.length) return { left: { nodes: ig.empty("star", L("Noch keine Absolventen im Kader", "No graduates in the squad yet"), L("Gib einem Talent einen Profivertrag.", "Give a prospect a pro contract.")) } };
+    if (!list.length) return { left: { nodes: ig.empty("star", L("Niemand im Kader zum Verleihen", "Nobody in the squad to loan out"), L("Gib einem Talent einen Profivertrag.", "Give a prospect a pro contract.")) } };
     const ld = ig.listDetail({
-      id: "ya/g", items: list, key: (x) => x.playerId,
+      id: "ya/g", items, key: (x) => x.playerId, head: (x) => x.line,
       row: (x) => ({ cls: "pt-tall", art: face(x.playerId), title: x.name, sub: x.loan ? L(`Verliehen an ${x.loan.hostName}`, `On loan at ${x.loan.hostName}`) : L(`${x.age} Jahre`, `${x.age} years`), side: h("strong", { class: "pt-n" }, rate(x.rating)) }),
       detail: (x) => {
         const l = x.loan;
         const past = v.history.filter((y) => y.name === x.name);
         return [
-          h("div", { class: "g-panel g-glass" }, who(x.playerId), h("div", { class: "pt-gap" }, ig.kv([[L("Seit der Akademie", "Since the academy"), "+" + rate(x.rating - x.fromRating), "good"], x.wage != null ? [L("Gehalt", "Wage"), perWeek(x.wage)] : null, [L("Profi seit", "Pro since"), day(x.signedOn)]]))),
-          l ? ig.panel(L("Leihe", "Loan"), ig.kv([[L("Club", "Club"), l.hostName], [L("Bis", "Until"), day(l.endDate)], [L("Spiele", "Matches"), t(L("{g}, {w} Siege", "{g}, {w} wins"), { g: l.games, w: l.wins })], [L("Verbessert", "Improved"), "+" + (l.gained || 0).toFixed(2), "good"]])) : null,
+          h("div", { class: "g-panel g-glass" }, who(x.playerId), h("div", { class: "pt-gap" }, ig.kv([x.fromRating == null ? null : [L("Seit der Akademie", "Since the academy"), "+" + rate(x.rating - x.fromRating), "good"], x.morale == null ? null : [L("Moral", "Morale"), String(Math.round(x.morale)), x.morale < 45 ? "bad" : ""], x.bench ? [L("Auf der Bank", "On the bench"), n1(x.bench, "{n} Serie", "{n} Serien", "{n} series", "{n} series")] : null, x.wage != null ? [L("Gehalt", "Wage"), perWeek(x.wage)] : null, x.signedOn ? [L("Profi seit", "Pro since"), day(x.signedOn)] : null]))),
+          l ? ig.panel(L("Leihe", "Loan"), ig.kv([[L("Club", "Club"), l.hostName], [L("Bis", "Until"), day(l.endDate)], [L("Spiele", "Matches"), t(L("{g}, {w} Siege", "{g}, {w} wins"), { g: l.games, w: l.wins })], [L("Verbessert", "Improved"), "+" + (l.gained || 0).toFixed(2), "good"], l.share ? [L("Sie zahlen vom Gehalt", "They pay of the wage"), share(l.share)] : null])) : null,
           past.length ? ig.panel(L("Frühere Leihen", "Past loans"), past.map((y) => ig.line(`${y.hostName} · ${t(L("{g} Spiele", "{g} matches"), { g: y.games })} · +${(y.gained || 0).toFixed(2)}`))) : null,
           acts(
             l ? { key: "ya/back", icon: "back", title: L("Zurückholen", "Recall"), run: () => yaDo(page, "recall", { playerId: x.playerId }, L(`${x.name} ist zurück`, `${x.name} is back`)) } : { key: "ya/loan", icon: "forward", main: x.canLoan, title: L("Verleihen", "Loan out"), off: !x.canLoan, sub: x.canLoan ? null : lm ? x.loanBlock || L("Gerade nicht möglich", "Not possible right now") : L("Dafür brauchst du einen Leihmanager", "You need a loan manager for this"), run: () => page.open({ id: x.playerId }) },
@@ -1547,7 +1552,7 @@ module.exports = function activate(ctx) {
     const ld = ig.listDetail({
       id: "ln" + x.playerId, items: x.offers || [], key: (o) => o.hostId,
       row: (o) => ({ cls: "pt-tall", art: teamCrest(o.hostId), title: o.hostName, sub: o.playtimeName, side: "+" + (o.expected || 0).toFixed(2) }),
-      detail: (o) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-club" }, teamCrest(o.hostId), h("b", null, o.hostName)), h("div", { class: "pt-gap" }, ig.kv([[L("Rolle", "Role"), o.playtimeName], [L("Dauer", "Length"), n1(o.weeks, "{n} Woche", "{n} Wochen", "{n} week", "{n} weeks")], [L("Spiele geplant", "Matches scheduled"), num(o.games || 0)], [L("Erwartet", "Expected"), "+" + (o.expected || 0).toFixed(2), "good"]])), ig.line(L("Er bleibt bei dir unter Vertrag, fehlt aber so lange im Kader.", "He stays under contract with you but is out of the squad until then."), "dim pt-gap")),
+      detail: (o) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-club" }, teamCrest(o.hostId), h("b", null, o.hostName)), h("div", { class: "pt-gap" }, ig.kv([[L("Rolle", "Role"), o.playtimeName], [L("Dauer", "Length"), n1(o.weeks, "{n} Woche", "{n} Wochen", "{n} week", "{n} weeks")], [L("Spiele geplant", "Matches scheduled"), num(o.games || 0)], [L("Erwartet", "Expected"), "+" + (o.expected || 0).toFixed(2), "good"], o.share == null ? null : [L("Sie zahlen vom Gehalt", "They pay of the wage"), share(o.share)]])), ig.line(L("Er bleibt bei dir unter Vertrag, fehlt aber so lange im Kader.", "He stays under contract with you but is out of the squad until then."), "dim pt-gap")),
       onPick: (o) => barNow(barOf(o)),
       run: send,
     });

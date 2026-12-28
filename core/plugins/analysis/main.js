@@ -228,6 +228,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
       open,
       analyst,
       coach,
+      loans: manager && !!member(state, "loan_manager"),
       // what the page beyond the last matches needs, only when somebody works on it
       ...(open ? { club: a.club, average: a.average, people: a.people, sums: a.team, clubs: a.clubs, pool: a.pool } : {}),
       talk: t ? { seen: !!t.seen, taken: t.taken, auto: !!t.auto, list: t.said.map((/** @type {any} */ f, /** @type {number} */ i) => shown(f, i, t, state)).filter(Boolean) } : null,

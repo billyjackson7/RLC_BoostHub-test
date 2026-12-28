@@ -222,8 +222,9 @@ module.exports = function activate(ctx) {
         if (r && r.ok) await ctx.game.refresh();
         return r;
       }, f.act === "train" ? L("Er bekommt mehr Training", "He gets more training") : L("Die Aufstellung ist geändert", "The line-up is changed")) : undefined);
+      const wayOf = (f) => (f.kind === "waiting" && v.loans ? { title: L("Leihen", "Loans"), icon: "forward", to: ["youth-academy.main", "grad"] } : WAY[f.kind]);
       const barOf = (f) => ({ say: [f.taken ? t(L("Umgesetzt", "Done")) : f.act === "train" ? t(L("2 Einheiten mehr", "2 more sessions")) : f.act === "start" ? t(L("Ab dem nächsten Match", "From the next match on")) : v.coach.name],
-        cta: { key: "an/take", ...(WAY[f.kind] ? { ...WAY[f.kind], run: () => ui.openPage(...WAY[f.kind].to) } : f.act ? { title: f.taken ? L("Umgesetzt", "Done") : L("So machen wir es", "Let's do that"), icon: "check", off: !f.can, run: () => take(f) } : { title: L("Verstanden", "Got it"), icon: "check", run: () => page.go("matches") }) } });
+        cta: { key: "an/take", ...(wayOf(f) ? { ...wayOf(f), run: () => ui.openPage(...wayOf(f).to) } : f.act ? { title: f.taken ? L("Umgesetzt", "Done") : L("So machen wir es", "Let's do that"), icon: "check", off: !f.can, run: () => take(f) } : { title: L("Verstanden", "Got it"), icon: "check", run: () => page.go("matches") }) } });
       const ld = ui.listDetail({
         id: "an/c", items: list, key: (f) => f.i,
         row: (f) => ({ cls: "an-say" + (f.taken ? " done" : ""), art: f.pid != null ? photoOf(f.pid, nameOf(v, f.pid)) : ctx.icon(f.good ? "check" : ICON[f.act] || "info", 34), title: f.says, sub: f.todo, side: f.taken ? ctx.icon("check", 28) : null }),

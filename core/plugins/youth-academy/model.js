@@ -72,6 +72,12 @@ const PLAYTIME = {
   bench: { mult: 0.7, week: 0.25, name: L("Ergänzung", "Squad player") },
 };
 const LOAN_GAIN = 0.3;
+/** somebody from the first team learns less on loan than a graduate: he has played as a pro before */
+const SQUAD_GAIN = 0.4;
+/** the shares of his wage a host may offer to pay (only for them: a graduate's wage stays with the club, as ever) */
+const SHARES = [0, 0.25, 0.5, 0.75, 1];
+/** back from a loan he played on, a player is content again */
+const HAPPY = 70;
 /** a lost game of the host counts this much of a won one */
 const LOAN_LOSS = 0.5;
 
@@ -413,7 +419,7 @@ function priceOf(level) {
 
 module.exports = {
   L, LEVELS, MAX_LEVEL, PLACE, PROSPECT_UPKEEP, SEARCH_DAYS, MIN_SEARCH_DAYS, SEARCH_FEE, FIRST_INTAKE_DAYS, MIN_INTAKE_GAP, INTAKES,
-  LEAVE_AGE, LOAN_WEEKS, LOAN_GAIN, MIN_AVAILABLE, FOCUS, POTENTIAL, PLAYTIME,
+  LEAVE_AGE, LOAN_WEEKS, LOAN_GAIN, SQUAD_GAIN, SHARES, HAPPY, MIN_AVAILABLE, FOCUS, POTENTIAL, PLAYTIME,
   growthMult, talentShift, intakeCount, rng, hash, makeProspects, potentialCap, potentialMean, rollPotential,
   growWeek, academyChance, expectedAcademyWeek, loanWeek, loanGameChance, expectedLoan, roomFactor,
   playtimeAt, loanOffers, priceOf, placesOf, placePrice, upkeepOf, intakeDates, searchPlan, migrateV1, fromAddon,
