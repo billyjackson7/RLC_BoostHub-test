@@ -76,6 +76,9 @@ module.exports = function activate(ctx) {
   });
   if (typeof RLC !== "undefined") RLC.analysis = { view: get };
 
+  // the people who do it work on the staff page: the way from there
+  ctx.ingame.extend("staff.overview", (ui) => ({ buttons: () => ui.button("an/from-staff", L("Analyse", "Analysis"), () => ui.openPage(TAB), "chart") }));
+
   ctx.ingame.addStyle(CSS);
   ctx.ingame.page(TAB, (ui) => {
     // ---------------------------------------------------------------- pieces
