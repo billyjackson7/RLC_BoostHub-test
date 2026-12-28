@@ -1774,7 +1774,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
-## [0.3.0-beta.31] – Two menus, moving decals, your own event formats, Rumble and more (2026-12-29)
+## [0.3.0-beta.31] – Two menus, moving decals, your own event formats, Rumble and more (2026-12-28)
 
 **New**
 - **Two menus to choose from:** "Standard" is the menu you know and stays the default. "Broadcast" is made by slipz. You are asked once, later you change it in the settings.
