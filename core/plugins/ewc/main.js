@@ -158,7 +158,10 @@ module.exports = function activate(ctx) {
   }
 
   function env(state) {
+    const formats = ctx.services.has("event-formats") ? ctx.services.get("event-formats") : null;
     return {
+      /** what the player set for the EWC (plugin event-formats), null as always */
+      rule: formats ? formats.cup(state) : null,
       lib: engine.lib,
       fx: effects(state),
       bestOf: ctx.settings.get("series", state),
@@ -170,6 +173,19 @@ module.exports = function activate(ctx) {
       moneyScale: moneyScale(state),
     };
   }
+
+  // plugin event-formats: this season's EWC and the series lengths it has by itself
+  ctx.services.provide("esports-world-cup", {
+    lengths: (state) => EWC.lengths(state, { bestOf: ctx.settings.get("series", state), bestOfFor: gameEv && typeof gameEv.bestOfFor === "function" ? (kind, stage, len) => gameEv.bestOfFor(kind, stage, len) : null }),
+    event(state) {
+      if (!on(state)) return null;
+      // (before the season's first day nothing is planned yet: looked at without writing it down)
+      const box = state.rlcCore && state.rlcCore.plugins && state.rlcCore.plugins[ctx.id];
+      const data = box && box.data && box.data.season === state.season ? box.data : EWC.plan(state, { ...EWC.newData(), imported: true }, {});
+      const ev = data.events.find((e) => e.key === "ewc");
+      return ev && ev.stage !== "skipped" ? { ...ev, invited: !!data.invites } : null;
+    },
+  });
 
   let busy = false;
   function run(state) {

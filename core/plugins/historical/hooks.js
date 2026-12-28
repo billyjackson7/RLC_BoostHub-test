@@ -46,6 +46,8 @@ module.exports = function makeHooks(ctx) {
       wageFor: league("wageFor"),
       makeRand: league("makeRand"),
       budget: league("budgetForBaseline"),
+      /** an event as the player wants it, or null: as it was (plugin event-formats) */
+      edited: (s, ev, plan) => (ctx.services.has("event-formats") ? ctx.services.get("event-formats").edited(s, ev, plan) : null),
       fixtures: () => (byId = byId || new Map((state.fixtures || []).map((f) => [f.id, f]))),
     };
   }

@@ -5,11 +5,11 @@
  * every region has at the Majors, the World Championship and the Esports World Cup.
  *
  *   formats.js   what can be chosen and whether it fits     play.js   an event with a format of its own, played out
- *   places.js    places per region, by hand or by strength  ../historical/edit.js   the same for a recorded season
+ *   places.js    places per region, by hand or by strength  past.js   the same for the seasons of RLCS History
  *
  * In the save (only once something was changed; a career nobody edits has nothing of this):
  *   { now: { <kind>: rule }, next: { <kind>: rule }, told }   the rules of this season and of the ones to come
- *   rule = { size, format | null, bo | null, places: { mode: "hand" | "strength", slots, lcq? } | null }
+ *   rule = { size (null in RLCS History: as many as then), format | null, bo | null, places: { mode: "hand" | "strength", slots, lcq? } | null }
  * null means "as in the RLCS" (bo: the career's own series length). An event takes its rule when it is drawn and keeps
  * it: nothing that is drawn or under way ever changes.
  */
@@ -17,6 +17,7 @@
 const F = require("./formats");
 const P = require("./places");
 const Play = require("./play");
+const Past = require("./past");
 
 const L = (de, en) => ({ de, en });
 /** these run around the game's own functions; "deep": other plugins' (World plus' qualifier) go around ours */
@@ -91,9 +92,10 @@ module.exports = function activate(ctx) {
   }
   /** the career's own series lengths for a kind of event */
   function lengths(state, kind) {
-    const ev = league("ev");
-    const of = (stage) => safe("series length", () => ev.bestOfFor(kind === "ewc" ? "worlds" : kind, stage, state.seriesLength), 5) || 5;
-    if (kind === "ewc" && svc("esports-world-cup-lengths")) return svc("esports-world-cup-lengths")(state);
+    if (state.historical) return Past.lengthsOf(Past.planOf(state, kind));
+    const cup = kind === "ewc" ? svc("esports-world-cup") : null;
+    if (cup) return cup.lengths(state);
+    const of = (stage) => safe("series length", () => league("ev").bestOfFor(kind === "ewc" ? "worlds" : kind, stage, state.seriesLength), 5) || 5;
     const [g, p, f] = [of("group"), of("playoff"), of("final")];
     return { qualifier: g, groups: g, swiss: g, playoffs: p, semi: p, final: f };
   }
@@ -106,7 +108,12 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ regions and places
 
   const regionsOf = (state) => list(state.regions).map((r) => r.id).filter(Boolean);
+  /** the regions that send clubs to an event (in a recorded season the ones of that time) */
+  const regionsFor = (state, kind) => (state.historical ? Object.keys(Past.slotsIn(Past.planOf(state, kind) || {})) : regionsOf(state));
+  /** the kinds of events with places per region */
+  const hasPlaces = (state, kind) => (state.historical ? Past.whole(Past.planOf(state, kind)) : ["major", "worlds", "ewc"].includes(kind));
   const clubsOf = (state) => {
+    if (state.historical) return () => 99; // (hundreds of clubs, everywhere enough)
     const n = new Map();
     for (const t of list(state.teams)) if (t && t.region && !t.national && !t.rlcFreeAgent && !t.duelSide) n.set(t.region, (n.get(t.region) || 0) + 1);
     return (r) => n.get(r) || 0;
@@ -114,6 +121,7 @@ module.exports = function activate(ctx) {
   let plain = 0; // the game's own majorSlots is asked
   /** what the RLCS gives (the game's own numbers for the Majors) */
   function baseSlots(state, kind) {
+    if (state.historical) return Past.slotsIn(Past.planOf(state, kind));
     if (kind === "worlds") return P.WORLDS;
     if (kind === "ewc") return P.EWC;
     const own = safe("places", () => (plain++, league("majorSlots")(state)), null);
@@ -123,16 +131,16 @@ module.exports = function activate(ctx) {
   /** places from the Last Chance Qualifier */
   const lcqSeats = (rule) => (rule && rule.places && rule.places.lcq) || (rule && rule.size === 8 ? 2 : LCQ);
   /** how many places the regions share: the EWC keeps one for the holder and one for its own qualifier */
-  const shared = (kind, rule) => ((rule && rule.size) || 16) - (kind === "worlds" ? lcqSeats(rule) : kind === "ewc" ? 2 : 0);
+  const shared = (state, kind, rule) => (state.historical ? (rule && rule.size) || Past.sizeOf(Past.planOf(state, kind)) : ((rule && rule.size) || 16) - (kind === "worlds" ? lcqSeats(rule) : kind === "ewc" ? 2 : 0));
   /** the places of a rule, filled in: a number for every region there is, null where the ranking decides (the World Championship) */
   function slotsOf(state, kind, rule) {
-    if (!["major", "worlds", "ewc"].includes(kind)) return null;
-    const regions = regionsOf(state);
+    if (!hasPlaces(state, kind)) return null;
+    const regions = regionsFor(state, kind);
     if (!regions.length) return null;
-    const total = shared(kind, rule);
+    const total = shared(state, kind, rule);
     const own = rule && rule.places && rule.places.slots;
     if (own) return P.valid(own, regions, total, clubsOf(state)) || P.spread({ ...baseSlots(state, kind), ...own }, regions, total, clubsOf(state));
-    if (kind === "worlds") return null;
+    if (kind === "worlds" && !state.historical) return null;
     const base = baseSlots(state, kind);
     return total === P.sum(Object.fromEntries(regions.map((r) => [r, base[r] || 1]))) ? Object.fromEntries(regions.map((r) => [r, base[r] || 1])) : P.spread(base, regions, total, clubsOf(state));
   }
@@ -156,7 +164,7 @@ module.exports = function activate(ctx) {
   function direct(state, rule, not) {
     const all = table(state).filter((id) => !not.includes(id));
     const slots = slotsOf(state, "worlds", rule);
-    const want = shared("worlds", rule);
+    const want = shared(state, "worlds", rule);
     if (!slots) return all.slice(0, want);
     const left = { ...slots };
     const region = new Map(state.teams.map((t) => [t.id, t.region]));
@@ -243,14 +251,14 @@ module.exports = function activate(ctx) {
 
   around("eventField", (next, state, ev, regionId, ...rest) => safe("field", () => fieldOf(state, ev, regionId, () => next(state, ev, regionId, ...rest)), () => next(state, ev, regionId, ...rest)), DEEP);
   around("majorSlots", (next, state) => {
-    if (plain) return next(state);
+    if (plain || state.historical) return next(state);
     return (ruleOf(state, "major") && slotsOf(state, "major", ruleOf(state, "major"))) || next(state);
   });
   around("worldsDirectSpots", (next, state) => {
     const rule = ruleOf(state, "worlds");
     if (!rule) return next(state);
     const slots = slotsOf(state, "worlds", rule);
-    return slots ? slots[state.userRegion] || 1 : shared("worlds", rule);
+    return slots ? slots[state.userRegion] || 1 : shared(state, "worlds", rule);
   });
   around("seedEvent", (next, state, ev, opts) => {
     const rule = ruleFor(state, ev);
@@ -301,6 +309,7 @@ module.exports = function activate(ctx) {
     } finally {
       if (final) final.winner = was;
       delete ev.order;
+      delete ev.tiers;
     }
   });
   if (ctx.hooks.has("league:eventPlacings")) ctx.hooks.around("league:eventPlacings", (next, ev, ...rest) => (ev && ev.fmt ? (ev.order ? ev.order.slice() : list(ev.standings).map((r) => r.teamId)) : next(ev, ...rest)), HOOK);
@@ -408,11 +417,13 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ from season to season
 
+  /** this season's Esports World Cup, null without one */
+  const cupOf = (state) => (svc("esports-world-cup") ? svc("esports-world-cup").event(state) : null);
   /** the international events of the season that is over, the EWC with them */
   function internationals(state) {
-    const evs = list(state.events).filter((e) => ["major", "worlds"].includes(e.kind) && e.stage === "done" && !e.skipped);
-    const ewc = state.rlcCore && state.rlcCore.plugins && state.rlcCore.plugins.ewc && state.rlcCore.plugins.ewc.data;
-    for (const e of (ewc && list(ewc.events)) || []) if (e.key === "ewc" && e.stage === "done") evs.push({ standings: list(e.placings).map((r) => ({ teamId: r.teamId, placement: r.place })) });
+    const evs = list(state.events).filter((e) => ["major", "worlds"].includes(e.kind) && e.stage === "done" && !e.skipped && Past.isWorld(e));
+    const cup = cupOf(state);
+    if (cup && cup.stage === "done") evs.push({ standings: list(cup.placings).map((r) => ({ teamId: r.teamId, placement: r.place })) });
     return evs;
   }
   function roll(state) {
@@ -420,9 +431,8 @@ module.exports = function activate(ctx) {
     const region = new Map(state.teams.map((t) => [t.id, t.region]));
     const evs = internationals(state);
     const moved = [];
-    for (const kind of ["major", "worlds", "ewc"]) {
-      const rule = d.next[kind];
-      if (!rule || !rule.places || rule.places.mode !== "strength" || !evs.length) continue;
+    for (const [kind, rule] of Object.entries(d.next)) {
+      if (!rule || !hasPlaces(state, kind) || !rule.places || rule.places.mode !== "strength" || !evs.length) continue;
       const slots = slotsOf(state, kind, rule);
       if (!slots) continue;
       const base = P.spread(baseSlots(state, kind), Object.keys(slots), P.sum(slots), clubsOf(state));
@@ -459,39 +469,54 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the page
 
   const member = () => !!(svc("together") && svc("together").role && svc("together").role() === "member");
-  const kindsOf = (state) => F.KINDS.filter((k) => list(state.events).some((e) => e && e.kind === k));
+  /** a kind's events of this season, in the game's shape */
+  const eventsOf = (state, kind) => {
+    if (state.historical) return Past.eventsOf(state, kind);
+    if (kind !== "ewc") return list(state.events).filter((e) => e && e.kind === kind);
+    const cup = cupOf(state);
+    return cup ? [{ ...cup, kind, stage: cup.stage === "pending" && cup.invited ? "invited" : cup.stage }] : [];
+  };
+  const kindsOf = (state) => (state.historical ? Past.kindsOf(state) : F.KINDS.filter((k) => eventsOf(state, k).length));
   const daysFor = (state, kind) => {
-    const e = list(state.events).find((x) => x.kind === kind);
+    if (state.historical) return Past.daysOf(Past.planOf(state, kind));
+    const [e] = eventsOf(state, kind);
     return e ? Play.daysOf(e) : DAYS[kind];
   };
-  const regionRows = (state) => {
+  const regionRows = (state, kind) => {
     const n = clubsOf(state);
-    return regionsOf(state).map((id) => ({ id, name: regionName(state, id), clubs: n(id) }));
+    return regionsFor(state, kind).map((id) => ({ id, name: regionName(state, id), clubs: n(id) }));
   };
   /** a rule as the page shows it */
   function show(state, kind, rule) {
-    const c = full(state, kind, rule);
-    const k = F.check(kind, c, { days: daysFor(state, kind), clubs: regionRows(state) });
+    const plan = state.historical ? Past.planOf(state, kind) : null;
+    const size = plan ? shared(state, kind, rule) || 16 : 0;
+    const c = plan ? F.clean("major", { size, free: true, format: rule && rule.format, bo: (rule && rule.bo) || lengths(state, kind) }) : full(state, kind, rule);
+    // (as it was then: the stages of that time, whatever they are)
+    const then = plan && !(rule && rule.format);
+    const own = then ? Past.edited(plan, rule) : null;
+    const k = then ? { ok: true, stages: (own ? own.plan : plan).stages.map((s, i) => ({ ...s, expect: i ? plan.stages[i - 1].adv : 0 })) } : F.check(kind, c, { days: daysFor(state, kind), clubs: kind === "open" ? regionRows(state, kind) : [] });
     const slots = slotsOf(state, kind, rule);
     return {
+      ...(plan ? { past: true, whole: Past.whole(plan), then, sizes: [...new Set([Past.sizeOf(plan), ...F.SIZES])].filter(Boolean).sort((a, b) => a - b) } : { sizes: F.SIZES }),
+      lengthKeys: then ? Past.lengthKeys(plan.stages) : null,
       size: c.size,
       format: c.format,
       bo: c.bo,
       ownBo: !!(rule && rule.bo),
-      base: F.isBase(kind, c.format, c.size),
+      base: plan ? then : F.isBase(kind, c.format, c.size),
       changed: !!rule,
       ok: k.ok,
       why: k.why || null,
       vars: k.vars || null,
       stages: k.stages.map((s, i) => ({ type: s.t, expect: s.expect, advance: i < k.stages.length - 1 ? s.adv : 0, groups: s.groups || 1, wins: s.wins, losses: s.losses, bo: s.bo, final: i === k.stages.length - 1 ? s.final || s.bo : s.bo, from: s.days[0], to: s.days[1] })),
-      places: ["major", "worlds", "ewc"].includes(kind) && regionsOf(state).length > 1 ? { mode: (rule && rule.places && rule.places.mode) || "rlcs", slots, lcq: kind === "worlds" ? lcqSeats(rule) : 0, total: shared(kind, rule) } : null,
+      places: hasPlaces(state, kind) && regionsFor(state, kind).length > 1 ? { mode: (rule && rule.places && rule.places.mode) || "rlcs", slots, lcq: kind === "worlds" && !plan ? lcqSeats(rule) : 0, total: shared(state, kind, rule), regions: regionRows(state, kind) } : null,
     };
   }
   /** the events of a kind that would still take a new rule this season, and the ones that keep theirs */
   function waiting(state, kind) {
-    const evs = list(state.events).filter((e) => e.kind === kind);
+    const evs = eventsOf(state, kind);
     // who plays in the World Championship is settled when its last qualifier is drawn
-    const late = kind === "worlds" && list(state.events).some((e) => e.kind === "lcq" && e.stage !== "pending");
+    const late = kind === "worlds" && !state.historical && list(state.events).some((e) => e.kind === "lcq" && e.stage !== "pending");
     const open = evs.filter((e) => e.stage === "pending" && !late);
     return { open: open.map((e) => e.name), fixed: evs.filter((e) => !open.includes(e)).map((e) => e.name) };
   }
@@ -501,27 +526,30 @@ module.exports = function activate(ctx) {
     return {
       season: state.season,
       member: member(),
-      sizes: F.SIZES,
-      regions: regionRows(state),
-      kinds: kindsOf(state).map((kind) => ({ kind, events: list(state.events).filter((e) => e.kind === kind).map((e) => ({ id: e.id, name: e.name, start: e.startDate, end: e.endDate, stage: e.stage })), days: daysFor(state, kind), now: show(state, kind, (d.now || {})[kind]), next: show(state, kind, (d.next || {})[kind]), same: JSON.stringify((d.now || {})[kind] || null) === JSON.stringify((d.next || {})[kind] || null), ...waiting(state, kind) })),
+      past: !!state.historical,
+      kinds: kindsOf(state).map((kind) => ({ kind, events: eventsOf(state, kind).map((e) => ({ id: e.id, name: e.name, start: e.startDate, end: e.endDate, stage: e.stage })), days: daysFor(state, kind), now: show(state, kind, (d.now || {})[kind]), next: show(state, kind, (d.next || {})[kind]), same: JSON.stringify((d.now || {})[kind] || null) === JSON.stringify((d.next || {})[kind] || null), ...waiting(state, kind) })),
     };
   }
 
   /** a rule somebody sends in, checked and as short as it can be: null when nothing of it differs from the RLCS */
   function ruleFrom(state, kind, q) {
     const auto = lengths(state, kind);
-    const c = F.clean(kind, { size: q.size, format: q.format, bo: q.bo || auto });
-    const rule = { size: c.size, format: F.isBase(kind, c.format, c.size) ? null : c.format, bo: q.bo && JSON.stringify(c.bo) !== JSON.stringify(auto) ? c.bo : null, places: null };
+    const plan = state.historical ? Past.planOf(state, kind) : null;
+    const then = plan ? Past.sizeOf(plan) : 0;
+    const size = plan ? (Past.whole(plan) && Number(q.size) >= 4 && Number(q.size) <= 64 ? Math.round(Number(q.size)) : then) : q.size;
+    const c = F.clean(plan ? "major" : kind, { size: size || 16, free: !!plan, format: q.format, bo: q.bo || auto });
+    const bo = q.bo && JSON.stringify(c.bo) !== JSON.stringify(auto) ? c.bo : null;
+    const rule = plan ? { size: size === then ? null : c.size, format: q.format && Past.whole(plan) ? c.format : null, bo, places: null } : { size: c.size, format: F.isBase(kind, c.format, c.size) ? null : c.format, bo, places: null };
     const p = q.places;
-    const regions = regionsOf(state);
-    if (p && ["hand", "strength"].includes(p.mode) && ["major", "worlds", "ewc"].includes(kind)) {
-      if (kind === "worlds") rule.places = { lcq: Math.max(1, Math.min(8, Math.round(Number(p.lcq) || lcqSeats(rule)))) };
-      const total = shared(kind, rule);
+    const regions = regionsFor(state, kind);
+    if (p && ["hand", "strength"].includes(p.mode) && hasPlaces(state, kind)) {
+      if (kind === "worlds" && !plan) rule.places = { lcq: Math.max(1, Math.min(8, Math.round(Number(p.lcq) || lcqSeats(rule)))) };
+      const total = shared(state, kind, rule);
       const slots = P.valid(p.slots, regions, total, clubsOf(state)) || P.spread({ ...baseSlots(state, kind), ...(p.slots || {}) }, regions, total, clubsOf(state));
       rule.places = { ...rule.places, mode: p.mode, slots };
-      if (p.mode === "hand" && kind === "major" && c.size === 16 && JSON.stringify(slots) === JSON.stringify(slotsOf(state, kind, null))) rule.places = null;
+      if (p.mode === "hand" && (plan ? !rule.size : kind === "major" && c.size === 16) && JSON.stringify(slots) === JSON.stringify(slotsOf(state, kind, null))) rule.places = null;
     }
-    return rule.size === 16 && !rule.format && !rule.bo && !rule.places ? null : rule;
+    return (plan ? !rule.size : rule.size === 16) && !rule.format && !rule.bo && !rule.places ? null : rule;
   }
   const no = (why) => ({ ok: false, why });
   const careerNow = () => {
@@ -535,7 +563,7 @@ module.exports = function activate(ctx) {
     const state = careerNow();
     if (!state || !q || !kindsOf(state).includes(q.kind)) return null;
     const r = { ...q.rule };
-    if (q.fit) r.format = F.fit(Object.assign(F.baseOf(q.kind), r.format), r.size);
+    if (q.fit) r.format = state.historical && !r.format ? null : F.fit(Object.assign(F.baseOf(q.kind), r.format), r.size);
     if (q.move && r.places) {
       const slots = P.move(slotsOf(state, q.kind, ruleFrom(state, q.kind, r)) || r.places.slots, q.move.region, q.move.dir, baseSlots(state, q.kind), { clubsOf: clubsOf(state) });
       if (!slots) return { ...show(state, q.kind, ruleFrom(state, q.kind, r)), stuck: true };
@@ -565,7 +593,7 @@ module.exports = function activate(ctx) {
           if (rule) at[kind] = F.copy(rule);
           else delete at[kind];
         }
-        log.info(`${kind}: ${rule ? F.shapeOf(rule.format || F.baseOf(kind), rule.size) + (rule.bo ? " own lengths" : "") + (rule.places ? ` places ${rule.places.mode} ${JSON.stringify(rule.places.slots)}` : "") : "as in the RLCS"}, from ${q.now ? "this season" : "the next season"} on`);
+        log.info(`${kind}: ${rule ? (rule.format ? F.shapeOf(rule.format, rule.size || "as then") : `${rule.size || "as many"} teams, the RLCS format`) + (rule.bo ? " own lengths" : "") + (rule.places ? ` places ${rule.places.mode} ${JSON.stringify(rule.places.slots)}` : "") : "as in the RLCS"}, from ${q.now ? "this season" : "the next season"} on`);
       }
       return { ok: true, view: view(state) };
     },
@@ -575,7 +603,7 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:snapshot", ({ state, core }) => {
     const d = peek(state);
     if (!d || !core || !core.plugins) return;
-    const rule = ruleOf(state, "worlds");
+    const rule = state.historical ? null : ruleOf(state, "worlds");
     core.plugins[ctx.id] = { rules: Object.keys(d.now || {}), next: Object.keys(d.next || {}), worlds: (rule && slotsOf(state, "worlds", rule)) || null };
   });
 
@@ -586,6 +614,18 @@ module.exports = function activate(ctx) {
     slots: (state, kind) => slotsOf(state, kind, ruleOf(state, kind)),
     full,
     peek,
+    /** an event of a recorded season as the player wants it: { plan, lengths }, null for "as it was" */
+    edited(state, ev, plan) {
+      const rule = ruleOf(state, Past.typeOf(ev));
+      return rule ? safe("a recorded event", () => Past.edited(plan, rule), null) : null;
+    },
+    /** the Esports World Cup as it is to be drawn: { size, slots, own, c, bo }; null as always */
+    cup(state) {
+      const rule = ruleOf(state, "ewc");
+      if (!rule) return null;
+      const c = full(state, "ewc", rule);
+      return { size: c.size, slots: slotsOf(state, "ewc", rule), own: !F.isBase("ewc", c.format, c.size), format: c.format, bo: rule.bo ? c.bo : null };
+    },
   });
   log.info("ready");
 };

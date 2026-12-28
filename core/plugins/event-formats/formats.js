@@ -66,7 +66,8 @@ function swissThrough(n, wins, losses) {
  */
 function clean(kind, input) {
   const wanted = Object.assign(baseOf(kind), (input && input.format) || {});
-  const size = SIZES.includes(Number(input && input.size)) ? Number(input.size) : 16;
+  // (free: any number, for the events of a recorded season)
+  const size = SIZES.includes(Number(input && input.size)) || (input && input.free) ? Number(input.size) : 16;
   // (hosting knows no "rlcs" and would make a knockout of it)
   const { cfg } = Logic.normalize({ size, teamSize: 3, format: { ...wanted, playoff: wanted.playoff === "de" ? "de" : "se" }, bo: (input && input.bo) || {} });
   const f = cfg.format;
@@ -96,7 +97,7 @@ function cutOf(f, size) {
 function stagesOf(c, n) {
   const f = c.format;
   const bo = c.bo;
-  const playoff = (t, size) => ({ t: t === "rlcs" ? "hybrid" : t, adv: 1, bo: bo.playoffs, late: bo.semi, final: bo.final, expect: size, ...(t === "se" && f.third && size >= 4 ? { third: true } : {}), ...(t === "de" && f.reset ? { reset: true } : {}) });
+  const playoff = (t, size) => ({ t: t === "rlcs" ? "hybrid" : t, adv: 1, bo: bo.playoffs, late: bo.semi, final: bo.final, expect: size, ...(t === "se" && f.third && size >= 4 ? { third: true } : {}), ...(t === "de" && f.reset ? { reset: "day" } : {}) });
   const swiss = (size) => ({ t: "swiss", adv: Math.max(2, Math.min(size - 1, swissThrough(size, f.wins, f.losses))), bo: bo.swiss, wins: f.wins, losses: f.losses, expect: size });
   if (f.type === "se" || f.type === "de") return [playoff(f.type, n)];
   if (f.type === "league") return [{ t: "rr", adv: 1, bo: bo.groups, groups: 1, expect: n }];

@@ -164,7 +164,8 @@ function dayOf(st, round, rounds) {
   return from + Math.min(span - 1, Math.floor((round * span) / Math.max(1, rounds)));
 }
 
-const prefixOf = (ev, st, letter) => `E${ev.id}${st.key}${letter || ""}-`;
+// (an event of a plugin has a name for an id; its matches need a number: ev.num)
+const prefixOf = (ev, st, letter) => `E${ev.num || ev.id}${st.key}${letter || ""}-`;
 const matchesOf = (ev, st) => ev.slots.filter((s) => s.k === st.key);
 
 /** put the clubs into a stage: its groups and matches */
@@ -188,7 +189,8 @@ function draw(ev, st, seeds) {
   for (const p of st.parts) {
     const made = matches(st, p, each);
     const depth = depths(made);
-    const rounds = Math.max(...depth.values(), 0) + 1;
+    // (reset: "day" has the second final, when it is needed, on the day of the first)
+    const rounds = Math.max(...depth.values(), 0) + (st.reset === "day" ? 0 : 1);
     for (const m of made) place(st, m, m.round != null ? m.round : depth.get(m.id), st.t === "rr" ? p.rounds : st.t === "swiss" ? winsOf(st) + lossesOf(st) - 1 : rounds);
     ev.slots.push(...made);
   }

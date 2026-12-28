@@ -39,6 +39,18 @@ function orderOf(ev, strength) {
   return order;
 }
 
+/** the place every club shares with the ones that went out at the same time: { club: place } */
+function tiersOf(ev) {
+  const out = {};
+  let at = 1;
+  for (const t of S.finalOrder(ev)) {
+    for (const id of t) out[id] = at;
+    at += t.length;
+  }
+  for (const id of ev.field) if (out[id] == null) out[id] = at;
+  return out;
+}
+
 /** the bracket needs neither the seeds of its groups nor who waited, once it is over */
 function slim(ev) {
   for (const st of ev.stages) {
@@ -51,7 +63,8 @@ function slim(ev) {
 
 /**
  * Bring an event up to date with the fixtures and make the next ones. True when it is over.
- * o.fixture(id), o.strength(teamId), o.won(slot): a match that has just been decided
+ * o.fixture(id), o.made(fixture), o.strength(teamId), o.won(slot): a match that has just been decided,
+ * o.mark(slot): what the fixtures of a plugin's event carry instead of the event's id
  */
 function progress(state, ev, o) {
   const open = o.won ? ev.slots.filter((m) => m.winner == null && m.fixtureId != null) : [];
@@ -59,13 +72,14 @@ function progress(state, ev, o) {
     today: state.currentDate,
     dateOf: (day) => later(addDays(ev.startDate, day), state.currentDate),
     fixture: o.fixture,
-    create: (m, date) => o.made(E.makeFixture(state, ev, m, { eventId: ev.id, date, round: m.round || 0 })),
+    create: (m, date) => o.made(E.makeFixture(state, ev, m, { ...(o.mark ? o.mark(m) : { eventId: ev.id }), date, round: m.round || 0 })),
     internal: () => false,
     simulate: () => null,
   });
   mark(ev);
   if (over) {
     ev.order = orderOf(ev, o.strength);
+    ev.tiers = tiersOf(ev);
     slim(ev);
   }
   for (const m of open) if (m.winner != null) o.won(m);
@@ -106,9 +120,24 @@ function relength(ev, c) {
 /** the day a match is on: known before its fixture is there */
 const dateOf = (state, ev, m) => later(addDays(ev.startDate, m.day || 0), state.currentDate);
 
-/** a drawn event goes back to undrawn (the club moved to another region) */
-function undraw(ev) {
-  for (const k of ["fmt", "stages", "at", "order", "bo"]) delete ev[k];
+/** is a club out of an event that is still played */
+function gone(ev, id) {
+  for (let i = 0; i <= ev.at; i++) {
+    const st = ev.stages[i];
+    if (!st || !st.parts) break;
+    if (st.out) {
+      if (!st.out.includes(id)) return true;
+      continue;
+    }
+    if (S.isBracket(st)) return E.eliminated({ slots: S.matchesOf(ev, st) }, id);
+    if (st.t === "swiss") return list(st.parts).some((p) => S.tableOf(ev, st, p).some((r) => r.teamId === id && r.status === "out"));
+  }
+  return false;
 }
 
-module.exports = { draw, progress, atOnce, relength, dateOf, undraw, daysOf, mark };
+/** a drawn event goes back to undrawn (the club moved to another region) */
+function undraw(ev) {
+  for (const k of ["fmt", "stages", "at", "order", "tiers", "bo"]) delete ev[k];
+}
+
+module.exports = { draw, progress, atOnce, relength, dateOf, undraw, gone, daysOf, mark };

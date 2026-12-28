@@ -20,8 +20,8 @@ const MOVES = 2;
 
 const sum = (slots) => Object.values(slots).reduce((a, b) => a + (Number(b) || 0), 0);
 
-/** nobody has more than three of eight places, and no more than it has clubs */
-const mostOf = (total, clubs) => Math.max(1, Math.min(clubs == null ? 99 : clubs, Math.ceil(total * 0.375)));
+/** nobody has more than three of eight places (one more than its share with few regions), and no more than it has clubs */
+const mostOf = (total, clubs, regions) => Math.max(1, Math.min(clubs == null ? 99 : clubs, Math.max(Math.ceil(total * 0.375), Math.ceil(total / (regions || 7)) + 1)));
 /** half of what the RLCS gives, at least one */
 const leastOf = (base) => Math.max(1, Math.ceil((Number(base) || 1) / 2));
 
@@ -31,7 +31,7 @@ const leastOf = (base) => Math.max(1, Math.ceil((Number(base) || 1) / 2));
  */
 function spread(base, regions, total, clubsOf) {
   const out = {};
-  const most = (r) => mostOf(total, clubsOf ? clubsOf(r) : undefined);
+  const most = (r) => mostOf(total, clubsOf ? clubsOf(r) : undefined, regions.length);
   const all = regions.reduce((a, r) => a + (base[r] || 1), 0) || 1;
   const share = (r) => ((base[r] || 1) / all) * total;
   for (const r of regions) out[r] = Math.min(most(r), Math.max(1, Math.floor(share(r))));
@@ -52,7 +52,7 @@ function spread(base, regions, total, clubsOf) {
 function move(slots, region, dir, base, o) {
   const regions = Object.keys(slots);
   const total = sum(slots);
-  const most = (r) => mostOf(total, o && o.clubsOf ? o.clubsOf(r) : undefined);
+  const most = (r) => mostOf(total, o && o.clubsOf ? o.clubsOf(r) : undefined, regions.length);
   const others = regions.filter((r) => r !== region);
   if (dir > 0) {
     if (slots[region] >= most(region)) return null;
@@ -70,7 +70,7 @@ function valid(slots, regions, total, clubsOf) {
   const out = {};
   for (const r of regions) {
     const n = Number(slots[r]);
-    if (!Number.isInteger(n) || n < 1 || n > mostOf(total, clubsOf ? clubsOf(r) : undefined)) return null;
+    if (!Number.isInteger(n) || n < 1 || n > mostOf(total, clubsOf ? clubsOf(r) : undefined, regions.length)) return null;
     out[r] = n;
   }
   return sum(out) === total ? out : null;
@@ -108,7 +108,7 @@ function byStrength(slots, res, base, clubsOf) {
   const moves = [];
   if (!(mean > 0)) return { slots: out, moves };
   const known = regions.filter((r) => per(r) != null);
-  const up = known.filter((r) => per(r) >= mean * UP && slots[r] < mostOf(total, clubsOf ? clubsOf(r) : undefined)).sort((a, b) => per(b) - per(a) || slots[a] - slots[b]);
+  const up = known.filter((r) => per(r) >= mean * UP && slots[r] < mostOf(total, clubsOf ? clubsOf(r) : undefined, regions.length)).sort((a, b) => per(b) - per(a) || slots[a] - slots[b]);
   const down = known.filter((r) => per(r) <= mean * DOWN && slots[r] > leastOf(base[r])).sort((a, b) => per(a) - per(b) || slots[b] - slots[a]);
   for (let i = 0; i < Math.min(MOVES, up.length, down.length); i++) {
     out[up[i]]++;
