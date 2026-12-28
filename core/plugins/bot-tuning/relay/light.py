@@ -282,7 +282,8 @@ class Kinds:
 def server_kinds(flat):
     return Kinds(lambda b: flat.CorePacket.unpack(b).message,
                  [(flat.GamePacket, "packet"), (flat.BallPrediction, "prediction"),
-                  (flat.ControllableTeamInfo, "setup"), (flat.FieldInfo, "setup")])
+                  (flat.ControllableTeamInfo, "setup"), (flat.FieldInfo, "setup"),
+                  (getattr(flat, "DisconnectSignal", ()), "bye")])   # the server ends the match
 
 
 def bot_kinds(flat):

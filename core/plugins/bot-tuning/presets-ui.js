@@ -54,6 +54,7 @@ module.exports = function activate(ctx) {
   /** the preset being edited: { id (the one it came from, or null), preset, dirty } */
   let draft = null;
   let draftTimer = null;
+  let hiveTimer = null;
   const test = { size: 1, sides: "opponents", minutes: 2, busy: false };
 
   function load(force) {
@@ -509,6 +510,7 @@ module.exports = function activate(ctx) {
         })
       );
     }
+    if (st.hive) right.append(hiveCard(st.hive));
     // our own bot: what it is, whether it is on, who designed it
     right.append(
       kit.card({
@@ -553,6 +555,73 @@ module.exports = function activate(ctx) {
         ),
       })
     );
+  }
+
+  /** ChadGPT 3v3, for well-rehearsed teams: what it is and whose, fetched and removed here (hivemind.js) */
+  function hiveCard(b) {
+    const mb = (n) => Math.round(n / 1048576);
+    const busy = b.busy && !b.busy.error ? b.busy : null;
+    // the page draws itself again while it is fetched; not drawn any more, nobody asks
+    if (busy && !hiveTimer)
+      hiveTimer = setTimeout(() => {
+        hiveTimer = null;
+        reload();
+      }, 1000);
+    const state = busy
+      ? busy.stage === "files"
+        ? t(L("Lädt … {n} %", "Downloading … {n} %"), { n: busy.share || 0 })
+        : busy.stage === "unpack"
+          ? t(L("Wird entpackt …", "Unpacking …"))
+          : t(L("Wird getestet …", "Testing …"))
+      : b.busy
+        ? t(L("Fehler: {e}", "Failed: {e}"), { e: b.busy.error })
+        : !b.ready
+          ? t(L("Nicht geladen: {a} MB, entpackt {b} MB", "Not here yet: {a} MB, {b} MB unpacked"), { a: mb(b.bytes), b: mb(b.unpacked) })
+          : b.slow
+            ? t(L("Zu schwer für diesen PC ({n} ms pro Entscheidung, höchstens 20): die üblichen Bots spielen", "Too heavy for this PC ({n} ms a decision, 20 at most): the usual bots play"), { n: Math.round(b.ms) })
+            : b.trouble
+              ? t(L("Im letzten Match gab es ein Problem: die üblichen Bots spielen, bis du ihn neu testest", "There was a problem in the last match: the usual bots play until you test it again"))
+              : t(L("Bereit: {n} ms pro Entscheidung auf diesem PC", "Ready: {n} ms a decision on this PC"), { n: Math.round(b.ms) });
+    const teams = Array.isArray(b.teams) ? b.teams : null;
+    const buttons = busy
+      ? null
+      : b.ready
+        ? [
+            kit.button(L("Neu testen", "Test again"), { small: true, kind: "secondary", key: "bp/hive/check", onClick: () => communityDo("hive.check", b.id) }),
+            kit.button(L("Entfernen", "Remove"), { small: true, kind: "secondary", key: "bp/hive/rm", onClick: () => communityDo("hive.remove", b.id) }),
+          ]
+        : kit.button(L("Laden", "Download"), { small: true, key: "bp/hive/in", onClick: () => communityDo("hive.install", b.id), title: b.link });
+    return kit.card({
+      title: L("Eingespielte Teams", "Well-rehearsed teams"),
+      className: "rlc-list",
+      body: [
+        kit.row({
+          title: b.name,
+          text: [t(L("von {by}", "by {by}"), { by: b.by }), b.license, b.link.replace("https://", ""), state].join(" · "),
+          key: "bp/hive",
+          right: h("span", { class: "bp-chips" }, b.ready ? kit.chip(b.on ? L("An", "On") : L("Aus", "Off"), b.on ? "gold" : "") : null, buttons),
+        }),
+        teams
+          ? kit.row({
+              title: L("In deiner Karriere", "In your career"),
+              text: teams.length
+                ? teams.slice(0, 12).map((x) => `${x.name} (${x.events})`).join(", ") + (teams.length > 12 ? " …" : "")
+                : t(L("Noch kein Team mit zwei Majors oder Weltmeisterschaften zu dritt", "No team yet with two Majors or World Championships as these three")),
+              key: "bp/hive/teams",
+            })
+          : null,
+        h(
+          "p",
+          { class: "bp-note" },
+          t(
+            L(
+              "Ein einziger Bot spielt alle drei Autos, wie ein Team, das sich blind versteht: nur Gegner im 3v3 deiner Karriere, die zu dritt schon zwei Majors oder Weltmeisterschaften gespielt haben (in Klammern: wie viele) und deren Stärke zu ihm passt. Er wird erst geladen, wenn du es hier willst, aus der Veröffentlichung des Autors auf GitHub, und mit seiner Prüfsumme verglichen. Ein- und ausschalten: Einstellungen → Bots → «Eingespielte Teams spielen als eine Einheit».",
+              "One single bot plays all three cars, like a team that knows each other blind: only opponents in your career's 3v3 whose three players have been to two Majors or World Championships together (in brackets: how many) and whose strength fits it. It is fetched only when you want it here, from the author's release on GitHub, and compared with its checksum. On and off: Settings → Bots → \"Well-rehearsed teams play as one\"."
+            )
+          )
+        ),
+      ],
+    });
   }
 
   // ------------------------------------------------------------------ the editor

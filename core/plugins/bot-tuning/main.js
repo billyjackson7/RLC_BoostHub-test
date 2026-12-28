@@ -47,6 +47,10 @@ if (require("./tuning").fewThreads({ threads: require("os").cpus().length, memGB
  * BH_BrainV1 (brain.js SYSTEMS): BoostHub Brain as a fourth bot system, added to the hub's own list (league.js
  * BOT_SYSTEMS), so it is offered wherever V1 to V3 are. Without this plugin the hub plays its default for such a career.
  *
+ * A well-rehearsed team (setting "rehearsedTeams", off): opponents who have played two Majors or World Championships
+ * together and whose strength fits it are played by ChadGPT 3v3, one mind for the three cars (hivemind.js). The player
+ * fetches it himself. The usual bots stand ready behind it (relay/standin.py).
+ *
  * Original bots (setting "originalBots"): V1 to V3 exactly as RL Career Hub makes them, nothing of the above. Only the
  * quick test of a preset and BH_BrainV1 still go through us, and ranked keeps its relay as a mere observer. With
  * "originalChat" (off) they talk all the same: a process beside the bots watches the match (watch.js), and no bot has a
@@ -847,6 +851,12 @@ module.exports = function activate(ctx) {
       } catch (e) {
         warnOnce("brain", e);
       }
+      try {
+        const one = rehearsedCar(car, player, points, difficulty);
+        if (one) return one;
+      } catch (e) {
+        warnOnce("rehearsed team", e);
+      }
       const fxCur = fixtureOf(ctx.game.state());
       if (fxCur?.rlcRanked?.timeline || fxCur?.rlcSixMans?.timeline || fxCur?.rlcRoadCup?.timeline) return car; // keep the input relay for Quick Chat
       const below = RL_BOTS_BELOW[String(ctx.settings.get("rlBots") || "off")] || 0;
@@ -993,6 +1003,220 @@ module.exports = function activate(ctx) {
   ctx.actions.register("community.install", (p) => communityInstall(p && p.id));
   ctx.actions.register("community.remove", (p) => communityRemove(p && p.id));
   ctx.actions.register("community.state", () => ({ ok: true, list: communityView(), on: ctx.settings.get("communityBots") !== false }));
+
+  // ---------------------------------------------------------------- a well-rehearsed team: ChadGPT 3v3 (hivemind.js)
+
+  const HM = require("./hivemind");
+  const HUB_RELAY = () => (typeof process.resourcesPath === "string" ? path.join(process.resourcesPath, "rlbot", "calibrate", "relay.py") : "");
+  const hiveDir = () => (communityDir() ? path.join(communityDir(), HM.BOT.id) : "");
+  let hiveBusy = null; // { stage, share, error } while it is fetched
+
+  /** did it fail or lag in its last match here? Then the usual bots play, until it is tried again (hive.check) */
+  function hiveTrouble() {
+    const d = ctx.data.load();
+    try {
+      const file = path.join(hiveDir(), "last-match.json");
+      const r = JSON.parse(fs.readFileSync(file, "utf8"));
+      fs.rmSync(file, { force: true });
+      const why = HM.judge(r);
+      // how long it really takes with Rocket League beside it: its strength goes by that (hivemind.js BY_MS)
+      if (!why && Number(r.ms) > 0) {
+        d.hiveMs = Number(r.ms);
+        ctx.data.save();
+      }
+      if (why) {
+        d.hiveTrouble = { why, at: new Date().toISOString() };
+        ctx.data.save();
+        log.info(`${HM.BOT.name}: ${why} in its last match: from now on the usual bots play, until it is tested again (Settings → Bot presets)`);
+      }
+    } catch (e) {
+      /* no match since */
+    }
+    return d.hiveTrouble || null;
+  }
+  /** why it does not play at all here, or null */
+  function hiveOff(cfg) {
+    const dir = hiveDir();
+    if (!HM.ready(dir)) return "not installed";
+    if (!pythonExe() || !fs.existsSync(HUB_RELAY()) || !fs.existsSync(RELAY_SCRIPT)) return "the hub's relay is missing";
+    const n = HM.noted(dir);
+    if (n && n.ms > HM.TOO_SLOW_MS) return `too slow on this PC (${n.ms} ms a decision)`;
+    if (cfg.light !== "off") return "the bots are light on this PC";
+    const t = hiveTrouble();
+    return t ? t.why : null;
+  }
+
+  let hiveMatch = null; // the match decided on: { key, plan } (plan null: the usual bots)
+  /** the opponents of this match as one mind: their line-up, the delay; null: the usual bots, with a line why */
+  function hivePlan(player, points, difficulty, cfg) {
+    const state = ctx.game.state();
+    const fx = state ? fixtureOf(state) : null;
+    if (!fx || fx.spectating || state.kickoff || fx.rlcRanked || fx.rlcSixMans || fx.rlcRoadCup || (difficulty && difficulty.rlcRanked)) return null;
+    if (matchSize() !== 3 || (fx.rlcEvent && Number(fx.rlcEvent.teamSize) !== 3 && fx.rlcEvent.teamSize != null)) return null;
+    if (difficulty && difficulty.rlcCoop) return null; // with friends the host's PC has enough to do
+    if (cfg.presets && cfg.presets.opponents) return null; // the player chose their bots
+    const ids = opponentsOf(state, player, fx).slice(0, 3);
+    if (ids.length !== 3 || !ids.includes(player.id)) return null;
+    const key = [fx.id, ids.join("-")].join("|");
+    if (hiveMatch && hiveMatch.key === key) return hiveMatch.plan; // every game of a series, and after a team talk
+    hiveMatch = { key, plan: null };
+    const n = HM.bigEvents(state, ids);
+    if (n < HM.EVENTS) return null;
+    const club = (state.teams || []).find((t) => t && t.id === player.teamId);
+    const name = (club && club.name) || "opponents";
+    const no = (why) => {
+      log.info(`${HM.BOT.name}: ${name} are well-rehearsed (${n} big events together), the usual bots play them: ${why}`);
+      return null;
+    };
+    const off = hiveOff(cfg);
+    if (off) return no(off);
+    const theta = hiveTheta(state, ids, points, difficulty, cfg);
+    const ms = Number(ctx.data.load().hiveMs) || HM.expected((HM.noted(hiveDir()) || {}).ms);
+    const strength = HM.strengthFor(theta, ms);
+    if (!strength) return no(`their strength does not fit it (${theta == null ? "unknown" : theta.toFixed(2)}, it plays ${HM.FLOOR} to ${(HM.nativeAt(ms) + HM.ABOVE).toFixed(2)} at ${ms} ms a decision)`);
+    log.info(`${HM.BOT.name}: ${name} play as one mind (${n} big events together, strength ${theta.toFixed(2)}, ${strength.delay} ticks late, ${ms} ms a decision)`);
+    HM.forget(hiveDir());
+    return (hiveMatch.plan = { ids, name, delay: strength.delay, seats: new Map() });
+  }
+  /** the mean strength of the three on the ladders' scale, as each one's own bot would get it (settings, form) */
+  function hiveTheta(state, ids, points, difficulty, cfg) {
+    const scale = scaleNow() || P.DEFAULT_SCALE;
+    const eff = fromLeague("effRating");
+    const engine = fromMain("engine");
+    const botRating = engine && typeof engine.botRating === "function" ? engine.botRating : fromLeague("botRating");
+    if (typeof botRating !== "function") return null;
+    const outer = current;
+    current = null; // the plain strength, without the bot being built
+    try {
+      let sum = 0;
+      for (const id of ids) {
+        const pl = playerById(state, id);
+        if (!pl) return null;
+        const own = eff ? eff(pl, state) : pl.rating;
+        const r = botRating((Number.isFinite(own) ? own : pl.rating) + (Number(points) || 0), difficulty);
+        const p = plan(pl, "t1s0", cfg, difficulty);
+        sum += T.thetaOn(scale, onScale(p, r));
+      }
+      const theta = sum / ids.length;
+      return Number.isFinite(theta) ? theta : null;
+    } finally {
+      current = outer;
+    }
+  }
+
+  /** the car of this player when his team plays as one mind, or null */
+  function rehearsedCar(car, player, points, difficulty) {
+    if (car.team !== 1 || !player || ctx.settings.get("rehearsedTeams") !== true || typeof car.botToml !== "string") return null;
+    const p = plans.get(String(player.id)) || null;
+    const cfg = (p && p.cfg) || config();
+    const team = hivePlan(player, points, difficulty, cfg);
+    if (!team) return null;
+    const seat = team.ids.indexOf(player.id);
+    const usual = fs.readFileSync(car.botToml, "utf8");
+    team.seats.set(seat, {
+      name: car.name,
+      cmd: T.tomlString(usual, "run_command"),
+      cwd: T.tomlString(usual, "root_dir"),
+      agent: T.tomlString(usual, "agent_id"),
+    });
+    const dir = path.join(communityDir(), "tomls");
+    fs.mkdirSync(dir, { recursive: true });
+    const base = path.join(dir, `${HM.BOT.id}-t1`);
+    fs.writeFileSync(`${base}.relay.json`, JSON.stringify(HM.relaySpec(hiveDir(), team.delay, (HM.noted(hiveDir()) || {}).threads)), "utf8");
+    const python = pythonExe();
+    // what chain() puts our relay in front of: the hub's relay with the bot behind it
+    const agentId = `boosthub/${HM.BOT.id}/t1`;
+    const first = `${base}.bot.toml`;
+    fs.writeFileSync(first, HM.tomlFor({ name: team.name, root: path.dirname(python), command: `.\\${path.basename(python)} "${HUB_RELAY()}" "${base}.relay.json"`, agentId }), "utf8");
+    const rules = { ...cfg.rules, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false };
+    const one = { ...(p || {}), name: `${team.name}, ${HM.BOT.name}`, slot: "t1", team: 1, mate: false, attrs: null, hold: 0, humanRank: null, manual: null };
+    if (!chain(first, { ...cfg, rules }, one)) return null;
+    const specFile = `${base}.bots.json`;
+    const spec = JSON.parse(fs.readFileSync(specFile, "utf8"));
+    spec.team = { load: 40, env: HM.ENV, report: path.join(hiveDir(), "last-match.json"), stand_ins: [...team.seats].sort((a, b) => a[0] - b[0]).map((x) => x[1]) };
+    fs.writeFileSync(specFile, JSON.stringify(spec, null, 1), "utf8");
+    const chained = fs.readFileSync(first, "utf8");
+    const file = `${base}s${seat}.bot.toml`;
+    fs.writeFileSync(file, HM.tomlFor({ name: car.name, loadout: loadoutOf(car.botToml), root: T.tomlString(chained, "root_dir"), command: seat === 0 ? T.tomlString(chained, "run_command") : "", agentId }), "utf8");
+    return { ...car, botToml: file, community: HM.BOT.id };
+  }
+
+  /** the well-rehearsed teams of the open career, for the page: { name, events } */
+  function rehearsedTeams() {
+    const state = ctx.game.state();
+    const lineup = fromLeague("lineupFor");
+    if (!state || state.kickoff || !Array.isArray(state.teams)) return null;
+    const out = [];
+    for (const t of state.teams) {
+      if (!t || t.id === state.userTeamId) continue;
+      let ids = Array.isArray(t.lineup) ? t.lineup.slice(0, 3) : [];
+      try {
+        const l = lineup ? lineup(state, t, null) : null;
+        if (Array.isArray(l) && l.length >= 3) ids = l.slice(0, 3);
+      } catch (e) {
+        /* the club's own line-up */
+      }
+      const n = ids.length === 3 ? HM.bigEvents(state, ids) : 0;
+      if (n >= HM.EVENTS) out.push({ name: t.name, events: n, ids });
+    }
+    return out.sort((a, b) => b.events - a.events || String(a.name).localeCompare(String(b.name)));
+  }
+  function hiveView() {
+    const dir = hiveDir();
+    const n = HM.ready(dir) ? HM.noted(dir) : null;
+    const d = ctx.data.load();
+    const { id, name, by, license, link, bytes, unpacked } = HM.BOT;
+    return {
+      id, name, by, license, link, bytes, unpacked,
+      ready: !!n,
+      busy: hiveBusy,
+      ms: n ? n.ms : null,
+      slow: !!n && n.ms > HM.TOO_SLOW_MS,
+      trouble: d.hiveTrouble ? d.hiveTrouble.why : null,
+      on: ctx.settings.get("rehearsedTeams") === true,
+      teams: rehearsedTeams(),
+    };
+  }
+  ctx.actions.register("hive.install", async () => {
+    if (hiveBusy && !hiveBusy.error) return { ok: false, why: "busy" };
+    const dir = hiveDir();
+    const python = pythonExe();
+    if (!dir || !python) return { ok: false, why: "the game's Python is missing" };
+    const busy = (hiveBusy = { stage: "files", share: 0, error: null });
+    try {
+      const r = await HM.install({
+        dir,
+        python,
+        stage: (s, share) => Object.assign(busy, { stage: s, share: share == null ? null : Math.round(share * 100) }),
+      });
+      Object.assign(ctx.data.load(), { hiveTrouble: null, hiveMs: null });
+      ctx.data.save();
+      hiveBusy = null;
+      log.info(`${HM.BOT.name}: installed from ${HM.BOT.link}, checksum right, one decision takes ${r.ms} ms`);
+      return { ok: true, slow: r.ms > HM.TOO_SLOW_MS };
+    } catch (e) {
+      busy.error = (e && e.message) || String(e);
+      log.warn(`${HM.BOT.name}: ${busy.error}`);
+      return { ok: false, why: busy.error };
+    }
+  });
+  ctx.actions.register("hive.remove", () => {
+    if (hiveBusy && !hiveBusy.error) return { ok: false, why: "busy" };
+    HM.remove(hiveDir());
+    hiveBusy = hiveMatch = null;
+    Object.assign(ctx.data.load(), { hiveTrouble: null, hiveMs: null });
+    ctx.data.save();
+    return { ok: true };
+  });
+  /** try it again: its own test, and what went wrong before is forgotten */
+  ctx.actions.register("hive.check", async () => {
+    const dir = hiveDir();
+    if (!HM.ready(dir)) return { ok: false, why: "not installed" };
+    const { ms } = await HM.recheck(dir);
+    Object.assign(ctx.data.load(), { hiveTrouble: null, hiveMs: null });
+    ctx.data.save();
+    return { ok: true, ms, slow: ms > HM.TOO_SLOW_MS };
+  });
 
   // ---------------------------------------------------------------- BoostHub Brain (brain.js, brain/)
 
@@ -1201,6 +1425,19 @@ module.exports = function activate(ctx) {
     const lift = Math.max(0, Math.min(10, Number(ctx.settings.get("humanLift")) || 5)) * weak;
     return Math.round(T.withSteps(r, lift, scale) * 1000) / 1000;
   }
+  /** the bot-scale rating `r` of a player with his plan's settings, form and preset on it */
+  function onScale(p, r) {
+    // a preset that ignores the player's strength: its rank's rating, whatever the player, his form and the
+    // difficulty make (and no form on top: the bot plays only by the preset)
+    let out = p.fixed != null ? p.fixed : r + (p.rating || 0);
+    if (p.fixed == null && (p.steps || p.form)) {
+      // the strength settings and the form of the day along the ladders' own strength (the same at every level)
+      const scale = scaleNow();
+      if (p.steps) out = T.withSteps(out, p.steps, scale);
+      if (p.form) out = T.withForm(out, p.form, scale);
+    }
+    return p.cap != null ? Math.min(out, p.cap) : out;
+  }
   if (onBotScale) {
     ctx.hooks.around("engine:botRating", (next, ...args) => {
       const r = next(...args);
@@ -1211,16 +1448,7 @@ module.exports = function activate(ctx) {
         return humanLift(r);
       }
       current.rated = true; // once per bot
-      // a preset that ignores the player's strength: its rank's rating, whatever the player, his form and the
-      // difficulty make (and no form on top: the bot plays only by the preset)
-      let out = current.fixed != null ? current.fixed : r + (current.rating || 0);
-      if (current.fixed == null && (current.steps || current.form)) {
-        // the strength settings and the form of the day along the ladders' own strength (the same at every level)
-        const scale = scaleNow();
-        if (current.steps) out = T.withSteps(out, current.steps, scale);
-        if (current.form) out = T.withForm(out, current.form, scale);
-      }
-      if (current.cap != null) out = Math.min(out, current.cap);
+      const out = onScale(current, r);
       current.brainRating = Math.round(out * 1000) / 1000;
       return humanLift(Math.round(out * 1000) / 1000);
     });
@@ -1513,6 +1741,7 @@ module.exports = function activate(ctx) {
       difficulty: difficultyRanks(s),
       community: communityView(),
       communityOn: ctx.settings.get("communityBots") !== false,
+      hive: hiveView(),
       difficultyNow: s && s.difficulty ? String(s.difficulty) : null,
       brain: { mode: config().brain.mode, name: BR.NAME, system: (brainSystem(null) || { name: null }).name },
       original: originalBots(null),
@@ -1637,6 +1866,11 @@ module.exports = function activate(ctx) {
   }
   ctx.actions.register("difficultyRanks", () => ({ ok: true, list: difficultyRanks(ctx.game.state()) }));
   ctx.services.provide("bot-ranks", {
+    /** the players whose team plays as one mind, if it is switched on and here: their attributes do nothing in a match */
+    asOne: () => {
+      if (ctx.settings.get("rehearsedTeams") !== true || ctx.settings.get("originalBots") === true || !HM.ready(hiveDir())) return [];
+      return (rehearsedTeams() || []).flatMap((t) => t.ids);
+    },
     /** co-op: the host's bots are in the lobby (original bots with quick chat: the watching process joins them) */
     matchOn: () => watchMatch(),
     /** does anybody chat in RLCS and EWC matches (the player's own Quick Chat box goes by it too, car-presets) */

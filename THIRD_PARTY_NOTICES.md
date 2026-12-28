@@ -149,6 +149,12 @@ release; the SDK's terms are those of the BakkesMod project (https://github.com/
 - **rlbot** (MIT): the bot relay of the `bot-tuning` plugin runs on the Python and the `rlbot` package that come
   with RL Career Hub; nothing of it is copied.
 - **BakkesMod**: BoostHub's BakkesMod plugin is loaded by your own BakkesMod.
+- **ChadGPT 3v3** by Cosmic Skye (https://github.com/thecosmicskye/ChadGPT, copyright © 2026 Cosmic Skye, GNU AGPL
+  v3.0, program and weights): one neural network that drives a whole team. BoostHub ships nothing of it. A player who
+  wants it fetches the author's own release onto their PC (Settings → Bot presets → "Well-rehearsed teams"), where name,
+  licence, size and source are shown; the file is compared with its checksum and can be removed again there. It runs
+  unchanged, as a program of its own, and talks to RLBot. The author was asked and agreed that BoostHub offers it
+  (December 2026). Its source is at the address above; the licence text comes with the download.
 
 ## Data
 
