@@ -1325,3 +1325,108 @@ test("bot-tuning: BoostHub Brain's actions work on the drills' physics", (t) => 
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(r.stderr, /OK/);
 });
+
+// ------------------------------------------------------------------ a well-rehearsed team as one mind (hivemind.js)
+
+test("bot-tuning: a well-rehearsed team: off by default; on, its three cars share one program, with the usual bots behind it", () => {
+  const HM = require(path.join(PLUGIN, "hivemind.js"));
+  const dir = tempDir("rlc-hive-");
+  const appData = tempDir("rlc-hive-app-");
+  const res = tempDir("rlc-hive-res-");
+  const before = { app: process.env.APPDATA, res: process.resourcesPath };
+  process.env.APPDATA = appData;
+  process.resourcesPath = res;
+  fs.mkdirSync(path.join(res, "rlbot", "calibrate"), { recursive: true });
+  fs.writeFileSync(path.join(res, "rlbot", "calibrate", "relay.py"), "");
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  const kernel = start(game, { rlBots: "off", communityBots: false, dayForm: "off", strengthOpponents: 0, lightBots: "off", rival: false });
+  const home = path.join(appData, "rl-career-hub", "rlbot", "boosthub-community", "chadgpt");
+  const install = (ms) => {
+    fs.mkdirSync(path.dirname(HM.exeOf(home)), { recursive: true });
+    fs.writeFileSync(HM.exeOf(home), "MZ");
+    fs.writeFileSync(path.join(home, "boosthub-source.json"), JSON.stringify({ ms, threads: 1 }));
+  };
+  // a strength in the middle of what it plays: on this made-up game a rating is its bot rating
+  const P = require(path.join(PLUGIN, "presets.js"));
+  const rating = T.ratingOn(P.DEFAULT_SCALE, (HM.NATIVE + HM.FLOOR) / 2);
+  let match = 100;
+  const team = (setup = "", difficulty = '{ id: "professional" }') => {
+    match++;
+    game.main.run(`
+      state.kickoff = false; state.fixtures = [{ id: ${match}, homeId: 10, awayId: 20 }]; state.pendingMatch = ${match}; state.season = 2;
+      state.teams[1].lineup = [4, 5, 6]; state.teams[1].name = "Old Friends";
+      [3, 4, 5].forEach(function (i) { state.players[i].rating = ${rating}; });
+      var L = function (ids) { return ids.map(function (id) { return { id: id }; }); };
+      state.seasonHistory = [{ season: 1, events: [{ id: 1, kind: "major" }, { id: 2, kind: "worlds" }], fixtures: [1, 2].map(function (e) { return { eventId: e, played: true, games: [{ homeLines: L([4, 5, 6]), awayLines: L([7, 8, 9]) }] }; }) }];
+      ${setup}`);
+    return [3, 4, 5].map((i, seat) => game.main.run(`botCarFor(state.players[${i}], 1, 0, null, false, ${difficulty}, ${seat})`));
+  };
+  const plays = (cars) => cars.filter((c) => c.community === "chadgpt").length;
+  try {
+    install(14);
+    assert.equal(kernel.settings.get("bot-tuning", "rehearsedTeams"), false);
+    assert.equal(plays(team()), 0, "off by default");
+    kernel.settings.set("bot-tuning", "rehearsedTeams", true);
+
+    const cars = team();
+    assert.equal(plays(cars), 3);
+    assert.deepEqual(cars.map((c) => c.name), ["Nemesis", "Opp B", "Opp C"]);
+    const tomls = cars.map((c) => fs.readFileSync(c.botToml, "utf8"));
+    assert.equal(new Set(cars.map((c) => c.botToml)).size, 3);
+    for (const k of ["agent_id", "run_command", "root_dir"]) assert.equal(new Set(tomls.map((t) => T.tomlString(t, k))).size, 1, `${k}: the same for the three`);
+    assert.deepEqual(tomls.map((t) => T.tomlString(t, "name")), ["Nemesis", "Opp B", "Opp C"]);
+    for (const t of tomls) assert.match(t, /^hivemind = true$/m);
+    const base = path.join(path.dirname(home), "tomls", "chadgpt-t1");
+    const spec = JSON.parse(fs.readFileSync(`${base}.bots.json`, "utf8"));
+    assert.match(spec.cmd, /relay\.py" ".*chadgpt-t1\.relay\.json"$/, "our relay, then the hub's with the delay");
+    assert.ok(!spec.rules.noBump && !spec.rules.yieldBall && !spec.rules.teamwork, "one mind needs no team rules");
+    assert.ok(!spec.attrs && spec.human === null && spec.hold === 0);
+    assert.deepEqual(spec.team.stand_ins.map((m) => m.name), ["Nemesis", "Opp B", "Opp C"]);
+    assert.ok(spec.team.stand_ins.every((m) => /bots_relay|hub_bot/.test(m.cmd) && m.agent), JSON.stringify(spec.team));
+    assert.equal(new Set(spec.team.stand_ins.map((m) => m.agent)).size, 3);
+    const relay = JSON.parse(fs.readFileSync(`${base}.relay.json`, "utf8"));
+    assert.equal(relay.delay, HM.strengthFor((HM.NATIVE + HM.FLOOR) / 2).delay);
+    assert.match(relay.cmd, /--threads 1$/);
+
+    // the next game of the series, after a team talk: the same
+    assert.equal(plays([3, 4, 5].map((i, seat) => game.main.run(`botCarFor(state.players[${i}], 1, 0, null, false, { id: "professional" }, ${seat})`))), 3);
+    assert.equal(JSON.parse(fs.readFileSync(`${base}.relay.json`, "utf8")).delay, relay.delay);
+    // never the user's own side
+    assert.ok(!game.main.run(`botCarFor(state.players[1], 0, 0, null, true, { id: "professional" }, 1)`).community);
+
+    // a new player, one big event only, too weak, too strong: the usual bots, all three
+    assert.equal(plays(team("state.teams[1].lineup = [4, 5, 7]; state.players[5].id = 7;")), 0);
+    game.main.run("state.players[5].id = 6");
+    assert.equal(plays(team("state.seasonHistory[0].fixtures.pop();")), 0);
+    assert.equal(plays(team("[3, 4, 5].forEach(function (i) { state.players[i].rating = 50; });")), 0);
+    assert.equal(plays(team("[3, 4, 5].forEach(function (i) { state.players[i].rating = 115; });")), 0);
+    // ranked, 1v1 and 2v2, a match with friends, watching
+    assert.equal(plays(team("state.fixtures[0].rlcRanked = {};")), 0);
+    assert.equal(plays(team("state.fixtures[0].teamSize = 2;")), 0);
+    assert.equal(plays(team("state.fixtures[0].spectating = true;")), 0);
+    assert.equal(plays(team("", '{ id: "professional", rlcCoop: true }')), 0);
+    // bots as in the original, light bots, the player's own preset for the opponents
+    for (const [k, on, off] of [["originalBots", true, false], ["lightBots", "light", "off"], ["presetOpponents", P.BUILTIN[0].id, ""], ["brainBot", "opponents", "off"]]) {
+      kernel.settings.set("bot-tuning", k, on);
+      assert.equal(plays(team()), 0, k);
+      kernel.settings.set("bot-tuning", k, off);
+    }
+    assert.equal(plays(team()), 3, "and back");
+
+    // it failed in its last match: the usual bots, until it is tested again
+    fs.writeFileSync(path.join(home, "last-match.json"), JSON.stringify({ failed: "did not load in time", rates: [] }));
+    assert.equal(plays(team()), 0);
+    assert.equal(plays(team()), 0);
+    fs.rmSync(home, { recursive: true, force: true });
+    assert.equal(plays(team()), 0, "not installed");
+    install(35);
+    assert.equal(plays(team()), 0, "too slow on this PC");
+  } finally {
+    kernel.stop();
+    if (before.app === undefined) delete process.env.APPDATA;
+    else process.env.APPDATA = before.app;
+    if (before.res === undefined) delete process.resourcesPath;
+    else process.resourcesPath = before.res;
+    for (const d of [dir, appData, res]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});

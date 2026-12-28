@@ -5,3 +5,4 @@
 .at-cell b { font-variant-numeric: tabular-nums; }
 .at-cell i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .at-cell u { display: block; height: 100%; border-radius: 2px; background: var(--rlc-accent, #3fa9ff); }
+.at-note { margin: -4px 0 14px; font-size: 12px; line-height: 1.45; opacity: 0.75; }

@@ -25,6 +25,7 @@ class Rate:
         self.n_packets = 0
         self.n_inputs = 0
         self.said = 0
+        self.seen = []             # every window: [game states, ticks, inputs] a second
 
     def packet(self):
         self.n_packets += 1
@@ -53,6 +54,7 @@ class Rate:
 
     def line(self, frame, seconds, wall):
         ticks = (frame - self.f0) / wall
+        self.seen.append([round(self.n_packets / wall), round(ticks), round(self.n_inputs / wall)])
         speed = (seconds - self.g0) / wall
         slow = []
         if self.n_packets / wall < 100.0:

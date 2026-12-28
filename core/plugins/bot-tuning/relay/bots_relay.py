@@ -35,6 +35,8 @@ is run directly, as if we were not there. A bot must never stand still because o
                 "where": game|rlbot, "box": the plugin's link folder (data\\rlcareercore) or null},
        "attrs": {"off", "def", "pas", "com", "dem", "mec"} how far each value of the player is from his overall
                 (attrs.py); missing: he plays by his overall alone,
+       "team": {"stand_ins": [{"name", "cmd", "cwd", "agent"}, one for each car], "load": seconds, "report": file, "env": {}} for one
+                program that drives a whole team (hivemind.js): the usual bots, if it does not come (standin.py),
        "pads": "own" for a bot that copes with any arena's boost pads (else pads.py tells it the usual ones),
        "log": file for our few lines}
 """
@@ -61,6 +63,7 @@ import light as L  # noqa: E402
 import pads as P  # noqa: E402
 import rate as RT  # noqa: E402
 import rules as R  # noqa: E402
+import standin as S  # noqa: E402
 
 LOG_FILE = None
 DECIDE_EVERY = 4           # ticks between decisions (30 a second): rules change slower than that
@@ -213,7 +216,7 @@ class Brain:
         try:
             if kind is None:
                 kind = self.kinds.of(body)
-            if kind in ("prediction", "other"):
+            if kind in ("prediction", "other", "bye"):
                 return []
             if kind == "packet":
                 self.rate.packet()
@@ -504,6 +507,7 @@ class Link:
         self.bot, self.server, self.brain, self.flat = bot, server, brain, flat
         self.closed = False
         self.ended = None          # who hung up first and how it looked then (the log)
+        self.over = False          # the server hung up or said goodbye: the match has ended, nobody failed
         self.end_lock = threading.Lock()
         self.opened = time.monotonic()
         self.n_up = self.n_down = 0
@@ -608,14 +612,21 @@ class Link:
         why = "RLBotServer hung up"
         try:
             while True:
-                body = read_message(self.server)
+                try:
+                    body = read_message(self.server)
+                except OSError:
+                    self.over = self.over or self.ended is None
+                    raise
                 if body is None:
+                    self.over = self.over or self.ended is None
                     break
                 if not body:
                     self.left_out("server")
                     continue
                 self.n_down += 1
                 kind = self.brain.kinds.of(body)
+                if kind == "bye":
+                    self.over = True
                 ours = framed(self.for_bot(body, kind))
                 if self.gate is None:
                     self.bot.sendall(ours)
@@ -666,13 +677,43 @@ def run_plain(spec):
     return subprocess.call(spec["cmd"], cwd=spec.get("cwd") or None, shell=True)
 
 
+LOAD_S = 40.0              # a team's one program that has not loaded by then does not come any more
+
+
+def fallen(child, links, brain, by):
+    """A team's program (spec "team") that will not play: why, or None as long as all is well or the match is over."""
+    if any(l.over for l in links):
+        return None
+    if child.poll() is not None and all(l.closed for l in links):
+        return f"ended with {child.poll()}"
+    if links and all(l.closed for l in links):
+        return "hung up"
+    if not brain.load.ready and time.monotonic() > by:
+        return "did not load in time"
+    return None
+
+
+def report(crew, brain, why):
+    """How the team's program did, for the next match (hivemind.js): too slow or broken, the usual bots play."""
+    if not crew.get("report"):
+        return
+    try:
+        with open(crew["report"], "w", encoding="utf-8") as f:
+            json.dump({"failed": why, "loaded": brain.load.ready, "rates": brain.rate.seen, "at": int(time.time() * 1000)}, f)
+    except OSError as exc:
+        note(f"{brain.load.name}: no report: {exc!r}")
+
+
 def serve(spec, flat, listener, server, brain, child_env=None):
     """Runs the hub's command behind `listener` until it and the server are done with each other."""
+    crew = spec.get("team") or {}
+    by = time.monotonic() + float(crew.get("load") or LOAD_S)
+    failed = None
     port = listener.getsockname()[1]
     env = dict(child_env if child_env is not None else os.environ,
                RLBOT_SERVER_IP="127.0.0.1", RLBOT_SERVER_PORT=str(port))
     soft = L.soft_flags(spec)
-    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True, creationflags=soft)
+    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=dict(env, **(crew.get("env") or {})), shell=True, creationflags=soft)
     links = []
     level, label = brain.level, str((spec.get("perf") or {}).get("label") or "bot")
     stop = threading.Event()
@@ -683,11 +724,17 @@ def serve(spec, flat, listener, server, brain, child_env=None):
         threading.Thread(target=L.soft_end, args=(L.Tree(child.pid), brain.load, stop), daemon=True).start()
     try:
         while True:
+            if crew:
+                failed = fallen(child, links, brain, by)
+                if failed:
+                    break
             if child.poll() is not None and all(l.closed for l in links):
                 break
             try:
                 bot, _ = listener.accept()
             except socket.timeout:
+                if crew and fallen(child, links, brain, by):
+                    continue
                 if links and all(l.closed for l in links):
                     # The server has hung up on every link: the match is over.
                     end = time.time() + 3.0
@@ -710,8 +757,18 @@ def serve(spec, flat, listener, server, brain, child_env=None):
         kill_tree(child)
         for l in links:
             l.close()
-        if not brain.load.ready and brain.load.loaded():
+        if crew:
+            report(crew, brain, failed)
+        if not failed and not brain.load.ready and brain.load.loaded():
             note(f"{brain.load.name}: ended before it had loaded, the kickoff does not wait for it")
+    if failed:
+        members = crew.get("stand_ins") or []
+        note(f"{brain.load.name}: {failed}; {', '.join(str(m.get('name')) for m in members) or 'nobody'} with the usual bots instead")
+        crowd = S.StandIns(flat, members, env.get("RLBOT_AGENT_ID", ""), note, brain.load, framed, read_message,
+                           L.server_kinds(flat), L.bot_kinds(flat))
+        if not members or not crowd.run(server, env, kill_tree):
+            brain.load.loaded()         # the kickoff does not wait for nobody
+        return 0
     code = child.poll()
     return 0 if links else (code or 0)
 

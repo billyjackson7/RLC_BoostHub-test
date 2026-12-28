@@ -11,6 +11,7 @@ Not deterministic, even with a seed: compare totals over many minutes.
     car: {"person": true}            a person: nothing of ours on it (the network plays it, "idle": stands still)
          "delay", "skip", "commit", "beta"   as the game's strengths ("beta" 1 = the best action, see tuning.js tag())
          "rules": {...}              the relay's rules (bots_relay.py spec "rules"); missing: none
+         "hive": true                the whole side is ChadGPT 3v3 (hive.py), "delay" as the hub's relay shows it the play
          "rank", "attrs"             the relay's shaping (human.py) and the player's attributes (attrs.py)
          "tag"                       a name to add cars up by
     "chat": "normal"                 the blue bots' quick chat is counted too (needs a person on blue)
@@ -39,6 +40,10 @@ import human as H  # noqa: E402
 import rules as R  # noqa: E402
 from agent import make_lookup_table  # noqa: E402
 from nexto_obs import BOOST_LOCATIONS  # noqa: E402
+if O.get("hive"):
+    sys.path.insert(0, HERE)
+    import hive as HV
+    HV.load(O["hive"])
 try:
     import attrs as AT
 except ImportError:
@@ -106,6 +111,8 @@ class Match:
         self.yielding = [False] * (2 * N)
         self.s = [dict.fromkeys(("touch", "cover", "demo_rule", "dist", "chal", "still", "slow", "up", "air", "boost", "pass", "lost", "yield", "bump",
                                  "touch_own", "touch_opp", "won_own", "won_opp", "goalside", "left", "left_ours", "left_theirs", "first", "speed", "high", "won"), 0.0) for _ in CARS]
+        self.hives = [HV.Team(t, self.cars, pads, CARS[t * N].get("delay", 0), CARS[t * N].get("lag", 2)) for t in (0, 1) if CARS[t * N].get("hive")]
+        self.goal = 0.0
         self.kick()
 
     def kick(self):
@@ -114,6 +121,8 @@ class Match:
         self.hist.clear()
         self.moves = [[(0, int(self.act[i]))] for i in range(2 * N)]
         self.next = [self.tick] * (2 * N)
+        for t in self.hives:
+            t.kick()
 
     def look(self):
         e = np.zeros((2 * N + 35, 24))
@@ -193,7 +202,7 @@ class Match:
         return e / NORM
 
     def steer(self, i, c, move, ov, w, live, bx, by, bz):
-        v = dict.fromkeys(FIELDS, 0.0) if CARS[i].get("idle") else dict(zip(FIELDS, TABLE[move]))
+        v = dict.fromkeys(FIELDS, 0.0) if CARS[i].get("idle") else dict(zip(FIELDS, move if isinstance(move, tuple) else TABLE[move]))
         v = R.apply(v, ov)
         if self.shape[i] is not None:
             v = self.shape[i].controls(v, (c.x, c.y, c.z, c.vx, c.vy, c.vz, c.grounded), (bx, by, bz), w.time, not live)
@@ -218,7 +227,7 @@ class Match:
             ov = self.rules[i].decide(w, i, path) if self.rules[i] is not None else None
             if self.rules[i] is not None:
                 self.rules[i].take_events()
-            lag = CARS[i].get("lag", 0.0)       # ticks, everywhere: to measure what being late costs
+            lag = 0.0 if CARS[i].get("hive") else CARS[i].get("lag", 0.0)       # ticks, everywhere: to measure what being late costs
             plan.append((ov, lag if live else 0.0))
         for i, c in enumerate(w.cars):
             if live:
@@ -272,6 +281,7 @@ class Match:
         y = self.a.ball.get_state().pos.y
         if abs(y) > 5215.0:
             self.score[0 if y > 0 else 1] += 1
+            self.goal = 1.0 if y > 0 else -1.0
             self.kick()
 
 
@@ -284,7 +294,12 @@ def controls_of(v):
 
 def think(matches):
     """The network's answers for every car whose turn it is, in one batch."""
-    due = [(m, i) for m in matches for i in range(2 * N) if m.tick >= m.next[i]]
+    asked = [(t, t.ask(m.a, m.cars, m.tick, m.kickoff, STEP / 120.0, m.goal), m) for m in matches for t in m.hives]
+    for (t, moves), (_, _, m) in zip(HV.think([x[:2] for x in asked]) if asked else (), asked):
+        m.goal = 0.0
+        for i, v in moves.items():
+            m.moves[i].append((m.tick + t.lag, v))
+    due = [(m, i) for m in matches for i in range(2 * N) if m.tick >= m.next[i] and not CARS[i].get("hive")]
     if not due:
         return
     kv = np.stack([m.obs(i) for m, i in due])
