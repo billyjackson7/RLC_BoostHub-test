@@ -70,7 +70,7 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
     try {
       const m = JSON.parse(fs.readFileSync(at(id, "decal.json"), "utf8"));
       if (!m || m.id !== id || !HASH.test(String(m.hash)) || !(Number(m.body) > 0) || !fs.existsSync(at(id, "decal.png"))) return null;
-      return { id, name: cleanName(m.name) || "Decal", body: Number(m.body), hash: m.hash, at: Number(m.at) || 0, made: Number(m.made) || 0, from: FROM.includes(m.from) ? m.from : "upload", grant: typeof m.grant === "string" ? m.grant : undefined, layers: !!m.layers, anim: !!m.anim && fs.existsSync(at(id, "anim.png")), ...(m.finish === true ? { finish: true } : {}) };
+      return { id, name: cleanName(m.name) || "Decal", body: Number(m.body), hash: m.hash, at: Number(m.at) || 0, made: Number(m.made) || 0, from: FROM.includes(m.from) ? m.from : "upload", grant: typeof m.grant === "string" ? m.grant : undefined, layers: !!m.layers, anim: !!m.anim && fs.existsSync(at(id, "anim.png")) };
     } catch (e) {
       return null;
     }
@@ -131,10 +131,10 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
 
   /**
    * A new decal, or an old one painted on (`id`). picture: the PNG; share, thumb, layers: see above;
-   * anim: { tracks, masks: PNG } for one that moves; finish: the car's accent finish shines on it, too.
+   * anim: { tracks, masks: PNG } for one that moves.
    * Throws when the picture is none Rocket League can take, or the library is full.
    */
-  function save({ id, name, body, picture, share, thumb, layers, from, grant, anim, finish }) {
+  function save({ id, name, body, picture, share, thumb, layers, from, grant, anim }) {
     const had = id && made(id) ? get(id) : null;
     if (id && !had) throw new Error("gone");
     if (!had && load().size >= MAX) throw new Error("full");
@@ -147,7 +147,7 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
     const key = had ? had.id : crypto.randomBytes(8).toString("hex");
     const label = cleanName(name) || (had && had.name) || "Decal";
     const moves = tracks.length ? hashOf(Buffer.concat([Buffer.from(JSON.stringify(tracks)), anim.masks, ...(tile ? [tile] : [])])) : "";
-    const file = png.withNote(picture, { v: 1, name: label, body, ...(moves ? { anim: moves } : {}), ...(finish === true ? { finish: true } : {}) });
+    const file = png.withNote(picture, { v: 1, name: label, body, ...(moves ? { anim: moves } : {}) });
     fs.mkdirSync(path.join(home(), key), { recursive: true });
     put(at(key, "decal.png"), file);
     if (moves) {
@@ -164,7 +164,7 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
     const keep = !!text && text.length <= MAX_LAYERS;
     if (keep) put(at(key, "layers.json"), text);
     else fs.rmSync(at(key, "layers.json"), { force: true });
-    const meta = { id: key, name: label, body, hash: hashOf(file), at: now(), made: had ? had.made : now(), from: had ? had.from : FROM.includes(from) ? from : "upload", layers: keep, ...(moves ? { anim: true } : {}), ...(finish === true ? { finish: true } : {}) };
+    const meta = { id: key, name: label, body, hash: hashOf(file), at: now(), made: had ? had.made : now(), from: had ? had.from : FROM.includes(from) ? from : "upload", layers: keep, ...(moves ? { anim: true } : {}) };
     if (had ? had.grant : grant) meta.grant = had ? had.grant : String(grant).slice(0, 80);
     put(at(key, "decal.json"), JSON.stringify(meta));
     load().set(key, meta);

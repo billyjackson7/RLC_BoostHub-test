@@ -123,7 +123,6 @@ private:
 		std::string id, name, fold, hash;
 		std::string file;   // the picture ready for the game, "" while it is not (asked for with "decal-want")
 		std::string anim, map, design;  // one that moves (wraps.h Ref)
-		bool finish = false;
 		fs::path thumb;
 		int body = 0;
 	};
@@ -280,7 +279,6 @@ private:
 		int64_t startedAt = 0, usedAt = 0;
 		int tries = 0;
 		bool failed = false;
-		bool finish = false;                  // it wears the car's accent finish
 	};
 	struct WrapCar {
 		void* mesh = nullptr;                 // looked at with this mesh: another one is a fresh car

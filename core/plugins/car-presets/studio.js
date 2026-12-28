@@ -400,7 +400,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
   }
 
   function editor(host, q, done) {
-    let doc = KIT.clean(q.layers || (q.picture ? { ...KIT.fromPicture(q.picture), finish: q.finish === true } : null));
+    let doc = KIT.clean(q.layers || (q.picture ? KIT.fromPicture(q.picture) : null));
     let name = q.name || "";
     let id = q.id || null;
     let tool = q.picture || q.id || q.moving ? "select" : "brush";
@@ -1094,14 +1094,6 @@ vec3 dsMove(vec3 ink, vec2 uv) {
       swap(props, nodes);
       drawLayers();
     }
-    /** for the whole decal: in Rocket League the car's accent finish acts on it, as on the game's own (bakkesmod wraps.h) */
-    const finishSwitch = () =>
-      h(
-        "button",
-        { class: "ds-switch", role: "switch", "aria-checked": String(!!doc.finish), "data-focus-key": "ds/finish", onclick: () => change(KIT.clean({ ...doc, finish: !doc.finish })) },
-        h("span", { class: ["rlc-toggle", doc.finish && "on"] }),
-        h("span", null, h("b", null, t(L("Akzent-Finish auf dem Aufkleber", "Accent finish on the decal"))), h("small", null, t(L("Matt, Metall oder Perlglanz deines Akzent-Finishs, in Rocket League. Die Farben bleiben.", "Matte, metal or pearl of your accent finish, in Rocket League. The colours stay."))))
-      );
     /** stop and go, on the car */
     const playBox = h("div", { class: "ds-play" });
     function drawPlay() {
@@ -1126,8 +1118,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
           { class: "ds-llist" },
           doc.layers.length || doc.base ? [...doc.layers.map((y, i) => h("button", { class: ["ds-l", i === at && "on"], "data-focus-key": "ds/layer/" + i, onclick: () => ((at = i), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: y.t === "image" ? "none" : y.off ? "none" : y.fill || y.line || "none" } }), h("span", null, y.t === "text" ? y.text : y.off ? t(L("Radiert", "Rubbed out")) : t(NAMES[y.t])), y.anim ? h("em", null, t(EFFECT[y.anim.fx].name)) : null)).reverse(), h("button", { class: ["ds-l", at < 0 && tool === "select" && "on"], "data-focus-key": "ds/layer/car", onclick: () => ((at = -1), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: doc.base || q.primary || "none" } }), h("span", null, t(L("Ganzes Auto", "Whole car"))), doc.base && doc.anim ? h("em", null, t(EFFECT[doc.anim.fx].name)) : null)] : h("p", { class: "ds-none" }, t(L("Noch leer. Male los oder füge ein Bild ein.", "Still empty. Start painting or add a picture.")))
         ),
-        doc.layers.length || doc.base ? finishSwitch() : null,
-      ].filter(Boolean));
+      ]);
     }
     function copy() {
       const x = doc.layers[at];
@@ -1393,8 +1384,6 @@ const CSS = `
 .ds-3d { position: absolute; inset: 0; width: 100% !important; height: 100% !important; cursor: grab; touch-action: none; }
 .ds-none { margin: 0; padding: 14px 20px; color: var(--rlc-text-dim); font-size: 13.5px; line-height: 1.5; text-align: center; }
 .ds-props { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--rlc-line); overflow: hidden auto; max-height: 46vh; }
-.ds-switch { display: flex; align-items: center; gap: 12px; margin: 6px 10px 12px; padding: 10px 12px; border: 1px solid transparent; border-radius: 12px; background: rgba(255,255,255,.035); text-align: left; }
-.ds-switch b { display: block; font-size: 13.5px; } .ds-switch small { display: block; margin-top: 3px; color: var(--rlc-text-faint); font-size: 12.5px; line-height: 1.35; } .ds-switch.gp-focus { box-shadow: none !important; border-color: rgba(229,180,83,.7); }
 .ds-row { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--rlc-text-dim); }
 .ds-row > span { flex: 0 0 84px; } .ds-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--rlc-gold); } .ds-row em { width: 34px; text-align: right; font-style: normal; color: var(--rlc-text); font-variant-numeric: tabular-nums; }
 .ds-wide { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.04); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1422,7 +1411,7 @@ const CSS = `
 .ds-chips { display: flex; gap: 6px; margin-bottom: -6px; } .ds-chip { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--rlc-line-2); background: none; font-size: 13.5px !important; } .ds-chip.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .ds-chip i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,.3); }
 .ds-l em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--rlc-gold); }
 .ds-colours > span:empty { display: none; }
-.ds-layers { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+.ds-layers { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .ds-lhead { display: flex; align-items: center; padding: 8px 10px 4px 18px; font-size: 14px; } .ds-lhead .ds-b { width: 34px; height: 34px; } .ds-lhead .ds-g svg { width: 18px; height: 18px; }
 .ds-llist { overflow: hidden auto; padding: 0 10px 12px; }
 .ds-l { display: flex; align-items: center; gap: 11px; width: 100%; height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid transparent; background: none; text-align: left; font-size: 14px !important; }

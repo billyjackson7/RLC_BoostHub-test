@@ -70,14 +70,13 @@ function clean(doc) {
   const base = colour(d.base, null);
   let layers = (Array.isArray(d.layers) ? d.layers : []).slice(0, MAX_LAYERS).map(cleanLayer).filter(Boolean);
   const anim = FX && base && d.anim ? movable(FX.clean(d.anim), null) : null;
-  const finish = d.finish === true ? { finish: true } : {}; // the car's accent finish on it, in Rocket League
-  if (!anim && !layers.some((x) => x.anim)) return { v: 1, base, ...finish, layers };
+  if (!anim && !layers.some((x) => x.anim)) return { v: 1, base, layers };
   // one picture as a tile in a decal: the lowest one; what is above it with another stays still, as with a fourth recipe
   const own = tileOf({ layers });
   layers = layers.map((x) => (x.anim && x.anim.tile === "picture" && x.src !== own ? still(x) : x));
   const kinds = tracks({ anim, layers });
   layers = layers.map((x) => (x.anim && !kinds.some((k) => FX.same(k, x.anim)) ? still(x) : x));
-  return { v: 2, base, ...(anim ? { anim } : {}), ...finish, layers };
+  return { v: 2, base, ...(anim ? { anim } : {}), layers };
 }
 const still = (x) => {
   const { anim, ...rest } = x;

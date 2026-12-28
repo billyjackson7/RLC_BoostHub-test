@@ -11,7 +11,7 @@
  *   both ways        car:p     { t, b }                     a picture on its way (parcel.js)
  *   host -> friend   car:all   { match, list: [{ name, also, look }] }   who wears what in this match
  *
- * look: { code, wrap: { blue: { hash, body, finish? } | null, orange } | null }. The host's Rocket League puts the friends'
+ * look: { code, wrap: { blue: { hash, body } | null, orange } | null }. The host's Rocket League puts the friends'
  * presets on (it is the server: everybody sees them then); the pictures every Rocket League puts on by itself.
  * Everything from the other side is checked here: sizes, names, hashes; the pictures once more in car-presets.
  */
@@ -34,7 +34,7 @@ const text = (/** @type {any} */ v, /** @type {number} */ n) => String(v == null
 function cleanLook(/** @type {any} */ x) {
   const l = obj(x);
   if (!l) return null;
-  const one = (/** @type {any} */ w) => (obj(w) && HASH.test(String(w.hash)) && Number.isInteger(w.body) && w.body > 0 && w.body < 1e6 ? { hash: w.hash, body: w.body, ...(w.finish === true ? { finish: true } : {}) } : null);
+  const one = (/** @type {any} */ w) => (obj(w) && HASH.test(String(w.hash)) && Number.isInteger(w.body) && w.body > 0 && w.body < 1e6 ? { hash: w.hash, body: w.body } : null);
   const blue = one(obj(l.wrap) && l.wrap.blue);
   const orange = one(obj(l.wrap) && l.wrap.orange);
   const code = CODE.test(String(l.code || "")) ? String(l.code) : "";
@@ -118,7 +118,7 @@ function create(o) {
     const one = (/** @type {any} */ w) => {
       const file = w && o.have(w.hash);
       // what moves on it came with the picture (car-presets/decal-map.js withMotion); without it the decal stands still
-      return file ? { hash: w.hash, file, body: w.body, ...(w.finish ? { finish: true } : {}), ...((o.motion && o.motion(w.hash, w.body, ours.includes(w.hash))) || {}) } : null;
+      return file ? { hash: w.hash, file, body: w.body, ...((o.motion && o.motion(w.hash, w.body, ours.includes(w.hash))) || {}) } : null;
     };
     const wrap = look.wrap ? { blue: one(look.wrap.blue), orange: one(look.wrap.orange) } : null;
     return { code: look.code, wrap: wrap && (wrap.blue || wrap.orange) ? wrap : null, ...(look.bare ? { bare: look.bare } : {}) };

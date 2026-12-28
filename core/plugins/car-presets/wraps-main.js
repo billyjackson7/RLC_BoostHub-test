@@ -37,7 +37,7 @@ module.exports = function wrapsMain(ctx, api) {
 
   const shown = (m) => {
     const f = lib.file(m.id, "thumb.png");
-    return { id: m.id, name: m.name, body: m.body, at: m.at, from: m.from, ours: !lib.made(m.id), layers: m.layers, anim: !!m.anim, finish: !!m.finish, thumb: f ? dataUrl(f, "image/png") : null };
+    return { id: m.id, name: m.name, body: m.body, at: m.at, from: m.from, ours: !lib.made(m.id), layers: m.layers, anim: !!m.anim, thumb: f ? dataUrl(f, "image/png") : null };
   };
   const list = () => lib.list().map(shown);
   const told = () => {
@@ -66,7 +66,7 @@ module.exports = function wrapsMain(ctx, api) {
   function forGame(id, mine = true) {
     const m = lib.get(id);
     const file = m && lib.unpacked(m.hash);
-    return file ? { hash: m.hash, file, body: m.body, ...(m.finish ? { finish: true } : {}), ...(m.anim ? motionFor(m.hash, m.body, mine) : {}) } : null;
+    return file ? { hash: m.hash, file, body: m.body, ...(m.anim ? motionFor(m.hash, m.body, mine) : {}) } : null;
   }
   /** is this decal there, and made for this car? */
   const fits = (id, body) => {
@@ -80,7 +80,7 @@ module.exports = function wrapsMain(ctx, api) {
     return blue || orange ? { blue, orange } : null;
   }
   /** the library for the editor inside Rocket League (presets.json): its pictures, and the ones ready for the car */
-  const forEditor = () => lib.list().map((m) => ({ id: m.id, name: m.name, body: m.body, hash: m.hash, thumb: lib.file(m.id, "thumb.png") || "", file: lib.ready(m.hash), ...(m.finish ? { finish: true } : {}), ...(m.anim && lib.ready(m.hash) ? motionFor(m.hash, m.body, true) : {}) }));
+  const forEditor = () => lib.list().map((m) => ({ id: m.id, name: m.name, body: m.body, hash: m.hash, thumb: lib.file(m.id, "thumb.png") || "", file: lib.ready(m.hash), ...(m.anim && lib.ready(m.hash) ? motionFor(m.hash, m.body, true) : {}) }));
   /** what a preset wears of its own on both teams, whatever car it is on (the plugin looks at that) */
   const ofPreset = (preset) => refs({ blue: model.wrapOf(preset, "blue"), orange: model.wrapOf(preset, "orange") });
 
@@ -102,7 +102,7 @@ module.exports = function wrapsMain(ctx, api) {
     if (!picture) return { ok: false, error: "picture" };
     const masks = p.anim ? bytes(p.anim.masks, PNG_URL) : null;
     try {
-      const m = lib.save({ id: p.id || null, name: p.name, body: Math.floor(Number(p.body)), picture, share: bytes(p.share, WEBP_URL), thumb: bytes(p.thumb, PNG_URL), layers: p.layers && typeof p.layers === "object" ? p.layers : null, from: p.from === "editor" ? "editor" : "upload", finish: !!p.layers && p.layers.finish === true, anim: masks ? { tracks: p.anim.tracks, masks, tile: bytes(p.anim.tile, PNG_URL) } : null });
+      const m = lib.save({ id: p.id || null, name: p.name, body: Math.floor(Number(p.body)), picture, share: bytes(p.share, WEBP_URL), thumb: bytes(p.thumb, PNG_URL), layers: p.layers && typeof p.layers === "object" ? p.layers : null, from: p.from === "editor" ? "editor" : "upload", anim: masks ? { tracks: p.anim.tracks, masks, tile: bytes(p.anim.tile, PNG_URL) } : null });
       ctx.log.info(`decal "${m.name}" saved (${m.anim ? "it moves, " : ""}${Math.round(picture.length / 1024)} KB, car ${m.body})`);
       told();
       return { ok: true, decal: shown(m), layersLost: !!p.layers && !m.layers };

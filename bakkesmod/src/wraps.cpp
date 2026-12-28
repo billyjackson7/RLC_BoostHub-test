@@ -22,7 +22,6 @@ Ref readRef(const Json& j) {
 	r.file = file;
 	r.body = body;
 	r.all = j["all"].asBool();
-	r.finish = j["finish"].asBool();
 	r.anim = j["anim"].str(), r.map = j["map"].str();
 	r.design = j["design"].str();
 	if (r.anim.size() > 1000 || r.map.size() > 1000 || r.design.size() > 1000) r.anim.clear(), r.map.clear(), r.design.clear();
@@ -217,14 +216,7 @@ std::vector<uint8_t> paintOf(const Skin* skin, bool all) {
 	return out;
 }
 
-bool ownAccent(const Skin* skin) {
-	const std::vector<uint8_t> mask = skin ? unpack(skin->mask) : std::vector<uint8_t>();
-	size_t n = 0;
-	for (size_t i = 0; i < mask.size(); i += 4) n += mask[i + 2] > 96 && mask[i + 3] > 64;
-	return n * 400 > mask.size();  // more than one point in a hundred
-}
-
-Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all, bool finish) {
+Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all) {
 	Pixels out;
 	if (!whole(file)) return out;
 	const size_t n = file.size() - kHead;
@@ -239,7 +231,6 @@ Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all, boo
 			std::memcpy(&out.colour[i], ink + i, 3);
 			out.colour[i + 3] = 255;
 			out.mask[i + 2] = static_cast<uint8_t>(255 - a);
-			if (finish) out.mask[i + 3] = static_cast<uint8_t>(a);
 			continue;
 		}
 		if (!all) a = a * paintAt(mask[i + 2]) / 255;
@@ -247,9 +238,7 @@ Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all, boo
 			out.colour[i + c] = static_cast<uint8_t>(((c == 3 ? 255 : ink[i + c]) * a + colour[i + c] * (255 - a)) / 255);
 			out.mask[i + c] = static_cast<uint8_t>(mask[i + c] * (255 - a) / 255);
 		}
-		if (finish) out.mask[i + 3] = static_cast<uint8_t>((mask[i + 3] * (255 - a) + 255 * a) / 255);
 	}
-	out.finish = finish;
 	out.ok = true;
 	return out;
 }

@@ -2134,23 +2134,6 @@ static void testWraps() {
 	CHECK(at(p1.colour, 100, 1900, 2) == 20 && at(p1.mask, 100, 1900, 2) == 255);             // see-through: the car's paint
 	CHECK(at(p2.colour, 1900, 100, 2) == 200 && at(p2.mask, 1900, 100, 2) == 0);              // over the glass when asked to
 	CHECK(p3.ok && at(p3.mask, 1900, 1900, 2) == 255 && at(p3.colour, 1900, 100, 2) == 200);  // no skin known
-	{
-		// with the accent finish: the decal is paint in the accent colour, its picture and everything beside it as before
-		const wraps::Pixels q = wraps::compose(f, &skin, false, true), whole = wraps::compose(f, &skin, true, true), bare = wraps::compose(f, nullptr, false, true);
-		CHECK(q.ok && q.finish && !p1.finish && q.colour == p1.colour);
-		CHECK(at(q.mask, 100, 100, 2) == 255 && at(q.mask, 100, 100, 3) == 255);
-		CHECK(at(q.mask, 1900, 100, 2) == 10 && at(q.mask, 1900, 100, 3) == 0);
-		CHECK(at(q.mask, 100, 1900, 2) == 255 && at(q.mask, 100, 1900, 3) == 0);
-		CHECK(at(whole.mask, 1900, 100, 2) == 255 && at(whole.mask, 1900, 100, 3) == 255);
-		CHECK(at(bare.mask, 100, 100, 2) == 255 && at(bare.mask, 100, 100, 3) == 255 && at(bare.mask, 100, 1900, 2) == 255 && at(bare.mask, 100, 1900, 3) == 0);
-		CHECK(!wraps::ownAccent(&skin) && !wraps::ownAccent(nullptr));
-		wraps::Skin ron = skin;  // a car with accent colour on its own paint
-		for (size_t i = 0; i < 256 * 256 / 10; i++) ron.mask.bytes[i * 4 + 3] = 255;
-		CHECK(wraps::ownAccent(&ron));
-		const std::string h = "0123456789abcdef0123";
-		const wraps::Pair r = wraps::read(Json::parse("{\"blue\":{\"hash\":\"" + h + "\",\"file\":\"a.rlw\",\"body\":23,\"finish\":true},\"orange\":{\"hash\":\"" + h + "\",\"file\":\"a.rlw\",\"body\":23}}"));
-		CHECK(r.side[0].finish && !r.side[1].finish && r.side[0].key() != r.side[1].key() && !(r.side[0] == r.side[1]));
-	}
 	CHECK(!wraps::blank(skin.colour) && !wraps::blank(skin.mask));
 	{
 		wraps::Raw early = skin.colour;  // made by the game, not filled yet
