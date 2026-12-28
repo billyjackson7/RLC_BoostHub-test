@@ -206,7 +206,35 @@ module.exports = function activate(ctx) {
     const rk = fixture.rlcRanked && ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
     const rates = logic.ratesBy(ratesFor(state, fixture), rk && typeof rk.chanceNow === "function" ? rk.chanceNow(state, fixture) : null);
     const result = logic.playRest(live, rates, poisson, rand);
-    return { result, players: logic.scoreboardAfter(live.players, live.myTeam, { ours: result.teamGoals - live.us, theirs: result.oppGoals - live.them }, rand, rates.assistRate) };
+    const rest = { secondsLeft: live.secondsLeft, overtime: result.overtime, mmrOf: mmrIn(state, fixture) };
+    return { result, players: logic.scoreboardAfter(live.players, live.myTeam, { ours: result.teamGoals - live.us, theirs: result.oppGoals - live.them }, rand, rates.assistRate, rest) };
+  }
+
+  /**
+   * The MMR of everybody in a match, by the name they carry in Rocket League; null for a name nobody knows. Ranked, 6Mans
+   * and the cups of Road to Pro write it down with the match, by player id. In a match of the career it is told from the
+   * ratings, which is enough to see who is the better one.
+   * @param {any} state @param {any} fixture @returns {(name: string) => number|null}
+   */
+  function mmrIn(state, fixture) {
+    /** @type {Map<string, number>} */
+    const by = new Map();
+    // the scoreboard writes an MMR and a clan tag in front of a name and a crew member's role behind it
+    const plain = (/** @type {any} */ name) => String(name || "").replace(/^(\s*\[[^\]]*\])+\s*(?=\S)/, "").replace(/\s+\|\s.*$/, "").trim().toLowerCase();
+    const put = (/** @type {any} */ name, /** @type {any} */ mmr) => {
+      const key = plain(name);
+      if (key && Number(mmr) > 100 && !by.has(key)) by.set(key, Math.round(Number(mmr)));
+    };
+    const own = fixture.rlcRanked || fixture.rlcSixMans || fixture.rlcRoadCup;
+    const lineups = new Set(Object.values(fixture.lineups || {}).flat().map(String));
+    const people = [...(state.players || []), ...((own && own.ghosts) || [])];
+    for (const p of [...((own && own.blue) || []), ...((own && own.orange) || [])]) put(p && p.name, p && p.mmr);
+    for (const p of people) if (p && own && own.meta && own.meta[p.id]) put(p.name, own.meta[p.id].mmr);
+    const user = (state.players || []).find((/** @type {any} */ p) => p && p.id === state.userPlayerId);
+    if (user && own) put(user.name, own.myMmr);
+    // (in a match with MMR of its own a rating would mix two scales: whoever is missing there counts like their side)
+    if (!own) for (const p of people) if (p && p.rating && (!lineups.size || lineups.has(String(p.id)))) put(p.name, 1050 + (Number(p.rating) - 45) * 26);
+    return (name) => by.get(plain(name)) || null;
   }
 
   ctx.actions.register("finish", () => submit(async (state, fixture) => {

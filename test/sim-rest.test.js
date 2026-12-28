@@ -235,7 +235,7 @@ test("sim-rest: finish leaves the match and hands the result to the game's own r
   assert.ok(file.seq > 100);
   assert.equal(file.players.filter((p) => p.team === 1).reduce((n, p) => n + p.goals, 0), 4);
   assert.equal(file.players.filter((p) => p.team === 0).reduce((n, p) => n + p.goals, 0), 2);
-  assert.equal(file.userSaves, 2);
+  assert.equal(file.userSaves, 4, "two played, two in the simulated half (the lab's dice always point at the first one)");
 
   // the game's reader answers normally again
   assert.equal(game.main.run("readMatchResult()"), null);
@@ -480,7 +480,7 @@ test("sim the rest from the menu: from the score and the clock it was sent with,
   // 2-1 with half of it left, rates 4 / 2: +2 / +1
   const file = game.main.sandbox.applied[0];
   assert.deepEqual([file.teamGoals, file.oppGoals, file.simulated], [4, 2, true]);
-  assert.equal(file.players.find((p) => p.me).saves, 2, "what was played stays");
+  assert.equal(file.players.find((p) => p.me).saves, 3, "what was played stays, the rest brings one more");
   game.main.run("state.pendingMatch = 7; state.lastResultSeq = 0");
   assert.equal((await ask(fromMenu({ action: "sim", overtime: true })))[1].why, "ot-decided");
   kernel.stop();
