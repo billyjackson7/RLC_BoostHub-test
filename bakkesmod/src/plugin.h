@@ -62,6 +62,7 @@
 #include "still.h"
 #include "still_rule.h"
 #include "coop.h"
+#include "photos.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -490,8 +491,11 @@ private:
 	std::vector<std::pair<std::string, std::string>> hubSettings_;
 	void handleHubPictures();
 	void hubPicturesTick(int64_t now);
+	photos::Switch hubPhotos_;                // rlcareer_photos: off while we are the guest of a co-op match
+	void hubPhotosTick(int64_t now);
+	void hubPhotosLeave();
 	/** does an open scoreboard show other names than the game has? */
-	bool boardNamed() const { return !boardNames_.empty() || (!clanNames_.empty() && !clanScored_); }
+	bool boardNamed() const { return !boardNames_.empty() || (!clanNames_.empty() && !clanScored_) || coopGuestServer_; }
 	std::string careerAvatar_;
 	bool scoreboardOpen_ = false;
 	std::unique_ptr<ImageWrapper> careerPortrait_;

@@ -36,6 +36,7 @@
 #include "wraps.h"
 #include "binds.h"
 #include "owner.h"
+#include "photos.h"
 #include "json.h"
 #include "loadout_code.h"
 #include "local-portrait.h"
@@ -824,6 +825,120 @@ static void testCrowd() {
 	CHECK(v == 1.f && ms <= 100);
 	CHECK(fade(1.f, 0.f, false, 50) > 0.9f);       // silent elsewhere: faded too
 	CHECK(fade(1.f, 2.f, false, 60000) < 1.2f);    // a long pause between two looks is no jump
+}
+
+// the user's own name: readable in the game, and still found by everything that looks a player up by name
+static void testOwnName() {
+	using namespace botnames;
+	const std::string warden = "W\xC3\xA2rd\xC3\xAAn";
+	// plain names go into the game as before
+	for (const char* n : {"ikwy", "[GG] ikwy", " a  b ", "0123456789012345678901234567890123456789", ""}) CHECK(gameName(n) == n);
+	// accents, with and without a clan tag; nothing readable: Rocket League's own name stays
+	CHECK(gameName(warden) == "Warden" && gameName("[GG] " + warden) == "[GG] Warden");
+	CHECK(gameName("\xE6\x97\xA5\xE6\x9C\xAC").empty() && gameName("[GG] \xE6\x97\xA5\xE6\x9C\xAC").empty());
+	// the broken form from before is not the name: it is written once more, and then no more
+	CHECK(!carries(asGameReads(warden), gameName(warden)) && carries("Warden", gameName(warden)));
+	// 32 characters: letters, not bytes, and never half a letter
+	const std::string full = std::string(31, 'a') + "\xC3\xA9";
+	CHECK(firstChars(full, 32) == full && firstChars(full + "x", 32) == full && firstChars("ikwy", 32) == "ikwy");
+	CHECK(firstChars(std::string(40, 'a'), 32) == std::string(32, 'a') && gameName(full) == std::string(31, 'a') + "e");
+	const std::string tagged = "[GG] " + full;  // the game cuts it
+	CHECK(carries(gameName(tagged).substr(0, 32), gameName(tagged)));
+	// found by the name the game has now: the MMR line, the chat, titles and decals
+	const auto lines = boardNames(Json::parse("{\"list\":[{\"name\":\"" + warden + "\",\"shown\":\"[1650] [GG] " + warden + "\"},{\"name\":\"" + full + "\",\"shown\":\"[1] " + full + "\"}]}"));
+	const std::vector<std::pair<std::string, std::string>> clans = {{warden, "[GG] " + warden}, {full, tagged}};
+	CHECK(lines.size() == 2);
+	CHECK(boardName(lines, gameName(warden)) == &lines[0] && boardName(lines, gameName("[GG] " + warden), clans) == &lines[0]);
+	CHECK(boardName(lines, gameName(full)) == &lines[1] && boardName(lines, gameName(tagged).substr(0, 32), clans) == &lines[1]);
+	CHECK(chatSender(gameName("[GG] " + warden), clans, false) == warden);
+	CHECK(chatSender(gameName(tagged).substr(0, 32), clans, false) == full);
+	CHECK(titlefx::keyOf(gameName(warden)) == titlefx::keyOf(plain(warden)));
+	// a guest's own line: only a name with other letters changes, and only what is shown
+	CHECK(guestLine("ikwy", "Career").empty() && guestLine("", "Career").empty());
+	CHECK(guestLine(warden, "Career") == "Warden");
+	CHECK(guestLine("We\xCC\x81n", "Career") == "Wen");                   // the accent as a character of its own
+	CHECK(guestLine("W\xCE\x9Brd\xCE\x9En", warden) == "Warden");         // Greek letters for A and E: the career's name
+	CHECK(guestLine("W\xCE\x9Brd\xCE\x9En", "") == "Wrdn");
+	CHECK(guestLine(asGameReads(warden), warden) == "Warden");
+	CHECK(guestLine("\xE6\x97\xA5\xE6\x9C\xAC", "").empty());
+}
+
+// RL Career Hub's pictures on a guest's scoreboard: off, and back as the player had them
+static void testPhotos() {
+	struct Pc {  // what stays when Rocket League closes: the setting (saved or not) and our file
+		std::string cvar = "1";
+		std::optional<std::string> file;
+		void run(photos::Switch& s, bool guest, int64_t now) {
+			if (!s.begun()) s.begin(file, now);
+			const photos::Step st = s.look(guest, cvar, now);
+			if (st.keep) file = st.keep;
+			if (st.set) cvar = *st.set;
+			if (st.forget) file.reset();
+		}
+	};
+	{  // the host and every match alone: nothing happens
+		Pc pc;
+		photos::Switch s;
+		for (int t = 0; t < 20000; t += 100) pc.run(s, false, t);
+		CHECK(pc.cvar == "1" && !pc.file && !s.leave(pc.cvar));
+	}
+	{  // a guest's match and after it, twice; another plugin turns them on in between
+		Pc pc;
+		photos::Switch s;
+		for (int k = 0; k < 2; k++) {
+			pc.run(s, true, 100);
+			CHECK(pc.cvar == "0" && pc.file == "1");
+			pc.cvar = "1";
+			pc.run(s, true, 200);
+			CHECK(pc.cvar == "0" && pc.file == "1");
+			pc.run(s, false, 300);
+			CHECK(pc.cvar == "1" && !pc.file);
+		}
+	}
+	{  // the player has them off: they stay off
+		Pc pc;
+		pc.cvar = "0";
+		photos::Switch s;
+		pc.run(s, true, 100);
+		CHECK(!pc.file && !s.leave(pc.cvar));
+		pc.run(s, false, 200);
+		CHECK(pc.cvar == "0" && !pc.file);
+	}
+	for (const bool saved : {true, false})  // a crash in the match: BakkesMod had saved the "0", or not
+		for (const bool late : {true, false}) {  // and reads what it saved after or before our first look
+			Pc pc;
+			photos::Switch before, after;
+			pc.run(before, true, 100);
+			const std::string config = saved ? "0" : "1";
+			pc.cvar = late ? "1" : config;
+			pc.run(after, false, 1000);
+			CHECK(pc.file == "1");
+			if (late) pc.cvar = config;
+			pc.run(after, false, 1100);
+			CHECK(pc.cvar == "1");
+			pc.run(after, false, 1000 + photos::kSettleMs);
+			CHECK(pc.cvar == "1" && !pc.file);
+			pc.cvar = "0";  // from here on it is the player's again
+			pc.run(after, false, 20000);
+			CHECK(pc.cvar == "0" && !pc.file);
+		}
+	{  // after a crash straight into the next match of a friend
+		Pc pc;
+		photos::Switch before, after;
+		pc.run(before, true, 100);
+		pc.run(after, true, 1000);
+		CHECK(pc.cvar == "0" && pc.file == "1");
+		pc.run(after, false, 90000);
+		CHECK(pc.cvar == "1" && !pc.file);
+	}
+	{  // our plugin goes in the match: back at once, the file stays for a "0" that was saved
+		Pc pc;
+		photos::Switch s, next;
+		pc.run(s, true, 100);
+		CHECK(s.leave(pc.cvar) == "1" && pc.file == "1");
+		pc.run(next, false, 1000);
+		CHECK(pc.cvar == "1");
+	}
 }
 
 static void testMatchLength() {
@@ -2454,6 +2569,8 @@ int main(int argc, char** argv) {
 	testRumble();
 	testOvertime();
 	testBotNames();
+	testOwnName();
+	testPhotos();
 	testWraps();
 	testMovingDecals();
 	{

@@ -162,7 +162,7 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 	p.post = c["endMenu"].asBool(true);
 	p.sub = c["sub"].str("").substr(0, 80);
 	p.tag = c["tag"].str("").substr(0, 8);
-	const std::string pName = c["playerName"].str("").substr(0, 32);
+	const std::string pName = botnames::firstChars(c["playerName"].str(""), 32);
 	std::string pAvatar = c["playerAvatar"].str("");
 	if (!(pAvatar.size() < 80 && pAvatar.rfind("bh-", 0) == 0 && pAvatar.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") == std::string::npos))
 		pAvatar.clear();
@@ -210,6 +210,7 @@ void RLCareerCore::applyCareerName() {
 			}
 		}
 	}
+	name = botnames::gameName(name);  // (BakkesMod sets it byte by byte: accents would be broken characters)
 	if (name.empty() || !gameWrapper->IsInGame() || gameWrapper->IsInOnlineGame()) return;
 	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
 	if (pc.IsNull()) return;

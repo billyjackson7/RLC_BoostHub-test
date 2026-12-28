@@ -66,6 +66,16 @@ void RLCareerCore::clanHudName(void* row, bool plate) {
 			want = plate ? &pair.first : &pair.second;
 			break;
 		}
+	// a guest's own line: Rocket League's name for them can have letters its scoreboard cannot show
+	std::string own;
+	if (!want && !plate && coopGuestServer_) {
+		own = botnames::guestLine(shown, careerName_);
+		if (!own.empty()) {
+			PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
+			PriWrapper pri = pc.IsNull() ? PriWrapper(0) : pc.GetPRI();
+			if (!pri.IsNull() && reflect_->object(row, "PRI") == reinterpret_cast<void*>(pri.memory_address)) want = &own;
+		}
+	}
 	if (want) {
 		void* shell = reflect_->object(row, "Shell");
 		void* store = shell ? reflect_->object(shell, "DataStore") : nullptr;
