@@ -3315,7 +3315,7 @@ module.exports = function activate(ctx) {
     fs.mkdirSync(b.inbox, { recursive: true });
     const file = path.join(b.inbox, name);
     const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ v: 1, kind: "rlcareercore-command", at: now, ...cmd }), "utf8");
+    fs.writeFileSync(tmp, JSON.stringify({ v: 1, kind: "rlcareercore-command", at: now, hub: process.pid, ...cmd }), "utf8");
     fs.renameSync(tmp, file);
     return true;
   }

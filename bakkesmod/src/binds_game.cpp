@@ -39,23 +39,6 @@ fs::path recordFile(const Mailbox& b) { return b.dir() / L"binds-active.json"; }
 fs::path hubFile(const Mailbox& b) { return b.dir() / L"hub.json"; }
 fs::path markFile(const Mailbox& b) { return b.dir() / L"armed.json"; }
 
-/** the process that wrote a file at `at` still runs (not another one that got its number since) */
-bool processRuns(int pid, double at) {
-	if (pid <= 0) return false;
-	HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
-	if (!h) return GetLastError() == ERROR_ACCESS_DENIED;  // it is there, started as administrator
-	DWORD code = 0;
-	FILETIME made{}, x{}, y{}, z{};
-	bool runs = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
-	if (runs && GetProcessTimes(h, &made, &x, &y, &z)) {
-		const uint64_t t = (static_cast<uint64_t>(made.dwHighDateTime) << 32) | made.dwLowDateTime;
-		const double ms = static_cast<double>(t / 10000) - 11644473600000.0;  // since 1601 -> since 1970
-		runs = ms <= at + 2000;
-	}
-	CloseHandle(h);
-	return runs;
-}
-
 Json bindsJson(const binds::Binds& b) {
 	Json j = Json::object();
 	for (auto& kv : b) j.set(kv.first, kv.second);
@@ -78,6 +61,22 @@ std::string listOf(const std::vector<std::pair<std::string, std::string>>& set) 
 	return s.empty() ? "nothing to change" : s;
 }
 }  // namespace
+
+bool processRuns(int pid, double at) {
+	if (pid <= 0) return false;
+	HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+	if (!h) return GetLastError() == ERROR_ACCESS_DENIED;  // it is there, started as administrator
+	DWORD code = 0;
+	FILETIME made{}, x{}, y{}, z{};
+	bool runs = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
+	if (runs && GetProcessTimes(h, &made, &x, &y, &z)) {
+		const uint64_t t = (static_cast<uint64_t>(made.dwHighDateTime) << 32) | made.dwLowDateTime;
+		const double ms = static_cast<double>(t / 10000) - 11644473600000.0;  // since 1601 -> since 1970
+		runs = ms <= at + 2000;
+	}
+	CloseHandle(h);
+	return runs;
+}
 
 binds::Binds RLCareerCore::readBinds(const std::vector<std::string>& keys) {
 	binds::Binds b;
@@ -133,6 +132,12 @@ void RLCareerCore::cleanStaleBinds() {
 	logLine("binds: the keys of a match from last time were still in binds.cfg: put back (" + listOf(set) + ")");
 }
 
+/** hub.json: BoostHub runs */
+bool RLCareerCore::hubFileAlive() {
+	Json hub = readJsonFile(hubFile(box_));
+	return hub.isObject() && hub["kind"].str() == "rlcareercore-hub" && processRuns(hub["pid"].asInt(), hub["at"].asNumber());
+}
+
 /** what BoostHub says about the match the hub's plugin took its keys for (reads two small files) */
 binds::Sign RLCareerCore::bindsSign() {
 	binds::Sign s;
@@ -146,7 +151,7 @@ binds::Sign RLCareerCore::bindsSign() {
 		bdMarkAt_ = mark["at"].asNumber();
 		removeFile(markFile(box_));
 	}
-	s.coop = !coopRole_.empty() && coopPhase_ != "ended" && coopPhase_ != "idle" && coopPhase_ != "left" && coopPhase_ != "failed";
+	s.coop = coopOn();
 	return s;
 }
 
@@ -218,7 +223,10 @@ void RLCareerCore::bindsTick() {
 		const binds::Sign sign = bindsSign();
 		bdLookedAt_ = now;
 		if (!binds::ours(hub, bdUser_, sign, false, false)) {
-			if (hub != bdLeft_ && binds::armedLook(hub)) logLine("binds: a match BoostHub did not start: its keys stay as RL Career Hub sets them");
+			if (hub != bdLeft_ && binds::armedLook(hub)) {
+				logLine("binds: a match BoostHub did not start: its keys stay as RL Career Hub sets them");
+				otherHubArmed();
+			}
 			bdLeft_ = hub;
 			bdHubHeld_ = true;
 			return;
@@ -295,6 +303,15 @@ void RLCareerCore::bindsTick() {
 void RLCareerCore::leaveMatchBinds() {
 	for (const std::string& k : binds::hubKeys()) bdRestore_.erase(k);
 	endMatchBinds("a match BoostHub did not start: the hub's keys stay as it sets them");
+	otherHubArmed();
+}
+
+/** RL Career Hub armed a match itself: the surest sign that it is not BoostHub's (over a match left open, say). Without
+ *  binds of yours on the 8 keys they look like this every day: no sign then (owner.h sees the new match) */
+void RLCareerCore::otherHubArmed() {
+	bool yours = false;
+	for (const std::string& k : binds::hubKeys()) yours = yours || (bdUser_.count(k) && !bdUser_[k].empty());
+	if (yours && hubGone()) giveBack(owner::Give::All);
 }
 
 void RLCareerCore::endMatchBinds(const char* why) {

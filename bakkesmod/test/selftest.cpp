@@ -32,6 +32,7 @@
 #include "titlefx.h"
 #include "wraps.h"
 #include "binds.h"
+#include "owner.h"
 #include "json.h"
 #include "loadout_code.h"
 #include "local-portrait.h"
@@ -1200,6 +1201,89 @@ static void testBinds() {
 }
 
 
+// BoostHub is closed and somebody else's match comes: its orders go (issue 132); its own match keeps them
+static void testOwner() {
+	using namespace owner;
+	struct Rig {
+		Watch w;
+		Seen s;
+		bool runs = true, held = true;  // BoostHub runs; an order of it is still here
+		int asked = 0, orders = 0, all = 0;
+		/** so long in this state, looked at every 200 ms as in the game */
+		void go(int ms) {
+			for (int t = 0; t < ms; t += 200) {
+				s.now += 200;
+				const Give g = w.look(s, [&] { return ++asked, held && !runs; });
+				if (g == Give::Orders) orders++, held = false;
+				if (g == Give::All) all++, held = false;
+			}
+		}
+		void out(int ms) { s.match = false, s.server = 0, go(ms); }
+		void in(uintptr_t server, int ms) { s.match = true, s.server = server, go(ms); }
+		bool kept() const { return !orders && !all && held; }
+		Rig() { s.now = 1000000; }
+	};
+	{  // BoostHub's own series, with the menu between the games or without: nothing goes, and it is asked once a match
+		Rig r;
+		r.out(5000), r.in(1, 60000);
+		const int before = r.asked;
+		r.in(1, 60000);
+		CHECK(r.asked == before);
+		r.in(2, 60000), r.out(3000), r.in(3, 60000), r.out(60000);
+		CHECK(r.kept());
+	}
+	{  // it restarts, or closes, during its own match: all stays to the end of it, also when the game says "menu" for a moment
+		Rig r;
+		r.out(5000), r.in(1, 60000), r.runs = false, r.in(1, 200000), r.out(1000), r.in(1, 60000);
+		CHECK(r.kept());
+		r.runs = true, r.in(1, 60000), r.out(60000), r.in(2, 60000);
+		CHECK(r.kept());  // back again before the match was over
+	}
+	{  // closed in its match, then the match is left: the orders go, once
+		Rig r;
+		r.out(5000), r.in(1, 60000), r.runs = false, r.in(1, 60000), r.out(1800);
+		CHECK(r.kept());
+		r.out(60000);
+		CHECK(r.orders == 1 && r.all == 0);
+		r.held = true, r.in(1, 200);  // (its look for free play is still there) the next match, at the same address
+		CHECK(r.all == 1);
+	}
+	{  // the match of the other hub comes right over the one that was left open: everything goes at its first look
+		Rig r;
+		r.out(5000), r.in(1, 60000), r.runs = false, r.in(1, 60000), r.in(0, 3000);
+		CHECK(r.kept());
+		r.in(2, 200);
+		CHECK(r.all == 1 && r.orders == 0);
+	}
+	{  // the game stood still while it loaded: the same address, but not the same match
+		Rig r;
+		r.in(1, 60000), r.runs = false, r.out(200), r.s.now += 20000, r.in(1, 200);
+		CHECK(r.all == 1);
+	}
+	{  // BoostHub armed a match and closed before it was there: that one is its own
+		Rig r;
+		r.out(5000), r.s.armed = true, r.runs = false, r.out(30000), r.in(1, 1000), r.s.armed = false, r.in(1, 60000);
+		CHECK(r.kept());
+	}
+	{  // a match together is never armed, and its lobby starts new games by itself: it stays as it is
+		Rig r;
+		r.out(5000), r.s.coop = true, r.in(1, 60000), r.runs = false, r.in(1, 60000), r.in(2, 60000);
+		CHECK(r.kept());
+		r.s.coop = false, r.out(60000);
+		CHECK(r.orders == 1);
+	}
+	{  // orders of last time read when RL Career Hub opens Rocket League: gone before its first match
+		Rig r;
+		r.runs = false, r.out(4000);
+		CHECK(r.orders == 1);
+	}
+	{  // outside a match it is asked once a second, not five times
+		Rig r;
+		r.out(12000);
+		CHECK(r.asked >= 9 && r.asked <= 11 && r.kept());
+	}
+}
+
 static void testCoop() {
 	using namespace coop;
 	Order o;
@@ -2236,6 +2320,7 @@ int main(int argc, char** argv) {
 		CHECK(!q.post && !q.keepAfterLeaving());
 	}
 	testBinds();
+	testOwner();
 	testCoop();
 	testReport();
 	testNextMatch();
