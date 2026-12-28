@@ -88,6 +88,20 @@ function credit(r, id, amount, reason) {
   r.cash = (r.cash || 0) + amount;
   l.ledger.unshift({ id, date: r.day, amount, reason });
   l.ledger.splice(100);
+  owe(r, amount, reason);
+}
+/** money the player's account still has to get. It waits in the save until payDue: a save from before owes nothing */
+function owe(r, amount, reason) {
+  const n = Math.round(Number(amount) || 0);
+  if (n > 0) (init(r).due ||= []).push({ amount: n, reason });
+}
+/** pays what is waiting, each item once: off the list first, so nothing that goes wrong on the way pays it again @param {(amount: number, reason: string) => void} pay */
+function payDue(r, pay) {
+  const due = r.life?.due;
+  if (!due) return 0;
+  delete r.life.due;
+  for (const x of due) pay(x.amount, x.reason);
+  return due.length;
 }
 function training(r, players, won, weight = 1) {
   const l = init(r);
@@ -758,4 +772,4 @@ function decide(r, state, events, q) {
   l.version++;
   return { ok: true, text };
 }
-module.exports = { init, fillMarket, style, played, day, desk, decide, performance, finish, credit, note, unit };
+module.exports = { init, fillMarket, style, played, day, desk, decide, performance, finish, credit, owe, payDue, note, unit };

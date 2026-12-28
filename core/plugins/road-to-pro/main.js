@@ -31,6 +31,7 @@ const Handles = require("./handles");
 const Emblems = require("./emblems");
 const Dialogue = require("./dialogue");
 const ExtendedPool = require("./extended-pool");
+const Words = require("./words");
 const duoModule = require("./duo");
 const { makeSolo, link: linkSolo } = require("./solo");
 const { makeDuo, gamesOf } = duoModule;
@@ -1036,6 +1037,7 @@ module.exports = function activate(ctx) {
     if (d.scene) {
       Career.season(d.scene, Number(state.season) || 1);
       syncLengths(state, d.scene);
+      payOut(state, d.scene);
       duo.sync(state, d.scene);
       if (!d.scene.rlcs && d.scene.world?.EU) rlcsDay(state, d.scene);
       const ext = getExtendedPool(state, d.scene.region);
@@ -1056,6 +1058,11 @@ module.exports = function activate(ctx) {
         if (en.event && !en.event.official && !d.scene.servers?.includes(en.event.name)) Discord.joinCupServer(d.scene, en.event, buildAllMembers(state, d.scene));
     }
     return d.scene;
+  }
+
+  /** what the road brought in goes onto the player's account (the career's wallet), with its line in the book */
+  function payOut(state, r) {
+    Life.payDue(r, (amount, reason) => safe("prize money", () => ctx.career.money(amount, "Road to Pro: " + t(Words.say(reason)), state)));
   }
 
   /** how long the series are that this player chose (settings): the cups outside the RLCS, and 6Mans */
@@ -1726,7 +1733,7 @@ module.exports = function activate(ctx) {
     if (e.kind && e.kind !== "qualifier" && e.mode === 3 && result?.points) r.rlcsBest = Math.min(r.rlcsBest || 99, place);
     // a deep run: the playoffs of an RLCS event, the semifinals of any other cup
     const deepRun = champion || (e.kind ? place <= 8 : en.stageIdx >= Math.max(1, e.stages.length - 2));
-    const prize=e.kind?Circuit.prizeFor(e,place):champion?e.prize:deepRun?e.prize*0.2:0;
+    const prize=Circuit.prizeFor(e,place);
     const prizeShare=Math.round(prize*(en.strict && e.mode===3?0.4:1/e.mode));
     Life.finish(r,en,champion,place);
 
@@ -1752,6 +1759,7 @@ module.exports = function activate(ctx) {
       }
     }
     if(prizeShare) Life.credit(r,eventId,prizeShare,e.title);
+    payOut(state,r);
     if (champion) r.cupWins = (r.cupWins || 0) + 1;
     duo.onCup(state, r, en.roster, { id: eventId, title: e.title, champion, place, deep: Boolean(deepRun), money: prizeShare });
     news.cup(state, r, e, { champion, place, upset: en.upset || null }, buildAllMembers(state, r));
@@ -1877,7 +1885,7 @@ module.exports = function activate(ctx) {
     const decided = !going && (champion || place === 2 || !(e.mode === 3 && ["open", "major", "lcq", "worlds"].includes(e.kind)));
     const nameAt = (key, x) => (key === "user" ? meLabel : x?.name);
     const podium = (n) => out.filter((x) => x.place === n).map((x) => nameAt(x.key, x)).filter(Boolean);
-    const pay = (n) => Math.round((e.kind ? Circuit.prizeFor(e, n) : n === 1 ? e.prize : e.prize * 0.2) || 0);
+    const pay = (n) => Circuit.prizeFor(e, n);
     const money = (n, each) => (pay(n) ? ` ($${pay(n)}${each ? " each" : ""})` : "");
     const firstPrize = pay(1);
     const lastRound = en.rounds[en.rounds.length - 1] || null;
@@ -3564,6 +3572,7 @@ module.exports = function activate(ctx) {
       r.cupGames = (r.cupGames || 0) + 1;
       if (x.money > 0) {
         Life.credit(r, id, x.money, x.title);
+        payOut(state, r);
         out.cash = x.money;
       }
       // the last series of the run: how far it went, as a cup of your own (resolveCupRound)
@@ -3689,6 +3698,7 @@ module.exports = function activate(ctx) {
         auto: World.autoEvent(r, e),
         eligibility: World.checkEligibility(r, e) || (!r.entries[e.id] && !Career.lineup(state,r,e) ? "Check roster permits in My Stack" : ""),
         access: Standing.tierAccess(r, e.tier),
+        prizes: Circuit.prizeSplit(e),
         entry: r.entries[e.id] || null,
       }));
       const members = buildAllMembers(state, r);
@@ -4044,6 +4054,8 @@ module.exports = function activate(ctx) {
       Object.assign(r.orgSigned,{previousName,previousCrest,until:L.addDays(r.day,126),
         core:Life.unit(r.stack.map(name=>Career.findPlayer(state,r,name)||{name}))});
       Life.init(r).ledger.unshift({id:"grant:"+r.orgSigned.id+":"+r.day,date:r.day,amount:r.orgSigned.grant,reason:r.orgSigned.name+" · signing grant"});
+      Life.owe(r,r.orgSigned.grant,r.orgSigned.name+" · signing grant");
+      payOut(state,r);
       r.life.sponsor=null;
       Life.note(r,"Signed with "+r.orgSigned.name+" · grant $"+r.orgSigned.grant);
     }

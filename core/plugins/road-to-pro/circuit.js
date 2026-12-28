@@ -54,12 +54,45 @@ const PRIZE = {
   duelWorlds: [[1, 20000], [2, 10000], [4, 5000]],
   ewc: [[1, 300000], [2, 150000], [4, 80000], [6, 50000], [8, 40000], [12, 20000], [16, 12500]],
 };
+/**
+ * How a cup outside the RLCS shares out its prize money: from a small community cup only the winner takes something home,
+ * the bigger the cup the further down it goes. [last place of the group, share of the whole for each team in it]
+ */
+const SPLIT = {
+  small: [[1, 1]],
+  G: [[1, 0.7], [2, 0.3]],
+  D: [[1, 0.5], [2, 0.25], [4, 0.125]],
+  C: [[1, 0.4], [2, 0.22], [4, 0.11], [8, 0.04]],
+};
+/** a community cup of up to this much is not worth splitting */
+const SMALL = 75;
+function poolTable(e) {
+  const pool = Math.max(0, Math.round(Number(e.prize) || 0));
+  if (!pool) return null;
+  const rows = SPLIT[e.tier === "G" ? (pool <= SMALL ? "small" : "G") : e.tier === "D" ? "D" : "C"].map(([to, part]) => [to, Math.floor(pool * part + 1e-6)]);
+  // what rounding leaves goes to the winner: all of it is paid out, and never more
+  let from = 0;
+  let paid = 0;
+  for (const [to, amount] of rows) (paid += (to - from) * amount), (from = to);
+  rows[0][1] += pool - paid;
+  return rows;
+}
 function prizeTable(e, region = e.region) {
+  if (!e.kind) return poolTable(e);
   if (e.mode !== 3) return e.kind === "worlds" ? PRIZE.duelWorlds : PRIZE.duel;
   if (e.kind === "open") return PRIZE[["EU", "NA"].includes(region) ? "big" : ["APAC", "SSA"].includes(region) ? "small" : "mid"];
   return { major: PRIZE.major, worlds: PRIZE.worlds, ewc: PRIZE.ewc }[e.kind] || null; // qualifier, LCQ: the place is the prize
 }
 const prizeFor = (e, place) => upTo(prizeTable(e), place);
+/** the same for a page: [{ from, to, amount }], the amount for each team of these places */
+function prizeSplit(e) {
+  let from = 1;
+  return (prizeTable(e) || []).map(([to, amount]) => {
+    const row = { from, to, amount };
+    from = to + 1;
+    return row;
+  });
+}
 
 // ------------------------------------------------------------------ the season's dates
 
@@ -804,7 +837,7 @@ function convert(r, season) {
 }
 
 module.exports = {
-  scheduled, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, lcqRegions, convert, stagesOf, isRlcs,
+  scheduled, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, prizeSplit, lcqRegions, convert, stagesOf, isRlcs,
   adopt: Bracket.adopt, lastLife: Bracket.lastLife, possible: Bracket.possible, opponent: Bracket.opponent, over: Bracket.over, teamOf: Bracket.teamOf, alive: Bracket.alive, open: Bracket.open, placeOf: Bracket.placeOf, roundNow: Bracket.roundNow, isHuman: Bracket.isHuman,
   onward: (t, e) => Bracket.settle(t, seedOf(t, e)),
 };
