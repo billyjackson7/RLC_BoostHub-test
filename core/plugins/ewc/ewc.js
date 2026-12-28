@@ -13,6 +13,8 @@
  */
 
 const E = require("./engine");
+const F = require("../event-formats/formats");
+const Play = require("../event-formats/play");
 const { addDays, cmpDate, daysBetween } = E.dates;
 
 const INVITES = 15;
@@ -20,9 +22,11 @@ const LCQ_FIELD = 16;
 /** invitations per region after the holder; regions not listed get one */
 const REGION_SLOTS = { eu: 3, na: 3, mena: 3, sam: 2, oce: 1, apac: 1, ssa: 1 };
 /** prize money in dollars by place (a place without its own line shares the line above: 5th-8th, 9th-12th ...) */
-const PRIZES = { 1: 400000, 2: 200000, 3: 110000, 4: 70000, 5: 30000, 9: 15000, 13: 10000 };
+const PRIZES = { 1: 400000, 2: 200000, 3: 110000, 4: 70000, 5: 30000, 9: 15000, 13: 10000, 17: 5000 };
 const LCQ_PRIZES = { 1: 25000, 2: 15000, 3: 10000, 5: 5000, 9: 2500 };
 const POOL = 1000000;
+/** the prize pool of a field: a million for sixteen clubs */
+const poolFor = (size) => Array.from({ length: size }, (_, i) => E.prizeFor(PRIZES, i + 1)).reduce((a, b) => a + b, 0);
 const LCQ_POOL = 100000;
 /** days: the EWC starts this long before the RLCS LCQ and lasts 5 days; its own LCQ is 5 days earlier, 3 days long */
 const EWC_BEFORE_LCQ = 10;
@@ -45,11 +49,13 @@ const TEXT = {
   invRegion: L("Der Club ist als einer der besten seiner Region an die Esports World Cup eingeladen.", "The club is invited to the Esports World Cup as one of the best in its region."),
   invRanking: L("Der Club ist dank seiner RLCS-Punkte an die Esports World Cup eingeladen.", "The club is invited to the Esports World Cup thanks to its RLCS points."),
   invWhen: L("16 Teams, 1'000'000 $ Preisgeld, ab {date}. Das Board gibt dir ein Bonusziel: der Titel.", "16 teams, a $1,000,000 prize pool, from {date}. The board sets you a bonus target: the title."),
+  invWhenN: L("{n} Teams, {pool} Preisgeld, ab {date}. Das Board gibt dir ein Bonusziel: der Titel.", "{n} teams, a {pool} prize pool, from {date}. The board sets you a bonus target: the title."),
   invLcq: L(
     "Für eine direkte Einladung hat es nicht gereicht, aber der Club spielt ab {date} den EWC Last Chance Qualifier. Nur der Sieger fährt an die Esports World Cup.",
     "The club missed a direct invitation, but it plays the EWC Last Chance Qualifier from {date}. Only the winner goes to the Esports World Cup."
   ),
   invNone: L("Der Club ist diese Saison nicht unter den 16 Teams der Esports World Cup.", "The club is not among the 16 teams of the Esports World Cup this season."),
+  invNoneN: L("Der Club ist diese Saison nicht unter den {n} Teams der Esports World Cup.", "The club is not among the {n} teams of the Esports World Cup this season."),
   resultsTitle: L("{event}: die Resultate", "{event}: the results"),
   lcqWon: L("{club} gewinnt den {event} ({score} im Final) und holt den letzten Platz an der Esports World Cup.", "{club} won the {event} ({score} in the final) and takes the last place at the Esports World Cup."),
   lcqYouWon: L("Der Club gewinnt den {event} und fährt an die Esports World Cup!", "The club won the {event} and goes to the Esports World Cup!"),
@@ -109,6 +115,14 @@ function seriesOf(state, env, kind, stage) {
   return kind === "worlds" ? s.international : s.regional;
 }
 
+/** the lengths of a format of its own ("event-formats"), and what they are without one */
+const own = (bo, s) => (s.stage === "group" ? bo.groups : s.stage === "final" ? bo.final : ["semi", "third"].includes(s.stage) ? bo.semi : bo.playoffs);
+function lengths(state, env) {
+  const of = (stage) => bestOf(state, env, { key: "ewc" }, { stage });
+  const [g, p, f] = [of("group"), of("quarter"), of("final")];
+  return { qualifier: g, groups: g, swiss: g, playoffs: p, semi: p, final: f };
+}
+
 /** series length of a slot: "authentic" = Bo5 groups, Bo7 elimination matches and playoffs; "career" = the career's own lengths */
 function bestOf(state, env, ev, s) {
   const authentic = (env && env.bestOf) !== "career";
@@ -140,6 +154,7 @@ function plan(state, data, env) {
   data.events = [];
   data.invites = null;
   data.lcqField = null;
+  delete data.rule;
   data.noRoom = false;
   if (!major || !lcq) {
     data.noRoom = true;
@@ -195,11 +210,13 @@ const eventOf = (data, key) => (data.events || []).find((e) => e.key === key) ||
 
 /** invitations: the holder, then every region's best by RLCS points, then the ranking; the next 16 play the LCQ */
 function invitations(state, data) {
+  const rule = data.rule || {};
+  const size = rule.size || 16;
   const list = clubs(state);
   const taken = new Set();
   const invites = [];
   const take = (t, why) => {
-    if (t && !taken.has(t.id) && invites.length < INVITES) {
+    if (t && !taken.has(t.id) && invites.length < size - 1) {
       taken.add(t.id);
       invites.push({ teamId: t.id, why });
     }
@@ -207,7 +224,8 @@ function invitations(state, data) {
   if (data.holder != null) take(list.find((t) => t.id === data.holder), "holder");
   const regions = (state.regions || []).map((r) => r.id).filter(Boolean);
   for (const r of regions.length ? regions : [...new Set(list.map((t) => t.region))]) {
-    const n = REGION_SLOTS[r] != null ? REGION_SLOTS[r] : 1;
+    const slots = rule.slots || REGION_SLOTS;
+    const n = slots[r] != null ? slots[r] : 1;
     list.filter((t) => t.region === r && !taken.has(t.id)).slice(0, n).forEach((t) => take(t, "region"));
   }
   for (const t of list) take(t, "ranking");
@@ -279,9 +297,16 @@ function drawEwc(state, data, ev, env, lib) {
     ev.stage = "skipped";
     return;
   }
-  ev.field = seeded(state, ids).slice(0, 16);
+  const rule = data.rule || {};
+  ev.field = seeded(state, ids).slice(0, rule.size || 16);
   ev.qual = Object.fromEntries(inv.invites.map((x) => [x.teamId, x.why]));
   if (last != null) ev.qual[last] = ev.lastBy === "lcq" ? "lcq" : "ranking";
+  if (rule.own) {
+    // another format: played by the stages of plugin event-formats
+    ev.num = 900000 + state.season;
+    const c = F.clean("ewc", { size: rule.size, format: rule.format, bo: rule.bo || lengths(state, env) });
+    return Play.draw(ev, c, !!rule.bo);
+  }
   const groups = E.serpentine(ev.field, 2, 8);
   ev.groups = [];
   ev.slots = [];
@@ -301,7 +326,7 @@ function drawEwc(state, data, ev, env, lib) {
     s.day = s.stage === "quarter" ? 3 : 4;
     ev.slots.push(s);
   }
-  for (const s of ev.slots) s.bestOf = bestOf(state, env, ev, s);
+  for (const s of ev.slots) s.bestOf = rule.bo ? own(rule.bo, s) : bestOf(state, env, ev, s);
   ev.stage = "groups";
 }
 
@@ -327,6 +352,8 @@ function progress(state, data, env) {
   // the invitations, once Major 2 is over
   const majorOver = major && (major.stage === "done" || cmpDate(today, major.endDate) > 0);
   if (!data.invites && majorOver && ewcEv.stage !== "skipped") {
+    // what the player set for this one (plugin event-formats): it holds from the invitations on
+    if (env.rule) data.rule = JSON.parse(JSON.stringify(env.rule));
     data.invites = invitations(state, data);
     data.lcqField = data.invites.lcq.slice();
     if (env.lcq === false && lcqEv.stage === "pending") lcqEv.stage = "skipped";
@@ -339,10 +366,8 @@ function progress(state, data, env) {
 
   for (const ev of [lcqEv, ewcEv]) {
     if (ev.stage !== "groups" && ev.stage !== "playoffs") continue;
-    const res = E.step(state, ev, {
-      lib,
-      mark: (e, s) => ({ rlcEvent: { owner: "ewc", event: e.id, name: e.name, stage: s.stage, group: groupLetter(e, s), arena: e.key === "ewc" ? "worlds" : "open" } }),
-    });
+    const mark = (e, s) => ({ rlcEvent: { owner: "ewc", event: e.id, name: e.name, stage: s.stage, group: groupLetter(e, s), arena: e.key === "ewc" ? "worlds" : "open" } });
+    const res = ev.fmt ? { finished: runOwn(state, ev, mark) } : E.step(state, ev, { lib, mark });
     if (res.finished) {
       finish(state, data, ev, env);
       done.push(ev);
@@ -353,7 +378,20 @@ function progress(state, data, env) {
   return done;
 }
 
+/** an EWC with a format of its own, one step on: true when it is over */
+function runOwn(state, ev, mark) {
+  if (ev.order) return true;
+  const by = new Map((state.fixtures || []).map((f) => [f.id, f]));
+  return Play.progress(state, ev, {
+    fixture: (id) => by.get(id) || null,
+    made: (f) => (by.set(f.id, f), f),
+    strength: (id) => (team(state, id) ? level(state, team(state, id)) : 0),
+    mark: (m) => mark(ev, m),
+  });
+}
+
 function groupLetter(ev, s) {
+  if (ev.fmt) return (/^E\d+[A-Z]([A-Z])-/.exec(s.id) || [])[1] || null;
   const g = (ev.groups || []).find((x) => s.id.indexOf(x.prefix + "-") === 0);
   return g ? g.letter : null;
 }
@@ -367,12 +405,15 @@ function finish(state, data, ev, env) {
   const fx = env.fx;
   const table = ev.key === "lcq" ? LCQ_PRIZES : PRIZES;
   const scale = env.moneyScale || 1;
-  const order = E.placings(ev);
+  const order = ev.fmt ? ev.order.map((teamId) => ({ teamId, place: ev.tiers[teamId] })) : E.placings(ev);
   ev.placings = order.map((x) => ({ teamId: x.teamId, place: x.place, prize: env.prizes === false ? 0 : Math.round(E.prizeFor(table, x.place) * scale) }));
   for (const p of ev.placings) if (p.prize) fx.pay(p.teamId, p.prize, ev.name, p.place);
-  const final = ev.slots.find((s) => s.id === `${ev.playoffPrefix}-final`);
-  ev.championId = final ? final.winner : null;
-  ev.runnerUpId = final ? (final.winner === final.teamA ? final.teamB : final.teamA) : null;
+  // (with a format of its own: the last final that was played, none in a league)
+  const final = ev.fmt ? ev.slots.filter((s) => s.stage === "final" && !s.bye).pop() || null : ev.slots.find((s) => s.id === `${ev.playoffPrefix}-final`);
+  ev.championId = ev.fmt ? ev.order[0] : final ? final.winner : null;
+  ev.runnerUpId = ev.fmt ? (ev.order[1] == null ? null : ev.order[1]) : final ? (final.winner === final.teamA ? final.teamB : final.teamA) : null;
+  delete ev.order;
+  delete ev.tiers;
   ev.finalScore = scoreOf(ev, final);
   ev.stage = "done";
   const me = state.userTeamId;
@@ -417,14 +458,15 @@ function inviteMail(state, data, env) {
   const ewcEv = eventOf(data, "ewc");
   const lcqEv = eventOf(data, "lcq");
   const mine = data.invites.invites.find((x) => x.teamId === me);
+  const size = (data.rule && data.rule.size) || 16;
   // without an LCQ the last place goes to the next club by RLCS points
   const lastByRanking = lcqEv.stage === "skipped" && data.lcqField.length ? seeded(state, data.lcqField)[0] : null;
   let body;
   if (mine || lastByRanking === me) {
     const why = !mine ? TEXT.invRanking : mine.why === "holder" ? TEXT.invHolder : mine.why === "region" ? TEXT.invRegion : TEXT.invRanking;
-    body = fx.say(why) + " " + fx.say(TEXT.invWhen, { date: fx.date(ewcEv.startDate) });
+    body = fx.say(why) + " " + fx.say(size === 16 ? TEXT.invWhen : TEXT.invWhenN, { n: size, pool: fx.money(poolFor(size) * (env.moneyScale || 1)), date: fx.date(ewcEv.startDate) });
   } else if (data.invites.lcq.includes(me) && lcqEv.stage !== "skipped") body = fx.say(TEXT.invLcq, { date: fx.date(lcqEv.startDate) });
-  else body = fx.say(TEXT.invNone);
+  else body = fx.say(size === 16 ? TEXT.invNone : TEXT.invNoneN, { n: size });
   fx.mail(fx.say(TEXT.inviteTitle), body);
 }
 
@@ -440,7 +482,7 @@ function myStatus(state, data) {
     const p = ewcEv.placings.find((x) => x.teamId === me);
     return p ? { status: "done", place: p.place } : { status: "out" };
   }
-  if (ewcEv.field && ewcEv.field.includes(me)) return { status: E.eliminated(ewcEv, me) ? "eliminated" : "in" };
+  if (ewcEv.field && ewcEv.field.includes(me)) return { status: (ewcEv.fmt ? Play.gone(ewcEv, me) : E.eliminated(ewcEv, me)) ? "eliminated" : "in" };
   if (!data.invites) return { status: "later" };
   if (data.invites.invites.some((x) => x.teamId === me)) return { status: "invited" };
   if (lcqEv && lcqEv.field && lcqEv.field.includes(me)) {
@@ -455,6 +497,7 @@ function view(state, data, env) {
   if (!data || !data.events || !data.events.length) return { season: state.season, off: true, noRoom: !!data.noRoom, holder: data ? data.holder : null };
   const lib = env.lib;
   const scale = env.moneyScale || 1;
+  const ewcSize = (data.rule || env.rule || {}).size || 16;
   const evs = data.events.map((ev) => ({
     id: ev.id,
     key: ev.key,
@@ -464,7 +507,9 @@ function view(state, data, env) {
     stage: ev.stage,
     field: ev.field,
     qual: ev.qual || null,
-    groups: (ev.groups || []).map((g) => ({ letter: g.letter, prefix: g.prefix, seeds: g.seeds, table: ev.stage === "pending" ? [] : E.groupTable(ev, g, lib) })),
+    // a format of its own: the pages draw its stages (historical/view.js)
+    ...(ev.fmt ? { fmt: 1, stages: ev.stages.map((s) => ({ t: s.t, key: s.key })), parts: ev.groups, matches: ev.slots.map((s) => ({ id: s.id, stage: s.stage, k: s.k, round: s.round, bestOf: s.bestOf, teamA: s.teamA, teamB: s.teamB, winner: s.winner, score: s.score, bye: s.bye, fixtureId: s.fixtureId })) } : {}),
+    groups: (ev.fmt ? [] : ev.groups || []).map((g) => ({ letter: g.letter, prefix: g.prefix, seeds: g.seeds, table: ev.stage === "pending" ? [] : E.groupTable(ev, g, lib) })),
     slots: (ev.slots || []).map((s) => ({ id: s.id, stage: s.stage, bestOf: s.bestOf, day: s.day, a: s.teamA != null ? s.teamA : null, b: s.teamB != null ? s.teamB : null, ra: s.a, rb: s.b, winner: s.winner != null ? s.winner : null, score: s.score || null, fixtureId: s.fixtureId || null })),
     playoffPrefix: ev.playoffPrefix,
     playoffSeeds: ev.playoffSeeds || [],
@@ -472,8 +517,9 @@ function view(state, data, env) {
     championId: ev.championId != null ? ev.championId : null,
     finalScore: ev.finalScore || "",
     judged: ev.judged || null,
-    pool: Math.round((ev.key === "lcq" ? LCQ_POOL : POOL) * scale),
-    prizes: Object.entries(ev.key === "lcq" ? LCQ_PRIZES : PRIZES).map(([p, v]) => ({ place: Number(p), money: Math.round(v * scale) })),
+    pool: Math.round((ev.key === "lcq" ? LCQ_POOL : poolFor(ewcSize)) * scale),
+    prizes: Object.entries(ev.key === "lcq" ? LCQ_PRIZES : PRIZES).filter(([p]) => ev.key === "lcq" || Number(p) <= ewcSize).map(([p, v]) => ({ place: Number(p), money: Math.round(v * scale), ...(ev.key === "ewc" && ewcSize !== 16 ? { to: ewcSize } : {}) })),
+    ...(ev.key === "ewc" && ewcSize !== 16 ? { size: ewcSize } : {}),
   }));
   return {
     season: data.season,
@@ -513,6 +559,7 @@ module.exports = {
   PRIZES,
   LCQ_PRIZES,
   POOL,
+  poolFor,
   LCQ_POOL,
   REGION_SLOTS,
   INVITES,
@@ -528,5 +575,6 @@ module.exports = {
   boardRow,
   myStatus,
   bestOf,
+  lengths,
   daysBetween,
 };

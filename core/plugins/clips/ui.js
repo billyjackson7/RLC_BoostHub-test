@@ -94,6 +94,7 @@ module.exports = function activate(ctx) {
       h("span", { class: ["cl-dot", v.recording && "on"] }),
       h("div", { class: "cl-t" }, h("b", null, t(L("Matches im Hintergrund aufnehmen", "Record matches in the background"))), h("small", null, t(state)), v.problem ? h("small", { class: "cl-bad" }, v.problem) : null),
       h("small", { class: "cl-room" }, t(L("{a} von {b} GB · {h}p, {f} Bilder{s}", "{a} of {b} GB · {h}p, {f} fps{s}"), { a: v.used, b: v.maxGB, h: v.quality.h, f: v.quality.fps, s: v.sound ? t(L(", mit Ton", ", with sound")) : "" })),
+      kit.button(L("Replays öffnen", "Open replays"), { small: true, kind: "ghost", key: "cl/replays", onClick: () => act("replays") }),
       kit.toggle({ value: v.on, key: "cl/on", label: L("Aufnahme", "Recording"), disabled: !v.available, onChange: (on) => act("record", { on }) })
     );
   }

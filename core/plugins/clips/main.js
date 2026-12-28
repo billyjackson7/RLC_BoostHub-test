@@ -301,6 +301,8 @@ module.exports = function activate(/** @type {any} */ ctx) {
 
   /** the montage being cut: { id, title, file, tmp, fd, p } */
   let job = /** @type {any} */ (null);
+  /** where RL Career Hub puts the replay of every match it starts, a folder for each career (setup/replay-commands.js) */
+  const replays = () => path.join(safe(() => electron.app.getPath("documents"), null) || path.join(os.homedir(), "Documents"), "RL Career Replays");
   const videos = () => path.join(safe(() => electron.app.getPath("videos"), null) || path.join(os.homedir(), "Videos"), "BoostHub");
   function musicFiles() {
     const m = ctx.services.has("menu-music") ? ctx.services.get("menu-music") : null;
@@ -499,6 +501,13 @@ module.exports = function activate(/** @type {any} */ ctx) {
       fs.mkdirSync(videos(), { recursive: true });
       electron.shell.openPath(videos());
     }
+    return { ok: true };
+  });
+
+  act("replays", () => {
+    if (!electron) return { ok: false };
+    if (!fs.existsSync(replays())) return fail(L("Noch keine Replays. Nach deinem nächsten Match liegt dort eins.", "No replays yet. There is one after your next match."));
+    electron.shell.openPath(replays());
     return { ok: true };
   });
 

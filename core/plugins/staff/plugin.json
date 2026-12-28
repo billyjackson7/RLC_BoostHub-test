@@ -2,7 +2,7 @@
   "id": "staff",
   "name": "Staff",
   "title": { "de": "Staff", "en": "Staff" },
-  "version": "0.2.4",
+  "version": "0.3.0",
   "description": {
     "de": "Staff für Manager: zwölf Rollen mit je drei Stufen, von Scouts, Trainern und Physio bis Spielstil-Coach, Finanzdirektor und Datenanalyst, verbunden mit Training, Scouting, Verträgen und Leihen des Spiels.",
     "en": "Staff for manager careers: twelve roles with three tiers each, from scouts, coaches and physio to playstyle coach, financial director and data analyst, hooked into the game's training, scouting, contracts and loans."
@@ -31,6 +31,14 @@
     {
       "de": "Kleiner Start: neue Manager-Karrieren beginnen mit einem Scout",
       "en": "Small start: new manager careers begin with one scout"
+    },
+    {
+      "de": "Drei Kandidaten zur Wahl, Verträge über 1 bis 5 Saisons, die sich von selbst verlängern",
+      "en": "Three candidates to choose from, contracts of 1 to 5 seasons that renew themselves"
+    },
+    {
+      "de": "Erfahrung: wer länger bei dir arbeitet, wirkt bis zu 20 % stärker",
+      "en": "Experience: whoever works for you longer does up to 20% more"
     },
     {
       "de": "Löhne und Handgelder im Club-Budget",
@@ -137,6 +145,21 @@
       "description": {
         "de": "Das Spiel stellt beim Laden sonst wieder drei Scouts ein, wenn keiner mehr da ist.",
         "en": "Otherwise the game hires three scouts again on load when none are left."
+      }
+    },
+    {
+      "key": "autoRenew",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "staff.section.costs",
+      "label": {
+        "de": "Verträge von selbst verlängern",
+        "en": "Renew contracts automatically"
+      },
+      "description": {
+        "de": "Läuft der Vertrag eines Mitarbeiters aus, bleibt er zwei weitere Saisons, mit mehr Erfahrung etwas teurer. Aus: Du verlängerst selbst, sonst geht er nach der Saison.",
+        "en": "When a staff member's contract ends he stays for two more seasons, a little dearer with more experience. Off: you renew it yourself, or he leaves after the season."
       }
     },
     {

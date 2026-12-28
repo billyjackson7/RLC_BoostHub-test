@@ -33,6 +33,13 @@ IN THE SOFTWARE.
 
 The SDK ships ImGui 1.75. ImGui includes parts of the stb libraries by Sean Barrett (`imstb_truetype.h`, `imstb_rectpack.h`, `imstb_textedit.h`), which are public domain or MIT, at the user's choice. If the SDK updates ImGui, check the year line against its `LICENSE.txt`.
 
+### Staff Rework and Youth Academy (ideas and some numbers)
+
+The staff's experience and contracts, the loans of first-team players and the page Analysis follow ideas of the add-ons
+"Staff Rework" and "Youth Academy" for the Addon Manager. poggerinho had the idea and brought their makers' description
+(issue 149). The code is BoostHub's own; from the description come the experience bars (100, 150, 200) and what work is
+worth, contracts of one to five seasons, the morale of 70 after a loan, and which comparisons the page makes.
+
 ### OpenRLApi title catalog (in `core/plugins/titles/rl-titles.json`)
 
 The list of Rocket League player titles (id, text, text colour, glow colour) is taken from `data/titles.json` of
