@@ -119,7 +119,7 @@ module.exports = function activate(ctx) {
           { class: "end" },
           ...nodes,
           rl ? h("button", { class: "ig-ib", "data-focus-key": "ig/top/rl", title: t(rl.say), "aria-label": t(rl.say), onclick: rl.run }, ctx.icon("car", 19), rl.open ? null : h("em", null, "")) : null,
-          RLC.browser ? btn("browser", "globe", t(L("Browser", "Browser")) + " (Alt+B)", () => RLC.browser.open(), news, "") : null,
+          RLC.browser ? btn("browser", "globe", t(L("Browser", "Browser")) + " (B)", () => RLC.browser.open(), news, "") : null,
           shell.tabs.has("hub.inbox") ? btn("inbox", "inbox", ig.nameOf(shell.tabs.get("hub.inbox")), () => ig.openPage("hub.inbox"), mail, "") : null,
           shell.sideAvailable ? btn("friends", "users", t(L("Freunde und Nachrichten", "Friends and messages")), () => ig.side(), friends, "menuR") : null,
           btn("settings", "gear", t(L("Einstellungen", "Settings")), () => ig.settings(), 0, "options")

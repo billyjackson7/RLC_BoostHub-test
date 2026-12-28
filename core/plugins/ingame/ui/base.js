@@ -148,7 +148,7 @@ module.exports = function activate(ctx) {
     const w = Math.max(34, 18 + s.length * 9.4);
     return svg(`<rect x="1" y="3" width="${w - 2}" height="31" rx="6" fill="#060b1a"/><rect x="1" y="1" width="${w - 2}" height="29" rx="6" fill="#22315a" stroke="rgba(190,212,250,.5)" stroke-width="1.2"/><rect x="4" y="3" width="${w - 8}" height="22" rx="4" fill="#2c3e6e"/>${label(w / 2, 19, s, 14)}`, Math.round(w), 35);
   };
-  const KB = { confirm: ["Enter"], back: ["Esc"], aux: [t(L("Leer", "Space"))], aux2: ["Tab"], menuL: ["Q"], menuR: ["E"], pages: ["1", "3"], options: ["F10"], browser: ["Alt+B"], move: ["↑", "↓"], turn: [t(L("Maus", "Mouse"))] };
+  const KB = { confirm: ["Enter"], back: ["Esc"], aux: [t(L("Leer", "Space"))], aux2: ["Tab"], menuL: ["Q"], menuR: ["E"], pages: ["1", "3"], options: ["F10"], browser: ["B"], move: ["↑", "↓"], turn: [t(L("Maus", "Mouse"))] };
   /** the symbols of an action on what the player holds now (PlayStation, Xbox, keyboard) @returns {HTMLElement[]} */
   function keys(action) {
     const mode = RLC.shell.mode;
@@ -161,6 +161,7 @@ module.exports = function activate(ctx) {
       else if (action === "menuR") out = [trigger(xb ? "RT" : "R2", false)];
       else if (action === "pages") out = [bumper(xb ? "LB" : "L1", true), bumper(xb ? "RB" : "R1", false)];
       else if (action === "options") out = [face("#b9cbea", '<path d="M11.5 13h11M11.5 17h11M11.5 21h11" stroke="#f4f8ff" stroke-width="2" stroke-linecap="round"/>')];
+      else if (action === "browser") out = [face("#b9cbea", xb ? '<rect x="10.5" y="11.5" width="9" height="7.4" rx="1.3" fill="none" stroke="#f4f8ff" stroke-width="1.8"/><rect x="14.6" y="15.2" width="9" height="7.4" rx="1.3" fill="#18233f" stroke="#f4f8ff" stroke-width="1.8"/>' : '<rect x="9.6" y="11.6" width="14.8" height="10.8" rx="2.6" fill="#2c3e6e" stroke="#f4f8ff" stroke-width="1.8"/>')];
       else if (action === "move") out = [face("#b9cbea", '<path d="M14.6 9.5h4.8v5.1h5.1v4.8h-5.1v5.1h-4.8v-5.1H9.5v-4.8h5.1z" fill="#f4f8ff"/>')];
       else out = [face("#b9cbea", '<circle cx="17" cy="17" r="8" fill="#2c3e6e" stroke="#f4f8ff" stroke-width="1.6"/>' + label(17, 21.5, "R", 11.5))];
     }

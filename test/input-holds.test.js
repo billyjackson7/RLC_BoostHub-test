@@ -85,3 +85,21 @@ test("Space: the keyboard's button for what the screen offers; else it presses t
   assert.equal(press({ ctrlKey: true }), 0);
   assert.deepEqual(heard, [], "typing a text stays typing");
 });
+
+test("the browser's button: B on the keyboard, View / Create or the touchpad on the controller, once a press", () => {
+  const { i, actions } = input();
+  const key = (/** @type {any} */ o) => i.onKey({ isTrusted: true, key: "b", target: {}, preventDefault() {}, stopPropagation() {}, ...o });
+  key({});
+  key({ repeat: true });
+  key({ altKey: true }); // Alt+B is the browser's own listener (browser/ui.js)
+  key({ target: { tagName: "INPUT", type: "text" } });
+  assert.deepEqual(actions, ["browser:keyboard"]);
+  const pad = (/** @type {number[]} */ down) => ({ index: 0, id: "Xbox", axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, (_, n) => ({ pressed: down.includes(n), value: down.includes(n) ? 1 : 0 })) });
+  for (const b of [8, 17]) {
+    actions.length = 0;
+    i.readPad(pad([b]));
+    i.readPad(pad([b]));
+    i.readPad(pad([]));
+    assert.deepEqual(actions, ["browser:gamepad"], "button " + b);
+  }
+});

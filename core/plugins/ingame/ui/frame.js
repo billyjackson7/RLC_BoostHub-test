@@ -732,6 +732,7 @@ module.exports = function activate(ctx) {
   RLC.ui.onAction((/** @type {string} */ action, /** @type {string} */ source, /** @type {any} */ e) => {
     // something covers everything and wants the buttons for itself (joining a friend's career: back gives up)
     if (ig.grab) return ig.grab(action) !== false;
+    if (action === "browser") return false; // the browser's own button: it knows when it may open
     if (!covers()) return false;
     if (action === "scroll" && ig.backdrop && e && ig.backdrop.turn(e.dx || 0, e.dy || 0)) return true;
     if (action === "scroll") return ig.scrollBy && e && ig.scrollBy(e.dx || 0, e.dy || 0) ? true : "stop";
@@ -741,7 +742,7 @@ module.exports = function activate(ctx) {
   }, { first: true });
   // (a window of its own over everything, the awards' ceremony: the keys are its own. Back turned the pages behind it, so
   // the ceremony could not be skipped)
-  RLC.ui.onAction((/** @type {string} */ action, /** @type {string} */ source) => (covers() || modalUp() ? false : handle(action, source)));
+  RLC.ui.onAction((/** @type {string} */ action, /** @type {string} */ source) => (action === "browser" || covers() || modalUp() ? false : handle(action, source)));
 
   // the holds: the light on the edge fills while L2 is held
   ctx.input.onHold((e) => {

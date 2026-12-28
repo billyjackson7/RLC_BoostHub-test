@@ -27,7 +27,7 @@ module.exports = function activate(ctx) {
         nextCard(f, d) || "",
         (ig.company && ig.company()) || (ig.visiting && ig.visiting()) || "",
         h("button", { class: "g-quick rlc-no-focus", style: { "--i": 9 }, tabindex: "-1", onclick: ig.quick }, ...ig.keys("aux"), t(L("Schnelles Match", "Quick match"))),
-        RLC.browser ? h("button", { class: "g-quick g-browse rlc-no-focus", style: { "--i": 10 }, tabindex: "-1", onclick: () => RLC.browser.open() }, ...(RLC.shell.mode === "keyboard" ? ig.keys("browser") : [ctx.icon("globe", 26)]), t(L("Browser", "Browser")), RLC.browser.unread() ? h("em", null, RLC.browser.unread() > 99 ? "99+" : String(RLC.browser.unread())) : null) : ""
+        RLC.browser ? h("button", { class: "g-quick g-browse rlc-no-focus", style: { "--i": 10 }, tabindex: "-1", onclick: () => RLC.browser.open() }, ...ig.keys("browser"), t(L("Browser", "Browser")), RLC.browser.unread() ? h("em", null, RLC.browser.unread() > 99 ? "99+" : String(RLC.browser.unread())) : null) : ""
       );
     },
     back: () => ig.system(),

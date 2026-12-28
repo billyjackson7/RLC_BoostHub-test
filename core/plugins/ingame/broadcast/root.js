@@ -215,7 +215,7 @@ module.exports = function activate(ctx) {
     const free = a.board && a.board.today ? a.board.today.free : null;
     const said = [n ? t(n === 1 ? L("1 neue Nachricht", "1 new message") : L("{n} neue Nachrichten", "{n} new messages"), { n }) : "", typeof mails === "number" && mails ? t(mails === 1 ? L("1 Mail im Büro", "1 mail in the office") : L("{n} Mails im Büro", "{n} mails in the office"), { n: mails }) : ""].filter(Boolean).join(" · ");
     return tile({
-      i: 3, head: L("Social", "Social"), tag: has ? "Alt+B" : "", tone: "bos-kbd",
+      i: 3, head: L("Social", "Social"), tag: has && RLC.shell.mode === "keyboard" ? "B" : "", tone: "bos-kbd",
       body: words(t(L("Y, Streams und Chats", "Y, streams and chats")), said || t(L("Y, YouTube, Twitch und Boostcord", "Y, YouTube, Twitch and Boostcord"))),
       more:
         free != null
