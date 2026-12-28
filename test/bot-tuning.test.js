@@ -766,6 +766,15 @@ test("bot-tuning: original bots with quick chat: a process beside the match talk
     assert.equal(calls[0].timeline, path.join(os.tmpdir(), "boosthub-" + token + ".json"), "ranked's record comes from it");
     assert.equal(calls[0].quick, path.join(os.tmpdir(), "boosthub-" + token + ".qc"), "it hears the player's own quick chat");
     assert.deepEqual([calls[0].chat.amount, calls[0].chat.lang, calls[0].chat.ranked, calls[0].rules, calls[0].hold], ["many", "de", true, undefined, undefined]);
+    // a preset plays no original bot, and does not set how much they talk
+    set("presetMates", "builtin:game");
+    set("presetOpponents", "builtin:ssl");
+    relayed();
+    await game.main.run("launchBotMatch()");
+    assert.deepEqual([calls[1].chat.amount, calls[1].chat.opponents], ["many", false], "the settings, not the presets");
+    calls.pop();
+    set("presetMates", "");
+    set("presetOpponents", "");
     // the same matches stay silent
     set("chatAmount", "off");
     assert.equal(relayed(), true);
