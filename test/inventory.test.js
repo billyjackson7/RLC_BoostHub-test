@@ -148,13 +148,20 @@ test("buying: only what is offered, only with the money, once", async () => {
 });
 
 test("buying as a manager: the club never goes into debt for it", async () => {
-  const { main, state } = start({ careerType: "manager" });
+  const { main, state, inv } = start({ careerType: "manager" });
   main.settings.set("mode", "own", state);
   state.teams[0].budget = 5;
   const v = await main.invoke("view");
   assert.equal(v.club, true);
   assert.equal((await main.invoke("buy", { id: v.daily[0].id })).why, "money");
   assert.equal(state.teams[0].budget, 5);
+  // with exactly enough it goes through, one payment (the stand-in career books it on the wallet, the real one on the club)
+  const x = v.daily[0];
+  state.teams[0].budget = x.price;
+  assert.equal((await main.invoke("buy", { id: x.id })).ok, true);
+  assert.equal(inv.owns(state, x), true);
+  assert.equal((await main.invoke("buy", { id: x.id })).why, "twice");
+  assert.deepEqual(main.career.money.map((/** @type {any} */ m) => m.amount), [-x.price]);
 });
 
 test("switching over in a running career: what the presets wear is kept, then the player chooses once", async () => {
