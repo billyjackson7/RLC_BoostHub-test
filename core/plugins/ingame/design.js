@@ -8,6 +8,9 @@
  *
  * Never while something runs: a match, a drill, a friend's game, a search, an open question. Then the choice is kept and
  * is taken once that is over.
+ *
+ * Which design one wants is asked once, at the first start with the choice (ui/design.js). The answer belongs to the install,
+ * not to a save, and is written down before anything loads again: a crash in that moment asks nobody a second time.
  */
 
 const LOOK_MS = 2000;
@@ -53,10 +56,35 @@ module.exports = function design(ctx, o) {
     wc.reload();
   }
 
+  /** hubs that are started for a test know what they show */
+  const testing = () => process.env.BOOSTHUB_ASK_DESIGN !== "1" && !!(process.env.BOOSTHUB_TWIN || process.env.BOOSTHUB_INGAME);
+  let answered = false; // (this run, should the disk not take it)
+  const wasAsked = () => answered || !!(ctx.data.get() || {}).designAsked;
+  function answer() {
+    if (wasAsked()) return;
+    answered = true;
+    try {
+      ctx.data.get().designAsked = new Date().toISOString();
+      ctx.data.saveNow();
+    } catch (e) {
+      ctx.log.warn("the answer to the menu's design could not be kept:", e);
+    }
+  }
   const off = ctx.settings.onChange((/** @type {any} */ e) => {
+    if (!e || e.key !== "design") return;
+    answer(); // chosen in the settings: that is an answer too
     // (a moment later: the page that asked gets its answer first)
-    if (e && e.key === "design") setTimeout(look, 60);
+    setTimeout(look, 60);
   });
+  ctx.actions.register("design.ask", () => ({ ask: !testing() && !wasAsked(), busy: !!o.busy() }), { duringMatch: true });
+  /** the one answer; anything but a design that is there is the standard */
+  ctx.actions.register("design.answer", (/** @type {any} */ p) => {
+    answer();
+    const to = String((p && p.design) || "standard");
+    if (to !== want()) ctx.settings.set("design", to);
+    ctx.log.info(`the menu's design was asked for once: "${want()}"`);
+    return { design: want() };
+  }, { duringMatch: true });
   /** can another design be taken right now, or only after what runs? */
   ctx.actions.register("design", () => ({ now: shown, chosen: want(), busy: !!o.busy() }), { duringMatch: true });
 

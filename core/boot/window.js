@@ -110,6 +110,11 @@ class WindowLink {
 
     // a design that does not start is left out, and the page comes up again in the standard one
     this.kernel.registerAction("core", "design.failed", (/** @type {any} */ p) => this.designFailed(String((p && p.id) || ""), String((p && p.error) || "")), { duringMatch: true });
+    // which designs of a plugin can be loaded on this PC ("standard" always)
+    this.kernel.registerAction("core", "designs", (/** @type {any} */ p) => {
+      const r = this.kernel.plugins.active().find((/** @type {any} */ x) => x.id === String((p && p.id) || ""));
+      return ["standard", ...(r ? designs.names(r.manifest).filter((n) => this.broken.get(r.id) !== n && !this.wrongWith(r, designs.pick(r.manifest, n))) : [])];
+    }, { duringMatch: true });
     this.kernel.events.on("settings:changed", (/** @type {any} */ e) => {
       const r = e && this.kernel.plugins.active().find((/** @type {any} */ x) => x.id === e.owner);
       if (r && r.manifest.designs && r.manifest.designs.setting === e.key) this.broken.delete(r.id);
@@ -208,18 +213,22 @@ class WindowLink {
     const want = String(safeCall(() => this.kernel.settings.get(r.id, d.setting), "") || "");
     if (this.broken.get(r.id) === want) return designs.pick(r.manifest);
     const parts = designs.pick(r.manifest, want);
-    if (!parts.name) return parts;
+    const wrong = parts.name ? this.wrongWith(r, parts) : "";
+    if (!wrong) return parts;
+    this.broken.set(r.id, want);
+    this.log.error(`plugin "${r.id}": its design "${want}" cannot be loaded, the standard one is used:`, wrong);
+    return designs.pick(r.manifest);
+  }
+
+  /** why a design cannot be loaded, "" when it can: a file is missing or does not compile @param {any} r @param {any} parts designs.pick() @returns {string} */
+  wrongWith(r, parts) {
     try {
-      const code = designs.filesOf(d[want]).filter((f) => f.endsWith(".js")).map((f) => ({ name: f, code: readText(path.join(r.dir, f)) }));
-      for (const f of parts.styles) if (!fs.existsSync(path.join(r.dir, f))) throw new Error(`${f} is missing`);
-      const bad = windowCodeError(code);
-      if (bad) throw new Error(bad);
+      const code = designs.filesOf(r.manifest.designs[parts.name]).filter((f) => f.endsWith(".js")).map((f) => ({ name: f, code: readText(path.join(r.dir, f)) }));
+      for (const f of parts.styles) if (!fs.existsSync(path.join(r.dir, f))) return `${f} is missing`;
+      return windowCodeError(code);
     } catch (e) {
-      this.broken.set(r.id, want);
-      this.log.error(`plugin "${r.id}": its design "${want}" cannot be loaded, the standard one is used:`, /** @type {Error} */ (e).message);
-      return designs.pick(r.manifest);
+      return /** @type {Error} */ (e).message;
     }
-    return parts;
   }
 
   /** a design broke while it ran: the page loads again without it @param {string} id @param {string} why @returns {boolean} */

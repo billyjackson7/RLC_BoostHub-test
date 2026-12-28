@@ -21,7 +21,7 @@ module.exports = function activate(ctx) {
 
   let title = ctx.settings.get("titleScreen") !== false && !sessionStorage.getItem("ig.started") && !ig.career();
   ig.start = (source) => {
-    if (!title) return false;
+    if (!title || (ig.asking && source !== "auto")) return false; // (the question of the first start comes before it)
     title = false;
     sessionStorage.setItem("ig.started", "1");
     if (source !== "auto") ig.car("go");
@@ -47,7 +47,7 @@ module.exports = function activate(ctx) {
     hints: () => [],
   });
   window.addEventListener("keydown", (e) => {
-    if (title && ig.state.front === "title" && !e.repeat && e.key !== "Escape") {
+    if (title && !ig.asking && ig.state.front === "title" && !e.repeat && e.key !== "Escape") {
       e.preventDefault();
       e.stopPropagation();
       ig.start("keyboard");

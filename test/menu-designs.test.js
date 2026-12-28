@@ -156,9 +156,19 @@ function side(o = {}) {
   let change;
   const actions = {};
   const wc = { isDestroyed: () => false, executeJavaScript: async () => o.at || { career: true, tab: "core.settings", part: "rl", level: "", focus: "x", busy: !!o.pageBusy }, reload: () => did.push("reload") };
-  const ctx = { log: { info() {} }, settings: { get: () => value, onChange: (fn) => ((change = fn), () => did.push("off")) }, actions: { register: (n, fn) => (actions[n] = fn) } };
+  const disk = o.disk || { box: {}, value };
+  value = disk.value;
+  const box = structuredClone(disk.box); // what this start read
+  const saveNow = () => {
+    if (o.full) throw new Error("no space");
+    disk.box = structuredClone(box);
+    did.push("kept");
+    if (o.crash === "kept") throw Object.assign(new Error("the hub is gone"), { crash: true });
+  };
+  const set = (k, v) => ((value = disk.value = v), did.push("set " + v), change({ key: k, value: v }));
+  const ctx = { log: { info() {}, warn() {} }, data: { get: () => box, saveNow }, settings: { get: () => value, set, onChange: (fn) => ((change = fn), () => did.push("off")) }, actions: { register: (n, fn) => (actions[n] = fn) } };
   const stop = require("../core/plugins/ingame/design.js")(ctx, { page: () => (o.noPage ? null : wc), busy: () => !!o.busy, keep: (at) => did.push(at) });
-  return { did, actions, stop, o, set: (v) => ((value = v), change({ key: "design", value: v })) };
+  return { did, actions, stop, o, disk, set: (v) => ((value = v), change({ key: "design", value: v })) };
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -166,14 +176,14 @@ test("switch: the page loads again where it was, nothing else starts anew", asyn
   const x = side();
   x.set("broadcast");
   await pause(120);
-  assert.deepEqual(x.did, [{ tab: "core.settings", part: "rl", level: "", focus: "x", save: "open" }, "reload"]);
+  assert.deepEqual(x.did, ["kept", { tab: "core.settings", part: "rl", level: "", focus: "x", save: "open" }, "reload"]);
   assert.deepEqual(x.actions.design(), { now: "broadcast", chosen: "broadcast", busy: false });
   x.stop();
   // the main menu, without a career: the settings again, no career
   const y = side({ at: { career: false, tab: "core.settings", part: "rl", level: "" } });
   y.set("broadcast");
   await pause(120);
-  assert.equal(y.did[0].save, "");
+  assert.equal(y.did[1].save, "");
   y.stop();
 });
 
@@ -182,11 +192,11 @@ test("switch: during a match, a drill or a question it waits, and choosing back 
     const x = side({ [why]: true });
     x.set("broadcast");
     await pause(120);
-    assert.deepEqual(x.did, [], why);
+    assert.deepEqual(x.did, ["kept"], why);
     assert.equal(x.actions.design().now, "standard");
     x.set("standard");
     await pause(120);
-    assert.deepEqual(x.did, []);
+    assert.deepEqual(x.did, ["kept"]);
     x.stop();
   }
   const { LOOK_MS } = require("../core/plugins/ingame/design.js");
@@ -197,6 +207,133 @@ test("switch: during a match, a drill or a question it waits, and choosing back 
   await pause(LOOK_MS + 200);
   assert.equal(x.did.at(-1), "reload");
   x.stop();
+});
+
+test("asked once: the answer is written before anything loads again, and no later start asks", async () => {
+  const x = side();
+  assert.equal(x.actions["design.ask"]().ask, true);
+  x.actions["design.answer"]({ design: "broadcast" });
+  await pause(120);
+  assert.deepEqual(x.did.filter((d) => typeof d === "string"), ["kept", "set broadcast", "reload"]);
+  assert.equal(x.actions["design.ask"]().ask, false, "nor does a second window of this hub");
+  x.stop();
+  // the next start, an update later: the same data folder
+  const y = side({ disk: x.disk });
+  assert.deepEqual([y.actions["design.ask"]().ask, y.actions.design().now], [false, "broadcast"]);
+  y.stop();
+});
+
+test("asked once: standard, going back and nonsense go on without loading anything", async () => {
+  for (const design of ["standard", null, undefined]) {
+    const x = side();
+    x.actions["design.answer"]({ design });
+    await pause(120);
+    assert.deepEqual(x.did, ["kept"], String(design));
+    x.stop();
+    assert.equal(side({ disk: x.disk }).actions["design.ask"]().ask, false);
+  }
+});
+
+test("asked once: a crash while switching and a full disk ask nobody again", async () => {
+  // it ends right after the answer was kept, before the design was: the menu one knows, and no second question
+  const x = side();
+  x.disk.box = { designAsked: "2026-12-28T00:00:00Z" };
+  const y = side({ disk: x.disk });
+  assert.deepEqual([y.actions["design.ask"]().ask, y.actions.design().chosen], [false, "standard"]);
+  // it ends while the page loads again: the design is there
+  const z = side();
+  z.actions["design.answer"]({ design: "broadcast" });
+  z.stop();
+  const next = side({ disk: z.disk });
+  assert.deepEqual([next.actions["design.ask"]().ask, next.actions.design().now], [false, "broadcast"]);
+  // nothing can be written: this run knows it all the same
+  const full = side({ full: true });
+  full.actions["design.answer"]({ design: "standard" });
+  assert.equal(full.actions["design.ask"]().ask, false);
+});
+
+test("asked once: who chose in the settings before is not asked, and a hub for a test never asks", () => {
+  const x = side();
+  x.set("broadcast");
+  assert.equal(x.actions["design.ask"]().ask, false);
+  x.stop();
+  const was = process.env.BOOSTHUB_TWIN;
+  process.env.BOOSTHUB_TWIN = "t";
+  try {
+    assert.equal(side().actions["design.ask"]().ask, false);
+  } finally {
+    if (was === undefined) delete process.env.BOOSTHUB_TWIN;
+    else process.env.BOOSTHUB_TWIN = was;
+  }
+  assert.deepEqual([side({ busy: true }).actions["design.ask"]()], [{ ask: true, busy: true }], "a match: the page waits (ui/design.js)");
+});
+
+/** the page's part with stand-ins; returns what it did and the open question */
+async function pageSide(o = {}) {
+  const did = [];
+  let open = null;
+  const said = o.said || [{ ask: true, busy: false }];
+  const h = (tag, props, ...kids) => ({ tag, props: props || {}, kids: kids.flat(9) });
+  const shell = { overlays: { open: !!o.window }, activeTab: () => null };
+  const ig = { h, L: (de, en) => ({ de, en }), t: (x) => x.en || x, career: () => o.career || null, state: { front: "title", window: false }, screens: new Map(), sync: () => did.push("sync") };
+  const ctx = {
+    ig, id: "ingame", log: { warn: (...a) => did.push("warn " + a.join(" ")) }, focus: { modals: [], current: null }, input: {}, settings: {}, asset: (f) => f,
+    invoke: async (a, p) => (did.push(p ? a + " " + p.design : a), a === "design.ask" ? (said.length > 1 ? said.shift() : said[0]) : {}),
+    ui: { overlay: (d) => { const body = { append: (...x) => (body.all = x) }; d.render(body); open = { d, body, el: { addEventListener() {} }, close: (v) => d.onClose(v) }; did.push("question"); return open; } },
+  };
+  const RLC = { shell, invoke: async () => o.there || ["standard", "broadcast"] };
+  const m = { exports: {} };
+  new Function("module", "exports", "ctx", "RLC", read("ui/design.js"))(m, m.exports, ctx, RLC);
+  m.exports(ctx);
+  const first = ig.asking;
+  await pause(20);
+  return { did, ig, first, shell, question: () => open };
+}
+
+test("the question: standard first and selected, both with a picture, one line where to change it; back is the standard", async () => {
+  const x = await pageSide();
+  assert.equal(x.first, true, "the title takes no press before it is known");
+  const { d, body } = x.question();
+  const cards = body.all[0].kids;
+  assert.deepEqual(cards.map((c) => [c.props["data-focus-key"], c.props["data-focus-default"]]), [["design/standard", "1"], ["design/broadcast", null]]);
+  for (const c of cards) assert.ok(fs.existsSync(path.join(DIR, c.kids[0].props.src)), c.kids[0].props.src);
+  assert.match(body.all[1].kids[0], /Settings → Rocket League → Menu design/);
+  assert.equal(x.ig.asking, true);
+  d.onClose(null);
+  await pause(20);
+  assert.deepEqual(x.did, ["design.ask", "question", "design.answer standard", "sync"]);
+  assert.equal(x.ig.asking, false, "the title and the setup go on");
+  const y = await pageSide();
+  y.question().close("broadcast");
+  await pause(20);
+  assert.ok(y.did.includes("design.answer broadcast"));
+});
+
+test("the question: not when it was answered, not with one design only, and never over a match or another window", async () => {
+  const quiet = async (o) => (await pageSide(o)).did.filter((d) => d === "question").length;
+  assert.equal(await quiet({ said: [{ ask: false }] }), 0);
+  assert.equal(await quiet({ there: ["standard"] }), 0);
+  const c = { pendingMatch: /** @type {any} */ (3) };
+  assert.equal(await quiet({ career: c }), 0);
+  c.pendingMatch = null; // (else it waits for ever, and the test with it)
+  const x = await pageSide({ said: [{ ask: true, busy: true }, { ask: true, busy: false }] });
+  assert.ok(!x.did.includes("question"));
+  await pause(800);
+  assert.ok(x.did.includes("question"), "after the match");
+  const y = await pageSide({ window: true });
+  assert.ok(!y.did.includes("question") && y.ig.asking === false, "the other window keeps its keys");
+  y.shell.overlays.open = false;
+  await pause(800);
+  assert.ok(y.did.includes("question"), "one after the other");
+});
+
+test("the question: only designs that can be loaded are offered", () => {
+  const x = link();
+  assert.deepEqual(x.kernel.actions.designs({ id: "ingame" }), ["standard", "broadcast"]);
+  assert.deepEqual(x.kernel.actions.designs({ id: "nobody" }), ["standard"]);
+  const gone = structuredClone(manifest);
+  gone.designs.broadcast.instead["ui/top.js"] = "broadcast/gone.js";
+  assert.deepEqual(link({ manifest: gone }).kernel.actions.designs({ id: "ingame" }), ["standard"]);
 });
 
 test("colours: the standard's style sheets stay as written, the other design changes coral and navy, not what has a meaning", () => {

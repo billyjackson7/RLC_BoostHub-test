@@ -1,13 +1,13 @@
 "use strict";
 
 /**
- * The switch between the menu's designs (the setting "Menu design"; design.js on the main side loads the page again).
- * And where the menu stands, for the way back after that.
+ * The switch between the menu's designs (the setting "Menu design"; design.js on the main side loads the page again), the
+ * one question at the first start, and where the menu stands, for the way back after that. Shared by all designs.
  */
 module.exports = function activate(ctx) {
   const ig = ctx.ig;
   if (!ig) return;
-  const { L } = ig;
+  const { h, L, t } = ig;
 
   /** @param {string} to the value of the setting */
   ig.toDesign = async (to) => {
@@ -30,6 +30,67 @@ module.exports = function activate(ctx) {
       ctx.ui.toast(e.message, "error");
     }
   };
+
+  // ------------------------------------------------------------------ asked once, at the first start with the choice
+
+  const CHOICES = [
+    { id: "standard", title: L("Standard", "Standard"), line: L("Ruhig und schnell: eine kurze Liste, wenig auf dem Bild", "Calm and quick: a short list, little on the screen") },
+    { id: "broadcast", title: L("Broadcast", "Broadcast"), line: L("Alle Menüs oben, Kacheln auf dem Start. Von slipz", "All menus at the top, tiles on the first screen. By slipz") },
+  ];
+  /** @param {string[]} there the designs that can be loaded @returns {Promise<string>} */
+  const question = (there) =>
+    new Promise((resolve) => {
+      const o = ctx.ui.overlay({
+        kind: "wide",
+        className: "ig-designs",
+        title: L("Welches Menü möchtest du?", "Which menu would you like?"),
+        dismiss: true, // back is an answer: the standard
+        onClose: (/** @type {any} */ v) => resolve(v || "standard"),
+        render: (/** @type {any} */ body) =>
+          body.append(
+            h(
+              "div",
+              { class: "dq-two" },
+              CHOICES.filter((x) => there.includes(x.id)).map((x, i) =>
+                h("button", { class: ["dq-one", !i && "on"], "data-focus-key": "design/" + x.id, "data-focus-default": i ? null : "1", onclick: () => o.close(x.id) }, h("img", { src: ctx.asset(`img/design-${x.id}.webp`), alt: "", draggable: "false" }), h("b", null, t(x.title)), h("small", null, t(x.line)))
+              )
+            ),
+            h("p", { class: "dq-note" }, t(L("Du kannst es jederzeit ändern: Einstellungen → Rocket League → Menü-Design.", "You can change this at any time: Settings → Rocket League → Menu design.")))
+          ),
+      });
+      // (a click that misses both is no answer)
+      o.el.addEventListener("mousedown", (/** @type {MouseEvent} */ e) => e.target === o.el && e.stopImmediatePropagation(), true);
+    });
+  /** the title and the setup wait for it (start.js, p-setup.js) */
+  ig.asking = true;
+  async function askOnce() {
+    try {
+      const pause = () => new Promise((r) => setTimeout(r, 700));
+      for (;;) {
+        const s = await ctx.invoke("design.ask");
+        if (!s || !s.ask) return;
+        const there = await RLC.invoke("core", "designs", { id: ctx.id });
+        if (!Array.isArray(there) || there.length < 2) return; // nothing to choose
+        // never over a match or another window that is up: after it
+        const o = RLC.shell.overlays;
+        const c = ig.career();
+        if (!s.busy && !(c && c.pendingMatch != null) && !(o && o.open) && !(ctx.focus.modals || []).some((/** @type {any} */ x) => x.isConnected) && !ig.state.window) {
+          ig.asking = true;
+          return void (await ctx.invoke("design.answer", { design: await question(there) }));
+        }
+        ig.asking = false;
+        await pause();
+      }
+    } catch (e) {
+      ctx.log.warn("the question about the design:", e);
+    } finally {
+      ig.asking = false;
+      ig.sync();
+    }
+  }
+  askOnce();
+
+  // ------------------------------------------------------------------ where the menu stands
 
   /** where the player is; busy: the page must not go away now (a question, a match's screen, a search) */
   function where() {
