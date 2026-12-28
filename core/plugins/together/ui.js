@@ -159,6 +159,8 @@ module.exports = function activate(ctx) {
   ctx.on("prize", (r) => r && ctx.ui.toast(ctx.t(L("Prämie: {m} und {f} neue Follower", "Bonus: {m} and {f} new followers"), { m: ctx.ui.money(r.money, { full: true }), f: Number(r.fans).toLocaleString(ctx.i18n.locale()) }), "success"));
   ctx.on("pitch", () => ctx.ui.toast(L("Das Spiel kam nicht zustande.", "The match did not come about."), "error"));
   ctx.on("trained", (r) => {
+    // the XP can raise the overall: the bar at the top shows it at once
+    if (r && r.xp > 0) refresh();
     // the session's own page says it
     if (r && r.xp > 0 && !document.querySelector('.ig-screen[data-screen="tab/over.training"]')) ctx.ui.toast(ctx.t(L("Gemeinsames Training: +{n} XP", "Training together: +{n} XP"), { n: r.xp }), "success");
   });

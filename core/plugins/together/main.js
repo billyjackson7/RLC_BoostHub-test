@@ -561,6 +561,18 @@ module.exports = function activate(ctx) {
     member.resume(box.keep || {});
     if (!member.pid) member.pid = Number(s.userPlayerId);
     member.hello();
+    safe("my life there", noteLife);
+  }
+
+  /** where my life in this career stands now, for the main menu (it said the club of the day I joined, issue 100) */
+  function noteLife() {
+    const s = state();
+    const d = ctx.data && ctx.data.get();
+    const x = d && (d.lives || {})[memberLink];
+    const club = isPlayer(s) && (W.byId(s.teams, s.userTeamId) || {}).name;
+    if (!x || !club || (x.club === club && x.date === s.currentDate)) return;
+    Object.assign(x, { club, date: s.currentDate });
+    ctx.data.save();
   }
 
   function newMember(/** @type {string} */ id, /** @type {() => any} */ st) {
@@ -580,6 +592,7 @@ module.exports = function activate(ctx) {
         const box = store.get(s);
         box.keep = member ? member.keep() : box.keep;
         ctx.game.save();
+        safe("my life there", noteLife);
         news(r);
         ctx.ui.push("world", { days: r.days, season: r.season });
         push();

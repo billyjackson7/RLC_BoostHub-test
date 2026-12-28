@@ -275,7 +275,7 @@ module.exports = function activate(ctx) {
     view: () => {
       const v = V();
       const self = v.self || { name: "", waiting: 0 };
-      const line = (c) => (c.mine && !c.online ? t(L("Dein Leben bei {c} · {n} ist nicht da", "Your life at {c} · {n} is not here"), { c: c.mine.club, n: c.name }) : c.online && c.open ? [c.home && c.home.club, c.home && ig.date(c.home.date)].filter(Boolean).join("  ·  ") : c.online ? [c.mine && c.mine.club, c.why && c.why !== "closed" ? shortWhy(c) : t(L("Gerade nicht in dieser Karriere", "Not in this career right now"))].filter(Boolean).join("  ·  ") : t(self.noNet ? L("Keine Verbindung", "No connection") : L("Offline", "Offline")));
+      const line = (c) => (c.mine && !c.online ? t(L("Dein Leben bei {c} · {n} ist nicht da", "Your life at {c} · {n} is not here"), { c: c.mine.club, n: c.name }) : c.online && c.open ? [(c.mine || c.home || {}).club, c.home && ig.date(c.home.date)].filter(Boolean).join("  ·  ") : c.online ? [c.mine && c.mine.club, c.why && c.why !== "closed" ? shortWhy(c) : t(L("Gerade nicht in dieser Karriere", "Not in this career right now"))].filter(Boolean).join("  ·  ") : t(self.noNet ? L("Keine Verbindung", "No connection") : L("Offline", "Offline")));
       // one that can be entered now stands first
       const now = (c) => (c.online && c.open ? 1 : 0);
       const cards = (v.careers || []).slice().sort((x, y) => now(y) - now(x)).map((c, i) => c.old ? ig.card({ key: "fr/" + c.id, i, first: !i, art: face({ name: c.name || "?", pic: c.face }, 104, c.online ? "here" : "off"), title: c.name || t(L("Ein Freund", "A friend")), lines: [t(c.online ? L("Braucht das Menü im Spiel für eine gemeinsame Karriere", "Needs the menu in the game for a career together") : L("Offline", "Offline"))], side: "", run: () => ctx.ui.openSide("coop.side") }) : ig.card({ key: "fr/" + c.id, i, first: !i, on: !i, art: face({ name: c.name || "?", pic: c.face }, 104, c.online ? "here" : "off"), title: t(L("Karriere mit {n}", "Career with {n}"), { n: c.name || "?" }), lines: [line(c)], side: c.mine || (c.online && c.open) ? [ig.tag(c.mine ? L("Weiter", "Continue") : L("Beitreten", "Join"))] : "", run: () => (c.mine || (c.online && c.open) ? enter(c) : needs(c, c.name || t(L("einem Freund", "a friend")))) }));
@@ -704,7 +704,7 @@ module.exports = function activate(ctx) {
       const why = can(c) ? "" : !c.online ? L("{n} ist gerade nicht da", "{n} is not here right now") : c.old ? L("{n} braucht noch die neueste Version", "{n} still needs the newest version") : shortWhy(c);
       return {
         id: "with/" + c.id, icon: "users", title: t(L("Karriere mit {n}", "Career with {n}"), { n }), short: t(L("Mit {n}", "With {n}"), { n }), quiet: !can(c), noted: true,
-        sub: why ? t(why, { n }) : c.mine || (c.home && c.online) ? (c.open && c.home ? [c.home.club, ig.date(c.home.date)] : [(c.mine || c.home).club, ig.date((c.mine || c.home).date)]).filter(Boolean).join("  ·  ") : L("Gemeinsam in einer Welt", "Together in one world"),
+        sub: why ? t(why, { n }) : c.mine || (c.home && c.online) ? [(c.mine || c.home).club, ig.date((c.open && c.home ? c.home : c.mine || c.home).date)].filter(Boolean).join("  ·  ") : L("Gemeinsam in einer Welt", "Together in one world"),
         live: open(c),
         run: () => (can(c) ? enter(c) : needs(c, n)),
       };
