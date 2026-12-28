@@ -29,6 +29,13 @@ test("season reset: the rule per playlist, read from the rank table", () => {
   assert.equal(R.softReset(1800, 1), 1662);
   assert.equal(R.softReset(1000, 1), 1000);
   assert.equal(R.placementGain(1800, 1), 0);
+  // a world with the rank system of an earlier year: the old rule on the compact scale, no 1660
+  for (const v of [1000, 1700, 1950, 2400]) {
+    const flat = R.unstretch(v, 2, "earlier");
+    assert.equal(R.softReset(v, 2, "earlier"), Math.round(R.stretch(flat <= 1435 ? flat : 1435 + (flat - 1435) * 0.8, 2, "earlier")));
+  }
+  assert.equal(R.softReset(1950, 2, "compact"), 1660);
+  assert.equal(R.placementGain(2400, 2, "earlier"), 0);
   // the placements of the others: more for the better one, nothing for whoever is no better than the rest at the cap
   assert.equal(R.placementGain(R.resetFrom(2), 2), 0);
   assert.ok(R.placementGain(2400, 2) > R.placementGain(2000, 2) && R.placementGain(2000, 2) > R.placementGain(1800, 2));

@@ -77,5 +77,8 @@ places and Road to Pro's scene (its teams and cups have MMRs of their own that n
 | Place before the reset | 31,120 | 9,566 | 3,595 |
 | Place after it, **now** | 31,120 | 9,566 | 3,595 |
 
+Worlds with the rank system of an earlier year (RLCS History) do not get the 1660, which is a number of today's ladder:
+they keep the rule from before.
+
 Old saves: nothing is recalculated. A season that is over keeps its ranks, places and rewards; the new rule begins with
 the next season change. Tests: `test/ranked-season-reset.test.js`.

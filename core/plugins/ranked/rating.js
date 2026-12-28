@@ -246,38 +246,46 @@ function unstretch(mmr, mode, top = "real") {
 /**
  * Where a new season starts at most in 2v2 and 3v3: in Grand Champion II, about 1660. Read from the rank table, so it
  * moves with it. 1v1 has none: nobody has a number for it (docs/ranked-season-reset.md: what is known and what is not).
+ * Only for today's ladder (`top` "real" or "compact"): the number says nothing about the rank systems of earlier years.
  */
-function resetCap(mode) {
-  if (Number(mode) === 1) return Infinity;
+const todays = (top) => top == null || top === "real" || top === "compact";
+function resetCap(mode, top) {
+  if (Number(mode) === 1 || !todays(top)) return Infinity;
   const b = bounds(mode);
   return Math.round(b[GC1 + 1] + (b[GC1 + 2] - b[GC1 + 1]) * RULES.resetAt);
 }
 /**
  * The reset at a season start, on the MMR as it is shown: above the anchor the distance shrinks, below nothing changes,
- * and in 2v2 and 3v3 nobody starts above resetCap: whoever was well above 1800 is back at about 1660.
+ * and in 2v2 and 3v3 nobody starts above resetCap: whoever was well above 1800 is back at about 1660. A world with
+ * another `top` (an earlier rank system) goes over the compact scale, without the cap.
  */
-function softReset(mmr, mode) {
+function softReset(mmr, mode, top) {
+  if (!todays(top)) return Math.round(stretch(shrink(unstretch(mmr, mode, top), mode), mode, top));
+  return Math.round(Math.min(resetCap(mode, top), shrink(mmr, mode)));
+}
+/** above the anchor resetKeep of the distance stays, below it everything */
+function shrink(mmr, mode) {
   const a = Number(mode) === 1 ? RULES.resetAnchor.solo : RULES.resetAnchor.team;
   const m = num(mmr, 0);
-  if (m <= a) return Math.round(m);
-  return Math.round(Math.min(resetCap(mode), a + (m - a) * RULES.resetKeep));
+  return m <= a ? Math.round(m) : a + (m - a) * RULES.resetKeep;
 }
 /** the lowest MMR that lands on the cap: whoever was above it is "reset", everybody else keeps his place below */
-const resetFrom = (mode) => {
+const resetFrom = (mode, top) => {
   const a = RULES.resetAnchor.team;
-  return Number(mode) === 1 ? Infinity : Math.round(a + (resetCap(mode) - a) / RULES.resetKeep);
+  return Math.round(a + (resetCap(mode, top) - a) / RULES.resetKeep);
 };
 /**
  * What the placement matches of a new season bring on average to a player of this level, who meets the others at the
- * cap in them: the MMR of ten games, each with the K of its game. 0 for whoever is no better than they are, and in 1v1.
+ * cap in them: the MMR of ten games, each with the K of its game. 0 for whoever is no better than they are, and where
+ * there is no cap (1v1, the rank systems of earlier years).
  */
-function placementGain(level, mode, games = RULES.placements) {
-  if (Number(mode) === 1) return 0;
-  const edge = expected(level, resetFrom(mode), mode) - 0.5;
+function placementGain(level, mode, top) {
+  if (!Number.isFinite(resetCap(mode, top))) return 0;
+  const edge = expected(level, resetFrom(mode, top), mode) - 0.5;
   if (!(edge > 0)) return 0;
   let u = RULES.uSeason;
   let k = 0;
-  for (let i = 0; i < games; i++) {
+  for (let i = 0; i < RULES.placements; i++) {
     k += kOf(u);
     u = afterGame(u);
   }

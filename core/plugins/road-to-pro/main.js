@@ -298,7 +298,7 @@ module.exports = function activate(ctx) {
       // Count ONLY real played matches (w + l) — NEVER synthetic setUserMmr placement.played on Day 1!
       const gamesSum = [m1, m2, m3].reduce((s, m) => s + (m ? (Number(m.w) || 0) + (Number(m.l) || 0) : 0), 0);
       if (gamesSum > (r.rankedGamesPlayed || 0)) r.rankedGamesPlayed = gamesSum;
-      // RL6Mans Rank Check: climbing Ranked MMR promotes up to Rank A automatically (Rank X and S must be earned in the lobbies)
+      // RL6Mans Rank Check: climbing Ranked MMR promotes up to Rank A automatically (Rank X and S must be earned in the lobbies; the one exception is Rank S with the contract of a big club, clubRank below)
       if (r.six && !r.six.calibrated && !r.six.lobby && (r.rankedGamesPlayed || 0) >= 3 && bestTeam >= 1715) {
         r.six.calibrated=true;
         const order = SixMans.SIX_RANKS.map((x) => x.id);

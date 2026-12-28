@@ -915,8 +915,8 @@ function seasonReset(world, season, names, opts = {}) {
       let games = 0;
       if (reset) {
         const was = worth[mode] ? worth[mode](m.mmr) : m.mmr;
-        mmr = R.softReset(was, mode);
-        const gain = person ? 0 : R.placementGain(was, mode);
+        mmr = R.softReset(was, mode, world.top);
+        const gain = person ? 0 : R.placementGain(was, mode, world.top);
         if (gain > 0) {
           games = R.RULES.placements;
           mmr = Math.round(mmr + gain + R.clamp(gauss(rand), -2, 2) * PLACED_LUCK);
@@ -961,7 +961,7 @@ function todayOf(world, mode, mmr) {
 function usualPoints(world, mode) {
   const was = world && world.usual && world.usual[mode];
   if (!Array.isArray(was) || !was.length) return null;
-  const base = R.RULES.resetAnchor.team; // up to here a reset moves nobody
+  const base = Math.round(toWorld(world, mode, R.RULES.resetAnchor.team)); // up to here a reset moves nobody
   const pts = [[base, base]];
   const now = ladderPlaces(world, mode);
   for (let i = Math.min(was.length, now.length) - 1; i >= 0; i--) {
@@ -1842,7 +1842,7 @@ function userEntry(u, mode, placements) {
  * season reward is the reward level reached (one for all modes); the final ranks go into the history, a final
  * place in the top 100 of a mode is a reward of its own. `worth`: what seasonReset gave back.
  */
-function userSeasonEnd(u, season, positions, placements, worth, reset = true) {
+function userSeasonEnd(u, season, positions, placements, worth, reset = true, top = "real") {
   const entry = { s: season, m: {}, rewards: [] };
   const lvl = rewardOf(u);
   if (lvl.level >= 0) entry.rewards.push({ s: season, kind: "level", level: lvl.level, tier: rewardTier(lvl.level) });
@@ -1856,7 +1856,7 @@ function userSeasonEnd(u, season, positions, placements, worth, reset = true) {
     if (placed && pos && pos <= 100) entry.rewards.push({ s: season, kind: pos === 1 ? "no1" : pos <= 10 ? "top10" : "top100", mode, pos });
     // what he was worth, until his placement matches are done (Road to Pro reads it, main.js standing)
     m.was = m.mmr;
-    if (reset !== false) m.mmr = R.softReset(worth && worth[mode] ? worth[mode](m.mmr) : m.mmr, mode);
+    if (reset !== false) m.mmr = R.softReset(worth && worth[mode] ? worth[mode](m.mmr) : m.mmr, mode, top);
     m.u = Math.max(m.u, R.RULES.uSeason);
     m.placed = 0;
     m.w = 0;

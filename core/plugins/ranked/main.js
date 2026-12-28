@@ -361,7 +361,7 @@ module.exports = function activate(ctx) {
     if (!move) return false;
     for (const [mode, m] of Object.entries((d.me && d.me.modes) || {})) {
       if (!m) continue;
-      for (const k of ["mmr", "peak", "seasonPeak"]) if (m[k] != null) m[k] = move(Number(mode), m[k]);
+      for (const k of ["mmr", "peak", "seasonPeak", "was"]) if (m[k] != null) m[k] = move(Number(mode), m[k]);
     }
     if (d.me && d.me.start) for (const mode of Object.keys(d.me.start)) if (d.me.start[mode] != null) d.me.start[mode] = move(Number(mode), d.me.start[mode]);
     if (d.pending && !d.pending.started) {
@@ -798,7 +798,7 @@ module.exports = function activate(ctx) {
       ctx.log.info(`ranked season ${old} over, ${reset ? "soft reset" : "no reset"} for season ${next}`);
       return;
     }
-    const entry = W.userSeasonEnd(d.me, old, positions, placements(state), worth, reset);
+    const entry = W.userSeasonEnd(d.me, old, positions, placements(state), worth, reset, w.top);
     // the user's titles: the season reward level reached and the final places (titles plugin)
     safe("season titles", () => {
       const ts = titlesSvc();
