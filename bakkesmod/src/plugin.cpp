@@ -160,7 +160,6 @@ void RLCareerCore::onLoad() {
 		const int64_t wrapsAt = nowMs();
 		wrapsFrame(wrapsAt);  // decals of the player's own on every fresh car (wraps_game.cpp)
 		animFrame(wrapsAt);   // and what moves on them (anim_game.cpp)
-		labFrame();  // LAB
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		chatFrame(now);
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
@@ -622,8 +621,6 @@ void RLCareerCore::handleCommand(const Json& c) {
 		Lock lk(mx_);
 		for (auto& kv : thumbs_)
 			if (kv.second.missing) kv.second.missing = false, kv.second.used = 0;  // look again
-	} else if (cmd == "lab") {  // LAB
-		labAnim(c);
 	} else if (cmd == "match-look") {
 		matchLook(c);
 	} else if (cmd == "crew-look") {

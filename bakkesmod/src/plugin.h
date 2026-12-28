@@ -324,8 +324,6 @@ private:
 	bool skinTaken(const std::string& key, wraps::Raw* out);
 	std::string skinEmpty();                                 // where it was read, for the log
 	bool madeByGame(void* object);
-	void labAnim(const Json& c);              // LAB (lab_anim.cpp)
-	void labFrame();
 	void* d3dOf(void* texture);               // the Direct3D texture behind one of ours, with a reference (pictures_game.cpp)
 	// anim_game.cpp: decals that move
 	void animFrame(int64_t now);              // once a picture, after wrapsFrame with the same time

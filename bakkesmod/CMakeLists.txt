@@ -100,7 +100,6 @@ if(RLCC_PLUGIN)
     src/wraps_game.cpp
     src/anim_gpu.cpp
     src/anim_game.cpp
-    src/lab_anim.cpp
     src/pictures_game.cpp
     src/showroom.cpp
     src/showroom_ui.cpp
