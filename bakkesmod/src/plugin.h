@@ -922,13 +922,15 @@ private:
 	// ------------------------------------------------------------ crowd_game.cpp: how loud Rocket League's crowd is
 	void handleCrowd(const Json& c);          // the core's "crowd" command (game thread)
 	void crowdTick(int64_t now);              // from tick()
-	void crowdGiveBack();                     // the volume the player set in Rocket League
-	void* crowdManager(ServerWrapper sw);
+	void crowdGiveBack();                     // the volume the player set in Rocket League, at once
+	bool crowdManager(ServerWrapper sw, int64_t now);
+	float crowdOwn();
 	crowd::Want crowd_;                       // game thread, like all of it
 	void* crowdManager_ = nullptr;            // the game's sound manager, once found
 	bool crowdSet_ = false;                   // the volume is ours right now
-	int crowdSeeks_ = 0;
-	int64_t crowdAt_ = 0;
+	float crowdNow_ = 0.f, crowdOwn_ = 0.f;   // what it is, and what the player set
+	int crowdSeeks_ = 0, crowdScore_ = -1;    // looks for the manager; the goals of the match so far
+	int64_t crowdAt_ = 0, crowdSeekAt_ = 0, crowdAskedAt_ = 0, crowdToldAt_ = 0, crowdLoudUntil_ = 0;
 	int64_t crowdGoneSince_ = 0;              // no match since (the want goes after a while)
 
 	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)

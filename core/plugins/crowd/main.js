@@ -23,7 +23,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
     const mode = ctx.settings.get("mode");
     if ((mode !== "louder" && mode !== "only") || !f) return null;
     const ev = (state.events || []).find((/** @type {any} */ e) => e && f.eventId != null && e.id === f.eventId);
-    if (atLan(f, ev)) return Math.max(25, Math.min(300, Number(ctx.settings.get("volume")) || 150));
+    if (atLan(f, ev)) return Math.max(25, Math.min(200, Number(ctx.settings.get("volume")) || 125));
     // Kick Off is no part of a career (ranked is played as one)
     return mode === "only" && !(f.kickoff && !f.rlcRanked && !f.rlcSixMans) ? 0 : null;
   }

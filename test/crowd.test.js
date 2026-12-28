@@ -49,7 +49,7 @@ test("off by default: nothing is ever sent", () => {
 test("louder: only the matches at a LAN; the next other one goes back once", () => {
   const h = hub({ mode: "louder" });
   for (const id of [2, 1, 5, 2, 3, 2]) h.play(id);
-  assert.deepEqual(h.sent, [["crowd", 1, 150], ["crowd", 5, 150], ["crowd", 2, -1]]);
+  assert.deepEqual(h.sent, [["crowd", 1, 125], ["crowd", 5, 125], ["crowd", 2, -1]]);
 });
 
 test("only there: online and ranked are silent, Kick Off stays as in Rocket League; a change is heard in the match", () => {

@@ -38,13 +38,13 @@
       "key": "volume",
       "type": "number",
       "min": 25,
-      "max": 300,
+      "max": 200,
       "step": 25,
-      "default": 150,
+      "default": 125,
       "label": { "de": "Lautstärke des Publikums (%)", "en": "Crowd volume (%)" },
       "description": {
-        "de": "100 ist so laut, wie es in Rocket League höchstens geht.",
-        "en": "100 is as loud as Rocket League itself can go."
+        "de": "100 ist so laut, wie es in Rocket League höchstens geht. Der Jubel bei Toren wird nie lauter als das.",
+        "en": "100 is as loud as Rocket League itself can go. The cheers at goals never get louder than that."
       }
     }
   ]
