@@ -27,6 +27,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - Road to Pro: new cups up to Champion III, up to Grand Champion I and from Grand Champion I.
   - Road to Pro's Discord: answers that fit the message, clearer news of 6Mans upsets, and the reactions no longer cover "Reply".
 - **Fix: a co-op friend's place in their profile** does not jump after a season's reset.
+- **Fix: the sound of a clip no longer goes on** after you left it. Going through clips quickly, or leaving the page while one was still loading, let it play on unseen, several at once, until the hub was closed.
 
 **Intro before a grand final, and your own walkout music** (Will, issue 108) *(released in v0.3.0-beta.30; tests pass; clicked through in a browser preview in both looks, with films and with a controller stand-in; not seen in the hub or in Rocket League yet)*
 - **Your team's best scenes before a grand final.** Up to five moments from your saved clips, those of the same event first, then your team, its players and its way to the final. In player and manager careers, also in the World Cup (your nation), in 1v1 and 2v2, and in the cups of Road to Pro.
