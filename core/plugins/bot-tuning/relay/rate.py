@@ -7,6 +7,10 @@ minute (at most ten lines a match):
 
   rate: 118 game states/s, game 120 ticks/s (1.00x real time), bot 119 inputs/s
 
+For a team's one program (spec "team") also how long an answer takes, in milliseconds: `asked()` as a game state goes to
+it, `answered()` as the first controls come back. It decides on every fourth state, so the slowest tenth is what a
+decision takes; the others are answered at once.
+
 Pure counting: `packet()` for every game state the relay passes on, `inputs()` for every controller message of
 the bot, `frame(n, seconds, now)` with a game state it reads; it returns a line when one is due.
 """
@@ -26,12 +30,24 @@ class Rate:
         self.n_inputs = 0
         self.said = 0
         self.seen = []             # every window: [game states, ticks, inputs] a second
+        self.since = None          # the oldest game state without an answer
+        self.took = []             # ms, in play
+        self.slow = None           # ms of the slowest tenth, of the last window
 
     def packet(self):
         self.n_packets += 1
 
     def inputs(self):
         self.n_inputs += 1
+
+    def asked(self, now):
+        if self.since is None:
+            self.since = now
+
+    def answered(self, now):
+        if self.since is not None:
+            self.took.append((now - self.since) * 1000.0)
+            self.since = None
 
     def frame(self, frame, seconds, now):
         """A game state read at wall time `now`: a log line when one is due, else None."""
@@ -51,11 +67,14 @@ class Rate:
     def start(self, frame, seconds, now):
         self.t0, self.f0, self.g0 = now, frame, seconds
         self.n_packets = self.n_inputs = 0
+        self.took = []
 
     def line(self, frame, seconds, wall):
         ticks = (frame - self.f0) / wall
         self.seen.append([round(self.n_packets / wall), round(ticks), round(self.n_inputs / wall)])
         speed = (seconds - self.g0) / wall
+        if len(self.took) >= 100:
+            self.slow = round(sorted(self.took)[int(len(self.took) * 0.9)], 1)
         slow = []
         if self.n_packets / wall < 100.0:
             slow.append("few game states")
@@ -64,4 +83,5 @@ class Rate:
         if self.n_inputs / wall < 25.0:
             slow.append("the bot answers slowly")
         return (f"rate: {self.n_packets / wall:.0f} game states/s, game {ticks:.0f} ticks/s ({speed:.2f}x real time), "
-                f"bot {self.n_inputs / wall:.0f} inputs/s" + (f" (low: {', '.join(slow)})" if slow else ""))
+                f"bot {self.n_inputs / wall:.0f} inputs/s"
+                + (f", a decision within {self.slow:.0f} ms" if self.slow is not None else "") + (f" (low: {', '.join(slow)})" if slow else ""))

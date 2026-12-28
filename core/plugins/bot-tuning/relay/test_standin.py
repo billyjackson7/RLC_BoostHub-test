@@ -192,6 +192,7 @@ class Team(unittest.TestCase):
         self.assertEqual(s.agents, ["boosthub/team"])
         self.assertIsNone(self.told["failed"], "the end of a match is no failure")
         self.assertTrue(self.told["loaded"])
+        self.assertIn("ms", self.told)
         self.assertFalse([x for x in said if "instead" in x], said)
 
     def test_a_program_that_does_not_start_leaves_the_cars_to_the_usual_bots(self):

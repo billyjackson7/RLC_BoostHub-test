@@ -116,7 +116,7 @@ class Match:
         self.yielding = [False] * (2 * N)
         self.s = [dict.fromkeys(("touch", "cover", "demo_rule", "dist", "chal", "still", "slow", "up", "air", "boost", "pass", "lost", "yield", "bump",
                                  "touch_own", "touch_opp", "won_own", "won_opp", "goalside", "left", "left_ours", "left_theirs", "first", "speed", "high", "won"), 0.0) for _ in CARS]
-        self.hives = [HV.Team(t, self.cars, pads, CARS[t * N].get("delay", 0), CARS[t * N].get("lag", 2)) for t in (0, 1) if CARS[t * N].get("hive")]
+        self.hives = [HV.Team(t, self.cars, pads, CARS[t * N].get("delay", 0), CARS[t * N].get("lag", 2), CARS[t * N].get("jitter", 2)) for t in (0, 1) if CARS[t * N].get("hive")]
         self.goal = 0.0
         self.kick()
 
@@ -126,7 +126,9 @@ class Match:
         self.hist.clear()
         self.moves = [[(0, int(self.act[i]))] for i in range(2 * N)]
         self.next = [self.tick] * (2 * N)
-        self.began = self.tick
+        # never quite the same start: else both sides play a kickoff the same way every time, and one kind of kickoff
+        # decides dozens of goals (21:0 and 23:21 in the same quarter of an hour)
+        self.began = self.tick + int(np.random.randint(4))
         self.takers = set()
         if KICKOFF:                         # of each side the nearest one; of two as near the left one goes
             at = [c.get_state().pos.as_tuple() for c in self.cars]
@@ -284,7 +286,7 @@ class Match:
                     else:
                         break
                 move = next((m for from_, m in reversed(q) if from_ <= at), q[0][1])
-                if i in self.takers and self.tick - self.began < len(KICKOFF):
+                if i in self.takers and 0 <= self.tick - self.began < len(KICKOFF):
                     move = KICKOFF[self.tick - self.began]
                 if move != now[i]:
                     now[i] = move
@@ -313,8 +315,9 @@ def think(matches):
     asked = [(t, t.ask(m.a, m.cars, m.tick, m.kickoff, STEP / 120.0, m.goal), m) for m in matches for t in m.hives]
     for (t, moves), (_, _, m) in zip(HV.think([x[:2] for x in asked]) if asked else (), asked):
         m.goal = 0.0
+        late = t.lag + int(np.random.randint(t.jitter + 1))     # an answer takes its time, never the same (jitter)
         for i, v in moves.items():
-            m.moves[i].append((m.tick + t.lag, v))
+            m.moves[i].append((m.tick + late, v))
     due = [(m, i) for m in matches for i in range(2 * N) if m.tick >= m.next[i] and not CARS[i].get("hive")]
     if not due:
         return
@@ -375,6 +378,7 @@ def main():
         for k, v in m.said.items():
             said[k] = said.get(k, 0) + v
     print(json.dumps({"said": said, "label": O.get("label", ""), "score": [sum(m.score[k] for m in matches) for k in (0, 1)],
+                      "scores": [m.score for m in matches],
                       "live": sum(m.live for m in matches) / 60.0, "tags": out, "wall": round(time.time() - wall, 1)}))
 
 

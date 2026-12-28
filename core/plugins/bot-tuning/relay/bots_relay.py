@@ -201,6 +201,7 @@ class Brain:
         self.since = None          # game states since the last one we read
         # how fast the game reaches the bot and the bot answers (rate.py): a line in the log now and then
         self.rate = RT.Rate()
+        self.timed = bool(spec.get("team"))
 
     def fail(self, where, exc):
         if not self.broken:
@@ -515,6 +516,7 @@ class Link:
         self.up_lock = threading.Lock()
         # light bots: the server is read as fast as it comes and the bot gets what light.Gate lets on
         self.gate = L.Gate(brain.level) if brain.level else None
+        self.timed = brain.timed    # one program for a whole team: how long does it think?
         self.bot_kinds = L.bot_kinds(flat)
         self.pads = None if brain.any_pads else P.Pads(flat, lambda msg: note(f"{brain.load.name}: {msg}"))
         for s in (bot, server):
@@ -578,6 +580,8 @@ class Link:
                     # the bot has loaded (RLBot's InitComplete, sent once after the bot's initialize)
                     if self.brain.load.loaded():
                         note(f"{self.brain.load.name}: loaded, told the plugin")
+                if self.timed and kind == "input":
+                    self.brain.rate.answered(L.clock())
                 if kind == "input" and self.gate is not None:
                     self.gate.answered()
                 if kind in ("input", None) and not self.brain.broken and self.brain.own and not (
@@ -628,6 +632,8 @@ class Link:
                 if kind == "bye":
                     self.over = True
                 ours = framed(self.for_bot(body, kind))
+                if self.timed and kind == "packet":
+                    self.brain.rate.asked(L.clock())
                 if self.gate is None:
                     self.bot.sendall(ours)
                 else:
@@ -699,7 +705,7 @@ def report(crew, brain, why):
         return
     try:
         with open(crew["report"], "w", encoding="utf-8") as f:
-            json.dump({"failed": why, "loaded": brain.load.ready, "rates": brain.rate.seen, "at": int(time.time() * 1000)}, f)
+            json.dump({"failed": why, "loaded": brain.load.ready, "rates": brain.rate.seen, "ms": brain.rate.slow, "at": int(time.time() * 1000)}, f)
     except OSError as exc:
         note(f"{brain.load.name}: no report: {exc!r}")
 

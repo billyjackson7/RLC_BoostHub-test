@@ -37,8 +37,8 @@ def load(where):
 class Team:
     """The three cars of side `team` in one match of the lab, with the team's memory."""
 
-    def __init__(self, team, cars, pads, delay=0, lag=2):
-        self.team, self.delay, self.lag = team, delay, lag
+    def __init__(self, team, cars, pads, delay=0, lag=2, jitter=2):
+        self.team, self.delay, self.lag, self.jitter = team, delay, lag, jitter
         self.n = len(cars)
         self.own = [i for i in range(self.n) if (i >= self.n // 2) == bool(team)]
         at = [(p.get_pos().x, p.get_pos().y) for p in pads]

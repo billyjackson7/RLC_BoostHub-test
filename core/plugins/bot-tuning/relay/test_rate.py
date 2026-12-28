@@ -47,6 +47,21 @@ class RateTest(unittest.TestCase):
         self.assertIsNone(r2.frame(10, 0.1, 0.5))   # the frame went back: a new match, the window starts again
         self.assertEqual(r2.f0, 10)
 
+    def test_how_long_a_decision_takes(self):
+        r = RT.Rate(first=2.0)
+        r.frame(0, 0.0, 0.0)
+        for i in range(240):                    # every fourth state is a decision of 18 ms, during it states come in
+            at = i / 120.0
+            r.packet()
+            r.asked(at)
+            r.answered(at + (0.018 if i % 4 == 0 else 0.001))
+            r.inputs()
+        line = r.frame(240, 2.0, 2.0)
+        self.assertIn("a decision within 18 ms", line)
+        self.assertEqual(r.slow, 18.0)
+        r.answered(3.0)                         # an answer nobody waited for counts for nothing
+        self.assertEqual(r.took, [])
+
 
 if __name__ == "__main__":
     unittest.main()

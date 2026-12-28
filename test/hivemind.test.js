@@ -57,6 +57,8 @@ test("a match's report: broken or too slow in its own right, not because the gam
   assert.equal(HM.judge({ failed: null, rates: [[120, 120, 118], [119, 120, 30]] }), null, "one bad minute");
   assert.equal(HM.judge({ failed: null, rates: [[120, 120, 30], [120, 120, 28]] }), "too slow on this PC");
   assert.equal(HM.judge({ failed: null, rates: [[60, 60, 30], [70, 66, 28]] }), null, "the game itself ran at half speed");
+  assert.equal(HM.judge({ failed: null, rates: [[120, 120, 118]], ms: 34 }), "too slow on this PC", "it answers, but too late");
+  assert.equal(HM.judge({ failed: null, rates: [[120, 120, 118]], ms: 17 }), null);
   assert.match(HM.judge({ failed: "did not load in time" }), /did not load/);
 });
 

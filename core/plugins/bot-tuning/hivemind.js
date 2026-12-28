@@ -61,6 +61,8 @@ const BIG = new Set(["major", "worlds"]);
 const ENV = { KMP_BLOCKTIME: "0", OMP_WAIT_POLICY: "PASSIVE" };
 /** one decision of the team lasts 33 ms (30 a second); with the game beside it this much, measured alone, is the limit */
 const TOO_SLOW_MS = 20;
+/** in a match a decision has to be back within three ticks: from four on the bot falls apart (docs/research/chadgpt-3v3.md) */
+const LATE_MS = 25;
 /** answers a second (one car's) below which it missed decisions */
 const ANSWERS_MIN = 40;
 
@@ -326,7 +328,7 @@ function judge(r) {
   if (r.failed) return `it ${r.failed}`;
   const good = list(r.rates).filter((x) => Array.isArray(x) && x[0] >= 100 && x[1] >= 100);
   const slow = good.filter((x) => x[2] < ANSWERS_MIN).length;
-  return good.length && slow * 2 > good.length ? "too slow on this PC" : null;
+  return good.length && (slow * 2 > good.length || r.ms > LATE_MS) ? "too slow on this PC" : null;
 }
 
 // ------------------------------------------------------------------ the match
@@ -364,4 +366,4 @@ const relaySpec = (dir, delay, threads) => ({
   delay: Math.max(0, Math.min(60, Math.round(Number(delay) || 0))),
 });
 
-module.exports = { BOT, LADDER, ABOVE, EVENTS, NATIVE, FLOOR, bigEvents, rehearsed, strengthFor, download, install, remove, ready, noted, check, recheck, judge, forget, ENV, TOO_SLOW_MS, ANSWERS_MIN, exeOf, tomlFor, relaySpec, run };
+module.exports = { BOT, LADDER, ABOVE, EVENTS, NATIVE, FLOOR, bigEvents, rehearsed, strengthFor, download, install, remove, ready, noted, check, recheck, judge, forget, ENV, TOO_SLOW_MS, LATE_MS, ANSWERS_MIN, exeOf, tomlFor, relaySpec, run };
