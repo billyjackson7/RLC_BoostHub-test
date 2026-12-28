@@ -411,15 +411,15 @@ bool RLCareerCore::paintCar(void* skin, const WrapPic& pic) {
 		ok = reflect_->call(skin, "SetTextureParameterValue", set, sizeof set) && ok;
 	}
 	if (!pic.finish) return ok;
-	// the accent colour of the skin alone (not the mesh's: wheels and the rest keep theirs); the game sets it again when
-	// the car's colours change
-	const float white[4] = {1.f, 1.f, 1.f, 1.f};
-	const uobj::FName name = gameName("CustomColor");
-	uint8_t ask[32] = {};  // the name, the colour that comes back, yes or no
-	memcpy(ask, &name, sizeof name);
-	if (reflect_->call(skin, "GetVectorParameterValue", ask, sizeof ask) && memcmp(ask + 8, white, sizeof white) == 0) return ok;
+	// where the decal is half see-through the paint under it would turn to the accent colour: on the skin alone (not the
+	// mesh: wheels and the rest keep theirs) that is the paint's. The game sets it again when the car's colours change
+	const uobj::FName paint = gameName("TeamColor"), name = gameName("CustomColor");
+	uint8_t want[32] = {}, ask[32] = {};  // the name, the colour that comes back, yes or no
+	memcpy(want, &paint, sizeof paint), memcpy(ask, &name, sizeof name);
+	if (!reflect_->call(skin, "GetVectorParameterValue", want, sizeof want)) return ok;
+	if (reflect_->call(skin, "GetVectorParameterValue", ask, sizeof ask) && memcmp(ask + 8, want + 8, 4 * sizeof(float)) == 0) return ok;
 	uint8_t set[32] = {};
-	memcpy(set, &name, sizeof name), memcpy(set + 8, white, sizeof white);
+	memcpy(set, &name, sizeof name), memcpy(set + 8, want + 8, 4 * sizeof(float));
 	return reflect_->call(skin, "SetVectorParameterValue", set, sizeof set) && ok;
 }
 

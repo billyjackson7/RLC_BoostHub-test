@@ -238,7 +238,7 @@ Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all, boo
 		if (!own) {
 			std::memcpy(&out.colour[i], ink + i, 3);
 			out.colour[i + 3] = 255;
-			out.mask[i + 2] = static_cast<uint8_t>(finish ? 255 : 255 - a);
+			out.mask[i + 2] = static_cast<uint8_t>(255 - a);
 			if (finish) out.mask[i + 3] = static_cast<uint8_t>(a);
 			continue;
 		}
@@ -247,9 +247,7 @@ Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all, boo
 			out.colour[i + c] = static_cast<uint8_t>(((c == 3 ? 255 : ink[i + c]) * a + colour[i + c] * (255 - a)) / 255);
 			out.mask[i + c] = static_cast<uint8_t>(mask[i + c] * (255 - a) / 255);
 		}
-		if (!finish) continue;
-		out.mask[i + 2] = all ? static_cast<uint8_t>((mask[i + 2] * (255 - a) + 255 * a) / 255) : mask[i + 2];
-		out.mask[i + 3] = static_cast<uint8_t>((mask[i + 3] * (255 - a) + 255 * a) / 255);
+		if (finish) out.mask[i + 3] = static_cast<uint8_t>((mask[i + 3] * (255 - a) + 255 * a) / 255);
 	}
 	out.finish = finish;
 	out.ok = true;
