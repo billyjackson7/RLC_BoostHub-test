@@ -348,6 +348,12 @@ module.exports = function activate(ctx) {
     ctx.ui.toast(t(L("Gespeichert. Du findest ihn bei {car}.", "Saved. You find it with {car}."), { car: name("body", r.decal.body) }), "success");
     page.draw();
   }
+  /** a code for a special decal; the car it is made for comes with it */
+  async function redeemCode(page) {
+    const d = await own().redeem();
+    if (d) wearWrap(page, d.id);
+    else page.draw();
+  }
   /** the rows above Rocket League's own decals */
   function ownRows(page, about) {
     const q = cp().fold(st.query).trim();
@@ -357,12 +363,13 @@ module.exports = function activate(ctx) {
     return [
       h("h3", { class: "gr-group" }, t(L("Eigene Aufkleber", "Your own decals"))),
       q ? null : ig.row({ key: "gr/own/new", i: 0, title: L("Neuer Aufkleber", "New decal"), sub: L("Malen, hochladen oder von einer KI machen lassen", "Paint one, upload one or have an AI make it"), cls: "gr-item", art: h("span", { class: "gr-plus" }, "+"), run: () => ownDecal(page, null) }),
+      q || !own().codes || !own().codes() ? null : ig.row({ key: "gr/own/code", i: 1, title: L("Code einlösen", "Redeem a code"), sub: L("Für einen besonderen Aufkleber", "For a special decal"), cls: "gr-item", art: h("span", { class: "gr-plus" }, ctx.icon("star", 26)), run: () => redeemCode(page) }),
       ...mine.map((d, i) => {
         const look = () => {
           peek({ wrap: d.id });
           about(d);
         };
-        const r = ig.row({ key: "gr/own/" + d.id, i: i + 1, first: d.id === on, title: d.name, sub: d.id === on && !d.none ? L("Nochmal drücken: bearbeiten, weitergeben", "Press again: edit, hand on") : null, cls: "gr-item", art: own().pic(d, "gr-pic gr-own"), side: d.id === on ? ctx.icon("check", 26) : null, run: () => ownDecal(page, d.id) });
+        const r = ig.row({ key: "gr/own/" + d.id, i: i + 1, first: d.id === on, title: d.name, sub: d.id === on && !d.none ? (d.ours ? own().pressAgain(d) : L("Nochmal drücken: bearbeiten, weitergeben", "Press again: edit, hand on")) : null, cls: "gr-item", art: own().pic(d, "gr-pic gr-own"), side: d.id === on ? ctx.icon("check", 26) : null, run: () => ownDecal(page, d.id) });
         r.addEventListener("focus", look);
         r.addEventListener("mouseenter", () => ctx.input.pointer && look());
         return r;

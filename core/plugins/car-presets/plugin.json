@@ -61,6 +61,7 @@
     "studio.js",
     "show-car.js",
     "decals-ui.js",
+    "gifts-ui.js",
     "ui.js"
   ],
   "styles": [

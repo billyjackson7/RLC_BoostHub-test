@@ -172,7 +172,7 @@ test("a friend gets the recipe behind the picture they always got; an older Boos
   assert.equal(wild.tracks[0].speed, 400);
 });
 
-test("our own designs: nowhere to be seen until one is unlocked, then worn but not painted on, renamed or deleted", (t) => {
+test("our own designs in the making: only a developer install sees one, once it is unlocked; worn but not painted on, renamed or deleted", (t) => {
   const dir = tempDir("rlcc-anim-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const id = "00000000000000aa";
@@ -183,10 +183,11 @@ test("our own designs: nowhere to be seen until one is unlocked, then worn but n
   fs.writeFileSync(path.join(home, "shader.txt"), "vec3 design(vec2 uv, float at, float soft) { return fxMap0(uv).rgb; }");
   fs.writeFileSync(path.join(home, "a.raw"), Buffer.alloc(512 * 512 * 4, 9));
   fs.writeFileSync(path.join(home, "still.png"), RED);
-  const lib = () => wraps.create({ dir, log: quiet });
+  const lib = (dev = true) => wraps.create({ dir, log: quiet, dev });
   assert.deepEqual(lib().list(), [], "locked: the app shows nothing");
   assert.equal(lib().get(id), null);
   fs.writeFileSync(path.join(dir, "designs", "open.json"), JSON.stringify({ open: [id] }));
+  assert.deepEqual(lib(false).list(), [], "a folder nobody signed is nothing on a player's PC");
   const open = lib();
   const [d] = open.list();
   assert.deepEqual([d.id, d.name, d.body, d.from, d.anim, open.made(id)], [id, "Test", 23, "design", true, false]);

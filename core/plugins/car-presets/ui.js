@@ -1795,6 +1795,13 @@ module.exports = function activate(ctx) {
     }
     wearWrap(r.decal.id);
   }
+  /** a code for a special decal; the car it is made for comes with it */
+  async function redeemCode() {
+    ctx.ui.setContextHints("car-presets", []);
+    const d = await OWN.redeem();
+    if (els) drawUnder(), drawPanel();
+    if (d) wearWrap(d.id);
+  }
   /** your own decals, above Rocket League's */
   function ownRows() {
     const q = fold(st.query).trim();
@@ -1804,9 +1811,10 @@ module.exports = function activate(ctx) {
     return [
       h("div", { class: "cp-group-h cp-group-in" }, t(L("Eigene Aufkleber", "Your own decals"))),
       q ? null : h("button", { class: "cp-it cp-it-own", "data-focus-key": "cp/own/new", onfocus: clearPreview, onclick: () => ownDecal(null) }, h("i", { class: "cp-sw cp-sw-new" }, "+"), h("span", { class: "cp-it-name" }, t(L("Neuer Aufkleber", "New decal")), h("small", null, t(L("Malen, hochladen oder von einer KI machen lassen", "Paint one, upload one or have an AI make it"))))),
+      q || !OWN.codes() ? null : h("button", { class: "cp-it cp-it-own", "data-focus-key": "cp/own/code", onfocus: clearPreview, onclick: redeemCode }, h("i", { class: "cp-sw cp-sw-new" }, icon("star", 18)), h("span", { class: "cp-it-name" }, t(L("Code einlösen", "Redeem a code")), h("small", null, t(L("Für einen besonderen Aufkleber", "For a special decal"))))),
       ...mine.map((d) => {
         const look = () => setPreview({ kind: "wrap", id: d.id });
-        return h("button", { class: ["cp-it", d.id === on && "active"], "data-focus-key": "cp/own/" + d.id, onfocus: look, onmouseenter: look, onclick: () => ownDecal(d.id), oncontextmenu: (e) => (e.preventDefault(), OWN.menu(d.id, studioLook(), d.id === on).then((r) => r && (r.did === "removed" ? ctx.invoke("state").then((v) => ((view = v || view), els && drawAll())) : wearWrap(r.decal.id)))) }, OWN.pic(d), h("span", { class: "cp-it-name" }, d.name, d.id === on && !d.none ? h("small", null, t(L("Nochmal drücken: bearbeiten, umbenennen, weitergeben", "Press again: edit, rename, hand on"))) : null), h("span", { class: "cp-check" }, d.id === on ? icon("check", 16) : null));
+        return h("button", { class: ["cp-it", d.id === on && "active"], "data-focus-key": "cp/own/" + d.id, onfocus: look, onmouseenter: look, onclick: () => ownDecal(d.id), oncontextmenu: (e) => (e.preventDefault(), OWN.menu(d.id, studioLook(), d.id === on).then((r) => r && (r.did === "removed" ? ctx.invoke("state").then((v) => ((view = v || view), els && drawAll())) : wearWrap(r.decal.id)))) }, OWN.pic(d), h("span", { class: "cp-it-name" }, d.name, d.id === on && !d.none ? h("small", null, t(OWN.pressAgain(d))) : null), h("span", { class: "cp-check" }, d.id === on ? icon("check", 16) : null));
       }),
       h("div", { class: "cp-group-h cp-group-in" }, "Rocket League"),
     ].filter(Boolean);
