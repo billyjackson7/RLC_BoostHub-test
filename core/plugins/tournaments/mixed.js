@@ -87,7 +87,7 @@ function nameOf(m, team, byId) {
 
 /**
  * The rosters of an event. rule: ev.mixed of circuit.js { kind, teams, scope?, ages?, pots?, wild? } with `size` the
- * team size; ctx: { cands (ranked clubs), region, regionName(id), rand, userFree }. Null when the career has too few
+ * team size; ctx: { cands (ranked clubs), region, regionName(id), rand, userFree, wildcard (false: none for the user) }. Null when the career has too few
  * players for it.
  */
 function build(state, rule, size, ctx) {
@@ -158,8 +158,9 @@ function buildDraft(state, rule, m, all, ctx, byId) {
     const others = pool.filter((p) => p.id !== mine.id);
     const rank = pool.indexOf(mine);
     const fanRank = others.filter((p) => p.star - p.rating > mine.star - mine.rating).length;
-    // good enough, a crowd favourite (the fans' wild card), or a regional event that always has a place for him
-    if (rank < need || fanRank < n || rule.wild) inIt = mine;
+    // good enough, or with a wild card: a crowd favourite (the fans' one), or a regional event that always has a place for
+    // him. A free agent nobody knows yet gets none (logic.js invitable)
+    if (rank < need || (ctx.wildcard !== false && (fanRank < n || rule.wild))) inIt = mine;
   }
   if (ctx.userFree === false || !inIt) pool = pool.filter((p) => p.id !== state.userPlayerId);
   if (state.mode !== "player") pool = pool.filter((p) => p.club !== state.userTeamId || (inIt && p.id === inIt.id));

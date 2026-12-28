@@ -316,7 +316,7 @@ module.exports = function pages(ctx) {
     if (with_.length) parts.push(h("div", { class: "rp-list" }, h("h4", null, T("Auch in diesem Cup", "Also in this cup")), with_.map((x) => h("div", { class: "rp-line two" }, h("b", null, x.text), h("span", { class: "dim" }, x.stage)))));
     if (with_.length && round.length) parts.push(h("div", { class: "rp-list" }, h("h4", null, T("Diese Runde", "This round")), round.map(([a, c, won]) => h("div", { class: "rp-line two" }, h("span", { class: won === 0 ? "up" : "" }, a), h("span", { class: won === 1 ? "up" : "" }, c)))));
     parts.push(
-      h("div", { class: "rp-facts" }, kv(e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? money(e.prize) : T("keins", "none")), kv(L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")), e.kind ? kv(L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[e.kind]) || "")) : null),
+      h("div", { class: "rp-facts" }, kv(e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? money(e.prize) : T("keins", "none")), road.prizeRow(e) ? kv(...road.prizeRow(e)) : null, kv(L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")), e.kind ? kv(L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[e.kind]) || "")) : null),
       e.access && !e.access.allowed && !m ? null : h("div", { class: "rp-acts" }, kit.button(L("Zum Turnier-Discord", "Go to Tournament Discord"), { icon: road.svgSpan(road.ICO.chat), key: "rp/cup/server", onClick: () => cupServer(e, m, sc) }))
     );
     return h("section", { class: "rp-card grow detail" }, scroller("cup-" + e.id, "", parts));

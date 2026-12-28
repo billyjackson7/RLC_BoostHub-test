@@ -3,7 +3,7 @@
 /**
  * Sim the rest (game window): a button on the game's match screen while a career game is live in Rocket League.
  * It reads the score and the clock, shows them, and asks once more before the rest is simulated (that ends the
- * live game). Mouse, keys and pad: every control is a <button> with a data-action and a data-focus-key;
+ * live game). Beside it "Set result": the match as it stands, to be changed by hand (stats.js), then handed in. Mouse, keys and pad: every control is a <button> with a data-action and a data-focus-key;
  * ○ / Esc closes the panel.
  */
 
@@ -31,6 +31,25 @@ const T = {
   doneOt: { de: "Spiel {n} simuliert: {a}–{b} n. V.", en: "Game {n} simulated: {a}–{b} (OT)" },
   lastFrom: { de: "Spiel {n} simuliert: von {a}–{b} ({when}) auf {c}–{d}", en: "Game {n} simulated: from {a}–{b} ({when}) to {c}–{d}" },
   failed: { de: "Der Rest konnte nicht simuliert werden.", en: "The rest could not be simulated." },
+  set: { de: "Ergebnis eintragen", en: "Set result" },
+  setWarn: {
+    de: "Das beendet das laufende Spiel in Rocket League mit diesem Ergebnis. Das lässt sich nicht rückgängig machen.",
+    en: "This ends the live game in Rocket League with this result. It can't be undone.",
+  },
+  apply: { de: "Übernehmen", en: "Apply" },
+  applying: { de: "Wird übernommen …", en: "Applying…" },
+  realistic: { de: "Realistisch machen", en: "Make realistic" },
+  random: { de: "Zufälliges Match", en: "Randomize match" },
+  draw: { de: "Ein Unentschieden gibt es nicht: Ein Team muss vorne liegen.", en: "There is no draw: one team has to lead." },
+  openOne: { de: "1 Tor hat noch keinen Torschützen, es geht an einen Mitspieler.", en: "1 goal has no scorer yet, it goes to a team-mate." },
+  openMore: { de: "{n} Tore haben noch keinen Torschützen, sie gehen an Mitspieler.", en: "{n} goals have no scorer yet, they go to team-mates." },
+  goals: { de: "Tore", en: "Goals" },
+  assists: { de: "Vorlagen", en: "Assists" },
+  saves: { de: "Paraden", en: "Saves" },
+  shots: { de: "Schüsse", en: "Shots" },
+  points: { de: "Punkte", en: "Points" },
+  setDone: { de: "Spiel {n} eingetragen: {a}–{b}", en: "Game {n} entered: {a}–{b}" },
+  setDoneOt: { de: "Spiel {n} eingetragen: {a}–{b} n. V.", en: "Game {n} entered: {a}–{b} (OT)" },
 };
 
 const ERRORS = {
@@ -56,6 +75,7 @@ const ERRORS = {
   },
   rejected: { de: "Das Spiel hat das Ergebnis nicht angenommen.", en: "The game did not take the result." },
   busy: { de: "Das Spiel wird schon simuliert.", en: "The game is already being simulated." },
+  draw: T.draw,
   off: { de: "«Rest simulieren» ist ausgeschaltet.", en: "\"Sim the rest\" is turned off." },
 };
 
@@ -90,7 +110,7 @@ const gameKey = (f) => `${f.id}:${(f.games || []).length + 1}`;
 /**
  * The panel that replaces the match screen's buttons while it is open.
  * @param {(x: any, v?: any) => string} t
- * @param {{ reading: boolean, error: string|null, live: any, busy: boolean, names: { mine: string, opp: string } }} v
+ * @param {{ reading: boolean, error: string|null, live: any, busy: boolean, set?: boolean, names: { mine: string, opp: string } }} v
  */
 function panelHtml(t, v) {
   let body = "";
@@ -100,7 +120,7 @@ function panelHtml(t, v) {
   } else if (v.error) {
     body = `<div class="simrest-err">${esc(v.error)}</div>
       <div class="ml-actions">
-        <button class="btn simrest-btn" data-action="simrest-open" data-focus-key="simrest.retry">${esc(t(T.retry))}</button>
+        <button class="btn simrest-btn" data-action="${v.set ? "simrest-set" : "simrest-open"}" data-focus-key="simrest.retry">${esc(t(T.retry))}</button>
         <button class="btn ghost" data-action="simrest-close" data-focus-key="simrest.close">${esc(t(T.back))}</button>
       </div>`;
   } else if (v.live) {
@@ -118,7 +138,55 @@ function panelHtml(t, v) {
         <button class="btn ghost" data-action="simrest-close" data-focus-key="simrest.close"${v.busy ? " disabled" : ""}>${esc(t(T.back))}</button>
       </div>`;
   }
-  return `<div class="simrest-panel"><div class="simrest-title">${esc(t(T.title))}</div>${body}</div>`;
+  return `<div class="simrest-panel"><div class="simrest-title">${esc(t(v.set ? T.set : T.title))}</div>${body}</div>`;
+}
+
+const NUMBERS = /** @type {const} */ (["goals", "assists", "saves", "shots"]);
+
+/** a number between - and +; key: what its two buttons are called for the pad @param {string} key @param {string} data @param {number} n @param {{ min?: number, name: string, busy: boolean }} o */
+function stepper(key, data, n, o) {
+  const b = (/** @type {number} */ by, /** @type {string} */ sign) =>
+    `<button type="button" class="simrest-pm" data-action="simrest-step" ${data} data-by="${by}" data-focus-key="${key}.${by < 0 ? "less" : "more"}" aria-label="${esc(o.name)} ${sign}"${o.busy ? " disabled" : by < 0 && n <= (o.min || 0) ? ' aria-disabled="true"' : ""}>${sign}</button>`;
+  return `<span class="simrest-step">${b(-1, "−")}<b>${n}</b>${b(1, "+")}</span>`;
+}
+
+/**
+ * "Set result": the score and everybody's numbers, each with - and +.
+ * @param {(x: any, v?: any) => string} t @param {any} X stats.js
+ * @param {{ draft: any, busy: boolean, error: string|null, names: { mine: string, opp: string } }} v
+ */
+function setHtml(t, X, v) {
+  const d = v.draft;
+  const us = d.myTeam;
+  const why = X.whyNot(d);
+  const open = X.openGoals(d);
+  const scored = (/** @type {number} */ team) => d.players.reduce((/** @type {number} */ n, /** @type {any} */ p) => n + (p.team === team ? p.goals : 0), 0);
+  const side = (/** @type {number} */ team, /** @type {string} */ name) => `<div class="simrest-side${team === us ? " mine" : ""}">
+      <div class="simrest-row head"><span class="simrest-team">${esc(name)}</span>${NUMBERS.map((k) => `<span>${esc(t(T[k]))}</span>`).join("")}<span>${esc(t(T.points))}</span></div>
+      ${d.players
+        .map((/** @type {any} */ p, /** @type {number} */ i) => (p.team !== team ? "" : `<div class="simrest-row${p.me ? " me" : ""}"><span class="simrest-name">${esc(p.name)}</span>${NUMBERS.map((k) => stepper(`simrest.${i}.${k}`, `data-i="${i}" data-key="${k}"`, p[k], { name: `${p.name}: ${t(T[k])}`, min: k === "shots" ? p.goals : 0, busy: v.busy })).join("")}<span class="simrest-pts">${p.score}</span></div>`))
+        .join("")}
+    </div>`;
+  const off = v.busy ? " disabled" : "";
+  return `<div class="simrest-panel simrest-set"><div class="simrest-title">${esc(t(T.set))}</div>
+    <div class="simrest-now">
+      <span class="simrest-team mine">${esc(v.names.mine)}</span>
+      <span class="simrest-score">${stepper("simrest.us", `data-team="${us}"`, d.score[us], { name: v.names.mine, min: scored(us), busy: v.busy })}<span class="simrest-dash">–</span>${stepper("simrest.them", `data-team="${1 - us}"`, d.score[1 - us], { name: v.names.opp, min: scored(1 - us), busy: v.busy })}</span>
+      <span class="simrest-team">${esc(v.names.opp)}</span>
+    </div>
+    <div class="ml-actions simrest-tools">
+      <button class="btn ghost" data-action="simrest-realistic" data-focus-key="simrest.realistic"${off}>${esc(t(T.realistic))}</button>
+      <button class="btn ghost" data-action="simrest-random" data-focus-key="simrest.random"${off}>${esc(t(T.random))}</button>
+      <button class="btn ghost${X.inOvertime(d) ? " on" : ""}" data-action="simrest-ot" data-focus-key="simrest.ot" aria-pressed="${X.inOvertime(d)}"${v.busy || !X.overtimeFits(d) ? " disabled" : ""}>${esc(t(T.overtime))}${X.inOvertime(d) ? " ✓" : ""}</button>
+    </div>
+    ${side(us, v.names.mine)}${side(1 - us, v.names.opp)}
+    ${v.error ? `<div class="simrest-err">${esc(v.error)}</div>` : ""}
+    ${why ? `<div class="simrest-err">${esc(t(T[why]))}</div>` : open ? `<div class="simrest-note">${esc(open === 1 ? t(T.openOne) : t(T.openMore, { n: open }))}</div>` : ""}
+    <div class="simrest-warn">${esc(t(T.setWarn))}</div>
+    <div class="ml-actions">
+      <button class="btn simrest-btn" data-action="simrest-apply" data-focus-key="simrest.apply"${v.busy || why ? " disabled" : ""}>${esc(v.busy ? t(T.applying) : t(T.apply))}</button>
+      <button class="btn ghost" data-action="simrest-close" data-focus-key="simrest.close"${off}>${esc(t(T.back))}</button>
+    </div></div>`;
 }
 
 /** "Game 1 simulated: from 1–0 (3:12 left) to 3–1", while that series goes on */
@@ -130,25 +198,29 @@ function lastLineHtml(t, last) {
   return `<div class="simrest-last">${esc(text)}${last.ot ? ` ${esc(t({ de: "n. V.", en: "(OT)" }))}` : ""}</div>`;
 }
 
-/** put our button first into the game's row of match buttons */
+/** our buttons in the game's row of match buttons: "Sim the rest" first, "Set result" last */
 function withButton(t, html) {
   const button = `<button class="btn simrest-btn" data-action="simrest-open" data-focus-key="simrest.open">${esc(t(T.open))}</button>`;
+  const set = `<button class="btn ghost" data-action="simrest-set" data-focus-key="simrest.set">${esc(t(T.set))}</button>`;
   const at = html.indexOf('<div class="ml-actions">');
   if (at < 0) return html;
   const cut = at + '<div class="ml-actions">'.length;
-  return html.slice(0, cut) + button + html.slice(cut);
+  const end = html.indexOf("</div>", cut);
+  return html.slice(0, cut) + button + (end < 0 ? html.slice(cut) + set : html.slice(cut, end) + set + html.slice(end));
 }
 
 module.exports = function activate(ctx) {
   const t = ctx.t;
-  const ui = { open: false, reading: false, live: null, error: null, busy: false, key: null };
+  const X = ctx.simRestStats || (typeof require === "function" ? require("./stats") : null);
+  // set: the panel is "Set result", draft its numbers (stats.js)
+  const ui = { open: false, set: false, reading: false, live: null, draft: null, error: null, busy: false, key: null };
   /** @type {any} */
   let last = null;
   let lastAsked = null;
 
   const on = () => ctx.settings.get("enabled") !== false;
   const S = () => ctx.game.snapshot();
-  const reset = () => Object.assign(ui, { open: false, reading: false, live: null, error: null });
+  const reset = () => Object.assign(ui, { open: false, set: false, reading: false, live: null, draft: null, error: null });
   const draw = () => ctx.game.render();
   const toast = (msg, kind) => {
     const show = ctx.game.get("showToast");
@@ -205,7 +277,8 @@ module.exports = function activate(ctx) {
         ui.key = gameKey(f);
         if (!ui.busy) reset();
       }
-      if (ui.open) return lastHtml + panelHtml(t, { reading: ui.reading, error: ui.error, live: ui.live, busy: ui.busy, names: names(f) });
+      if (ui.open && ui.draft) return lastHtml + setHtml(t, X, { draft: ui.draft, busy: ui.busy, error: ui.error, names: names(f) });
+      if (ui.open) return lastHtml + panelHtml(t, { reading: ui.reading, error: ui.error, live: ui.live, busy: ui.busy, set: ui.set, names: names(f) });
       return lastHtml + withButton(t, html);
     } catch (e) {
       ctx.log.error("match screen:", e);
@@ -213,28 +286,50 @@ module.exports = function activate(ctx) {
     }
   });
 
-  async function peek() {
+  let asked = 0;
+  /** the match is read from Rocket League @param {boolean} set for "Set result", else for "Sim the rest" */
+  async function peek(set) {
     if (ui.reading || ui.busy) return;
-    Object.assign(ui, { open: true, reading: true, error: null, live: null });
+    const n = ++asked;
+    Object.assign(ui, { open: true, set, reading: true, error: null, live: null, draft: null });
     draw();
     focusSoon("simrest.close");
+    let read = null;
+    let error = null;
     try {
-      ui.live = await ctx.invoke("peek");
+      read = await ctx.invoke(set ? "read" : "peek");
     } catch (e) {
-      ui.error = errorText(t, e);
+      error = errorText(t, e);
     }
+    if (n !== asked || !ui.open) return; // closed while reading
     ui.reading = false;
-    if (!ui.open) return; // closed while reading
+    ui.error = error;
+    if (read && set) ui.draft = Object.assign(X.draftOf(read), { match: read.match, game: read.game });
+    else ui.live = read;
     draw();
-    focusSoon(ui.live ? "simrest.go" : "simrest.retry");
+    focusSoon(ui.draft ? "simrest.us.more" : ui.live ? "simrest.go" : "simrest.retry");
+  }
+
+  /** a press on one of the panel's own buttons: the draft changes, nothing else @param {string} a @param {DOMStringMap} data */
+  function change(a, data) {
+    const by = Number(data.by) < 0 ? -1 : 1;
+    if (a === "simrest-realistic") ui.draft = X.realistic(ui.draft);
+    else if (a === "simrest-random") ui.draft = X.random(ui.draft);
+    else if (a === "simrest-ot") ui.draft = X.turnOvertime(ui.draft);
+    else if (data.team != null) ui.draft = X.stepScore(ui.draft, Number(data.team), by);
+    else ui.draft = X.step(ui.draft, Number(data.i), data.key, by);
+    ui.error = null;
+    draw();
+    if (data.focusKey) focusSoon(data.focusKey);
   }
 
   async function go() {
     if (ui.busy) return;
+    const set = !!ui.draft;
     ui.busy = true;
     draw();
     try {
-      const r = await ctx.invoke("finish");
+      const r = await (set ? ctx.invoke("set", ui.draft) : ctx.invoke("finish"));
       if (r && r.snapshot) {
         try {
           ctx.game.set("S", r.snapshot);
@@ -242,8 +337,8 @@ module.exports = function activate(ctx) {
           /* the game refreshes itself as well */
         }
       }
-      last = r;
-      toast(t(r.overtime ? T.doneOt : T.done, { n: r.gameNo, a: r.final[0], b: r.final[1] }));
+      last = set ? null : r;
+      toast(t(set ? (r.overtime ? T.setDoneOt : T.setDone) : r.overtime ? T.doneOt : T.done, { n: r.gameNo, a: r.final[0], b: r.final[1] }));
       reset();
     } catch (e) {
       ui.error = errorText(t, e);
@@ -252,6 +347,13 @@ module.exports = function activate(ctx) {
     }
     ui.busy = false;
     draw();
+  }
+
+  function close() {
+    const back = ui.set ? "simrest.set" : "simrest.open";
+    reset();
+    draw();
+    focusSoon(back);
   }
 
   document.addEventListener(
@@ -263,13 +365,11 @@ module.exports = function activate(ctx) {
       ev.stopPropagation();
       if (ui.busy || el.disabled) return;
       const a = el.dataset.action;
-      if (a === "simrest-open") peek();
-      else if (a === "simrest-go") go();
-      else if (a === "simrest-close") {
-        reset();
-        draw();
-        focusSoon("simrest.open");
-      }
+      if (a === "simrest-open") peek(false);
+      else if (a === "simrest-set") peek(true);
+      else if (a === "simrest-go" || a === "simrest-apply") go();
+      else if (a === "simrest-close") close();
+      else if (ui.draft) change(a, el.dataset);
     },
     true
   );
@@ -277,14 +377,13 @@ module.exports = function activate(ctx) {
   // ○ / Esc closes the panel first (instead of the game's own "back")
   ctx.ui.onBack(() => {
     if (!ui.open || ui.busy) return false;
-    reset();
-    draw();
-    focusSoon("simrest.open");
+    close();
     return true;
   });
 };
 
 module.exports.panelHtml = panelHtml;
+module.exports.setHtml = setHtml;
 module.exports.lastLineHtml = lastLineHtml;
 module.exports.withButton = withButton;
 module.exports.liveFixture = liveFixture;

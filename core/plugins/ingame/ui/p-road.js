@@ -796,7 +796,7 @@ module.exports = function activate(ctx) {
     const top = ig.panel(
       null,
       who(logo(e, 84), e.title, `${e.mode}v${e.mode} · Best of ${(m && m.bestOf) || e.bestOf}${!m && e.bestOfFinals > e.bestOf ? " / " + e.bestOfFinals : ""}`, chip(X(TIER[/** @type {keyof typeof TIER} */ (e.tier)] || e.tier))),
-      ig.kv([[L("Beginn", "Start"), starts(e)], [e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? R().money(e.prize) : T("keins", "none")], [L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")], e.kind ? [L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[/** @type {keyof typeof STAKE} */ (e.kind)]) || "")] : null, e.filter && e.filter !== "Open" ? [L("Offen für", "Open to"), X(e.filter)] : null])
+      ig.kv([[L("Beginn", "Start"), starts(e)], [e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? R().money(e.prize) : T("keins", "none")], R().prizeRow(e), [L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")], e.kind ? [L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[/** @type {keyof typeof STAKE} */ (e.kind)]) || "")] : null, e.filter && e.filter !== "Open" ? [L("Offen für", "Open to"), X(e.filter)] : null])
     );
     const chat = e.access && !e.access.allowed && !m ? null : ig.btn2("road/cup/server", "chat", L("Turnier-Discord", "Tournament Discord"), server(e, m, sc));
     if (!m) {

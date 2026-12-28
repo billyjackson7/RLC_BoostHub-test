@@ -33,6 +33,10 @@ const FPS_SLOW = 30;
 
 /** Windows' key numbers -> Electron's key names (what the hub listens to, and the text fields) */
 const KEYS = { 8: "Backspace", 9: "Tab", 13: "Enter", 27: "Escape", 32: "Space", 33: "PageUp", 34: "PageDown", 35: "End", 36: "Home", 37: "Left", 38: "Up", 39: "Right", 40: "Down", 46: "Delete" };
+/** Alt, left and right */
+const ALT = new Set([18, 164, 165]);
+/** so long a pressed Alt counts when the plugin only said that it went down */
+const ALT_MS = 3000;
 /** @param {number} vk */
 function keyName(vk) {
   if (KEYS[/** @type {keyof typeof KEYS} */ (vk)]) return KEYS[/** @type {keyof typeof KEYS} */ (vk)];
@@ -206,6 +210,7 @@ class Ingame {
     this.mode = this.file ? viewMode(this.file, this.version) : "copy";
     this.slow = false; // the plugin says when the arena is slow on this PC
     this.shown = true; // the plugin says when the page is not on the screen
+    this.altAt = 0; // when Alt went down (altHeld)
     /** @type {Map<number, any>} */ this.out = new Map(); // textures the game has, by their number
     /** @type {any} */ this.next = null; // the newest one, while the game is not through with the ones before
     /** @type {any} */ this.probing = null;
@@ -624,6 +629,16 @@ class Ingame {
     });
   }
 
+  /**
+   * Is Alt down with this key? The plugin says so itself ("alt"). One from before that only told Alt going down and
+   * coming up, and after Alt+Tab it never comes up: there it counts for a moment, and only while the game is in front.
+   * @param {any} e
+   */
+  altHeld(e) {
+    if (typeof e.alt === "boolean") return e.alt;
+    return !!this.altAt && Date.now() - this.altAt < ALT_MS;
+  }
+
   /** @param {any} e one event of the plugin */
   input(e) {
     if (!this.win || this.win.isDestroyed()) return;
@@ -651,6 +666,7 @@ class Ingame {
     else if (e.t === "shown") {
       const was = this.shown;
       this.shown = e.on !== false;
+      if (!this.shown) this.altAt = 0;
       this.pace();
       if (was !== this.shown) this.seen();
       if (this.shown && !was && this.waiting && !this.busy) {
@@ -667,12 +683,17 @@ class Ingame {
       }
     } else if (e.t === "wheel") wc.sendInputEvent({ type: "mouseWheel", deltaX: 0, deltaY: e.d * 120, canScroll: true, ...at });
     else if (e.t === "key") {
+      // Alt only goes along with the other keys, never as a key of its own: the page cannot miss that it came up
+      if (ALT.has(e.k)) this.altAt = e.down ? Date.now() : 0;
       const keyCode = keyName(e.k);
-      const modifiers = [e.shift && "shift", e.ctrl && "control"].filter(Boolean);
+      const modifiers = [e.shift && "shift", e.ctrl && "control", this.altHeld(e) && "alt"].filter(Boolean);
       if (keyCode) wc.sendInputEvent({ type: e.down ? "keyDown" : "keyUp", keyCode, modifiers });
     } else if (e.t === "char") wc.sendInputEvent({ type: "char", keyCode: String.fromCodePoint(e.c) });
     else if (e.t === "free") this.on.free && this.on.free(); // the player came back from free play (the search goes on)
-    else if (e.t === "pad") wc.executeJavaScript(`window.__rlcIngame && window.__rlcIngame.pad(${JSON.stringify(padState(e))})`).catch(() => {});
+    else if (e.t === "pad") {
+      if (e.b == null && !e.own) this.altAt = 0; // the game is not in front any more (Alt+Tab)
+      wc.executeJavaScript(`window.__rlcIngame && window.__rlcIngame.pad(${JSON.stringify(padState(e))})`).catch(() => {});
+    }
   }
 }
 

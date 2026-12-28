@@ -192,6 +192,13 @@ module.exports = function base(ctx) {
   const loc = () => (isDe() ? "de-DE" : "en-US");
   const fmtNum = (n) => (n == null || !Number.isFinite(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString(loc()));
   const money = (n) => "$" + fmtNum(n);
+  /** what the places of a cup bring (circuit.js prizeSplit), for its best four groups: [label, "#1 $225 · #2 $113 · #3–4 $56"]; null when there is nothing to split */
+  const prizeRow = (e) => {
+    const rows = e?.prizes || [];
+    if (!rows.length) return null;
+    const text = rows.slice(0, 4).map((x) => `#${x.from === x.to ? x.to : `${x.from}–${x.to}`} ${money(x.amount)}`).join(" · ") + (rows.length > 4 ? " …" : "");
+    return [e.mode > 1 ? L("Pro Team und Platz", "Per team and place") : L("Pro Platz", "Per place"), text];
+  };
   const dateOf = (iso) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
     return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12)) : null;
@@ -411,7 +418,7 @@ module.exports = function base(ctx) {
 
   const road = (ctx.road = {
     h, L, t, kit, TAB, ICO, svgSpan, snap, gameFn, isPlayerCareer, coreAsset, hashStr, avatarEl, renderRichText, tournamentLogoEl, sixMansCrestSvg, computeBadges,
-    isDe, fmtNum, money, fmtDateShort, fmtDateLong, fmtDay, daysTo, inDays, X, pts, signed, loadView, loadFresh, act, perform, offerButton, go, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr,
+    isDe, fmtNum, money, prizeRow, fmtDateShort, fmtDateLong, fmtDay, daysTo, inDays, X, pts, signed, loadView, loadFresh, act, perform, offerButton, go, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr,
     scene, board, memberOf, card, kv, bar, note, empty, nameBtn, scroller, settle, roadFixtures, clearPhotos: () => photoCache.clear(),
     /** the open part of a page with a switch, by tab */
     pageView: {},

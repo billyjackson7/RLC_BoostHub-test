@@ -799,6 +799,11 @@ function instantiate(state, data, ev, ctx) {
   const busy = typeof ctx.busyUser === "function" && ctx.busyUser(ev.startDate, ev.endDate);
   let list = fld.list.slice();
   const reserve = fld.reserve.slice();
+  // an event that picks its field does not ask a free agent nobody knows yet, however few clubs the region has
+  if (["invite", "called"].includes(ev.entry) && !T.invitable(state)) {
+    if (reserve.includes(own)) reserve.splice(reserve.indexOf(own), 1);
+    if (list.includes(own)) list = list.filter((id) => id !== own).concat(reserve.splice(0, 1));
+  }
   let userRow = null;
   if (ownC && !busy) {
     if (list.includes(own)) userRow = { teamId: own, why: ev.entry === "qualified" ? "qualified" : "user", status: ev.entry === "qualified" ? "accepted" : "pending", sent: today, answerOn: addDays(ev.startDate, -2), userInvite: ev.entry !== "qualified", answered: ev.entry === "qualified" ? today : undefined };
@@ -827,7 +832,7 @@ function instantiateMixed(state, data, ev, ctx) {
   const today = state.currentDate;
   const busy = typeof ctx.busyUser === "function" && ctx.busyUser(ev.startDate, ev.endDate);
   const rand = ctx.rand || (() => 0.5);
-  const mctx = { cands: ctx.cands || [], region: ctx.region, regionName: ctx.regionName, nationName: ctx.nationName, rand, userFree: !busy };
+  const mctx = { cands: ctx.cands || [], region: ctx.region, regionName: ctx.regionName, nationName: ctx.nationName, rand, userFree: !busy, wildcard: T.invitable(state) };
   const m = MIX.build(state, ev.mixed, ev.teamSize, mctx);
   if (!m) return null;
   // the draft: at once when the user has no pick in it; as captain he answers the invitation first

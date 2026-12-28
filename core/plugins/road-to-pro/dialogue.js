@@ -1998,6 +1998,76 @@ const CONGRATS_REPLY_TONES = {
   },
 };
 
+/**
+ * What a message is about, for answers that fit it. `match` stands as text because the window asks too (discord-ui.js).
+ * It has to be narrow: "mmr", "lobby" or "scrims" are in every second message here, and most of those want no such answer.
+ */
+const CONTEXT_REPLIES = [
+  {
+    id: "ypost",
+    match: "\\bposted about (?:u|you)\\b|\\bon y\\?",
+    tones: [
+      {
+        id: "y_ask", label: "Ask · What happened?",
+        phrases: ["wait no?? what did they even post about me on Y?", "nah haven't checked Y today, what did they say?", "huh?? tell me what they said lmao", "wait fr? checking Y right now, what's going on?"],
+        followups: [(u) => `@${u} just look at ur mentions on Y lol, u will find it in two seconds`, (u) => `@${u} honestly just trying to make some noise, go read it urself`, (u) => `@${u} not gonna spoil it, open Y`],
+      },
+      {
+        id: "y_chill", label: "Unbothered · Chill",
+        phrases: ["yeah saw it, not giving it energy tbh, just focused on the grind", "lol let them farm impressions, results speak louder anyway", "doesn't bother me at all tbh, we'll settle it on the pitch", "all good, drama on Y never won anybody a bracket"],
+        followups: [(u) => `@${u} respect that mindset, way better than getting baited`, (u) => `@${u} smart move tbh, just beat them next time u meet`, (u) => `@${u} true that, let the scoreboard do the talking`],
+      },
+      {
+        id: "y_spicy", label: "Fire Back · Spicy",
+        phrases: ["lmao bold words, wouldn't last two games in a bo5 vs us", "oh I saw it alright, hope we run into them next bracket", "rent free tbh, tell them to queue up instead of typing on Y", "saw it, big talk for somebody with that goal difference"],
+        followups: [(u) => `@${u} LMAO ok now I actually need to see u guys in the same bracket`, (u) => `@${u} not backing down at all, love the confidence`, (u) => `@${u} screenshot saved for when u meet them`],
+      },
+      {
+        id: "y_funny", label: "Laugh It Off",
+        phrases: ["free promo on Y?? i'll take the followers honestly lmao", "wrote a whole essay about me, I must be living rent free", "hahaha wait till they see my reply later", "honestly flattered they watch my games that closely"],
+        followups: [(u) => `@${u} haha fair point, all of that is free reach`, (u) => `@${u} lol goated way to handle it`, (u) => `@${u} ngl that's the best reaction u could've had`],
+      },
+    ],
+  },
+  {
+    id: "queue",
+    match: "\\b(?:wanna|down to|lets|let's)\\s(?:\\w+\\s){0,3}(?:q|queue|run|play|party|duo)\\b|\\b(?:u|you|anyone) down\\b|\\bdown\\?|\\bparty up\\b",
+    tones: [
+      {
+        id: "q_yes", label: "Down · Let's Run",
+        phrases: ["yeah I'm down, give me a sec to warm up in freeplay then let's run", "100% down, I'll send the party invite in a bit", "let's run it, feeling locked in today", "bet, opening a party in a sec"],
+        followups: [(u) => `@${u} nice, send the party invite when ur ready and we go`, (u) => `@${u} bet, warming up till then`],
+      },
+      {
+        id: "q_later", label: "Later · Busy",
+        phrases: ["can't right this second, maybe later today?", "taking a quick breather rn, I'll ping u when I'm back on", "gotta save my energy for the bracket, down tomorrow tho"],
+        followups: [(u) => `@${u} all good, hmu whenever ur free`, (u) => `@${u} nw gl in ur matches, catch u later`],
+      },
+    ],
+  },
+  {
+    id: "grind",
+    match: "\\b(?:i'?m|been|got|hard) ?stuck\\b|\\bderank|\\blos(?:t|ing) \\d+ mmr\\b|\\b(?:loss|lose|losing) streak\\b|\\bthrow all my mmr\\b|\\brip mmr\\b|\\bdiv (?:iv|4)\\b",
+    tones: [
+      {
+        id: "g_support", label: "Support · Encourage",
+        phrases: ["happens to everyone, take a short break and it comes back", "ur way better than that streak, don't stop now", "keep queueing smart, the mmr catches up with ur gameplay"],
+        followups: [(u) => `@${u} appreciate it man, gonna reset mental and try again tonight`, (u) => `@${u} needed to hear that ngl, one more session`],
+      },
+      {
+        id: "g_banter", label: "Banter · Relatable",
+        phrases: ["classic ranked curse, the game knows when ur close", "same thing happened to me last week, pure pain", "ranked giveth and ranked taketh away lmao"],
+        followups: [(u) => `@${u} swear the other team gets prime zen every promo game`, (u) => `@${u} haha glad it's not just me suffering`],
+      },
+    ],
+  },
+];
+
+/** the answers by topic for the window: [{ id, match, tones }], in the order they are asked */
+function getContextReplyTones() {
+  return CONTEXT_REPLIES.map((c) => ({ id: c.id, match: c.match, tones: c.tones.map((t) => ({ id: t.id, tone: t.id, label: t.label, phrases: [...t.phrases] })) }));
+}
+
 function getReplyTones() {
   return Object.values(REPLY_TONES).map((t) => ({
     id: t.id,
@@ -2019,7 +2089,7 @@ function getCongratsReplyTones() {
 function getReplyFollowup(toneKey, userName, randFn) {
   const key = String(toneKey || "agree").toLowerCase();
   const congratsMap = Object.values(CONGRATS_REPLY_TONES).find((x) => x.id === key || x.tone === key);
-  const t = congratsMap || REPLY_TONES[key] || REPLY_TONES.agree;
+  const t = CONTEXT_REPLIES.flatMap((c) => c.tones).find((x) => x.id === key) || congratsMap || REPLY_TONES[key] || REPLY_TONES.agree;
   const fn = t.followups[Math.floor(randFn() * t.followups.length) % t.followups.length];
   return fn(userName);
 }
@@ -2125,5 +2195,6 @@ module.exports = {
   getRemoveFriendReaction,
   getReplyTones,
   getCongratsReplyTones,
+  getContextReplyTones,
   getReplyFollowup,
 };

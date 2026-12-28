@@ -11,11 +11,12 @@
  *     "Redirect 3v3 Monthly - Season 1 #1", "Weekly Rocket Rush S1 #1",
  *     "Blizzard Season 1 Stage 1", "Friday Night Fastcup S1 Stage 4".
  * - Realistic regional density (EU/NA 100%, SAM/MENA ~75%, OCE/APAC/SSA ~60%), ~30% format rotation,
- *   diverse filters (C2–GC2, Orgless, U18–U21, Collegiate, Sub-Region), and living series promotions.
+ *   diverse filters (C2–GC2, ≤ GC1, ≥ GC1, Orgless, U18–U21, Collegiate, Sub-Region), and living series promotions.
  */
 
 const { seeded, addDays, daysBetween } = require("./logic");
 const Circuit=require("./circuit");
+const { capsOf } = require("./ranks");
 const CATALOG = require("./catalog");
 
 const REGIONS = ["EU", "NA", "SAM", "MENA", "OCE", "APAC", "SSA"];
@@ -241,7 +242,7 @@ function generateCalendar(r, date) {
   const seenIds = new Set();
 
   const subRegions = SUB_REGIONS[region] || [region];
-  const gFilters = ["Open", "D1–C1", "C2–GC2", "Orgless", "U18", "U19", "U20", "U21", "Collegiate", ...subRegions];
+  const gFilters = ["Open", "≤ GC1", "D1–C1", "≥ GC1", "C2–GC2", "≤ C3", "Orgless", "U18", "U19", "U20", "U21", "Collegiate", ...subRegions];
 
   const g1v1Pool = [
     { name: "Solo Fastcup 1v1", style: "shortSeasonHash", mode: 1, prize: 40, multiStage: false },
@@ -349,7 +350,7 @@ function generateCalendar(r, date) {
         const rotateD = /Redirect/i.test(dSeries.name) && rot < 3;
         const dMode = rotateD ? rot + 1 : dSeries.mode;
         const dName = rotateD ? dSeries.name.replace(/\dv\d/, `${dMode}v${dMode}`) : dSeries.name;
-        pushEvent({ ...dSeries, name: dName, mode: dMode, filter: w % 4 === 0 ? "Orgless" : "Open" }, 5, 1 + Math.floor(w / 2), 12);
+        pushEvent({ ...dSeries, name: dName, mode: dMode, filter: w % 4 === 0 ? "Orgless" : w % 6 === 2 ? "≥ GC1" : "Open" }, 5, 1 + Math.floor(w / 2), 12);
       }
     }
 
@@ -402,17 +403,11 @@ function checkEligibility(r, e) {
 
   const f = e.filter || "Open";
   if (f === "Orgless" && (hasTeam || r.orgSigned)) return "Orgless stacks only";
-  if (f === "D1–C1") {
+  const caps = capsOf(f, e.mode || 3);
+  if (caps) {
     const mode = Number(e.mode) || 3;
     const m = mode === 1 ? (r.mmr1 || 0) : mode === 2 ? (r.mmr2 || r.mmr || 0) : (r.mmr3 || r.mmr || 0);
-    const [lo, hi] = mode === 1 ? [810, 1049] : [835, 1194];
-    if (m < lo || m > hi) return "D1–C1 MMR cap only";
-  }
-  if (f === "C2–GC2") {
-    const mode = Number(e.mode) || 3;
-    const m = mode === 1 ? (r.mmr1 || 0) : mode === 2 ? (r.mmr2 || r.mmr || 0) : (r.mmr3 || r.mmr || 0);
-    const [lo, hi] = mode === 1 ? [1050, 1289] : [1195, 1714];
-    if (m < lo || m > hi) return "C2–GC2 MMR cap only";
+    if (m < caps.lo || m > caps.hi) return `${f} MMR cap only`;
   }
   if (/^U\d+$/.test(f) && (r.age || 15) >= Number(f.slice(1))) return `${f} age limit`;
   if (f === "Collegiate" && !r.student) return "Collegiate players only";
@@ -626,7 +621,9 @@ function pickOpponent(r, e, roundIdx = 0) {
   const tierIdx = Math.max(0, TIERS.indexOf(e.tier));
   const isSolo = Number(e.mode) === 1;
   const isD1C1 = e.filter === "D1–C1";
-  const isCap = e.filter === "C2–GC2" || isD1C1;
+  const caps = capsOf(e.filter, e.mode || 3), isCap = Boolean(caps);
+  /** as strong as somebody this cup lets in, a bit away from the edge */
+  const within = (mmr, gap) => (caps ? Math.max(caps.lo + gap, Math.min(caps.hi - gap, mmr)) : mmr);
   const darkHorse = tierIdx < 3 && !isCap && rand() < 0.1; // 10% Dark Horse outlier stack
   // Realistic RLCS Open Qualifier scaling (600 teams -> Top 128 -> Top 16 Swiss -> Main Event Playoffs)
   let targetMmr;
@@ -639,7 +636,7 @@ function pickOpponent(r, e, roundIdx = 0) {
       targetMmr = [1120, 1240, 1340, 1460, 1620, 1720][tierIdx] + roundIdx * 24 + (darkHorse ? 85 : 0);
     }
     if (isD1C1) targetMmr = Math.max(825, Math.min(1040, 910 + roundIdx * 30));
-    else if (isCap) targetMmr = Math.max(1065, Math.min(1275, targetMmr));
+    else targetMmr = within(targetMmr, 15);
   } else {
     if (e.tier === "A") {
       targetMmr = [1760, 1980, 2150, 2280][Math.min(3, roundIdx)] || 2280;
@@ -649,7 +646,7 @@ function pickOpponent(r, e, roundIdx = 0) {
       targetMmr = [1420, 1660, 1860, 2020, 2180, 2340][tierIdx] + roundIdx * 45 + (darkHorse ? 260 : 0);
     }
     if (isD1C1) targetMmr = Math.max(855, Math.min(1185, 975 + roundIdx * 45));
-    else if (isCap) targetMmr = Math.max(1215, Math.min(1700, targetMmr));
+    else targetMmr = within(targetMmr, 15);
   }
   const regLow = String(r.region || "EU").toLowerCase();
 
@@ -662,7 +659,7 @@ function pickOpponent(r, e, roundIdx = 0) {
     const soloMmr = (m) => Math.round(900 + Math.max(0, (Number(m) || 1450) - 1050) * 0.62);
     const chosen = extPlayers.length ? extPlayers[Math.floor(rand() * extPlayers.length)] : null;
     const rawMmr = chosen ? Math.round((targetMmr * 2 + soloMmr(chosen.mmr)) / 3) : targetMmr;
-    const mmr = isCap ? Math.max(1055, Math.min(1285, rawMmr)) : rawMmr;
+    const mmr = within(rawMmr, 5);
     const pName = chosen ? chosen.name : `${String(r.region || "EU").toLowerCase()}_1s_${10 + Math.floor(rand() * 89)}`;
     const peakMmr = mmr + 40 + Math.floor(rand() * 35);
     return {
@@ -681,11 +678,11 @@ function pickOpponent(r, e, roundIdx = 0) {
   // Prefer real deduplicated 100-team regional rosters (Modifier Top 64 + slipz-extendedplus #65-#100) for D/C/B-Tier & high G-Tier!
   const extTeams = (r.world?.extendedTeams || []).filter((t) => t && t.region === regLow && t.name !== r.club && t.name !== r.teamName);
   if (extTeams.length && (tierIdx >= 1 || rand() < 0.45)) {
-    const near = extTeams.filter((t) => Math.abs((t.mmr || 1650) - targetMmr) <= 210 && (!isCap || ((t.mmr || 1650) >= 1195 && (t.mmr || 1650) <= 1714)));
+    const near = extTeams.filter((t) => Math.abs((t.mmr || 1650) - targetMmr) <= 210 && (!caps || ((t.mmr || 1650) >= caps.lo && (t.mmr || 1650) <= caps.hi)));
     const src = near.length ? near : extTeams;
     const t = src[Math.floor(rand() * src.length)];
     if (t) {
-      const mmr = isCap ? Math.max(1205, Math.min(1710, Math.round((targetMmr + (t.mmr || targetMmr)) / 2))) : Math.round((targetMmr + (t.mmr || targetMmr)) / 2);
+      const mmr = within(Math.round((targetMmr + (t.mmr || targetMmr)) / 2), 5);
       return {
         name: t.name,
         tag: t.tag,
@@ -707,7 +704,7 @@ function pickOpponent(r, e, roundIdx = 0) {
   for (let i = 0; i < w.slots.length; i++) {
     if (w.slots[i][3] > 0) continue;
     if (w.clubs[i]?.name === r.club) continue;
-    if (isCap && (w.slots[i][0] < 1195 || w.slots[i][0] > 1714)) continue;
+    if (caps && (w.slots[i][0] < caps.lo || w.slots[i][0] > caps.hi)) continue;
     if (Math.abs(w.slots[i][0] - targetMmr) <= 180) pool.push(i);
   }
   const idx = pool.length ? pool[Math.floor(rand() * pool.length)] : Math.floor(rand() * Math.min(128, w.slots.length));
@@ -715,7 +712,7 @@ function pickOpponent(r, e, roundIdx = 0) {
   const rawMmr = Math.round((targetMmr * 2 + (w.slots[idx]?.[0] || targetMmr)) / 3);
   return {
     name: w.names[idx] || (club ? club.name : jokeTeamName(e.id)),
-    mmr: isCap ? Math.max(1205, Math.min(1710, rawMmr)) : rawMmr,
+    mmr: within(rawMmr, 5),
     darkHorse,
     org: Boolean(club),
     orgless: !club,

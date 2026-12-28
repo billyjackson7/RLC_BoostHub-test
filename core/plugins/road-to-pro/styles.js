@@ -281,9 +281,6 @@ module.exports = (ctx) => ctx.ui.addStyle(`
 .rtp-grp-foot { margin-top: auto; padding: 10px; display: grid; gap: 6px; border-top: 1px solid rgba(255,255,255,0.06); }
 .rtp-grp-foot .rlc-btn { width: 100%; justify-content: center; }
 .rtp-msg { position: relative; }
-.rtp-msg-reply { opacity: 0; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); background: #1a1e2b; color: #cfd5e2; font: 700 11px/1.2 inherit; cursor: pointer; transition: opacity 0.12s ease, border-color 0.12s ease; }
-.rtp-msg:hover .rtp-msg-reply, .rtp-msg-reply:focus { opacity: 1; }
-.rtp-msg-reply:hover { border-color: #f2cf83; color: #f2cf83; }
 .rtp-reply-ref { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #8c95a6; margin-bottom: 3px; padding: 2px 8px; border-left: 2px solid rgba(242,207,131,0.5); background: rgba(255,255,255,0.025); border-radius: 0 5px 5px 0; overflow: hidden; }
 .rtp-reply-ref b { color: #cfd5e2; flex: none; }
 .rtp-reply-ref span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -642,9 +639,11 @@ button.rp-moment:hover, button.rp-log:hover, button.rp-line:hover, button.rp-tr:
 .rtp-msg.slide { animation: rtp-in .22s ease-out; }
 @keyframes rtp-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .rtp-hover { position: absolute; right: 10px; top: -13px; z-index: 2; display: flex; padding: 2px; border: 1px solid rgba(255,255,255,.12); border-radius: 9px; background: #242936; box-shadow: 0 5px 14px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease; }
-.rtp-msg:hover .rtp-hover { opacity: 1; pointer-events: auto; transform: none; }
+.rtp-msg:hover .rtp-hover, .rtp-msg:focus-within .rtp-hover { opacity: 1; pointer-events: auto; transform: none; }
 .rtp-hover button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 26px; border: 0; border-radius: 7px; background: none; color: #cfd6e4; font-size: 14px; cursor: pointer; }
 .rtp-hover button:hover { background: rgba(255,255,255,.1); }
+.rtp-hover button.reply { width: auto; gap: 5px; padding: 0 9px; font-size: 12px; font-weight: 700; }
+.rtp-hover button.reply:hover { color: #f2cf83; }
 .rtp-reacts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .rtp-react { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid rgba(255,255,255,.08); border-radius: 9px; background: rgba(255,255,255,.05); color: #c6cedd; font: 600 12px/1.5 inherit; cursor: pointer; transition: transform .1s ease, background .14s ease; }
 .rtp-react:hover { background: rgba(255,255,255,.1); }

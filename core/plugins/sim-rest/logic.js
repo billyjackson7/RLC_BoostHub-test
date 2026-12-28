@@ -8,18 +8,16 @@
  *   read-failed, no-python, inactive, ended, unlimited, no-human, ot-decided
  */
 
+const { count, pointsOf, weightsOf, pick, play, trimAssists } = require("./stats");
+
 const GAME_SECONDS = 300;
+/** what overtime adds to what happens in a game, as long as the usual one is */
+const OVERTIME_SECONDS = 40;
 const ASSIST_RATE = 0.6; // used when the game's own model has no "assisted" rate
 
 /** @param {string} code */
 function fail(code) {
   return new Error("simrest:" + code);
-}
-
-/** whole number in [0, max] @param {any} v @param {number} max */
-function count(v, max) {
-  const n = Math.floor(Number(v));
-  return Number.isFinite(n) ? Math.max(0, Math.min(max, n)) : 0;
 }
 
 /**
@@ -78,6 +76,8 @@ function rowsOf(ev) {
     shots: Math.max(count(p.shots, 199), count(p.goals, 99)),
     score: count(p.score, 20000),
     demos: count(p.demos, 99),
+    // the hub's own panel says what of the points came from touches (stats.js)
+    ...(p.bonus ? { bonus: count(p.bonus, 999) } : null),
   }));
   return { rows, me };
 }
@@ -118,13 +118,12 @@ function enteredResult(ev, rand = Math.random) {
       scorer.goals++;
       scorer.shots++;
     }
-    for (let over = sum("assists") - score[team], i = side.length - 1; over > 0 && i >= 0; i--) {
-      const cut = Math.min(over, side[i].assists);
-      side[i].assists -= cut;
-      over -= cut;
-    }
+    trimAssists(side, score[team]);
     // Rocket League's points for what was entered: the scoreboard and the MVP go by them
-    for (const p of side) p.score = p.goals * 100 + p.assists * 50 + p.saves * 50 + p.shots * 10;
+    for (const p of side) {
+      p.score = pointsOf(p);
+      delete p.bonus;
+    }
   }
   if (score[0] === score[1]) throw fail("draw");
   const us = score[me.team];
@@ -166,25 +165,28 @@ function playRest(live, rates, poisson, rand) {
 /**
  * The scoreboard handed to the game: what was really played, plus the simulated goals. Each simulated goal goes
  * to someone on the side that scored it (the player too: as far as the game knows, everyone played on), with a
- * shot, and an assist for a team-mate at the game's own assist rate.
+ * shot, and an assist for a team-mate at the game's own assist rate. With `rest` also what else happens in the time
+ * that was left: shots, saves and touches, the more of it the more time, and by everybody's MMR where it is known.
  * @param {any[]} players  from readingFrom
  * @param {number} myTeam
  * @param {{ ours: number, theirs: number }} added  simulated goals per side
  * @param {() => number} rand
  * @param {number} [assistRate]
+ * @param {{ secondsLeft: number, overtime: boolean, mmrOf?: (name: string) => number|null }} [rest] overtime: some of it was simulated
  */
-function scoreboardAfter(players, myTeam, added, rand, assistRate = ASSIST_RATE) {
-  const rows = players.map((p) => ({ ...p }));
+function scoreboardAfter(players, myTeam, added, rand, assistRate = ASSIST_RATE, rest) {
+  const rows = players.map((p) => ({ ...p, ...(rest && rest.mmrOf ? { mmr: rest.mmrOf(p.name) } : null) }));
+  const weight = rest ? weightsOf(rows) : () => 1;
   const give = (/** @type {number} */ team, /** @type {number} */ goals) => {
     const side = rows.filter((p) => p.team === team);
     for (let i = 0; i < goals && side.length; i++) {
-      const scorer = side[Math.min(side.length - 1, Math.floor(rand() * side.length))];
+      const scorer = pick(side, weight, rand);
       scorer.goals++;
       scorer.shots++;
       scorer.score += 110; // goal 100 + shot 10, Rocket League's own points
       const mates = side.filter((p) => p !== scorer);
       if (mates.length && rand() < assistRate) {
-        const helper = mates[Math.min(mates.length - 1, Math.floor(rand() * mates.length))];
+        const helper = pick(mates, weight, rand);
         helper.assists++;
         helper.score += 50;
       }
@@ -192,6 +194,8 @@ function scoreboardAfter(players, myTeam, added, rand, assistRate = ASSIST_RATE)
   };
   give(myTeam, Math.max(0, added.ours));
   give(1 - myTeam, Math.max(0, added.theirs));
+  if (rest) play(rows, (Math.max(0, Math.min(GAME_SECONDS, rest.secondsLeft)) + (rest.overtime ? OVERTIME_SECONDS : 0)) / GAME_SECONDS, rand);
+  for (const p of rows) delete p.mmr;
   return rows;
 }
 

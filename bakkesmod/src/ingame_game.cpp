@@ -481,8 +481,9 @@ void RLCareerCore::ingameInput() {
 		const bool down = io.KeysDown[k];
 		if (down == igKeys_[k]) continue;
 		igKeys_[k] = down;
-		std::snprintf(b, sizeof b, "{\"t\":\"key\",\"k\":%d,\"down\":%s,\"shift\":%s,\"ctrl\":%s}", k, down ? "true" : "false", io.KeyShift ? "true" : "false",
-		              io.KeyCtrl ? "true" : "false");
+		// Alt as the keyboard has it now: after Alt+Tab the window never hears that it came up
+		std::snprintf(b, sizeof b, "{\"t\":\"key\",\"k\":%d,\"down\":%s,\"shift\":%s,\"ctrl\":%s,\"alt\":%s}", k, down ? "true" : "false", io.KeyShift ? "true" : "false",
+		              io.KeyCtrl ? "true" : "false", (GetAsyncKeyState(VK_MENU) & 0x8000) ? "true" : "false");
 		igView_.send(b);
 	}
 	for (ImWchar ch : io.InputQueueCharacters) {
