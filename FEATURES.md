@@ -412,6 +412,9 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Forfeits in ranked.** Opponents give up when hopelessly behind, in teams by vote; you can give up in the pause menu.
 - 🛠️ **Mutators for fun matches.** Unlimited boost, gravity, ball, goals, match length and unlimited jumps in Kick Off, showmatches and your own tournaments, alone or with friends. Off by default; the host decides and friends see the rules before they join. Never in ranked, the RLCS, league matches or 6Mans, and such matches do not count for MMR, records, stats or titles. (Idea: trackscavein)
 - 🛠️ **Crowd at LAN events.** Rocket League's own crowd louder at Majors, Worlds, the EWC and other LANs, or only there. Off by default.
+- 🛠️ **Formats of the big events.** Opens, Majors, LCQ, Worlds and EWC with your own format, playoffs, series lengths, number of teams and places per region.
+- 🛠️ **Analysis.** Your matches in numbers and charts, and a talk about them with the assistant coach.
+- 🛠️ **Staff contracts and loans.** Candidates, contracts and experience for staff; loans for the whole squad.
 - 🛠️ **Forfeits in every match.** The same in career series, tournaments, showmatches and Kick Off: weak and shaky players give up sooner, pros rarely, everybody at 10:0. The game ends with its score and counts as normal. Both sides can be switched off.
 - 🛠️ **Team names on the Tab scoreboard, as in Rocket League:** your club and the opponent when club mates play together (league, tournaments, Majors, national team, Kick Off), otherwise Blue and Orange.
 - 🛠️ **Keys in Rocket League:** search again, search in free play, forfeit and the quick replies on keys you choose (controller and keyboard); the hints name them. The queue bar at a spot of its own, also above the training tracker.
