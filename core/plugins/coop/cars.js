@@ -47,6 +47,7 @@ const hashesOf = (/** @type {any} */ look) => (look && look.wrap ? [look.wrap.bl
 
 /**
  * @param {{ tell: (id: string, type: string, body: any) => void, fast: (id: string, type: string, body: any) => boolean, sure: (id: string, type: string, body: any) => Promise<boolean>,
+ *   motion?: (hash: string, body: number, mine: boolean) => any,
  *   mine: () => any, small: (hash: string) => Buffer | null, have: (hash: string) => string | null, take: (hash: string, data: Buffer) => Promise<string | null>,
  *   show: (list: any[], opts: { host: boolean }) => void, log: any, now?: () => number }} o
  */
@@ -113,9 +114,11 @@ function create(o) {
 
   /** a look with the files on this PC, as the plugin in Rocket League wants it; a picture that is not here is left out */
   function local(/** @type {any} */ look) {
+    const ours = hashesOf(cleanLook(o.mine()));
     const one = (/** @type {any} */ w) => {
       const file = w && o.have(w.hash);
-      return file ? { hash: w.hash, file, body: w.body } : null;
+      // what moves on it came with the picture (car-presets/decal-map.js withMotion); without it the decal stands still
+      return file ? { hash: w.hash, file, body: w.body, ...((o.motion && o.motion(w.hash, w.body, ours.includes(w.hash))) || {}) } : null;
     };
     const wrap = look.wrap ? { blue: one(look.wrap.blue), orange: one(look.wrap.orange) } : null;
     return { code: look.code, wrap: wrap && (wrap.blue || wrap.orange) ? wrap : null, ...(look.bare ? { bare: look.bare } : {}) };

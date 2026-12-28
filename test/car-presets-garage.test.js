@@ -217,7 +217,7 @@ function windowSetup(opts = {}) {
       overlay() {},
     },
   };
-  for (const f of ["look.js", "stage.js", "decal-kit.js", "studio.js", "decals-ui.js", "ui.js"]) {
+  for (const f of ["look.js", "stage.js", "decal-fx.js", "decal-kit.js", "studio.js", "decals-ui.js", "ui.js"]) {
     const file = path.join(PLUGIN, f);
     delete require.cache[require.resolve(file)];
     require(file)(ctx);

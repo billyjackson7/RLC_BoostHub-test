@@ -143,10 +143,10 @@ function panelHtml(t, v) {
 
 const NUMBERS = /** @type {const} */ (["goals", "assists", "saves", "shots"]);
 
-/** a number between - and +; key: what its two buttons are called for the pad @param {string} key @param {string} data @param {number} n @param {{ min?: number, name: string, busy: boolean }} o */
+/** a number between - and +; key: what its two buttons are called for the pad @param {string} key @param {string} data @param {number} n @param {{ min?: number, max?: number, name: string, busy: boolean }} o */
 function stepper(key, data, n, o) {
   const b = (/** @type {number} */ by, /** @type {string} */ sign) =>
-    `<button type="button" class="simrest-pm" data-action="simrest-step" ${data} data-by="${by}" data-focus-key="${key}.${by < 0 ? "less" : "more"}" aria-label="${esc(o.name)} ${sign}"${o.busy ? " disabled" : by < 0 && n <= (o.min || 0) ? ' aria-disabled="true"' : ""}>${sign}</button>`;
+    `<button type="button" class="simrest-pm" data-action="simrest-step" ${data} data-by="${by}" data-focus-key="${key}.${by < 0 ? "less" : "more"}" aria-label="${esc(o.name)} ${sign}"${o.busy ? " disabled" : (by < 0 ? n <= (o.min || 0) : n >= (o.max ?? 99)) ? ' aria-disabled="true"' : ""}>${sign}</button>`;
   return `<span class="simrest-step">${b(-1, "−")}<b>${n}</b>${b(1, "+")}</span>`;
 }
 
@@ -160,18 +160,17 @@ function setHtml(t, X, v) {
   const us = d.myTeam;
   const why = X.whyNot(d);
   const open = X.openGoals(d);
-  const scored = (/** @type {number} */ team) => d.players.reduce((/** @type {number} */ n, /** @type {any} */ p) => n + (p.team === team ? p.goals : 0), 0);
   const side = (/** @type {number} */ team, /** @type {string} */ name) => `<div class="simrest-side${team === us ? " mine" : ""}">
       <div class="simrest-row head"><span class="simrest-team">${esc(name)}</span>${NUMBERS.map((k) => `<span>${esc(t(T[k]))}</span>`).join("")}<span>${esc(t(T.points))}</span></div>
       ${d.players
-        .map((/** @type {any} */ p, /** @type {number} */ i) => (p.team !== team ? "" : `<div class="simrest-row${p.me ? " me" : ""}"><span class="simrest-name">${esc(p.name)}</span>${NUMBERS.map((k) => stepper(`simrest.${i}.${k}`, `data-i="${i}" data-key="${k}"`, p[k], { name: `${p.name}: ${t(T[k])}`, min: k === "shots" ? p.goals : 0, busy: v.busy })).join("")}<span class="simrest-pts">${p.score}</span></div>`))
+        .map((/** @type {any} */ p, /** @type {number} */ i) => (p.team !== team ? "" : `<div class="simrest-row${p.me ? " me" : ""}"><span class="simrest-name">${esc(p.name)}</span>${NUMBERS.map((k) => stepper(`simrest.${i}.${k}`, `data-i="${i}" data-key="${k}"`, p[k], { name: `${p.name}: ${t(T[k])}`, min: k === "shots" ? p.goals : 0, max: k === "assists" ? X.mostAssists(d, p) : k === "shots" ? 199 : 99, busy: v.busy })).join("")}<span class="simrest-pts">${p.score}</span></div>`))
         .join("")}
     </div>`;
   const off = v.busy ? " disabled" : "";
   return `<div class="simrest-panel simrest-set"><div class="simrest-title">${esc(t(T.set))}</div>
     <div class="simrest-now">
       <span class="simrest-team mine">${esc(v.names.mine)}</span>
-      <span class="simrest-score">${stepper("simrest.us", `data-team="${us}"`, d.score[us], { name: v.names.mine, min: scored(us), busy: v.busy })}<span class="simrest-dash">–</span>${stepper("simrest.them", `data-team="${1 - us}"`, d.score[1 - us], { name: v.names.opp, min: scored(1 - us), busy: v.busy })}</span>
+      <span class="simrest-score">${stepper("simrest.us", `data-team="${us}"`, d.score[us], { name: v.names.mine, min: X.leastScore(d, us), busy: v.busy })}<span class="simrest-dash">–</span>${stepper("simrest.them", `data-team="${1 - us}"`, d.score[1 - us], { name: v.names.opp, min: X.leastScore(d, 1 - us), busy: v.busy })}</span>
       <span class="simrest-team">${esc(v.names.opp)}</span>
     </div>
     <div class="ml-actions simrest-tools">

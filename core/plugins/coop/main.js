@@ -702,6 +702,12 @@ module.exports = function activate(ctx) {
 
   const bmSvc = () => (ctx.services.has("bm-plugin") ? safe("bm-plugin", () => ctx.services.get("bm-plugin"), null) : null);
   const game = makeGame({ ctx, log, bm: bmSvc });
+  /** the bots are in the lobby: original bots with quick chat get the one who writes for them (bot-tuning, originalChat) */
+  const botsIn = (/** @type {any} */ r) => {
+    const svc = r && r.ok && ctx.services.has("bot-ranks") ? ctx.services.get("bot-ranks") : null;
+    if (svc && typeof svc.matchOn === "function") svc.matchOn();
+    return r;
+  };
   const bmSend = (body) => {
     const b = bmSvc();
     const { cmd, ...rest } = body;
@@ -856,6 +862,10 @@ module.exports = function activate(ctx) {
     mine: lookOf,
     small: (hash) => (decalsSvc() ? safe("decal", () => decalsSvc().small(hash), null) : null),
     have: (hash) => (decalsSvc() ? safe("decal", () => decalsSvc().fileOf(hash), null) : null),
+    motion: (hash, body, mine) => {
+      const s = decalsSvc();
+      return s && typeof s.motion === "function" ? safe("decal", () => s.motion(hash, body, mine), {}) : {};
+    },
     take: (hash, data) => (decalsSvc() ? Promise.resolve(safe("decal", () => decalsSvc().take(hash, data), null)) : Promise.resolve(null)),
     show: (list, o) => {
       const bm = bmSvc();
@@ -1011,7 +1021,7 @@ module.exports = function activate(ctx) {
       lanLobby: setting("lanLobby") === true,
       freeplay: freeplayAfter(),
       prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
-      spawnBots: (c, map) => game.spawnBots(c, run.num, map),
+      spawnBots: (c, map) => game.spawnBots(c, run.num, map).then(botsIn),
       reports: (c) => game.reports(c),
       bmSend,
       status: () => game.pluginStatus(),
@@ -1888,7 +1898,7 @@ module.exports = function activate(ctx) {
       lanLobby: setting("lanLobby") === true,
       freeplay: freeplayAfter(),
       prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
-      spawnBots: (cars, map) => game.spawnBots(cars, run.num, map),
+      spawnBots: (cars, map) => game.spawnBots(cars, run.num, map).then(botsIn),
       reports: (cars) => game.reports(cars),
       bmSend,
       status: () => game.pluginStatus(),

@@ -8,7 +8,7 @@
  *   read-failed, no-python, inactive, ended, unlimited, no-human, ot-decided
  */
 
-const { count, pointsOf, weightsOf, pick, play, trimAssists } = require("./stats");
+const { count, pointsOf, weightsOf, pick, play, trimAssists, coverSaves } = require("./stats");
 
 const GAME_SECONDS = 300;
 /** what overtime adds to what happens in a game, as long as the usual one is */
@@ -97,7 +97,7 @@ function readingOf(ev) {
  * the career counts them.
  * Goals of the score that nobody has (only the score was changed) go to somebody of that team, or the match would end
  * 5:3 with two scorers' goals. The player's own numbers stay as entered: their team-mates get them, the player only
- * when there is nobody else.
+ * when there is nobody else. Assists that cannot be go and saves get the shots they were (stats.js, issue 134).
  * @param {any} ev { score: [blue, orange], overtime, players }
  * @param {() => number} [rand]
  * @returns {{ result: ReturnType<typeof playRest>, players: any[] }}
@@ -114,16 +114,20 @@ function enteredResult(ev, rand = Math.random) {
     const others = side.filter((/** @type {any} */ p) => p !== me && !p.me);
     const takers = others.length ? others : side;
     for (let open = score[team] - sum("goals"); open > 0 && takers.length; open--) {
-      const scorer = takers[Math.min(takers.length - 1, Math.floor(rand() * takers.length))];
+      // somebody whose assists still fit then, before a team-mate who set up all of the others
+      const free = takers.filter((/** @type {any} */ p) => p.goals + p.assists < score[team]);
+      const list = free.length ? free : takers;
+      const scorer = list[Math.min(list.length - 1, Math.floor(rand() * list.length))];
       scorer.goals++;
       scorer.shots++;
     }
     trimAssists(side, score[team]);
-    // Rocket League's points for what was entered: the scoreboard and the MVP go by them
-    for (const p of side) {
-      p.score = pointsOf(p);
-      delete p.bonus;
-    }
+  }
+  coverSaves(rows);
+  // Rocket League's points for what was entered: the scoreboard and the MVP go by them
+  for (const p of rows) {
+    p.score = pointsOf(p);
+    delete p.bonus;
   }
   if (score[0] === score[1]) throw fail("draw");
   const us = score[me.team];
@@ -195,8 +199,40 @@ function scoreboardAfter(players, myTeam, added, rand, assistRate = ASSIST_RATE,
   give(myTeam, Math.max(0, added.ours));
   give(1 - myTeam, Math.max(0, added.theirs));
   if (rest) play(rows, (Math.max(0, Math.min(GAME_SECONDS, rest.secondsLeft)) + (rest.overtime ? OVERTIME_SECONDS : 0)) / GAME_SECONDS, rand);
+  // also what was played before: Rocket League counts a save of a ball the own side sent on goal, without a shot for anybody
+  coverSaves(rows);
   for (const p of rows) delete p.mmr;
   return rows;
+}
+
+/**
+ * A game the career counts without a scoreboard (league:modelledGame): it knows the user's numbers and draws everybody
+ * else's by themselves, so the user could save more than anybody shot. The same rules as everywhere (stats.js).
+ * @param {any} game what modelledGame made: { ourLines, theirLines, ourShots, theirShots, ourAssists, theirAssists ... }
+ * @param {any} userId
+ * @returns {{ id: any, shots: number, assists: number }[]} what changed for whom, for the players' season
+ */
+function fitModelled(game, userId) {
+  if (!game || !Array.isArray(game.ourLines) || !Array.isArray(game.theirLines)) return [];
+  const rows = [game.ourLines, game.theirLines].flatMap((lines, team) => lines.map((/** @type {any} */ line) => ({ line, team, me: line.id === userId, goals: count(line.goals, 99), assists: count(line.assists, 99), saves: count(line.saves, 99), shots: count(line.shots, 199), score: 0 })));
+  for (const team of [0, 1]) {
+    const side = rows.filter((p) => p.team === team);
+    trimAssists(side, side.reduce((n, p) => n + p.goals, 0));
+  }
+  coverSaves(rows);
+  const changed = [];
+  for (const { line, team, assists, shots } of rows) {
+    const by = { id: line.id, shots: shots - count(line.shots, 199), assists: assists - count(line.assists, 99) };
+    if (!by.shots && !by.assists) continue;
+    line.shots = shots;
+    line.assists = assists;
+    if (line.points != null) line.points += by.shots * 10 + by.assists * 50;
+    const total = team ? "theirShots" : "ourShots";
+    if (game[total] != null) game[total] += by.shots;
+    if (line.id === userId && game.you) Object.assign(game.you, { assists, shots });
+    changed.push(by);
+  }
+  return changed;
 }
 
 /**
@@ -239,4 +275,4 @@ function ratesBy(rates, chance) {
   return { ...rates, ours: total * share, theirs: total * (1 - share), otShare: 0.5 + (p - 0.5) * 0.7 };
 }
 
-module.exports = { GAME_SECONDS, readingOf, enteredResult, ratesBy, readingFrom, playRest, scoreboardAfter, resultFile, count };
+module.exports = { GAME_SECONDS, readingOf, enteredResult, ratesBy, readingFrom, playRest, scoreboardAfter, fitModelled, resultFile, count };

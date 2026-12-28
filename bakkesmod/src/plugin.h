@@ -44,6 +44,7 @@
 #include "forfeit.h"
 #include "kickoff.h"
 #include "binds.h"
+#include "owner.h"
 #include "notices.h"
 #include "keys.h"
 #include "board.h"
@@ -122,6 +123,7 @@ private:
 	struct OwnDecal {
 		std::string id, name, fold, hash;
 		std::string file;   // the picture ready for the game, "" while it is not (asked for with "decal-want")
+		std::string anim, map, design;  // one that moves (wraps.h Ref)
 		fs::path thumb;
 		int body = 0;
 	};
@@ -272,6 +274,9 @@ private:
 		std::future<wraps::Pixels> loading;
 		wraps::Pixels pixels;
 		void *colour = nullptr, *mask = nullptr;
+		std::shared_ptr<const anim::Moves> moves;  // what moves on it (anim_game.cpp); nullptr: it stands still
+		void* d3d = nullptr;                  // the Direct3D texture behind `colour`, while it moves (holds a reference)
+		int64_t madeAt = 0;
 		int64_t startedAt = 0, usedAt = 0;
 		int tries = 0;
 		bool failed = false;
@@ -281,6 +286,7 @@ private:
 		bool waiting = true;                  // its decal is not on yet: looked at in every picture
 		int64_t firstAt = nowMs(), seenAt = 0;
 		int tints = 0;                        // how often it got its colours
+		std::string wears;                    // the decal that is on it now, by its key; "" none
 	};
 	std::map<std::string, WrapPic> wrapPics_;  // by wraps::Ref::key()
 	std::map<uintptr_t, WrapCar> wrapCars_;
@@ -298,7 +304,7 @@ private:
 	std::set<uintptr_t> crewDone_;            // the players who wear theirs
 	uobj::FName gameName(const char* text);
 	uobj::ObjectList freshList(uobj::ObjectList had);
-	void* makeTexture(const std::vector<uint8_t>& bgra, bool colours);
+	void* makeTexture(const std::vector<uint8_t>& bgra, bool colours, int side, bool drawable = false);
 	void dropTexture(void* tex);
 	bool alive(void* object);
 	WrapPic* wrapPic(const wraps::Ref& ref, int64_t now);
@@ -320,6 +326,21 @@ private:
 	bool skinTaken(const std::string& key, wraps::Raw* out);
 	std::string skinEmpty();                                 // where it was read, for the log
 	bool madeByGame(void* object);
+	void* d3dOf(void* texture);               // the Direct3D texture behind one of ours, with a reference (pictures_game.cpp)
+	// anim_game.cpp: decals that move
+	void animFrame(int64_t now);              // once a picture, after wrapsFrame with the same time
+	void animDrop(WrapPic& pic);
+	void animStop();
+	bool carSeen(void* car, void* mesh);
+	std::string animReport();
+	/** how a decal that moves is worked out on this car: whole, smaller, or standing still */
+	wraps::Ref animRef(const wraps::Ref& ref, bool mine);
+	void animCost(int64_t now);               // what they cost this PC, every few seconds
+	anim::Budget animBudget_;
+	int64_t animCostAt_ = 0;
+	uint32_t animSeen_ = 0;
+	double animSpent_ = 0;
+	int64_t animLookAt_ = 0, animUsedAt_ = 0, animOut_ = 0;
 	void handleCrewLook(const Json& c);
 	void crewTick(int64_t now);               // every tick
 	int dressPlayer(CarWrapper& car, PriWrapper& pri, int team, const CodeTeam& look);  // 0 not yet, 1 has it, 2 done
@@ -970,7 +991,9 @@ private:
 	void bindsTick();                         // from tick(), every 200 ms
 	void endMatchBinds(const char* why);      // every key we changed gets back what it had
 	void leaveMatchBinds();                   // the match is RL Career Hub's own: its keys stay, the chosen ones go back
+	void otherHubArmed();                     // ... and what else BoostHub left here goes, if it is gone
 	void cleanStaleBinds();                   // a match's keys that stayed in binds.cfg
+	bool hubFileAlive();                      // hub.json: BoostHub runs
 	binds::Sign bindsSign();                  // did BoostHub arm this match, does it run (hub.json, armed.json)
 	binds::Binds readBinds(const std::vector<std::string>& keys);
 	void applyBinds(const std::vector<std::pair<std::string, std::string>>& set);
@@ -990,6 +1013,16 @@ private:
 	binds::Binds bdSeen_;         // the hub's keys as we left them: something else on them is new from the hub
 	binds::Binds bdLeft_;         // the hub's keys as they are not ours to change
 	binds::Binds bdStale_;        // a match's keys found in binds.cfg at the start
+
+	// ------------------------------------------------------------ hubplugin_game.cpp: whose match (owner.h; game thread)
+	void matchOwner();                        // from tick(), and before a name goes on something in the game
+	void giveBack(owner::Give what);          // BoostHub is gone: its orders go
+	bool hubGone();                           // it does not run, and an order of it is still here
+	bool hubOrders() const;                   // an order for a match is still here
+	bool coopOn() const { return !coopRole_.empty() && coopPhase_ != "ended" && coopPhase_ != "idle" && coopPhase_ != "left" && coopPhase_ != "failed"; }
+	owner::Watch owner_;
+	int hubPid_ = 0;                          // the core that sent the last command ("hub"), and when
+	double hubPidAt_ = 0;
 
 	// showroom (game thread, unless atomic)
 	std::atomic<bool> showroom_{false};

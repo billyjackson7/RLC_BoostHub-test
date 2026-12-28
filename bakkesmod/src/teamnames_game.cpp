@@ -40,6 +40,8 @@ void RLCareerCore::handleTeamNames(const Json& c) {
 // read "BLUE" and "ORANGE" (a player's report). Here they are put back in the same frame, before anything is drawn.
 void RLCareerCore::teamNamesFrame() {
 	if (!tnOn_ || tnSetting_) return;
+	matchOwner();  // (a name put on a team stays there: not on one of somebody else's match)
+	if (!tnOn_) return;
 	if (where_ != Where::Offline || gameWrapper->IsInOnlineGame()) return;
 	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
 	if (sw.IsNull()) return;

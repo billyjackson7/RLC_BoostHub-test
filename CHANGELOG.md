@@ -11,13 +11,17 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 
 **Ranks of the time, clan tags for every team, sturdier bots and more** *(built, not released; tests and the plugin's self test pass; not seen in Rocket League yet)*
 - **RLCS History has the ranks of its time** (Will, Mr Figg, issues 121 and 129): Prospect to Grand Champion in 2016, Bronze to Grand Champion from 2017 on, Supersonic Legend only since the game is free. MMR, rank names, emblems and season rewards change with the years, also in a career that goes on from one system to the next. Part of the old MMR limits is estimated, the sources are in docs/research/ranks-by-date.md. Careers of today stay as they are.
-- **A new ranked season starts at 1660 at most** in 2v2 and 3v3, for you and for the whole ladder (jalon, issue 126). Before, somebody with 2000 began the next season at about 1890. 1v1 is unchanged, and the reset can still be switched off.
+- **Ranked: new choice "Strong reset"** (jalon, issue 126) under "At a new season": in 2v2 and 3v3 nobody starts a season above about 1660 MMR, you and the whole ladder alike. The soft reset stays the default and works exactly as before.
 - **Rank S in 6Mans with a big club's contract** (issue 125): for you and for who signed with you, also if you are at such a club already. Small clubs change nothing, and nobody loses the rank again when the contract ends.
+- **Decals can move** (issue 133): nine effects on the new page "Animation" in the decal editor, with templates, or a pattern from a picture of your own. They show in Rocket League on your car and your team mates, and friends with this version see them too. Setting: all, only mine, off. Slow PCs turn it down by themselves.
 - **Every player wears the clan tag of their team** (issue 123), in running careers too. A transfer changes it at once, clans of friends are for players without a team, and no two teams of a region share a tag. Your own choices stay.
 - **The D-pad works again in the plain RL Career Hub** when BoostHub is installed (issue 132). Our plugin only touches the keys for tactics and kickoff calls in matches BoostHub started.
+- **After BoostHub is closed, nothing of it stays** on a match of the plain RL Career Hub in the same Rocket League: names, MMR, clan tags, titles and our menus go back to what the game shows.
 - **Bots that Windows does not let start** ("A community bot crashed while starting", often in the second game of a series): BoostHub starts RLBot's server anew and tries the match once more. Not in matches with friends yet.
 - **The first kickoff waits up to 45 seconds** for bots that take long to load. Press again after 10 seconds to start without them.
 - **An empty message no longer switches off** how a bot plays in the team for the rest of the match, and logs/bots-relay.log says who closed a bot's connection.
+- **Quick chat with "V1 to V3 as in the original"** (jalon, issue 127): a switch of its own under that setting, off by default. The bots play exactly as RL Career Hub makes them and still write in the chat, and they answer yours.
+- **No more results that cannot be** (poggerinho, issue 134): with "Set result" and "Sim the rest" nobody assists their own goal, a team has no more assists than goals, and saves count as shots of the other side. Your own numbers stay as you entered them.
 - **From slipz's pull request 124,** built anew on this version, with thanks for the ideas and the first version:
   - Alt+B opens the browser in the menu inside Rocket League too, and the mouse takes over from the controller right away there. The menu does less work, and Performance mode calms it as well.
   - "Sim the rest" gives shots, saves and points that fit the time that was left and the players' MMR.

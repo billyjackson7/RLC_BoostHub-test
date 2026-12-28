@@ -157,7 +157,9 @@ void RLCareerCore::onLoad() {
 		if (khHolding_) kickoffFrame();
 		perf::Scope each(perf::Frame);
 		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
-		wrapsFrame(nowMs());  // decals of the player's own on every fresh car (wraps_game.cpp)
+		const int64_t wrapsAt = nowMs();
+		wrapsFrame(wrapsAt);  // decals of the player's own on every fresh car (wraps_game.cpp)
+		animFrame(wrapsAt);   // and what moves on them (anim_game.cpp)
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		chatFrame(now);
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
@@ -316,6 +318,7 @@ void RLCareerCore::onUnload() {
 	stopLive("plugin unloaded", true);
 	lockerGiveBack();
 	setShowroom(false);
+	animStop();
 	picturesStop();
 	wrapsForget(nowMs(), true);  // (waits for a picture that is being read)
 	blockInputNow_ = false;
@@ -364,6 +367,7 @@ void RLCareerCore::tick() {
 	const int64_t now = nowMs();
 	const Where before = where_;
 	where_ = where();
+	matchOwner();
 	if (where_ == Where::Freeplay && before != Where::Freeplay) freeplayAt_ = now;
 	if (where_ != Where::Freeplay) resendLook_ = true;
 	if (before == Where::Offline && where_ != Where::Offline) {
@@ -572,6 +576,7 @@ void RLCareerCore::perfTick(int64_t now) {
 void RLCareerCore::handleCommand(const Json& c) {
 	const std::string cmd = c["cmd"].str();
 	freeze::Step step(freeze::Game, "a command", cmd.c_str());
+	if (c["hub"].isNumber()) hubPid_ = c["hub"].asInt(), hubPidAt_ = c["at"].asNumber();
 	if (c["lang"].isString()) {
 		std::string l = c["lang"].str();
 		Lock lk(mx_);
@@ -788,6 +793,7 @@ void RLCareerCore::loadPresetsFile() {
 	for (auto& d : j["decals"].items()) {
 		OwnDecal x;
 		x.id = d["id"].str(), x.name = d["name"].str().substr(0, 80), x.hash = d["hash"].str(), x.file = d["file"].str();
+		x.anim = d["anim"].str(), x.map = d["map"].str(), x.design = d["design"].str();
 		x.fold = foldForSearch(x.name);
 		x.thumb = fromUtf8(d["thumb"].str());
 		x.body = d["body"].asInt();

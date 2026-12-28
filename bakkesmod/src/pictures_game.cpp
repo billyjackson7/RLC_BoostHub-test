@@ -20,6 +20,7 @@
 #include <atomic>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 
 #include "bakkesmod/wrappers/includes.h"
@@ -59,10 +60,24 @@ std::atomic<int> g_waiting{0};
 // long as pictures wait (the way depth.cpp looks at the game's drawing)
 constexpr int kViewports = 44;  // ID3D11DeviceContext::RSSetViewports
 using SetViewports = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, const D3D11_VIEWPORT*);
-SetViewports g_setViewports = nullptr;
-void** g_table = nullptr;
+// the runtime can hand a context another table of functions, or write its own again into one: every table ours stood in is
+// remembered with what was there, so none keeps a way into this DLL once it is gone
+struct Table {
+	void** at = nullptr;
+	std::atomic<SetViewports> was{nullptr};
+};
+Table g_tables[8];
+std::atomic<int> g_tableCount{0};
+SetViewports wasIn(void** table) {
+	const int n = g_tableCount.load(std::memory_order_acquire);
+	for (int i = 0; i < n; i++)
+		if (g_tables[i].at == table) return g_tables[i].was.load();
+	return n ? g_tables[0].was.load() : nullptr;
+}
 ID3D11DeviceContext* g_ctx = nullptr;  // the game's own context (holds a reference)
 ULONGLONG g_lastRead = 0;
+bool g_hooked = false;
+std::atomic<void (*)(void*)> g_each{nullptr};  // called with every call of the game's (anim_game.cpp)
 
 uint32_t kindOf(DXGI_FORMAT f) {
 	switch (f) {
@@ -127,7 +142,8 @@ Done readBack(ID3D11DeviceContext* c, const Shot& s) {
 }
 
 void STDMETHODCALLTYPE onViewports(ID3D11DeviceContext* c, UINT n, const D3D11_VIEWPORT* v) {
-	g_setViewports(c, n, v);
+	if (const SetViewports was = wasIn(*reinterpret_cast<void***>(c))) was(c, n, v);
+	if (auto* fn = g_each.load(std::memory_order_acquire); fn && c == g_ctx) fn(c);
 	if (g_waiting.load(std::memory_order_relaxed) <= 0 || c != g_ctx) return;
 	// reading back waits for the graphics card: one at a time, not more often than the game draws
 	const ULONGLONG now = GetTickCount64();
@@ -156,16 +172,22 @@ bool setEntry(void** table, void* to) {
 }
 /** ours among the context's functions (the graphics driver may write its own again: then ours goes in once more) */
 bool look(ID3D11DeviceContext* c) {
+	g_hooked = true;
 	void** table = *reinterpret_cast<void***>(c);
 	if (table[kViewports] == reinterpret_cast<void*>(&onViewports)) return true;
-	g_setViewports = reinterpret_cast<SetViewports>(table[kViewports]);
-	if (!setEntry(table, reinterpret_cast<void*>(&onViewports))) return false;
-	g_table = table;
-	return true;
+	const int n = g_tableCount.load();
+	int i = 0;
+	while (i < n && g_tables[i].at != table) i++;
+	if (i == static_cast<int>(std::size(g_tables))) return false;
+	g_tables[i].was = reinterpret_cast<SetViewports>(table[kViewports]);
+	if (i == n) g_tables[i].at = table, g_tableCount.store(n + 1, std::memory_order_release);
+	return setEntry(table, reinterpret_cast<void*>(&onViewports));
 }
 void lookAway() {
-	if (g_table && g_table[kViewports] == reinterpret_cast<void*>(&onViewports)) setEntry(g_table, reinterpret_cast<void*>(g_setViewports));
-	g_table = nullptr;
+	const int n = g_tableCount.load();
+	for (int i = 0; i < n; i++)
+		if (g_tables[i].at[kViewports] == reinterpret_cast<void*>(&onViewports)) setEntry(g_tables[i].at, reinterpret_cast<void*>(g_tables[i].was.load()));
+	g_hooked = false;
 }
 
 // ---- on the game thread: the Direct3D texture behind one of the game's textures, found by what it is. The game's
@@ -296,6 +318,21 @@ static bool picturesHook(ID3D11Texture2D* tex) {
 	return g_ctx && look(g_ctx);
 }
 
+/** ours stays among the game's calls for as long as somebody wants them (anim_game.cpp) */
+void picturesKeep() {
+	if (g_ctx && g_each.load()) look(g_ctx);
+}
+void picturesEach(void (*fn)(void*)) { g_each.store(fn, std::memory_order_release); }
+void* RLCareerCore::d3dOf(void* texture) {
+	const int so = reflect_->property(texture, "Resource"), wo = reflect_->property(texture, "SizeX");
+	void* resource = nullptr;
+	int32_t w = 0;
+	if (so <= 0 || wo <= 0 || !uobj::get(texture, static_cast<size_t>(so), &resource) || !resource || !uobj::get(texture, static_cast<size_t>(wo), &w)) return nullptr;
+	ID3D11Texture2D* t = d3dTexture(resource, static_cast<uint32_t>(w), static_cast<uint32_t>(w));
+	if (t && !picturesHook(t)) t->Release(), t = nullptr;
+	return t;
+}
+
 /** a texture of the game is to be read back, big ones too; false: not on the graphics card yet (whole, or `smaller`), ask again */
 bool RLCareerCore::skinWanted(void* texture, const std::string& key, bool smaller) {
 	const int so = reflect_->property(texture, "Resource"), wo = reflect_->property(texture, "SizeX"), ho = reflect_->property(texture, "SizeY");
@@ -419,7 +456,7 @@ void RLCareerCore::picturesTick(int64_t now) {
 	}
 	if (g_waiting.load() > 0) picLastAt_ = now;
 	if (idle) {
-		if (g_table && now - picLastAt_ > 3000) picturesStop();  // nothing waits: the game's drawing is its own again
+		if (g_hooked && !g_each.load() && now - picLastAt_ > 3000) picturesStop();  // nothing waits: the game's drawing is its own again
 		return;
 	}
 	picLastAt_ = now;
@@ -515,7 +552,7 @@ void RLCareerCore::picturesTick(int64_t now) {
 
 /** nothing of ours stays in the game's drawing (the plugin unloads, or no picture waits) */
 void RLCareerCore::picturesStop() {
-	if (g_table) {
+	if (g_hooked) {
 		lookAway();
 		Sleep(60);  // a call that is on its way through ours
 	}

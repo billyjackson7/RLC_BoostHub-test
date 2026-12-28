@@ -692,6 +692,11 @@ void RLCareerCore::freeLook(const Json& c) {
 	freeLook_ = !code.empty() && decodeLoadout(code) ? code : std::string();
 	freeWrapWant_ = freeLook_.empty() ? wraps::Pair{} : wraps::read(c["wrap"], c["bare"]);
 	freeTries_ = 0;
+	// the same decals, but they shall move now, or stand still (the setting "Animated decals"): no fresh car for that
+	if (freePri_ && freeWrap_.key() == freeWrapWant_.key() && freeWrap_.bareKey() == freeWrapWant_.bareKey()) {
+		freeWrap_ = freeWrapWant_;
+		for (auto& kv : wrapCars_) kv.second.mesh = nullptr;  // looked at again with the next picture
+	}
 }
 
 void RLCareerCore::freeLookTick(int64_t now) {
