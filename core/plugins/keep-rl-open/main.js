@@ -599,6 +599,42 @@ module.exports = function activate(ctx) {
     ctx.log.warn("playMatchRlbot not found in this game version: a new team size may load into the open match");
   }
 
+  // ---- bots that Windows did not let start ----
+  if (mainFn("launchBotMatch")) {
+    const AGAIN = require("./again");
+    ctx.hooks.around(
+      "main:launchBotMatch",
+      async (/** @type {Function} */ next, /** @type {any} */ file, /** @type {any} */ append, /** @type {any[]} */ ...rest) => {
+        const where = mainFn("rlbotLogPath");
+        const log = where ? String(where()) : "";
+        const from = append && log ? AGAIN.sizeOf(log) : 0; // without "append" the start empties the file
+        const match = (ctx.game.state() || {}).pendingMatch;
+        const first = await next(file, append, ...rest);
+        if (!first || first.ok || !log || !setting("enabled")) return first;
+        const bots = AGAIN.notStarted(AGAIN.since(log, from));
+        const stillOn = () => match != null && (ctx.game.state() || {}).pendingMatch === match;
+        if (!bots.length || !stillOn()) return first;
+        ctx.log.warn(`Windows did not let ${bots.length} bot(s) start (0xC0000142: ${bots.join(", ")}): RLBotServer is started anew and the match once more`);
+        const status = mainFn("sendStatus");
+        try {
+          const german = ctx.game.language() === "de";
+          if (status) status("starting", german ? "Windows hat die Bots nicht starten lassen. Neuer Versuch..." : "Windows did not let the bots start. Trying once more...", "bots");
+        } catch (e) {
+          /* only a status line */
+        }
+        // the game's own way to end its match starter and RLBotServer; the starter then opens a new one
+        const end = mainFn("shutDownMatchProcesses");
+        if (end) end();
+        await new Promise((r) => setTimeout(r, testRun() ? 0 : AGAIN.WAIT_MS));
+        if (!stillOn()) return first;
+        const second = await next(file, true, rest[0], rest[1], AGAIN.SECOND_MS);
+        ctx.log.info(`the second start ${second && second.ok ? "worked" : "failed too"}`);
+        return second;
+      },
+      { priority: 1000 } // around every other change to the start: the second one is a whole start again
+    );
+  }
+
   // ---- back to the hub after a series ----
   /** @type {any[]} */
   const hubTimers = [];

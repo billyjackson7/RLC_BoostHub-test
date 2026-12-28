@@ -301,7 +301,11 @@ void RLCareerCore::kickoffFrame() {
 		khPadPress_ = false;
 		if (front && khWatch_.settled(now)) pressed = true;
 	}
-	if (!pressed || khPressAt_ > 0) return;
+	if (!pressed) return;
+	if (khPressAt_ > 0) {
+		if (kickoff::startWithoutBots(khPressAt_, now)) releaseKickoff("pressed again, without the bots that still load");
+		return;
+	}
 	khPressAt_ = now;
 	if (kickoff::releaseAfterPress(khBots_, khHoldAt_, khPressAt_, now)) {
 		releaseKickoff(khBots_.started() ? "input, bots ready" : "input");
