@@ -158,6 +158,7 @@ void RLCareerCore::onLoad() {
 		perf::Scope each(perf::Frame);
 		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
 		wrapsFrame(nowMs());  // decals of the player's own on every fresh car (wraps_game.cpp)
+		labFrame();  // LAB
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		chatFrame(now);
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
@@ -315,6 +316,7 @@ void RLCareerCore::onUnload() {
 	stopLive("plugin unloaded", true);
 	lockerGiveBack();
 	setShowroom(false);
+	labStop();  // LAB
 	picturesStop();
 	wrapsForget(nowMs(), true);  // (waits for a picture that is being read)
 	blockInputNow_ = false;
@@ -618,6 +620,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		Lock lk(mx_);
 		for (auto& kv : thumbs_)
 			if (kv.second.missing) kv.second.missing = false, kv.second.used = 0;  // look again
+	} else if (cmd == "lab") {  // LAB
+		labAnim(c);
 	} else if (cmd == "match-look") {
 		matchLook(c);
 	} else if (cmd == "crew-look") {

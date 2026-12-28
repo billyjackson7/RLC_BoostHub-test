@@ -98,6 +98,7 @@ void* RLCareerCore::makeTexture(const std::vector<uint8_t>& bgra, bool colours) 
 	const int32_t side = wraps::kSide;
 	memcpy(p, &side, 4), memcpy(p + 4, &side, 4);
 	p[8] = kBGRA;
+	if (labResolve()) p[12] = 1;  // LAB: one the card can draw into
 	if (!reflect_->call(wrapMaker_, "Create", p, sizeof p)) return nullptr;
 	void* tex = nullptr;
 	memcpy(&tex, p + 16, sizeof tex);

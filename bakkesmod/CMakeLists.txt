@@ -79,6 +79,8 @@ if(RLCC_PLUGIN)
     src/dump.cpp
     src/live.cpp
     src/wraps_game.cpp
+    src/anim_gpu.cpp
+    src/lab_anim.cpp
     src/pictures_game.cpp
     src/showroom.cpp
     src/showroom_ui.cpp
@@ -127,6 +129,10 @@ if(RLCC_PLUGIN)
   target_include_directories(rlcc_menu_preview PRIVATE src "${IMGUI_DIR}")
   target_link_libraries(rlcc_menu_preview PRIVATE rlcc_core d3d11 d3dcompiler windowscodecs ole32)
   set_source_files_properties(${IMGUI_DIR}/imgui_impl_dx11.cpp PROPERTIES COMPILE_OPTIONS "/W0")
+  # LAB: animated decals beside the game, on every graphics card of this PC
+  add_executable(rlcc_anim_bench tools/anim_bench.cpp src/anim_gpu.cpp)
+  target_include_directories(rlcc_anim_bench PRIVATE src)
+  target_link_libraries(rlcc_anim_bench PRIVATE d3d11 dxgi)
   # ImGui's own warnings are not ours to fix
   set_source_files_properties(${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_widgets.cpp PROPERTIES COMPILE_OPTIONS "/W0")
 endif()

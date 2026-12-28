@@ -319,6 +319,11 @@ private:
 	bool skinTaken(const std::string& key, wraps::Raw* out);
 	std::string skinEmpty();                                 // where it was read, for the log
 	bool madeByGame(void* object);
+	void labAnim(const Json& c);              // LAB (lab_anim.cpp)
+	void labFrame();
+	void labStop();
+	bool labResolve();
+	void* d3dOf(void* texture);               // LAB: the Direct3D texture behind one of ours, with a reference
 	void handleCrewLook(const Json& c);
 	void crewTick(int64_t now);               // every tick
 	int dressPlayer(CarWrapper& car, PriWrapper& pri, int team, const CodeTeam& look);  // 0 not yet, 1 has it, 2 done
