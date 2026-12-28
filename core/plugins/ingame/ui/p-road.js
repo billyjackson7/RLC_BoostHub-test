@@ -758,6 +758,12 @@ module.exports = function activate(ctx) {
   const TIER = { G: L("Community", "Community"), D: L("Stufe D", "D-Tier"), C: L("Stufe C", "C-Tier"), B: L("Stufe B", "B-Tier"), A: "RLCS", S: L("Stufe S", "S-Tier") };
   /** how big a cup is, S to G: its class for the styles */
   const rank = (/** @type {any} */ e) => (e.tier === "S" ? "S" : e.official || e.kind ? "A" : String(e.tier || "G"));
+  /** when, how many, how big; another design may have the last one stand out (split up, the letters move by a hair) */
+  const tierLine = (/** @type {any} */ e) => {
+    const line = `${starts(e)}  ·  ${e.mode}v${e.mode}  ·  `;
+    const tier = X(e.official || e.kind ? "RLCS" : TIER[/** @type {keyof typeof TIER} */ (e.tier)] || e.tier);
+    return ctx.info.design ? [line, h("span", { class: `rd-tier t-${rank(e).toLowerCase()}` }, tier)] : line + tier;
+  };
   const STAKE = { open: L("Punkte für Major und Weltmeisterschaft", "Points for the Major and Worlds"), duel: L("Der Platz deiner Region bei der Weltmeisterschaft", "Your region's place at Worlds"), lcq: L("Der letzte Platz bei der Weltmeisterschaft", "The last place at Worlds"), major: L("Punkte für die Weltmeisterschaft", "Points for Worlds"), qualifier: L("Ein Platz im EWC-Finale", "A place in the EWC finals"), worlds: L("Der Weltmeistertitel", "The world title"), ewc: L("Der EWC-Titel", "The EWC title") };
   const MODES = [0, 1, 2, 3];
   const table = { id: "", season: 0, region: "", mode: 0 };
@@ -927,7 +933,7 @@ module.exports = function activate(ctx) {
       const id = "road/cups" + (want.cup ? "/" + want.cup : "");
       // a link of another page points at one cup: it is the selected one
       const items = want.cup ? [...rows].sort((x, y) => Number(y.id === want.cup) - Number(x.id === want.cup)) : rows;
-      const ld = ig.listDetail({ id, items, key: (e) => String(e.id), row: (e) => ({ cls: rank(e) < "B" || rank(e) === "S" ? "rd-cup-gold" : "", art: logo(e), title: e.title, sub: [`${starts(e)}  ·  ${e.mode}v${e.mode}  ·  `, h("span", { class: `rd-tier t-${rank(e).toLowerCase()}` }, X(e.official || e.kind ? "RLCS" : TIER[/** @type {keyof typeof TIER} */ (e.tier)] || e.tier))], side: stateOf(e, mine.get(e.id)) }), detail: (e) => cupNodes(e, page, sc), run: () => toRight(["road/cup/play", "road/cup/enter", "road/cup/server"]) });
+      const ld = ig.listDetail({ id, items, key: (e) => String(e.id), row: (e) => ({ cls: rank(e) < "B" || rank(e) === "S" ? "rd-cup-gold" : "", art: logo(e), title: e.title, sub: tierLine(e), side: stateOf(e, mine.get(e.id)) }), detail: (e) => cupNodes(e, page, sc), run: () => toRight(["road/cup/play", "road/cup/enter", "road/cup/server"]) });
       return { tools, left: { nodes: ig.scroll("road/cups", ld.list) }, right: { nodes: ig.scroll("road/cups/r", ld.detail) } };
     },
   });
