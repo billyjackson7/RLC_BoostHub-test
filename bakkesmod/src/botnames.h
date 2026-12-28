@@ -20,8 +20,23 @@ namespace botnames {
  *  characters that are not ASCII go, spaces are tidied; can be empty */
 std::string plain(const std::string& utf8);
 
+/** the name without what BoostHub puts around it: a clan tag in front ("[ONL] ") and a crew role behind (" | Tester") */
+std::string bare(const std::string& name);
+
 /** how the game reads a name back that was set byte by byte (each byte above 0x7F one broken character) */
 std::string asGameReads(const std::string& utf8);
+
+/** the first n characters of a UTF-8 name (never half a letter) */
+std::string firstChars(const std::string& utf8, size_t n);
+
+/** the user's own name as we set it in the game: plain ASCII as it is, else plain(); "" when nothing readable is left
+ *  (then Rocket League's own name stays) */
+std::string gameName(const std::string& utf8);
+
+/** the user's own line on the scoreboard of a match they are the guest of: Rocket League's name there can have letters its
+ *  scoreboard has no picture for (issue 153). Without the accents, or with other letters in it the career's name; "" when
+ *  the line is to stay as it is */
+std::string guestLine(const std::string& current, const std::string& career);
 
 /** does a player already carry the name we set? As it is, as the game reads it back (asGameReads), or cut at its 32
  *  characters: written again five times a second otherwise */

@@ -15,7 +15,8 @@
 namespace rlcc {
 
 namespace {
-constexpr const char* kProbe = "rlcareer_photos";  // there while the plugin is loaded
+constexpr const char* kPhotos = "rlcareer_photos";  // its pictures on the scoreboard and in the goal replay (on/off)
+constexpr const char* kProbe = kPhotos;             // there while the plugin is loaded
 constexpr int64_t kBackMs = 400, kGiveUpMs = 8000;
 }  // namespace
 
@@ -48,6 +49,31 @@ void RLCareerCore::hubPicturesTick(int64_t now) {
 	logLine("hub pictures: RL Career Hub's plugin loaded anew, " + std::to_string(put) + " of " + std::to_string(hubSettings_.size()) + " settings put back");
 	hubAgainAt_ = 0;
 	hubSettings_.clear();
+}
+
+// ------------------------------------------------------------------ its pictures on a guest's scoreboard (photos.h)
+
+void RLCareerCore::hubPhotosTick(int64_t now) {
+	if (hubAgainAt_) return;  // it is being loaded anew: its settings come back first
+	CVarWrapper cv = cvarManager->getCvar(kPhotos);
+	if (cv.IsNull()) return;
+	const fs::path keep = box_.dir() / L"photos-was.txt";
+	if (!hubPhotos_.begun()) hubPhotos_.begin(readText(keep), now);
+	// (coopGuestServer_ stays until the match is left: the scoreboard after the end counts too)
+	const photos::Step s = hubPhotos_.look(coopGuestServer_ != 0, cv.getStringValue(), now);
+	if (s.keep) writeTextAtomic(keep, *s.keep);
+	if (s.set) {
+		cv.setValue(*s.set);
+		logLine(*s.set == "0" ? "scoreboard pictures: off in a friend's match, RL Career Hub's plugin draws them on the names there"
+		                      : "scoreboard pictures: as they were (" + *s.set + ")");
+	}
+	if (s.forget) removeFile(keep);
+}
+
+void RLCareerCore::hubPhotosLeave() {
+	CVarWrapper cv = cvarManager->getCvar(kPhotos);
+	if (hubAgainAt_ || cv.IsNull()) return;  // (the file is there: the next start puts it back)
+	if (const auto was = hubPhotos_.leave(cv.getStringValue())) cv.setValue(*was);
 }
 
 }  // namespace rlcc

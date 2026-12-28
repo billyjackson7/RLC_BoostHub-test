@@ -193,6 +193,7 @@ No RCON is needed. The plugin reads its inbox every 200 ms; `rlcc_poll` (for exa
 | `items.json` | plugin | `rlcareercore-items` | the game's products; rewritten only when they change |
 | `status.json` | plugin | `rlcareercore-status` | what the plugin does; `at` renewed at least once a second |
 | `presets.json` | core | `rlcareercore-presets` | the loaded career's presets, for `rlcc_editor` |
+| `photos-was.txt` | plugin | text | `rlcareer_photos` as the player had it, while we have it off in a friend's match (crash safety) |
 | `restore.json` | plugin | – | the user's item mod values while a live look is on (crash safety) |
 | `to-game\<ms13>-<n4>.json` | core | `rlcareercore-command` | one command per file, done in name order, then deleted |
 | `to-core\<ms13>-<n4>.json` | plugin | `rlcareercore-event` | one event per file; the core deletes it after reading |
@@ -453,6 +454,11 @@ A friend plays in the user's ranked match (core plugin `coop`; the pure part is 
 - **status.json** says `coop: { role (host, join), match, phase, why, since, me (this game's player name) }`, the host
   also `humans`, `bots`, `blue`, `orange`, `seconds`, `overtime`, `names` (the humans). Phases: host `wait`,
   `opening`, `listening`, `playing`, `ended`; friend `wait`, `joining`, `joined`, `left`; both `failed` with a `why`.
+- **The friend's scoreboard**: RL Career Hub's pictures (`rlcareer_photos`, with it the scorer's picture and banner in
+  the goal replay) are off from joining until the match is left (`photos.h`): its plugin moves them by one fixed step for
+  the panel beside the scoreboard, Rocket League moves the scoreboard further there, and they stood on the names. The
+  player's value waits in `photos-was.txt`, also for the next start after a crash. The friend's own line is shown
+  without letters the scoreboard cannot show (`botnames::guestLine`); the player's name itself stays.
 - Every step is one line in BakkesMod's console (`coop: …`).
 
 ## Training in free play

@@ -308,6 +308,7 @@ void RLCareerCore::onUnload() {
 	clearKickoffHold("plugin unloaded");  // a held kickoff: the game runs again
 	endMatchBinds("plugin unloaded");     // the keys we changed for a match: back
 	if (scorebugHidden_) hubScorebug(false);  // the hub's score line: back
+	hubPhotosLeave();                         // its pictures on the scoreboard too
 	{
 		Lock lk(mx_);
 		notice_.on = false;
@@ -451,6 +452,7 @@ void RLCareerCore::tick() {
 	step("reportTick"), reportTick(now);
 	step("nextMatchTick"), nextMatchTick(now);
 	step("hubPicturesTick"), hubPicturesTick(now);
+	step("hubPhotosTick"), hubPhotosTick(now);
 	step("workshopTick"), workshopTick(now);
 	step("picturesTick"), picturesTick(now);
 	perfTick(now);
