@@ -48,6 +48,7 @@
 #include "keys.h"
 #include "board.h"
 #include "match_length.h"
+#include "crowd.h"
 #include "stage.h"
 #include "stream.h"
 #include "caster.h"
@@ -896,6 +897,18 @@ private:
 	matchlen::Want ml_;                       // game thread
 	uintptr_t mlDone_ = 0;                    // the game (server) whose clock was set
 	int64_t mlGoneSince_ = 0;                 // no match since (the want goes after a while)
+
+	// ------------------------------------------------------------ crowd_game.cpp: how loud Rocket League's crowd is
+	void handleCrowd(const Json& c);          // the core's "crowd" command (game thread)
+	void crowdTick(int64_t now);              // from tick()
+	void crowdGiveBack();                     // the volume the player set in Rocket League
+	void* crowdManager(ServerWrapper sw);
+	crowd::Want crowd_;                       // game thread, like all of it
+	void* crowdManager_ = nullptr;            // the game's sound manager, once found
+	bool crowdSet_ = false;                   // the volume is ours right now
+	int crowdSeeks_ = 0;
+	int64_t crowdAt_ = 0;
+	int64_t crowdGoneSince_ = 0;              // no match since (the want goes after a while)
 
 	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)
 	void handleHoldKickoff(const Json& c);

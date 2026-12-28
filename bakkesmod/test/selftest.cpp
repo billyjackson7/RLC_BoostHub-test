@@ -22,6 +22,7 @@
 #include "stream.h"
 #include "panels.h"
 #include "match_length.h"
+#include "crowd.h"
 #include "coop.h"
 #include "report.h"
 #include "next_match.h"
@@ -741,6 +742,17 @@ static void testBotNames() {
 	// more bots than names: the rest keep theirs; no team of the user: nothing
 	CHECK(plan({{0, "A"}, {0, "B"}}, 0, {"Hyderr"}, {}).size() == 1);
 	CHECK(plan(bots, -1, mine, theirs).empty());
+}
+
+static void testCrowd() {
+	using namespace crowd;
+	Want w = parse(Json::parse(R"({"cmd":"crowd","match":614,"volume":150})"));
+	CHECK(w.on && w.volume == 1.5f && w.match == 614);
+	CHECK(parse(Json::parse(R"({"match":3,"volume":0})")).on);         // silent is an order too
+	CHECK(!parse(Json::parse(R"({"match":3,"volume":-1})")).on);       // as in Rocket League
+	CHECK(!parse(Json::parse(R"({"match":3})")).on);
+	CHECK(!parse(Json::parse(R"({"volume":"loud"})")).on);
+	CHECK(parse(Json::parse(R"({"volume":100000})")).volume == kMax);  // never louder than what was heard and measured
 }
 
 static void testMatchLength() {
@@ -2063,6 +2075,7 @@ int main(int argc, char** argv) {
 	testStream();
 	testPanels();
 	testMatchLength();
+	testCrowd();
 	testBotNames();
 	testWraps();
 	{

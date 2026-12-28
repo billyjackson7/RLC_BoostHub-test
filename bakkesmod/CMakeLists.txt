@@ -97,6 +97,7 @@ if(RLCC_PLUGIN)
     src/depth.cpp
     src/ingame_game.cpp
     src/matchlen_game.cpp
+    src/crowd_game.cpp
     src/botchat_game.cpp
     src/report_game.cpp
     src/nextmatch_game.cpp
