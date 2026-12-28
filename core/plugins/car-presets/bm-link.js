@@ -101,7 +101,8 @@ let counter = 0;
 function send(dir, cmd, payload, now = Date.now()) {
   const p = typeof dir === "string" ? { inbox: path.join(dir, "to-game") } : dir;
   const file = path.join(p.inbox, queueName(now, counter++));
-  writeJsonAtomic(file, command(cmd, payload, now));
+  // hub: this BoostHub's process. Once it is gone, what it ordered for a match goes too (bakkesmod/src/owner.h)
+  writeJsonAtomic(file, { ...command(cmd, payload, now), hub: process.pid });
   return file;
 }
 

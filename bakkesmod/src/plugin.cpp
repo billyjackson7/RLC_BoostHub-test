@@ -363,6 +363,7 @@ void RLCareerCore::tick() {
 	const int64_t now = nowMs();
 	const Where before = where_;
 	where_ = where();
+	matchOwner();
 	if (where_ == Where::Freeplay && before != Where::Freeplay) freeplayAt_ = now;
 	if (where_ != Where::Freeplay) resendLook_ = true;
 	if (before == Where::Offline && where_ != Where::Offline) {
@@ -570,6 +571,7 @@ void RLCareerCore::perfTick(int64_t now) {
 void RLCareerCore::handleCommand(const Json& c) {
 	const std::string cmd = c["cmd"].str();
 	freeze::Step step(freeze::Game, "a command", cmd.c_str());
+	if (c["hub"].isNumber()) hubPid_ = c["hub"].asInt(), hubPidAt_ = c["at"].asNumber();
 	if (c["lang"].isString()) {
 		std::string l = c["lang"].str();
 		Lock lk(mx_);

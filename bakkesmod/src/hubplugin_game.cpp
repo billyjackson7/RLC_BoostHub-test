@@ -50,4 +50,82 @@ void RLCareerCore::hubPicturesTick(int64_t now) {
 	hubSettings_.clear();
 }
 
+// ------------------------------------------------------------------ BoostHub is gone: its orders too (owner.h)
+
+bool RLCareerCore::hubOrders() const {
+	return gm_.on || !careerName_.empty() || !careerAvatar_.empty() || !clanNames_.empty() || !qc_.token.empty() || board_.on || hubLineOff_ || tnOn_ || bnOn_ ||
+	       !boardNames_.empty() || !tfxWear_.empty() || ml_.seconds > 0 || funJumps_ || ff_.any() || kh_.on || khHolding_ || matchLook_ || !crewLooks_[0].empty() ||
+	       !crewLooks_[1].empty() || nm_.stage != nextmatch::Stage::Off || casterOn_ || igWant_ || igMatch_;
+}
+
+/** two signs, so a file that could not be written never makes a running BoostHub look gone */
+bool RLCareerCore::hubGone() {
+	{
+		std::lock_guard<std::recursive_mutex> lk(mx_);
+		if (!hubOrders() && freeLook_.empty()) return false;
+	}
+	if (hubPid_ && processRuns(hubPid_, hubPidAt_)) return false;
+	return !hubFileAlive();
+}
+
+void RLCareerCore::matchOwner() {
+	owner::Seen s;
+	const Where w = where();
+	s.match = w == Where::Offline || w == Where::Online;
+	if (s.match) {
+		ServerWrapper sw = w == Where::Offline ? gameWrapper->GetGameEventAsServer() : gameWrapper->GetOnlineGame();
+		if (!sw.IsNull()) s.server = static_cast<uintptr_t>(sw.memory_address);
+		s.coop = coopOn() || coopDone(sw);
+	}
+	s.armed = bdActive_ && bdMarked_ && !bdSawMatch_;
+	s.now = nowMs();
+	const owner::Give g = owner_.look(s, [this] { return hubGone(); });
+	if (g != owner::Give::Nothing) giveBack(g);
+}
+
+void RLCareerCore::giveBack(owner::Give what) {
+	const Json off = Json::object();
+	bool menu, orders;
+	{
+		std::lock_guard<std::recursive_mutex> lk(mx_);
+		orders = hubOrders();
+		menu = gm_.on || !careerName_.empty() || !careerAvatar_.empty() || !clanNames_.empty() || !qc_.token.empty();
+		careerName_.clear();  // (before the menu's "off", which puts the name on once more)
+	}
+	if (orders) {
+		logLine(what == owner::Give::All ? "BoostHub is closed and this match is not its: names, scoreboard, menu and all the rest are the game's again"
+		                                 : "BoostHub is closed: what it had ordered for its matches goes");
+		if (menu) handleGameMenu(off);  // the pause and end menu, the clan tags, your picture, the quick chat
+		endBoard("BoostHub is closed");
+		hubLineOff_ = false;  // RL Career Hub's score line: boardTick gives it back now
+		if (tnOn_) handleTeamNames(off);
+		if (bnOn_) handleBotNames(off);
+		if (!boardNames_.empty()) handleBoardNames(off);
+		if (!tfxWear_.empty()) handleTitleFx(off);
+		ml_ = matchlen::Want{};
+		funJumps_ = false;
+		clearForfeit("BoostHub is closed");
+		clearKickoffHold("BoostHub is closed");
+		matchLook_.reset();
+		if (!crewLooks_[0].empty()) handleCrewLook(off);
+		if (!crewLooks_[1].empty()) {
+			Json friends = Json::object();
+			friends.set("from", "friends");
+			handleCrewLook(friends);
+		}
+		if (nm_.stage != nextmatch::Stage::Off) handleNextMatch(off);
+		if (casterOn_) handleCaster(off);
+		if (igWant_ || igMatch_) {  // only after a crash: a BoostHub that closes says so itself
+			Json ig = Json::object();
+			ig.set("on", false);
+			ig.set("match", false);
+			handleIngame(ig);
+		}
+	}
+	if (what == owner::Give::All && !freeLook_.empty()) {
+		freeLook(off);
+		logLine("BoostHub is closed: your own car in free play too");
+	}
+}
+
 }  // namespace rlcc
