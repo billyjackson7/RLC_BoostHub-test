@@ -50,6 +50,59 @@ bool hubHolds(const Binds& now) {
 	return false;
 }
 
+bool armedLook(const Binds& now) {
+	for (const std::string& k : hubKeys()) {
+		const std::string bind = get(now, k);
+		if (!isCareerBind(bind) || !withoutCareer(bind).empty()) return false;
+	}
+	return true;
+}
+
+Binds learn(const Binds& user, const Binds& now) {
+	Binds out = user;
+	for (const std::string& k : hubKeys()) {
+		auto it = now.find(k);
+		if (it == now.end()) continue;
+		const std::string rest = withoutCareer(it->second);
+		if (!isCareerBind(it->second) || !rest.empty()) out[k] = rest;
+	}
+	return out;
+}
+
+Binds fromCfg(const std::string& text) {
+	Binds out;
+	for (size_t at = 0; at < text.size();) {
+		size_t end = text.find('\n', at);
+		if (end == std::string::npos) end = text.size();
+		const std::string line = text.substr(at, end - at);
+		at = end + 1;
+		if (line.rfind("bind ", 0) != 0) continue;
+		const size_t open = line.find('"'), close = line.rfind('"');
+		if (open == std::string::npos || close <= open) continue;
+		std::string key = line.substr(5, open - 5);
+		while (!key.empty() && key.back() == ' ') key.pop_back();
+		if (isHubKey(key)) out[key] = line.substr(open + 1, close - open - 1);
+	}
+	return out;
+}
+
+bool freshMark(const Json& j, int64_t now) {
+	if (!j.isObject() || j["kind"].str() != "rlcareercore-armed" || !j["at"].isNumber()) return false;
+	const double age = static_cast<double>(now) - j["at"].asNumber();
+	return age > -5000 && age <= static_cast<double>(kMarkMs);
+}
+
+bool ours(const Binds& now, const Binds& user, const Sign& s, bool active, bool marked) {
+	if (s.marked) return true;
+	// the everyday state, no armed match: with BoostHub open the keys are kept yours all the time
+	if (!armedLook(now)) return active || s.alive;
+	if (!s.alive) return false;  // armed, and not by us: RL Career Hub's own match
+	if (!s.marks || s.coop || (active && marked)) return true;
+	for (const std::string& k : hubKeys())
+		if (!user.count(k) || !get(user, k).empty()) return false;
+	return true;  // you have nothing on these keys: this is how they always look
+}
+
 const char* actionKey(int a) {
 	static const char* k[kActions] = {"tacticUp", "tacticDown", "kickoffLeft", "kickoffRight"};
 	return a >= 0 && a < kActions ? k[a] : "";
@@ -157,6 +210,13 @@ Plan planMatch(const Config& c, const Binds& user, const Binds& now, const Binds
 		if (get(now, k) != kv.second) p.set.push_back({k, kv.second});
 	}
 	return p;
+}
+
+Binds recordOf(const Binds& restore, const Binds& user) {
+	Binds out = restore;
+	if (user.empty()) return out;
+	for (const std::string& k : hubKeys()) out.emplace(k, get(user, k));
+	return out;
 }
 
 std::vector<std::pair<std::string, std::string>> planRestore(const Binds& restore, const Binds& ours, const Binds& now,
