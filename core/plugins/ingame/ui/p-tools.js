@@ -204,8 +204,25 @@ module.exports = function activate(ctx) {
       ...d.places.flatMap(player),
     ];
   }
+  /**
+   * The six attributes of a player as values (plugin "attributes"): the editor here and the World editor (p-worlds.js).
+   * @param {{ shape: any, edited: boolean } | null} a @param {number} rating @param {boolean} user
+   * @param {(shape: any) => void} set the six offsets, null: back to normal @returns {any[]}
+   */
+  function attrValues(a, rating, user, set) {
+    const A = RLC.attributes;
+    if (!a || !A) return [];
+    const now = A.model.valuesOf(rating, a.shape);
+    const [min, max] = A.model.range(rating);
+    const note = A.note(user);
+    return [
+      { id: "hat", head: A.TITLE },
+      ...A.KEYS.map((k) => ({ id: "at/" + k, type: "num", label: A.LABEL[k].name, about: `${A.does(k)}\n${note}`, min, max, step: 1, jump: 5, fmt: String, value: now[k], set: (v) => set(A.model.shift(a.shape, rating, k, v)) })),
+      a.edited ? { id: "at/back", type: "go", art: ctx.icon("refresh", 28), label: A.TEXT.back, sub: user ? A.TEXT.backUser : A.TEXT.backText, about: "", run: () => set(null) } : null,
+    ].filter(Boolean);
+  }
   // "My world" (p-world.js) is made of the same rows
-  ig.tools = { values, turn, write, first, pick: (/** @type {[any, any[], any?]} */ ...a) => pick(...a), clubDraft, clubData, clubValues, chevron };
+  ig.tools = { attrValues, values, turn, write, first, pick: (/** @type {[any, any[], any?]} */ ...a) => pick(...a), clubDraft, clubData, clubValues, chevron };
 
   /** the first data of a page: then its list is there, and the selection goes to it */
   async function first(page, load) {
@@ -354,6 +371,10 @@ module.exports = function activate(ctx) {
       one("form", L("Form", "Form"), -5, 5, 2, null, signed),
       one("morale", L("Moral", "Morale"), 0, 100, 10),
       { ...one("out", L("Verletzt, Tage", "Injured, days"), 0, 180, 7, L("So lange fällt er aus. 0: er ist fit.", "This is how long he is out. 0: he is fit.")), set: (v) => ((p.out = v), later("out/" + p.id, () => ED().invoke("player.change", { id: p.id, what: "out", value: v }))) },
+      ...attrValues(p.attrs, p.rating, p.isUser, (shape) => {
+        p.attrs = { shape: shape || p.attrs.shape, edited: !!shape };
+        store("player", p.id, "attrs", shape);
+      }),
       { id: "hc", head: L("Vertrag und Geld", "Contract and money") },
       p.teamId === -1 ? null : one("contractSeasons", L("Vertrag, Saisons", "Contract, seasons"), 1, 6, 1),
       { ...one("wage", L("Lohn pro Woche", "Wage a week"), 0, 10000000, 1000, null, money), amount: true, step: 50, long: 500 },

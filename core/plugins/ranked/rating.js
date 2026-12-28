@@ -58,7 +58,7 @@ const RULES = {
   placements: 10,
   resetKeep: 0.8, // above the anchor, 80 % of the distance stays
   resetAnchor: { team: 1435, solo: 1110 },
-  resetAt: 0.607, // how far into Grand Champion II the highest start of a season is (2v2 and 3v3: 1660)
+  resetAt: 0.607, // the strong reset: how far into Grand Champion II the highest start is (2v2 and 3v3: 1660)
   minMmr: 0,
   maxMmr: 3600,
 };
@@ -251,10 +251,21 @@ function unstretch(mmr, mode, top = "real") {
 
 // ------------------------------------------------------------------ seasons
 
+/** the soft reset at a season start: above the anchor the distance shrinks, below nothing changes (`top`: the
+ *  world's top, see stretch: the reset is done on the compact scale) */
+function softReset(mmr, mode, top) {
+  if (stretches(mode, top)) return stretch(softReset(unstretch(mmr, mode, top), mode), mode, top);
+  const a = Number(mode) === 1 ? RULES.resetAnchor.solo : RULES.resetAnchor.team;
+  const m = num(mmr, 0);
+  if (m <= a) return Math.round(m);
+  return Math.round(a + (m - a) * RULES.resetKeep);
+}
+
 /**
- * Where a new season starts at most in 2v2 and 3v3: in Grand Champion II, about 1660. Read from the rank table, so it
- * moves with it. 1v1 has none: nobody has a number for it (docs/ranked-season-reset.md: what is known and what is not).
- * Only for today's ladder (`top` "real" or "compact"): the number says nothing about the rank systems of earlier years.
+ * The strong reset (the setting "seasonReset", never on by itself): in 2v2 and 3v3 nobody starts a season above
+ * resetCap, in Grand Champion II, about 1660, read from the rank table. Below that and in 1v1 it is the soft reset. The
+ * number is a player's, not Psyonix' (docs/ranked-season-reset.md), and it is one of today's ladder (`top` "real" or
+ * "compact"): the rank systems of earlier years have no strong reset.
  */
 const todays = (top) => top == null || top === "real" || top === "compact";
 function resetCap(mode, top) {
@@ -262,20 +273,10 @@ function resetCap(mode, top) {
   const b = bounds(mode);
   return Math.round(b[GC1 + 1] + (b[GC1 + 2] - b[GC1 + 1]) * RULES.resetAt);
 }
-/**
- * The reset at a season start, on the MMR as it is shown: above the anchor the distance shrinks, below nothing changes,
- * and in 2v2 and 3v3 nobody starts above resetCap: whoever was well above 1800 is back at about 1660. A world with
- * another `top` (an earlier rank system) goes over the compact scale, without the cap.
- */
-function softReset(mmr, mode, top) {
-  if (!todays(top)) return Math.round(stretch(shrink(unstretch(mmr, mode, top), mode), mode, top));
-  return Math.round(Math.min(resetCap(mode, top), shrink(mmr, mode)));
-}
-/** above the anchor resetKeep of the distance stays, below it everything */
-function shrink(mmr, mode) {
-  const a = Number(mode) === 1 ? RULES.resetAnchor.solo : RULES.resetAnchor.team;
-  const m = num(mmr, 0);
-  return m <= a ? Math.round(m) : a + (m - a) * RULES.resetKeep;
+function strongReset(mmr, mode, top) {
+  const cap = resetCap(mode, top);
+  // on the MMR as it is shown (the compact scale differs from it only above the cap)
+  return Number.isFinite(cap) ? Math.min(cap, softReset(mmr, mode)) : softReset(mmr, mode, top);
 }
 /** the lowest MMR that lands on the cap: whoever was above it is "reset", everybody else keeps his place below */
 const resetFrom = (mode, top) => {
@@ -543,6 +544,7 @@ module.exports = {
   afterIdle,
   teamGame,
   softReset,
+  strongReset,
   resetCap,
   resetFrom,
   placementGain,

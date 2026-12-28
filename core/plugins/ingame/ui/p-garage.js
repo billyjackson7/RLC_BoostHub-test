@@ -117,6 +117,7 @@ module.exports = function activate(ctx) {
     return { preset: { name: p.name, items, orange: null, colors, ...(wrap && !kitOn() ? { wrap: { blue: wrap } } : {}) }, team: side };
   }
   function wear(look, wait) {
+    if (ig.backdrop) stand(look, st.v);
     clearTimeout(sendTimer);
     sendTimer = setTimeout(() => {
       const key = JSON.stringify(look);
@@ -124,6 +125,23 @@ module.exports = function activate(ctx) {
       sent = key;
       call("live", look).then((r) => r && r.ok === false && (sent = ""), () => (sent = ""));
     }, wait || 0);
+  }
+  // the menu in its own window: the car stands on its own stage (ui/backdrop.js), without Rocket League too
+  let stood = "";
+  let asked = "";
+  let standing = 0;
+  let tries = 0;
+  function stand(look, v) {
+    const o = v || {};
+    const key = JSON.stringify([look, o.clubKit, o.club, o.own, o.useBody, o.drivenBody]);
+    if (key === stood) return;
+    if (key !== asked) tries = 0;
+    stood = asked = key;
+    clearTimeout(standing);
+    standing = setTimeout(() => cp().showCar(ig.backdrop.car, look, v).then((/** @type {string} */ r) => {
+      // its real shape was not to be had yet (Rocket League's folder and the item list come later): a few more times
+      if (r && r !== "shape" && key === stood && ++tries < 6) stood = "";
+    }).catch((/** @type {any} */ e) => ctx.log.warn("the car on the stage: " + (e && e.message))), 60);
   }
   const onCar = () => st.v && st.cat && wear(lookNow(preset(), st.team, st.peek), 120);
   const peek = (x) => {
@@ -143,8 +161,20 @@ module.exports = function activate(ctx) {
       dressing = false;
     }
   }
+  /** the active preset on the stage of the window; before a career the player's own car */
+  async function standNow() {
+    if (!st.cat) st.cat = await cp().catalogue().catch(() => null);
+    if (!st.cat || here()) return;
+    const v = ig.career() ? await call("state").catch(() => null) : null;
+    if (here()) return;
+    if (own()) await own().load();
+    const p = v && v.data && (v.data.presets[v.data.active] || v.data.presets[0]);
+    stand(p ? lookNow(p, "blue", null) : { preset: { name: "", items: {}, orange: null, colors: {} }, team: "blue" }, v);
+  }
   async function dressNow() {
-    if (here() || !ig.career() || document.hidden || !cp()) return;
+    if (here() || document.hidden || !cp()) return;
+    if (ig.backdrop) await standNow();
+    if (!ig.career()) return;
     const s = await call("bmState").catch(() => null);
     if (!s || !s.alive || !s.liveAllowed || s.where !== "freeplay") return void (sent = "");
     if (!(s.live && s.live.on)) sent = "";
@@ -159,7 +189,7 @@ module.exports = function activate(ctx) {
   setInterval(() => {
     const c = ig.career();
     const who = c ? String(c.id || c.userTeamId || "career") : "";
-    if (who === dressedFor && Date.now() - dressedAt < 5000) return;
+    if (who === dressedFor && ((ig.backdrop && ig.away) || Date.now() - dressedAt < 5000)) return;
     if (who !== dressedFor) sent = "";
     dressedFor = who;
     dressedAt = Date.now();
@@ -318,6 +348,12 @@ module.exports = function activate(ctx) {
     ctx.ui.toast(t(L("Gespeichert. Du findest ihn bei {car}.", "Saved. You find it with {car}."), { car: name("body", r.decal.body) }), "success");
     page.draw();
   }
+  /** a code for a special decal; the car it is made for comes with it */
+  async function redeemCode(page) {
+    const d = await own().redeem();
+    if (d) wearWrap(page, d.id);
+    else page.draw();
+  }
   /** the rows above Rocket League's own decals */
   function ownRows(page, about) {
     const q = cp().fold(st.query).trim();
@@ -327,12 +363,13 @@ module.exports = function activate(ctx) {
     return [
       h("h3", { class: "gr-group" }, t(L("Eigene Aufkleber", "Your own decals"))),
       q ? null : ig.row({ key: "gr/own/new", i: 0, title: L("Neuer Aufkleber", "New decal"), sub: L("Malen, hochladen oder von einer KI machen lassen", "Paint one, upload one or have an AI make it"), cls: "gr-item", art: h("span", { class: "gr-plus" }, "+"), run: () => ownDecal(page, null) }),
+      q || !own().codes || !own().codes() ? null : ig.row({ key: "gr/own/code", i: 1, title: L("Code einlösen", "Redeem a code"), sub: L("Für einen besonderen Aufkleber", "For a special decal"), cls: "gr-item", art: h("span", { class: "gr-plus" }, ctx.icon("star", 26)), run: () => redeemCode(page) }),
       ...mine.map((d, i) => {
         const look = () => {
           peek({ wrap: d.id });
           about(d);
         };
-        const r = ig.row({ key: "gr/own/" + d.id, i: i + 1, first: d.id === on, title: d.name, sub: d.id === on && !d.none ? L("Nochmal drücken: bearbeiten, weitergeben", "Press again: edit, hand on") : null, cls: "gr-item", art: own().pic(d, "gr-pic gr-own"), side: d.id === on ? ctx.icon("check", 26) : null, run: () => ownDecal(page, d.id) });
+        const r = ig.row({ key: "gr/own/" + d.id, i: i + 1, first: d.id === on, title: d.name, sub: d.id === on && !d.none ? (d.ours ? own().pressAgain(d) : L("Nochmal drücken: bearbeiten, weitergeben", "Press again: edit, hand on")) : null, cls: "gr-item", art: own().pic(d, "gr-pic gr-own"), side: d.id === on ? ctx.icon("check", 26) : null, run: () => ownDecal(page, d.id) });
         r.addEventListener("focus", look);
         r.addEventListener("mouseenter", () => ctx.input.pointer && look());
         return r;
@@ -629,6 +666,7 @@ module.exports = function activate(ctx) {
         { label: L("Umbenennen", "Rename"), value: "name" },
         full() ? null : { label: L("Kopie erstellen", "Make a copy"), value: "copy" },
         { label: L("Code einfügen", "Paste a code"), value: "code" },
+        ig.only("button:edit-in-game") ? { label: L("Im Spiel bearbeiten", "Edit in game"), value: "game" } : null,
         presets().length > 1 ? { label: L("Löschen", "Delete"), value: "del", kind: "danger" } : null,
       ].filter(Boolean),
     });
@@ -651,6 +689,7 @@ module.exports = function activate(ctx) {
       save();
       page.draw();
     } else if (pick === "code") code(page);
+    else if (pick === "game") (await cp().editInGame(at, st.team)) && ctx.invoke("rocketLeague").catch(() => {});
     else if (pick === "del") {
       const yes = await ctx.ui.choice({ title: cp().presetName(p), text: L("Das Preset ist danach weg.", "The preset is gone afterwards."), options: [{ label: L("Löschen", "Delete"), value: 1, kind: "danger" }, { label: L("Behalten", "Keep it"), value: 0 }] });
       if (!yes) return;

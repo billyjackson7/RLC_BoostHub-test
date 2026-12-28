@@ -52,7 +52,9 @@ if (require("./tuning").fewThreads({ threads: require("os").cpus().length, memGB
  * fetches it himself. The usual bots stand ready behind it (relay/standin.py).
  *
  * Original bots (setting "originalBots"): V1 to V3 exactly as RL Career Hub makes them, nothing of the above. Only the
- * quick test of a preset and BH_BrainV1 still go through us, and ranked keeps its relay as a mere observer.
+ * quick test of a preset and BH_BrainV1 still go through us, and ranked keeps its relay as a mere observer. With
+ * "originalChat" (off) they talk all the same: a process beside the bots watches the match (watch.js), and no bot has a
+ * relay in front, in ranked neither.
  */
 
 const fs = require("fs");
@@ -62,6 +64,7 @@ const T = require("./tuning");
 const P = require("./presets");
 const BR = require("./brain");
 const QC = require("../ranked/quick-chat");
+const makeWatch = require("./watch");
 const { createStore } = require("./preset-store");
 
 const WRAPPED = ["playerStrength", "switchStrengths", "strengthOn", "formOn", "worseOn"];
@@ -143,7 +146,7 @@ module.exports = function activate(ctx) {
     } catch (e) {
       warnOnce("presets", e);
     }
-    return { ...P.withPresets(cfg, sides), presets: sides };
+    return { ...P.withPresets(cfg, sides), presets: sides, ownChat: { chatAmount: cfg.chatAmount, chatOpponents: cfg.chatOpponents } };
   }
 
   // ---------------------------------------------------------------- bot presets
@@ -768,6 +771,15 @@ module.exports = function activate(ctx) {
     return own;
   }
 
+  /** the language of the bots' lines */
+  function chatLang(cfg) {
+    try {
+      return T.chatLanguage(cfg.chatLanguage, ctx.game.language());
+    } catch (e) {
+      return T.chatLanguage(cfg.chatLanguage, "");
+    }
+  }
+
   /** the game's toml rewritten to start our relay; the hub's own command goes into the spec. Returns a log word;
    *  `p.toml`: the file to start the car from. */
   function chain(shared, cfg, p) {
@@ -781,12 +793,7 @@ module.exports = function activate(ctx) {
     const boot = T.pythonBoot(exe, RELAY_DIR, specPath);
     const out = T.chainToml(text, boot);
     if (!out) return "";
-    let lang = "en";
-    try {
-      lang = T.chatLanguage(cfg.chatLanguage, ctx.game.language());
-    } catch (e) {
-      lang = T.chatLanguage(cfg.chatLanguage, "");
-    }
+    const lang = chatLang(cfg);
     const spec = {
       v: 1,
       timeline: p.timeline,
@@ -1462,6 +1469,53 @@ module.exports = function activate(ctx) {
   }
   let originalSaid = null;
 
+  /**
+   * The original bots' quick chat (setting "originalChat", off): a process beside the bots watches the match and talks for
+   * them (watch.js, relay/watcher.py). It then also keeps ranked's record of the match, so not even the marked opponent
+   * has our relay in front (watchOnly).
+   */
+  const watch = makeWatch({ log, python: pythonExe, script: path.join(RELAY_DIR, "watcher.py"), env: () => process.env });
+  /** original bots play no preset, so a preset does not say how much they talk either: the quick chat settings do */
+  const originalCfg = () => {
+    const cfg = config();
+    return { ...cfg, ...cfg.ownChat };
+  };
+  function talks(cfg) {
+    return ctx.settings.get("originalChat") === true && cfg.chatAmount !== "off" && !!pythonExe() && ctx.hooks.has("main:launchBotMatch");
+  }
+  /** the match being built or played; one with friends outside the career has no number */
+  const matchKey = () => String((ctx.game.state() || {}).pendingMatch ?? "free");
+  /** a bot of the match is built the original way: true when the watching process is there for it */
+  function watched(player, slot, cfg, difficulty) {
+    if (!talks(cfg)) return false;
+    const p = plan(player, slot, cfg, difficulty);
+    if (!p || p.noChat) return false; // RLCS and EWC matches, when nobody is to chat there
+    watch.seen(matchKey(), { name: p.name, quick: p.quick, timeline: p.timeline, tilt: p.quickTilt });
+    return true;
+  }
+  /** the match (every game of a series anew) is on: alone from the game's own start, with friends from the co-op's */
+  function watchMatch() {
+    try {
+      const cfg = originalCfg();
+      if (ctx.settings.get("originalBots") !== true || !talks(cfg)) return watch.stop(), false;
+      const on = watch.start(matchKey(), (/** @type {any} */ parts) => ({
+        ...parts,
+        chat: { amount: cfg.chatAmount, lang: chatLang(cfg), opponents: cfg.chatOpponents, sorry: cfg.chatSorry, where: cfg.chatWhere, box: chatBox(cfg), ranked: Boolean(parts.timeline) },
+        log: logFile(),
+      }));
+      if (on) log.info(`original bots: their quick chat comes from beside the match (${cfg.chatAmount})`);
+      return on;
+    } catch (e) {
+      warnOnce("original chat", e);
+      return false;
+    }
+  }
+  if (ctx.hooks.has("main:launchBotMatch")) {
+    ctx.hooks.after("main:launchBotMatch", (r) => {
+      if (r && r.ok) watchMatch();
+    });
+  }
+
   if (ctx.hooks.has("main:botTomlFor")) {
     ensureWrapped() || log.warn("setup/player-bots.js was not found yet: tried again at the first match");
     ctx.hooks.around("main:botTomlFor", (next, player, points, difficulty, slot, ...rest) => {
@@ -1471,12 +1525,16 @@ module.exports = function activate(ctx) {
           const match = (ctx.game.state() || {}).pendingMatch;
           if (originalSaid !== match) log.info("original bots: this match's bots play as RL Career Hub makes them");
           originalSaid = match;
-          return watchOnly(toml, player, slot, config());
+          const cfg = originalCfg();
+          if (watched(player, slot, cfg, difficulty)) return toml;
+          watch.forget();
+          return watchOnly(toml, player, slot, cfg);
         } catch (e) {
           warnOnce("original bots", e);
         }
         return toml;
       }
+      watch.forget();
       let p = null;
       let cfg = null;
       try {
@@ -1813,6 +1871,8 @@ module.exports = function activate(ctx) {
       if (ctx.settings.get("rehearsedTeams") !== true || ctx.settings.get("originalBots") === true || !HM.ready(hiveDir())) return [];
       return (rehearsedTeams() || []).flatMap((t) => t.ids);
     },
+    /** co-op: the host's bots are in the lobby (original bots with quick chat: the watching process joins them) */
+    matchOn: () => watchMatch(),
     /** does anybody chat in RLCS and EWC matches (the player's own Quick Chat box goes by it too, car-presets) */
     proChat: () => config().chatPro,
     difficultyRanks: (state) => difficultyRanks(state || ctx.game.state()),
@@ -1830,6 +1890,7 @@ module.exports = function activate(ctx) {
       if (timer) clearTimeout(timer);
       flush();
       unwrap();
+      watch.stop();
       removeSystems();
       current = null;
     },

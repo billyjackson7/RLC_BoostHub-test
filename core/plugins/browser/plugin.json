@@ -4,8 +4,8 @@
   "title": { "de": "Browser", "en": "Browser" },
   "version": "0.1.0",
   "description": {
-    "de": "Y, YouTube, Twitch und Boostcord in einem Fenster mit vier Tabs, über dem Menü in Rocket League und im Hub. Alt+B öffnet es, L1/R1 wechselt den Tab.",
-    "en": "Y, YouTube, Twitch and Boostcord in one window with four tabs, over the menu inside Rocket League and in the hub. Alt+B opens it, L1/R1 switches the tab."
+    "de": "Y, YouTube, Twitch und Boostcord in einem Fenster mit vier Tabs, über dem Menü in Rocket League und im Hub. B öffnet es, am Controller View oder das Touchpad, L1/R1 wechselt den Tab.",
+    "en": "Y, YouTube, Twitch and Boostcord in one window with four tabs, over the menu inside Rocket League and in the hub. B opens it, on a controller View or the touchpad, L1/R1 switches the tab."
   },
   "features": [
     { "de": "Vier Tabs, die offen bleiben, wie du sie verlassen hast", "en": "Four tabs that stay as you left them" },
@@ -26,7 +26,7 @@
       "key": "shortcut",
       "type": "boolean",
       "default": true,
-      "label": { "de": "Alt+B öffnet den Browser", "en": "Alt+B opens the browser" }
+      "label": { "de": "Taste für den Browser: B, am Controller View oder Touchpad", "en": "Button for the browser: B, on a controller View or the touchpad" }
     },
     {
       "key": "blur",

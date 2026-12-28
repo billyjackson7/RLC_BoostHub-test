@@ -9,7 +9,7 @@
  * (boostcord.js), and Y is the game's own Y window, framed by the browser: it lies in the game's part of the page, so
  * while its tab is open the browser steps out of the way of keys and controller and only keeps its bars.
  *
- * Keys: Alt+B opens and closes, L1/R1 (1/3, Q/E) the tabs, B / Esc one page back, on a tab's first page out of the browser.
+ * Keys: B, on the controller View or Create / the touchpad, opens and closes (input.js "browser"; Alt+B still does), L1/R1 (1/3, Q/E) the tabs, B / Esc one page back, on a tab's first page out of the browser.
  */
 module.exports = function activate(ctx) {
   const A = ctx.browserAddress || (typeof require === "function" ? require("./address") : null);
@@ -345,12 +345,18 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ keys and controller
 
+  /** a window of its own over everything is up (the awards ceremony): the browser does not open over it */
+  const modalUp = () => (ctx.focus.modals || []).some((/** @type {Element} */ x) => x.isConnected);
   const nested = () => {
     const top = overlays().top();
     return !!top && (!win || top !== win.el);
   };
   RLC.ui.onAction(
     (/** @type {string} */ action, /** @type {string} */ source) => {
+      if (action === "browser") {
+        if (ctx.settings.get("shortcut") !== false && inCareer() && !nested() && !RLC.shell.pickerOpen && !RLC.shell.sideOpen && (win || !modalUp())) toggle();
+        return true;
+      }
       if (!win || nested() || RLC.shell.pickerOpen || RLC.shell.sideOpen) return false;
       if (action === "quick") return true; // the quick list would open unseen behind the browser
       // the tabs: L1/R1, on the keyboard 1/3 and Q/E; while Y is open Q/E are its own (For you / Following)
@@ -373,7 +379,7 @@ module.exports = function activate(ctx) {
   let alt = false;
   window.addEventListener("keydown", (e) => {
     if (e.key === "Alt") alt = true;
-    else if (e.code === "KeyB" && (e.altKey || alt) && !e.ctrlKey && !e.repeat && ctx.settings.get("shortcut") !== false && inCareer() && !nested()) {
+    else if (e.code === "KeyB" && (e.altKey || alt) && !e.ctrlKey && !e.repeat && ctx.settings.get("shortcut") !== false && inCareer() && !nested() && (win || !modalUp())) {
       e.preventDefault();
       e.stopImmediatePropagation();
       toggle();
@@ -402,7 +408,7 @@ module.exports = function activate(ctx) {
     render: () => {
       if (!inCareer()) return null;
       const n = total();
-      return h("button", { class: ingame ? "ig-ib rlc-no-focus" : "bb-head", tabindex: "-1", title: "Browser (Alt+B)", "aria-label": "Browser", onclick: () => open() }, ctx.icon("globe", ingame ? 22 : 18), n ? h("em", null, n > 99 ? "99+" : String(n)) : null);
+      return h("button", { class: ingame ? "ig-ib rlc-no-focus" : "bb-head", tabindex: "-1", title: "Browser (B)", "aria-label": "Browser", onclick: () => open() }, ctx.icon("globe", ingame ? 22 : 18), n ? h("em", null, n > 99 ? "99+" : String(n)) : null);
     },
   });
   RLC.browser = { open, close, toggle, isOpen: () => !!win, unread: total };

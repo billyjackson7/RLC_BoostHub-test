@@ -141,11 +141,14 @@ test("ranks by date: the season reset of today stops at today's ladder, the kept
   const old = seed("s6");
   R.useSystem("s6");
   const was = places(old, 2);
-  W.seasonReset(old, 3, {});
+  W.seasonReset(old, 3, {}, { strong: true }); // (chosen or not: earlier years only know the soft one)
+  assert.equal(old.usual, undefined);
   const now = places(old, 2);
   assert.ok(now[0] > 1660 && now[0] < was[0] && now[0] > now[1] && now[1] > now[2], `${was} -> ${now}`);
   assert.ok(E.systemOf("s6").ranks.includes(R.rankOf(now[2], 2).i));
   // a new system after it: the ladder from before the reset (the measure for every place) is on the same scale
+  // (a strong reset of today's ladder leaves one: here it is put in by hand)
+  old.usual = { 2: places(old, 2), 3: places(old, 3) };
   const before = JSON.parse(JSON.stringify(old.usual));
   W.setTop(old, "s10");
   R.useSystem("s10");

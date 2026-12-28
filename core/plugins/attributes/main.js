@@ -12,6 +12,10 @@ const M = require("./model");
  *   - OFF (and a little MEC) decide who scores, PAS who assists, DEF who saves: the totals stay the game's,
  *   - OFF, MEC and PAS open a game, DEF, DEM and COM close it (opening): more or fewer goals for both sides. The six
  *     offsets add up to zero, so the ratio of the two sides' goals stays exactly what the overalls make it.
+ *
+ * Values set by hand (edit): kept on the player (model.js, EDITED), so everything above reads them like any others. The
+ * editor plugin sets them in a career, the World editor in a world file: from there they get onto the players of a new
+ * career, or of a Kick Off, when its league is made.
  */
 /** @param {any} ctx */
 module.exports = function activate(ctx) {
@@ -89,11 +93,71 @@ module.exports = function activate(ctx) {
       if (!state || id == null || !key) return false;
       const data = store.get(state);
       if (!data.grown) data.grown = {};
+      const was = (data.grown[id] || {})[key] || 0;
       data.grown[id] = M.grow(data.grown[id], key, by);
+      // values set by hand go on growing from where they were set
+      const p = (state.players || []).find((/** @type {any} */ x) => x && x.id === id);
+      const own = p && M.clean(p[M.EDITED]);
+      if (own) p[M.EDITED] = M.clean({ ...own, [key]: own[key] + (data.grown[id][key] || 0) - was });
       memo.state = null;
       return key;
     },
+    /** for the editor: a player's six offsets, and whether they were set by hand */
+    view: (/** @type {any} */ player) => ({ shape: shape(player), edited: !!M.clean(player && player[M.EDITED]) }),
+    /** sets a player's values by hand ({ off: 3, ... }), or puts them back to normal (null); false: not six numbers */
+    edit: (/** @type {any} */ player, /** @type {any} */ values) => {
+      if (!player) return false;
+      const own = values == null ? null : M.clean(values);
+      if (values != null && !own) return false;
+      if (own) player[M.EDITED] = own;
+      else delete player[M.EDITED];
+      memo.state = null;
+      return true;
+    },
   });
+
+  // ------------------------------------------------------------------ the World editor (outside of any career)
+
+  const any = { anyCareer: true };
+  /** the playstyle of somebody in the World editor: what his values are worked out from there */
+  ctx.actions.register("style", (/** @type {any} */ q) => (q && q.name ? styleOf({ name: String(q.name), custom: !!q.made, bot: q.bot || undefined }) : null));
+  if (["world:checkWorld", "world:applyWorld", "engine:generateLeague"].every((id) => ctx.hooks.has(id))) {
+    // the game builds a world again from the fields it knows, whenever one is opened, saved, sent or read
+    ctx.hooks.around("world:checkWorld", (/** @type {Function} */ next, /** @type {any} */ world, /** @type {any[]} */ ...rest) => {
+      const out = next(world, ...rest);
+      if (!world || !world[M.WORLD] || !out || !out.world) return out;
+      const own = safe("world", () => M.worldOf(world[M.WORLD], new Set((out.world.players || []).map((/** @type {any} */ p) => p.id))), null);
+      if (own) out.world[M.WORLD] = own;
+      return out;
+    }, any);
+    // the list of worlds says that one has some
+    if (ctx.hooks.has("world:summary")) ctx.hooks.around("world:summary", (/** @type {Function} */ next, /** @type {any} */ world, /** @type {any[]} */ ...rest) => {
+      const n = Object.keys((world && world[M.WORLD]) || {}).length;
+      return n ? { ...next(world, ...rest), [M.WORLD]: n } : next(world, ...rest);
+    }, any);
+    ctx.hooks.around("world:applyWorld", (/** @type {Function} */ next, /** @type {any} */ real, /** @type {any} */ world, /** @type {any[]} */ ...rest) => {
+      const out = next(real, world, ...rest);
+      const own = world && world[M.WORLD];
+      if (own && out) {
+        const names = new Map((world.players || []).map((/** @type {any} */ p) => ["c:" + p.id, M.nameKey(p.name)]));
+        out[M.EDITED] = Object.fromEntries(Object.entries(own).map(([k, v]) => [names.get(k) || k, v]));
+      }
+      return out;
+    }, any);
+    ctx.hooks.around("engine:generateLeague", (/** @type {Function} */ next, /** @type {any} */ opts, /** @type {any[]} */ ...rest) => {
+      const state = next(opts, ...rest);
+      const own = opts && opts.real && opts.real[M.EDITED];
+      if (own && state)
+        safe("new league", () => {
+          for (const p of state.players || []) {
+            const k = p && !isUser(state, p) ? M.nameKey(p.name) : "";
+            const v = k && Object.hasOwn(own, k) ? M.clean(own[k]) : null;
+            if (v) p[M.EDITED] = v;
+          }
+        }, null);
+      return state;
+    }, any);
+  } else ctx.log.warn("the World editor has changed: a world keeps no attributes");
 
   // ------------------------------------------------------------------ simulated games
 

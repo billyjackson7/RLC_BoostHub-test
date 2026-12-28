@@ -132,6 +132,26 @@
       }
     },
     {
+      "key": "originalChat",
+      "type": "boolean",
+      "default": false,
+      "showIf": {
+        "key": "originalBots"
+      },
+      "section": {
+        "de": "Original-Bots",
+        "en": "Original bots"
+      },
+      "label": {
+        "de": "Quick-Chat der Original-Bots",
+        "en": "Quick chat of the original bots"
+      },
+      "description": {
+        "de": "Die Bots schreiben, obwohl sie wie im Original spielen: Ein Programm neben dem Match schaut nur zu und schreibt für sie, an ihrem Spiel ändert sich nichts. Wie oft, in welcher Sprache und in welchen Turnieren, bestimmen die Quick-Chat-Einstellungen unten. Auf deinen Quick-Chat antworten sie, spielen aber nicht danach. Gilt ab dem nächsten Match.",
+        "en": "The bots write although they play as in the original: a program beside the match only watches and writes for them, nothing about how they play changes. How often, in which language and in which tournaments is up to the quick chat settings below. They answer your quick chat but do not play by it. From the next match."
+      }
+    },
+    {
       "key": "waitBots",
       "type": "boolean",
       "default": true,

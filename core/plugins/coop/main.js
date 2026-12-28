@@ -702,6 +702,12 @@ module.exports = function activate(ctx) {
 
   const bmSvc = () => (ctx.services.has("bm-plugin") ? safe("bm-plugin", () => ctx.services.get("bm-plugin"), null) : null);
   const game = makeGame({ ctx, log, bm: bmSvc });
+  /** the bots are in the lobby: original bots with quick chat get the one who writes for them (bot-tuning, originalChat) */
+  const botsIn = (/** @type {any} */ r) => {
+    const svc = r && r.ok && ctx.services.has("bot-ranks") ? ctx.services.get("bot-ranks") : null;
+    if (svc && typeof svc.matchOn === "function") svc.matchOn();
+    return r;
+  };
   const bmSend = (body) => {
     const b = bmSvc();
     const { cmd, ...rest } = body;
@@ -1015,7 +1021,7 @@ module.exports = function activate(ctx) {
       lanLobby: setting("lanLobby") === true,
       freeplay: freeplayAfter(),
       prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
-      spawnBots: (c, map) => game.spawnBots(c, run.num, map),
+      spawnBots: (c, map) => game.spawnBots(c, run.num, map).then(botsIn),
       reports: (c) => game.reports(c),
       bmSend,
       status: () => game.pluginStatus(),
@@ -1146,7 +1152,7 @@ module.exports = function activate(ctx) {
     // the names with clan tags (clan-tag plugin) when the match brought them; the queue's own matches bring none
     const clans = menuOn && !career && !!match && !!match.playerName && ctx.services.has("clan-tag");
     const clan = clans ? { playerName: match.playerName, clanNames: match.clanNames, clanScored: match.clanScored, clanChat: ctx.services.get("clan-tag").chatEnabled() } : null;
-    const cmd = M.menuCommand({ on: menuOn, mode, career, label, title, canSearch: canSearch && nextOn, quick, clan, lang: de ? "de" : "en", me: nameNow(), end: /** @type {any} */ (globalThis).__rlcIngameHost ? false : undefined });
+    const cmd = M.menuCommand({ on: menuOn, mode, career, label, title, canSearch: canSearch && nextOn, quick, clan, lang: de ? "de" : "en", me: nameNow(), end: ctx.menu?.inGame ? false : undefined });
     if (!cmd) return;
     if (clans) bmSend({cmd:"team-names",blue:match.blueName || (de?"Blau":"Blue"),orange:match.orangeName || "Orange"});
     bmSend(cmd);
@@ -1892,7 +1898,7 @@ module.exports = function activate(ctx) {
       lanLobby: setting("lanLobby") === true,
       freeplay: freeplayAfter(),
       prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
-      spawnBots: (cars, map) => game.spawnBots(cars, run.num, map),
+      spawnBots: (cars, map) => game.spawnBots(cars, run.num, map).then(botsIn),
       reports: (cars) => game.reports(cars),
       bmSend,
       status: () => game.pluginStatus(),

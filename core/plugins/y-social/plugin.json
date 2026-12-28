@@ -67,7 +67,8 @@
   "defaultEnabled": true,
   "provides": [
     "social-feed",
-    "y-posts"
+    "y-posts",
+    "ai-writer"
   ],
   "settings": [
     {

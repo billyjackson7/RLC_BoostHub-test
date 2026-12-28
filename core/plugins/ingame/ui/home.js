@@ -1,6 +1,9 @@
 "use strict";
 
-/** The career's menu: a few big entries; each slides away to the left and brings its own list. Play is two presses. */
+/**
+ * The career's menu: a few big entries; each slides away to the left and brings its own list. Play is two presses. The
+ * first screen, with those entries, is a file of its own (ui/root.js): each design has its own one.
+ */
 module.exports = function activate(ctx) {
   const ig = ctx.ig;
   if (!ig) return;
@@ -26,7 +29,6 @@ module.exports = function activate(ctx) {
     return { d, s, over: !!safe(() => career().seasonOver(), false), choices: (ig.notMine && ig.notMine() ? null : d && d.choices) || [], busy: !!(s.next || s.running) };
   }
 
-  const brand = (f) => h("div", { class: "g-brand" }, crest(f.crest, f.club), h("div", null, h("b", null, f.name), h("span", null, f.club)));
   /** the week in five small days; it runs while the calendar moves */
   function week(d) {
     const days = (d.d && d.d.advance && d.d.advance.days) || [];
@@ -36,7 +38,7 @@ module.exports = function activate(ctx) {
 
   const menuHints = (back) => () => [["confirm", L("Auswählen", "Select")], ["back", back], ...(RLC.shell.sideAvailable ? [["menuR", L("Freunde", "Friends")]] : [])];
 
-  // ------------------------------------------------------------------ the first list
+  // ------------------------------------------------------------------ where the menus stand
 
   /** one place for each menu: its list and all its pages stand there (Play has its own for ranked and training) */
   const PLACE = { "road-to-pro": "career", career: "career", team: "team", garage: "garage", competitions: "cups", wealth: "money", social: "social", stats: "stats" };
@@ -56,52 +58,31 @@ module.exports = function activate(ctx) {
     go("play");
   }
 
-  ig.screens.set("home/root", {
-    // the scene stays as it is while the light goes down the list, whatever is selected
-    shot: "home",
-    sig: () => JSON.stringify([ig.facts(), ig.groups().map((g) => [g.id, ig.badgeOf(g.tabs)]), ig.entriesSig("root"), day().choices.length, day().busy, day().over, ig.companySig && ig.companySig(), ig.visitingSig && ig.visitingSig(), ig.clubBadge && ig.clubBadge(), ig.clubOn && ig.clubOn()]),
-    draw(el) {
-      const f = ig.facts();
-      if (!f) return;
-      const d = day();
-      const own = ig.groups().map((g) => ({
-        id: g.id,
-        title: g.id === "play" ? L("Spielen", "Play") : g.title,
-        icon: g.id === "play" ? "play" : null,
-        hero: g.id === "play",
-        sub: g.id === "play" ? (d.over ? L("Saison beendet", "Season complete") : f.next ? "vs " + f.next.name : L("Match, Ranked, Training", "Match, ranked, training")) : null,
-        tag: g.tag ? f.tag : "",
-        badge: g.id === "play" ? 0 : ig.badgeOf(g.tabs),
-        on: g.id === (ig.lastGroup || "play"),
-        run: () => {
-          ig.lastGroup = g.id;
-          if (g.id !== "play" && g.tabs.length === 1 && !ig.listed(g)) return ig.openPage(g.tabs[0].id);
-          if (g.id === "play") toPlay();
-          else go(g.id);
-        },
-      }));
-      // the club as a place, right after the matches
-      if (ig.clubOn && ig.clubOn()) own.splice(1, 0, { id: "club", title: L("Vereinsheim", "Clubhouse"), icon: null, hero: false, sub: null, tag: "", badge: ig.clubBadge(), on: ig.lastGroup === "club", run: () => ((ig.lastGroup = "club"), ig.club()) });
-      const items = ig.withEntries("root", own, (x) => ({ id: x.id, title: x.title, icon: null, hero: false, sub: x.sub, tag: "", badge: x.badge, on: ig.lastGroup === x.id, run: () => ((ig.lastGroup = x.id), x.run()) }));
-      el.append(
-        brand(f),
-        h("div", { class: "g-hello", style: { "--i": 1 } }, h("i", null, t(ig.firstDay() ? L("Willkommen,", "Welcome,") : L("Willkommen zurück,", "Welcome back,"))), h("b", null, f.name), h("span", null, t(L("Kämpfe um Titel, klettere im Ranking", "Fight for titles, climb the rankings")))),
-        menuList(items, {
-          id: "root",
-          fit: 10,
-          onPick: (it) => (ig.lastGroup = it.id),
-        }),
-        nextCard(f, d) || "",
-        (ig.company && ig.company()) || (ig.visiting && ig.visiting()) || "",
-        h("button", { class: "g-quick rlc-no-focus", style: { "--i": 9 }, tabindex: "-1", onclick: quick }, ...ig.keys("aux"), t(L("Schnelles Match", "Quick match"))),
-        RLC.browser ? h("button", { class: "g-quick g-browse rlc-no-focus", style: { "--i": 10 }, tabindex: "-1", onclick: () => RLC.browser.open() }, ctx.icon("globe", 26), h("span", null, t(L("Browser", "Browser"))), h("small", null, "Alt+B"), RLC.browser.unread() ? h("em", null, RLC.browser.unread() > 99 ? "99+" : String(RLC.browser.unread())) : null) : ""
-      );
-    },
-    back: () => ig.system(),
-    // a card with a button of its own is up: the press is for it, as the hint says
-    action: (a) => (a === "aux" && !RLC.shell.contextHints.has("rlc.note") ? (quick(), true) : false),
-    hints: menuHints(L("Spielmenü", "Game menu")),
-  });
+  /**
+   * The entries of the first screen: every menu, the club as a place, what plugins build in. Every design shows these.
+   * @param {any} [f] the career's facts @param {any} [d] today
+   */
+  ig.rootItems = (f = ig.facts() || {}, d = day()) => {
+    const own = ig.groups().map((g) => ({
+      id: g.id,
+      title: g.id === "play" ? L("Spielen", "Play") : g.title,
+      icon: g.id === "play" ? "play" : null,
+      hero: g.id === "play",
+      sub: g.id === "play" ? (d.over ? L("Saison beendet", "Season complete") : f.next ? "vs " + f.next.name : L("Match, Ranked, Training", "Match, ranked, training")) : null,
+      tag: g.tag ? f.tag : "",
+      badge: g.id === "play" ? 0 : ig.badgeOf(g.tabs),
+      on: g.id === (ig.lastGroup || "play"),
+      run: () => {
+        ig.lastGroup = g.id;
+        if (g.id !== "play" && g.tabs.length === 1 && !ig.listed(g)) return ig.openPage(g.tabs[0].id);
+        if (g.id === "play") toPlay();
+        else go(g.id);
+      },
+    }));
+    // the club as a place, right after the matches
+    if (ig.clubOn && ig.clubOn()) own.splice(1, 0, { id: "club", title: L("Vereinsheim", "Clubhouse"), icon: null, hero: false, sub: null, tag: "", badge: ig.clubBadge(), on: ig.lastGroup === "club", run: () => ((ig.lastGroup = "club"), ig.club()) });
+    return ig.withEntries("root", own, (x) => ({ id: x.id, title: x.title, icon: null, hero: false, sub: x.sub, tag: "", badge: x.badge, on: ig.lastGroup === x.id, run: () => ((ig.lastGroup = x.id), x.run()) }));
+  };
 
   /** straight into what is next: today's match, else the way to the next one */
   function quick() {
@@ -116,13 +97,6 @@ module.exports = function activate(ctx) {
   function kick(x) {
     ig.car("go");
     setTimeout(() => career().play(x.index), 420);
-  }
-
-  /** bottom right: the next match; a click goes to it */
-  function nextCard(f, d) {
-    const n = f.next;
-    if (!n || d.over) return null;
-    return h("button", { class: "ig-next g-glass rlc-no-focus", tabindex: "-1", onclick: () => toPlay() }, h("small", null, t(L("Nächstes Match", "Next match")) + (n.event ? " • " + n.event : "")), h("div", null, crest(f.crest, f.club), f.tag, h("i", null, "vs"), crest(n.logo, n.name), n.tag, h("span", { class: "d" }, d.choices.length ? t(L("Heute", "Today")) : n.date)));
   }
 
   // ------------------------------------------------------------------ Play: the ways to a match, today's one selected
@@ -233,32 +207,50 @@ module.exports = function activate(ctx) {
         if (it.id === "career-ui.settings" || (it.visible && !safe(() => it.visible(), false))) continue;
         items.push({ id: it.id, icon: it.icon, title: it.title, quiet: !!it.danger, run: () => (it.id === "career-ui.quit" ? ig.quit() : safe(() => it.run(), null)) });
       }
-      items.splice(items.length - 2, 0, { id: "window", icon: "globe", title: L("Zum Hub-Fenster wechseln", "Switch to the hub window"), sub: L("Das Menü läuft dann wieder in einem eigenen Fenster", "The menu then runs in a window of its own again"), run: () => ig.toWindow() });
+      items.splice(items.length - 2, 0, ig.place === "window"
+        ? { id: "window", icon: "globe", title: L("Menü in Rocket League", "Menu in Rocket League"), sub: L("Dasselbe Menü, direkt im Spiel", "The same menu, right in the game"), run: () => ig.toPlace("ingame") }
+        : { id: "window", icon: "globe", title: L("Menü im eigenen Fenster", "Menu in its own window"), sub: L("Dasselbe Menü, in einem eigenen Fenster", "The same menu, in a window of its own"), run: () => ig.toPlace("window") });
       items = ig.withEntries("system", items, (x) => ({ id: x.id, icon: x.icon, title: x.title, sub: x.sub, badge: x.badge, run: x.run }));
       el.append(ig.levelHead(L("Spielmenü", "Game menu"), () => up("root")), menuList(items, { id: "system", cls: items.length > 11 ? "long" : "" }));
     },
     back: () => up("root"),
     hints: menuHints(L("Zurück", "Back")),
   });
-  /** the end, as in every game: Rocket League closes, and the hub with it (the hub's own button is only in its window) */
+  /** the end, as in every game: inside Rocket League the game closes and the hub with it; the window closes only itself */
   ig.quit = async () => {
     const ok = await ctx.ui.choice({
       title: L("Spiel beenden?", "Quit the game?"),
-      text: L("Rocket League und BoostHub werden geschlossen.", "Rocket League and BoostHub close."),
+      text: ig.place === "window" ? L("BoostHub wird geschlossen. Rocket League bleibt offen.", "BoostHub closes. Rocket League stays open.") : L("Rocket League und BoostHub werden geschlossen.", "Rocket League and BoostHub close."),
       options: [{ label: L("Beenden", "Quit"), value: true, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: false }],
     });
     if (ok) ctx.invoke("quit").catch((e) => ctx.ui.toast(e.message, "error"));
   };
 
-  /** out of Rocket League, back into the hub's own window (asks first: the hub restarts for it) */
-  ig.toWindow = async () => {
+  const NEEDS = {
+    plugin: L("Dafür muss das Plugin «Auto-Presets» an sein: Es bringt BoostHubs Teil in BakkesMod.", "This needs the \"Car presets\" plugin: it puts BoostHub's part into BakkesMod."),
+    bakkesmod: L("Dafür brauchst du BakkesMod. Unter Einstellungen → Einrichtung siehst du, wie du es bekommst.", "This needs BakkesMod. Settings → Setup shows how to get it."),
+    match: L("Nicht während eines Matches", "Not during a match"),
+  };
+  /** the same menu in its other place (asks first: the hub restarts for it, the career and the page come along) @param {"ingame" | "window"} to */
+  ig.toPlace = async (to) => {
+    if ((to === "window") === (ig.place === "window")) return;
+    const s = await ctx.invoke("state").catch(() => null);
+    if (to === "ingame" && s && s.needs) return ctx.ui.toast(NEEDS[/** @type {keyof typeof NEEDS} */ (s.needs)], "error");
     const ok = await ctx.ui.choice({
-      title: L("Zum Hub-Fenster wechseln?", "Switch to the hub window?"),
-      text: L("Der Hub startet kurz neu und zeigt sich dann in seinem eigenen Fenster. Zurück geht es dort jederzeit über das Menü.", "The hub restarts for a moment and then shows in its own window. You can come back from its menu at any time."),
+      title: to === "window" ? L("Menü im eigenen Fenster öffnen?", "Open the menu in its own window?") : L("Menü in Rocket League öffnen?", "Open the menu in Rocket League?"),
+      text: to === "window" ? L("Der Hub startet kurz neu und zeigt dasselbe Menü in einem eigenen Fenster.", "The hub restarts for a moment and shows the same menu in a window of its own.") : L("Der Hub startet kurz neu, öffnet Rocket League und zeigt dasselbe Menü dort.", "The hub restarts for a moment, opens Rocket League and shows the same menu there."),
       options: [{ label: L("Wechseln", "Switch"), value: true, kind: "primary" }, { label: L("Hier bleiben", "Stay here"), value: false }],
     });
-    if (ok) ctx.invoke("window").catch((e) => ctx.ui.toast(e.message, "error"));
+    if (!ok) return;
+    const tab = RLC.shell.activeTab();
+    const front = ig.state.front;
+    const page = (ig.screens.get(front) || {}).page;
+    const r = await ctx.invoke("place", { to, tab: tab && tab.section !== "home" ? tab.id : "", part: (page && page.part) || "", level: front.startsWith("home/") ? front.slice(5) : "" }).catch((e) => ({ ok: false, why: e.message }));
+    if (r && r.ok === false) ctx.ui.toast(NEEDS[/** @type {keyof typeof NEEDS} */ (r.why)] || r.why, "error");
   };
+
+  /** for the first screen */
+  Object.assign(ig, { day, quick, toPlay, toLevel: go, menuHints });
 
   /** which front screen a career shows: the menu, unless a page or a window of the game is up */
   ig.homeFront = ({ win }) => {

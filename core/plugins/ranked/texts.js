@@ -15,8 +15,12 @@ const T = {
   freeAgent: { en: "no org", de: "ohne Org" },
   seasonMailTitle: { en: "Ranked season {s} is over", de: "Ranked-Saison {s} ist vorbei" },
   seasonMailBody: {
-    en: "Ranked season {s} is over. Your final ranks:\n{lines}\n\n{level}\nRewards: {n}.\n\nSeason {next} starts with a soft reset: from Grand Champion I up the MMR goes down, in 2v2 and 3v3 to about 1660 at most, and you play your placement matches again.",
-    de: "Die Ranked-Saison {s} ist vorbei. Deine Endränge:\n{lines}\n\n{level}\nBelohnungen: {n}.\n\nSaison {next} beginnt mit einem Soft Reset: Ab Grand Champion I sinkt das MMR, in 2v2 und 3v3 auf höchstens etwa 1660, und du spielst die Platzierungsspiele neu.",
+    en: "Ranked season {s} is over. Your final ranks:\n{lines}\n\n{level}\nRewards: {n}.\n\nSeason {next} starts with a soft reset: your MMR moves a little towards the middle and you play your placement matches again.",
+    de: "Die Ranked-Saison {s} ist vorbei. Deine Endränge:\n{lines}\n\n{level}\nBelohnungen: {n}.\n\nSaison {next} beginnt mit einem Soft Reset: Dein MMR rückt etwas zur Mitte und du spielst die Platzierungsspiele neu.",
+  },
+  seasonMailBodyStrong: {
+    en: "Ranked season {s} is over. Your final ranks:\n{lines}\n\n{level}\nRewards: {n}.\n\nSeason {next} starts with a strong reset: in 2v2 and 3v3 nobody starts above about 1660 MMR, and you play your placement matches again.",
+    de: "Die Ranked-Saison {s} ist vorbei. Deine Endränge:\n{lines}\n\n{level}\nBelohnungen: {n}.\n\nSaison {next} beginnt mit einem starken Reset: In 2v2 und 3v3 startet niemand über etwa 1660 MMR, und du spielst die Platzierungsspiele neu.",
   },
   seasonMailBodyKeep: {
     en: "Ranked season {s} is over. Your final ranks:\n{lines}\n\n{level}\nRewards: {n}.\n\nSeason {next} starts: your MMR stays, you play your placement matches again.",

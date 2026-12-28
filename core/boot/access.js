@@ -38,6 +38,8 @@ const masked = (code) => {
   const p = clean(code).split("-");
   return p.length > 3 ? `${p[0]}-${p[1]}-…-${p[p.length - 1]}` : "…";
 };
+/** random letters for a code @param {number} n */
+const letters = (n) => Array.from({ length: n }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join("");
 /** a new one: BH-<tag>-XXXX-XXXX-XXXX-XXXX, about 79 bits @param {string} [tag] */
 function create(tag = "VIP") {
   const four = () => Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join("");
@@ -89,4 +91,4 @@ async function open(head, code) {
   return null;
 }
 
-module.exports = { FORMAT, HEADER_NAME, MANIFEST_BIN, clean, looksRight, masked, create, seal, unseal, header, open };
+module.exports = { FORMAT, HEADER_NAME, MANIFEST_BIN, LETTERS, letters, clean, looksRight, masked, create, seal, unseal, header, open };

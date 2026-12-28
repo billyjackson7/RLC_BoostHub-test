@@ -12,13 +12,14 @@ module.exports = function activate(ctx) {
   const KIT = ctx.decalKit;
 
   /** @type {any[]} */ let all = [];
+  /** can codes for special decals be redeemed? (gifts.js) */ let codes = false;
   /** @type {Promise<any> | null} */ let asked = null;
   const listeners = new Set();
   const tell = () => listeners.forEach((fn) => fn());
   function load() {
     if (!asked)
       asked = ctx.invoke("decals").then(
-        (r) => ((all = (r && r.list) || []), tell(), all),
+        (r) => ((all = (r && r.list) || []), (codes = !!(r && r.codes)), tell(), all),
         () => ((asked = null), all)
       );
     return asked;
@@ -26,6 +27,7 @@ module.exports = function activate(ctx) {
   ctx.on("presets", (m) => {
     if (!m || m.kind !== "decals" || !Array.isArray(m.list)) return;
     all = m.list;
+    codes = !!m.codes;
     asked = Promise.resolve(all);
     tell();
   });
@@ -191,10 +193,13 @@ module.exports = function activate(ctx) {
     return ctx.decalStudio.open({ ...look, body: d.body, bodyName: ctx.ownDecals.bodyName(d.body) || look.bodyName, id: d.id, name: d.name, layers: d.layersData || null, picture: d.layersData ? null : d.picture });
   }
 
+  /** the line under a decal that is on: what pressing it again does */
+  const pressAgain = (d) => (d.none ? null : d.ours ? L("Ein besonderer Aufkleber von BoostHub", "A special decal from BoostHub") : L("Nochmal drücken: bearbeiten, umbenennen, weitergeben", "Press again: edit, rename, hand on"));
+
   /** what one can do with a decal; look: as in create. Returns { did: "wear" | "edit" | "removed", decal } or null */
   async function menu(id, look, wearing) {
     const d = get(id);
-    if (!d || d.none) return null; // nothing to edit or to hand on
+    if (!d || d.none || (d.ours && wearing)) return null; // nothing to edit or to hand on
     const what = await ctx.ui.choice({
       kicker: ctx.ownDecals.bodyName(d.body),
       title: d.name,
@@ -259,6 +264,10 @@ module.exports = function activate(ctx) {
     create,
     edit,
     menu,
+    pressAgain,
+    codes: () => codes,
+    /** the window for a code; resolves with the decal to put on, or null (gifts-ui.js) */
+    redeem: async () => null,
     /** the name of a car: ui.js knows it (the item list) */
     bodyName: (/** @type {number} */ id) => String(id),
     /** fn is called when the library changed; returns the way out */

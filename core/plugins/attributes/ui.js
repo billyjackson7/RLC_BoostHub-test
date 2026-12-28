@@ -5,6 +5,10 @@
  * Player attributes (window): the six values of any player, for the cards (squad-cards), the profiles and the menu
  * inside Rocket League (RLC.attributes). Worked out here with the same model as in the main process; only what players
  * trained comes from there (ctx.snapshot()). A rating you have not scouted hides them too.
+ *
+ * Set by hand: the rows for the career's editor (rows), and the same rows for the World editor, which is the game's own
+ * page: an "Edit" button beside "Replace" (world, the button and its window at the end). Inside Rocket League the menu
+ * has pages of its own for both (ingame/ui/p-tools.js, p-worlds.js) and takes the data from here.
  */
 /** @param {any} ctx */
 module.exports = function activate(ctx) {
@@ -63,6 +67,180 @@ module.exports = function activate(ctx) {
   }
   const title = (/** @type {string} */ k, /** @type {number} */ v) => `${t(LABEL[k].name)} ${v}: ${t(LABEL[k].does)}`;
 
+  // ------------------------------------------------------------------ set by hand
+
+  /** what an edit does, the same words in both editors and both looks */
+  const TEXT = {
+    overall: L("Das Overall bleibt gleich: Was ein Wert gewinnt, geben die anderen ab.", "The overall stays the same: what one value gains, the others lose."),
+    style: L("Der Spielstil bleibt auch, aber gespielt wird nach diesen Werten.", "The playstyle stays too, but these values decide the play."),
+    user: L("Deine Werte kommen sonst aus deinen Matches, hier gesetzt bleiben sie so. Sie zählen in simulierten Spielen.", "Yours normally come from your matches; set here, they stay as set. They count in simulated games."),
+    off: L("Im Match wirken sie gerade nicht (Einstellungen: Original-Bots oder Attribute).", "They have no effect in matches right now (settings: original bots or attributes)."),
+    back: L("Zurück auf normal", "Back to normal"),
+    backText: L("Werte wieder aus dem Spielstil", "Values from the playstyle again"),
+    backUser: L("Werte wieder aus deinen Matches", "Values from your matches again"),
+    edit: L("Bearbeiten", "Edit"),
+  };
+  const does = (/** @type {string} */ k) => {
+    const s = String(t(LABEL[k].does));
+    return s.charAt(0).toUpperCase() + s.slice(1) + ".";
+  };
+  /** what an edit of this player does, in a few plain words */
+  const note = (/** @type {boolean} */ user) => {
+    const is = (/** @type {string} */ plugin, /** @type {string} */ key) => {
+      try {
+        return /** @type {any} */ (RLC).settings.get(plugin, key);
+      } catch (e) {
+        return undefined;
+      }
+    };
+    // (a career on BoostHub's own bot system has no original bots)
+    const brain = /brain/i.test(String((((ctx.game.snapshot() || {}).career && ctx.game.snapshot().botSystem) || {}).id || ""));
+    const off = !user && (is("attributes", "matches") === false || (is("bot-tuning", "originalBots") === true && !brain));
+    return [TEXT.overall, user ? TEXT.user : TEXT.style, off ? TEXT.off : null].filter(Boolean).map((x) => t(x)).join(" ");
+  };
+  /**
+   * Six sliders, what they do to the overall and the playstyle, and the way back.
+   * @param {{ shape: any, edited: boolean, rating: number, user?: boolean, key: string, set: (shape: any) => void }} o
+   * @returns {HTMLElement[]}
+   */
+  function rows(o) {
+    const { h } = ctx.dom;
+    const kit = ctx.ui.kit;
+    const [min, max] = M.range(o.rating);
+    const now = M.valuesOf(o.rating, o.shape);
+    return [
+      h("div", { class: "at-note" }, h("b", null, t(TITLE)), h("span", null, note(!!o.user))),
+      ...M.KEYS.map((/** @type {string} */ k) => kit.field({ label: t(LABEL[k].name), text: does(k), control: kit.slider({ value: now[k], min, max, step: 1, key: `${o.key}/${k}`, onChange: (/** @type {number} */ v) => o.set(M.shift(o.shape, o.rating, k, v)) }) })),
+      o.edited ? h("div", { class: "at-back" }, h("button", { class: "rlc-btn small", type: "button", "data-focus-key": `${o.key}/back`, onclick: () => o.set(null) }, t(TEXT.back))) : null,
+    ].filter(Boolean);
+  }
+  ctx.ui.addStyle(`
+    .at-note { display: grid; gap: 4px; padding: 14px 0 10px; border-top: 1px solid var(--rlc-line); } .at-note b { font-size: 15px; }
+    .at-note span { color: var(--rlc-text-dim); font-size: 13px; line-height: 1.45; }
+    .at-back { display: flex; justify-content: flex-end; padding: 10px 0 14px; }
+  `);
+
+  // the World editor: the world itself is the game's (window variable wEd), a world file keeps the values by name
+  const world = () => (ctx.game.has("wEd") ? ctx.game.get("wEd") : null);
+  const styles = /** @type {Map<string, any>} */ (new Map());
+  const WORLD = {
+    /** @param {string} ref the game's name for a player of a world ("r:club|name", "f:name", "c:id") */
+    key(ref) {
+      const p = call("wPlayerView", ref);
+      return p ? M.refKey(ref, p.name) : "";
+    },
+    edited(/** @type {string} */ ref) {
+      const own = (world().world || {})[M.WORLD];
+      const k = WORLD.key(ref);
+      return own && k && Object.hasOwn(own, k) ? M.clean(own[k]) : null;
+    },
+    /** his values in this world: { name, rating, shape, edited }, null: nobody */
+    async view(/** @type {string} */ ref) {
+      const p = call("wPlayerView", ref);
+      if (!p) return null;
+      const made = M.refKey(ref, p.name) === ref ? call("wMade", ref.slice(2)) : null;
+      const own = WORLD.edited(ref);
+      const id = `${ref}|${p.name}|${(made && made.bot) || ""}`;
+      if (!own && !styles.has(id)) styles.set(id, await ctx.invoke("style", { name: p.name, made: !!made, bot: made && made.bot }).catch(() => null));
+      return { name: p.name, rating: p.rating == null ? 70 : p.rating, shape: own || M.shapeOf({ name: p.name }, { style: styles.get(id) }), edited: !!own };
+    },
+    /** sets them (null: back to normal); the game saves the world a moment later */
+    set(/** @type {string} */ ref, /** @type {any} */ shape) {
+      const w = world().world;
+      const k = WORLD.key(ref);
+      if (!k) return;
+      const own = { ...(w[M.WORLD] || {}) };
+      if (shape) own[k] = M.clean(shape);
+      else delete own[k];
+      if (Object.keys(own).length) w[M.WORLD] = own;
+      else delete w[M.WORLD];
+      call("wSaveSoon");
+    },
+  };
+
+  /** the six sliders of a player of the world, in a window */
+  async function openWorld(/** @type {string} */ ref) {
+    const first = await WORLD.view(ref);
+    if (!first) return;
+    ctx.ui.overlay({
+      title: first.name,
+      text: t(L("Overall {n}", "Overall {n}"), { n: first.rating }),
+      render: (/** @type {HTMLElement} */ el, /** @type {any} */ o) => {
+        const draw = (/** @type {any} */ v) => {
+          const at = /** @type {any} */ (el.getRootNode()).activeElement;
+          const key = at && at.getAttribute && at.getAttribute("data-focus-key");
+          el.replaceChildren(
+            ...rows({
+              ...v,
+              key: "at/world",
+              set: async (shape) => {
+                WORLD.set(ref, shape);
+                const next = await WORLD.view(ref);
+                if (next) draw(next);
+                redrawWorld();
+              },
+            })
+          );
+          const again = key && el.querySelector(`[data-focus-key="${key}"]`);
+          if (again) /** @type {HTMLElement} */ (again).focus();
+        };
+        draw(first);
+      },
+      buttons: [{ label: L("Fertig", "Done"), kind: "primary" }],
+    });
+  }
+  /** the squad again: its buttons show who is changed */
+  const redrawWorld = () => {
+    const el = document.getElementById("w-right");
+    const html = el && call("wRightHtml");
+    if (el && typeof html === "string") el.innerHTML = html;
+  };
+  const button = (/** @type {string} */ ref) =>
+    `<button type="button" class="btn ghost sm at-edit${WORLD.edited(ref) ? " on" : ""}" data-at-edit="${esc(ref)}" title="${esc(t(TITLE))}">${esc(t(TEXT.edit))}</button>`;
+  const onEdit = (/** @type {any} */ e) => {
+    const b = e.target && e.target.closest ? e.target.closest("[data-at-edit]") : null;
+    if (b) openWorld(b.getAttribute("data-at-edit"));
+  };
+  let listening = false;
+  try {
+    // beside "Replace", in every row of the squad
+    ctx.hooks.after("hub:wTeamPanelHtml", (/** @type {any} */ html) => {
+      try {
+        const squad = call("wRoster", ctx.game.get("wTeam")) || [];
+        return String(html).replace(/<button [^>]*data-action="w-slot" data-slot="(\d+)"/g, (m, i) => (squad[i] ? button(squad[i]) + m : m));
+      } catch (e) {
+        return html;
+      }
+    });
+    // a player made for this world: under his playstyle
+    ctx.hooks.after("hub:wPlayerFormHtml", (/** @type {any} */ html) => {
+      try {
+        const id = ctx.game.get("wPlayer");
+        const at = String(html).lastIndexOf('<button class="btn ghost sm wed-left-btn wed-danger"');
+        if (!id || at < 0) return html;
+        return html.slice(0, at) + `<div class="wed-field"><span>${esc(t(TITLE))}</span><div class="wed-acts">${button("c:" + id)}</div></div>` + html.slice(at);
+      } catch (e) {
+        return html;
+      }
+    });
+    // the number of a deleted player goes to the next new one: not his values
+    ctx.hooks.after("hub:wNewPlayer", (/** @type {any} */ p) => {
+      if (p && world() && world().world[M.WORLD]) WORLD.set("c:" + p.id, null);
+      return p;
+    });
+    // the list of worlds says what is different in each
+    ctx.hooks.after("hub:worldChangesText", (/** @type {any} */ text, /** @type {any[]} */ [w]) => {
+      const n = (w && w[M.WORLD]) || 0;
+      if (!n) return text;
+      const own = t(n === 1 ? L("Attribute von 1 Spieler", "attributes of 1 player") : L("Attribute von {n} Spielern", "attributes of {n} players"), { n });
+      return w.clubs || w.players || w.squads ? `${text}, ${own}` : own.charAt(0).toUpperCase() + own.slice(1);
+    });
+    document.addEventListener("click", onEdit);
+    listening = true;
+  } catch (e) {
+    ctx.log.warn("the World editor has changed: no attributes there", e);
+  }
+
   /** the block of a profile: six bars */
   function blockHtml(/** @type {any} */ pid) {
     const v = of(pid);
@@ -98,9 +276,10 @@ module.exports = function activate(ctx) {
     ctx.log.warn("game window part not found: hub:playerModalHtml", e);
   }
 
-  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).attributes = { KEYS: M.KEYS, LABEL, TITLE, of, title };
+  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).attributes = { KEYS: M.KEYS, LABEL, TITLE, TEXT, model: M, of, title, does, note, rows, world: WORLD };
   return {
     deactivate() {
+      if (listening) document.removeEventListener("click", onEdit);
       if (typeof RLC !== "undefined") delete (/** @type {any} */ (RLC).attributes);
     },
   };

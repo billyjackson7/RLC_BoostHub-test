@@ -86,6 +86,8 @@ export interface PluginManifest {
   styles?: string | string[];
   /** CSS for the game's training loading window (drill-loading.html) */
   drillStyles?: string | string[];
+  /** more than one look for the window part: `renderer` and `styles` are "standard", a design says what differs */
+  designs?: { setting: string } & Record<string, string | { instead?: Record<string, string>; after?: Record<string, string[]> }>;
   /** plugins that must be active first, with version ranges */
   dependsOn?: Record<string, string>;
   /** plugins that must not run together with this one */

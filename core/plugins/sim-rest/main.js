@@ -54,6 +54,22 @@ module.exports = function activate(ctx) {
     ctx.log.warn("readMatchResult not found: the rest of a game can't be simulated in this game version");
   }
 
+  // a played game without a scoreboard: the career draws the others' numbers, they have to fit the user's
+  if (ctx.hooks.has("league:modelledGame")) {
+    ctx.hooks.after("league:modelledGame", (/** @type {any} */ game, /** @type {any[]} */ [state]) => {
+      try {
+        const byId = new Map((state.players || []).map((/** @type {any} */ p) => [p && p.id, p]));
+        for (const x of logic.fitModelled(game, state.userPlayerId)) {
+          const p = byId.get(x.id);
+          if (p && p.season) (p.season.shots = (p.season.shots || 0) + x.shots), (p.season.assists = (p.season.assists || 0) + x.assists);
+        }
+      } catch (e) {
+        ctx.log.warn("the numbers of a game without a scoreboard stay as drawn:", e);
+      }
+      return game;
+    });
+  }
+
   // The game locks window calls during a match. The core lets its own channel through and checks each
   // action: the three below are made for a running match ({ duringMatch: true }).
 

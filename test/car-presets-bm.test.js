@@ -621,6 +621,10 @@ test("bm link: hub.json is this process's own, armed.json goes with the command 
   assert.ok(!fs.existsSync(p.hub));
   link.removeHub(p); // not there: nothing happens
 
+  // every command says which BoostHub sent it: the plugin sees by it that this one is gone. "from" is the crew look's own
+  const sent = link.readJson(link.send(p, "crew-look", { list: [], from: "friends" }, 7000));
+  assert.deepEqual(sent, { v: 1, kind: "rlcareercore-command", at: 7000, cmd: "crew-look", list: [], from: "friends", hub: process.pid });
+
   assert.equal(link.arms(["rcon_refresh_allowed", "rlcareer_arm 12 size=2", "rlcareer_watch_match \"A;B\" play"]), true);
   assert.equal(link.arms(["rlcareer_disarm"]), false);
   assert.equal(link.arms(["rcon_refresh_allowed", "rlcareer_locker"]), false);

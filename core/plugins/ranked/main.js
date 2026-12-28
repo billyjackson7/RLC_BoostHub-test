@@ -439,7 +439,7 @@ module.exports = function activate(ctx) {
     if (!placeLists.by.has(mode)) placeLists.by.set(mode, W.mmrs(w, mode));
     return placeLists.by.get(mode);
   }
-  /** after a season's reset: what an MMR of today is worth once the ladder has climbed back (world.js usualOf), else undefined */
+  /** after a strong reset: what an MMR of today is worth once the ladder has climbed back (world.js usualOf), else undefined */
   function usualFor(w, mode) {
     if (!w.usual || !w.usual[mode]) return undefined;
     placeList(w, mode); // kept as long as the lists are
@@ -831,14 +831,17 @@ module.exports = function activate(ctx) {
         extra[mode] = userLadderEntry(state, d, mode);
       }
     }
-    const reset = setting("seasonReset", state) !== "none";
+    // the setting as it is on this day; the strong reset is one of today's ladder only (rating.resetCap)
+    const how = setting("seasonReset", state);
+    const reset = how === "none" ? false : how === "strong" && Number.isFinite(R.resetCap(2, w.top)) ? "strong" : "soft";
+    const said = reset ? `${reset} reset` : "no reset";
     // the season's titles for the pros (and co-op friends): from their final ranks and places (the user's counted),
     // before the reset
     safe("season titles", () => proSeasonTitles(state, w, old, isPlayer(state) ? positions : null));
-    const worth = W.seasonReset(w, next, extra, { reset, people: new Set(state.players.filter(isCoop).map((p) => p.id)) });
+    const worth = W.seasonReset(w, next, extra, { reset: !!reset, strong: reset === "strong", people: new Set(state.players.filter(isCoop).map((p) => p.id)) });
     d.season = { n: next, start: state.currentDate, career: state.season == null ? null : state.season, ...(cur.real ? { real: true } : {}) };
     if (!isPlayer(state)) {
-      ctx.log.info(`ranked season ${old} over, ${reset ? "soft reset" : "no reset"} for season ${next}`);
+      ctx.log.info(`ranked season ${old} over, ${said} for season ${next}`);
       return;
     }
     const entry = W.userSeasonEnd(d.me, old, positions, placements(state), worth, reset, w.top);
@@ -852,13 +855,13 @@ module.exports = function activate(ctx) {
     const lines = Object.entries(entry.m).map(([mode, v]) => `${R.MODE_KEYS[mode]}: ${v[2] >= 0 ? K.nameOf(v[2], lang()) : tx(X.T.unplaced)}${v[3] ? ` (#${v[3].toLocaleString("en-US")})` : ""}`);
     if (lines.length) {
       const level = entry.level >= 0 ? tx(X.T.rewardLevelLine, { rank: levelName(entry.level) }) : tx(X.T.rewardLevelNone);
-      ctx.career.mail({ title: tx(X.T.seasonMailTitle, { s: seasonNo(d, old) }), body: tx(reset ? X.T.seasonMailBody : X.T.seasonMailBodyKeep, { s: seasonNo(d, old), next: seasonNo(d, next), lines: lines.join("\n"), level, n: entry.rewards.length }) }, state);
+      ctx.career.mail({ title: tx(X.T.seasonMailTitle, { s: seasonNo(d, old) }), body: tx(reset === "strong" ? X.T.seasonMailBodyStrong : reset ? X.T.seasonMailBody : X.T.seasonMailBodyKeep, { s: seasonNo(d, old), next: seasonNo(d, next), lines: lines.join("\n"), level, n: entry.rewards.length }) }, state);
       const u = userOf(state);
       ctx.career.remember({ type: "ranked:season", text: `${u ? u.name : "?"}: ranked season ${old} over`, players: u ? [u.id] : [], data: { season: old, modes: entry.m, rewards: entry.rewards } });
       note(state, d, "season", { s: seasonNo(d, old), next: seasonNo(d, next), rewards: entry.rewards.length, level: entry.level });
     }
     const moved = R.MODES.map((mode) => (entry.m[mode] ? `${R.MODE_KEYS[mode]} ${entry.m[mode][0]} -> ${d.me.modes[mode].mmr}` : "")).filter(Boolean).join(", ");
-    ctx.log.info(`ranked season ${old} over, ${reset ? "soft reset" : "no reset"} for season ${next}${moved ? ` (${moved})` : ""}`);
+    ctx.log.info(`ranked season ${old} over, ${said} for season ${next}${moved ? ` (${moved})` : ""}`);
   }
 
   /**
@@ -3005,7 +3008,7 @@ module.exports = function activate(ctx) {
   /** a rank for the scoreboard: its name with the division in both languages and its picture */
   const rankPart = (r) => (r ? { i: r.i, div: r.div, de: R.rankName(r, "de", true), en: R.rankName(r, "en", true), icon: rankIcon(r) } : null);
   /** the hub's menu runs inside Rocket League (plugin "ingame") */
-  const gameMenuOn = () => !!(/** @type {any} */ (globalThis).__rlcIngameHost);
+  const gameMenuOn = () => !!ctx.menu?.inGame;
   // The game reads only the board folder. Keep career images and paths out of command files.
   function menuReport(state, r) {
     if (gameMenuOn()) return null; // that menu has a result screen of its own (ingame/ui/result.js)
@@ -3315,7 +3318,7 @@ module.exports = function activate(ctx) {
     fs.mkdirSync(b.inbox, { recursive: true });
     const file = path.join(b.inbox, name);
     const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ v: 1, kind: "rlcareercore-command", at: now, ...cmd }), "utf8");
+    fs.writeFileSync(tmp, JSON.stringify({ v: 1, kind: "rlcareercore-command", at: now, hub: process.pid, ...cmd }), "utf8");
     fs.renameSync(tmp, file);
     return true;
   }

@@ -1,0 +1,10 @@
+/* Over css/p-road.css: the class of a cup as a chip, the big ones in gold. */
+.rd-tier { display: inline-flex; align-items: center; padding: 1px 9px; margin-left: 4px; border-radius: 6px; font: 700 13px/1.2 "BH-Mono", monospace; letter-spacing: .05em; text-transform: uppercase; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .05); color: #cbd5e1; }
+.rd-tier.t-g { border-color: rgba(110, 210, 195, .36); background: rgba(45, 160, 150, .14); color: #8ee6d8; }
+.rd-tier.t-d { border-color: rgba(96, 165, 250, .48); background: rgba(59, 130, 246, .16); color: #93c5fd; }
+.rd-tier.t-c { border-color: rgba(192, 132, 252, .50); background: rgba(168, 85, 247, .17); color: #d8b4fe; }
+.rd-tier.t-b { border-color: rgba(251, 146, 60, .54); background: rgba(249, 115, 22, .18); color: #fdba74; }
+.rd-tier.t-a { border-color: rgba(244, 213, 141, .68); background: linear-gradient(135deg, rgba(229, 180, 83, .28), rgba(229, 180, 83, .10)); color: #ffe082; }
+.rd-tier.t-s { border-color: rgba(255, 224, 130, .82); background: linear-gradient(135deg, rgba(245, 196, 81, .36), rgba(217, 119, 6, .16)); color: #fff0b3; }
+#ig .g-row.rd-cup-gold { border-color: rgba(244, 213, 141, .64) !important; background: linear-gradient(125deg, rgba(229, 180, 83, .15), rgba(14, 17, 25, .95) 55%) !important; box-shadow: 0 0 0 1px rgba(229, 180, 83, .24), 0 8px 24px rgba(0, 0, 0, .38) !important; }
+#ig .g-row.rd-cup-gold:hover, #ig .g-row.rd-cup-gold.on { border-color: #ffe082 !important; box-shadow: 0 0 0 1px rgba(255, 224, 130, .55), 0 14px 32px rgba(0, 0, 0, .52) !important; }
