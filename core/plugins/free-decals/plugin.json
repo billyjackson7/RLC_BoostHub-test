@@ -2,13 +2,14 @@
   "id": "free-decals",
   "name": "Gratis-Aufkleber",
   "title": { "de": "Gratis-Aufkleber", "en": "Free decals" },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
     "de": "Animierte Aufkleber von BoostHub für alle. Du findest sie in der Garage bei deinen eigenen Aufklebern, sobald du das passende Auto fährst.",
     "en": "Animated decals by BoostHub, for everybody. You find them in the garage among your own decals as soon as you drive the car they are made for."
   },
   "features": [
     { "de": "Apex für den Octane: rot, schwarz und weiss, mit einer Animation, die nur für ihn gezeichnet ist", "en": "Apex for the Octane: red, black and white, with an animation drawn just for it" },
+    { "de": "Yozakura für den Octane: Kirschblüten unter einem goldenen Mond, und der Wind nimmt die Blätter mit", "en": "Yozakura for the Octane: cherry blossom under a gold moon, with petals in the wind" },
     { "de": "Auf deinem Auto, bei deinen Mitspielern und in Matches mit Freunden", "en": "On your car, on your team mates and in matches with friends" }
   ],
   "author": "BoostHub",
