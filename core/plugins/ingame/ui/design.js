@@ -34,7 +34,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ asked once, at the first start with the choice
 
   const CHOICES = [
-    { id: "standard", title: L("Standard", "Standard"), line: L("Ruhig und schnell: eine kurze Liste, wenig auf dem Bild", "Calm and quick: a short list, little on the screen") },
+    { id: "standard", title: L("Standard", "Standard"), line: L("Ruhig und schnell, mit einer kurzen Liste", "Calm and quick, with one short list") },
     { id: "broadcast", title: L("Broadcast", "Broadcast"), line: L("Alle Menüs oben, Kacheln auf dem Start. Von slipz", "All menus at the top, tiles on the first screen. By slipz") },
   ];
   /** @param {string[]} there the designs that can be loaded @returns {Promise<string>} */

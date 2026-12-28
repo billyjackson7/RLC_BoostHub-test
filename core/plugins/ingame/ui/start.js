@@ -43,7 +43,7 @@ module.exports = function activate(ctx) {
       );
       el.addEventListener("click", () => ig.start("mouse"));
     },
-    sig: () => RLC.shell.mode,
+    sig: () => RLC.shell.mode + ctx.i18n.language(), // (it is drawn before the language is known)
     hints: () => [],
   });
   window.addEventListener("keydown", (e) => {
