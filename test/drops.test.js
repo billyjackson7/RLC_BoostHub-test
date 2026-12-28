@@ -597,6 +597,15 @@ test("performance mode: no show, the item at once; a double press opens one drop
     await wait(20);
     assert.equal(asked.length, 1);
     assert.equal(x.d().waiting.length, 2);
+    const v = await x.main.invoke("view");
+    assert.equal((await x.main.invoke("buy", { ...v.shop[0], left: 1 })).ok, true);
+    await page.load();
+    el = await win.ingame.render("drops.main", "shop");
+    byKey(el, "drops/shop/")[0].click();
+    await wait(20);
+    assert.equal(asked.length, 1, "all of this week bought: it says so and asks nothing");
+    assert.match(JSON.stringify(win.toasts.at(-1)), /You have bought all of them this week/);
+    assert.equal(x.d().waiting.length, 3);
   } finally {
     list.remove("rlc-lite");
     await wait(800);

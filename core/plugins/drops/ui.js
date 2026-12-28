@@ -124,11 +124,10 @@ module.exports = function activate(ctx) {
     try {
       const x = await carLook(it);
       if (!x || mine !== change) return;
-      if (stage()) await garage().showCar(stage(), x.look, it ? { ...x.v, clubKit: false, useBody: true } : x.v);
-      if (mine !== change) return;
       // (without a preset the car in Rocket League is the player's own there)
       if (!it && x.none) await RLC.invoke("car-presets", "liveStop");
       else await RLC.invoke("car-presets", "live", x.look);
+      if (mine === change && stage()) await garage().showCar(stage(), x.look, it ? { ...x.v, clubKit: false, useBody: true } : x.v);
     } catch (e) {
       ctx.log.debug("the item on the car: " + (e && e.message));
     }
@@ -196,6 +195,7 @@ module.exports = function activate(ctx) {
     let asking = false;
     function buy(page, x, left) {
       if (asking) return;
+      if (left < 1) return void ctx.ui.toast(WHY.week);
       asking = true;
       ctx.ui
         .choice({ title: DROP[x.grade], text: t(L("Für {price} Karrieregeld kaufen?", "Buy it for {price} of career money?"), { price: money(x.price) }), options: [{ label: L("Kaufen", "Buy"), value: true, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: false }] })
@@ -236,7 +236,7 @@ module.exports = function activate(ctx) {
 
     function show(page) {
       const { got, done, at: began } = page.sub;
-      if (!done) return { title: t(DROP[got.drop]), full: h("div", { class: `dr-show dr-tier-${got.drop}`, style: { "--at": `${began - Date.now()}ms` } }, box(got.drop), h("b", null, t(DROP[got.drop]))), bar: { cta: { key: "drops/skip", title: L("Überspringen", "Skip"), icon: "forward", first: true, run: () => end(page) } } };
+      if (!done) return { title: t(DROP[got.drop]), full: h("div", { class: `dr-show dr-tier-${got.drop}`, style: { "--at": `${began - Date.now()}ms` } }, box(got.drop), h("b", { class: "g-glass" }, t(DROP[got.drop]))), bar: { cta: { key: "drops/skip", title: L("Überspringen", "Skip"), icon: "forward", first: true, run: () => end(page) } } };
       const close = () => {
         page.sub = null;
         page.draw();

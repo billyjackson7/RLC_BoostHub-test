@@ -10,7 +10,7 @@
 
 .dr-show { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 34px; pointer-events: none; }
 .dr-show .dr-box { width: 260px; height: 260px; filter: drop-shadow(0 0 34px var(--dr)); animation: dr-shake 3s cubic-bezier(.3, 0, .7, 1) var(--at, 0ms) both; }
-.dr-show b { font-size: 34px; font-weight: 550; text-transform: uppercase; color: var(--text); }
+.dr-show b { padding: 10px 26px; border-radius: 10px; font-size: 34px; font-weight: 550; text-transform: uppercase; color: var(--text); }
 @keyframes dr-shake {
   0% { transform: scale(.6); opacity: 0; }
   12% { transform: scale(1); opacity: 1; }
