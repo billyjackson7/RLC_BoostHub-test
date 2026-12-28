@@ -1118,6 +1118,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
           { class: "ds-llist" },
           doc.layers.length || doc.base ? [...doc.layers.map((y, i) => h("button", { class: ["ds-l", i === at && "on"], "data-focus-key": "ds/layer/" + i, onclick: () => ((at = i), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: y.t === "image" ? "none" : y.off ? "none" : y.fill || y.line || "none" } }), h("span", null, y.t === "text" ? y.text : y.off ? t(L("Radiert", "Rubbed out")) : t(NAMES[y.t])), y.anim ? h("em", null, t(EFFECT[y.anim.fx].name)) : null)).reverse(), h("button", { class: ["ds-l", at < 0 && tool === "select" && "on"], "data-focus-key": "ds/layer/car", onclick: () => ((at = -1), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: doc.base || q.primary || "none" } }), h("span", null, t(L("Ganzes Auto", "Whole car"))), doc.base && doc.anim ? h("em", null, t(EFFECT[doc.anim.fx].name)) : null)] : h("p", { class: "ds-none" }, t(L("Noch leer. Male los oder füge ein Bild ein.", "Still empty. Start painting or add a picture.")))
         ),
+        h("p", { class: "ds-tip" }, t(L("Farben und Finish deines Lacks wirken nur, wo der Aufkleber durchsichtig ist.", "Your paint's colours and finish only show where the decal is see-through."))),
       ]);
     }
     function copy() {
@@ -1411,7 +1412,8 @@ const CSS = `
 .ds-chips { display: flex; gap: 6px; margin-bottom: -6px; } .ds-chip { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--rlc-line-2); background: none; font-size: 13.5px !important; } .ds-chip.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .ds-chip i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,.3); }
 .ds-l em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--rlc-gold); }
 .ds-colours > span:empty { display: none; }
-.ds-layers { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.ds-layers { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+.ds-tip { margin: 0; padding: 8px 18px 14px; color: var(--rlc-text-faint); font-size: 12.5px; line-height: 1.4; }
 .ds-lhead { display: flex; align-items: center; padding: 8px 10px 4px 18px; font-size: 14px; } .ds-lhead .ds-b { width: 34px; height: 34px; } .ds-lhead .ds-g svg { width: 18px; height: 18px; }
 .ds-llist { overflow: hidden auto; padding: 0 10px 12px; }
 .ds-l { display: flex; align-items: center; gap: 11px; width: 100%; height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid transparent; background: none; text-align: left; font-size: 14px !important; }

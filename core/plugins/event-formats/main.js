@@ -428,7 +428,8 @@ module.exports = function activate(ctx) {
   }
   function roll(state) {
     const d = store.get(state);
-    const region = new Map(state.teams.map((t) => [t.id, t.region]));
+    // (a club that closed or was bought this summer played for its old region)
+    const region = new Map(state.teams.map((t) => [t.id, t.region || (t.rlcClosed && t.rlcClosed.region) || null]));
     const evs = internationals(state);
     const moved = [];
     for (const [kind, rule] of Object.entries(d.next)) {

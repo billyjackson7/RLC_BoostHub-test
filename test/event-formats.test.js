@@ -359,6 +359,23 @@ test("event formats: places by strength move after the season, with a word about
   assert.equal(state.inbox.length, 1);
 });
 
+test("event formats: a club that was bought or closed in the summer still counts for its region", async () => {
+  const state = career2();
+  const { main, hook } = plugin(state);
+  await main.invoke("save", { kind: "major", rule: { size: 16, places: { mode: "strength", slots: RLCS } }, now: true });
+  const of = (r, n) => state.teams.filter((t) => t.region === r).slice(0, n).map((t) => t.id);
+  const order = [...of("mena", 2), ...of("eu", 5), ...of("sam", 2), ...of("oce", 1), ...of("apac", 1), ...of("ssa", 1), ...of("na", 4)];
+  Object.assign(state.events[2], { stage: "done", standings: order.map((teamId, i) => ({ teamId, placement: i + 1 })) });
+  // the two best of the Major change hands before the new season (plugin transfer-market)
+  for (const id of of("mena", 2)) Object.assign(state.teams.find((t) => t.id === id), { rlcClosed: { region: "mena" }, region: null, playerIds: [] });
+  hook("league:startNextSeason")((x) => {
+    hook("league:startSeasonEvents")(() => (x.events = career2().events), x);
+    x.season++;
+    return "ok";
+  }, state);
+  assert.equal((await main.invoke("view")).kinds.find((k) => k.kind === "major").now.places.slots.mena, 3);
+});
+
 test("event formats: in a career together the host decides, a friend only sees it", async () => {
   const state = career2();
   const { main } = plugin(state);

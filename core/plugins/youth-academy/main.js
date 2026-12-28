@@ -689,6 +689,12 @@ module.exports = function activate(ctx) {
         endLoan(state, d, loan, "gone");
         continue;
       }
+      // his host has closed or changed hands: he is back at once
+      const host = (state.teams || []).find((t) => t && t.id === loan.hostId);
+      if (!host || host.rlcClosed) {
+        endLoan(state, d, loan, "done");
+        continue;
+      }
       const seen = new Set(loan.seen);
       for (const f of state.fixtures || []) {
         if (!f || !f.played || seen.has(f.id) || (f.homeId !== loan.hostId && f.awayId !== loan.hostId)) continue;

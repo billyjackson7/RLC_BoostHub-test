@@ -527,6 +527,20 @@ test("loans: players of the squad too, without an academy: they learn less, the 
   assert.ok(gained > 0 && gained <= 4 * M.LOAN_GAIN * M.SQUAD_GAIN + 1e-9, `${gained}: less than half of what a graduate learns`);
 });
 
+test("loans: a host that closes sends the player back", async () => {
+  const g = start();
+  await g.call("staff", "hire", { role: "loan_manager", tier: 1 });
+  const x = (await ya(g, "view")).squadLoans.find((y) => y.offers.length);
+  assert.equal((await ya(g, "loan", { playerId: x.playerId, hostId: x.offers[0].hostId, weeks: x.offers[0].weeks })).ok, true);
+  const player = g.state.players.find((p) => p.id === x.playerId);
+  const own = player.teamId;
+  assert.equal(player.absence.cat, "loan");
+  Object.assign(g.state.teams.find((t) => t.id === x.offers[0].hostId), { rlcClosed: { region: "eu" }, region: null, playerIds: [], lineup: [] });
+  g.advance(1);
+  assert.equal((await ya(g, "view")).loans.length, 0);
+  assert.deepEqual([player.absence, player.teamId], [null, own]);
+});
+
 test("loans: capacity, recall, too few players, season end", async () => {
   const g = start();
   const list = await withProspects(g);
