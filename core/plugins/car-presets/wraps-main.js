@@ -14,6 +14,9 @@ const wraps = require("./wraps");
 const png = require("./png");
 const map = require("./decal-map");
 const model = require("./model");
+const gifts = require("./gifts");
+const giftNet = require("./gift-net");
+const { devInstall } = require("../../boot/apply-update");
 
 const PNG_URL = /^data:image\/png;base64,/;
 const WEBP_URL = /^data:image\/webp;base64,/;
@@ -27,7 +30,9 @@ const dataUrl = (file, mime) => {
 };
 
 module.exports = function wrapsMain(ctx, api) {
-  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log });
+  /** special decals by code (gifts.js) */
+  const special = gifts.create({ dir: () => path.join(ctx.filesDir, "gifts"), ...giftNet, config: giftNet.config(), log: ctx.log });
+  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: special.list, dev: !!devInstall(path.resolve(__dirname, "../../..")) });
 
   const shown = (m) => {
     const f = lib.file(m.id, "thumb.png");
@@ -79,7 +84,7 @@ module.exports = function wrapsMain(ctx, api) {
   const ofPreset = (preset) => refs({ blue: model.wrapOf(preset, "blue"), orange: model.wrapOf(preset, "orange") });
 
   const both = { duringMatch: true };
-  ctx.actions.register("decals", () => ({ list: list(), max: wraps.MAX, side: wraps.SIDE }), both);
+  ctx.actions.register("decals", () => ({ list: list(), max: wraps.MAX, side: wraps.SIDE, codes: special.on() }), both);
   ctx.actions.register("decal", (p) => {
     const m = lib.get(p && p.id);
     if (!m) return null;
@@ -139,6 +144,35 @@ module.exports = function wrapsMain(ctx, api) {
     if (!r || r.canceled || !r.filePath) return { ok: false, canceled: true };
     fs.writeFileSync(r.filePath, data);
     return { ok: true, file: path.basename(r.filePath) };
+  }, both);
+
+  // ---- special decals: a code, or the word that brings them back
+
+  /** -> gifts.js redeem, with the decals that are here now */
+  const came = (r) => {
+    if (r.ok) lib.again(), told();
+    const ids = new Set(r.ids || []);
+    return { ...r, decals: r.ok ? list().filter((d) => d.ours && ids.has(d.id)) : [], state: special.state() };
+  };
+  ctx.actions.register("gifts", () => special.state(), both);
+  ctx.actions.register("giftRedeem", async (p) => came(await special.redeem(String((p && p.text) || "").slice(0, 200))), both);
+  ctx.actions.register("giftAgain", async () => came(await special.again()), both);
+  ctx.actions.register("giftWords", () => special.words(), both);
+  /** the word as a file in the downloads: no window that would open behind Rocket League */
+  ctx.actions.register("giftWordFile", (p) => {
+    const words = special.words();
+    if (!words.length) return { ok: false };
+    const name = "BoostHub recovery word.txt";
+    fs.writeFileSync(path.join(require("electron").app.getPath("downloads"), name), `${ctx.t((p && p.text) || "").slice(0, 1000)}\r\n\r\n${words.join("\r\n")}\r\n`);
+    return { ok: true, file: name };
+  }, both);
+  /** the clipboard, for a code: the page inside Rocket League never has the focus a browser asks for. Only what is a code
+   *  or a word of ours comes back, nothing else of what lies there; with { word: true } our own goes in */
+  ctx.actions.register("giftClip", (p) => {
+    const board = require("electron").clipboard;
+    if (p && p.word) return board.writeText(special.words().join("\r\n")), { ok: true };
+    const m = /\b(?:BHD(?:[\s-]*[A-Z0-9]{4}){5}|BHR(?:[\s-]*[A-Z0-9]{4}){7})\b/i.exec(String(board.readText() || "").slice(0, 2000));
+    return { ok: !!m, text: m ? m[0] : "" };
   }, both);
 
   // ---- friends (the coop plugin carries it): what they wear, and the pictures that are not here yet

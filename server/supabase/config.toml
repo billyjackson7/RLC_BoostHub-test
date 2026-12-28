@@ -1,0 +1,5 @@
+project_id = "boosthub-gifts"
+
+# the players have no Supabase account and no key: the function asks for what it needs itself (handler.mjs)
+[functions.gifts]
+verify_jwt = false
