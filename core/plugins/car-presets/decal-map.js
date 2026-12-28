@@ -8,13 +8,15 @@
  *            the car is, 0 elsewhere.
  *            A pattern worked out from these runs over the car as a whole; over the picture, which is cut into pieces,
  *            it would jump at every edge
- *   recipe   "RLA1" | uint32 side | uint32 length | { v, tracks } as text | side x side x 4 bytes: where each track shows
- *            (red, green, blue: the first, second, third; stored blue first)
+ *   recipe   "RLA1" | uint32 side | uint32 length | { v, tracks, tile? } as text | side x side x 4 bytes: where each track
+ *            shows (red, green, blue: the first, second, third; stored blue first) | the player's own picture as a tile,
+ *            tile x tile x 4 bytes, red first, when a pattern is made of it
  *
  * No game access here: tested on its own (test/car-presets-decal-anim.test.js).
  */
 
 const KIT = require("./decal-kit");
+const FX = require("./decal-fx");
 
 const SIDE = 512;
 const EDGE = 8; // points the map goes on beyond a piece: softened edges need them
@@ -110,14 +112,53 @@ function beyond(px, side) {
   }
 }
 
-/** a decal's recipe with its masks (pixels, blue first) for the plugin */
-function recipe(tracks, pixels, side) {
-  const text = Buffer.from(JSON.stringify({ v: 1, tracks }), "utf8");
+/** a decal's recipe with its masks (pixels, blue first) for the plugin; tile: { side, pixels } red first, or null */
+function recipe(tracks, pixels, side, tile) {
+  const text = Buffer.from(JSON.stringify({ v: 1, tracks, ...(tile ? { tile: tile.side } : {}) }), "utf8");
   const head = Buffer.alloc(12);
   head.write("RLA1", 0, "latin1");
   head.writeUInt32LE(side, 4);
   head.writeUInt32LE(text.length, 8);
-  return Buffer.concat([head, text, pixels]);
+  return Buffer.concat([head, text, pixels, ...(tile ? [tile.pixels] : [])]);
 }
 
-module.exports = { carMap, recipe, SIDE };
+/**
+ * A recipe on its way to a friend: behind the small picture they always got ("RIFF" says itself where that ends). A
+ * BoostHub that knows nothing of it shows the picture, one that hands it on hands all of it on.
+ *   the picture | "BHA1" | uint32 length, { v, tracks } as text | uint32 length, the masks (PNG) | uint32 length, the tile (PNG)
+ */
+const MARK = Buffer.from("BHA1", "latin1");
+const pictureEnd = (b) => (Buffer.isBuffer(b) && b.length > 12 && b.toString("latin1", 0, 4) === "RIFF" ? b.readUInt32LE(4) + 8 + (b.readUInt32LE(4) & 1) : 0);
+function withMotion(picture, m) {
+  const end = pictureEnd(picture);
+  if (!end || end > picture.length || !m) return picture;
+  const part = (b) => {
+    const n = Buffer.alloc(4);
+    n.writeUInt32LE(b.length, 0);
+    return Buffer.concat([n, b]);
+  };
+  return Buffer.concat([picture.subarray(0, end), MARK, part(Buffer.from(JSON.stringify({ v: 1, tracks: m.tracks }), "utf8")), part(m.masks), part(m.tile || Buffer.alloc(0))]);
+}
+/** { tracks, masks, tile } as they came (the pictures are looked at by whoever keeps them), or null */
+function motionOf(b) {
+  const end = pictureEnd(b);
+  if (!end || b.length < end + 16 || !b.subarray(end, end + 4).equals(MARK)) return null;
+  const parts = [];
+  let at = end + 4;
+  for (let i = 0; i < 3; i++) {
+    if (at + 4 > b.length) return null;
+    const n = b.readUInt32LE(at);
+    at += 4;
+    if (n > b.length - at) return null;
+    parts.push(b.subarray(at, at + n));
+    at += n;
+  }
+  try {
+    const tracks = FX.cleanTracks(JSON.parse(parts[0].toString("utf8")).tracks);
+    return tracks.length ? { tracks, masks: Buffer.from(parts[1]), tile: parts[2].length ? Buffer.from(parts[2]) : null } : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+module.exports = { carMap, recipe, withMotion, motionOf, pictureEnd, SIDE };

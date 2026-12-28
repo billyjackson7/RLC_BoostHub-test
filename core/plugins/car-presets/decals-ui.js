@@ -85,11 +85,17 @@ module.exports = function activate(ctx) {
       title: L("Neuer Aufkleber", "New decal"),
       options: [
         { label: L("Selbst malen", "Paint one"), hint: L("Formen, Text und Striche, direkt auf deinem Auto", "Shapes, text and strokes, right on your car"), value: "paint", kind: "primary", first: true },
+        { label: L("Animierte Vorlage", "Animated template"), hint: L("Fertige Autos, die sich bewegen, zum Anpassen", "Finished cars that move, to make your own"), value: "moving" },
         { label: L("Bild hochladen", "Upload a picture"), hint: L("Dein fertiges Design als PNG, JPG oder WebP", "Your finished design as PNG, JPG or WebP"), value: "file" },
         { label: L("Vorlage für KI oder Zeichenprogramm", "Template for an AI or a drawing program"), hint: L("Das Auto flach ausgebreitet, dazu ein fertiger Text für die KI", "The car laid out flat, with a ready text for the AI"), value: "template" },
       ],
     });
     if (how === "paint") return ctx.decalStudio.open({ ...look });
+    if (how === "moving") {
+      const mesh = await ctx.decalStudio.meshOf(look.body);
+      const x = await ctx.decalStudio.pickTemplate(look.bodyName || "", !!mesh);
+      return x ? ctx.decalStudio.open({ ...look, name: x.name, layers: x.layers, moving: true }) : null;
+    }
     if (how === "file") return upload(look);
     if (how === "template") return template(look);
     return null;
@@ -194,10 +200,10 @@ module.exports = function activate(ctx) {
       title: d.name,
       options: [
         wearing ? null : { label: L("Aufs Auto", "Put it on the car"), value: "wear", kind: "primary", first: true },
-        { label: L("Bearbeiten", "Edit"), value: "edit" },
-        { label: L("Umbenennen", "Rename"), value: "name" },
-        { label: L("Als Datei speichern", "Save as a file"), hint: L("Zum Weitergeben: Freunde laden das Bild bei sich hoch", "To hand on: friends upload the picture on their side"), value: "file" },
-        { label: L("Löschen", "Delete"), value: "del", kind: "danger" },
+        d.ours ? null : { label: L("Bearbeiten", "Edit"), value: "edit" },
+        d.ours ? null : { label: L("Umbenennen", "Rename"), value: "name" },
+        d.ours ? null : { label: L("Als Datei speichern", "Save as a file"), hint: L("Zum Weitergeben: Freunde laden das Bild bei sich hoch", "To hand on: friends upload the picture on their side"), value: "file" },
+        d.ours ? null : { label: L("Löschen", "Delete"), value: "del", kind: "danger" },
       ].filter(Boolean),
     });
     if (what === "wear") return { did: "wear", decal: d };

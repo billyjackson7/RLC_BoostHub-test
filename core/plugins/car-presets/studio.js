@@ -58,9 +58,28 @@ module.exports = function activate(ctx) {
   /** the effects as the player reads them */
   const EFFECT = {
     flow: { name: L("Fliessen", "Flow"), colours: [L("Schein", "Glow"), L("Linien", "Lines"), L("Funken", "Sparks")] },
+    liquid: { name: L("Flüssigkeit", "Liquid"), colours: [L("Tief", "Deep"), L("Mitte", "Middle"), L("Hell", "Bright")] },
     pulse: { name: L("Puls", "Pulse"), colours: [L("Lichtfarbe", "Light colour")] },
+    shift: { name: L("Farbwechsel", "Colour change"), colours: [L("Farbe {n}", "Colour {n}"), L("Farbe {n}", "Colour {n}"), L("Farbe {n}", "Colour {n}")] },
+    shine: { name: L("Lichtstreifen", "Light streak"), colours: [L("Lichtfarbe", "Light colour")] },
+    electric: { name: L("Elektrisch", "Electric"), colours: [L("Schein", "Glow"), L("Blitze", "Bolts")] },
+    flames: { name: L("Flammen", "Flames"), colours: [L("Rand", "Outline"), L("Mitte", "Middle"), L("Kern", "Core")] },
+    stars: { name: L("Sterne", "Stars"), colours: [L("Grosse", "Big ones"), L("Kleine", "Small ones")] },
+    pattern: { name: L("Muster", "Pattern"), colours: [L("Farbe {n}", "Colour {n}"), L("Farbe {n}", "Colour {n}")] },
   };
-  const DIR = { back: [L("Nach hinten", "To the back"), GLYPH.back], front: [L("Nach vorne", "To the front"), GLYPH.front], up: [L("Nach oben", "Upwards"), GLYPH.up], down: [L("Nach unten", "Downwards"), GLYPH.down] };
+  const TILE = { stripes: L("Streifen", "Stripes"), arrows: L("Pfeile", "Arrows"), squares: L("Karos", "Checks"), dots: L("Punkte", "Dots"), honeycomb: L("Waben", "Honeycomb"), picture: L("Dein Bild", "Your picture") };
+  /** whole cars to begin with: one click, and it is a decal of one's own */
+  const TEMPLATES = [
+    { name: L("Neon", "Neon"), base: "#16103a", anim: { fx: "flow" } },
+    { name: L("Feuer", "Fire"), base: "#120806", anim: { fx: "flames" } },
+    { name: L("Galaxie", "Galaxy"), base: "#0b0a24", anim: { fx: "stars", colours: ["#ffffff", "#b79bff"] } },
+    { name: L("Flüssiges Gold", "Liquid gold"), base: "#2c1a05", anim: { fx: "liquid", colours: ["#7a4d0c", "#d99a2b", "#fff0b8"] } },
+    { name: L("Gewitter", "Thunderstorm"), base: "#05070f", anim: { fx: "electric" } },
+    { name: L("Farbrausch", "Colour rush"), base: "#5a2fc2", anim: { fx: "shift" } },
+    { name: L("Waben", "Honeycomb"), base: "#0b1220", anim: { fx: "pattern", tile: "honeycomb", colours: ["#19c8c0", "#1e6bff"], strength: 75, speed: 60 } },
+    { name: L("Herzschlag", "Heartbeat"), base: "#7a1430", anim: { fx: "pulse", colours: ["#ff3fa4"], strength: 85 } },
+  ];
+  const DIR = { turn: [L("Im Kreis", "Round and round"), "M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"], grow: [L("Wachsen", "Growing"), "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"], back: [L("Nach hinten", "To the back"), GLYPH.back], front: [L("Nach vorne", "To the front"), GLYPH.front], up: [L("Nach oben", "Upwards"), GLYPH.up], down: [L("Nach unten", "Downwards"), GLYPH.down] };
 
   // ------------------------------------------------------------------ pictures
 
@@ -125,7 +144,8 @@ module.exports = function activate(ctx) {
     g.imageSmoothingQuality = "high";
     g.drawImage(full, 0, 0, 192, 192);
     const masks = KIT.paintMasks(doc, picture, canvasOf);
-    return { ...(masks ? { anim: { tracks: KIT.tracks(doc), masks: masks.toDataURL("image/png") } } : {}), picture: full.toDataURL("image/png"), share: full.toDataURL("image/webp", 0.86), thumb: small.toDataURL("image/png") };
+    const tile = masks && KIT.paintTile(doc, picture, canvasOf);
+    return { ...(masks ? { anim: { tracks: KIT.tracks(doc), masks: masks.toDataURL("image/png"), ...(tile ? { tile: tile.toDataURL("image/png") } : {}) } } : {}), picture: full.toDataURL("image/png"), share: full.toDataURL("image/webp", 0.86), thumb: small.toDataURL("image/png") };
   }
 
   // ------------------------------------------------------------------ the car in 3D
@@ -188,7 +208,7 @@ module.exports = function activate(ctx) {
     const nowhere = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     nowhere.needsUpdate = true;
     const vec3s = () => [0, 1, 2].map(() => new T.Vector3());
-    const moving = { dfNoise: { value: box8 }, dsWhere: { value: nowhere }, dsFrame: { value: new T.Vector3(f.x, f.y, f.long) }, dsFx: { value: [0, 0, 0] }, dsHow: { value: [0, 1, 2].map(() => new T.Vector4()) }, dsA: { value: vec3s() }, dsB: { value: vec3s() }, dsC: { value: vec3s() } };
+    const moving = { dfNoise: { value: box8 }, dfTile: { value: nowhere }, dsWhere: { value: nowhere }, dsFrame: { value: new T.Vector3(f.x, f.y, f.long) }, dsFx: { value: [0, 0, 0] }, dsHow: { value: [0, 1, 2].map(() => new T.Vector4()) }, dsA: { value: vec3s() }, dsB: { value: vec3s() }, dsC: { value: vec3s() } };
     paint.onBeforeCompile = (sh) => {
       sh.uniforms.dsOwn = own;
       Object.assign(sh.uniforms, moving);
@@ -223,7 +243,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     /** @type {any[]} */ let tracks = [];
     let playing = true;
     let clock = 0, beat = 0; // the seconds it has moved for; the last picture's time
-    /** @type {any} */ let where = null;
+    /** @type {any} */ let where = null, tiled = null;
     function recipes() {
       for (let i = 0; i < 3; i++) {
         const n = tracks[i] ? FX.numbers(tracks[i], clock) : null;
@@ -319,6 +339,14 @@ vec3 dsMove(vec3 ink, vec2 uv) {
         moving.dsWhere.value = where || nowhere;
         soon();
       },
+      /** the picture a pattern is made of, or null */
+      tile(c) {
+        if (tiled) tiled.dispose();
+        tiled = c ? new T.CanvasTexture(c) : null;
+        if (tiled) Object.assign(tiled, { flipY: false, colorSpace: T.NoColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping });
+        moving.dfTile.value = tiled || nowhere;
+        soon();
+      },
       moves: (list) => ((tracks = list), soon()),
       play: (on) => ((playing = on), soon()),
       clock: () => clock,
@@ -327,6 +355,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
         cancelAnimationFrame(raf);
         ro.disconnect();
         if (where) where.dispose();
+        if (tiled) tiled.dispose();
         nowhere.dispose();
         box8.dispose();
         map.dispose();
@@ -371,7 +400,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     let doc = KIT.clean(q.layers || (q.picture ? KIT.fromPicture(q.picture) : null));
     let name = q.name || "";
     let id = q.id || null;
-    let tool = q.picture || q.id ? "select" : "brush";
+    let tool = q.picture || q.id || q.moving ? "select" : "brush";
     let at = -1; // the chosen layer
     let dirty = !!q.picture;
     let busy = false;
@@ -383,7 +412,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     /** @type {any} */ let car = null;
     /** @type {any} */ let mesh = null;
     let closed = false;
-    let page = "look"; // of the chosen thing: how it looks, how it moves
+    let page = q.moving ? "anim" : "look"; // of the chosen thing: how it looks, how it moves
     let playing = true;
     let chip = 0; // which of a recipe's colours the palette is for
 
@@ -451,6 +480,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
       if (now === placed) return;
       placed = now;
       car.masks(KIT.paintMasks(doc, picture, canvasOf));
+      car.tile(KIT.paintTile(doc, picture, canvasOf));
     }
     /** a layer's looks as a short word: the same for the same looks, however it moves. A picture or a stroke is long */
     const stamps = new WeakMap();
@@ -603,6 +633,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
      * @param {any} anim a recipe, or null @param {boolean} [pulled] by a slider: one step back for all of it */
     function setAnim(anim, pulled) {
       const x = doc.layers[at];
+      if (x && anim && anim.tile === "picture" && !doc.base) doc = { ...doc, base: q.primary || "#2463c9" }; // it runs over the car: something has to be under it
       const next = KIT.clean(x ? setLayer(at, { ...KIT.still(x), ...(anim ? { anim } : {}) }) : { ...doc, base: doc.base || (anim ? q.primary || "#2463c9" : null), anim });
       // a fourth different one is not kept
       if (anim && !(x ? next.layers[at].anim : next.anim)) return void ctx.ui.toast(t(L("Drei verschiedene Animationen gehen auf einem Aufkleber. Nimm hier dieselben Werte wie bei einer anderen Ebene.", "A decal takes three different animations. Use the same values here as on another layer.")), "info");
@@ -628,6 +659,9 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     let tileRaf = 0;
     const tileCtx = new Map();
     const born = performance.now();
+    /** an effect as it starts out on the chosen thing: a picture's pattern is made of itself */
+    const fresh2 = (fx) => FX.clean({ fx, ...(FX.EFFECTS[fx].tile && doc.layers[at] && doc.layers[at].t === "image" ? { tile: "picture" } : {}) });
+    let tileOn = null; // the picture the small tiles have
     function drawTiles() {
       tileRaf = 0;
       if (closed || !tileCtx.size) return;
@@ -640,12 +674,19 @@ vec3 dsMove(vec3 ink, vec2 uv) {
         }
       if (!tiles) return;
       const m = mover();
+      const its = doc.layers[at] && doc.layers[at].t === "image" ? doc.layers[at] : null;
+      if (its && its.src !== tileOn && picture(its.src)) {
+        tileOn = its.src;
+        const c = KIT.paintTile({ layers: [{ ...its, anim: { tile: "picture" } }] }, picture, canvasOf);
+        if (c) tiles.tile(c);
+      }
       for (const [fx, c] of tileCtx) {
         if (!c.isConnected) {
           tileCtx.delete(fx);
           continue;
         }
-        const own2 = m && m.anim && m.anim.fx === fx ? m.anim : FX.clean({ fx });
+        const mineNow = m && m.anim && m.anim.fx === fx ? m.anim : null;
+        const own2 = mineNow || fresh2(fx);
         const p = tiles.draw(own2, playing ? (performance.now() - born) / 1000 : 0.6, (m && m.colour) || "#30343c", c.width, c.height);
         c.getContext("2d").drawImage(p, 0, 0);
       }
@@ -984,6 +1025,10 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     /** the page "Animation" of the chosen thing */
     function animSide(m) {
       const nodes = [];
+      const finish = () => {
+        if (!tileRaf) tileRaf = requestAnimationFrame(drawTiles);
+        return nodes;
+      };
       const a = m.anim;
       const shapeless = !mesh && meshAsked;
       tileCtx.clear();
@@ -992,7 +1037,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
         const c = canvasOf(192, 108);
         tileCtx.set(fx, c);
         const no = FX.EFFECTS[fx].shape && shapeless;
-        return tile(fx, t(EFFECT[fx].name), c, a && a.fx === fx, () => a && a.fx === fx ? null : ((chip = 0), setAnim(FX.clean({ fx }))), no);
+        return tile(fx, t(EFFECT[fx].name), c, a && a.fx === fx, () => a && a.fx === fx ? null : ((chip = 0), setAnim(fresh2(fx))), no);
       });
       nodes.push(h("div", { class: "ds-fxs" }, tile("none", t(L("Keine", "None")), h("i", { style: { background: m.colour } }), !a, () => a && setAnim(null)), list2));
       if (shapeless) nodes.push(h("p", { class: "ds-note" }, t(L("Von diesem Auto gibt es keine Form. Effekte, die über das Auto laufen, gehen hier nicht.", "There is no shape of this car. Effects that run over the car do not work here."))));
@@ -1002,14 +1047,15 @@ vec3 dsMove(vec3 ink, vec2 uv) {
         nodes.push(slider("a/speed", t(L("Tempo", "Speed")), a.speed, 10, most, (v) => pullAnim({ speed: v })));
         nodes.push(slider("a/strength", t(L("Stärke", "Strength")), a.strength, 5, 100, (v) => pullAnim({ strength: v })));
         if (e.scale) nodes.push(slider("a/scale", t(L("Grösse", "Size")), a.scale, 40, 300, (v) => pullAnim({ scale: v })));
-        if (e.dir) nodes.push(h("div", { class: "ds-row" }, h("span", null, t(L("Richtung", "Direction"))), h("div", { class: "ds-dirs" }, FX.DIRS.map((d) => btn("a/dir/" + d, t(DIR[d][0]), DIR[d][1], () => setAnim({ ...a, dir: d }), { on: a.dir === d })))));
+        if (e.tile) nodes.push(h("div", { class: "ds-tiles" }, FX.TILES.filter((k) => k !== "picture" || (doc.layers[at] && doc.layers[at].t === "image")).map((k) => h("button", { class: ["ds-chip", a.tile === k && "on"], "data-focus-key": "ds/a/tile/" + k, onclick: () => setAnim({ ...a, tile: k }) }, t(TILE[k])))));
+        if (e.dirs.length) nodes.push(h("div", { class: "ds-row" }, h("span", null, t(L("Richtung", "Direction"))), h("div", { class: "ds-dirs" }, e.dirs.map((d) => btn("a/dir/" + d, t(DIR[d][0]), DIR[d][1], () => setAnim({ ...a, dir: d }), { on: a.dir === d })))));
         chip = Math.min(chip, a.colours.length - 1);
         const paint2 = (v) => pullAnim({ colours: ((mover() || m).anim || a).colours.map((c, i) => (i === chip ? v : c)) });
-        if (a.colours.length > 1) nodes.push(h("div", { class: "ds-chips" }, a.colours.map((c, i) => h("button", { class: ["ds-chip", i === chip && "on"], "data-focus-key": "ds/a/chip/" + i, onclick: () => ((chip = i), drawSide()) }, h("i", { style: { background: c } }), t(EFFECT[a.fx].colours[i])))));
+        if (a.tile === "picture") return finish();
+        if (a.colours.length > 1) nodes.push(h("div", { class: "ds-chips" }, a.colours.map((c, i) => h("button", { class: ["ds-chip", i === chip && "on"], "data-focus-key": "ds/a/chip/" + i, onclick: () => ((chip = i), drawSide()) }, h("i", { style: { background: c } }), t(EFFECT[a.fx].colours[i], { n: i + 1 })))));
         nodes.push(swatches("a/colour", a.colours.length > 1 ? "" : t(EFFECT[a.fx].colours[0]), a.colours[chip], paint2));
       }
-      if (!tileRaf) tileRaf = requestAnimationFrame(drawTiles);
-      return nodes;
+      return finish();
     }
     function drawSide() {
       const x = doc.layers[at];
@@ -1261,7 +1307,47 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     ctx.invoke("decalFriend", { hash: m.hash, picture: url }).catch(() => null);
   });
 
-  ctx.decalStudio = { isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf };
+  /**
+   * Whole cars that move, to start from: small pictures that show it. Returns the drawing of the chosen one, or null.
+   * shape: is the car's shape known? Without it only what needs none is offered
+   */
+  function pickTemplate(kicker, shape) {
+    return new Promise((resolve) => {
+      let raf = 0, on = true;
+      const flat = (() => {
+        try {
+          return FX.flat();
+        } catch (e) {
+          return null;
+        }
+      })();
+      const list = TEMPLATES.map((x) => ({ ...x, anim: FX.clean(x.anim) })).filter((x) => shape || !FX.EFFECTS[x.anim.fx].shape);
+      const o = ctx.ui.overlay({
+        kind: "popup",
+        className: "ds-tplov",
+        title: L("Animierte Vorlagen", "Animated templates"),
+        render(el) {
+          const tiles = list.map((x) => ({ x, c: canvasOf(320, 180) }));
+          el.append(h("p", { class: "ds-note" }, kicker), h("div", { class: "ds-tpls" }, tiles.map(({ x, c }, i) => h("button", { class: "ds-fx", "data-focus-key": "ds/tpl/" + i, onclick: () => o.close(x) }, c, h("span", null, t(x.name))))));
+          const from = performance.now();
+          const beat = () => {
+            if (!on) return;
+            if (flat) for (const { x, c } of tiles) c.getContext("2d").drawImage(flat.draw(x.anim, (performance.now() - from) / 1000 + 1, x.base, c.width, c.height), 0, 0);
+            raf = requestAnimationFrame(beat);
+          };
+          raf = requestAnimationFrame(beat);
+        },
+        onClose: (v) => {
+          on = false;
+          cancelAnimationFrame(raf);
+          if (flat) flat.stop();
+          resolve(v && v.anim ? { name: t(v.name), layers: { base: v.base, anim: v.anim, layers: [] } } : null);
+        },
+      });
+    });
+  }
+
+  ctx.decalStudio = { pickTemplate, isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf };
   ctx.ui.addStyle(CSS);
 };
 
@@ -1311,12 +1397,14 @@ const CSS = `
 .ds-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 11px; background: rgba(255,255,255,.05); }
 .ds-tabs button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--rlc-text-dim); font-weight: 650; font-size: 14px; }
 .ds-tabs button.on { background: rgba(255,255,255,.12); color: var(--rlc-text); } .ds-tabs i { width: 7px; height: 7px; border-radius: 50%; background: var(--rlc-gold); }
-.ds-fxs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ds-fxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ds-fxs .ds-fx { font-size: 11.5px !important; overflow: hidden; padding: 3px 3px 6px; }
 .ds-fx { display: grid; gap: 6px; padding: 4px 4px 7px; border-radius: 11px; border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.04); font-size: 13.5px !important; font-weight: 600 !important; }
 .ds-fx.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .ds-fx:hover:not(:disabled):not(.on) { background: rgba(255,255,255,.09); } .ds-fx:disabled { opacity: .35; cursor: default; }
 .ds-fx :is(canvas, i) { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }
+.ds-tpls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; } .ds-tplov .rlc-ov-box { width: min(960px, 94vw); max-width: none; } .ds-tplov .ds-fx { color: var(--rlc-text); cursor: pointer; } .ds-tplov .ds-fx.rlc-gp-focus { outline: 2px solid var(--rlc-gold); }
+.ds-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .ds-tiles .ds-chip { justify-content: center; }
 .ds-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--rlc-text-dim); }
-.ds-dirs { display: flex; gap: 4px; }
+.ds-dirs { display: flex; gap: 3px; } .ds-dirs .ds-b { width: 35px; height: 35px; }
 .ds-chips { display: flex; gap: 6px; margin-bottom: -6px; } .ds-chip { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--rlc-line-2); background: none; font-size: 13.5px !important; } .ds-chip.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .ds-chip i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,.3); }
 .ds-l em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--rlc-gold); }
 .ds-colours > span:empty { display: none; }

@@ -13,6 +13,7 @@ kit.use(fx);
 const map = require("../core/plugins/car-presets/decal-map");
 const png = require("../core/plugins/car-presets/png");
 const wraps = require("../core/plugins/car-presets/wraps");
+const designs = require("../core/plugins/car-presets/decal-designs");
 const { tempDir } = require("./fixtures/temp");
 
 const quiet = { warn() {}, info() {} };
@@ -41,6 +42,30 @@ test("a recipe: every value within its limits, whatever comes", () => {
   const c = fx.clean({ fx: "pulse", speed: 55, strength: 12.345, phase: 0.333, more: "text" });
   assert.deepEqual(fx.clean(c), c, "clean stays clean");
   assert.deepEqual(Object.keys(c), ["fx", "speed", "dir", "scale", "strength", "phase", "colours", "loop"]);
+});
+
+test("the plugin has the same effects with the same limits (bakkesmod/src/anim.cpp)", () => {
+  const cpp = fs.readFileSync(path.join(__dirname, "../bakkesmod/src/anim.cpp"), "utf8");
+  const theirs = [...cpp.matchAll(/^ {4}\{"(\w+)", (\d+), ([\d.]+)f, ([\d.]+)f, (\w+), (\d+), (\w+), (\d+), ([\d.]+)f, (\w+)\},$/gm)].map((m) => [m[1], ...m.slice(2, 5).map(Number), m[5] === "true", Number(m[6]), m[7] === "true", Number(m[8]), Number(m[9]), m[10] === "true"]);
+  assert.deepEqual(theirs, Object.entries(fx.EFFECTS).map(([k, e]) => [k, e.nr, e.loop, e.least, e.shape, e.dirs.length, e.scale, e.colours.length, e.strength, !!e.tile]));
+  const words = (name) => [...new RegExp(`${name}\\[\\] = \\{([^}]*)\\}`).exec(cpp)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(words("kDirs"), fx.DIRS);
+  assert.deepEqual(words("kTiles"), fx.TILES);
+  for (const e of Object.values(fx.EFFECTS)) assert.deepEqual(e.dirs, fx.DIRS.slice(0, e.dirs.length), "a way's place in the list is its number");
+});
+
+test("a pattern: only its own tiles, a picture only where there is one, and one picture in a decal", () => {
+  const one = "data:image/png;base64,AAAA", two = "data:image/png;base64,BBBB";
+  assert.equal(fx.clean({ fx: "pattern", tile: "../../x" }).tile, "stripes");
+  assert.equal(fx.clean({ fx: "flow", tile: "dots" }).tile, undefined);
+  const img = (src) => ({ t: "image", src, x: 0, y: 0, w: 10, h: 10, anim: { fx: "pattern", tile: "picture" } });
+  assert.equal(kit.cleanLayer(box({ anim: { fx: "pattern", tile: "picture" } })).anim.tile, "stripes");
+  const doc = kit.clean({ base: "#000000", anim: { fx: "pattern", tile: "picture" }, layers: [img(one), img(two), img(one)] });
+  assert.equal(doc.anim.tile, "stripes");
+  assert.deepEqual(doc.layers.map((x) => !!x.anim), [true, false, true]);
+  assert.equal(kit.tileOf(doc), one);
+  assert.equal(fx.numbers(fx.clean({ fx: "pattern", tile: "picture" }), 0).fx, 9.5);
+  assert.equal(fx.numbers(fx.clean({ fx: "shift" }), 0, true).how[1], 0, "no shape: the whole car at once");
 });
 
 test("nothing flashes: never more than three changes a second", () => {
@@ -104,6 +129,91 @@ test("the library: the recipe is part of what the decal is", (t) => {
   // damaged by hand: it stands still, nothing throws
   fs.writeFileSync(path.join(dir, other.id, "anim.json"), "{");
   assert.equal(lib.animated(other.hash), null);
+});
+
+test("a friend gets the recipe behind the picture they always got; an older BoostHub still finds the picture", (t) => {
+  const dir = tempDir("rlcc-anim-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const body = Buffer.concat([Buffer.from("WEBPVP8 ", "latin1"), Buffer.alloc(41, 3)]);
+  const webp = Buffer.concat([Buffer.from("RIFF", "latin1"), Buffer.from([body.length, 0, 0, 0]), body, Buffer.alloc(body.length & 1)]);
+  const TILE = plain(fx.TILE_SIDE, [1, 2, 3, 200]);
+  const mine = wraps.create({ dir: path.join(dir, "a"), log: quiet });
+  const theirs = wraps.create({ dir: path.join(dir, "b"), log: quiet });
+  const m = mine.save({ name: "A", body: 23, picture: RED, share: webp, anim: { tracks: [{ fx: "pattern", tile: "picture" }], masks: MASKS, tile: TILE } });
+  const sent = mine.forFriend(m.hash);
+  assert.deepEqual(sent.subarray(0, webp.length), webp);
+  assert.ok(wraps.isWebp(sent) && map.pictureEnd(sent) === webp.length);
+  theirs.keepFriend(m.hash, RED, sent);
+  assert.deepEqual(fs.readFileSync(theirs.animated(m.hash)), fs.readFileSync(mine.animated(m.hash)), "the same file for Rocket League on both sides");
+  assert.deepEqual(theirs.forFriend(m.hash), sent, "and it is handed on whole");
+  const file = fs.readFileSync(theirs.animated(m.hash));
+  assert.deepEqual([...file.subarray(-4)], [1, 2, 3, 200], "the tile, red first");
+
+  // what somebody else makes of it: nothing moves, nothing throws, the picture stays
+  const other = (x) => "0".repeat(19) + x;
+  const small = plain(64, [1, 1, 1, 255]);
+  for (const [x, bad] of [
+    ["1", webp],
+    ["2", sent.subarray(0, sent.length - 5)],
+    ["3", map.withMotion(webp, { tracks: [{ fx: "flow" }], masks: small })],
+    ["4", map.withMotion(webp, { tracks: [{ fx: "void main() {}" }], masks: MASKS })],
+    ["5", map.withMotion(webp, { tracks: [{ fx: "flow" }], masks: Buffer.from("no picture") })],
+    ["6", map.withMotion(webp, { tracks: "x", masks: MASKS })],
+  ]) {
+    theirs.keepFriend(other(x), RED, bad);
+    assert.equal(theirs.animated(other(x)), null, x);
+    assert.ok(theirs.byHash(other(x)));
+  }
+  assert.equal(map.motionOf(null), null);
+  assert.equal(map.motionOf(Buffer.alloc(40)), null);
+  // more tracks than there are, and numbers past their limits, come back within them
+  const wild = map.motionOf(map.withMotion(webp, { tracks: Array(9).fill({ fx: "pulse", speed: 1e9 }), masks: MASKS }));
+  assert.equal(wild.tracks.length, fx.MAX_TRACKS);
+  assert.equal(wild.tracks[0].speed, 400);
+});
+
+test("our own designs: nowhere to be seen until one is unlocked, then worn but not painted on, renamed or deleted", (t) => {
+  const dir = tempDir("rlcc-anim-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const id = "00000000000000aa";
+  const home = path.join(dir, "designs", id);
+  fs.mkdirSync(home, { recursive: true });
+  const say = (o = {}) => fs.writeFileSync(path.join(home, "design.json"), JSON.stringify({ v: 1, id, name: "Test", body: 23, side: 1024, loop: 6, maps: [{ file: "a.raw", side: 512, kind: "rgba8" }], ...o }));
+  say();
+  fs.writeFileSync(path.join(home, "shader.txt"), "vec3 design(vec2 uv, float at, float soft) { return fxMap0(uv).rgb; }");
+  fs.writeFileSync(path.join(home, "a.raw"), Buffer.alloc(512 * 512 * 4, 9));
+  fs.writeFileSync(path.join(home, "still.png"), RED);
+  const lib = () => wraps.create({ dir, log: quiet });
+  assert.deepEqual(lib().list(), [], "locked: the app shows nothing");
+  assert.equal(lib().get(id), null);
+  fs.writeFileSync(path.join(dir, "designs", "open.json"), JSON.stringify({ open: [id] }));
+  const open = lib();
+  const [d] = open.list();
+  assert.deepEqual([d.id, d.name, d.body, d.from, d.anim, open.made(id)], [id, "Test", 23, "design", true, false]);
+  assert.equal(open.get(id).hash, d.hash);
+  assert.ok(open.unpacked(d.hash), "its still picture for Rocket League");
+  assert.equal(open.animated(d.hash), null, "it has no recipe");
+  const f = fs.readFileSync(open.designed(d.hash));
+  assert.equal(f.toString("latin1", 0, 4), "RLD1");
+  const n = f.readUInt32LE(4);
+  assert.deepEqual(JSON.parse(f.toString("utf8", 8, 8 + n)), { v: 1, side: 1024, loop: 6, maps: [{ side: 512, kind: "rgba8" }] });
+  assert.equal(f.length, 8 + n + 4 + f.readUInt32LE(8 + n) + 512 * 512 * 4);
+  assert.throws(() => open.save({ id, name: "Mine", body: 23, picture: RED }), /gone/);
+  assert.equal(open.rename(id, "Mine"), null);
+  assert.equal(open.remove(id), false);
+  assert.ok(fs.existsSync(home));
+
+  // a package that is not right is left out
+  for (const bad of [{ side: 1000 }, { loop: 0 }, { body: "x" }, { name: "" }, { id: "00000000000000ab" }, { maps: [{ file: "../x.raw", side: 512, kind: "rgba8" }] }, { maps: [{ file: "a.raw", side: 1024, kind: "rgba8" }] }]) {
+    say(bad);
+    assert.deepEqual(lib().list(), [], JSON.stringify(bad));
+  }
+  say();
+  for (const text of ["float x() { return 1.0; }", "#define A 1\nvec3 design(vec2 uv, float at, float soft) { return uv.xyx; }", "vec3 design(vec2 a, float b, float c) { return a.xyx; } void main() {}"]) {
+    fs.writeFileSync(path.join(home, "shader.txt"), text);
+    assert.deepEqual(lib().list(), [], text);
+  }
+  assert.throws(() => designs.read(home), /shader\.txt/);
 });
 
 test("the car's map: every point of the picture knows its place on the car, a little beyond the edges too", () => {

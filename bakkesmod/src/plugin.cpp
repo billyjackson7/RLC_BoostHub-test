@@ -790,7 +790,7 @@ void RLCareerCore::loadPresetsFile() {
 	for (auto& d : j["decals"].items()) {
 		OwnDecal x;
 		x.id = d["id"].str(), x.name = d["name"].str().substr(0, 80), x.hash = d["hash"].str(), x.file = d["file"].str();
-		x.anim = d["anim"].str(), x.map = d["map"].str();
+		x.anim = d["anim"].str(), x.map = d["map"].str(), x.design = d["design"].str();
 		x.fold = foldForSearch(x.name);
 		x.thumb = fromUtf8(d["thumb"].str());
 		x.body = d["body"].asInt();

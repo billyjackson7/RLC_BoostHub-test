@@ -23,7 +23,8 @@ Ref readRef(const Json& j) {
 	r.body = body;
 	r.all = j["all"].asBool();
 	r.anim = j["anim"].str(), r.map = j["map"].str();
-	if (r.anim.size() > 1000 || r.map.size() > 1000) r.anim.clear(), r.map.clear();
+	r.design = j["design"].str();
+	if (r.anim.size() > 1000 || r.map.size() > 1000 || r.design.size() > 1000) r.anim.clear(), r.map.clear(), r.design.clear();
 	return r;
 }
 std::string keyOf(const std::string& name) { return titlefx::keyOf(botnames::plain(name)); }
@@ -181,6 +182,19 @@ std::vector<uint8_t> unpack(const Raw& t) {
 			}
 		}
 	}
+	return out;
+}
+
+std::vector<uint8_t> halved(const std::vector<uint8_t>& px, int side) {
+	const size_t n = static_cast<size_t>(side), h = n / 2;
+	if (px.size() != n * n * 4) return px;
+	std::vector<uint8_t> out(h * h * 4);
+	for (size_t y = 0; y < h; y++)
+		for (size_t x = 0; x < h; x++)
+			for (size_t c = 0; c < 4; c++) {
+				const size_t a = ((y * 2) * n + x * 2) * 4 + c, b = a + n * 4;
+				out[(y * h + x) * 4 + c] = static_cast<uint8_t>((px[a] + px[a + 4] + px[b] + px[b + 4] + 2) / 4);
+			}
 	return out;
 }
 

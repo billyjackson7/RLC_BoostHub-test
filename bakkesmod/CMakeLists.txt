@@ -58,8 +58,9 @@ add_library(rlcc_core STATIC
   src/anim.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
-add_executable(rlcc_selftest test/selftest.cpp src/freeze.cpp)
-target_link_libraries(rlcc_selftest PRIVATE rlcc_core)
+add_executable(rlcc_selftest test/selftest.cpp src/freeze.cpp src/anim_gpu.cpp)
+target_include_directories(rlcc_selftest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(rlcc_selftest PRIVATE rlcc_core d3d11)
 
 # ---------------------------------------------------------------- the plugin
 # the effects of moving decals: the text the editor's shader is made of, too, stands once, in decal-fx.js. A compiler

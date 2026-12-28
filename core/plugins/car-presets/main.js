@@ -253,7 +253,7 @@ module.exports = function activate(ctx) {
       }
     }
     if (!preset && !kit) return NOTHING;
-    const sig = JSON.stringify([preset, kit, ctx.settings.get("body") !== false]);
+    const sig = JSON.stringify([preset, kit, ctx.settings.get("body") !== false, ctx.settings.get("decalMotion")]);
     if (sig !== free.sig || Date.now() - free.at > 30000) free = { sig, look: encodeLook(preset, kit), at: Date.now() };
     return free.look;
   }
@@ -294,7 +294,7 @@ module.exports = function activate(ctx) {
     const theirs = preset && preset.colors && livery && Array.isArray(livery.primary) ? { primary: livery.primary, secondary: Array.isArray(livery.secondary) ? livery.secondary : null } : null;
     const own = theirs ? { blue: { items: {}, colors: theirs, wheelTeam: 0 } } : null;
     const lo = model.loadoutFor(preset, { cat: c, own, kit, drivenBody: Number(body) || 0, wrapFits: ownDecals.fits });
-    return lo ? { code: lk.encode(lo), wrap: ownDecals.refs(lo.wraps), bare: lo.bare || null } : NOTHING;
+    return lo ? { code: lk.encode(lo), wrap: ownDecals.refs(lo.wraps, false), bare: lo.bare || null } : NOTHING;
   }
   const mates = matesMain(ctx, {
     isCareer,

@@ -12,7 +12,8 @@
  *   { t: "stroke", pts: [x, y, x, y ...], line, lw, off }       off: rubs out what is under it
  * and { o } (0..1, how solid) on each. `base`: a colour under everything, or null: the car's own paint.
  * A layer that moves has { anim }: a recipe (decal-fx.js); the drawing's own `anim` moves the base colour. Up to three
- * different ones in a drawing. A drawing where nothing moves is version 1, as before, and the same byte for byte.
+ * different ones in a drawing. A picture whose pattern is itself (tile "picture") is not painted at its place: it runs
+ * over the whole car, over what lies under it and under what lies over it. A drawing where nothing moves is version 1, as before, and the same byte for byte.
  *
  * In the game window this file hands its functions to the others as ctx.decalKit; Node loads it directly (tests).
  */
@@ -40,9 +41,11 @@ const colour = (v, d) => (typeof v === "string" && HEX.test(v) ? v.toLowerCase()
 /** one layer, checked; null when there is nothing to paint */
 function cleanLayer(x) {
   const y = cleanStill(x);
-  const anim = FX && y && !y.off && x.anim ? FX.clean(x.anim) : null;
+  const anim = FX && y && !y.off && x.anim ? movable(FX.clean(x.anim), y) : null;
   return anim ? { ...y, anim } : y;
 }
+/** a pattern of the player's own picture needs one: anything else gets a tile of ours */
+const movable = (anim, layer) => (anim && anim.tile === "picture" && (!layer || layer.t !== "image") ? FX.clean({ ...anim, tile: null }) : anim);
 function cleanStill(x) {
   if (!x || typeof x !== "object") return null;
   const o = num(x.o === undefined ? 100 : Number(x.o) * 100, 0, 100, 100) / 100; // solid unless it says otherwise
@@ -66,9 +69,11 @@ function clean(doc) {
   const d = doc && typeof doc === "object" ? doc : {};
   const base = colour(d.base, null);
   let layers = (Array.isArray(d.layers) ? d.layers : []).slice(0, MAX_LAYERS).map(cleanLayer).filter(Boolean);
-  const anim = FX && base && d.anim ? FX.clean(d.anim) : null;
+  const anim = FX && base && d.anim ? movable(FX.clean(d.anim), null) : null;
   if (!anim && !layers.some((x) => x.anim)) return { v: 1, base, layers };
-  // more than three different ones: what is above them stays still
+  // one picture as a tile in a decal: the lowest one; what is above it with another stays still, as with a fourth recipe
+  const own = tileOf({ layers });
+  layers = layers.map((x) => (x.anim && x.anim.tile === "picture" && x.src !== own ? still(x) : x));
   const kinds = tracks({ anim, layers });
   layers = layers.map((x) => (x.anim && !kinds.some((k) => FX.same(k, x.anim)) ? still(x) : x));
   return { v: 2, base, ...(anim ? { anim } : {}), layers };
@@ -77,6 +82,8 @@ const still = (x) => {
   const { anim, ...rest } = x;
   return rest;
 };
+/** the picture that is this drawing's tile (its data URL), or null */
+const tileOf = (doc) => (doc.layers.find((x) => x.anim && x.anim.tile === "picture") || { src: null }).src;
 /** the different recipes in a drawing, the lowest first; layers with the same one move as one */
 function tracks(doc) {
   const out = [];
@@ -90,6 +97,7 @@ const fromPicture = (src) => clean({ base: null, layers: [{ t: "image", src, x: 
 
 /** @param {CanvasRenderingContext2D} g @param {any} x @param {(src: string) => any} picture a loaded picture, or null */
 function paintLayer(g, x, picture) {
+  if (x.anim && x.anim.tile === "picture") return;
   g.save();
   g.globalAlpha = x.o;
   g.lineCap = g.lineJoin = "round";
@@ -196,8 +204,10 @@ function paintMasks(doc, picture, makeCanvas) {
     if (doc.base && doc.anim && FX.same(doc.anim, kind)) g.fillRect(0, 0, SIDE, SIDE);
     for (const x of doc.layers) {
       // (paintLayer keeps what it finds here: a layer that is not of this kind takes its place away)
-      g.globalCompositeOperation = x.anim && FX.same(x.anim, kind) ? "source-over" : "destination-out";
-      paintLayer(g, x, picture);
+      const its = !!x.anim && FX.same(x.anim, kind);
+      g.globalCompositeOperation = its ? "source-over" : "destination-out";
+      if (its && kind.tile === "picture") g.fillRect(0, 0, SIDE, SIDE);
+      else paintLayer(g, x, picture);
     }
     g.globalCompositeOperation = "source-over";
     const px = g.getImageData(0, 0, n, n).data;
@@ -205,6 +215,22 @@ function paintMasks(doc, picture, makeCanvas) {
   });
   into.putImageData(all, 0, 0);
   return into.canvas;
+}
+
+/** the drawing's tile as a square picture, whole and in the middle of it; null for none, or while it is not loaded */
+function paintTile(doc, picture, makeCanvas) {
+  const src = tileOf(doc);
+  const p = src ? picture(src) : null;
+  if (!p) return null;
+  const n = FX.TILE_SIDE;
+  const c = makeCanvas(n, n);
+  const [w, h] = [p.naturalWidth || p.width, p.naturalHeight || p.height];
+  // a square one is made to be laid side by side; anything else gets a little room around it
+  const k = (n / Math.max(w, h)) * (w === h ? 1 : 0.86);
+  const g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(p, (n - w * k) / 2, (n - h * k) / 2, w * k, h * k);
+  return c;
 }
 
 /**
@@ -713,7 +739,7 @@ function brief(car, lang, wish) {
   ].join("\r\n");
 }
 
-const KIT = { use: (fx) => (FX = fx), SIDE, MAX_POINTS, FONTS, PART, clean, cleanLayer, tracks, still, paintMasks, carFrame, fromPicture, paint, paintLayer, painter, union, reach, boxOf, hits, at, moved, fitted, pieces, outline, drawTemplate, brief };
+const KIT = { use: (fx) => (FX = fx), SIDE, MAX_POINTS, FONTS, PART, clean, cleanLayer, tracks, still, tileOf, paintMasks, paintTile, carFrame, fromPicture, paint, paintLayer, painter, union, reach, boxOf, hits, at, moved, fitted, pieces, outline, drawTemplate, brief };
 
 /** game window: share the functions with the plugin's other files */
 module.exports = function activate(ctx) {

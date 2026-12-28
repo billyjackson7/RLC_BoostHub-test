@@ -140,7 +140,7 @@ void RLCareerCore::animFrame(int64_t now) {
 		at = to + 1;
 	}
 	g_seconds = perf::ms(perf::ticks()) / 1000.0;
-	if (!idle) animUsedAt_ = now;
+	if (!idle) animUsedAt_ = now, animCost(now);
 	if (!g_on) {
 		if (idle) return;
 		g_on = true, animOut_ = 0;
@@ -150,6 +150,47 @@ void RLCareerCore::animFrame(int64_t now) {
 	}
 	g_picture.fetch_add(1, std::memory_order_release);
 	picturesKeep();
+}
+
+/**
+ * The player's own car gets the whole picture, the others' half of each side: a quarter of the work, and they are seen
+ * from afar. A decal the player wears, too, is worked out once. On a PC that cannot keep up it goes down step by step.
+ */
+wraps::Ref RLCareerCore::animRef(const wraps::Ref& ref, bool mine) {
+	wraps::Ref r = ref;
+	const int level = animBudget_.level();
+	if (level >= 3 || (level >= 1 && !mine)) {
+		r.anim.clear(), r.map.clear(), r.design.clear();
+		return r;
+	}
+	r.halfSize = level >= 2;
+	if (mine || r.halfSize) return r;
+	const auto whole = wrapPics_.find(r.key());
+	if (whole == wrapPics_.end() || whole->second.failed || nowMs() - whole->second.usedAt > 2000) r.halfSize = true;
+	return r;
+}
+
+/** what they need on this PC: too much twice in a row, and it is less from now on; the hub says it once */
+void RLCareerCore::animCost(int64_t now) {
+	if (now < animCostAt_) return;
+	animCostAt_ = now + 5000;
+	anim::Times t;
+	{
+		std::lock_guard<std::mutex> lk(g.mx);
+		t = g.painter.peekTimes();
+	}
+	const uint32_t n = t.measured - std::min(t.measured, animSeen_);
+	const double ms = n ? (t.gpuMs - animSpent_) / n : 0;
+	animSeen_ = t.measured, animSpent_ = t.gpuMs;
+	if (!animBudget_.hear(ms, n)) return;
+	const int level = animBudget_.level();
+	char b[200];
+	std::snprintf(b, sizeof b, "BoostHub: decals that move take %.1f ms a picture on this graphics card: %s", ms, level == 1 ? "the others' stand still now" : level == 2 ? "yours is worked out smaller now" : "all stand still now");
+	logLine(b);
+	for (auto& kv : wrapCars_) kv.second.mesh = nullptr;  // everybody's is looked at again
+	Json p = Json::object();
+	p.set("level", level);
+	box_.sendEvent("decals-slow", p);
 }
 
 /** a decal goes back to the game (wrapsForget): nothing draws into its texture any more */

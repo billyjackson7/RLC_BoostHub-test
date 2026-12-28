@@ -134,7 +134,7 @@ void RLCareerCore::previewNow() {
 	if (const OwnDecal* d = ownDecal(look.wrapOf(o))) {
 		if (!ed_.hoverWrap.empty() && bodyOf(look, o) != d->body) look.setItem("body", o, PresetItem{d->body, 0});
 		if (bodyOf(look, o) == d->body) {
-			if (!d->file.empty()) own.hash = d->hash, own.file = d->file, own.body = d->body, own.anim = d->anim, own.map = d->map;
+			if (!d->file.empty()) own.hash = d->hash, own.file = d->file, own.body = d->body, own.anim = d->anim, own.map = d->map, own.design = d->design;
 			else if (ed_.wantDecals.insert(d->hash).second) {
 				Json p = Json::object();
 				p.set("hash", d->hash);

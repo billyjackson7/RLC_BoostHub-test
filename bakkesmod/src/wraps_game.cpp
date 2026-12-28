@@ -54,14 +54,22 @@ std::vector<uint8_t> loadFile(const std::string& file) {
 }
 wraps::Pixels loadPixels(wraps::Ref ref, std::shared_ptr<wraps::Skin> skin) {
 	wraps::Pixels p = wraps::compose(loadFile(ref.file), skin.get(), ref.all);
-	if (!p.ok || ref.anim.empty()) return p;
+	if (!p.ok || !ref.moves()) return p;
 	// one that moves: what is wrong with its recipe only takes the movement away (moves->why goes into the log)
-	auto m = std::make_shared<anim::Moves>(anim::read(loadFile(ref.anim)));
+	auto m = std::make_shared<anim::Moves>(ref.design.empty() ? anim::read(loadFile(ref.anim)) : anim::readDesign(loadFile(ref.design)));
 	if (m->any()) anim::withMap(*m, ref.map.empty() ? nullptr : anim::readMap(loadFile(ref.map)));
 	if (m->any()) {
 		m->cover = wraps::paintOf(skin.get(), ref.all);
 		m->coverSide = m->cover.empty() ? 0 : wraps::kSide / 2;
-		if (!anim::program()->ok()) m->tracks.clear(), m->why = anim::program()->why;  // made here: it takes a moment
+		// the shaders are made here: that takes a moment
+		m->program = anim::program(*m);
+		if (!m->program->ok()) m->tracks.clear(), m->design.reset(), m->why = m->program->why;
+	}
+	if (m->any()) {
+		int side = m->design ? static_cast<int>(m->design->side) : wraps::kSide;
+		if (ref.halfSize) side = std::min(side, wraps::kSide / 2);
+		for (; p.colourSide > side; p.colourSide /= 2) p.colour = wraps::halved(p.colour, p.colourSide);
+		if (ref.halfSize) p.mask = wraps::halved(p.mask, p.maskSide), p.maskSide /= 2;
 	}
 	p.moves = std::move(m);
 	return p;
@@ -94,7 +102,7 @@ uobj::FName RLCareerCore::gameName(const char* text) {
 }
 
 /** one of the two textures of a decal, made by the game; nullptr when it cannot be */
-void* RLCareerCore::makeTexture(const std::vector<uint8_t>& bgra, bool colours, bool drawable) {
+void* RLCareerCore::makeTexture(const std::vector<uint8_t>& bgra, bool colours, int side, bool drawable) {
 	if (!wrapMaker_) {
 		if (wrapMakerSought_) return nullptr;
 		wrapObjects_ = freshList({});
@@ -106,7 +114,6 @@ void* RLCareerCore::makeTexture(const std::vector<uint8_t>& bgra, bool colours, 
 	}
 	if (!wrapMaker_) return nullptr;
 	uint8_t p[32] = {};  // int width, int height, byte format, bool resolve target; then the texture
-	const int32_t side = wraps::kSide;
 	memcpy(p, &side, 4), memcpy(p + 4, &side, 4);
 	p[8] = kBGRA;
 	p[12] = drawable ? 1 : 0;  // one the graphics card can draw into (the game calls that a resolve target)
@@ -173,12 +180,12 @@ RLCareerCore::WrapPic* RLCareerCore::wrapPic(const wraps::Ref& ref, int64_t now)
 	if (!wrapMaker_ && !wrapMakerSought_ && !freshList({}).data) return nullptr;  // no car in the arena yet: that is no failed try
 	// one texture a picture: each is 16 MB on its way to the graphics card
 	if (!w.mask) {
-		w.mask = makeTexture(w.pixels.mask, false);
+		w.mask = makeTexture(w.pixels.mask, false, w.pixels.maskSide);
 		if (!w.mask && ++w.tries >= kTries) w.failed = true;
 		return nullptr;
 	}
 	const bool moves = w.pixels.moves && w.pixels.moves->any();
-	w.colour = makeTexture(w.pixels.colour, true, moves);
+	w.colour = makeTexture(w.pixels.colour, true, w.pixels.colourSide, moves);
 	if (!w.colour) {
 		if (++w.tries >= kTries) w.failed = true;
 		return nullptr;
@@ -359,7 +366,10 @@ void RLCareerCore::wrapsFrame(int64_t now) {
 		PriWrapper pri = car.GetPRI();
 		if (pri.IsNull()) continue;
 		const bool mine = !me.IsNull() && me.memory_address == pri.memory_address;
-		const wraps::Ref* ref = wrapFor(pri, mine);
+		const wraps::Ref* worn = wrapFor(pri, mine);
+		wraps::Ref own;
+		if (worn && worn->moves()) own = animRef(*worn, mine), worn = &own;
+		const wraps::Ref* ref = worn;
 		if (w.mesh != mesh) w.tints = 0;
 		w.mesh = mesh;
 		if (crewColours_) tintOther(mesh, pri, mine, w);  // before the decal: where that is see-through the paint shows

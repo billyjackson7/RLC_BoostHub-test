@@ -121,7 +121,7 @@ private:
 	struct OwnDecal {
 		std::string id, name, fold, hash;
 		std::string file;   // the picture ready for the game, "" while it is not (asked for with "decal-want")
-		std::string anim, map;  // one that moves: its recipe, the car's map
+		std::string anim, map, design;  // one that moves (wraps.h Ref)
 		fs::path thumb;
 		int body = 0;
 	};
@@ -302,7 +302,7 @@ private:
 	std::set<uintptr_t> crewDone_;            // the players who wear theirs
 	uobj::FName gameName(const char* text);
 	uobj::ObjectList freshList(uobj::ObjectList had);
-	void* makeTexture(const std::vector<uint8_t>& bgra, bool colours, bool drawable = false);
+	void* makeTexture(const std::vector<uint8_t>& bgra, bool colours, int side, bool drawable = false);
 	void dropTexture(void* tex);
 	bool alive(void* object);
 	WrapPic* wrapPic(const wraps::Ref& ref, int64_t now);
@@ -333,6 +333,13 @@ private:
 	void animStop();
 	bool carSeen(void* car, void* mesh);
 	std::string animReport();
+	/** how a decal that moves is worked out on this car: whole, smaller, or standing still */
+	wraps::Ref animRef(const wraps::Ref& ref, bool mine);
+	void animCost(int64_t now);               // what they cost this PC, every few seconds
+	anim::Budget animBudget_;
+	int64_t animCostAt_ = 0;
+	uint32_t animSeen_ = 0;
+	double animSpent_ = 0;
 	int64_t animLookAt_ = 0, animUsedAt_ = 0, animOut_ = 0;
 	void handleCrewLook(const Json& c);
 	void crewTick(int64_t now);               // every tick

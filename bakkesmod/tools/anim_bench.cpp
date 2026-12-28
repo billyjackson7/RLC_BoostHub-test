@@ -2,7 +2,9 @@
 // context is left as it was found, that a loop ends where it began, that the still picture comes back, and pictures to
 // look at or to hold against the editor's.
 //   rlcc_anim_bench <car.rlm> <decal.rla> <folder for the pictures>
+//   rlcc_anim_bench design <package folder> <folder for the pictures>   one of our own designs (decal-designs.js)
 #include "anim_gpu.h"
+#include "json.h"
 
 #include <cmath>
 #include <cstdio>
@@ -45,10 +47,45 @@ static std::vector<uint8_t> back(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11
 	return out;
 }
 
+/** a design's package as the core hands it to the plugin (decal-designs.js pack) */
+static std::vector<uint8_t> packed(const std::string& dir) {
+	const auto text = [&](const char* n) { const auto b = file((dir + "/" + n).c_str()); return std::string(b.begin(), b.end()); };
+	const std::string head = text("design.json"), shader = text("shader.txt");
+	const Json j = Json::parse(head);
+	std::vector<uint8_t> out{'R', 'L', 'D', '1'};
+	for (const std::string* s : {&head, &shader}) {
+		const uint32_t n = static_cast<uint32_t>(s->size());
+		out.insert(out.end(), reinterpret_cast<const uint8_t*>(&n), reinterpret_cast<const uint8_t*>(&n) + 4);
+		out.insert(out.end(), s->begin(), s->end());
+	}
+	for (size_t i = 0; i < j["maps"].size(); i++) {
+		const auto b = file((dir + "/" + j["maps"][i]["file"].str()).c_str());
+		out.insert(out.end(), b.begin(), b.end());
+	}
+	return out;
+}
+/** a picture anybody can open */
+static void bmp(const std::string& name, const std::vector<uint8_t>& bgra, UINT side) {
+	const uint32_t size = 54 + side * side * 4, off = 54, head = 40, planes = 1 | 32 << 16;
+	const int32_t w = static_cast<int32_t>(side), h = -w;
+	uint8_t b[54] = {'B', 'M'};
+	memcpy(b + 2, &size, 4), memcpy(b + 10, &off, 4), memcpy(b + 14, &head, 4), memcpy(b + 18, &w, 4), memcpy(b + 22, &h, 4), memcpy(b + 26, &planes, 4);
+	std::ofstream o(name, std::ios::binary);
+	o.write(reinterpret_cast<const char*>(b), 54), o.write(reinterpret_cast<const char*>(bgra.data()), static_cast<std::streamsize>(bgra.size()));
+}
+
 int main(int argc, char** argv) {
 	if (argc < 4) return printf("rlcc_anim_bench <car.rlm> <decal.rla> <folder>\n"), 1;
-	auto moves = std::make_shared<anim::Moves>(anim::read(file(argv[2])));
-	anim::withMap(*moves, anim::readMap(file(argv[1])));
+	const bool whole = std::string(argv[1]) == "design";
+	auto moves = std::make_shared<anim::Moves>(whole ? anim::readDesign(packed(argv[2])) : anim::read(file(argv[2])));
+	if (!whole) anim::withMap(*moves, anim::readMap(file(argv[1])));
+	{
+		const ULONGLONG t0 = GetTickCount64();
+		moves->program = anim::program(*moves);
+		if (!moves->program->ok()) return printf("%s\n", moves->program->why.c_str()), 1;
+		printf("the shader is made in %llu ms\n", GetTickCount64() - t0);
+	}
+	const UINT side = moves->design ? moves->design->side : 2048;
 	if (!moves->any()) return printf("nothing moves: %s\n", moves->why.c_str()), 1;
 	IDXGIFactory1* fac = nullptr;
 	CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&fac));
@@ -66,7 +103,7 @@ int main(int argc, char** argv) {
 		if (FAILED(D3D11CreateDevice(ad, D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_SINGLETHREADED, &want, 1, D3D11_SDK_VERSION, &dev, nullptr, &ctx))) { printf("no device\n"); ad->Release(); continue; }
 		for (int decals : {1, 6}) {
 			std::vector<anim::Want> wants;
-			for (int k = 0; k < decals; k++) wants.push_back({"decal" + std::to_string(k), textureLikeTheGames(dev, 2048, true), moves, true, 0.f});
+			for (int k = 0; k < decals; k++) wants.push_back({"decal" + std::to_string(k), textureLikeTheGames(dev, side, true), moves, true, 0.f});
 			// something of a game's: bound before, and still after
 			ID3D11Texture2D* scene = textureLikeTheGames(dev, 256, true);
 			D3D11_RENDER_TARGET_VIEW_DESC rd{DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, D3D11_RTV_DIMENSION_TEXTURE2D};
@@ -93,15 +130,19 @@ int main(int argc, char** argv) {
 			back(dev, ctx, wants[0].texture);  // the card is done
 			p.draw(ctx, wants, 0, &failed);
 			const auto first = back(dev, ctx, wants[0].texture);
-			p.draw(ctx, wants, 6 * 28 * 5, &failed);  // whole loops of every effect at speed 100
+			p.draw(ctx, wants, moves->design ? moves->design->loop * 7.0 : 6 * 28 * 5, &failed);  // whole loops of every effect at speed 100
 			const bool loops = first == back(dev, ctx, wants[0].texture);
 			p.draw(ctx, wants, 0, &failed);
 			const anim::Times t = p.takeTimes();
 			printf("%d decal(s)  graphics card %.3f ms (longest %.3f)  processor %.3f ms (longest %.3f)  state %s  loop %s\n", decals, t.gpuMs, t.gpuWorst, t.cpuMs, t.cpuWorst, kept ? "kept" : "CHANGED", loops ? "closes" : "JUMPS");
 			if (decals == 1)
 				for (int f = 0; f < 3; f++) {
-					p.draw(ctx, wants, f * .5, &failed);
+					p.draw(ctx, wants, moves->design ? f * moves->design->loop / 3.0 : f * .5, &failed);
 					const auto px = back(dev, ctx, wants[0].texture);
+					if (moves->design) {
+						bmp(std::string(argv[3]) + "/card" + std::to_string(i) + "-" + std::to_string(f) + ".bmp", px, side);
+						continue;
+					}
 					char name[600];
 					snprintf(name, sizeof name, "%s\\card%u-%d.bgra", argv[3], i, f);
 					std::ofstream(name, std::ios::binary).write(reinterpret_cast<const char*>(px.data()), static_cast<std::streamsize>(px.size()));
@@ -110,7 +151,7 @@ int main(int argc, char** argv) {
 			auto less = wants;
 			less.erase(less.begin());
 			p.draw(ctx, less, 1.0, &failed);
-			bool still = *reinterpret_cast<const uint32_t*>(&back(dev, ctx, wants[0].texture)[1024 * 2048 * 4 + 4096]) == 0xFF14101Eu;
+			bool still = *reinterpret_cast<const uint32_t*>(&back(dev, ctx, wants[0].texture)[(side / 2) * side * 4 + side * 2]) == 0xFF14101Eu;
 			p.release();
 			for (auto& w : wants) {
 				const auto px = back(dev, ctx, w.texture);

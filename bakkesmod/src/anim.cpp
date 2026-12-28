@@ -14,16 +14,27 @@ struct Effect {
 	const char* name;
 	int nr;
 	float loop, least;  // seconds; no loop is shorter: nothing flashes more than three times a second
-	bool shape, dir, scale;
+	bool shape;
+	int dirs;           // how many of kDirs it can go
+	bool scale;
 	int colours;
 	float strength;
+	bool tile;
 };
-// as in decal-fx.js EFFECTS
+// as in decal-fx.js EFFECTS (test/car-presets-decal-anim.test.js holds them against each other)
 constexpr Effect kEffects[] = {
-    {"flow", 1, 6.f, 1.5f, true, true, true, 3, 100.f},
-    {"pulse", 2, 2.8f, .7f, false, false, false, 1, 70.f},
+    {"flow", 1, 6.f, 1.5f, true, 4, true, 3, 100.f, false},
+    {"liquid", 3, 14.f, 4.f, true, 0, true, 3, 100.f, false},
+    {"pulse", 2, 2.8f, .7f, false, 0, false, 1, 70.f, false},
+    {"shift", 4, 8.f, 3.f, false, 4, true, 3, 100.f, false},
+    {"shine", 5, 4.f, 1.2f, true, 4, true, 1, 85.f, false},
+    {"electric", 6, 7.f, 4.f, true, 4, true, 2, 100.f, false},
+    {"flames", 7, 5.f, 2.f, true, 4, true, 3, 100.f, false},
+    {"stars", 8, 5.f, 2.8f, false, 0, true, 2, 100.f, false},
+    {"pattern", 9, 6.f, 2.f, true, 6, true, 2, 90.f, true},
 };
-constexpr const char* kDirs[] = {"back", "front", "up", "down"};
+constexpr const char* kDirs[] = {"back", "front", "up", "down", "turn", "grow"};
+constexpr const char* kTiles[] = {"stripes", "arrows", "squares", "dots", "honeycomb", "picture"};
 
 float within(const Json& v, float lo, float hi, float d) {
 	const double x = v.isNumber() ? v.asNumber(d) : d;
@@ -52,9 +63,11 @@ bool readTrack(const Json& j, Track* out) {
 	t.scale = e->scale ? within(j["scale"], 25.f, 400.f, 100.f) / 100.f : 1.f;
 	t.strength = within(j["strength"], 0.f, 100.f, e->strength) / 100.f;
 	t.phase = within(j["phase"], 0.f, 1.f, 0.f);
-	if (e->dir)
-		for (int k = 0; k < 4; k++)
-			if (j["dir"].str() == kDirs[k]) t.dir = static_cast<float>(k);
+	for (int k = 0; k < e->dirs; k++)
+		if (j["dir"].str() == kDirs[k]) t.dir = static_cast<float>(k);
+	if (e->tile)
+		for (int k = 0; k < 6; k++)
+			if (j["tile"].str() == kTiles[k]) t.tile = k;
 	for (int k = 0; k < 3; k++) {
 		const int from = std::min(k, e->colours - 1);
 		if (!colour(j["colours"][static_cast<size_t>(from)].str(), t.colours[k])) t.colours[k][0] = t.colours[k][1] = t.colours[k][2] = 1.f;
@@ -69,15 +82,58 @@ float Track::at(double seconds) const {
 	return static_cast<float>(v - std::floor(v));
 }
 
+float Design::at(double seconds) const {
+	const double v = seconds / loop;
+	return static_cast<float>(v - std::floor(v));
+}
+
+Moves readDesign(const std::vector<uint8_t>& f) {
+	Moves m;
+	size_t at = 4;
+	const auto part = [&](std::string* out, uint32_t most) {
+		uint32_t n = 0;
+		if (f.size() < at + 4) return false;
+		std::memcpy(&n, f.data() + at, 4), at += 4;
+		if (n > most || f.size() - at < n) return false;
+		out->assign(reinterpret_cast<const char*>(f.data()) + at, n), at += n;
+		return true;
+	};
+	std::string head;
+	auto d = std::make_shared<Design>();
+	if (f.size() < 12 || std::memcmp(f.data(), "RLD1", 4) != 0 || !part(&head, 4096) || !part(&d->text, 65536)) return m.why = "no design file", m;
+	const Json j = Json::parse(head);
+	const auto side = [](const Json& v) {
+		const int n = v.asInt();
+		return n == 512 || n == 1024 || n == 2048 ? static_cast<uint32_t>(n) : 0u;
+	};
+	d->side = side(j["side"]), d->loop = within(j["loop"], 2.f, 30.f, 6.f);
+	if (!d->side || d->text.empty() || j["maps"].size() > 4) return m.why = "the design cannot be read", m;
+	for (size_t i = 0; i < j["maps"].size(); i++) {
+		Design::Image x;
+		x.side = side(j["maps"][i]["side"]), x.fine = j["maps"][i]["kind"].str() == "rgba16";
+		const size_t n = static_cast<size_t>(x.side) * x.side * (x.fine ? 8 : 4);
+		if (!n || f.size() - at < n) return m.why = "the design is not whole", m;
+		x.bytes.assign(f.begin() + static_cast<std::ptrdiff_t>(at), f.begin() + static_cast<std::ptrdiff_t>(at + n)), at += n;
+		d->images.push_back(std::move(x));
+	}
+	if (at != f.size()) return m.why = "the design is not whole", m;
+	m.design = std::move(d);
+	return m;
+}
+
 Moves read(const std::vector<uint8_t>& f) {
 	Moves m;
 	uint32_t side = 0, length = 0;
 	if (f.size() < 12 || std::memcmp(f.data(), "RLA1", 4) != 0) return m.why = "no recipe file", m;
 	std::memcpy(&side, f.data() + 4, 4), std::memcpy(&length, f.data() + 8, 4);
-	const size_t need = static_cast<size_t>(side) * side * 4;
-	if (side < 64 || side > 2048 || length > 65536 || f.size() != 12 + static_cast<size_t>(length) + need) return m.why = "the recipe file is not whole", m;
+	const size_t need = static_cast<size_t>(side) * side * 4, from = 12 + static_cast<size_t>(length);
+	if (side < 64 || side > 2048 || length > 65536 || f.size() < from + need) return m.why = "the recipe file is not whole", m;
 	const Json j = Json::parse(std::string(reinterpret_cast<const char*>(f.data()) + 12, length));
 	if (!j.isObject() || !j["tracks"].isArray()) return m.why = "the recipe cannot be read", m;
+	const int tile = j["tile"].asInt();  // the player's own picture as a tile, behind the masks
+	const size_t extra = tile == 256 || tile == 512 ? static_cast<size_t>(tile) * static_cast<size_t>(tile) * 4 : 0;
+	if (f.size() != from + need + extra) return m.why = "the recipe file is not whole", m;
+	if (extra) m.tileSide = static_cast<uint32_t>(tile), m.tile.assign(f.begin() + static_cast<std::ptrdiff_t>(from + need), f.end());
 	// a track keeps its place: its colour in the masks. One we do not know (a newer BoostHub) stands still
 	const Json& list = j["tracks"];
 	bool some = false;
@@ -88,7 +144,7 @@ Moves read(const std::vector<uint8_t>& f) {
 	}
 	if (!some) return m.tracks.clear(), m.why = "no effect in it that this BoostHub knows", m;
 	m.side = side;
-	m.masks.assign(f.begin() + 12 + length, f.end());
+	m.masks.assign(f.begin() + static_cast<std::ptrdiff_t>(from), f.begin() + static_cast<std::ptrdiff_t>(from + need));
 	int box[4] = {static_cast<int>(side), static_cast<int>(side), 0, 0};
 	for (int y = 0; y < static_cast<int>(side); y++)
 		for (int x = 0; x < static_cast<int>(side); x++) {
@@ -113,11 +169,13 @@ std::shared_ptr<const Map> readMap(const std::vector<uint8_t>& f) {
 }
 
 void withMap(Moves& m, std::shared_ptr<const Map> map) {
+	if (m.design) return;  // it brings its own
 	m.map = std::move(map);
 	if (m.map) return;
 	bool some = false;
 	for (Track& t : m.tracks) {
 		if (t.shape) t = Track{};
+		t.whole = t.fx == 4;  // the colours that wander: over the car as a whole, at once
 		some = some || t.fx;
 	}
 	if (!some && !m.tracks.empty()) m.tracks.clear(), m.why = "this car's shape is not to be had";

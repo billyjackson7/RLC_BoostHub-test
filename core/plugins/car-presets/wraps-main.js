@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const wraps = require("./wraps");
 const png = require("./png");
+const map = require("./decal-map");
 const model = require("./model");
 
 const PNG_URL = /^data:image\/png;base64,/;
@@ -30,7 +31,7 @@ module.exports = function wrapsMain(ctx, api) {
 
   const shown = (m) => {
     const f = lib.file(m.id, "thumb.png");
-    return { id: m.id, name: m.name, body: m.body, at: m.at, from: m.from, layers: m.layers, anim: !!m.anim, thumb: f ? dataUrl(f, "image/png") : null };
+    return { id: m.id, name: m.name, body: m.body, at: m.at, from: m.from, ours: !lib.made(m.id), layers: m.layers, anim: !!m.anim, thumb: f ? dataUrl(f, "image/png") : null };
   };
   const list = () => lib.list().map(shown);
   const told = () => {
@@ -42,15 +43,24 @@ module.exports = function wrapsMain(ctx, api) {
     api.changed();
   };
 
-  /** a decal for our plugin in Rocket League, or null when it is gone */
-  function forGame(id) {
+  /**
+   * What makes a decal move, for our plugin: its recipe and the car's shape, or one of our own designs; {} when it stands
+   * still, or shall: the setting "Animated decals" is for all cars, the player's own, or none. mine: it is on theirs
+   */
+  function motionFor(hash, body, mine) {
+    const who = ctx.settings.get("decalMotion") || "all";
+    if (who === "off" || (who === "mine" && !mine)) return {};
+    const design = lib.designed(hash);
+    if (design) return { design };
+    const anim = lib.animated(hash);
+    const map = anim && api.mapOf ? api.mapOf(body) : "";
+    return anim ? { anim, ...(map ? { map } : {}) } : {};
+  }
+  /** a decal for our plugin in Rocket League, or null when it is gone; mine: on the player's own car */
+  function forGame(id, mine = true) {
     const m = lib.get(id);
     const file = m && lib.unpacked(m.hash);
-    if (!file) return null;
-    // one that moves: its recipe, and the car's shape for the effects that run over it. Without either it stands still
-    const anim = m.anim ? lib.animated(m.hash) : null;
-    const shape = anim && api.mapOf ? api.mapOf(m.body) : "";
-    return { hash: m.hash, file, body: m.body, ...(anim ? { anim } : {}), ...(shape ? { map: shape } : {}) };
+    return file ? { hash: m.hash, file, body: m.body, ...(m.anim ? motionFor(m.hash, m.body, mine) : {}) } : null;
   }
   /** is this decal there, and made for this car? */
   const fits = (id, body) => {
@@ -58,13 +68,13 @@ module.exports = function wrapsMain(ctx, api) {
     return !!m && m.body === Number(body);
   };
   /** decals by their ids, { blue, orange }, as the plugin takes them; null for none */
-  function refs(ids) {
-    const blue = ids && ids.blue ? forGame(ids.blue) : null;
-    const orange = ids && ids.orange ? forGame(ids.orange) : null;
+  function refs(ids, mine = true) {
+    const blue = ids && ids.blue ? forGame(ids.blue, mine) : null;
+    const orange = ids && ids.orange ? forGame(ids.orange, mine) : null;
     return blue || orange ? { blue, orange } : null;
   }
   /** the library for the editor inside Rocket League (presets.json): its pictures, and the ones ready for the car */
-  const forEditor = () => lib.list().map((m) => ({ id: m.id, name: m.name, body: m.body, hash: m.hash, thumb: lib.file(m.id, "thumb.png") || "", file: lib.ready(m.hash), ...(m.anim ? { anim: lib.readyAnim(m.hash), map: (api.mapOf && api.mapOf(m.body)) || "" } : {}) }));
+  const forEditor = () => lib.list().map((m) => ({ id: m.id, name: m.name, body: m.body, hash: m.hash, thumb: lib.file(m.id, "thumb.png") || "", file: lib.ready(m.hash), ...(m.anim && lib.ready(m.hash) ? motionFor(m.hash, m.body, true) : {}) }));
   /** what a preset wears of its own on both teams, whatever car it is on (the plugin looks at that) */
   const ofPreset = (preset) => refs({ blue: model.wrapOf(preset, "blue"), orange: model.wrapOf(preset, "orange") });
 
@@ -86,7 +96,7 @@ module.exports = function wrapsMain(ctx, api) {
     if (!picture) return { ok: false, error: "picture" };
     const masks = p.anim ? bytes(p.anim.masks, PNG_URL) : null;
     try {
-      const m = lib.save({ id: p.id || null, name: p.name, body: Math.floor(Number(p.body)), picture, share: bytes(p.share, WEBP_URL), thumb: bytes(p.thumb, PNG_URL), layers: p.layers && typeof p.layers === "object" ? p.layers : null, from: p.from === "editor" ? "editor" : "upload", anim: masks ? { tracks: p.anim.tracks, masks } : null });
+      const m = lib.save({ id: p.id || null, name: p.name, body: Math.floor(Number(p.body)), picture, share: bytes(p.share, WEBP_URL), thumb: bytes(p.thumb, PNG_URL), layers: p.layers && typeof p.layers === "object" ? p.layers : null, from: p.from === "editor" ? "editor" : "upload", anim: masks ? { tracks: p.anim.tracks, masks, tile: bytes(p.anim.tile, PNG_URL) } : null });
       ctx.log.info(`decal "${m.name}" saved (${m.anim ? "it moves, " : ""}${Math.round(picture.length / 1024)} KB, car ${m.body})`);
       told();
       return { ok: true, decal: shown(m), layersLost: !!p.layers && !m.layers };
@@ -117,7 +127,8 @@ module.exports = function wrapsMain(ctx, api) {
   }, both);
   /** a file for the player: a decal to hand on ({ id }), or a picture the window made ({ picture, name }: the template) */
   ctx.actions.register("decalExport", async (p) => {
-    const m = p && p.id ? lib.get(p.id) : null;
+    const m = p && p.id && lib.made(p.id) ? lib.get(p.id) : null;
+    if (p && p.id && !m) return { ok: false };
     const text = p && typeof p.text === "string" ? Buffer.from(p.text.slice(0, 20000), "utf8") : null;
     const data = m ? fs.readFileSync(lib.file(m.id, "decal.png")) : text || bytes(p && p.picture, PNG_URL);
     if (!data) return { ok: false };
@@ -162,15 +173,11 @@ module.exports = function wrapsMain(ctx, api) {
       const timer = setTimeout(() => done(null), 20000);
       if (timer.unref) timer.unref();
       waiting.set(hash, done);
-      ctx.ui.push("presets", { kind: "friend-decal", hash, picture: "data:image/webp;base64," + small.toString("base64"), side: wraps.SIDE });
+      ctx.ui.push("presets", { kind: "friend-decal", hash, picture: "data:image/webp;base64," + small.subarray(0, map.pictureEnd(small)).toString("base64"), side: wraps.SIDE });
     });
   }
   /** the small picture of one of our decals, or of a friend's, for another friend's PC */
-  function small(hash) {
-    const m = lib.list().find((x) => x.hash === hash);
-    const f = (m && lib.file(m.id, "share.webp")) || lib.friendSmall(hash);
-    return f ? fs.readFileSync(f) : null;
-  }
+  const small = (hash) => lib.forFriend(hash);
 
   if (ctx.services && typeof ctx.services.provide === "function") {
     ctx.services.provide("car-decals", {
@@ -178,6 +185,8 @@ module.exports = function wrapsMain(ctx, api) {
       /** for the people you play with (the coop plugin): the small copy of one of yours, a picture by its hash, one of theirs */
       small,
       fileOf: lib.unpacked,
+      /** what makes a decal move in Rocket League, ours or a friend's; {} when it stands still */
+      motion: (hash, body, mine) => motionFor(hash, body, !!mine),
       take: takeFriend,
       /** a decal somebody earned: { key, name, body, picture: Buffer (PNG, 2048 x 2048) }. The same key comes once. */
       grant({ key, name, body, picture, share, thumb }) {

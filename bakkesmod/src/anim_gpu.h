@@ -28,6 +28,10 @@ struct Program {
 	bool ok() const { return !vs.empty() && !ps.empty(); }
 };
 std::shared_ptr<const Program> program();
+/** the one for these recipes: only their effects are in it, so the card works out nothing it throws away. Kept */
+std::shared_ptr<const Program> program(const Moves& m);
+/** the same for a design's own text; kept for as long as somebody holds it */
+std::shared_ptr<const Program> program(const Design& d);
 
 struct Times {
 	double gpuMs = 0, gpuWorst = 0, cpuMs = 0, cpuWorst = 0;
@@ -59,12 +63,15 @@ public:
 	void release();
 	size_t count() const { return pictures_.size(); }
 	Times takeTimes();
+	const Times& peekTimes() const { return all_; }  // since the start: sums, not averages
 	std::string takeLog();
 
 private:
 	struct Picture {
 		ID3D11Texture2D* target = nullptr;
-		void *view = nullptr, *still = nullptr, *stillV = nullptr, *masks = nullptr, *masksV = nullptr, *cover = nullptr, *coverV = nullptr, *cb = nullptr;
+		void *view = nullptr, *still = nullptr, *stillV = nullptr, *masks = nullptr, *masksV = nullptr, *tile = nullptr, *tileV = nullptr, *cover = nullptr, *coverV = nullptr, *cb = nullptr;
+		void* ps = nullptr;                  // a design's own
+		void *image[4] = {}, *imageV[4] = {};
 		void* mapV = nullptr;                // in maps_
 		std::shared_ptr<const Moves> moves;
 		uint32_t w = 0, h = 0;
@@ -78,7 +85,7 @@ private:
 	ID3D11Device* dev_ = nullptr;
 	ID3D11DeviceContext* ctx_ = nullptr;
 	void *ctx1_ = nullptr, *state_ = nullptr;
-	void *vs_ = nullptr, *ps_ = nullptr, *lin_ = nullptr, *rep_ = nullptr, *blend_ = nullptr, *raster_ = nullptr, *depth_ = nullptr, *box_ = nullptr, *boxV_ = nullptr;
+	void *vs_ = nullptr, *lin_ = nullptr, *rep_ = nullptr, *near_ = nullptr, *blend_ = nullptr, *raster_ = nullptr, *depth_ = nullptr, *box_ = nullptr, *boxV_ = nullptr;
 	struct Query {
 		void *span = nullptr, *from = nullptr, *to = nullptr;
 		bool asked = false;
@@ -90,7 +97,7 @@ private:
 		void *texture = nullptr, *view = nullptr;
 	};
 	std::vector<MapTexture> maps_;
-	Times t_;
+	Times t_, all_;
 	std::string log_;
 	bool broken_ = false;
 };

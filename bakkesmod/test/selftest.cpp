@@ -52,6 +52,7 @@
 #include "util.h"
 #include "freeze.h"
 #include "anim.h"
+#include "anim_gpu.h"
 
 #include <process.h>
 
@@ -2091,9 +2092,59 @@ static void testMovingDecals() {
 		for (uint32_t b : {v & 255u, static_cast<uint32_t>(v >> 8)}) h = (h ^ b) * 16777619u;
 	CHECK(h == 946281788u);
 
+	// the shader both sides share, with the words of this one; and a design's own text
+	const auto shader = anim::program();
+	CHECK(shader->ok());
+	if (!shader->ok()) std::printf("%s\n", shader->why.c_str());
+	anim::Design d;
+	d.text = "vec3 design(vec2 uv, float at, float soft) { float v = 0.0; for (int i = 0; i < 3; i++) v += fxNoise(vec3(uv * float(i + 1) * 8.0, at)); return mix(fxMap0(uv).rgb, fxPoint3(uv).rgb, v / 3.0 + 0.0 * fxAngle(uv.y, uv.x) * soft); }";
+	CHECK(anim::program(d)->ok());
+	d.text = "vec3 design(vec2 uv, float at, float soft) { return nothing; }";
+	CHECK(!anim::program(d)->ok() && anim::program(d)->why.find("nothing") != std::string::npos);
+
+	// a design's file: its head, its text, its pictures, nothing missing and nothing behind
+	const auto design = [](const std::string& head, const std::string& text, size_t bytes) {
+		std::vector<uint8_t> f{'R', 'L', 'D', '1'};
+		for (const std::string* s : {&head, &text}) {
+			const uint32_t n = static_cast<uint32_t>(s->size());
+			f.insert(f.end(), reinterpret_cast<const uint8_t*>(&n), reinterpret_cast<const uint8_t*>(&n) + 4);
+			f.insert(f.end(), s->begin(), s->end());
+		}
+		f.resize(f.size() + bytes);
+		return f;
+	};
+	const std::string head = R"({"v":1,"side":1024,"loop":5,"maps":[{"side":512,"kind":"rgba16"},{"side":512,"kind":"rgba8"}]})";
+	const size_t both = 512 * 512 * 12;
+	anim::Moves own = anim::readDesign(design(head, "x", both));
+	CHECK(own.any() && own.design->side == 1024 && own.design->images.size() == 2 && own.design->images[0].fine && !own.design->images[1].fine && std::fabs(own.design->at(12.5) - .5f) < 1e-6f);
+	anim::withMap(own, nullptr);
+	CHECK(own.any());
+	for (const auto& bad : {design(head, "x", both - 1), design(head, "x", both + 1), design(head, "", both), design("{}", "x", 0), std::vector<uint8_t>{'R', 'L', 'D', '1', 255, 255, 255, 255, 0, 0, 0, 0, 0}}) CHECK(!anim::readDesign(bad).any());
+
+	// the player's own picture as a tile stands behind the masks
+	std::vector<uint8_t> more = masks;
+	more.resize(masks.size() + 256 * 256 * 4, 7);
+	const anim::Moves tiled = anim::read(file(R"({"tile":256,"tracks":[{"fx":"pattern","tile":"picture","dir":"grow"}]})", 64, more));
+	CHECK(tiled.any() && tiled.tileSide == 256 && tiled.tile.size() == 256 * 256 * 4 && tiled.tracks[0].tile == 5 && tiled.tracks[0].dir == 5.f);
+	CHECK(!anim::read(file(R"({"tile":512,"tracks":[{"fx":"pattern"}]})", 64, more)).any());
+	// the colours that wander do so everywhere at once on a car without a shape
+	anim::Moves wander = anim::read(file(R"({"tracks":[{"fx":"shift"}]})", 64, masks));
+	anim::withMap(wander, nullptr);
+	CHECK(wander.any() && wander.tracks[0].whole);
+
+	// what a PC can bear: twice in a row too much is one step down, one bad moment is none
+	anim::Budget b;
+	CHECK(!b.hear(9, 100) && !b.hear(9, 300) && !b.hear(1, 300) && !b.hear(9, 300) && b.level() == 0);
+	CHECK(b.hear(9, 300) && b.level() == 1 && !b.hear(9, 300) && b.hear(9, 300) && b.level() == 2);
+	b.hear(9, 300), b.hear(9, 300), b.hear(9, 300), b.hear(9, 300);
+	CHECK(b.level() == 3);
+
+	const std::vector<uint8_t> four{0, 0, 0, 0, 4, 8, 12, 255, 4, 8, 12, 255, 8, 16, 24, 255};
+	CHECK(wraps::halved(four, 2).size() == 4 && wraps::halved(four, 2)[1] == 8 && wraps::halved(four, 3) == four);
+
 	// a look names the two files; without them the decal stands still, as before
 	const wraps::Pair p = wraps::read(Json::parse(R"({"blue":{"hash":"0123456789abcdef0123","file":"a","body":23,"anim":"b","map":"c"},"orange":{"hash":"0123456789abcdef0123","file":"a","body":23}})"));
-	CHECK(p.side[0].anim == "b" && p.side[0].map == "c" && p.side[1].anim.empty() && p.key() == "0123456789abcdef0123|0123456789abcdef0123");
+	CHECK(p.side[0].anim == "b" && p.side[0].map == "c" && p.side[1].anim.empty() && p.side[0].key() != p.side[1].key() && !(p.side[0] == p.side[1]) && p.key() == "0123456789abcdef0123|0123456789abcdef0123");
 	wraps::Skin skin;
 	skin.mask.w = skin.mask.h = 4, skin.mask.bytes.assign(4 * 4 * 4, 0);
 	CHECK(wraps::paintOf(&skin, false).size() == 1024 * 1024 && wraps::paintOf(&skin, false)[5000] == 0 && wraps::paintOf(&skin, true).empty() && wraps::paintOf(nullptr, false).empty());
