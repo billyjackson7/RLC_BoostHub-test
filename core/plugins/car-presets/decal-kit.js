@@ -10,6 +10,7 @@
  *   { t: "line", x, y, x2, y2, line, lw }
  *   { t: "text", x, y, w, h, r, text, font, fill, line, lw }   as big as its box
  *   { t: "stroke", pts: [x, y, x, y ...], line, lw, off }       off: rubs out what is under it
+ *   { t: "edges", segs: [x, y, x2, y2 ...], line, lw, glow }   the edges of the car's parts (edges()); glow: 0..100
  * and { o } (0..1, how solid) on each. `base`: a colour under everything, or null: the car's own paint.
  * A layer that moves has { anim }: a recipe (decal-fx.js); the drawing's own `anim` moves the base colour. Up to three
  * different ones in a drawing. A picture whose pattern is itself (tile "picture") is not painted at its place: it runs
@@ -23,6 +24,7 @@ const SIDE = 2048;
 /** @type {any} */ let FX = null;
 const MAX_LAYERS = 400;
 const MAX_POINTS = 6000; // numbers of one stroke
+const MAX_EDGES = 24000; // numbers of the car's edges
 const HEX = /^#[0-9a-f]{6}$/i;
 const PIC = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const FONTS = [
@@ -56,6 +58,11 @@ function cleanStill(x) {
     return { t: "stroke", pts, line: colour(x.line, "#ffffff"), lw: num(x.lw, 1, 600, 20), off: !!x.off, o };
   }
   if (x.t === "line") return { t: "line", x: num(x.x, -SIDE, SIDE * 2, 0), y: num(x.y, -SIDE, SIDE * 2, 0), x2: num(x.x2, -SIDE, SIDE * 2, 0), y2: num(x.y2, -SIDE, SIDE * 2, 0), line: colour(x.line, "#ffffff"), lw: num(x.lw, 1, 600, 20), o };
+  if (x.t === "edges") {
+    const segs = (Array.isArray(x.segs) ? x.segs : []).slice(0, MAX_EDGES).map((v) => num(v, -SIDE, SIDE * 2, 0));
+    segs.length -= segs.length % 4;
+    return segs.length ? { t: "edges", segs, line: colour(x.line, "#ffffff"), lw: num(x.lw, 1, 60, 8), glow: num(x.glow, 0, 100, 50), o } : null;
+  }
   const box = { x: num(x.x, -SIDE * 2, SIDE * 2, 0), y: num(x.y, -SIDE * 2, SIDE * 2, 0), w: num(x.w, 1, SIDE * 4, 100), h: num(x.h, 1, SIDE * 4, 100), r: num(x.r, -360, 360, 0), o };
   if (x.t === "image") return PIC.test(String(x.src || "")) ? { t: "image", src: x.src, ...box } : null;
   const look = { fill: colour(x.fill, null), line: colour(x.line, null), lw: num(x.lw, 0, 300, 0) };
@@ -117,6 +124,24 @@ function paintLayer(g, x, picture) {
       g.lineTo(p[p.length - 2], p[p.length - 1]);
       g.stroke();
     }
+  } else if (x.t === "edges") {
+    const s = x.segs;
+    g.beginPath();
+    for (let i = 0; i < s.length; i += 4) {
+      if (!i || s[i] !== s[i - 2] || s[i + 1] !== s[i - 1]) g.moveTo(s[i], s[i + 1]);
+      g.lineTo(s[i + 2], s[i + 3]);
+    }
+    g.strokeStyle = x.line;
+    // the glow first: wide and faint, then narrower
+    for (const [wide, part] of [[5.2, 0.09], [3.2, 0.15], [1.9, 0.3]]) {
+      if (!x.glow) break;
+      g.globalAlpha = (x.o * part * x.glow) / 60;
+      g.lineWidth = x.lw * wide;
+      g.stroke();
+    }
+    g.globalAlpha = x.o;
+    g.lineWidth = x.lw;
+    g.stroke();
   } else if (x.t === "line") {
     g.strokeStyle = x.line;
     g.lineWidth = x.lw;
@@ -395,6 +420,7 @@ function grown(x, drawn) {
 
 /** its box before it is turned */
 function boxOf(x) {
+  if (x.t === "edges") return { x: 0, y: 0, w: SIDE, h: SIDE, r: 0 };
   if (x.t === "stroke") {
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < x.pts.length; i += 2) {
@@ -416,6 +442,7 @@ const nearLine = (px, py, ax, ay, bx, by) => {
 };
 /** is this place on the layer? `room`: how far beside it still counts */
 function hits(x, px, py, room = 0) {
+  if (x.t === "edges") return false; // they are everywhere: chosen in the list
   if (x.t === "line") return nearLine(px, py, x.x, x.y, x.x2, x.y2) <= x.lw / 2 + room;
   if (x.t === "stroke") {
     const p = x.pts;
@@ -437,12 +464,14 @@ function at(doc, px, py, room) {
 }
 /** a layer moved */
 function moved(x, dx, dy) {
+  if (x.t === "edges") return x; // they belong where the car has them
   if (x.t === "stroke") return { ...x, pts: x.pts.map((v, i) => Math.round((v + (i % 2 ? dy : dx)) * 10) / 10) };
   if (x.t === "line") return { ...x, x: x.x + dx, y: x.y + dy, x2: x.x2 + dx, y2: x.y2 + dy };
   return { ...x, x: x.x + dx, y: x.y + dy };
 }
 /** a layer in another box (its corner pulled) */
 function fitted(x, b) {
+  if (x.t === "edges") return x;
   const old = boxOf(x);
   const w = Math.max(4, b.w);
   const h = Math.max(4, b.h);
@@ -603,6 +632,75 @@ function outline(skin, piece) {
 }
 
 /**
+ * The edges of the car's parts as lines on the picture, for a layer { t: "edges" }: where a piece ends, and where the car
+ * has a fold (its faces turn by more than `fold` degrees). Lines that hang together follow each other; the smallest
+ * parts (screws, grilles) are left out. Left and right sharing a place count once.
+ */
+function edges(skin, fold = 38) {
+  const { position: P, uv, index } = skin;
+  const limit = Math.cos((fold * Math.PI) / 180);
+  const at = (i) => [Math.round(uv[i * 2] * SIDE), Math.round(uv[i * 2 + 1] * SIDE)];
+  /** @type {Map<string, { p: number[], n: number[][] }>} */ const all = new Map();
+  const seen = new Set();
+  for (let k = 0; k + 2 < index.length; k += 3) {
+    const [a, b, c] = [index[k], index[k + 1], index[k + 2]];
+    const [pa, pb, pc] = [at(a), at(b), at(c)];
+    const place = [pa.join(), pb.join(), pc.join()].sort().join("|");
+    if (seen.has(place)) continue;
+    seen.add(place);
+    const u = [0, 1, 2].map((i) => P[b * 3 + i] - P[a * 3 + i]), v = [0, 1, 2].map((i) => P[c * 3 + i] - P[a * 3 + i]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const l = Math.hypot(n[0], n[1], n[2]);
+    if (!l) continue;
+    for (const [q, r] of [[pa, pb], [pb, pc], [pc, pa]]) {
+      const [s, e] = q[0] < r[0] || (q[0] === r[0] && q[1] < r[1]) ? [q, r] : [r, q];
+      if (s[0] === e[0] && s[1] === e[1]) continue;
+      const key = s.join() + "|" + e.join();
+      const had = all.get(key);
+      if (had) had.n.push(n.map((w) => w / l));
+      else all.set(key, { p: [...s, ...e], n: [n.map((w) => w / l)] });
+    }
+  }
+  // every line by its ends, to put those that hang together one after the other
+  const lines = [...all.values()].filter((x) => x.n.length === 1 || x.n[0][0] * x.n[1][0] + x.n[0][1] * x.n[1][1] + x.n[0][2] * x.n[1][2] < limit).map((x) => x.p);
+  /** @type {Map<string, number[]>} */ const ends = new Map();
+  lines.forEach((p, i) => [p.slice(0, 2).join(), p.slice(2).join()].forEach((k) => (ends.has(k) ? ends.get(k).push(i) : ends.set(k, [i]))));
+  const done = new Set(), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (done.has(i)) continue;
+    // all that hangs on this one: small things are no edge of the car
+    const group = [], open = [i];
+    done.add(i);
+    let long = 0;
+    while (open.length) {
+      const j = open.pop(), p = lines[j];
+      group.push(j);
+      long += Math.hypot(p[2] - p[0], p[3] - p[1]);
+      for (const k of [p.slice(0, 2).join(), p.slice(2).join()]) for (const m of ends.get(k)) if (!done.has(m)) done.add(m), open.push(m);
+    }
+    if (long < 260) continue;
+    const left = new Set(group);
+    while (left.size) {
+      const first = left.values().next().value;
+      left.delete(first);
+      const p = lines[first];
+      out.push(...p);
+      let end = p.slice(2);
+      for (;;) {
+        const next = ends.get(end.join()).find((m) => left.has(m));
+        if (next === undefined) break;
+        left.delete(next);
+        const q = lines[next];
+        const [s, e] = q[0] === end[0] && q[1] === end[1] ? [q.slice(0, 2), q.slice(2)] : [q.slice(2), q.slice(0, 2)];
+        out.push(...s, ...e);
+        end = e;
+      }
+    }
+  }
+  return out.slice(0, MAX_EDGES);
+}
+
+/**
  * The template: every part of the car in its place on the picture, with its name and an arrow to the car's nose.
  * how: "full" for somebody who paints elsewhere (parts filled, names), "lines" over the drawing in the editor
  */
@@ -739,7 +837,7 @@ function brief(car, lang, wish) {
   ].join("\r\n");
 }
 
-const KIT = { use: (fx) => (FX = fx), SIDE, MAX_POINTS, FONTS, PART, clean, cleanLayer, tracks, still, tileOf, paintMasks, paintTile, carFrame, fromPicture, paint, paintLayer, painter, union, reach, boxOf, hits, at, moved, fitted, pieces, outline, drawTemplate, brief };
+const KIT = { use: (fx) => (FX = fx), SIDE, MAX_POINTS, FONTS, PART, clean, cleanLayer, tracks, still, tileOf, paintMasks, paintTile, carFrame, fromPicture, paint, paintLayer, painter, union, reach, boxOf, hits, at, moved, fitted, pieces, outline, edges, drawTemplate, brief };
 
 /** game window: share the functions with the plugin's other files */
 module.exports = function activate(ctx) {

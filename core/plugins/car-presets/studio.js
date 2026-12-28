@@ -33,6 +33,7 @@ module.exports = function activate(ctx) {
     { id: "triangle", key: "d", name: L("Dreieck", "Triangle"), d: "M12 4l9 16H3z" },
     { id: "text", key: "t", name: L("Text", "Text"), d: "M5 5h14M12 5v15M9 20h6" },
     { id: "image", key: "i", name: L("Bild einfügen", "Add a picture"), d: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01" },
+    { id: "edges", key: "k", name: L("Kanten des Autos", "Edges of the car"), d: "M3 15l3-1.5L9 9h6l3.5 4 2.5 1v3H3zM9 9l1 4.5h8" },
   ];
   const GLYPH = {
     undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
@@ -53,7 +54,7 @@ module.exports = function activate(ctx) {
     el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
     return el;
   };
-  const NAMES = { image: L("Bild", "Picture"), rect: L("Rechteck", "Rectangle"), ellipse: L("Kreis", "Circle"), triangle: L("Dreieck", "Triangle"), line: L("Linie", "Line"), text: L("Text", "Text"), stroke: L("Pinselstrich", "Brush stroke") };
+  const NAMES = { image: L("Bild", "Picture"), rect: L("Rechteck", "Rectangle"), ellipse: L("Kreis", "Circle"), triangle: L("Dreieck", "Triangle"), line: L("Linie", "Line"), text: L("Text", "Text"), stroke: L("Pinselstrich", "Brush stroke"), edges: L("Kanten des Autos", "Edges of the car") };
 
   /** the effects as the player reads them */
   const EFFECT = {
@@ -66,10 +67,22 @@ module.exports = function activate(ctx) {
     flames: { name: L("Flammen", "Flames"), colours: [L("Rand", "Outline"), L("Mitte", "Middle"), L("Kern", "Core")] },
     stars: { name: L("Sterne", "Stars"), colours: [L("Grosse", "Big ones"), L("Kleine", "Small ones")] },
     pattern: { name: L("Muster", "Pattern"), colours: [L("Farbe {n}", "Colour {n}"), L("Farbe {n}", "Colour {n}")] },
+    streaks: { name: L("Tempostreifen", "Speed streaks"), colours: [L("Schein", "Glow"), L("Streifen", "Stripes"), L("Spitzen", "Tips")] },
+    lava: { name: L("Lava", "Lava"), colours: [L("Glut", "Embers"), L("Lava", "Lava"), L("Kern", "Core")] },
+    ice: { name: L("Eis", "Ice"), colours: [L("Eis", "Ice"), L("Licht", "Light"), L("Risse", "Cracks")] },
+    swirl: { name: L("Wirbel", "Swirl"), colours: [L("Arme", "Arms"), L("Linien", "Lines"), L("Auge", "Eye")] },
+    glint: { name: L("Glanzlicht", "Glint"), colours: [L("Lichtfarbe", "Light colour")] },
   };
   const TILE = { stripes: L("Streifen", "Stripes"), arrows: L("Pfeile", "Arrows"), squares: L("Karos", "Checks"), dots: L("Punkte", "Dots"), honeycomb: L("Waben", "Honeycomb"), picture: L("Dein Bild", "Your picture") };
-  /** whole cars to begin with: one click, and it is a decal of one's own */
+  /**
+   * Whole cars to begin with: one click, and it is a decal of one's own. edges: the car's edges over it, as a layer
+   * { line, lw, glow, anim }; only for a car whose shape is known
+   */
   const TEMPLATES = [
+    { id: "speed", name: L("Vollgas", "Full throttle"), base: "#1a0407", anim: { fx: "streaks" }, edges: { line: "#ff2436", lw: 5, glow: 60, anim: { fx: "glint", colours: ["#ffd9dc"] } } },
+    { id: "volcano", name: L("Vulkan", "Volcano"), base: "#120a09", anim: { fx: "lava" }, edges: { line: "#e0560f", lw: 4, glow: 45, anim: { fx: "glint", colours: ["#ffe9a8"], speed: 60 } } },
+    { id: "glacier", name: L("Gletscher", "Glacier"), base: "#07293b", anim: { fx: "ice" }, edges: { line: "#a9ecff", lw: 4, glow: 40, anim: { fx: "glint", speed: 60 } } },
+    { id: "whirl", name: L("Strudel", "Whirlpool"), base: "#0c0520", anim: { fx: "swirl" }, edges: { line: "#9a4dff", lw: 5, glow: 50, anim: { fx: "glint", speed: 70 } } },
     { name: L("Neon", "Neon"), base: "#16103a", anim: { fx: "flow" } },
     { name: L("Feuer", "Fire"), base: "#120806", anim: { fx: "flames" } },
     { name: L("Galaxie", "Galaxy"), base: "#0b0a24", anim: { fx: "stars", colours: ["#ffffff", "#b79bff"] } },
@@ -551,7 +564,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
       bg.drawImage(full, 0, 0);
       if (lines) bg.drawImage(guide, 0, 0);
       bg.restore();
-      if (x) bg.setTransform(view.k, 0, 0, view.k, view.x, view.y), frame(KIT.boxOf(x), x);
+      if (x && x.t !== "edges") bg.setTransform(view.k, 0, 0, view.k, view.x, view.y), frame(KIT.boxOf(x), x);
     }
     const HANDLE = 11;
     /** the chosen layer's frame with its corners and the handle to turn it */
@@ -578,7 +591,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
       }
       bg.restore();
     }
-    const turns = (x) => x.t !== "stroke" && x.t !== "line";
+    const turns = (x) => x.t !== "stroke" && x.t !== "line" && x.t !== "edges";
 
     // ---- changes, and back again
 
@@ -710,7 +723,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
       if (tool === "image" || tool === "text") return;
       if (tool === "select") {
         const chosen = doc.layers[at];
-        if (chosen) {
+        if (chosen && chosen.t !== "edges") {
           const b = KIT.boxOf(chosen);
           const a = (-b.r * Math.PI) / 180;
           const [cx, cy] = [b.x + b.w / 2, b.y + b.h / 2];
@@ -972,6 +985,18 @@ vec3 dsMove(vec3 ink, vec2 uv) {
       }
     }
 
+    /** the car's edges as a layer: there is one, or it comes on top of all */
+    function addEdges() {
+      const had = doc.layers.findIndex((x) => x.t === "edges");
+      const segs = had < 0 && mesh ? KIT.edges(mesh.skin) : [];
+      if (had < 0 && !segs.length) return void ctx.ui.toast(t(mesh || meshAsked ? L("Von diesem Auto gibt es keine Form, darum auch keine Kanten.", "There is no shape of this car, so there are no edges either.") : L("Das Auto wird geladen …", "Loading the car …")), "info");
+      tool = "select";
+      const x = had < 0 && KIT.cleanLayer({ t: "edges", segs, line: pen.fill, lw: 8, glow: 50 });
+      if (x) change({ ...doc, layers: [...doc.layers, x] }, doc.layers.length);
+      else (at = had), drawSide(), soon();
+      drawTools();
+    }
+
     // ---- the page around it
 
     const btn = (key, title, d, run, o = {}) => h("button", { class: ["ds-b", o.on && "on", o.cls], "data-focus-key": "ds/" + key, title: title + (o.key ? ` (${o.key})` : ""), "aria-label": title, disabled: !!o.off, onclick: run }, glyph(d));
@@ -992,6 +1017,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     function pickTool(id2) {
       if (id2 === "text") return addText();
       if (id2 === "image") return void addPicture();
+      if (id2 === "edges") return addEdges();
       tool = id2;
       if (tool !== "select") at = -1;
       drawTools();
@@ -1078,6 +1104,10 @@ vec3 dsMove(vec3 ink, vec2 uv) {
         if (x.t === "line" || x.t === "stroke") {
           if (!x.off) nodes.push(swatches("line", t(L("Farbe", "Colour")), x.line, own("line")));
           nodes.push(slider("lw", t(L("Dicke", "Width")), x.lw, 2, 300, own("lw")));
+        } else if (x.t === "edges") {
+          nodes.push(swatches("line", t(L("Farbe", "Colour")), x.line, own("line")));
+          nodes.push(slider("lw", t(L("Dicke", "Width")), x.lw, 2, 40, own("lw")));
+          nodes.push(slider("glow", t(L("Leuchten", "Glow strength")), x.glow, 0, 100, own("glow")));
         } else if (x.t !== "image") {
           nodes.push(swatches("fill", t(L("Farbe", "Colour")), x.fill, own("fill"), t(L("Ohne Füllung", "No fill"))));
           nodes.push(swatches("line", t(L("Rand", "Outline")), x.lw ? x.line : null, (v) => tweak({ line: v, lw: v ? x.lw || 12 : 0 }), t(L("Kein Rand", "No outline"))));
@@ -1104,6 +1134,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
     function drawLayers() {
       drawPlay();
       const x = doc.layers[at];
+      const m2 = mover();
       const shift = (by) => {
         const to = at + by;
         if (to < 0 || to >= doc.layers.length) return;
@@ -1118,7 +1149,7 @@ vec3 dsMove(vec3 ink, vec2 uv) {
           { class: "ds-llist" },
           doc.layers.length || doc.base ? [...doc.layers.map((y, i) => h("button", { class: ["ds-l", i === at && "on"], "data-focus-key": "ds/layer/" + i, onclick: () => ((at = i), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: y.t === "image" ? "none" : y.off ? "none" : y.fill || y.line || "none" } }), h("span", null, y.t === "text" ? y.text : y.off ? t(L("Radiert", "Rubbed out")) : t(NAMES[y.t])), y.anim ? h("em", null, t(EFFECT[y.anim.fx].name)) : null)).reverse(), h("button", { class: ["ds-l", at < 0 && tool === "select" && "on"], "data-focus-key": "ds/layer/car", onclick: () => ((at = -1), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: doc.base || q.primary || "none" } }), h("span", null, t(L("Ganzes Auto", "Whole car"))), doc.base && doc.anim ? h("em", null, t(EFFECT[doc.anim.fx].name)) : null)] : h("p", { class: "ds-none" }, t(L("Noch leer. Male los oder füge ein Bild ein.", "Still empty. Start painting or add a picture.")))
         ),
-        h("p", { class: "ds-tip" }, t(L("Farben und Finish deines Lacks wirken nur, wo der Aufkleber durchsichtig ist.", "Your paint's colours and finish only show where the decal is see-through."))),
+        m2 && page === "anim" ? null : h("p", { class: "ds-tip" }, t(L("Farben und Finish deines Lacks wirken nur, wo der Aufkleber durchsichtig ist.", "Your paint's colours and finish only show where the decal is see-through."))),
       ]);
     }
     function copy() {
@@ -1313,9 +1344,16 @@ vec3 dsMove(vec3 ink, vec2 uv) {
 
   /**
    * Whole cars that move, to start from: small pictures that show it. Returns the drawing of the chosen one, or null.
-   * shape: is the car's shape known? Without it only what needs none is offered
+   * mesh: the car's shape (meshOf), or null: then only what needs none is offered
    */
-  function pickTemplate(kicker, shape) {
+  const templateOf = (x, mesh) => ({ name: t(x.name), layers: { base: x.base, anim: x.anim, layers: mesh && x.edges ? [{ t: "edges", segs: KIT.edges(mesh.skin), ...x.edges }] : [] } });
+  /** one of them by its id, as pickTemplate returns it */
+  const template = (id, mesh) => {
+    const x = mesh && TEMPLATES.find((y) => y.id === id);
+    return x ? templateOf(x, mesh) : null;
+  };
+  function pickTemplate(kicker, mesh) {
+    const shape = !!mesh;
     return new Promise((resolve) => {
       let raf = 0, on = true;
       const flat = (() => {
@@ -1345,13 +1383,13 @@ vec3 dsMove(vec3 ink, vec2 uv) {
           on = false;
           cancelAnimationFrame(raf);
           if (flat) flat.stop();
-          resolve(v && v.anim ? { name: t(v.name), layers: { base: v.base, anim: v.anim, layers: [] } } : null);
+          resolve(v && v.anim ? templateOf(v, mesh) : null);
         },
       });
     });
   }
 
-  ctx.decalStudio = { pickTemplate, isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf, stage };
+  ctx.decalStudio = { pickTemplate, template, isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf, stage };
   ctx.ui.addStyle(CSS);
 };
 
@@ -1401,7 +1439,7 @@ const CSS = `
 .ds-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 11px; background: rgba(255,255,255,.05); }
 .ds-tabs button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--rlc-text-dim); font-weight: 650; font-size: 14px; }
 .ds-tabs button.on { background: rgba(255,255,255,.12); color: var(--rlc-text); } .ds-tabs i { width: 7px; height: 7px; border-radius: 50%; background: var(--rlc-gold); }
-.ds-fxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ds-fxs .ds-fx { font-size: 11.5px !important; overflow: hidden; padding: 3px 3px 6px; }
+.ds-fxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ds-fxs .ds-fx { font-size: 11.5px !important; overflow: hidden; padding: 3px 3px 6px; } .ds-fxs .ds-fx span { letter-spacing: -.35px; white-space: nowrap; }
 .ds-fx { display: grid; gap: 6px; padding: 4px 4px 7px; border-radius: 11px; border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.04); font-size: 13.5px !important; font-weight: 600 !important; }
 .ds-fx.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .ds-fx:hover:not(:disabled):not(.on) { background: rgba(255,255,255,.09); } .ds-fx:disabled { opacity: .35; cursor: default; }
 .ds-fx :is(canvas, i) { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }

@@ -95,7 +95,7 @@ module.exports = function activate(ctx) {
     if (how === "paint") return ctx.decalStudio.open({ ...look });
     if (how === "moving") {
       const mesh = await ctx.decalStudio.meshOf(look.body);
-      const x = await ctx.decalStudio.pickTemplate(look.bodyName || "", !!mesh);
+      const x = await ctx.decalStudio.pickTemplate(look.bodyName || "", mesh);
       return x ? ctx.decalStudio.open({ ...look, name: x.name, layers: x.layers, moving: true }) : null;
     }
     if (how === "file") return upload(look);
@@ -193,18 +193,29 @@ module.exports = function activate(ctx) {
     return ctx.decalStudio.open({ ...look, body: d.body, bodyName: ctx.ownDecals.bodyName(d.body) || look.bodyName, id: d.id, name: d.name, layers: d.layersData || null, picture: d.layersData ? null : d.picture });
   }
 
+  /** decals of ours with a template that makes one of the same kind (studio.js TEMPLATES) */
+  const LIKE = { a9b25f86fcb73823: "speed" };
+  const like = (d) => (d && d.ours && Object.prototype.hasOwnProperty.call(LIKE, d.id) ? LIKE[d.id] : null);
+  /** the editor with that template, on the car the decal is made for */
+  async function makeLike(d, look) {
+    const x = ctx.decalStudio.template(like(d), await ctx.decalStudio.meshOf(d.body));
+    if (!x) return ctx.ui.toast(t(L("Die Form dieses Autos ist gerade nicht zu lesen.", "This car's shape cannot be read right now.")), "error"), null;
+    return ctx.decalStudio.open({ ...look, body: d.body, bodyName: ctx.ownDecals.bodyName(d.body) || look.bodyName, name: x.name, layers: x.layers, moving: true });
+  }
+
   /** the line under a decal that is on: what pressing it again does */
-  const pressAgain = (d) => (d.none ? null : d.ours ? L("Ein besonderer Aufkleber von BoostHub", "A special decal from BoostHub") : L("Nochmal drücken: bearbeiten, umbenennen, weitergeben", "Press again: edit, rename, hand on"));
+  const pressAgain = (d) => (d.none ? null : like(d) ? L("Nochmal drücken: selbst so einen machen", "Press again: make one like this") : d.ours ? L("Ein besonderer Aufkleber von BoostHub", "A special decal from BoostHub") : L("Nochmal drücken: bearbeiten, umbenennen, weitergeben", "Press again: edit, rename, hand on"));
 
   /** what one can do with a decal; look: as in create. Returns { did: "wear" | "edit" | "removed", decal } or null */
   async function menu(id, look, wearing) {
     const d = get(id);
-    if (!d || d.none || (d.ours && wearing)) return null; // nothing to edit or to hand on
+    if (!d || d.none || (d.ours && wearing && !like(d))) return null; // nothing to edit or to hand on
     const what = await ctx.ui.choice({
       kicker: ctx.ownDecals.bodyName(d.body),
       title: d.name,
       options: [
         wearing ? null : { label: L("Aufs Auto", "Put it on the car"), value: "wear", kind: "primary", first: true },
+        like(d) ? { label: L("Selbst so einen machen", "Make one like this"), hint: L("Eine Vorlage mit Tempostreifen und leuchtenden Kanten, in deinen Farben", "A template with speed streaks and glowing edges, in your colours"), value: "like" } : null,
         d.ours ? null : { label: L("Bearbeiten", "Edit"), value: "edit" },
         d.ours ? null : { label: L("Umbenennen", "Rename"), value: "name" },
         d.ours ? null : { label: L("Als Datei speichern", "Save as a file"), hint: L("Zum Weitergeben: Freunde laden das Bild bei sich hoch", "To hand on: friends upload the picture on their side"), value: "file" },
@@ -212,6 +223,10 @@ module.exports = function activate(ctx) {
       ].filter(Boolean),
     });
     if (what === "wear") return { did: "wear", decal: d };
+    if (what === "like") {
+      const r = await makeLike(d, look);
+      return r ? { did: "wear", decal: r } : null;
+    }
     if (what === "edit") {
       const r = await edit(id, look);
       return r ? { did: "edit", decal: r } : null;

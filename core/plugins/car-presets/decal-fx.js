@@ -7,7 +7,8 @@
  *
  * The mathematics of the effects stands here once (SHADER, between the two marks): the plugin's build takes the very
  * same text (bakkesmod/CMakeLists.txt), and both only put their own words for "vec3", "mix" and the noise in front. So
- * what the editor shows is what the game shows. Only words both languages have: no loops, no matrices, floats with a dot.
+ * what the editor shows is what the game shows. Only words both languages have: no matrices, floats with a dot, loops with
+ * a fixed count. Both bring fxNoise, fxTile and fxAngle(y, x), the angle of a place.
  *
  *   vec3 decalFx(float fx, vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b, vec3 c)
  *     fx     the effect's number, for a pattern + a tenth of its tile's
@@ -237,6 +238,158 @@ vec3 fxPattern(vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b, vec3 c,
   return mix(under, col, how.z);
 }
 
+// there and back once: 0 .. 1 .. 0
+float fxWave(float x) { return 0.5 + 0.5 * cos(6.2831853 * x); }
+// two numbers without an order for a cell, 0..1, without a look at the noise
+vec2 fxDice(vec2 i) {
+  vec3 n = fract(vec3(i.x * 0.1031, i.y * 0.1030, i.x * 0.0973));
+  float k = dot(n, vec3(n.y + 33.33, n.z + 33.33, n.x + 33.33));
+  n = n + vec3(k, k, k);
+  return fract(vec2((n.x + n.y) * n.z, (n.x + n.z) * n.y));
+}
+
+// streaks that shoot over the car: each lane has its own time, length and width; a sharp head, a tail that fades.
+// g: along (they go to 0) and across, in car lengths. Returns how much of one is here, and how near its head
+vec2 fxStreak(vec2 g, float lanes, float at, float fine, float seed, float share) {
+  float v = g.y * lanes;
+  float i = floor(v);
+  vec2 one = fxDice(vec2(i, seed)), two = fxDice(vec2(i + 31.0, seed + 7.0));
+  float d = g.x - (1.55 - 2.6 * fract(at + one.x));
+  float tail = 0.22 + 0.55 * two.x;
+  float on = step(one.y, share) * smoothstep(0.0, fine * 3.0 + 0.004, d) * (1.0 - smoothstep(0.0, tail, d));
+  float wide = (0.20 + 0.24 * two.y) * (1.0 - 0.8 * clamp(d / tail, 0.0, 1.0)) * smoothstep(0.0, 0.035, d);
+  float aa = fine * lanes * 0.8 + 0.02;
+  return vec2(on * (1.0 - smoothstep(wide - aa, wide + aa, abs(v - i - 0.5))), exp(-max(d, 0.0) * 9.0));
+}
+vec3 fxStreaks(vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b, vec3 c) {
+  vec3 q = fxAlong(p, how.w);
+  float across = q.y - 0.9 * q.z;
+  // a little slanted: the lanes climb towards where they come from
+  vec2 g = vec2(q.x, across - 0.16 * q.x);
+  float wave = fxWave(q.x * 0.9 + across * 0.5 + how.x);
+  wave = wave * wave * wave * wave;
+  vec3 col = under + a * wave * 0.26;
+  // blades that stand still, for the wave to run over: long wedges, pointed towards where the streaks go
+  float v = g.y * 11.0 * how.y;
+  float i = floor(v);
+  vec2 any = fxDice(vec2(i, 5.0));
+  float from = any.x * 0.7 - 0.1;
+  float wedge = 0.46 * clamp((q.x - from) / 0.5, 0.0, 1.0);
+  float aa = soft * how.y * 9.0 + 0.02;
+  float blade = step(0.35, any.y) * (1.0 - smoothstep(wedge - aa, wedge + aa, abs(v - i - 0.5)));
+  col = mix(col, a * (0.16 + 0.62 * wave) + under * 0.4, blade * 0.85);
+  vec2 low = fxStreak(g, 13.0 * how.y, how.x, soft, 1.0, 0.92);
+  vec2 mid = fxStreak(g, 21.0 * how.y, how.x + 0.5, soft, 3.0, 0.75);
+  vec2 thin = fxStreak(g, 39.0 * how.y, how.x * 2.0, soft, 2.0, 0.72);
+  col = mix(col, mix(a, b, low.y), low.x * 0.9);
+  col = mix(col, mix(a, b, clamp(mid.y * 1.6, 0.0, 1.0)), mid.x);
+  col = mix(col, mix(b, c, clamp(thin.y * 2.2, 0.0, 1.0)), thin.x);
+  return mix(under, col, how.z);
+}
+
+// the plane cut into cells without an order. x: how far to the cell's edge, y z: the cell's numbers, w: to its middle.
+// Their middles stay near those of a grid, so the four around a place are enough to look at (a slow card counts them).
+// The edge is the one towards the second nearest middle: near an edge that is the right one, and only there it shows
+vec4 fxCells(vec2 g) {
+  vec2 i = floor(g - vec2(0.5, 0.5));
+  vec2 f = g - i;
+  vec2 one = vec2(9.0, 9.0), two = vec2(9.0, 9.0), cell = i;
+  float near1 = 99.0, near2 = 99.0;
+  for (int y = 0; y <= 1; y++) {
+    for (int x = 0; x <= 1; x++) {
+      vec2 o = vec2(float(x), float(y));
+      vec2 r = o + fxDice(i + o) * 0.64 + vec2(0.18, 0.18) - f;
+      float d = dot(r, r);
+      if (d < near1) { near2 = near1; two = one; near1 = d; one = r; cell = i + o; }
+      else if (d < near2) { near2 = d; two = r; }
+    }
+  }
+  vec2 any = fxDice(cell + vec2(17.0, 5.0));
+  return vec4((near2 - near1) * 0.5 / max(length(two - one), 0.001), any.x, any.y, sqrt(near1));
+}
+
+// lava: a dark crust in plates, and what glows between them comes and goes from place to place
+vec3 fxLava(vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b, vec3 c) {
+  vec2 s = fxSheet(p) * how.y;
+  float at = how.x * 8.0;
+  float bend = fxNoise(vec3(s.x * 9.0, s.y * 9.0, 2.0)) - 0.5, more = fxNoise(vec3(s.x * 9.0 + 4.0, s.y * 9.0, 6.0)) - 0.5;
+  vec4 k = fxCells(s * 6.5 + vec2(bend, more) * 0.9);
+  float heat = smoothstep(0.22, 0.78, fxNoise(vec3(s.x * 3.0, s.y * 3.0, at)));
+  float run = fxNoise(vec3(s.x * 13.0 + at, s.y * 13.0, at * 2.0));
+  float aa = soft * how.y * 6.5;
+  float wide = 0.030 + 0.070 * heat * run;
+  vec3 col = under * (0.55 + 0.75 * smoothstep(0.0, 0.42, k.x) * (0.6 + 0.4 * k.y));
+  col = col + a * exp(-k.x * 9.0) * (0.25 + 0.95 * heat);
+  col = mix(col, b, (1.0 - smoothstep(wide, wide + 0.05 + aa, k.x)) * (0.45 + 0.55 * heat));
+  col = mix(col, c, (1.0 - smoothstep(wide * 0.25, wide * 0.7 + aa, k.x)) * heat * smoothstep(0.3, 0.7, run));
+  return mix(under, col, how.z);
+}
+
+// ice: straight cracks, plates between them that lie a little differently each, and a light that wanders over them
+vec3 fxIce(vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b, vec3 c) {
+  vec2 s = fxSheet(p) * how.y;
+  vec4 k = fxCells(s * 7.0);
+  float m = fxCells(s * 16.0 + vec2(k.y, k.z) * 3.0).x;
+  float aa = soft * how.y * 7.0;
+  float light = abs(fract(p.x * 1.1 + p.y * 0.7 + k.y * 0.35 + how.x) * 2.0 - 1.0);
+  light = light * light * light;
+  float side = abs(fract(k.z + s.x * 1.3 - s.y * 0.9) * 2.0 - 1.0);
+  vec3 col = mix(under, a, 0.22 + 0.50 * k.y + 0.18 * side);
+  col = mix(col, b, 0.30 * light * (0.4 + 0.6 * side));
+  // the finer ones lie deeper
+  col = mix(col, b, (1.0 - smoothstep(0.012, 0.045 + aa * 2.4, m)) * 0.30);
+  float run = abs(fract(p.x * 1.7 - p.y + how.x * 2.0) * 2.0 - 1.0);
+  run = run * run * run * run;
+  float halo = max(1.0 - k.x * 4.6, 0.0);
+  halo = halo * halo;
+  col = col + b * (halo * halo * (0.22 + 0.38 * run));
+  col = mix(col, c, (1.0 - smoothstep(0.018, 0.040 + aa, k.x)) * (0.55 + 0.45 * run));
+  // now and then a plate looks right into the light
+  float glint = abs(fract(how.x + k.z + s.x * 0.25) * 2.0 - 1.0);
+  glint = glint * glint * glint * glint;
+  glint = glint * glint * glint;
+  col = mix(col, c, glint * step(0.45, k.y) * (0.25 + 0.55 * clamp(k.w * 1.2, 0.0, 1.0)));
+  return mix(under, col, how.z);
+}
+
+// a swirl on each side of the car that turns: arms that wind around its middle, fine lines in them, a bright eye
+vec3 fxSwirl(vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b, vec3 c) {
+  vec2 d = (fxSheet(p) - vec2(0.5, -0.02)) * how.y;
+  if (how.w > 0.5) d.x = -d.x;
+  float r = length(d);
+  float turn = fxAngle(d.y, d.x) / 6.2831853;
+  float bend = fxNoise(vec3(turn * 8.0, r * 7.0, how.x * 8.0)) - 0.5;
+  float wind = log(r + 0.06) * 0.62;
+  float arm = fxWave(3.0 * turn + wind * 3.0 + how.x * 2.0 + bend * 0.22);
+  float line1 = fxNoise(vec3((turn + wind) * 24.0 + how.x * 16.0, r * 5.0, 3.0));
+  float line2 = fxNoise(vec3((turn + wind) * 56.0 + how.x * 24.0, r * 9.0, 6.0));
+  float away = smoothstep(0.02, 0.22, r);
+  float aa = soft * how.y / max(r, 0.05) * 30.0;
+  vec3 col = under * (0.55 + 0.6 * arm);
+  col = mix(col, a, arm * (0.35 + 0.55 * line1));
+  col = mix(col, b, fxVein(line1, 0.05, aa) * (0.20 + 0.80 * arm * arm) * away);
+  col = mix(col, c, fxVein(line2, 0.035, aa * 2.0) * arm * arm * 0.75 * away);
+  // the eye: dark in the middle, a ring of light around it
+  float ring = r - 0.075 - bend * 0.03;
+  col = mix(col, under * 0.15, 1.0 - smoothstep(0.045, 0.075, r));
+  col = mix(col, c, exp(-ring * ring * 1800.0) * (0.55 + 0.45 * arm));
+  col = col + b * exp(-abs(ring) * 14.0) * 0.30;
+  return mix(under, col, how.z);
+}
+
+// small lights that run along whatever wears it: made for the car's edges
+vec3 fxGlint(vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b, vec3 c) {
+  vec3 q = fxAlong(p, how.w);
+  float one = fxWave(q.x * 1.4 * how.y + how.x), two = fxWave(q.x * 2.6 * how.y + q.y * 0.6 + 0.37 + how.x * 2.0);
+  one = one * one * one * one;
+  one = one * one * one;
+  two = two * two * two * two;
+  two = two * two * two * two;
+  float glow = fxWave(q.x * 0.7 * how.y + how.x);
+  vec3 col = under * (0.45 + 0.55 * glow) + a * (one + two * 0.6) * 0.35;
+  return mix(under, mix(col, a, clamp(one + two * 0.6, 0.0, 1.0)), how.z);
+}
+
 vec3 decalFx(float fx, vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b, vec3 c) {
   vec3 col = under;
   if (fx < 0.5) return under;
@@ -248,7 +401,12 @@ vec3 decalFx(float fx, vec3 under, vec3 p, float soft, vec4 how, vec3 a, vec3 b,
   else if (fx < 6.5) col = fxElectric(under, p, soft, how, a, b, c);
   else if (fx < 7.5) col = fxFlames(under, p, soft, how, a, b, c);
   else if (fx < 8.5) col = fxStars(under, p, soft, how, a, b, c);
-  else col = fxPattern(under, p, soft, how, a, b, c, floor((fx - 9.0) * 10.0 + 0.5));
+  else if (fx < 9.95) col = fxPattern(under, p, soft, how, a, b, c, floor((fx - 9.0) * 10.0 + 0.5));
+  else if (fx < 10.5) col = fxStreaks(under, p, soft, how, a, b, c);
+  else if (fx < 11.5) col = fxLava(under, p, soft, how, a, b, c);
+  else if (fx < 12.5) col = fxIce(under, p, soft, how, a, b, c);
+  else if (fx < 13.5) col = fxSwirl(under, p, soft, how, a, b, c);
+  else col = fxGlint(under, p, soft, how, a, b, c);
   return clamp(col, 0.0, 1.0);
 }
 ` /*FX-END*/;
@@ -274,6 +432,11 @@ const EFFECTS = {
   flames: { nr: 7, loop: 5, least: 2, shape: true, dirs: FOUR, scale: true, colours: ["#c81e00", "#ff8a00", "#ffe66b"], strength: 100 },
   stars: { nr: 8, loop: 5, least: 2.8, shape: false, dirs: [], scale: true, colours: ["#ffffff", "#9fd0ff"], strength: 100 },
   pattern: { nr: 9, loop: 6, least: 2, shape: true, dirs: DIRS, scale: true, colours: ["#ffffff", "#57b5f0"], strength: 90, tile: true },
+  streaks: { nr: 10, loop: 3.5, least: 1.4, shape: true, dirs: FOUR, scale: true, colours: ["#c4121f", "#ff3b42", "#ffffff"], strength: 100 },
+  lava: { nr: 11, loop: 10, least: 4, shape: true, dirs: [], scale: true, colours: ["#8f1a00", "#ff5a0a", "#ffd76a"], strength: 100 },
+  ice: { nr: 12, loop: 7, least: 2.8, shape: true, dirs: [], scale: true, colours: ["#1f7fae", "#8fe0ff", "#ffffff"], strength: 100 },
+  swirl: { nr: 13, loop: 7, least: 2.8, shape: true, dirs: FOUR.slice(0, 2), scale: true, colours: ["#5a1fb8", "#b46bff", "#ffffff"], strength: 100 },
+  glint: { nr: 14, loop: 4, least: 1.6, shape: true, dirs: FOUR, scale: true, colours: ["#ffffff"], strength: 100 },
 };
 /** so many different recipes in one decal: each takes a colour of the mask picture, and the graphics card's time */
 const MAX_TRACKS = 3;
@@ -353,7 +516,7 @@ function noiseBox() {
 }
 
 /** the shader for WebGL 2: the shared text with this language's noise in front of it */
-const glsl = () => `uniform highp sampler3D dfNoise;\nuniform sampler2D dfTile;\nfloat fxNoise(vec3 cell) { return texture(dfNoise, cell / 8.0).r; }\nvec4 fxTile(vec2 uv, float far) { return textureLod(dfTile, uv, far); }\n${SHADER}`;
+const glsl = () => `uniform highp sampler3D dfNoise;\nuniform sampler2D dfTile;\nfloat fxNoise(vec3 cell) { return texture(dfNoise, cell / 8.0).r; }\nvec4 fxTile(vec2 uv, float far) { return textureLod(dfTile, uv, far); }\nfloat fxAngle(float y, float x) { return atan(y, x); }\n${SHADER}`;
 
 // ------------------------------------------------------------------ pictures of an effect without a car (its tile)
 
