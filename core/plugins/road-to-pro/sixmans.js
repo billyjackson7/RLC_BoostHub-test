@@ -509,6 +509,14 @@ function recordSeries(six,lobby,won,bw,ow,date) {
   return players;
 }
 
+/** the news of an upset in Rank S: who beat whom, how clearly, and what it should have been */
+function upsetNews(winners,losers,won,lost) {
+  const mmr=t=>Math.round(t.reduce((n,x)=>n+x.mmr,0)/t.length);
+  const names=t=>t.map(p=>p.clubTag?p.name+" ("+p.clubTag+")":p.name).join(" / ");
+  const how=lost===0?"swept":won-lost===1?"needed the deciding game against":"beat";
+  return "RANK S UPSET: "+names(winners)+" "+how+" "+names(losers)+", "+won+"-"+lost+". The favourites were "+(mmr(losers)-mmr(winners))+" MMR ahead on average ("+mmr(losers).toLocaleString("en-US")+" to "+mmr(winners).toLocaleString("en-US")+").";
+}
+
 function dailyBotTick(six,pool,date) {
   addRankX(six,pool);
   if(!six || six.lastBotDay===date || monthKeyOf(date)!==six.monthKey) return null;
@@ -537,8 +545,7 @@ function dailyBotTick(six,pool,date) {
       const id=[date,rank,i].join("/");
       recordSeries(six,{blue,orange,rank,id,bestOf:six.bestOf||5},a>b,a,b,date);
       six.todaySeries.push(six.results[0]);
-      if(rank==="S" && (a>b?chance:1-chance)<0.35)
-        news="Rank S upset · "+(a>b?blue:orange).map(p=>p.name).join(" / ")+" won "+Math.max(a,b)+"-"+Math.min(a,b);
+      if(rank==="S" && (a>b?chance:1-chance)<0.35) news=a>b?upsetNews(blue,orange,a,b):upsetNews(orange,blue,b,a);
     }
   }
   six.lastBotDay=date;

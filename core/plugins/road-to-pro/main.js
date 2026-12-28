@@ -3795,6 +3795,7 @@ module.exports = function activate(ctx) {
           freeTalkTones: Dialogue.getAllFreeTalkCatalog(),
           replyTones: Dialogue.getReplyTones(),
           congratsReplyTones: Dialogue.getCongratsReplyTones(),
+          contextReplyTones: Dialogue.getContextReplyTones(),
           recruit: Recruit.drafts(r),
           groupPresets: {
             q2s: Dialogue.GROUP_CHAT_PRESETS.q2s.map((fn) => fn("{mate}")),
