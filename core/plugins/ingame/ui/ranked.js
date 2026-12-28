@@ -148,6 +148,13 @@ module.exports = function activate(ctx) {
   const find = (v) => R().queue(modeOf(v), null, "rl");
   const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
+  /** the way to the extra modes (p-extra.js), below the playlists */
+  function extraBtn() {
+    const b = ig.btn2("ranked/extras", "shuffle", L("Extra-Modi", "Extra Modes"), () => ig.extrasPage());
+    b.classList.add("g-glass"); // it stands alone over the arena
+    return h("div", { class: "rk-extra mv" }, b);
+  }
+
   /** the whole page; live: the search that is on ({ mode, t0 }) */
   function page(el, v, live) {
     if (live) mode = live.mode;
@@ -158,7 +165,7 @@ module.exports = function activate(ctx) {
     el.classList.add("g-two");
     el.append(ig.head("Ranked", s ? [`${t(L("Saison", "Season"))} ${R().noOf(s)}`, R().seasonEnds(s)].join(" • ") : "", () => (live ? R().leaveQueue() : ig.goBack()), live ? L("Suche abbrechen", "Cancel search") : null));
     el.append(party(v));
-    el.append(h("div", { class: "g-left" }, ig.sec(L("Playlist wählen", "Choose playlist")), h("div", { class: "g-cards" }, MODES.map((x, i) => playlist(v, x, i, live)))));
+    el.append(h("div", { class: "g-left" }, ig.sec(L("Playlist wählen", "Choose playlist")), h("div", { class: "g-cards" }, MODES.map((x, i) => playlist(v, x, i, live))), !live && (v.extras || []).length && ig.extrasPage ? extraBtn() : null));
     el.append(h("div", { class: "g-right" }, ig.sec(L("Deine Übersicht", "Competitive overview")), overview(v)));
     const time = h("span", null, live ? clock(Date.now() - live.t0) : "");
     if (live) {
@@ -169,7 +176,7 @@ module.exports = function activate(ctx) {
     const waits = !live && v.pending ? v.pending : null;
     const b = waits ? ig.bar(
       [t(L("Dein Match wartet noch", "Your match is still waiting")), h("strong", null, t(L("gegen {n}", "vs {n}"), { n: (waits.opps || []).map((x) => x.name).join(", ") }))],
-      { key: "ranked/find", title: L("Zum Match", "To the match"), icon: "play", first: true, sub: nameOf(waits.mode), run: () => R().queue(waits.mode, null, "rl") }
+      { key: "ranked/find", title: L("Zum Match", "To the match"), icon: "play", first: true, sub: waits.extra ? R().modeLine(waits) : nameOf(waits.mode), run: () => R().queue(waits.mode, null, "rl", waits.extra) }
     ) : ig.bar(
       [[t(L("Du spielst mit: ", "Queueing with: ")), h("strong", null, mates.length ? mates.map((x) => x.name).join(", ") : t(L("allein", "solo")))], v.warn ? h("em", { class: "g-down" }, t(v.warn === "burnout" ? L("Burnout droht", "Burnout ahead") : L("Du bist müde", "You are tired"))) : region && !v.road ? [t(L("Region: ", "Region: ")), h("strong", null, String(region).toUpperCase())] : null, v.road ? [t(L("Heute übrig: ", "Left today: ")), h("strong", null, `${v.road.left} / ${v.road.of}`)] : null],
       live
@@ -202,7 +209,7 @@ module.exports = function activate(ctx) {
     when: () => !!R(),
     sig: () => {
       if (!ctx.ig.away && Date.now() - asked > 5000) load();
-      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn], mode]);
+      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras], mode]);
     },
     draw(el) {
       const v = view;
@@ -227,5 +234,6 @@ module.exports = function activate(ctx) {
   });
   ig.rankedPage = page;
   ig.rankedLoad = load;
-  ig.rankedName = bigName;
+  /** extra: the id of an extra mode (ranked/playlists.js) */
+  ig.rankedName = (m, extra) => (extra ? R().modeTag({ mode: m, extra }).toUpperCase() : bigName(m));
 };

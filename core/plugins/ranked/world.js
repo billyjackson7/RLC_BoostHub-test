@@ -1867,11 +1867,11 @@ function userEntry(u, mode, placements) {
  * place in the top 100 of a mode is a reward of its own. reset: false (none), "strong" or else the soft one; `worth`:
  * what seasonReset gave back.
  */
-function userSeasonEnd(u, season, positions, placements, worth, reset = true, top = "real") {
+function userSeasonEnd(u, season, positions, placements, worth, reset = true, top = "real", modes = /** @type {any[]} */ (R.MODES)) {
   const entry = { s: season, m: {}, rewards: [] };
   const lvl = rewardOf(u);
   if (lvl.level >= 0) entry.rewards.push({ s: season, kind: "level", level: lvl.level, tier: rewardTier(lvl.level) });
-  for (const mode of R.MODES) {
+  for (const mode of modes) {
     const m = u.modes[mode];
     if (!m || m.mmr == null) continue;
     const placed = R.placement(m.placed, placements).done;

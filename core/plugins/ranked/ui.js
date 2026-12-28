@@ -15,6 +15,13 @@ module.exports = function activate(ctx) {
   const MODE = { 1: "1v1", 2: "2v2", 3: "3v3" };
   const MODE_NAME = { 1: L("Duell", "Duel"), 2: L("Doppel", "Doubles"), 3: L("Standard", "Standard") };
 
+  // the extra modes (playlists.js): a match, a result or a game of theirs carries the playlist's id as `extra`
+  const PLS = ctx.rankedPlaylists || (typeof require === "function" ? require("./playlists") : null);
+  /** "3v3", "Rumble" */
+  const modeTag = (p) => (p && p.extra && PLS.get(p.extra) ? t(PLS.get(p.extra).name) : MODE[p.mode]);
+  /** "3v3 · Standard", "Rumble · 3v3" */
+  const modeLine = (p) => (p && p.extra ? `${modeTag(p)} · ${MODE[p.mode]}` : `${MODE[p.mode]} · ${t(MODE_NAME[p.mode])}`);
+
   // ------------------------------------------------------------------ ranks and emblems (our own drawing)
 
   // every rank there ever was, by its number (ranks.js): today's are 0 to 21, RLCS History shows the ones of its time
@@ -199,6 +206,7 @@ module.exports = function activate(ctx) {
     realEmpty: L("In diesem Text wurde keine Rangliste erkannt: Es braucht pro Zeile einen Namen und ein MMR.", "No leaderboard found in this text: every row needs a name and an MMR."),
     "ranked:off": L("Ranked ist in dieser Karriere aus.", "Ranked is off in this career."),
     locked: L("Ranked-Matches können nach dem Finden nicht abgebrochen werden.", "Ranked matches cannot be cancelled once found."),
+    extraParty: L("In den Extra-Modi suchst du allein. Verlass zuerst die Party.", "In the extra modes you search alone. Leave the party first."),
     party1: L("Mit einer Party geht nur 2v2 oder 3v3. Verlass die Party für 1v1.", "A party plays 2v2 or 3v3 only. Leave the party for 1v1."),
     partyMode: L("Dein Mate spielt diesen Modus nicht.", "Your mate does not play this mode."),
     partyGap: L("Ihr liegt in diesem Modus zu weit auseinander (mehr als 450 MMR).", "You are too far apart in this mode (more than 450 MMR)."),
@@ -498,7 +506,7 @@ module.exports = function activate(ctx) {
           )
         )
       ),
-      h("div", { class: "rk-head-r" }, h("button", { class: "rk-hist-b", "data-focus-key": "ranked/history", onclick: () => showHistory(v) }, ctx.icon ? ctx.icon("chart", 18) : null, t(L("Verlauf", "History"))))
+      h("div", { class: "rk-head-r" }, (v.extras || []).length && ctx.rankedExtras ? h("button", { class: "rk-hist-b", "data-focus-key": "ranked/extras", onclick: () => ctx.rankedExtras.open() }, ctx.icon ? ctx.icon("shuffle", 18) : null, t(L("Extra-Modi", "Extra Modes"))) : null, h("button", { class: "rk-hist-b", "data-focus-key": "ranked/history", onclick: () => showHistory(v) }, ctx.icon ? ctx.icon("chart", 18) : null, t(L("Verlauf", "History"))))
     );
   }
 
@@ -1675,7 +1683,7 @@ module.exports = function activate(ctx) {
               p.air ? h("div", { class: "rk-ms-air" }, t(L("Dünne Luft an der Spitze: Siege bringen weniger, Niederlagen kosten mehr.", "Thin air at the top: wins bring less, losses cost more."))) : null,
               p.favourite ? h("div", { class: "rk-ms-air" }, t(L("Auf deiner Höhe sucht kaum jemand: ihr seid Favorit. Ein Sieg bringt wenig, eine Niederlage kostet mehr.", "Hardly anyone at your level is searching: you are the favourites. A win brings little, a loss costs more."))) : null,
             ],
-        h("div", { class: "rk-ms-mode" }, `${MODE[p.mode]} · ${t(MODE_NAME[p.mode])}`)
+        h("div", { class: "rk-ms-mode" }, modeLine(p))
       ),
       theirs
     );
@@ -1711,7 +1719,7 @@ module.exports = function activate(ctx) {
     const top = h(
       "div",
       { class: "rk-ms-top" },
-      h("div", { class: "rk-kicker" }, `Ranked · ${MODE[p.mode]} · ${t(MODE_NAME[p.mode])}${how === "sim" ? ` · ${t(L("Simulation", "Simulation"))}` : ""}`),
+      h("div", { class: "rk-kicker" }, `Ranked · ${modeLine(p)}${how === "sim" ? ` · ${t(L("Simulation", "Simulation"))}` : ""}`),
       h("h2", { class: ["rk-ms-title", stage] }, stage === "live" ? h("span", { class: "rk-live-dot" }) : null, t(titles[stage] || titles.found)),
       p.group && stage !== "search"
         ? h("div", { class: "rk-ms-group" }, t(p.group.kind === "club" ? L("Bekanntes {k}: {names} von {club}", "Known {k}: {names} of {club}") : L("Bekanntes Duo: {names}, befreundet", "Known duo: {names}, friends"), { k: p.mode === 3 ? t(L("Trio", "trio")) : t(L("Duo", "duo")), names: p.group.names.join(" & "), club: p.group.club || "" }))
@@ -1943,15 +1951,15 @@ module.exports = function activate(ctx) {
     }
   }
 
-  /** how: "rl" (Rocket League) or "sim" (the quick sim), chosen on the mode card before the search */
-  async function queue(mode, withPid, how) {
+  /** how: "rl" (Rocket League) or "sim" (the quick sim), chosen on the mode card before the search; extra: the id of an extra mode */
+  async function queue(mode, withPid, how, extra) {
     // one is waiting already: that one, not an error
     if (await back()) {
       const p = ms && ms.v && ms.v.pending;
-      if (p && Number(p.mode) !== Number(mode)) ctx.ui.toast(t(L("Dein {m} wartet noch. Spiel oder simuliere es zuerst.", "Your {m} is still waiting. Play or simulate it first."), { m: MODE[p.mode] }));
+      if (p && (Number(p.mode) !== Number(mode) || (p.extra || null) !== (extra || null))) ctx.ui.toast(t(L("Dein {m} wartet noch. Spiel oder simuliere es zuerst.", "Your {m} is still waiting. Play or simulate it first."), { m: modeTag(p) }));
       return;
     }
-    const r = await call("queue", { mode, with: withPid, how: how === "sim" ? "sim" : "rl" });
+    const r = await call("queue", { mode, with: withPid, how: how === "sim" ? "sim" : "rl", ...(extra ? { extra } : {}) });
     if (!r) return;
     const v = await freshView();
     if (v && v.pending) openMatch("search", v);
@@ -2225,7 +2233,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "rlc-card rk-match" },
-      h("div", { class: "rk-kicker" }, t(kicker[st] || kicker.found, { m: MODE[p.mode] })),
+      h("div", { class: "rk-kicker" }, t(kicker[st] || kicker.found, { m: modeTag(p) })),
       st === "search"
         ? h("div", { class: "rk-match-mini" }, h("b", null, (p.me && p.me.name) || t(L("Du", "You"))), h("span", { class: "rk-faint" }, t(L("sucht Gegner …", "is looking for opponents …"))))
         : h("div", { class: "rk-match-mini" }, h("b", null, (p.me && p.me.name) || t(L("Du", "You"))), h("span", { class: "rk-faint" }, "vs"), h("b", null, p.opps.map((e) => e.name).join(", ")), h("span", { class: "rk-faint" }, t(L("Siegchance {n}%", "Win chance {n}%"), { n: p.chance }))),
@@ -2500,7 +2508,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "rk-rs-head" },
-        h("div", { class: "rk-kicker" }, `Ranked · ${MODE[mode]} · ${t(MODE_NAME[mode])} · ${r.how === "sim" ? t(L("Simuliert", "Simulated")) : "Rocket League"}`),
+        h("div", { class: "rk-kicker" }, `Ranked · ${modeLine(r)} · ${r.how === "sim" ? t(L("Simuliert", "Simulated")) : "Rocket League"}`),
         h("div", { class: "rk-rs-verdict" }, t(r.won ? L("Sieg", "Victory") : L("Niederlage", "Defeat"))),
         r.forfeit ? forfeitChip(r) : null,
         h("div", { class: "rk-rs-score" }, h("b", null, String(score[0])), h("span", null, ":"), h("b", null, String(score[1])), r.ot ? h("em", null, t(L("OT", "OT"))) : null),
@@ -3257,6 +3265,7 @@ module.exports = function activate(ctx) {
     queue, leaveQueue, startNow, openRewards, showHistory, openInvite, errText, emblem, rankLabel, levelName, rankOfMmr, startPicks, noOf, seasonEnds, coopReady,
     bounds: (/** @type {number} */ mode) => (mode === 1 ? BOUNDS_SOLO : BOUNDS_TEAM),
     bits: { mileLabel, partyLine, forfeitText },
+    modeTag, modeLine,
     invoke: (/** @type {string} */ action, /** @type {any} */ q) => ctx.invoke(action, q),
     call,
     party: {
@@ -3299,7 +3308,7 @@ const CSS = `
 .rk-head-k { color: var(--rlc-gold, #e5b453); font-size: 13px; font-weight: 650; letter-spacing: .28em; text-transform: uppercase; }
 .rk-head h1 { margin: 4px 0 6px; font-size: clamp(40px, 5.4vh, 58px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
 .rk-head p { margin: 0; color: var(--rlc-text-dim); font-size: 15px; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
-.rk-head-r { justify-self: end; }
+.rk-head-r { justify-self: end; display: flex; gap: 12px; }
 .rk-hist-b { display: inline-flex; gap: 10px; align-items: center; height: 52px; padding: 0 26px; border-radius: 999px; border: 1px solid rgba(240,199,104,.55); background: rgba(12,14,20,.88); color: var(--rlc-text); font: inherit; font-size: 17px; font-weight: 650; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); backdrop-filter: blur(6px); }
 .rk-hist-b .rlc-icon { color: var(--rlc-gold, #e5b453); }
 .rk-hist-b:hover, .rk-hist-b:focus-visible { border-color: var(--rlc-gold, #e5b453); background: rgba(30,26,16,.92); }

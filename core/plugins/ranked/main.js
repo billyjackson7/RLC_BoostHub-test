@@ -12,6 +12,8 @@ const P = require("./posts");
 const LV = require("./live");
 const F = require("./forfeit");
 const makeCoop = require("./coop");
+const makeExtra = require("./extra-play");
+const PL = require("./playlists");
 const makeProfiles = require("./profiles");
 const fs = require("fs");
 const path = require("path");
@@ -246,6 +248,20 @@ module.exports = function activate(ctx) {
     coopApi ||
     (coopApi = makeCoop({ ctx, R, W, X, safe, playerOf, userOf, data, world, partyIds, mateOf, startParty, dropMate, isPro }));
 
+  // the extra modes (extra-play.js): a queued match of theirs has `extra` on it, the id of its playlist
+  let extraApi = /** @type {any} */ (null);
+  const EX = () =>
+    extraApi ||
+    (extraApi = makeExtra({
+      ctx, R, W, X, safe, data, world, userOf, playerOf, regionOf, setting, placements, rewardWins, streakLevel, kMul, entryInfo, usualFor, searchingShare, suggestedStart, friendParty, pendingView, rlStatus, seasonOf, seasonEnd, seasonNo, numbered,
+      oldRanks: (/** @type {any} */ state) => !!oldSystem(state, data(state)),
+      inParty: (/** @type {any} */ state, /** @type {any} */ d) => partyIds(d).length > 0 || CO().coopMates(state, d).length > 0,
+      skip: (/** @type {any} */ state, /** @type {any} */ d) => CO().skipKeys(state, d),
+    }));
+  /** the playlist a match's MMR belongs to: 1, 2, 3, or an extra mode's id; and whose numbers it moves */
+  const listOf = (/** @type {any} */ p) => p.extra || p.mode;
+  const userIn = (/** @type {any} */ d, /** @type {any} */ p) => (p.extra ? EX().mine(d) : d.me);
+
   // ------------------------------------------------------------------ our data and the world
 
   function data(state) {
@@ -388,7 +404,7 @@ module.exports = function activate(ctx) {
       for (const k of ["mmr", "peak", "seasonPeak", "was"]) if (m[k] != null) m[k] = move(Number(mode), m[k]);
     }
     if (d.me && d.me.start) for (const mode of Object.keys(d.me.start)) if (d.me.start[mode] != null) d.me.start[mode] = move(Number(mode), d.me.start[mode]);
-    if (d.pending && !d.pending.started) {
+    if (d.pending && !d.pending.started && !d.pending.extra) {
       const p = d.pending;
       p.userMmr = move(p.mode, p.userMmr);
       for (const e of [...(p.mates || []), ...(p.opps || [])]) if (e && e.mmr != null) e.mmr = move(p.mode, e.mmr);
@@ -838,6 +854,8 @@ module.exports = function activate(ctx) {
     // the season's titles for the pros (and co-op friends): from their final ranks and places (the user's counted),
     // before the reset
     safe("season titles", () => proSeasonTitles(state, w, old, isPlayer(state) ? positions : null));
+    // the extra modes end with it, by the ladder as it stands now
+    const extraEnd = isPlayer(state) ? safe("extra modes season", () => EX().seasonEnd(state, d, w, old), null) : null;
     const worth = W.seasonReset(w, next, extra, { reset: !!reset, strong: reset === "strong", people: new Set(state.players.filter(isCoop).map((p) => p.id)) });
     d.season = { n: next, start: state.currentDate, career: state.season == null ? null : state.season, ...(cur.real ? { real: true } : {}) };
     if (!isPlayer(state)) {
@@ -853,6 +871,7 @@ module.exports = function activate(ctx) {
       giveSeason(ts, state, u.id, old, E.titleLevel(w.top, entry.level), positions);
     });
     const lines = Object.entries(entry.m).map(([mode, v]) => `${R.MODE_KEYS[mode]}: ${v[2] >= 0 ? K.nameOf(v[2], lang()) : tx(X.T.unplaced)}${v[3] ? ` (#${v[3].toLocaleString("en-US")})` : ""}`);
+    if (extraEnd) for (const [id, v] of Object.entries(extraEnd.m)) lines.push(`${tx(PL.get(id).name)}: ${v[2] >= 0 ? K.nameOf(v[2], lang()) : tx(X.T.unplaced)}${v[3] ? ` (#${v[3]})` : ""}`);
     if (lines.length) {
       const level = entry.level >= 0 ? tx(X.T.rewardLevelLine, { rank: levelName(entry.level) }) : tx(X.T.rewardLevelNone);
       ctx.career.mail({ title: tx(X.T.seasonMailTitle, { s: seasonNo(d, old) }), body: tx(reset === "strong" ? X.T.seasonMailBodyStrong : reset ? X.T.seasonMailBody : X.T.seasonMailBodyKeep, { s: seasonNo(d, old), next: seasonNo(d, next), lines: lines.join("\n"), level, n: entry.rewards.length }) }, state);
@@ -1267,6 +1286,7 @@ module.exports = function activate(ctx) {
   };
   function queue(state, o) {
     if (!isPlayer(state)) return X.ERR("career");
+    if (o && o.extra) return EX().queue(state, o);
     // in a friend's party only the host searches: a search here would be a game of this career alone, with a bot
     const fp = friendParty();
     if (fp && fp.kind !== "career") return X.ERR("coopFriend");
@@ -1407,11 +1427,11 @@ module.exports = function activate(ctx) {
     const row = (e, side, k) => {
       const plain = gameNameOf(e) || "?";
       const name = (clans && clans[side].gameNames[k]) || plain;
-      const rank = R.rankOf(e.mmr, p.mode);
+      const rank = R.rankOf(e.mmr, listOf(p));
       return { name, show: (clans && clans[side].names[k]) || name, mmr: e.mmr, i: rank ? rank.i : -1 };
     };
     const u = userOf(state);
-    const placed = R.placement(W.userMode(data(state).me, p.mode).placed, placements(state)).done && p.userMmr != null;
+    const placed = R.placement(W.userMode(userIn(data(state), p), listOf(p)).placed, placements(state)).done && p.userMmr != null;
     return [
       ...(u && placed ? [row({ kind: "u", name: u.name, mmr: p.userMmr }, "blue", 0)] : []),
       ...p.mates.map((e, k) => row(e, "blue", k + 1)),
@@ -1422,18 +1442,21 @@ module.exports = function activate(ctx) {
   function pendingView(state, d) {
     const p = d.pending;
     if (!p) return null;
+    const list = listOf(p);
+    const me = userIn(d, p);
     // the user's side: party members at the party MMR (weighted towards the strongest), random mates at their own
     const teamW = W.teamMmr(p.userMmr, p.mates, p.party, champOf(p.mode));
     const mine = Array.isArray(p.party) && p.party.length ? W.sideMmr(p.userMmr, teamW) : teamW;
     const theirs = R.avg(p.opps.map((x) => x.mmr));
     const u = userOf(state);
-    const mm = W.userMode(d.me, p.mode);
+    const mm = W.userMode(me, list);
     const pl = R.placement(mm.placed, placements(state));
     const ut = u ? teamOf(state, u.teamId) : null;
-    const w = world(state, d);
+    const w = p.extra ? EX().ladder(world(state, d), PL.get(p.extra)) : world(state, d);
     const mmrCache = new Map();
     const posFor = (mmrVal, reg) => {
       if (mmrVal == null || !Number.isFinite(Number(mmrVal))) return null;
+      if (p.extra) return reg ? null : EX().placeOf(w, p.mode, Number(mmrVal)); // a leaderboard of a hundred, no regions
       const key = reg || "*";
       if (!mmrCache.has(key)) mmrCache.set(key, sortedMmrs(state, w, p.mode, reg || null));
       const res = R.position(Number(mmrVal), mmrCache.get(key), p.mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, p.mode), share: reg ? W.REGION_SHARE[reg] || 0.1 : 1 });
@@ -1454,15 +1477,15 @@ module.exports = function activate(ctx) {
         mmr: e.mmr,
         worldPos: posFor(e.mmr, null),
         regionPos: reg ? posFor(e.mmr, reg) : null,
-        tier: R.rankOf(e.mmr, p.mode).i,
-        div: R.rankOf(e.mmr, p.mode).div,
+        tier: R.rankOf(e.mmr, list).i,
+        div: R.rankOf(e.mmr, list).div,
         org: e.org || null,
         orgName: e.orgName || null,
         // without free agents in ranked an unknown player is not called one ("real": of the user's list)
         noClub: noFree(state) && (e.kind === "a" || e.kind === "r") ? (e.kind === "r" && W.isReal(w, e.id) ? "real" : "unknown") : null,
         region: reg,
         peak: st ? st.peak : null,
-        peakRank: st ? peakRank(st.peak, p.mode) : null,
+        peakRank: st ? peakRank(st.peak, list) : null,
         trend: st ? st.mmr - st.prev : null,
         games: st ? st.games : null,
         rec: Array.isArray(r) ? [r[0] | 0, r[1] | 0] : null,
@@ -1473,15 +1496,16 @@ module.exports = function activate(ctx) {
         tilt: !!e.tilt,
         crew: e.kind === "p" ? crewOf(e.id) : null,
         met: p.met != null && e.kind === "p" && e.id === p.met,
-        chem: rec === d.me.duo && e.kind === "p" && u ? chemOf(u.id, e.id) : null,
+        chem: rec === me.duo && e.kind === "p" && u ? chemOf(u.id, e.id) : null,
       };
     };
     const clans = clanMatch(state,p);
     const air = airFor(state, p.pos);
-    const bonus = W.nextStreakBonus(d.me, p.mode, placements(state), streakLevel(state));
+    const bonus = W.nextStreakBonus(me, list, placements(state), streakLevel(state));
     return {
       id: p.id,
       mode: p.mode,
+      extra: p.extra || null,
       me: u
         ? {
             key: "u",
@@ -1491,14 +1515,14 @@ module.exports = function activate(ctx) {
             mmr: p.userMmr,
             worldPos: pl.done ? posFor(p.userMmr, null) : null,
             regionPos: pl.done && u ? posFor(p.userMmr, regionOf(state, u)) : null,
-            tier: pl.done ? R.rankOf(p.userMmr, p.mode).i : -1,
-            div: pl.done ? R.rankOf(p.userMmr, p.mode).div : 0,
+            tier: pl.done ? R.rankOf(p.userMmr, list).i : -1,
+            div: pl.done ? R.rankOf(p.userMmr, list).div : 0,
             placement: pl,
             org: ut ? ut.abbrev || ut.name : null,
             orgName: ut ? ut.name : null,
             region: regionOf(state, u),
             peak: mm.peak,
-            peakRank: pl.done ? peakRank(mm.peak, p.mode) : null,
+            peakRank: pl.done ? peakRank(mm.peak, list) : null,
             streak: mm.streak || 0,
             hist: (mm.hist || []).slice(0, 5),
             rec: [mm.w || 0, mm.l || 0],
@@ -1506,15 +1530,15 @@ module.exports = function activate(ctx) {
           }
         : null,
       blueName: clans?.blue.name, orangeName: clans?.orange.name,
-      mates: p.mates.map((e,i) => ({...show(e,d.me.duo), name:clans?.blue.names[i+1] || e.name})),
-      opps: p.opps.map((e,i) => ({...show(e,d.me.h2h), name:clans?.orange.names[i] || e.name})),
+      mates: p.mates.map((e,i) => ({...show(e,me.duo), name:clans?.blue.names[i+1] || e.name})),
+      opps: p.opps.map((e,i) => ({...show(e,me.h2h), name:clans?.orange.names[i] || e.name})),
       party: Array.isArray(p.party) && p.party.length ? { ids: p.party, id: p.party[0], name: p.party.map((id) => clanName(state,playerOf(state,id) || {}) || "?").join(" & "), mmr: W.partyMmr([p.userMmr, ...p.mates.filter((e) => p.party.includes(e.id)).map((e) => e.mmr)], champOf(p.mode)) } : null,
       group: p.group ? { kind: p.group.kind, club: p.group.club ? (teamOf(state, p.group.club) || {}).name || null : null, names: p.group.ids.map((id) => (playerOf(state, id) || {}).name || "?") } : null,
       userMmr: p.userMmr,
       chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
-      winGain: R.delta(mine, theirs, true, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.gain : kMul(state)) + bonus,
+      winGain: R.delta(mine, theirs, true, (me.modes[list] || {}).u == null ? 1 : me.modes[list].u, p.mode, pl.done ? air.gain : kMul(state)) + bonus,
       streakBonus: bonus,
-      lossCost: R.delta(mine, theirs, false, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.loss : kMul(state)),
+      lossCost: R.delta(mine, theirs, false, (me.modes[list] || {}).u == null ? 1 : me.modes[list].u, p.mode, pl.done ? air.loss : kMul(state)),
       air: pl.done && air.rule ? air : null,
       // the real queue near the top: the user's team is the clear favourite (few were searching at his level)
       favourite: pl.done && !air.rule && mine - theirs >= 40 && (p.pos || 1e9) <= 3000,
@@ -1551,6 +1575,7 @@ module.exports = function activate(ctx) {
   }
 
   function simulate(state, d) {
+    if (d.pending.extra) return EX().simulate(state, d);
     const w = world(state, d);
     const p = d.pending;
     const u = userOf(state);
@@ -1592,6 +1617,7 @@ module.exports = function activate(ctx) {
 
   /** apply a finished ranked game: MMR, world, relations, condition, milestones */
   function resolve(state, d, res) {
+    if (d.pending.extra) return EX().resolve(state, d, res);
     const p = d.pending;
     const w = world(state, d);
     const u = userOf(state);
@@ -3032,7 +3058,7 @@ module.exports = function activate(ctx) {
     // car-presets makes the picture a file the game can load ("" while a WebP is still being turned into a PNG)
     if (image && ctx.services.has("board-picture")) avatar = ctx.services.get("board-picture").file(dir, image);
     const row = (p,team,me=false) => {
-      const rank = me && !r.placed ? null : R.rankOf(p.mmr,r.mode);
+      const rank = me && !r.placed ? null : R.rankOf(p.mmr,listOf(r));
       const icon = rankIcon(rank);
       const logo = "bh-" + icon.replace("/", "-") + ".png";
       exportAsset(path.join(assets,"ranks",icon+".png"),logo);
@@ -3048,17 +3074,17 @@ module.exports = function activate(ctx) {
     const moments = (r.events || []).filter(e=>e.kind!=="OT").map(e=>({
       goal:e.kind==="Goal", team:e.team, at:e.at, who:who(e), speed:e.speed, assist:e.assist && who(e.assist)
     }));
-    const rank = R.rankOf(r.mmr,r.mode);
+    const rank = R.rankOf(r.mmr,listOf(r));
     return {id:String(r.id), today:r.today ?? data(state).me.today?.games ?? 0, people, avatar, moments, ot:!!r.ot, delta:r.delta,
       rank:r.placed ? R.rankName(rank,"en",true) : "Placement matches", lo:rank.lo, hi:rank.hi};
   }
   function myRankPart(state, d, p) {
-    const pl = R.placement(W.userMode(d.me, p.mode).placed, placements(state));
-    if (pl.done && p.userMmr != null) return { ...rankPart(R.rankOf(p.userMmr, p.mode)), place: safe("place", () => placeText(state, p.mode), "") };
+    const pl = R.placement(W.userMode(userIn(d, p), listOf(p)).placed, placements(state));
+    if (pl.done && p.userMmr != null) return { ...rankPart(R.rankOf(p.userMmr, listOf(p))), place: p.extra ? "" : safe("place", () => placeText(state, p.mode), "") };
     const at = `${pl.played + 1}/${pl.of}`;
     return { i: -1, div: 0, de: `Platzierung ${at}`, en: `Placement ${at}`, icon: rankIcon(null) };
   }
-  const oppRankPart = (p) => (p.opps && p.opps.length ? rankPart(R.rankOf(R.avg(p.opps.map((e) => e.mmr)), p.mode)) : null);
+  const oppRankPart = (p) => (p.opps && p.opps.length ? rankPart(R.rankOf(R.avg(p.opps.map((e) => e.mmr)), listOf(p))) : null);
 
   function bugInfo(state, fx) {
     const d = data(state);
@@ -3067,12 +3093,12 @@ module.exports = function activate(ctx) {
     const mode = Number(fx.rlcRanked.mode) || 2;
     const mine = [u ? u.name : "You", ...(p ? p.mates.map(gameNameOf) : [])];
     const theirs = p ? p.opps.map(gameNameOf) : [((teamOf(state, fx.awayId) || {}).name || "?")];
-    const m = W.userMode(d.me, mode);
+    const m = W.userMode(userIn(d, fx.rlcRanked), listOf(fx.rlcRanked));
     const pl = R.placement(m.placed, placements(state));
-    const r = pl.done && m.mmr != null ? R.rankOf(m.mmr, mode) : null;
+    const r = pl.done && m.mmr != null ? R.rankOf(m.mmr, listOf(fx.rlcRanked)) : null;
     const clans = clanMatch(state,p);
-    return { mode, mine: clans?.blue.name ? [clans.blue.name] : clans?.blue.names || mine,
-      theirs: clans?.orange.name ? [clans.orange.name] : clans?.orange.names || theirs, rank: r ? [R.rankName(r, "en", true), safe("place", () => placeText(state, mode), "")].filter(Boolean).join(" · ") : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
+    return { mode, title: fx.rlcRanked.extra ? modeTitle(fx.rlcRanked) : null, mine: clans?.blue.name ? [clans.blue.name] : clans?.blue.names || mine,
+      theirs: clans?.orange.name ? [clans.orange.name] : clans?.orange.names || theirs, rank: r ? [R.rankName(r, "en", true), fx.rlcRanked.extra ? "" : safe("place", () => placeText(state, mode), "")].filter(Boolean).join(" · ") : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
   }
 
   /** an opponent club for the fixture: the club of a pro in the other line-up, else one of the region */
@@ -3166,7 +3192,7 @@ module.exports = function activate(ctx) {
       const rankParts = safe("coop rank parts", () => ({ rank: myRankPart(state, d, p), opp: oppRankPart(p) }), null);
       return CO().play(state, d, { mainFn, topAnchor, teamOf, awayClub, makeGhost, effRating, started: coopStarted, forfeit: sendCoopForfeit, rankParts, boardPeople });
     }
-    const st = rlStatus(state, p.mode);
+    const st = p.extra ? EX().status(state) : rlStatus(state, p.mode);
     if (!st.ok) return X.ERR(st.why);
     const play = mainFn("playMatch");
     const w = world(state, d);
@@ -3185,17 +3211,17 @@ module.exports = function activate(ctx) {
     const tiers = {};
     const meta = {};
     const idOf = (e, k) => {
-      const want = R.botRatingFor(e.mmr, p.mode, top, w.top) + (Number(e.form) || 0);
+      const want = R.botRatingFor(EX().usualMmr(w, p, e.mmr), p.mode, top, w.top) + (Number(e.form) || 0);
       const peakEst = Math.round(Number(e.peakMmr || e.mmr) + (e.kind === "p" ? 90 : (W.hash(`pk:${e.name}`) % 160)));
       if (e.kind === "p" && playerOf(state, e.id)) {
         bots[e.id] = Math.round(want * 10) / 10;
-        tiers[e.id] = R.likeToday(R.rankOf(e.mmr, p.mode).i);
+        tiers[e.id] = R.likeToday(R.rankOf(e.mmr, listOf(p)).i);
         if (!old) meta[e.id] = { mmr: Math.round(e.mmr), peakMmr: peakEst };
         return e.id;
       }
       const id = e.kind === "r" ? e.id : 2000000 + (W.hash(`${p.id}:${k}`) % 900000);
       bots[id] = Math.round(want * 10) / 10;
-      tiers[id] = R.likeToday(R.rankOf(e.mmr, p.mode).i);
+      tiers[id] = R.likeToday(R.rankOf(e.mmr, listOf(p)).i);
       if (!old) meta[id] = { mmr: Math.round(e.mmr), peakMmr: peakEst };
       const row = e.kind === "r" ? W.findRandom(w, e.id) : null;
       gs.push({ id, name: String(e.name || "Player").slice(0, 20), rating: Math.round(R.clamp(want, 40, 99)), age: row ? Math.floor(W.ageOf(row[3], state.currentDate)) : 19 });
@@ -3236,7 +3262,7 @@ module.exports = function activate(ctx) {
       round: 0,
       botShift: { mine: shiftOf(mates), opp: shiftOf(opps) },
       // for the scoreboard in Rocket League (car-presets board.js): your rank with its division, the opponents' average
-      rlcRanked: { id: p.id, timeline: require("crypto").randomBytes(16).toString("hex"), mode: p.mode, ghosts: gs, bots, tiers, meta, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p), vs: starsIn(p.opps) },
+      rlcRanked: { id: p.id, timeline: require("crypto").randomBytes(16).toString("hex"), mode: p.mode, extra: p.extra || undefined, ghosts: gs, bots, tiers, meta, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p), vs: starsIn(p.opps) },
     };
     state.fixtures.push(fx);
     if (!installLive()) {
@@ -3248,7 +3274,7 @@ module.exports = function activate(ctx) {
     p.found = true;
     p.failed = false;
     const ratings = (ids) => ids.map((id) => bots[id]).join("/");
-    ctx.log.info(`ranked ${R.MODE_KEYS[p.mode]} in Rocket League: fixture ${fid} (${home.name} vs ${away.name}), top #5 ${top.mmr} MMR = rating ${top.rating}, bots ${ratings(mates) || "-"} vs ${ratings(opps)}${perBot ? "" : `, bot shift ${fx.botShift.mine}/${fx.botShift.opp}`}`);
+    ctx.log.info(`ranked ${p.extra || R.MODE_KEYS[p.mode]} in Rocket League: fixture ${fid} (${home.name} vs ${away.name}), top #5 ${top.mmr} MMR = rating ${top.rating}, bots ${ratings(mates) || "-"} vs ${ratings(opps)}${perBot ? "" : `, bot shift ${fx.botShift.mine}/${fx.botShift.opp}`}`);
     safe("forfeit profile", () => sendForfeitProfile(state, d, fx, p, opps));
     safe("hold kickoff", () => sendHold(state, d, fx));
     try {
@@ -3324,7 +3350,7 @@ module.exports = function activate(ctx) {
   }
   /** a ranked match in Rocket League: the opponents' nerve to the plugin, and whether the user may give up */
   function sendForfeitProfile(state, d, fx, p, oppIds) {
-    const bots = setting("forfeits", state) !== false;
+    const bots = setting("forfeits", state) !== false && !p.extra; // (goals come fast in the extra modes: nobody gives up over them)
     const mine = setting("forfeitMine", state) !== false;
     if (!bots && !mine) return null;
     const me = playerOf(state, state.userPlayerId);
@@ -3470,6 +3496,12 @@ module.exports = function activate(ctx) {
       ctx.log.warn("ranked result without its queued match: ignored");
       return;
     }
+    if (p.extra && !fx.rlcRanked.inMode) {
+      ctx.log.warn(`ranked ${p.extra}: the match was started without the mode, its result does not count (fixture ${fx.id})`);
+      Object.assign(p, { fixtureId: null, started: false, failed: true });
+      ctx.ui.push("failed", { ok: true });
+      return;
+    }
     const g = (fx.games || [])[0] || {};
     // ffOnly: the plugin ended the match by a forfeit and the game recorded no result: the report's score counts
     // (orange gave up: a win; blue, the user's side, gave up: a loss)
@@ -3488,7 +3520,7 @@ module.exports = function activate(ctx) {
     clearForfeit(d, "match over");
     ffReports.delete(fx.id);
     ffDone = { fid: fx.id, logId: r.id, won: !!r.won, forfeit: !!forfeit };
-    ctx.log.info(`ranked result applied: ${R.MODE_KEYS[r.mode]} ${r.won ? "won" : "lost"} ${score[0]}-${score[1]}${r.ot ? " OT" : ""}${forfeit ? (forfeit.mine ? " (you forfeited)" : ` by forfeit (${forfeit.votes}/${forfeit.votes})`) : ""}, MMR ${r.before} -> ${r.mmr} (${r.delta >= 0 ? "+" : ""}${r.delta})${r.placed ? `, ${R.rankName(R.rankOf(r.mmr, r.mode), "en", true)}` : `, placement ${r.placement.played}/${r.placement.of}`} (fixture ${fx.id})`);
+    ctx.log.info(`ranked result applied: ${r.extra || R.MODE_KEYS[r.mode]} ${r.won ? "won" : "lost"} ${score[0]}-${score[1]}${r.ot ? " OT" : ""}${forfeit ? (forfeit.mine ? " (you forfeited)" : ` by forfeit (${forfeit.votes}/${forfeit.votes})`) : ""}, MMR ${r.before} -> ${r.mmr} (${r.delta >= 0 ? "+" : ""}${r.delta})${r.placed ? `, ${R.rankName(R.rankOf(r.mmr, listOf(r)), "en", true)}` : `, placement ${r.placement.played}/${r.placement.of}`} (fixture ${fx.id})`);
     r.fixtureId = fx.id;
     // the window may be busy (the game's own screens after a match): the result waits until it was shown
     d.last = { ...r, seen: false };
@@ -3658,7 +3690,7 @@ module.exports = function activate(ctx) {
   /** friends of the queue into the user's searching match, when they fit */
   function tryMerge(state, d) {
     const p = d.pending;
-    if (!pool.size || !p || p.found || p.started || p.how === "sim" || p.failed) return false;
+    if (!pool.size || !p || p.extra || p.found || p.started || p.how === "sim" || p.failed) return false;
     const s = CO().svc();
     if (!s) return false;
     const w = world(state, d);
@@ -4419,7 +4451,7 @@ module.exports = function activate(ctx) {
     const modes = {};
     if (player) for (const mode of R.MODES) modes[mode] = modeSummary(state, d, w, mode);
     const rl = {};
-    for (const mode of R.MODES) rl[mode] = rlStatus(state, mode);
+    for (const mode of R.MODES) rl[mode] = d.pending && d.pending.extra && d.pending.mode === mode ? EX().status(state) : rlStatus(state, mode);
     const today = d.me.today && d.me.today.date === state.currentDate ? d.me.today : { games: 0, sims: 0, real: 0 };
     return {
       today: state.currentDate,
@@ -4448,6 +4480,8 @@ module.exports = function activate(ctx) {
       clanPlayer: player && clanService() ? clanName(state,userOf(state) || {}) : null,
       party: partyView(state, d),
       parties: setting("parties", state) !== false,
+      // the extra modes that can be played (their page asks for the rest)
+      extras: player ? EX().shown(state).map((/** @type {any} */ x) => x.id) : [],
       // co-op friends of this career (they are invited without the daily count)
       coopFriends: CO().svc() ? (safe("coop friends", () => CO().svc().friends(), []) || []).length : 0,
       // in a friend's party: their search, their numbers (the host's career is the one truth)
@@ -4825,6 +4859,8 @@ module.exports = function activate(ctx) {
   ctx.actions.register("view", () => view(current()), READ);
   ctx.actions.register("leaderboard", (q) => leaderboard(current(), q), READ);
   ctx.actions.register("profile", (q) => profile(current(), q), READ);
+  ctx.actions.register("extra", () => (isPlayer(current()) ? EX().view(current()) : X.ERR("career")), READ);
+  ctx.actions.register("extraBoard", (q) => (isPlayer(current()) ? EX().board(current(), q) : X.ERR("career")), READ);
   ctx.actions.register("start", (q) => {
     const state = current();
     if (!isPlayer(state)) return X.ERR("career");
@@ -4860,18 +4896,18 @@ module.exports = function activate(ctx) {
   // the offer keeps the hub behind the game this long; then the hub may come. The menu inside the game shows the
   // result itself: it waits for the winners' cars and a moment to hold the key
   const holdMs = () => (gameMenuOn() ? 8000 : 120000);
-  let next = { offerAt: 0, mode: 0, live: false }; // live: a queue started from the game
+  let next = { offerAt: 0, mode: 0, extra: null, live: false }; // live: a queue started from the game
   const nextOn = (state) => setting("nextInGame", state) !== false;
   const nextSend = (stage, extra) => safe("next-match", () => bmSend({ cmd: "next-match", stage, ...(extra || {}) }), false);
   function nextOff(why) {
     if (!next.offerAt && !next.live) return;
-    next = { offerAt: 0, mode: 0, live: false };
+    next = { offerAt: 0, mode: 0, extra: null, live: false };
     nextSend("off");
     ctx.log.info(`next match in game: off (${why})`);
   }
   // the menu inside Rocket League is back: its own button searches the next one
   ctx.events.on("ingame:scene", () => nextOff("the menu is back"));
-  const modeTitle = (mode) => `RANKED ${String(R.MODE_KEYS[mode] || "").toUpperCase()}`;
+  const modeTitle = (/** @type {any} */ p) => `RANKED ${String(p.extra ? PL.get(p.extra).name.en : R.MODE_KEYS[p.mode] || "").toUpperCase()}`;
   /** the offer after a ranked match in Rocket League: the result, the rank, and the hold to search again */
   function nextOffer(state, r) {
     if (!r || r.how !== "rl" || !R.MODES.includes(r.mode)) return;
@@ -4889,9 +4925,9 @@ module.exports = function activate(ctx) {
         ? de
           ? `Platzierung ${r.placement.played} / ${r.placement.of}`
           : `Placement ${r.placement.played} / ${r.placement.of}`
-        : `${R.rankName(R.rankOf(r.mmr, r.mode), lang(), true)} · ${Math.round(r.mmr)} MMR`;
-    next = { offerAt: Date.now(), mode: r.mode, live: false };
-    if (nextSend("offer", { title: modeTitle(r.mode), head, sub, mode: r.mode, report })) ctx.log.info(`next match in game: offered (${R.MODE_KEYS[r.mode]})`);
+        : `${R.rankName(R.rankOf(r.mmr, listOf(r)), lang(), true)} · ${Math.round(r.mmr)} MMR`;
+    next = { offerAt: Date.now(), mode: r.mode, extra: r.extra || null, live: false };
+    if (nextSend("offer", { title: modeTitle(r), head, sub, mode: r.mode, report })) ctx.log.info(`next match in game: offered (${r.extra || R.MODE_KEYS[r.mode]})`);
   }
   /** the user held the key in the game: the same mode again, as the window's own button queues it */
   function nextQueue(ev) {
@@ -4904,20 +4940,21 @@ module.exports = function activate(ctx) {
       ctx.log.info("next match in game: a hold without an offer: ignored");
       return nextSend("off");
     }
-    const r = queue(state, { mode, how: "rl" });
+    const extra = next.extra;
+    const r = queue(state, { mode, extra, how: "rl" });
     if (!r || r.ok === false) {
       const de = lang() === "de";
       ctx.log.info(`next match in game: the queue refused (${(r && r.error) || "?"}): the offer shows again`);
       next.offerAt = Date.now();
-      return nextSend("offer", { title: modeTitle(mode), head: de ? "Suche nicht möglich" : "Could not search", sub: r && r.error === "roadCap" ? (de ? `Limit erreicht: ${r.of} Ranked-Spiele am Tag` : `Limit reached: ${r.of} ranked games a day`) : de ? "Mehr dazu im Hub" : "More in the hub", mode });
+      return nextSend("offer", { title: modeTitle({ mode, extra }), head: de ? "Suche nicht möglich" : "Could not search", sub: r && r.error === "roadCap" ? (de ? `Limit erreicht: ${r.of} Ranked-Spiele am Tag` : `Limit reached: ${r.of} ranked games a day`) : de ? "Mehr dazu im Hub" : "More in the hub", mode });
     }
     const p = data(state).pending;
     // together: the search shows on every hub (the owner: "the hub opens with the search and the opponents, then the
     // game again"); the game comes back at the kickoff. Solo: the hub stays behind the game, the search shows there.
     const together = CO().coopMates(state, data(state)).length > 0;
     // live in both: the game's notice follows the search (found) and goes off when the match starts
-    next = { offerAt: Date.now(), mode, live: true };
-    nextSend("search", { title: modeTitle(mode), sub: lang() === "de" ? "Gegner werden gesucht" : "Looking for opponents", mode, waitMs: Number(p && p.wait) || 6000 });
+    next = { offerAt: Date.now(), mode, extra, live: true };
+    nextSend("search", { title: modeTitle({ mode, extra }), sub: lang() === "de" ? "Gegner werden gesucht" : "Looking for opponents", mode, waitMs: Number(p && p.wait) || 6000 });
     if (together) {
       const w = ctx.services.has("rl-window") ? safe("rl-window", () => ctx.services.get("rl-window"), null) : null;
       if (w && typeof w.toHub === "function") safe("rl-window", () => w.toHub("co-op: the next match is searched"));
@@ -5064,7 +5101,7 @@ module.exports = function activate(ctx) {
       const p = d.pending;
       const de = lang() === "de";
       const names = (p.opps || []).map((e) => e.name).filter(Boolean).join(" & ");
-      nextSend("found", { title: modeTitle(p.mode), head: de ? "Match gefunden" : "Match found", sub: names ? `vs ${names} · ${Math.round(R.avg(p.opps.map((x) => x.mmr)))} MMR` : "", mode: p.mode });
+      nextSend("found", { title: modeTitle(p), head: de ? "Match gefunden" : "Match found", sub: names ? `vs ${names} · ${Math.round(R.avg(p.opps.map((x) => x.mmr)))} MMR` : "", mode: p.mode });
     }
     return saved({ ok: true, match: pendingView(state, d) });
   });

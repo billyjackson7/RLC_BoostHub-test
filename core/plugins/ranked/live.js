@@ -29,12 +29,12 @@ function sideName(names) {
 /**
  * The game's score-line spec with players instead of clubs.
  * spec: the game's { header, style, left, right, ... } (left = the user's side)
- * info: { mode, mine: [names, the user first], theirs: [names], rank: "CHAMPION II" | null, placement: "3/10" | null }
+ * info: { mode, title: "RANKED RUMBLE" | null (an extra mode), mine: [names, the user first], theirs: [names], rank: "CHAMPION II" | null, placement: "3/10" | null }
  */
 function rankedBug(spec, info) {
   if (!spec || typeof spec !== "object" || !info) return spec;
   const mode = Number(info.mode) || 2;
-  const head = [`RANKED ${MODE[mode] || ""}`.trim()];
+  const head = [info.title || `RANKED ${MODE[mode] || ""}`.trim()];
   if (info.rank) head.push(String(info.rank).toUpperCase());
   else if (info.placement) head.push(`PLACEMENT ${info.placement}`);
   const side = (base, names, color) => ({
