@@ -25,6 +25,8 @@ const PLACES = {
   club: { at: [2600, -1700], to: [-2300, 5120], elevation: 9, fov: 76, zoom: 1.1, carX: 0.52, carY: 0.3, front: 40, tint: 0.42, ink: "#0b1a33", glow: "#5fc8ff", ms: 1700, sway: 0.8 },
   // the career's home and the way to a match
   home: { at: [600, -2400], to: [-2100, -5400], elevation: 6, fov: 80, zoom: 1, carX: 0.24, carY: 0.24, front: 35, tint: 0.3, ink: "#0a1236", glow: "#59c8ff", ms: 1700, sway: 1 },
+  // the same with something standing at the bottom of the picture (broadcast/root.js)
+  homeTiles: { at: [600, -2400], to: [-2100, -5400], elevation: 6, fov: 80, zoom: 1.06, carX: 0.24, carY: 0.13, front: 35, tint: 0.3, ink: "#0a1236", glow: "#59c8ff", ms: 1700, sway: 1 },
   play: { at: [0, -1900], to: [0, 5120], elevation: 3, fov: 72, zoom: 0.8, carX: 0.02, carY: 0.3, front: 158, tint: 0.26, ink: "#2c0d10", glow: CORAL, ms: 1700, sway: 0.7, ball: 1, ballX: 120, ballB: 1100 },
   ranked: { at: [1500, 380], to: [-4096, 100], elevation: 6, fov: 70, zoom: 1.45, carX: -0.03, carY: 0.3, front: 36, tint: 0.3, ink: "#241040", glow: CORAL, ms: 1800, sway: 0.8, ball: 1, ballX: 60, ballB: 520 },
   search: { at: [0, 0], to: [-4096, 100], elevation: 3, fov: 64, zoom: 0.8, carX: 0, carY: 0.26, front: 24, tint: 0.5, ink: "#2c0d10", glow: CORAL, ms: 1900, sway: 0.6, orbit: 9 },

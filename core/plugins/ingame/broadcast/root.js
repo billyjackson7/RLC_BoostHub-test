@@ -124,16 +124,16 @@ module.exports = function activate(ctx) {
       if (ig.state.front === "home/root") ig.sync();
     }, () => {});
   }
-  /** the playlist that says most: the best rank that stands, else the one that is being placed */
+  /** the playlist that says most: a rank that stands (the best one), then one that is being placed, then any */
   function bestMode() {
-    let best = /** @type {any} */ (null);
+    /** @type {any[]} */ const list = [];
     for (const m of [2, 3, 1]) {
       const x = ladder && ladder.modes && ladder.modes[m];
       if (!x) continue;
       const done = !!(x.placement && x.placement.done) || (x.placement == null && x.mmr != null);
-      if (!best || (done && !best.done) || (done === best.done && Number(x.mmr || 0) > Number(best.mmr || 0))) best = { ...x, mode: m, done };
+      list.push({ ...x, mode: m, done, step: done ? 2 : x.placement && x.placement.played ? 1 : 0 });
     }
-    return best && (best.done || (best.placement && best.placement.played)) ? best : best ? { ...best, fresh: true } : null;
+    return list.sort((x, y) => y.step - x.step || Number(y.mmr || 0) - Number(x.mmr || 0))[0] || null;
   }
 
   // ------------------------------------------------------------------ the parts
@@ -155,15 +155,15 @@ module.exports = function activate(ctx) {
     if (!x)
       return tile({ i: 0, cls: "featured", head: L("Saison", "Season"), tag: ig.seasonName(f.season), tone: "gold", art: ctx.icon("medal", 40), body: [h("div", { class: "bos-t-big" }, f.ovr ? `OVR ${f.ovr}` : f.tag || f.name), h("div", { class: "bos-t-sub" }, f.club || t(L("Ohne Verein", "Free agent")))], foot: h("span", null, f.date), go: go("tile-1", L("Spielen", "Play"), ig.toPlay) });
     const p = x.done ? null : x.placement || { played: 0, of: 10 };
-    const won = (/** @type {any} */ r) => r === true || r === 1 || r === "W" || r === "w" || !!(r && r.won === true);
-    const form = list(x.form).slice(-5);
+    // the last five of this playlist, the newest on the right (the log has it first)
+    const form = list(ladder.log).filter((r) => r && r.mode === x.mode).slice(0, 5).reverse();
     const label = x.done && x.tier != null ? safe(() => RLC.ranked.rankLabel(x.tier, x.div), "") : t(L("Platzierung", "Placement"));
     return tile({
       i: 0, cls: "featured", head: L("Ranked", "Ranked"), tag: p ? `${x.mode}v${x.mode} ${p.played}/${p.of}` : `${x.mode}v${x.mode}`, tone: "gold",
       art: safe(() => RLC.ranked.emblem(x.done && x.tier != null ? x.tier : -1, 54), null) || ctx.icon("medal", 40),
       body: [h("div", { class: "bos-t-big" }, x.mmr == null ? "–" : Math.round(Number(x.mmr)).toLocaleString("en-US")), h("div", { class: "bos-t-sub" }, `${x.mode}v${x.mode} ${label}`), h("div", { class: "bos-t-mono" }, ig.places({ regionPos: x.regionPos, region: x.region || (ladder && ladder.region), worldPos: x.worldPos != null ? x.worldPos : x.pos }) || "MMR")],
       more: p ? h("div", { class: "bos-place-row" }, h("div", { class: "bos-place-pips" }, Array.from({ length: Math.max(1, Number(p.of) || 10) }, (_, i) => h("i", { class: i < p.played && "on" }))), h("span", { class: "bos-place-lbl" }, `${p.played}/${p.of}`)) : null,
-      foot: form.length ? h("div", { class: "bos-wl-wrap" }, h("span", { class: "bos-wl-lbl" }, t(L("Letzte", "Latest"))), h("div", { class: "bos-wl-pips" }, form.map((r) => h("em", { class: won(r) ? "w" : "l" }, t(won(r) ? L("S", "W") : L("N", "L")))))) : h("span", null, t(L("Noch keine Spiele", "No recent games"))),
+      foot: form.length ? h("div", { class: "bos-wl-wrap" }, h("span", { class: "bos-wl-lbl" }, t(L("Letzte", "Latest"))), h("div", { class: "bos-wl-pips" }, form.map((r) => h("em", { class: r.won ? "w" : "l" }, t(r.won ? L("S", "W") : L("N", "L")))))) : h("span", null, t(L("Noch keine Spiele", "No recent games"))),
       go: go("tile-1", L("Spielen", "Queue"), () => ig.openPage("ranked.play")),
     });
   }
@@ -265,7 +265,7 @@ module.exports = function activate(ctx) {
         "div",
         { class: "bos-hero-cta" },
         h("button", { class: "bos-btn-primary", "data-focus-key": "ig/root/main", "data-focus-default": "1", onclick: press }, ctx.icon(shared ? "play" : today ? "play" : d.over ? "trophy" : running ? "pause" : "calendar", 19), h("span", null, t(shared ? L("Spielen", "Play") : main))),
-        h("button", { class: "bos-btn-ghost", "data-focus-key": "ig/root/play", onclick: ig.toPlay }, ctx.icon("medal", 17), h("span", null, t(L("Spielmodi", "Play modes")))),
+        h("button", { class: "bos-btn-ghost", "data-focus-key": "ig/root/modes", onclick: ig.toPlay }, ctx.icon("medal", 17), h("span", null, t(L("Spielmodi", "Play modes")))),
         h("button", { class: "bos-btn-ghost", "data-focus-key": "ig/root/cups", onclick: () => openFirst("road-to-pro.cups", "hub.season") }, ctx.icon("trophy", 17), h("span", null, t(L("Cups & RLCS", "Cups & RLCS"))))
       ),
       week(c, a, d)
@@ -280,7 +280,7 @@ module.exports = function activate(ctx) {
 
   ig.screens.set("home/root", {
     cls: "bos-home",
-    shot: "home",
+    shot: "homeTiles",
     sig: () => {
       const c = ig.career();
       const f = ig.facts();

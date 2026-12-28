@@ -12,7 +12,7 @@ module.exports = function activate(ctx) {
 
   /** which part of the picture a place shows: the middle of it in percent, and how near */
   const VIEW = {
-    title: [50, 42, 1.12], menu: [30, 44, 1.3], arena: [50, 50, 1], club: [72, 46, 1.35], home: [36, 48, 1.22], play: [50, 56, 1.16],
+    title: [50, 42, 1.12], menu: [30, 44, 1.3], arena: [50, 50, 1], club: [72, 46, 1.35], home: [36, 48, 1.22], homeTiles: [36, 48, 1.22], play: [50, 56, 1.16],
     ranked: [62, 50, 1.4], search: [50, 46, 1.6], versus: [50, 50, 1.08], won: [66, 38, 1.3], lost: [26, 34, 1.35], training: [50, 62, 1.45],
     career: [76, 50, 1.3], team: [22, 56, 1.35], garage: [50, 66, 1.9], garageSide: [44, 66, 1.95], garageRear: [57, 66, 1.95], garageTop: [50, 74, 2],
     cups: [60, 40, 1.45], money: [82, 58, 1.45], social: [18, 40, 1.4], stats: [50, 46, 1.02], settings: [68, 60, 1.4], page: [40, 54, 1.25],
