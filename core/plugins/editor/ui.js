@@ -174,13 +174,14 @@ module.exports = function activate(ctx) {
   }
 
   /** ranked: your MMR in 1v1, 2v2 and 3v3, set by hand (a start rank picked by mistake); the rank shows beside it */
-  // the rank names as Rocket League has them in each language (tier 0 Bronze I .. 21 Supersonic Legend)
+  // the rank names as Rocket League has them in each language (tier 0 Bronze I .. 21 Supersonic Legend); the ranks that
+  // are gone (RLCS History) are ranked's to name
   const FAMILIES = [L("Bronze", "Bronze"), L("Silber", "Silver"), L("Gold", "Gold"), L("Platin", "Platinum"), L("Diamant", "Diamond"), L("Champion", "Champion"), L("Grand Champion", "Grand Champion")];
-  const rankName = (tier) => (tier >= 21 ? "Supersonic Legend" : `${ctx.t(FAMILIES[Math.floor(tier / 3)] || FAMILIES[0])} ${["I", "II", "III"][tier % 3]}`);
+  const rankName = (tier) => (tier > 21 && typeof RLC !== "undefined" && RLC.ranked ? RLC.ranked.rankLabel(tier, 0, false) : tier >= 21 ? "Supersonic Legend" : `${ctx.t(FAMILIES[Math.floor(tier / 3)] || FAMILIES[0])} ${["I", "II", "III"][tier % 3]}`);
   function rankedCard(rk) {
     const rows = [1, 2, 3].map((mode) => {
       const m = rk.modes[mode] || {};
-      const rank = m.tier >= 0 ? `${rankName(m.tier)}${m.tier < 21 && m.div ? ` · Div ${["I", "II", "III", "IV"][m.div - 1]}` : ""}` : t("Noch kein Rang", "No rank yet");
+      const rank = m.tier >= 0 ? `${rankName(m.tier)}${m.div ? ` · Div ${["I", "II", "III", "IV", "V"][m.div - 1]}` : ""}` : t("Noch kein Rang", "No rank yet");
       return kit.field({
         label: `${mode}v${mode}`,
         text: rank,
@@ -344,7 +345,7 @@ module.exports = function activate(ctx) {
         ...(p.ranked && !p.isUser
           ? [1, 2, 3].map((mode) => {
               const m = p.ranked[mode] || {};
-              const rank = m.tier >= 0 ? `${rankName(m.tier)}${m.tier < 21 && m.div ? ` · Div ${["I", "II", "III", "IV"][m.div - 1]}` : ""}` : t("Noch kein Rang", "No rank yet");
+              const rank = m.tier >= 0 ? `${rankName(m.tier)}${m.div ? ` · Div ${["I", "II", "III", "IV", "V"][m.div - 1]}` : ""}` : t("Noch kein Rang", "No rank yet");
               return kit.field({
                 label: t("Ranked {m}v{m}", "Ranked {m}v{m}", { m: mode }),
                 text: rank,

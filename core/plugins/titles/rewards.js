@@ -74,15 +74,18 @@ const colorSrc = (s) => srcOf({ de: "Farbe für Zähler-Titel, Ranked Saison {s}
 /**
  * What a season end gives: titles ({ code, text, look, rank, src }) and tracker colours ({ code: "tc:<look>",
  * color: <look>, src }). level: the reward level reached (-1 none), positions: { [mode]: final place | null }.
+ * then: RLCS History, the season as it was called and the ranks there were ({ no, tag, ssl }, ranked's seasonThen).
  */
-function seasonTitles(season, level, positions) {
+function seasonTitles(season, level, positions, then) {
   const out = [];
-  const s = Number(season);
-  if (!Number.isFinite(s) || s < 1) return out;
+  const n = Number(season);
+  if (!Number.isFinite(n) || n < 1) return out;
+  const s = then ? then.no : n;
+  const words = (text) => (then ? text.replace("S{s}", then.tag) : text.replace("{s}", s));
   const src = srcOf({ de: "Ranked Saison {s}", en: "Ranked season {s}" }, { s });
   for (const r of LEVELS) {
-    if (Number(level) < r.level) continue;
-    if (r.text) out.push({ code: `rs:${s}:${r.id}`, text: r.text.replace("{s}", s), look: r.color, rank: r.rank, src });
+    if (Number(level) < r.level || (then && !then.ssl && r.id === "ssl")) continue;
+    if (r.text) out.push({ code: `rs:${n}:${r.id}`, text: words(r.text), look: r.color, rank: r.rank, src });
     out.push({ code: colorCode(r.color), color: r.color, src: colorSrc(s) });
   }
   for (const [mode, pos] of Object.entries(positions || {})) {
@@ -91,7 +94,7 @@ function seasonTitles(season, level, positions) {
     // the best place only: a #1 is no top 100 as well
     const r = TOP.slice().reverse().find((x) => p <= x.max);
     if (!r) continue;
-    out.push({ code: `rs:${s}:${r.id}:${mode}`, text: r.text.replace("{s}", s).replace("{mode}", MODE[mode]), look: r.color, rank: r.rank, src: srcOf({ de: "Ranked Saison {s}, Platz {p} im {mode}", en: "Ranked season {s}, #{p} in {mode}" }, { s, p, mode: MODE[mode] }) });
+    out.push({ code: `rs:${n}:${r.id}:${mode}`, text: words(r.text).replace("{mode}", MODE[mode]), look: r.color, rank: r.rank, src: srcOf({ de: "Ranked Saison {s}, Platz {p} im {mode}", en: "Ranked season {s}, #{p} in {mode}" }, { s, p, mode: MODE[mode] }) });
     if (!out.some((x) => x.code === colorCode(r.color))) out.push({ code: colorCode(r.color), color: r.color, src: colorSrc(s) });
   }
   return out;
@@ -101,18 +104,19 @@ function seasonTitles(season, level, positions) {
  * The season's rewards for the reward card: one row per reward, with what it gives and whether it is reached
  * (by the reward level and the places as they stand). [{ id, level, title, color, need, got }]
  */
-function seasonRewards(season, level, positions) {
+function seasonRewards(season, level, positions, then) {
   const s = Number(season) || 1;
+  const words = (text) => (then ? text.replace("S{s}", then.tag) : text.replace("{s}", s));
   const best = Object.values(positions || {}).map(Number).filter((p) => Number.isFinite(p) && p >= 1);
   const top = best.length ? Math.min(...best) : null;
-  const rows = LEVELS.map((r) => ({ id: r.id, level: r.level, title: r.text ? r.text.replace("{s}", s) : null, color: r.color, need: NEED[r.id], got: Number(level) >= r.level }));
-  for (const r of TOP) rows.push({ id: r.id, level: null, title: r.text.replace("{s}", s).replace("{mode}", "2V2"), color: r.color, need: NEED[r.id], got: top != null && top <= r.max });
+  const rows = LEVELS.filter((r) => !then || then.ssl || r.id !== "ssl").map((r) => ({ id: r.id, level: r.level, title: r.text ? words(r.text) : null, color: r.color, need: NEED[r.id], got: Number(level) >= r.level }));
+  for (const r of TOP) rows.push({ id: r.id, level: null, title: words(r.text).replace("{mode}", "2V2"), color: r.color, need: NEED[r.id], got: top != null && top <= r.max });
   return rows;
 }
 
 /** kept for older callers: the titles of the season, reached or not */
-function seasonPreview(season, level, positions) {
-  return seasonRewards(season, level, positions)
+function seasonPreview(season, level, positions, then) {
+  return seasonRewards(season, level, positions, then)
     .filter((r) => r.title)
     .map((r) => ({ id: r.id, text: r.title, look: r.color, need: r.need, got: r.got }));
 }
@@ -332,6 +336,8 @@ function lobbyPools(cat) {
     plain: ids(/^XP_/),
     community: titles.filter((t) => t[3] === "community" && !/_Creator$|Developer|Moderator|Analyst|Caster/i.test(t[0])).map((t) => t[0]),
     fun,
+    // stat trackers came late (issue 121: nobody wears one in 2016)
+    trackers: titles.some((t) => /TRACKER/.test(t[0])),
   };
 }
 
@@ -499,6 +505,7 @@ function lobbyTitle(seed, tier, pools, lang, meta = null) {
   if (kind === "community") return pools.community.length ? { id: pickOne(r, pools.community), text: "" } : null;
   if (kind === "plain") return pools.plain.length ? { id: pickOne(r, pools.plain), text: "" } : null;
 
+  if (pools.trackers === false) return pools.plain.length ? { id: pickOne(r, pools.plain), text: "" } : null;
   // a tracker in a colour that fits the rank, with a number that fits too
   const t = pickOne(r, TRACKERS.filter((x) => x.id !== "ranked")) || TRACKERS[0];
   const looks = g >= 7 ? ["gold", "pink", "ssl", "red"] : g >= 6 ? ["red", "gold", "ice", "purple"] : g >= 4 ? ["ice", "purple", "gold", "lime"] : ["lime", "ice", "tracker"];

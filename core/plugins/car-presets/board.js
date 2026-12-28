@@ -1,5 +1,7 @@
 "use strict";
 
+const RANKS = require("../ranked/ranks");
+
 /**
  * The scoreboard at the top of a match (sent to our BakkesMod plugin as "board").
  *
@@ -127,7 +129,7 @@ function teamPart(t) {
 /** a rank the ranked plugin put on its fixture: { de, en, icon } with a safe picture name, else null */
 function rankOf(r) {
   if (!r || typeof r !== "object") return null;
-  const icon = typeof r.icon === "string" && /^(rl\/)?[a-z]+(-[a-z]+)*(-[1-3])?$/.test(r.icon) ? r.icon : null;
+  const icon = typeof r.icon === "string" && /^((rl|old)\/)?[a-z]+(-[a-z]+)*(-[1-4])?$/.test(r.icon) ? r.icon : null;
   return { de: typeof r.de === "string" ? r.de : "", en: typeof r.en === "string" ? r.en : "", icon, place: typeof r.place === "string" ? r.place.slice(0, 12) : "" };
 }
 
@@ -381,7 +383,7 @@ function botNames(state, fixtureId, g = {}) {
 // profile as "automatic" would draw it, and where each crest comes from (a picture of the game, which the friend's
 // game copy has too, or a rank emblem of the core). The friend draws it in the design of its own setting.
 
-const RANK_ICON = /^(rl\/)?[a-z]+(-[a-z]+)*(-[1-3])?$/;
+const RANK_ICON = /^((rl|old)\/)?[a-z]+(-[a-z]+)*(-[1-4])?$/;
 const LOGO_FILE = /^[A-Za-z0-9 _.()&'+-]{1,120}\.(png|jpe?g|svg)$/i;
 
 /**
@@ -472,9 +474,8 @@ function forFriend(shared, setting) {
   return { profile: out, logos };
 }
 
-const RANK_SHORT = ["B", "S", "G", "P", "D", "C", "GC"];
-/** a rank's short form as players write it: "D3", "GC2", "SSL"; "" for none (i: 0 Bronze I .. 21 Supersonic Legend) */
-const rankShort = (i) => (i === 21 ? "SSL" : i >= 0 && i < 21 ? RANK_SHORT[Math.floor(i / 3)] + ((i % 3) + 1) : "");
+/** a rank's short form as players write it: "D3", "GC2", "SSL"; "" for none (i: its number, ranked/ranks.js) */
+const rankShort = (i) => RANKS.shortOf(i);
 
 /** people of a match with an MMR, as they may come from another PC: { name (in the game), show (with the clan tag), mmr, i } */
 function people(list) {
@@ -484,7 +485,7 @@ function people(list) {
       const name = x && typeof x.name === "string" ? x.name.trim().slice(0, 48) : "";
       const show = x && typeof x.show === "string" && x.show.endsWith(name) ? x.show.slice(0, 64) : name;
       const mmr = x && x.mmr != null ? Math.round(Number(x.mmr)) : NaN;
-      const i = x && Number.isInteger(x.i) && x.i >= 0 && x.i <= 21 ? x.i : -1;
+      const i = x && Number.isInteger(x.i) && RANKS.rank(x.i) ? x.i : -1;
       return name && mmr > 0 && mmr < 10000 ? { name, show: show.endsWith(name) ? show : name, mmr, i } : null;
     })
     .filter(Boolean);

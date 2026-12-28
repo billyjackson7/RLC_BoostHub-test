@@ -59,6 +59,7 @@
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
   "renderer": [
+    "ranks.js",
     "ui.js"
   ],
   "careers": [

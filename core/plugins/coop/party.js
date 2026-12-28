@@ -155,10 +155,10 @@ function viewPlayer(v) {
     id: num(x.id, 0, 1e9),
     name: str(x.name, 32),
     mmr: num(x.mmr, 0, 5000),
-    tier: int(x.tier, -1, 30, -1),
-    div: int(x.div, 0, 4, 0),
+    tier: int(x.tier, -1, 63, -1),
+    div: int(x.div, 0, 5, 0),
     peak: num(x.peak, 0, 5000),
-    peakRank: pr ? { tier: int(pr.tier, -1, 30, -1), div: int(pr.div, 0, 4, 0) } : null,
+    peakRank: pr ? { tier: int(pr.tier, -1, 63, -1), div: int(pr.div, 0, 5, 0) } : null,
     region: str(x.region, 8),
     org: str(x.org, 40) || null,
     age: num(x.age, 0, 99),
@@ -248,7 +248,7 @@ function clean(type, body) {
         const x = obj(m) || {};
         // the mate's rank as the host's career has it (the one truth: every screen shows these numbers)
         const mmr = x.mmr == null ? null : int(x.mmr, 0, 5000, null);
-        return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true, mmr, tier: mmr == null ? -1 : int(x.tier, -1, 30, -1), div: mmr == null ? 0 : int(x.div, 0, 4, 0), ready: pick(x.ready, life.READY, "ready") };
+        return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true, mmr, tier: mmr == null ? -1 : int(x.tier, -1, 63, -1), div: mmr == null ? 0 : int(x.div, 0, 5, 0), ready: pick(x.ready, life.READY, "ready") };
       });
       return { mode: MODES.includes(mode) ? mode : 2, kind: pick(b.kind, KINDS, "ranked"), phase: pick(b.phase, PHASES, "idle"), mates, view: viewOf(b.view), kicked: b.kicked === true, closed: b.closed === true };
     }
@@ -316,7 +316,7 @@ function clean(type, body) {
         return { name: str(x.name, 84), ...(typeof x.rank === "string" ? { rank: str(x.rank, 40) } : { file: str(x.file, 124) }) };
       });
       // everybody with their MMR, for the Tab scoreboard (an older host sends none)
-      const people = (Array.isArray(b.people) ? b.people : []).slice(0, 8).map((x) => obj(x)).filter((x) => x && str(x.name, 48)).map((x) => ({ name: str(x.name, 48), show: str(x.show, 64), mmr: int(x.mmr, 0, 9999, 0), i: int(x.i, -1, 21, -1) }));
+      const people = (Array.isArray(b.people) ? b.people : []).slice(0, 8).map((x) => obj(x)).filter((x) => x && str(x.name, 48)).map((x) => ({ name: str(x.name, 48), show: str(x.show, 64), mmr: int(x.mmr, 0, 9999, 0), i: int(x.i, -1, 63, -1) }));
       return { match: str(b.match, 24), board, logos, people };
     }
     case "q:enter":
@@ -403,7 +403,7 @@ function clean(type, body) {
         won: b.won === true,
         score,
         ot: b.ot === true,
-        mmr: mmr ? { before: int(mmr.before, 0, 5000, 0), after: int(mmr.after, 0, 5000, 0), delta: int(mmr.delta, -500, 500, 0), tier: int(mmr.tier, -1, 30, -1), div: int(mmr.div, 0, 4, 0), placed: mmr.placed !== false } : null,
+        mmr: mmr ? { before: int(mmr.before, 0, 5000, 0), after: int(mmr.after, 0, 5000, 0), delta: int(mmr.delta, -500, 500, 0), tier: int(mmr.tier, -1, 63, -1), div: int(mmr.div, 0, 5, 0), placed: mmr.placed !== false } : null,
         lines,
         // the match's sides (the host's world): the friend's own save counts the game against them
         teamMmr: int(b.teamMmr, 0, 5000, 0),
