@@ -247,7 +247,7 @@ function change(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */
       const wants = num(data.wants[seller.id]);
       // a club lets a starter go when it wants to change anyway, he wants out, or the buyer is a step up
       if (starts && !p.wantsOut && !wants && (x.how.get(seller.id) === "good" || me.strength < has.strength + 2)) continue;
-      if (has.squad.length <= 3 && !wants) continue;
+      if (has.squad.length <= 3) continue; // three have to be left, today too
       price = !starts || wants || p.wantsOut ? 0.9 : 1.25;
       if (num(p.contractSeasons) <= 1) price *= 0.7;
     }
@@ -295,7 +295,6 @@ function day(/** @type {World} */ w, /** @type {any} */ data, /** @type {any} */
   if (data.win !== key) {
     data.win = key;
     plan(w, g, data, win.kind, rand);
-    data.from = s.currentDate;
   }
   const ids = Object.keys(data.wants || {}).filter((id) => num(data.wants[id]) > 0);
   if (!ids.length) return [];

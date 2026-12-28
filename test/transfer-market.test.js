@@ -170,6 +170,11 @@ test("transfer market: the user's club, the user, co-op friends and players in t
     s.offersOut = [{ playerId: talks.id, status: "pending" }];
     const scouted = s.players.find((p) => p.teamId === 9);
     s.scouts = { jobs: [{ playerId: scouted.id }] };
+    const real = g.transfer;
+    g.transfer = (st, p, from, ...rest) => {
+      real(st, p, from, ...rest);
+      if (from) assert.ok(from.playerIds.length >= 3, `${from.name} is left with ${from.playerIds.length}`);
+    };
     windowOf(s, { wants: {}, seen: true }, g, rng(seed));
     assert.ok(g.moves.length > 5, `${g.moves.length} moves`);
     assert.deepEqual(mine.playerIds, before);
@@ -370,6 +375,11 @@ test("transfer market: in the game, lively and as before", () => {
   assert.ok(box.bestFreeAgent(s, s.teams[41]).rating <= 82 - 13 * 1.5 + 8, "a small club gets somebody of its level");
   assert.equal(box.startNextSeason(s, rand), "line");
   assert.ok(s.rlcCore.plugins["transfer-market"].data.book[1], "the books are open");
+  const gone = Object.assign(s.teams[13], { rlcClosed: { region: "eu" }, region: null, budget: 500 });
+  box.startNextSeason(s, rand);
+  assert.equal(gone.budget, 0, "a club that ended has no money");
+  assert.ok(box.residencyBlock(s, gone, s.players[0]), "and signs nobody");
+  assert.equal(box.aiManages(s, gone), false);
 
   kernel.settings.set("transfer-market", "mode", "before", s);
   const n = calls.length;

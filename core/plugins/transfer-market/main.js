@@ -231,6 +231,8 @@ module.exports = function activate(ctx) {
   around("league:resolveTransferRequests", (next, state, ...rest) => (on(state) ? guarded(() => next(state, ...rest)) : next(state, ...rest)));
   around("league:residencyBlock", (next, state, club, p, ...rest) => {
     const block = next(state, club, p, ...rest);
+    // a club that ended signs nobody, whoever asks (a bid for the user's player, a legend's comeback)
+    if (!block && club && club.rlcClosed && p) return { home: null, region: club.rlcClosed.region || "", imports: [] };
     if (block || !guard || !club || !p || p.isUser) return block;
     if (safe("a move abroad", () => M.wouldGo(worldOf(state), kitOf(state), p, club), "home")) return block;
     return { home: league("homeOf")(state, p), region: club.region, imports: [] };
@@ -246,11 +248,14 @@ module.exports = function activate(ctx) {
     return out;
   });
   around("league:startNextSeason", (next, state, rand, ...rest) => {
-    if (!on(state)) return next(state, rand, ...rest);
+    const lively = on(state);
     world = null;
     const was = state.season;
     const out = next(state, rand, ...rest);
     if (state.season === was) return out;
+    // the game gives every club of its list a budget, the ones that ended too
+    for (const t of state.teams) if (t && t.rlcClosed) t.budget = t.wageBudget = 0;
+    if (!lively) return out;
     world = null;
     dayRand = rand;
     safe("the summer's money", () => {
