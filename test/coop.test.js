@@ -1278,3 +1278,42 @@ test("coop link: the quiet wait before a kickoff is no stutter, a short hitch an
   assert.equal(play.own.uneven, 1);
   assert.equal(play.uneven, 6);
 });
+
+test("coop link: the first 90 seconds from the kickoff on, piece by piece, for both games", () => {
+  const { Link } = require("../core/plugins/coop/link");
+  let now = 1e12;
+  const said = [];
+  const link = new Link({ port: 0, now: () => now, goAhead() {}, log: { info: (m) => said.push(m), warn() {}, debug() {} } });
+  assert.equal(link.kickoff("aabbccddeeff"), false, "nobody there");
+  const from = { ip: "192.0.2.1", port: 7790 };
+  link.peers.set("aabbccddeeff", { id: "aabbccddeeff", role: "friend", punch: [], until: 0, addr: from, heard: now, pingAt: now + 1e6, q: null });
+  const p = link.peers.get("aabbccddeeff");
+  const data = Buffer.concat([Buffer.from("BH"), Buffer.from([3]), Buffer.from("aabbccddeeff", "hex"), Buffer.from("x")]);
+  assert.equal(link.kickoff("aabbccddeeff"), true);
+  const at = now;
+  // the friend's game: 50 a second, from 10 s to 20 s only one packet every 200 ms; ours: 50 a second all the time
+  for (let ms = 20; ms < 90000; ms += 20) {
+    now = at + ms;
+    if (ms < 10000 || ms >= 20000 || ms % 200 === 0) link.onPacket(data, { address: from.ip, port: from.port });
+    link.ownPacket(p);
+  }
+  link.tick();
+  assert.equal(said.length, 0, "not before the 90 seconds are over");
+  now = at + 90000;
+  link.tick();
+  link.tick();
+  assert.equal(said.length, 1, "said once");
+  const [theirs, own] = said[0].split(": the friend's game ")[1].split("; our own game ").map((s) => s.split(" "));
+  assert.equal(theirs.length, 18);
+  assert.deepEqual(theirs.slice(1, 5), ["50/20", "5/200", "5/200", "50/200"], "the packet that ends the pause is the next piece's first");
+  assert.ok(own.every((x) => x === "50/20"), own.join(" "));
+  assert.ok(!said[0].includes(from.ip), "no address in it");
+  // a silence is seen in every piece it reaches into
+  link.kickoff("aabbccddeeff");
+  const again = now;
+  now = again + 12000;
+  link.ownPacket(p);
+  now = again + 90000;
+  link.tick();
+  assert.match(said[1], /our own game 0\/12000 0\/12000 0\/12000 0\/0 /);
+});

@@ -52,7 +52,7 @@ function workerMain() {
         // the key crossed as a Uint8Array: the link's crypto takes a Buffer
         const [id, key, role, addrs] = m.args || [];
         out = link.connect(id, Buffer.from(key), role, addrs);
-      } else if (["stop", "forget", "sendMsg", "linked", "openHost", "setClock"].includes(m.fn)) out = link[m.fn](...(m.args || []));
+      } else if (["stop", "forget", "sendMsg", "linked", "openHost", "kickoff", "setClock"].includes(m.fn)) out = link[m.fn](...(m.args || []));
       else error = `no such call: ${m.fn}`;
       if (m.fn === "connect") out = !!out; // the peer object stays here
     } catch (e) {
@@ -155,6 +155,10 @@ class LinkThread extends EventEmitter {
   }
   openHost(id) {
     this.call("openHost", id).catch(() => {});
+    return true;
+  }
+  kickoff(id) {
+    this.call("kickoff", id).catch(() => {});
     return true;
   }
   openJoin(id) {

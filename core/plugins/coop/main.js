@@ -1389,6 +1389,7 @@ module.exports = function activate(ctx) {
       if (friend.done.has(b.match)) return;
       if (friend.match && friend.match.id === b.match) friend.match.stage = b.stage;
       else friend.match = { id: b.match, num: M.numOf(b.match), stage: b.stage, cancelled: false, why: "" };
+      if (b.stage === "kickoff" && link) safe("kickoff", () => link.kickoff(String(id).slice(0, 12)));
       pushView();
     } else if (type === "match:board") {
       // the host's scoreboard in our Rocket League too (car-presets checks it and takes the crests from our game)
@@ -1868,7 +1869,11 @@ module.exports = function activate(ctx) {
         if (run.titleLines) hostTitles(run);
         hostBoard(run);
         // the kickoff: everyone into the game (the friends' hubs do the same on this stage)
-        if (st === "kickoff") toFront("game", "co-op kickoff");
+        if (st === "kickoff") {
+          toFront("game", "co-op kickoff");
+          run.kickoffAt = Date.now();
+          if (link) for (const f of run.friends) safe("kickoff", () => link.kickoff(String(f.id).slice(0, 12)));
+        }
       }
       ctx.events.emit("coop:stage", { match: run.id, stage: st, msg: (info && info.msg) || "" });
     };
@@ -1921,6 +1926,10 @@ module.exports = function activate(ctx) {
           const st = game.pluginStatus();
           const c = st.coop && Number(st.coop.match) === run.num ? st.coop : null;
           const lost = !st.alive || !c || c.phase === "left" || c.phase === "failed";
+          if (!run.goalSaid && !lost && (Number(c.blue) || 0) + (Number(c.orange) || 0) > 0) {
+            run.goalSaid = true;
+            log.info(`co-op: ${run.id}: the first goal, about ${Math.round((Date.now() - run.kickoffAt) / 1000)} s after the kickoff`);
+          }
           gone = lost ? gone + 1 : 0;
           if (gone < 5) return; // 10 s: a moment without the status file is no loss (the result may be on its way)
           clearInterval(run.watch);
