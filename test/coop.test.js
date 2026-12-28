@@ -562,6 +562,40 @@ test("co-op end to end: invite, the friend enters the code, both online, the fri
   }
 });
 
+test("co-op: days that pass quickly: the friend ends up with the club, overall and wage of the last one (issue 100)", async () => {
+  const relay = await fakeRelay();
+  const hostGame = fakeGame(career("ikwy", 74));
+  const host = hub(hostGame, relay.url);
+  const friend = hub(fakeGame(career("quindub", 71)), relay.url);
+  const later = async (fn) => {
+    const end = Date.now() + 8000;
+    while (Date.now() < end && !(await fn())) await wait(50);
+    return fn();
+  };
+  const path = async () => (await inv(friend, "view")).joined[0].path;
+  try {
+    const r = await inv(host, "invite");
+    await inv(friend, "redeem", { code: r.code });
+    assert.ok(await later(path), "their path is there");
+    const s = hostGame.state(), mate = s.players.find((p) => p.rlcCoop);
+    await wait(1200); // (the one that goes out as they come online)
+    // two days in a moment: the first may go at once, the second must not get lost
+    for (const [day, rating] of [["2026-02-26", 72], ["2026-02-27", 73]]) {
+      s.currentDate = day;
+      mate.rating = rating;
+      host.events.emit("game:day-advanced", { state: s });
+    }
+    await later(async () => (await path()).player.rating === 73);
+    const p = await path();
+    assert.deepEqual([p.date, p.player.rating], ["2026-02-27", 73]);
+  } finally {
+    host.stop();
+    friend.stop();
+    await wait(400);
+    await relay.close();
+  }
+});
+
 test("co-op: a friend paired twice is one player in the career; ended and paired again they get it back; an old second one can go", async () => {
   const relay = await fakeRelay();
   const aGame = fakeGame(career("Darkau", 77));
