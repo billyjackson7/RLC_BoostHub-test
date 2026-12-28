@@ -2271,6 +2271,7 @@ module.exports = function activate(ctx) {
     const s = state();
     const peer = peerOf(entry);
     if (!isCareer(s) || !peer || !peer.name) return null;
+    if (entryById(entry.id) !== entry) return null; // the pairing has ended, a late message of it still came
     const cid = careerId(s);
     if (!any && !(isMine(entry) && entry.careerId === cid)) return null;
     const known = pidOf(entry, cid);
