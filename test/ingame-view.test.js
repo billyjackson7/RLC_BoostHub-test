@@ -183,6 +183,37 @@ test("ingame view: behind a match nothing goes to the game, the page knows it, a
   assert.deepEqual(told, ["false", "true"]);
 });
 
+test("ingame view: Alt goes along with the other keys and is never left behind after Alt+Tab", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e6 });
+  const { g } = host("copy");
+  const keys = [];
+  g.win.webContents.sendInputEvent = (e) => keys.push(`${e.type} ${e.keyCode} ${e.modifiers.join("+")}`.trim());
+  g.win.webContents.executeJavaScript = () => Promise.resolve();
+  const press = (k, more) => (g.input({ t: "key", k, down: true, ...more }), keys.splice(0));
+  // the plugin says it itself
+  assert.deepEqual(press(66, { alt: true }), ["keyDown B alt"]);
+  assert.deepEqual(press(40, { alt: false, shift: true }), ["keyDown Down shift"]);
+  // a plugin from before: only the key going down and coming up
+  assert.deepEqual(press(18), [], "Alt alone is no key for the page");
+  assert.deepEqual(press(66), ["keyDown B alt"]);
+  g.input({ t: "key", k: 18, down: false });
+  assert.deepEqual(press(66), ["keyDown B"]);
+  // Alt+Tab: it never comes up. The menu is not dead afterwards
+  press(18);
+  g.input({ t: "pad" });
+  assert.deepEqual(press(40), ["keyDown Down"], "the game was not in front");
+  press(18);
+  g.input({ t: "shown", on: false });
+  g.input({ t: "shown", on: true });
+  assert.deepEqual(press(40), ["keyDown Down"], "the menu was gone in between");
+  press(18);
+  g.input({ t: "pad", own: true });
+  g.input({ t: "pad", b: 0, lt: 0, rt: 0, a: [0, 0, 0, 0] });
+  assert.deepEqual(press(66), ["keyDown B alt"], "a controller changes nothing about it");
+  t.mock.timers.tick(5000);
+  assert.deepEqual(press(40), ["keyDown Down"], "nobody holds Alt that long");
+});
+
 test("ingame view: a page whose process is gone is told once, a living one never", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const { g } = host("copy");
