@@ -16,7 +16,8 @@
  *
  * The pause menu of our BakkesMod plugin offers the same without leaving Rocket League ("match-result" events, bm.js):
  * "Sim the rest" sends the match as it stands, so nothing has to be read, and "Set result" a score and everybody's
- * goals, assists and saves entered by hand. Both go the way above; the plugin gets a short answer.
+ * goals, assists and saves entered by hand. Both go the way above; the plugin gets a short answer. The hub's match screen
+ * has "Set result" too ("read" and "set", the numbers are changed in the window with stats.js).
  */
 
 const path = require("path");
@@ -236,6 +237,22 @@ module.exports = function activate(ctx) {
     if (!own) for (const p of people) if (p && p.rating && (!lineups.size || lineups.has(String(p.id)))) put(p.name, 1050 + (Number(p.rating) - 45) * 26);
     return (name) => by.get(plain(name)) || null;
   }
+
+  // "Set result" on the hub's match screen: the match as it stands, to be changed there (stats.js), and what was entered
+  ctx.actions.register("read", async () => {
+    if (!enabled()) throw fail("off");
+    if (withFriends()) throw fail("coop");
+    const { state, fixture } = liveFixture();
+    const game = (fixture.games || []).length + 1;
+    const live = logic.readingFrom(await readLive());
+    const mmrOf = mmrIn(state, fixture);
+    return { match: fixture.id, game, myTeam: live.myTeam, score: live.myTeam === 0 ? [live.us, live.them] : [live.them, live.us], overtime: live.overtime, players: live.players.map((p) => ({ ...p, mmr: mmrOf(p.name) })) };
+  }, DURING_MATCH);
+  ctx.actions.register("set", (/** @type {any} */ ev) => submit((state, fixture) => {
+    // the panel stood open while the next match began: its numbers are not this one's
+    if (!ev || String(ev.match) !== String(fixture.id) || Number(ev.game) !== (fixture.games || []).length + 1) throw fail("not-live");
+    return logic.enteredResult(ev);
+  }, true), DURING_MATCH);
 
   ctx.actions.register("finish", () => submit(async (state, fixture) => {
     ratesFor(state, fixture); // before anything is read: this version of the game has the model

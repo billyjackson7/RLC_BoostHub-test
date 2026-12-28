@@ -486,6 +486,31 @@ test("sim the rest from the menu: from the score and the clock it was sent with,
   kernel.stop();
 });
 
+test("set result on the hub's match screen: the match with everybody's MMR, and only for the game it was read from", async () => {
+  const game = fakeGame();
+  // a ranked match: the MMR stands in it by player id, the user's mate carries a clan tag in Rocket League
+  game.main.run(`state.players = [{ id: 1, name: "You", rating: 80 }, { id: 2, name: "Mate A", rating: 70 }];`);
+  game.league.run(`fixtures[0].rlcRanked = { ghosts: [{ id: 2000001, name: "Opp A" }], meta: { 2: { mmr: 1712 }, 2000001: { mmr: 1690 } } };`);
+  const read = packet();
+  read.players[1].name = "[1712] [GG] Mate A";
+  const { kernel } = start(game, read);
+  const live = await kernel.invoke("sim-rest", "read");
+  assert.deepEqual([live.match, live.game, live.myTeam, live.score], [7, 2, 1, [1, 2]]);
+  const mmr = Object.fromEntries(live.players.map((p) => [p.name, p.mmr]));
+  assert.deepEqual(mmr, { You: null, "[1712] [GG] Mate A": 1712, "Mate B": null, "Opp A": 1690, "Opp B": null, "Opp C": null }, "nothing made up for the others");
+  const body = { match: live.match, game: live.game, score: [1, 3], overtime: false, players: live.players };
+  await assert.rejects(kernel.invoke("sim-rest", "set", { ...body, game: 1 }), /simrest:not-live/, "the numbers of the game before");
+  await assert.rejects(kernel.invoke("sim-rest", "set", { ...body, score: [2, 2], players: [] }), /simrest:/);
+  assert.equal(game.main.sandbox.sent.length, 0, "the match goes on");
+  const r = await kernel.invoke("sim-rest", "set", body);
+  assert.deepEqual(r.final, [3, 1]);
+  const file = game.main.sandbox.applied[0];
+  assert.equal(file.simulated, false);
+  assert.equal(file.players.filter((p) => p.team === 1).reduce((n, p) => n + p.goals, 0), 3, "the goal without a scorer went to a mate");
+  assert.equal(file.userGoals, 1);
+  kernel.stop();
+});
+
 test("ranked: the rest goes by the lobby's win chance, and only a match of the player's own is offered", () => {
   const base = { ours: 2, theirs: 2, otShare: 0.5, assistRate: 0.5 };
   const strong = logic.ratesBy(base, 0.8);
