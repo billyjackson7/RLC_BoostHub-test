@@ -157,8 +157,8 @@ class LinkThread extends EventEmitter {
     this.call("openHost", id).catch(() => {});
     return true;
   }
-  kickoff(id) {
-    this.call("kickoff", id).catch(() => {});
+  kickoff(id, from) {
+    this.call("kickoff", id, from).catch(() => {});
     return true;
   }
   openJoin(id) {
