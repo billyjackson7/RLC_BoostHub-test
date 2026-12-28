@@ -77,7 +77,8 @@ def packet(frame):
 class Server:
     """RLBotServer for one agent: takes its connections, plays, and writes down what each car was told."""
 
-    def __init__(self, cars=(3, 4, 5)):
+    def __init__(self, cars=(3, 4, 5), given=True):
+        self.given = given
         self.sock = socket.create_server(("127.0.0.1", 0))
         self.sock.settimeout(20.0)
         self.address = ("127.0.0.1", self.sock.getsockname()[1])
@@ -108,6 +109,9 @@ class Server:
                     self.agents.append(msg.agent_id)
                     self.send(c, flat.MatchConfiguration(game_map_upk="Stadium_P"))
                     self.send(c, flat.FieldInfo(boost_pads=[], goals=[]))
+                    if not self.given:
+                        self.conns.append(c)
+                        continue
                     self.send(c, flat.ControllableTeamInfo(team=1, controllables=[flat.ControllableInfo(index=i, identifier=100 + i) for i in self.cars]))
                     self.conns.append(c)
                 elif isinstance(msg, flat.InitComplete):
@@ -151,7 +155,7 @@ class Team(unittest.TestCase):
         with open(self.script, "w", encoding="utf-8") as f:
             f.write(BOT)
 
-    def run_team(self, how, until, load=20.0, stand_ins=("a", "b", "c")):
+    def run_team(self, how, until, load=20.0, stand_ins=("a", "b", "c"), given=True):
         """The relay with a team's program that behaves like `how`, until `until(server)`; returns the server and the log."""
         cmd = lambda h: f'"{sys.executable}" "{self.script}" {h}'
         self.report = os.path.join(self.tmp, "report.json")
@@ -161,7 +165,7 @@ class Team(unittest.TestCase):
         said, real = [], B.note
         B.note = said.append
         self.addCleanup(setattr, B, "note", real)
-        server = Server()
+        server = Server(given=given)
         listener = socket.create_server(("127.0.0.1", 0))
         listener.settimeout(0.2)
         brain = B.Brain(spec, flat)
@@ -210,6 +214,12 @@ class Team(unittest.TestCase):
     def test_a_program_that_never_loads(self):
         _, _, _ = self.run_team("silent", self.usual, load=2.0)
         self.assertEqual(self.told["failed"], "did not load in time")
+
+    def test_a_second_program_without_cars_stands_nobody_in(self):
+        start = time.time()
+        s, inputs, said = self.run_team("one", lambda s: time.time() - start > 3.0, load=1.0, given=False)
+        self.assertEqual((inputs, len(s.agents)), ({}, 1))
+        self.assertFalse([x for x in said if "instead" in x], said)
 
     def test_a_stand_in_that_cannot_start_does_not_hold_up_the_others(self):
         s, inputs, _ = self.run_team("crash", lambda s: len(s.inputs) == 2 and s.inits == 1, stand_ins=("a", "x", "c"))

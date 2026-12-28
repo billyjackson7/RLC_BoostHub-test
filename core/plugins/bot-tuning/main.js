@@ -1071,7 +1071,7 @@ module.exports = function activate(ctx) {
     const off = hiveOff(cfg);
     if (off) return no(off);
     const theta = hiveTheta(state, ids, points, difficulty, cfg);
-    const ms = Number(ctx.data.load().hiveMs) || (HM.noted(hiveDir()) || {}).ms;
+    const ms = Number(ctx.data.load().hiveMs) || HM.expected((HM.noted(hiveDir()) || {}).ms);
     const strength = HM.strengthFor(theta, ms);
     if (!strength) return no(`their strength does not fit it (${theta == null ? "unknown" : theta.toFixed(2)}, it plays ${HM.FLOOR} to ${(HM.nativeAt(ms) + HM.ABOVE).toFixed(2)} at ${ms} ms a decision)`);
     log.info(`${HM.BOT.name}: ${name} play as one mind (${n} big events together, strength ${theta.toFixed(2)}, ${strength.delay} ticks late, ${ms} ms a decision)`);
@@ -1137,7 +1137,7 @@ module.exports = function activate(ctx) {
     fs.writeFileSync(specFile, JSON.stringify(spec, null, 1), "utf8");
     const chained = fs.readFileSync(first, "utf8");
     const file = `${base}s${seat}.bot.toml`;
-    fs.writeFileSync(file, HM.tomlFor({ name: car.name, loadout: loadoutOf(car.botToml), root: T.tomlString(chained, "root_dir"), command: T.tomlString(chained, "run_command"), agentId }), "utf8");
+    fs.writeFileSync(file, HM.tomlFor({ name: car.name, loadout: loadoutOf(car.botToml), root: T.tomlString(chained, "root_dir"), command: seat === 0 ? T.tomlString(chained, "run_command") : "", agentId }), "utf8");
     return { ...car, botToml: file, community: HM.BOT.id };
   }
 

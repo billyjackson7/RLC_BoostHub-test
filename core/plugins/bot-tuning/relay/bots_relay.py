@@ -694,6 +694,8 @@ def fallen(child, links, brain, by):
         return f"ended with {child.poll()}"
     if links and all(l.closed for l in links):
         return "hung up"
+    if links and not brain.own:
+        return None             # the server has no cars for it: another program with its id drives them
     if not brain.load.ready and time.monotonic() > by:
         return "did not load in time"
     return None

@@ -1436,7 +1436,7 @@ test("bot-tuning: a well-rehearsed team: off by default; on, its three cars shar
   };
   // a strength in the middle of what it plays: on this made-up game a rating is its bot rating
   const P = require(path.join(PLUGIN, "presets.js"));
-  const rating = T.ratingOn(P.DEFAULT_SCALE, (HM.nativeAt(14) + HM.FLOOR) / 2);
+  const rating = T.ratingOn(P.DEFAULT_SCALE, (HM.nativeAt(15) + HM.FLOOR) / 2);
   let match = 100;
   const team = (setup = "", difficulty = '{ id: "professional" }') => {
     match++;
@@ -1451,7 +1451,7 @@ test("bot-tuning: a well-rehearsed team: off by default; on, its three cars shar
   };
   const plays = (cars) => cars.filter((c) => c.community === "chadgpt").length;
   try {
-    install(14);
+    install(6);
     assert.equal(kernel.settings.get("bot-tuning", "rehearsedTeams"), false);
     assert.equal(plays(team()), 0, "off by default");
     kernel.settings.set("bot-tuning", "rehearsedTeams", true);
@@ -1461,7 +1461,9 @@ test("bot-tuning: a well-rehearsed team: off by default; on, its three cars shar
     assert.deepEqual(cars.map((c) => c.name), ["Nemesis", "Opp B", "Opp C"]);
     const tomls = cars.map((c) => fs.readFileSync(c.botToml, "utf8"));
     assert.equal(new Set(cars.map((c) => c.botToml)).size, 3);
-    for (const k of ["agent_id", "run_command", "root_dir"]) assert.equal(new Set(tomls.map((t) => T.tomlString(t, k))).size, 1, `${k}: the same for the three`);
+    for (const k of ["agent_id", "root_dir"]) assert.equal(new Set(tomls.map((t) => T.tomlString(t, k))).size, 1, `${k}: the same for the three`);
+    // RLBotServer groups a hivemind's cars by name too: with three commands it started the program three times
+    assert.deepEqual(tomls.map((t) => T.tomlString(t, "run_command") !== ""), [true, false, false], "one of them starts it");
     assert.deepEqual(tomls.map((t) => T.tomlString(t, "name")), ["Nemesis", "Opp B", "Opp C"]);
     for (const t of tomls) assert.match(t, /^hivemind = true$/m);
     const base = path.join(path.dirname(home), "tomls", "chadgpt-t1");
@@ -1473,7 +1475,7 @@ test("bot-tuning: a well-rehearsed team: off by default; on, its three cars shar
     assert.ok(spec.team.stand_ins.every((m) => /bots_relay|hub_bot/.test(m.cmd) && m.agent), JSON.stringify(spec.team));
     assert.equal(new Set(spec.team.stand_ins.map((m) => m.agent)).size, 3);
     const relay = JSON.parse(fs.readFileSync(`${base}.relay.json`, "utf8"));
-    assert.equal(relay.delay, HM.strengthFor((HM.nativeAt(14) + HM.FLOOR) / 2, 14).delay);
+    assert.equal(relay.delay, HM.strengthFor((HM.nativeAt(15) + HM.FLOOR) / 2, 15).delay);
     assert.ok(relay.delay > 0);
     assert.match(relay.cmd, /--threads 1$/);
 

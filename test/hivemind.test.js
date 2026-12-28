@@ -54,6 +54,11 @@ test("strength: a weaker team sees the play later, never earlier; too weak or to
   assert.equal(HM.strengthFor(HM.nativeAt(8) - 0.45, 8).delay, 10);
 });
 
+test("strength: before its first match a decision is expected to take longer than in its test", () => {
+  assert.equal(HM.expected(6), 15);
+  for (const ms of [12, 19, 30, null, undefined, 0]) assert.equal(HM.expected(ms), HM.TOO_SLOW_MS);
+});
+
 test("strength: a slower PC makes it weaker, so it is delayed less there, and past a point it does not play", () => {
   for (let ms = 5; ms < 40; ms++) assert.ok(HM.nativeAt(ms + 1) <= HM.nativeAt(ms));
   assert.ok(HM.strengthFor(1.1, 8).delay > HM.strengthFor(1.1, 15).delay);

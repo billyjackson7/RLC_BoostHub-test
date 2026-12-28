@@ -14,7 +14,7 @@
  *   install(o), remove(dir)   the download, checked, unpacked, tried once; and gone again
  *   rehearsed(state, ids)     have these three played together for long? (the career's own results)
  *   strengthFor(theta, ms)    the delay it plays a team of this strength with on a PC this fast, or null (not its team)
- *   tomlFor(o)                one car's bot.toml: the three share agent and command, so RLBotServer starts it once
+ *   tomlFor(o)                one car's bot.toml: the three share the agent, one has the command, so it starts once
  */
 
 const fs = require("fs");
@@ -150,7 +150,12 @@ function along(points, x) {
   }
   return points[points.length - 1][1];
 }
-/** the strongest it plays where a decision takes `ms` */
+/**
+ * What a decision will take in a match, before there was one, from its own test: with Rocket League beside it the slowest
+ * tenth took 16 ms where the test on the idle PC had said 6 (28 December 2026). The match's own number replaces it.
+ */
+const expected = (ms) => (num(ms) && ms > 0 ? Math.min(TOO_SLOW_MS, ms * 2.5) : TOO_SLOW_MS);
+/** the strongest it plays where a decision takes `ms` in a match */
 const nativeAt = (ms) => along(BY_MS, num(ms) && ms > 0 ? ms : TOO_SLOW_MS);
 
 /** the delay for a team of strength `theta`; null: not a team for it, the usual bots play it closer to what it is */
@@ -353,7 +358,11 @@ function judge(r) {
 
 const q = (s) => JSON.stringify(String(s));
 
-/** one car's bot.toml. Agent, folder and command are the same for the three: RLBotServer starts one program for them */
+/**
+ * One car's bot.toml. The agent is the same for the three, so RLBotServer gives all of them to the one program that comes
+ * with that id. Only one of them may have the command (`command` "" for the others: "must be started manually"): it
+ * groups the cars of a hivemind by name too, and three players have three names, so it started the program three times.
+ */
 function tomlFor(o) {
   return [
     "#:schema https://rlbot.org/schemas/agent.json",
@@ -384,4 +393,4 @@ const relaySpec = (dir, delay, threads) => ({
   delay: Math.max(0, Math.min(60, Math.round(Number(delay) || 0))),
 });
 
-module.exports = { BOT, BY_MS, BY_DELAY, ABOVE, EVENTS, FLOOR, nativeAt, bigEvents, rehearsed, strengthFor, download, install, remove, ready, noted, check, recheck, judge, forget, ENV, TOO_SLOW_MS, LATE_MS, ANSWERS_MIN, exeOf, tomlFor, relaySpec, run };
+module.exports = { BOT, BY_MS, BY_DELAY, ABOVE, EVENTS, FLOOR, nativeAt, expected, bigEvents, rehearsed, strengthFor, download, install, remove, ready, noted, check, recheck, judge, forget, ENV, TOO_SLOW_MS, LATE_MS, ANSWERS_MIN, exeOf, tomlFor, relaySpec, run };
