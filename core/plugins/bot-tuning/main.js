@@ -1120,7 +1120,7 @@ module.exports = function activate(ctx) {
     if (!chain(first, { ...cfg, rules }, one)) return null;
     const specFile = `${base}.bots.json`;
     const spec = JSON.parse(fs.readFileSync(specFile, "utf8"));
-    spec.team = { load: 40, env: HM.ENV, ms: (HM.noted(hiveDir()) || {}).ms, report: path.join(hiveDir(), "last-match.json"), stand_ins: [...team.seats].sort((a, b) => a[0] - b[0]).map((x) => x[1]) };
+    spec.team = { load: 40, env: HM.ENV, report: path.join(hiveDir(), "last-match.json"), stand_ins: [...team.seats].sort((a, b) => a[0] - b[0]).map((x) => x[1]) };
     fs.writeFileSync(specFile, JSON.stringify(spec, null, 1), "utf8");
     const chained = fs.readFileSync(first, "utf8");
     const file = `${base}s${seat}.bot.toml`;

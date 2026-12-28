@@ -37,8 +37,8 @@ def load(where):
 class Team:
     """The three cars of side `team` in one match of the lab, with the team's memory."""
 
-    def __init__(self, team, cars, pads, delay=0, lag=2, jitter=2, ahead=0):
-        self.team, self.delay, self.lag, self.jitter, self.ahead = team, delay, lag, jitter, ahead
+    def __init__(self, team, cars, pads, delay=0, lag=2, jitter=2):
+        self.team, self.delay, self.lag, self.jitter = team, delay, lag, jitter
         self.n = len(cars)
         self.own = [i for i in range(self.n) if (i >= self.n // 2) == bool(team)]
         at = [(p.get_pos().x, p.get_pos().y) for p in pads]
@@ -77,28 +77,6 @@ class Team:
             s["prev"][i] = self.held[i]
         return s
 
-    def forward(self, s):
-        """Everything `ahead` ticks further along its path: where it will be when the answer arrives."""
-        dt = self.ahead / 120.0
-        s["ball_pos"][:] += s["ball_vel"] * dt
-        if s["ball_pos"][2] > REST:
-            s["ball_pos"][2] = max(REST, s["ball_pos"][2] - 0.5 * GRAVITY * dt * dt)
-            s["ball_vel"][2] -= GRAVITY * dt
-        for i in range(self.n):
-            if s["is_demoed"][i]:
-                continue
-            s["pos"][i] += s["vel"][i] * dt
-            if not s["is_on_ground"][i]:
-                s["pos"][i][2] -= 0.5 * GRAVITY * dt * dt
-                s["vel"][i][2] -= GRAVITY * dt
-            w = s["ang_vel"][i] * dt
-            a = float(np.sqrt((w * w).sum()))
-            if a > 1e-5:
-                k = w / a
-                for v in ("forward", "up"):
-                    x = s[v][i]
-                    s[v][i] = x * np.cos(a) + np.cross(k, x) * np.sin(a) + k * float((k * x).sum()) * (1 - np.cos(a))
-
     def late(self, s, tick):
         """The ball and the other side as they were `delay` ticks ago, carried on (the hub's Delayer.rewrite)."""
         keep = ("pos", "vel", "ang_vel", "forward", "up")
@@ -125,8 +103,6 @@ class Team:
     def ask(self, arena, cars, tick, kickoff, dt, goal):
         """What the network is asked this time; `goal`: +1 blue, -1 orange, just now."""
         s = self.state(arena, cars, tick)
-        if self.ahead:
-            self.forward(s)
         if not kickoff and self.delay:
             self.late(s, tick)
         self.policy.fold_context(s, np.float32(dt), goal)

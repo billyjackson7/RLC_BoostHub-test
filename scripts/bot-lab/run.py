@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOW = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
 COLS = (("touch", 60), ("touch_own", 60), ("touch_opp", 60), ("won_own", 60), ("won_opp", 60), ("chal", 100), ("dist", 1), ("up", 1), ("goalside", 100), ("slow", 100), ("still", 100), ("air", 100), ("boost", 1),
         ("first", 100), ("yield", 100), ("bump", 100), ("cover", 100), ("demo_rule", 100), ("shots", 300), ("saves", 300), ("goals", 300), ("assists", 300), ("pass", 60),
-        ("lost", 60), ("high", 60), ("demos", 300), ("crowd", 100), ("back", 100), ("mate_bump", 100), ("apart", 1))
+        ("lost", 60), ("high", 60), ("demos", 300))
 
 
 def one(root, job):

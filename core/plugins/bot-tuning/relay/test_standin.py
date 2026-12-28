@@ -151,12 +151,12 @@ class Team(unittest.TestCase):
         with open(self.script, "w", encoding="utf-8") as f:
             f.write(BOT)
 
-    def run_team(self, how, until, load=20.0, stand_ins=("a", "b", "c"), ms=17.0):
+    def run_team(self, how, until, load=20.0, stand_ins=("a", "b", "c")):
         """The relay with a team's program that behaves like `how`, until `until(server)`; returns the server and the log."""
         cmd = lambda h: f'"{sys.executable}" "{self.script}" {h}'
         self.report = os.path.join(self.tmp, "report.json")
         spec = {"cmd": cmd(how), "cwd": self.tmp, "rules": {}, "perf": {"label": "Team"},
-                "team": {"load": load, "ms": ms, "report": self.report,
+                "team": {"load": load, "report": self.report,
                          "stand_ins": [{"name": n, "cmd": cmd("crash" if n == "x" else "own"), "cwd": self.tmp, "agent": f"id/{n}"} for n in stand_ins]}}
         said, real = [], B.note
         B.note = said.append
@@ -193,7 +193,6 @@ class Team(unittest.TestCase):
         self.assertIsNone(self.told["failed"], "the end of a match is no failure")
         self.assertTrue(self.told["loaded"])
         self.assertIn("ms", self.told)
-        self.assertEqual(self.told["ahead"], 3)
         self.assertFalse([x for x in said if "instead" in x], said)
 
     def test_a_program_that_does_not_start_leaves_the_cars_to_the_usual_bots(self):
