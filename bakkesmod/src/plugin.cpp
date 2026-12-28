@@ -446,6 +446,7 @@ void RLCareerCore::tick() {
 	step("bindsTick"), bindsTick();
 	step("matchLengthTick"), matchLengthTick();
 	step("crowdTick"), crowdTick(now);
+	step("rumbleTick"), rumbleTick(now);
 	step("careerNameTick"), careerNameTick(now);
 	step("boardTick"), boardTick();
 	step("streamTick"), streamTick();
@@ -646,6 +647,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleMatchLength(c);
 	} else if (cmd == "crowd") {
 		handleCrowd(c);
+	} else if (cmd == "rumble-items") {
+		handleRumbleItems(c);
 	} else if (cmd == "mutators") {
 		handleMutators(c);
 	} else if (cmd == "next-match") {

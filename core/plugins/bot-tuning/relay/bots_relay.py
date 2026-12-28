@@ -57,6 +57,7 @@ import attrs as A  # noqa: E402
 import chat as C  # noqa: E402
 import human as H  # noqa: E402
 import ingame as G  # noqa: E402
+import items as I  # noqa: E402
 import light as L  # noqa: E402
 import pads as P  # noqa: E402
 import rate as RT  # noqa: E402
@@ -178,6 +179,8 @@ class Brain:
         # weaker bots like weaker people (human.py): one shaper per car, fed with the newest world
         self.human = H.profile_of(spec)
         self.shapers = {}
+        # Rumble: the bot does not know its power-ups, this hand uses them (items.py); None in every other match
+        self.items = I.Hands(spec["items"], os.getpid()) if isinstance(spec.get("items"), dict) else None
         self.seen = {}             # index -> (me, ball, time, kickoff) of the newest game state read
         self.own = set()
         self.team = None
@@ -316,6 +319,8 @@ class Brain:
         else:
             for index in self.own:
                 self.rules.decide(world, index, path)   # clears its memory
+        if self.items is not None:
+            self.items.update(world, self.own, packet.players)
         if self.quick:
             self.quick.update(self, world, path, overrides)
         with self.lock:
@@ -449,7 +454,8 @@ class Brain:
     def as_wanted(self):
         """Nothing of ours is in the bot's controls right now (no hold, no shaping, no rule at work): its message
         goes on without being read, up to 120 times a second for each bot. The count for the log is kept."""
-        if self.broken or len(self.own) != 1 or self.hold > 0.0 or self.human.on or self.overrides:
+        if self.broken or len(self.own) != 1 or self.hold > 0.0 or self.human.on or self.overrides \
+                or self.items is not None:
             return False
         self.rate.inputs()
         return True
@@ -474,7 +480,8 @@ class Brain:
             if self.human.on:
                 with self.lock:
                     seen = self.seen.get(index)
-            if ov is not None or seen is not None or out is not wanted:
+            item = self.items is not None and self.items.down(index)
+            if ov is not None or seen is not None or out is not wanted or self.items is not None:
                 values = {k: getattr(out, k) for k in CONTROL_FIELDS}
                 for k in AXES:
                     values[k] = sound(values[k])
@@ -490,6 +497,8 @@ class Brain:
                     values[k] = sound(values[k])
                 values["jump"], values["boost"] = bool(values["jump"]), bool(values["boost"])
                 values["handbrake"], values["use_item"] = bool(values["handbrake"]), bool(values["use_item"])
+                if self.items is not None:
+                    values["use_item"] = item
                 out = self.flat.ControllerState(**values)
             return None if out is wanted else out
         except Exception as exc:
@@ -707,6 +716,8 @@ def serve(spec, flat, listener, server, brain, child_env=None):
         if level is not None:
             for l in links:
                 note(f"{label}: game over ({level.name}) - {l.gate.summary()}")
+        if brain.items is not None:
+            note(f"{label}: power-ups used: {brain.items.said()}")
         kill_tree(child)
         for l in links:
             l.close()

@@ -30,7 +30,7 @@ const LISTS = [
     size: 3,
     game: "Rumble",
     map: null,
-    bots: null,
+    bots: "career",
     plays: 0.4,
     bounds: [0, 147, 207, 275, 335, 395, 455, 515, 575, 635, 695, 755, 815, 875, 935, 995, 1055, 1115, 1195, 1274, 1346, 1446],
   },
