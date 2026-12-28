@@ -742,6 +742,21 @@ static void testBotNames() {
 		if (rn[0] == rn[1]) rclash = true;
 	}
 	CHECK(!rclash && rn[0] == "Hyderr" && rn[1] == "snuckon" && rr.size() == 3);
+	// a crew role behind the name or a clan tag in front: everybody keeps their own, whatever order they stand in
+	CHECK(bare("Paskii | Tester") == "Paskii" && bare("[ONL] Nachitow") == "Nachitow" && bare("[GG] a | b | Tester") == "a | b");
+	CHECK(bare("Zen") == "Zen" && bare("[Zen]") == "[Zen]" && bare("[GG] ") == "[GG] " && bare(" | x") == " | x" && bare("").empty());
+	const auto after = [](const std::vector<Bot>& b, const std::vector<std::string>& a, const std::vector<std::string>& o) {
+		std::vector<std::string> n;
+		for (const Bot& x : b) n.push_back(x.name);
+		for (const Rename& x : plan(b, 0, a, o)) n[x.bot] = x.name;
+		return n;
+	};
+	using Names = std::vector<std::string>;
+	CHECK(after({{1, "ShadowTV | Tester"}, {1, "KineticYT | Tester"}}, {}, {"KineticYT", "ShadowTV"}) == Names({"ShadowTV", "KineticYT"}));
+	CHECK(after({{0, "Silas | Tester"}, {0, "Nachitow | Tester"}, {0, "Baz | Tester"}}, {"Nachitow", "Baz", "Silas"}, {}) == Names({"Silas", "Nachitow", "Baz"}));
+	CHECK(after({{1, "Nachitow"}, {1, "Baz"}}, {}, {"[ONL] Baz", "[ONL] Nachitow"}) == Names({"[ONL] Nachitow", "[ONL] Baz"}));
+	CHECK(after({{0, asGameReads("K\xC3\xA9rian | Tester")}, {0, "Baz | Tester"}}, {"Baz", "K\xC3\xA9rian"}, {}) == Names({"Kerian", "Baz"}));
+	CHECK(after({{0, "Slider"}, {0, "Baz | Tester"}}, {"Baz", "Silas"}, {}) == Names({"Silas", "Baz"}));  // the others still get what is free
 	// more bots than names: the rest keep theirs; no team of the user: nothing
 	CHECK(plan({{0, "A"}, {0, "B"}}, 0, {"Hyderr"}, {}).size() == 1);
 	CHECK(plan(bots, -1, mine, theirs).empty());
