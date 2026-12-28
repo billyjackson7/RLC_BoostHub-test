@@ -45,13 +45,14 @@ const DONE = "boosthub-source.json"; // written last: with it the bot is there
  * How strong it is, on the hub's scale (theta, the log goal rate of data/bot-ladders.json: stock Nexto 1.70). It learned
  * to play with answers that take no time and is very touchy about it, so that depends on the PC first: by what one of
  * its decisions takes in a match, in ms. Then, what it loses by the ticks it sees the ball and the other side late.
- * Measured in the bot lab (scripts/bot-lab/hive.py), 3v3 against Nexto, some 30 to 80 minutes each and so within about
- * 0.3 to 0.5; the numbers are in docs/research/chadgpt-3v3.md.
+ * Measured against Nexto in 3v3, in the bot lab (scripts/bot-lab/hive.py) and with the real programs, some 30 to 80
+ * minutes each and so within about 0.3 to 0.5; the numbers are in docs/research/chadgpt-3v3.md.
  * @type {[number, number][]}
  */
 const BY_MS = [
-  [8, 2.2],
-  [17, 1.3],
+  [8, 2.1],
+  [15, 1.6],
+  [20, 1.1],
   [25, 0.5],
   [33, -1.6],
 ];

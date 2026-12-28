@@ -46,12 +46,13 @@ It learned with answers that take no time (`action_delay=0` in its source) and i
 | 3 to 5 ticks | 14:47 | -1.19 ± 0.30 |
 | 4 to 6 ticks | 2:69 | -3.33 ± 0.53 |
 
-The real programs over RLBot's protocol: 13:15 against Nexto in 21 minutes, 5:7 against Galactus, Chronos and Megabyte in
-10. Its author names 2202 wins, 615 draws and 1407 losses against Nexto. So: about as strong as Nexto on a fast PC, and no
-team at all where a decision takes 30 ms.
+The real programs over RLBot's protocol, a decision after 12 to 20 ms: 25:20 against Nexto in 43 minutes (+0.2 ± 0.3), 5:7
+against Galactus, Chronos and Megabyte in 10. Its author names 2202 wins, 615 draws and 1407 losses against Nexto. So:
+about as strong as Nexto on a fast PC, and no team at all where a decision takes 30 ms.
 
 Seeing the ball and the other side late (the hub's relay), answers after 2 to 4 ticks: 10 ticks -0.98 ± 0.34, 20 ticks
--1.14 ± 0.42, 30 ticks -2.32 ± 0.57. That is what `BY_MS` and `BY_DELAY` in `core/plugins/bot-tuning/hivemind.js` hold.
+-1.14 ± 0.42, 30 ticks -2.32 ± 0.57. `BY_MS` and `BY_DELAY` in `core/plugins/bot-tuning/hivemind.js` hold the
+middle between lab and real programs.
 
 **Tried and left out:** showing it the match a few ticks further on, by the time its answer takes. Nothing gained at 2 to 4
 ticks (-0.41, -0.80, -0.88 for 2, 3 and 4 ticks ahead), at 4 to 6 ticks -1.84 instead of -3.33: still no team.
