@@ -14,6 +14,7 @@ const M = require("../core/plugins/transfer-market/market");
 const books = require("../core/plugins/transfer-market/books");
 const orgs = require("../core/plugins/transfer-market/orgs");
 const C = require("../core/plugins/editor/clubs");
+const { crestSpec } = require("../core/plugins/world-plus/lib/crest");
 
 const PLUGINS = path.join(__dirname, "..", "core", "plugins");
 
@@ -316,11 +317,17 @@ test("transfer market: new organisations buy a team or come in for a club that s
       assert.equal(c.team.playerIds.length >= 3, true);
       assert.ok(orgs.LIST.some((o) => o.name === c.team.name && o.region === c.team.region));
       assert.ok(c.team.budget > 0 && data.orgs[c.team.id].t === c.size);
+      assert.deepEqual(c.team.colors, orgs.LIST.find((o) => o.name === c.team.name).colors || crestSpec(c.team.name).colors, "colours of its own, not everybody's blue and yellow");
       if (c.kind === "bought") {
-        assert.ok(s.ranking[c.team.id] > 0, "its points come along");
+        assert.equal(c.old.rlcClosed.by, c.team.id);
+        assert.ok(s.ranking[c.old.id] > 0 && s.ranking[c.team.id] == null, "the season that is over stays the old club's");
         assert.ok(c.team.playerIds.every((id) => g.moves.some((m) => m.p.id === id && m.from === c.old && m.to === c.team)), "straight from the old club to the new one");
       }
     }
+    const points = Object.fromEntries(out.map((c) => [c.old.id, s.ranking[c.old.id]]));
+    orgs.newSeason(s, data);
+    for (const c of out) assert.deepEqual([s.ranking[c.old.id], s.ranking[c.team.id]], [undefined, c.kind === "bought" ? points[c.old.id] : undefined], "seeded by them in the new one");
+    assert.equal(data.ended, undefined);
     for (const r of ["eu", "na", "sam"]) assert.equal(s.teams.filter((t) => C.isOpen(t) && t.region === r).length, 14, "as many clubs as before");
     assert.equal(new Set(s.teams.filter(C.isOpen).map((t) => t.name)).size, 42);
   }
@@ -344,6 +351,28 @@ test("transfer market: a big organisation gets no weak team, a small one no star
       if (c.kind === "closed" && c.size === 1) assert.ok(best <= mid + 1);
     }
   }
+});
+
+test("transfer market: a known big organisation is not swallowed by a small one, nor a rich club by a poorer one", () => {
+  let n = 0;
+  for (let seed = 1; seed < 60; seed++) {
+    const s = world();
+    const big = orgs.LIST.filter((o) => o.size === 3 && o.region === "eu");
+    const mid = orgs.LIST.filter((o) => o.size === 2 && o.region === "na");
+    s.teams.filter((t) => t.region === "eu" && t.id !== 5).forEach((t, i) => i < big.length && (t.name = big[i].name));
+    s.teams.filter((t) => t.region === "na").forEach((t, i) => i < mid.length && (t.name = mid[i].name));
+    const rich = s.teams.filter((t) => t.region === "sam" && t.id % 2);
+    for (const t of rich) t.budget = 5e6;
+    for (const t of s.teams) if (!rich.includes(t)) t.budget = 60000;
+    const g = game();
+    const w = new M.World(s);
+    for (const c of orgs.summer(w, { orgs: {} }, g, M.moods(w), rng(seed * 7907))) {
+      n++;
+      assert.ok(c.size > orgs.sizeOf({ name: c.from }), `${c.team.name} (${c.size}) for ${c.from}`);
+      if (c.kind === "bought") assert.ok(!rich.some((t) => t.name === c.from), `${c.from} is richer`);
+    }
+  }
+  assert.ok(n > 40, `${n}`);
 });
 
 test("transfer market: the players' list in order, nobody lost, the array itself stays", () => {

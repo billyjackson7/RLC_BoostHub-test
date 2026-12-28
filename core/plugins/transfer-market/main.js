@@ -13,6 +13,7 @@ const TEXTS = require("./texts");
  *   league:resolveTransferRequests, league:bestFreeAgent, league:residencyBlock
  *                                 the game's AI sends nobody to another region without a reason (wouldGo); the import
  *                                 rule stays the game's
+ *   league:startSeasonEvents      the points of clubs that ended go to who bought them, once the old season is archived
  *   league:startNextSeason        the new season's budgets are set: the summer's money
  *   league:processWages           the first of a month: no club stays below zero
  *   league:completeTransfer       keeps our picture of the world and the clubs' books right
@@ -173,11 +174,18 @@ module.exports = function activate(ctx) {
     if (from && tell) return tell(s, dayRand, p, from, to, fee, wage);
     news(s, { playerId: p.id, teamId: to.id, data: { kind: "free-agent" }, headline: ctx.t(TEXTS.signs, { club: to.name, name: p.name }), body: ctx.t(TEXTS.signsBody, { club: to.name, name: p.name, age: p.age }) });
   }
+  const heard = (s, c) => c.team.region === s.userRegion || c.size >= 2;
   function reportOrg(s, c) {
-    if (c.team.region !== s.userRegion && c.size < 2) return;
+    if (!heard(s, c)) return;
     const v = { org: c.team.name, club: c.from, names: c.team.playerIds.map((id) => (s.players.find((p) => p.id === id) || {}).name).filter(Boolean).slice(0, 3).join(", ") };
     const k = c.kind === "bought" ? "bought" : "closed";
     news(s, { teamId: c.team.id, data: { kind: "organisation" }, headline: ctx.t(TEXTS[k], v), body: ctx.t(TEXTS[k + "Body"], v) });
+  }
+
+  /** the summer in one mail: the menu has no page for the news */
+  function mailOrgs(s, change) {
+    const lines = change.filter((c) => heard(s, c)).map((c) => ctx.t(TEXTS[c.kind === "bought" ? "bought" : "closed"], { org: c.team.name, club: c.from }));
+    if (lines.length) ctx.career.mail({ title: ctx.t(TEXTS.summer), body: lines.map((x) => `${x}.`).join("\n"), type: "news" }, s);
   }
 
   // ------------------------------------------------------------------ the world, as the market sees it
@@ -236,6 +244,7 @@ module.exports = function activate(ctx) {
           ctx.log.info(`organisation: ${c.team.name} (${c.team.region}, size ${c.size}) for ${c.from}, ${c.kind}`);
           reportOrg(state, c);
         }
+        mailOrgs(state, change);
         if (n) ctx.log.debug(`${n} contracts made longer`);
       }
       M.day(w, data, g, rand);
@@ -282,6 +291,10 @@ module.exports = function activate(ctx) {
     // (it answers null on every day but the first of a month)
     if (out !== null && on(state)) safe("the owners' money", () => books.cover(state, parts()));
     return out;
+  });
+  around("league:startSeasonEvents", (next, state, ...rest) => {
+    if (state && store.has(state) && store.get(state).ended) safe("the points of clubs that ended", () => orgs.newSeason(state, store.get(state)));
+    return next(state, ...rest);
   });
   around("league:startNextSeason", (next, state, rand, ...rest) => {
     const lively = on(state);

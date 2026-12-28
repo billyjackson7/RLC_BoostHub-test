@@ -712,7 +712,7 @@ module.exports = function activate(ctx) {
   let clubNow = null;
   function clubs(d, region, page) {
     const titles = AR().lib.allTitles(ig.career(), AR().shaped);
-    const list = Object.values(d.teams).filter((x) => region === "all" || x.region === region).sort((a, b) => (titles[b.id] || 0) - (titles[a.id] || 0) || a.name.localeCompare(b.name));
+    const list = Object.values(d.teams).filter((x) => (region === "all" || x.region === region) && (!x.over || titles[x.id])).sort((a, b) => (titles[b.id] || 0) - (titles[a.id] || 0) || a.name.localeCompare(b.name));
     if (!list.length) return { left: { nodes: ig.empty("users", L("Keine Clubs in dieser Region", "No clubs in this region")) } };
     const box = h("div", { class: "g-detail" });
     const nodes = [];

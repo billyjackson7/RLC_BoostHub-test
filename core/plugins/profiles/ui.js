@@ -91,6 +91,8 @@ module.exports = function activate(ctx) {
     none: L("Bisher kein Wechsel und kein Titel in dieser Karriere.", "No move and no title in this career so far."),
     more: L("Alle zeigen ({n})", "Show all ({n})"),
     ovrNote: L("OVR: das Overall zu Beginn der Saison.", "OVR: the overall as the season began."),
+    closed: L("Dieser Club hat am {d} aufgehört.", "This club closed on {d}."),
+    bought: L("{org} hat das Team am {d} gekauft. Diesen Club gibt es nicht mehr.", "{org} bought the team on {d}. This club is gone."),
     late: L("Overall und Ablösen werden seit dem {d} festgehalten.", "Overall and fees are written down since {d}."),
   };
   const seasonText = (r) => r.seasonLabel || t(L("S{n}", "S{n}"), { n: r.season });
@@ -180,7 +182,8 @@ module.exports = function activate(ctx) {
         rest(d.moves.length, all)
       : "";
     const note = notes(d, false);
-    return won + seasons + moves + (note ? `<p class="pf-note">${esc(note)}</p>` : "");
+    const gone = d.ended && d.ended.on ? `<p class="pf-note pf-gone">${esc(t(d.ended.by ? WORD.bought : WORD.closed, { d: date(d.ended.on), org: d.ended.by || "" }))}</p>` : "";
+    return gone + won + seasons + moves + (note ? `<p class="pf-note">${esc(note)}</p>` : "");
   }
   const HTML = { player: playerHtml, team: teamHtml };
 

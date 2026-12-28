@@ -366,6 +366,28 @@ test("profiles: the club window has titles, seasons and who came and went; natio
   }
 });
 
+test("profiles: the page of a club that ended says when, and who bought its team", async () => {
+  const state = career();
+  const data = H.defaults();
+  H.sync(state, data);
+  const [a, b] = state.teams;
+  assert.equal(H.team(state, data, a.id, opts(state)).ended, null);
+  a.rlcClosed = { on: "2027-09-21", region: "eu", by: b.id };
+  assert.deepEqual(H.team(state, data, a.id, opts(state)).ended, { on: "2027-09-21", by: b.name });
+  a.rlcClosed = { on: "2027-09-21", region: "eu" };
+  assert.deepEqual(H.team(state, data, a.id, opts(state)).ended, { on: "2027-09-21", by: null });
+  const none2 = { id: 0, since: "2025-12-24", late: false, titles: none, seasons: [], results: [], moves: [] };
+  for (const [ended, text] of [[{ on: "2027-09-21", by: "Nordlicht <Neun>" }, /Nordlicht &lt;Neun&gt; bought the team on 21 Sept? 2027/], [{ on: "2027-09-21", by: null }, /This club closed on 21 Sept? 2027/]]) {
+    const w = await windows(() => ({ ...none2, ended }));
+    try {
+      await w.api.get("team", 0);
+      assert.match(w.open("hub:clubModalHtml", { id: 0 }), text);
+    } finally {
+      await w.done();
+    }
+  }
+});
+
 test("profiles: a long list is short first, and one press shows all of it", async () => {
   const results = Array.from({ length: 30 }, (_, i) => ({ season: 1, seasonLabel: null, name: `Cup no. ${i}`, place: 1, label: "1", title: true, who: null }));
   const data = { id: 0, since: "2025-10-01", late: false, titles: { ...none, all: 30, other: 30 }, seasons: [], results, moves: [] };

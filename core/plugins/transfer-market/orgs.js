@@ -21,6 +21,7 @@
 const C = require("../editor/clubs");
 const { num, wouldGo, luck } = require("./market");
 const { fold } = require("../editor/logic");
+const { crestSpec } = require("../world-plus/lib/crest");
 const LIST = require("./orgs.json").orgs;
 
 /** a region's clubs that change hands in a summer, at most this share of it */
@@ -48,6 +49,14 @@ function pickOrg(/** @type {any} */ state, /** @type {string} */ region, /** @ty
   return null;
 }
 
+/** how big a club of the career is by the list, 0 when it is not on it (some of its names play in the world already) */
+const SIZES = new Map(LIST.map((/** @type {any} */ o) => [fold(o.name), o.size]));
+const sizeOf = (/** @type {any} */ t) => SIZES.get(fold(t.origName || t.name)) || SIZES.get(fold(t.name)) || 0;
+/** what an organisation brings along */
+const money = (/** @type {any} */ state, /** @type {any} */ g, /** @type {any} */ org) => Math.round(num(g.budget(state, /** @type {any} */ (MONEY)[org.size].level)) * /** @type {any} */ (MONEY)[org.size].times);
+/** nobody buys or replaces a club as big as itself, and a buyer has more than the club it buys */
+const bigger = (/** @type {any} */ state, /** @type {any} */ g, /** @type {any} */ org, /** @type {any} */ t) => org.size > sizeOf(t) && money(state, g, org) > num(t.budget);
+
 /** a roster by name: every one of them has to be the player the editor finds under that name */
 function named(/** @type {any} */ state, /** @type {any[]} */ squad) {
   const best = new Map();
@@ -70,18 +79,22 @@ function may(/** @type {any} */ state, /** @type {any} */ data, /** @type {any} 
 
 /** the organisation comes in with these players; returns the club or null */
 function enter(/** @type {any} */ state, /** @type {any} */ data, /** @type {any} */ g, /** @type {any} */ old, /** @type {any} */ org, /** @type {any[]} */ squad, /** @type {boolean} */ whole) {
-  const ranks = [state.ranking, state.lastRanking, ...Object.values(state.splitRanking || {})].filter((r) => r && typeof r === "object");
-  const points = ranks.map((/** @type {any} */ r) => r[old.id]);
+  // the season that is just over is the old club's, also in the archive: its points stay until the new season begins, and
+  // go to the new organisation then (newSeason). In a summer that begins with the new season they are last season's already
+  const over = [state.ranking, ...Object.values(state.splitRanking || {})].filter((r) => r && typeof r === "object" && r[old.id] != null).map((r) => [r, r[old.id]]);
+  const last = (state.lastRanking || {})[old.id];
   // (marked closed for the moment: the players go straight over, nobody signs replacements for a club that ends)
   old.rlcClosed = true;
-  const r = C.createClub(state, { name: org.name, tag: org.tag || "", region: org.region, colors: org.colors, roster: squad.map((p) => ({ handle: p.name })) }, g.parts);
+  const r = C.createClub(state, { name: org.name, tag: org.tag || "", region: org.region, colors: org.colors || crestSpec(org.name).colors, roster: squad.map((p) => ({ handle: p.name })) }, g.parts);
   delete old.rlcClosed;
   if (!r.ok) return null;
   const t = r.team;
   C.closeClub(state, {}, old.id, g.parts);
-  if (whole) ranks.forEach((/** @type {any} */ rank, i) => (points[i] == null ? null : (rank[t.id] = points[i])));
-  const m = /** @type {any} */ (MONEY)[org.size];
-  t.budget = Math.round(num(g.budget(state, m.level)) * m.times);
+  for (const [r, n] of over) r[old.id] = n;
+  if (over.length) (data.ended = data.ended || []).push([old.id, whole ? t.id : null]);
+  else if (whole && last != null) state.lastRanking[t.id] = last;
+  if (whole) old.rlcClosed.by = t.id; // whose team it is now
+  t.budget = money(state, g, org);
   const fans = state.teams.filter((/** @type {any} */ x) => C.isOpen(x) && x.region === org.region && x !== t).map((/** @type {any} */ x) => num(x.followers)).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
   t.followers = Math.max(whole ? num(old.followers) : 0, Math.round(num(fans[Math.floor(fans.length * [0, 0.3, 0.6, 0.9][org.size])]) || 1000));
   t.rlcOrg = org.size;
@@ -114,8 +127,9 @@ function summer(/** @type {import("./market").World} */ w, /** @type {any} */ da
       if (bought === 0 && rand() < 0.6) {
         // up and coming: above the middle, not one of the best, a good season, no big club
         const l = clubs.slice(at(0.08), at(0.5)).filter((t) => how.get(t.id) !== "bad" && !g.big(t) && !(data.orgs && data.orgs[t.id]) && w.info(t).squad.length >= 3 && may(s, data, g, t));
-        const t = l.find((x) => how.get(x.id) === "good") || l[0];
-        const org = t && pickOrg(s, region, w.info(t).strength >= 80 && rand() < 0.7 ? [3, 2] : [2, 1]);
+        l.sort((a, b) => Number(how.get(b.id) === "good") - Number(how.get(a.id) === "good"));
+        const big = rand() < 0.7;
+        const [t, org] = l.map((x) => [x, pickOrg(s, region, w.info(x).strength >= 80 && big ? [3, 2] : [2, 1])]).find(([x, o]) => o && bigger(s, g, o, x)) || [null, null];
         const squad = t ? w.info(t).squad.slice(0, 5) : [];
         if (t && org && named(s, squad)) {
           const from = t.name;
@@ -125,9 +139,9 @@ function summer(/** @type {import("./market").World} */ w, /** @type {any} */ da
         bought++;
       }
       if (!done) {
-        const l = clubs.slice(at(0.6)).filter((t) => how.get(t.id) !== "good" && !g.big(t) && may(s, data, g, t));
+        const l = clubs.slice(at(0.6)).filter((t) => how.get(t.id) !== "good" && !g.big(t) && sizeOf(t) < 2 && may(s, data, g, t));
         const t = l.length ? l[Math.floor(rand() * l.length)] : null;
-        const org = t && pickOrg(s, region, rand() < 0.75 ? [1, 2] : [2, 1]);
+        const org = t && pickOrg(s, region, sizeOf(t) ? [2] : rand() < 0.75 ? [1, 2] : [2, 1]);
         if (t && org) {
           // its new team: the best free players who fit its size, the closed club's own among them
           const level = w.mid(region) + (org.size === 1 ? 1 : 5);
@@ -156,4 +170,13 @@ function summer(/** @type {import("./market").World} */ w, /** @type {any} */ da
   return out;
 }
 
-module.exports = { summer, free, pickOrg, LIST };
+/** the new season's events are about to be made: the points that seed them go from the clubs that ended to who bought them */
+function newSeason(/** @type {any} */ state, /** @type {any} */ data) {
+  for (const [from, to] of data.ended || []) {
+    if (state.ranking && state.ranking[from] != null && to != null) state.ranking[to] = state.ranking[from];
+    for (const r of [state.ranking, ...Object.values(state.splitRanking || {})]) if (r && typeof r === "object") delete r[from];
+  }
+  delete data.ended;
+}
+
+module.exports = { summer, newSeason, free, pickOrg, sizeOf, money, LIST };
