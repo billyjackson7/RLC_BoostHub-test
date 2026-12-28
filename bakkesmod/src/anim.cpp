@@ -36,7 +36,7 @@ constexpr Effect kEffects[] = {
     {"lava", 11, 10.f, 4.f, true, 0, true, 3, 100.f, false},
     {"ice", 12, 7.f, 2.8f, true, 0, true, 3, 100.f, false},
     {"swirl", 13, 7.f, 2.8f, true, 2, true, 3, 100.f, false},
-    {"glint", 14, 4.f, 1.6f, true, 4, true, 1, 100.f, false},
+    {"glint", 14, 4.f, 2.2f, true, 4, true, 1, 100.f, false},
 };
 constexpr const char* kDirs[] = {"back", "front", "up", "down", "turn", "grow"};
 constexpr const char* kTiles[] = {"stripes", "arrows", "squares", "dots", "honeycomb", "picture"};

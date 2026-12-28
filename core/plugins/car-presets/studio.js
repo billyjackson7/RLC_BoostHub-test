@@ -1439,7 +1439,7 @@ const CSS = `
 .ds-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 11px; background: rgba(255,255,255,.05); }
 .ds-tabs button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--rlc-text-dim); font-weight: 650; font-size: 14px; }
 .ds-tabs button.on { background: rgba(255,255,255,.12); color: var(--rlc-text); } .ds-tabs i { width: 7px; height: 7px; border-radius: 50%; background: var(--rlc-gold); }
-.ds-fxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ds-fxs .ds-fx { font-size: 11.5px !important; overflow: hidden; padding: 3px 3px 6px; } .ds-fxs .ds-fx span { letter-spacing: -.35px; white-space: nowrap; }
+.ds-fxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ds-fxs .ds-fx { font-size: 11.5px !important; overflow: hidden; padding: 3px 3px 6px; } .ds-fxs .ds-fx span { font-size: .93em; letter-spacing: -.4px; white-space: nowrap; }
 .ds-fx { display: grid; gap: 6px; padding: 4px 4px 7px; border-radius: 11px; border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.04); font-size: 13.5px !important; font-weight: 600 !important; }
 .ds-fx.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .ds-fx:hover:not(:disabled):not(.on) { background: rgba(255,255,255,.09); } .ds-fx:disabled { opacity: .35; cursor: default; }
 .ds-fx :is(canvas, i) { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }

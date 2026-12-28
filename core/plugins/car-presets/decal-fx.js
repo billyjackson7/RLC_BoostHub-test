@@ -436,7 +436,7 @@ const EFFECTS = {
   lava: { nr: 11, loop: 10, least: 4, shape: true, dirs: [], scale: true, colours: ["#8f1a00", "#ff5a0a", "#ffd76a"], strength: 100 },
   ice: { nr: 12, loop: 7, least: 2.8, shape: true, dirs: [], scale: true, colours: ["#1f7fae", "#8fe0ff", "#ffffff"], strength: 100 },
   swirl: { nr: 13, loop: 7, least: 2.8, shape: true, dirs: FOUR.slice(0, 2), scale: true, colours: ["#5a1fb8", "#b46bff", "#ffffff"], strength: 100 },
-  glint: { nr: 14, loop: 4, least: 1.6, shape: true, dirs: FOUR, scale: true, colours: ["#ffffff"], strength: 100 },
+  glint: { nr: 14, loop: 4, least: 2.2, shape: true, dirs: FOUR, scale: true, colours: ["#ffffff"], strength: 100 },
 };
 /** so many different recipes in one decal: each takes a colour of the mask picture, and the graphics card's time */
 const MAX_TRACKS = 3;

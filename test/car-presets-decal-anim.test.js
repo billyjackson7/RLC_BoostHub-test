@@ -77,6 +77,37 @@ test("nothing flashes: never more than three changes a second", () => {
     }
 });
 
+test("the new effects: how often light passes a place in a loop, at the highest speed there is", () => {
+  const passes = { streaks: 2, ice: 4, swirl: 2, glint: 3, lava: 2 }; // read off decal-fx.js: the whole numbers "how.x" is taken by
+  for (const [name, n] of Object.entries(passes)) {
+    const c = fx.clean({ fx: name, speed: 1e6, loop: 1 });
+    assert.ok((2 * n * c.speed) / 100 / c.loop <= 3, `${name}: ${(2 * n * c.speed) / 100 / c.loop} changes a second`);
+  }
+});
+
+test("the car's edges: folds and borders, not the lines inside a flat side; as a layer they stay where they are", () => {
+  // a roof of two flat halves with a fold between them, each half two triangles, and a screw beside it
+  const P = [0, 0, 0, 10, 0, 0, 10, 0, 5, 0, 0, 5, 0, 5, 9, 10, 5, 9, 50, 0, 0, 51, 0, 0, 50, 0, 1];
+  const uv = [0.1, 0.1, 0.5, 0.1, 0.5, 0.3, 0.1, 0.3, 0.1, 0.5, 0.5, 0.5, 0.8, 0.8, 0.81, 0.8, 0.8, 0.81];
+  const skin = { position: P, uv, index: [0, 1, 2, 0, 2, 3, 3, 2, 5, 3, 5, 4, 6, 7, 8] };
+  const s = kit.edges(skin);
+  assert.equal(s.length % 4, 0);
+  assert.equal(s.length / 4, 7, "six sides and the fold; no diagonal, no screw");
+  const has = (a, b) => [...Array(s.length / 4).keys()].some((i) => { const e = s.slice(i * 4, i * 4 + 4).join(); return e === [...a, ...b].join() || e === [...b, ...a].join(); });
+  assert.ok(has([205, 614], [1024, 614]), "the fold");
+  assert.ok(!has([205, 205], [1024, 614]), "not the diagonal");
+  assert.equal(kit.edges({ ...skin, index: [...skin.index, ...skin.index] }).length, s.length, "left and right in one place count once");
+
+  const x = kit.cleanLayer({ t: "edges", segs: [...s, 5], line: "#FF0000", lw: 999, glow: -4, anim: { fx: "glint" } });
+  assert.deepEqual([x.segs.length, x.line, x.lw, x.glow, x.o, x.anim.fx], [28, "#ff0000", 60, 0, 1, "glint"]);
+  assert.deepEqual(kit.cleanLayer(x), x, "clean stays clean");
+  assert.equal(kit.cleanLayer({ t: "edges", segs: [] }), null);
+  assert.equal(kit.moved(x, 40, 40), x);
+  assert.equal(kit.fitted(x, { x: 0, y: 0, w: 10, h: 10 }), x);
+  assert.equal(kit.hits(x, 205, 614, 5), false, "chosen in the list, not by a click on the picture");
+  assert.equal(kit.clean({ layers: [x] }).v, 2);
+});
+
 test("where in its loop: wraps, never trembles after hours, starts where it is told to", () => {
   const a = fx.clean({ fx: "flow", phase: 0.25 });
   assert.equal(fx.phase(a, 0), 0.25);
@@ -234,9 +265,11 @@ test("one text for both graphics languages, and the same noise in the plugin (ba
   const file = fs.readFileSync(path.join(__dirname, "../core/plugins/car-presets/decal-fx.js"), "utf8");
   for (const mark of ["/*FX-BEGIN*/", "/*FX-END*/"]) assert.equal(file.split(mark).length, 2, mark);
   const code = fx.SHADER.replace(/\/\/.*/g, "");
-  assert.doesNotMatch(code, /\b(for|while|mat[234]|texture\w*|mod|atan|fwidth|dFdx|int|ivec|bool|precision|in|out)\b(?=\s*[\s(])/, "a word only one of the two knows");
+  // loops only with a count that is written there: both compilers lay them out flat
+  const flat = code.replace(/for \(int (\w) = 0; \1 <= 1; \1\+\+\) \{/g, "{");
+  assert.doesNotMatch(flat, /\b(for|while|mat[234]|texture\w*|mod|atan|fwidth|dFdx|int|ivec|bool|precision|in|out)\b(?=\s*[\s(])/, "a word only one of the two knows");
   assert.doesNotMatch(fx.SHADER, /[`\\$]/, "the build takes it out of this file as it is");
-  assert.doesNotMatch(code, /(?<![\w.])\d+(?![\w.])(?=\s*[-+*/),;])/, "a number without a dot");
+  assert.doesNotMatch(flat, /(?<![\w.])\d+(?![\w.])(?=\s*[-+*/),;])/, "a number without a dot");
   for (const e of Object.values(fx.EFFECTS)) assert.ok(e.loop / e.least >= 1 && e.colours.length <= 3);
   assert.equal(crypto.createHash("sha1").update(Buffer.from(fx.noiseBox().buffer)).digest("hex"), "2d5e9b8f67165b27ba1e4c0a7004422bdc097476");
   for (const [v, h] of [[0, 0], [1, 0x3c00], [0.5, 0x3800], [0.25, 0x3400], [2, 0x4000], [0.333, 0x3554]]) assert.equal(fx.half(v), h);

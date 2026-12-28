@@ -665,7 +665,7 @@ function edges(skin, fold = 38) {
   const lines = [...all.values()].filter((x) => x.n.length === 1 || x.n[0][0] * x.n[1][0] + x.n[0][1] * x.n[1][1] + x.n[0][2] * x.n[1][2] < limit).map((x) => x.p);
   /** @type {Map<string, number[]>} */ const ends = new Map();
   lines.forEach((p, i) => [p.slice(0, 2).join(), p.slice(2).join()].forEach((k) => (ends.has(k) ? ends.get(k).push(i) : ends.set(k, [i]))));
-  const done = new Set(), out = [];
+  const done = new Set(), groups = [];
   for (let i = 0; i < lines.length; i++) {
     if (done.has(i)) continue;
     // all that hangs on this one: small things are no edge of the car
@@ -678,7 +678,11 @@ function edges(skin, fold = 38) {
       long += Math.hypot(p[2] - p[0], p[3] - p[1]);
       for (const k of [p.slice(0, 2).join(), p.slice(2).join()]) for (const m of ends.get(k)) if (!done.has(m)) done.add(m), open.push(m);
     }
-    if (long < 260) continue;
+    if (long >= 260) groups.push({ long, group });
+  }
+  // a car with very many: the longest ones
+  const out = [];
+  for (const { group } of groups.sort((a, b) => b.long - a.long)) {
     const left = new Set(group);
     while (left.size) {
       const first = left.values().next().value;
