@@ -77,8 +77,16 @@ module.exports = function activate(ctx) {
   const layer = RLC.shell.overlays.root;
   const cover = () => {
     const all = /** @type {HTMLElement[]} */ ([...layer.querySelectorAll(".ig-clear")]);
-    // of two whole screens over each other only the newer one shows
-    all.forEach((x, i) => (x.style.display = i < all.length - 1 ? "none" : ""));
+    // under a whole screen nothing shows: an older one, or a window that was open (the co-op window shone through the
+    // match screen); what opens over it does
+    const top = all[all.length - 1];
+    let under = !!top;
+    for (const x of /** @type {NodeListOf<HTMLElement>} */ (layer.querySelectorAll(".rlc-ov"))) {
+      if (x === top) under = false;
+      const hide = under && !x.contains(top);
+      if (hide) (x.style.display = "none"), (x.dataset.igUnder = "1");
+      else if (x.dataset.igUnder) (x.style.display = ""), delete x.dataset.igUnder;
+    }
     const on = all.length > 0;
     if (on === document.documentElement.classList.contains("ig-covered")) return;
     document.documentElement.classList.toggle("ig-covered", on);

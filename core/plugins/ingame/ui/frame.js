@@ -273,6 +273,24 @@ module.exports = function activate(ctx) {
     sync();
   };
 
+  /**
+   * A mouse button is down: a click counts only when it is let go on the very same button. In a party the screens draw
+   * themselves again all the time, and a new button in between swallowed the click (Darkau). So they wait for it.
+   */
+  let pressing = 0;
+  window.addEventListener("pointerdown", () => {
+    clearTimeout(pressing);
+    pressing = /** @type {any} */ (setTimeout(released, 3000)); // let go outside the window: nobody tells us
+  }, true);
+  const released = () => {
+    if (!pressing) return;
+    clearTimeout(pressing);
+    pressing = 0;
+    sync();
+  };
+  // (the click itself comes after this)
+  for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, () => pressing && setTimeout(released, 0), true);
+
   /** on the way to another page: one that is not there (yet) must not send us round and round */
   let moving = false;
   function sync() {
@@ -318,7 +336,7 @@ module.exports = function activate(ctx) {
       const s = screens.get(front);
       const sig = sigOf(front, s);
       // not under the player's hand: a slider that is held, an open list
-      if (sig !== state.sig && !ig.dragging && !shell.pickerOpen) redraw();
+      if (sig !== state.sig && !ig.dragging && !pressing && !shell.pickerOpen) redraw();
     }
     ig.back = "";
     de.classList.toggle("ig-front", !!front);
