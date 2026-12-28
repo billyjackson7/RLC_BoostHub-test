@@ -234,7 +234,7 @@ module.exports = function activate(ctx) {
   }
 
   // the menu inside Rocket League has a result screen of its own with a button for this (ingame/ui/result.js, match.js)
-  RLC.matchReport = { at: 0, id: null, open: () => open(RLC.matchReport.id, true) };
+  RLC.matchReport = { at: 0, id: null, open: () => open(RLC.matchReport.id, true), field: heatField };
 
   ctx.on("report", (m) => {
     RLC.matchReport.at = Date.now();

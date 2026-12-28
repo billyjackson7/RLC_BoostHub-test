@@ -1288,7 +1288,11 @@ module.exports = function activate(ctx) {
       if (!r || !r.ok) throw new Error(plain((r && r.error) || t(L("Das ging nicht", "That did not work"))));
       await fresh();
     }, ok);
-  const letGo = async (page, m) => (await ask(L(`${m.name} entlassen?`, `Let ${m.name} go?`), L("Er verlässt den Club sofort.", "He leaves the club straight away."), L("Entlassen", "Let go"), "danger")) && staffDo(page, "fire", { id: m.id }, L("Entlassen", "Let go"));
+  /** how long the next contract is, in seasons */
+  let years = 2;
+  const exp = (n, of = 5) => h("span", { class: "pt-exp" }, Array.from({ length: of }, (_, i) => h("i", { class: i < n ? "on" : "" })));
+  const contract = (m) => (m.left == null ? t(L("Unbefristet", "Open-ended")) : m.left === 1 ? t(L("Vertrag bis Saisonende", "Contract to the end of the season")) : t(L("Vertrag: noch {n} Saisons", "Contract: {n} more seasons"), { n: m.left }));
+  const letGo = async (page, m) => (await ask(L(`${m.name} entlassen?`, `Let ${m.name} go?`), m.severance ? t(L("Er verlässt den Club sofort. Abfindung: {m}", "He leaves the club straight away. Severance pay: {m}"), { m: money(m.severance) }) : L("Er verlässt den Club sofort.", "He leaves the club straight away."), L("Entlassen", "Let go"), "danger")) && staffDo(page, "fire", { id: m.id }, L("Entlassen", "Let go"));
 
   deep(
     ig.own("staff.overview", {
@@ -1331,10 +1335,20 @@ module.exports = function activate(ctx) {
     const full = !one && r.hired.length >= r.max;
     const hire = async (x, m) => {
       if (x.locked || (!m && (now === x.tier || full))) return;
+      // a free place: who of this month's three?
+      if (!m && !now && (x.people || []).length) {
+        const i = await ctx.ui.choice({
+          title: t(L("{n}, Stufe {t}", "{n}, tier {t}"), { n: t(r.name), t: TIER[x.tier] }),
+          text: [seasons(years), x.fee ? t(L("Handgeld {m}", "Signing fee {m}"), { m: money(x.fee) }) : ""].filter(Boolean).join(" · "),
+          options: [...x.people.map((c) => ({ label: c.name, tag: perWeek(c.wage), hint: [t(L("Erfahrung {n} von {of}", "Experience {n} of {of}"), { n: c.exp, of: v.maxExp }), c.exp && c.effect ? t(c.effect).split(" · ")[0] : ""].filter(Boolean).join(" · "), value: c.i + 1 })), { label: L("Abbrechen", "Cancel"), value: 0 }],
+        });
+        const c = i && x.people.find((y) => y.i === i - 1);
+        return c ? staffDo(page, "hire", { role: r.key, tier: x.tier, candidate: c.i, name: c.name, seasons: years }, L("Eingestellt", "Hired")) : undefined;
+      }
       if (now > x.tier && !(await ask(L(`Auf Stufe ${TIER[x.tier]} zurückgehen?`, `Go down to tier ${TIER[x.tier]}?`), L("Das kostet weniger Lohn, wirkt aber schwächer.", "It costs less but does less."), L("Zurückstufen", "Downgrade")))) return;
       // a press on a tier is how one looks at it with the mouse: money never goes without a question
-      if (now <= x.tier && x.fee && !(await ask(t(word(x)) + "?", t(L("Handgeld {m}", "Signing fee {m}"), { m: money(x.fee) }) + " · " + perWeek(x.wage), word(x)))) return;
-      staffDo(page, "hire", { role: r.key, tier: x.tier, memberId: m ? m.id : undefined }, L("Eingestellt", "Hired"));
+      if (now <= x.tier && x.fee && !(await ask(t(word(x)) + "?", t(L("Handgeld {m}", "Signing fee {m}"), { m: money(x.fee) }) + " · " + perWeek(x.wage) + ((m || r.hired[0] || {}).exp ? ". " + t(L("Seine Erfahrung beginnt auf der neuen Stufe von vorn.", "His experience starts again at the new tier.")) : ""), word(x)))) return;
+      staffDo(page, "hire", { role: r.key, tier: x.tier, memberId: m ? m.id : undefined, seasons: years }, L("Eingestellt", "Hired"));
     };
     const word = (x) => (now === x.tier ? L("Aktuelle Stufe", "Current tier") : x.locked ? L("Gesperrt", "Locked") : full ? L("Alle Plätze besetzt", "All places taken") : now ? (x.tier > now ? L("Aufsteigen", "Upgrade") : L("Zurückstufen", "Downgrade")) : L("Einstellen", "Hire"));
     const barOf = (x) => ({ say: [say(perWeek(x.wage), ""), x.locked ? t(L("Braucht als HQ: {n}", "Needs as HQ: {n}"), { n: own(x.needName) }) : x.fee ? say(L("Handgeld", "Signing fee"), money(x.fee)) : t(L("Kein Handgeld", "No signing fee"))], cta: x.locked ? { key: "sr/go", title: L("Zum HQ", "To the HQ"), icon: "home", run: () => ig.toHq() } : { key: "sr/go", title: word(x), icon: "check", off: full || now === x.tier, run: () => hire(x) } });
@@ -1347,10 +1361,12 @@ module.exports = function activate(ctx) {
     });
     const people = r.hired.map((m) => {
       const next = !one && m.tier < 3 ? r.tiers[m.tier] : null;
-      return h("div", { class: "g-panel g-glass mv" }, h("div", { class: "pt-p" }, tier(m.tier), h("div", null, h("b", null, m.name), h("small", null, [perWeek(m.wage), RLC.staff.busy(m)].filter(Boolean).join(" · ")))), acts(next ? { key: "sr/up" + m.id, icon: "forward", title: L(`Auf Stufe ${TIER[next.tier]}`, `To tier ${TIER[next.tier]}`), sub: next.locked ? L(`Braucht: ${own(next.needName)}`, `Needs: ${own(next.needName)}`) : `${perWeek(next.wage)} · ${money(next.fee)}`, off: next.locked, run: () => hire(next, m) } : null, { key: "sr/fire" + m.id, icon: "exit", bad: true, title: L("Entlassen", "Let go"), off: !!m.busy, run: () => letGo(page, m) }));
+      return h("div", { class: "g-panel g-glass mv" }, h("div", { class: "pt-p" }, tier(m.tier), h("div", null, h("b", null, m.name), h("small", null, [perWeek(m.wage), contract(m), RLC.staff.busy(m)].filter(Boolean).join(" · ")))), m.exp == null ? null : h("div", { class: "pt-expl" }, h("span", null, t(L("Erfahrung", "Experience"))), exp(m.exp, v.maxExp), m.next == null ? null : ig.track(m.next)), m.exp && m.effect ? h("p", { class: "g-line dim pt-gap" }, t(m.effect)) : null, acts(m.left === 1 && !v.autoRenew ? { key: "sr/re" + m.id, icon: "edit", main: true, title: L("Verlängern", "Renew"), sub: `${seasons(years)} · ${perWeek(m.ask)}`, run: () => staffDo(page, "renew", { id: m.id, seasons: years }, L("Verlängert", "Renewed")) } : null, next ? { key: "sr/up" + m.id, icon: "forward", title: L(`Auf Stufe ${TIER[next.tier]}`, `To tier ${TIER[next.tier]}`), sub: next.locked ? L(`Braucht: ${own(next.needName)}`, `Needs: ${own(next.needName)}`) : `${perWeek(next.wage)} · ${money(next.fee)}`, off: next.locked, run: () => hire(next, m) } : null, { key: "sr/fire" + m.id, icon: "exit", bad: true, title: L("Entlassen", "Let go"), off: !!m.busy, run: () => letGo(page, m) }));
     });
     const set = [];
     const onoff = (x) => (x ? L("An", "On") : L("Aus", "Off"));
+    if (!full && !now || r.hired.some((m) => m.left === 1 && !v.autoRenew)) set.push(stepRow({ key: "sr/years", title: L("Neuer Vertrag", "New contract"), sub: L("So lange bleibt der Lohn gleich", "The wage stays the same that long"), value: seasons(years), step: (n) => ((years = Math.max(v.seasons.min, Math.min(v.seasons.max, years + n))), page.draw()) }));
+    if (r.hired.some((m) => m.left != null)) set.push(stepRow({ key: "sr/renew", title: L("Von selbst verlängern", "Renew automatically"), sub: L("Gilt für alle Mitarbeiter", "Counts for all staff"), value: onoff(v.autoRenew), step: () => staffDo(page, "autoRenew", { on: !v.autoRenew }) }));
     if (r.key === "assistant_coach" && r.hired.length) {
       set.push(stepRow({ key: "sr/auto", title: L("Training von selbst", "Automatic training"), sub: L(`Sobald die ${v.cooldown} Tage Pause vorbei sind`, `As soon as the ${v.cooldown}-day break is over`), value: onoff(v.autoTrain), step: () => staffDo(page, "autoTrain", { autoTrain: !v.autoTrain }) }));
       if (r.hired[0].tier >= 2) set.push(stepRow({ key: "sr/fill", title: L("Leere Plätze füllen", "Fill empty slots"), sub: L("Mit dem meisten Potenzial", "With the most potential"), value: onoff(v.autoFill), step: () => staffDo(page, "autoTrain", { autoFill: !v.autoFill }) }));
@@ -1394,12 +1410,14 @@ module.exports = function activate(ctx) {
       load: () => RLC.youthAcademy.view(),
       sub: (v) => (v ? t(L("{a} von {b} Plätzen belegt", "{a} of {b} places taken"), { a: v.prospects.filter((p) => p.status === "academy").length, b: v.places }) : ""),
       parts: (v) => {
-        if (academy.sub || !v.level) return [];
+        if (academy.sub) return [];
+        // without an academy there are still the loans of the squad, once somebody looks after them
+        if (!v.level) return v.loanManager || v.loans.length ? [{ id: "in", title: L("Akademie", "Academy") }, { id: "grad", title: L("Leihen", "Loans") }] : [];
         const n = v.prospects.filter((p) => p.status === "report").length;
-        return [{ id: "in", title: L("Talente", "Prospects") }, { id: "report", title: L("Berichte", "Reports"), badge: n || null }, { id: "search", title: L("Suche", "Search") }, { id: "grad", title: L("Absolventen", "Graduates") }, v.kids ? { id: "kids", title: L("Junge Talente", "Prodigies") } : null, { id: "house", title: L("Ausbau", "Facility") }].filter(Boolean);
+        return [{ id: "in", title: L("Talente", "Prospects") }, { id: "report", title: L("Berichte", "Reports"), badge: n || null }, { id: "search", title: L("Suche", "Search") }, { id: "grad", title: L("Leihen", "Loans") }, v.kids ? { id: "kids", title: L("Junge Talente", "Prodigies") } : null, { id: "house", title: L("Ausbau", "Facility") }].filter(Boolean);
       },
       view(v, part, page) {
-        if (!v.level) return build(page, v);
+        if (!v.level) return part === "grad" ? graduates(page, v) : build(page, v);
         if (part === "report") return prospects(page, v, "report");
         if (part === "search") return search(page, v);
         if (part === "grad") return graduates(page, v);
@@ -1494,22 +1512,25 @@ module.exports = function activate(ctx) {
     };
   }
   function graduates(page, v) {
-    const list = v.graduates.filter((x) => x.here).reverse();
+    const kids = v.graduates.filter((x) => x.here).reverse();
+    const rest = v.squadLoans || [];
+    const list = [...kids, ...rest];
+    const items = [...(kids.length ? [{ playerId: "h1", line: L("Absolventen der Akademie", "Academy graduates") }, ...kids] : []), ...(rest.length ? [{ playerId: "h2", line: L("Kader", "Squad") }, ...rest] : [])];
     const lm = v.loanManager;
     if (page.sub) {
       const x = list.find((y) => y.playerId === page.sub.id);
       if (x && x.canLoan) return loans(page, v, x);
     }
-    if (!list.length) return { left: { nodes: ig.empty("star", L("Noch keine Absolventen im Kader", "No graduates in the squad yet"), L("Gib einem Talent einen Profivertrag.", "Give a prospect a pro contract.")) } };
+    if (!list.length) return { left: { nodes: ig.empty("star", L("Niemand im Kader zum Verleihen", "Nobody in the squad to loan out"), L("Gib einem Talent einen Profivertrag.", "Give a prospect a pro contract.")) } };
     const ld = ig.listDetail({
-      id: "ya/g", items: list, key: (x) => x.playerId,
+      id: "ya/g", items, key: (x) => x.playerId, head: (x) => x.line,
       row: (x) => ({ cls: "pt-tall", art: face(x.playerId), title: x.name, sub: x.loan ? L(`Verliehen an ${x.loan.hostName}`, `On loan at ${x.loan.hostName}`) : L(`${x.age} Jahre`, `${x.age} years`), side: h("strong", { class: "pt-n" }, rate(x.rating)) }),
       detail: (x) => {
         const l = x.loan;
         const past = v.history.filter((y) => y.name === x.name);
         return [
-          h("div", { class: "g-panel g-glass" }, who(x.playerId), h("div", { class: "pt-gap" }, ig.kv([[L("Seit der Akademie", "Since the academy"), "+" + rate(x.rating - x.fromRating), "good"], x.wage != null ? [L("Gehalt", "Wage"), perWeek(x.wage)] : null, [L("Profi seit", "Pro since"), day(x.signedOn)]]))),
-          l ? ig.panel(L("Leihe", "Loan"), ig.kv([[L("Club", "Club"), l.hostName], [L("Bis", "Until"), day(l.endDate)], [L("Spiele", "Matches"), t(L("{g}, {w} Siege", "{g}, {w} wins"), { g: l.games, w: l.wins })], [L("Verbessert", "Improved"), "+" + (l.gained || 0).toFixed(2), "good"]])) : null,
+          h("div", { class: "g-panel g-glass" }, who(x.playerId), h("div", { class: "pt-gap" }, ig.kv([x.fromRating == null ? null : [L("Seit der Akademie", "Since the academy"), "+" + rate(x.rating - x.fromRating), "good"], x.morale == null ? null : [L("Moral", "Morale"), String(Math.round(x.morale)), x.morale < 45 ? "bad" : ""], x.bench ? [L("Auf der Bank", "On the bench"), n1(x.bench, "{n} Serie", "{n} Serien", "{n} series", "{n} series")] : null, x.wage != null ? [L("Gehalt", "Wage"), perWeek(x.wage)] : null, x.signedOn ? [L("Profi seit", "Pro since"), day(x.signedOn)] : null]))),
+          l ? ig.panel(L("Leihe", "Loan"), ig.kv([[L("Club", "Club"), l.hostName], [L("Bis", "Until"), day(l.endDate)], [L("Spiele", "Matches"), t(L("{g}, {w} Siege", "{g}, {w} wins"), { g: l.games, w: l.wins })], [L("Verbessert", "Improved"), "+" + (l.gained || 0).toFixed(2), "good"], l.share ? [L("Sie zahlen vom Gehalt", "They pay of the wage"), share(l.share)] : null])) : null,
           past.length ? ig.panel(L("Frühere Leihen", "Past loans"), past.map((y) => ig.line(`${y.hostName} · ${t(L("{g} Spiele", "{g} matches"), { g: y.games })} · +${(y.gained || 0).toFixed(2)}`))) : null,
           acts(
             l ? { key: "ya/back", icon: "back", title: L("Zurückholen", "Recall"), run: () => yaDo(page, "recall", { playerId: x.playerId }, L(`${x.name} ist zurück`, `${x.name} is back`)) } : { key: "ya/loan", icon: "forward", main: x.canLoan, title: L("Verleihen", "Loan out"), off: !x.canLoan, sub: x.canLoan ? null : lm ? x.loanBlock || L("Gerade nicht möglich", "Not possible right now") : L("Dafür brauchst du einen Leihmanager", "You need a loan manager for this"), run: () => page.open({ id: x.playerId }) },
@@ -1531,7 +1552,7 @@ module.exports = function activate(ctx) {
     const ld = ig.listDetail({
       id: "ln" + x.playerId, items: x.offers || [], key: (o) => o.hostId,
       row: (o) => ({ cls: "pt-tall", art: teamCrest(o.hostId), title: o.hostName, sub: o.playtimeName, side: "+" + (o.expected || 0).toFixed(2) }),
-      detail: (o) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-club" }, teamCrest(o.hostId), h("b", null, o.hostName)), h("div", { class: "pt-gap" }, ig.kv([[L("Rolle", "Role"), o.playtimeName], [L("Dauer", "Length"), n1(o.weeks, "{n} Woche", "{n} Wochen", "{n} week", "{n} weeks")], [L("Spiele geplant", "Matches scheduled"), num(o.games || 0)], [L("Erwartet", "Expected"), "+" + (o.expected || 0).toFixed(2), "good"]])), ig.line(L("Er bleibt bei dir unter Vertrag, fehlt aber so lange im Kader.", "He stays under contract with you but is out of the squad until then."), "dim pt-gap")),
+      detail: (o) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-club" }, teamCrest(o.hostId), h("b", null, o.hostName)), h("div", { class: "pt-gap" }, ig.kv([[L("Rolle", "Role"), o.playtimeName], [L("Dauer", "Length"), n1(o.weeks, "{n} Woche", "{n} Wochen", "{n} week", "{n} weeks")], [L("Spiele geplant", "Matches scheduled"), num(o.games || 0)], [L("Erwartet", "Expected"), "+" + (o.expected || 0).toFixed(2), "good"], o.share == null ? null : [L("Sie zahlen vom Gehalt", "They pay of the wage"), share(o.share)]])), ig.line(L("Er bleibt bei dir unter Vertrag, fehlt aber so lange im Kader.", "He stays under contract with you but is out of the squad until then."), "dim pt-gap")),
       onPick: (o) => barNow(barOf(o)),
       run: send,
     });
