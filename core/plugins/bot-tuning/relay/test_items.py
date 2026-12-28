@@ -36,6 +36,9 @@ class ItemsTest(unittest.TestCase):
     def test_freezer_stops_a_shot(self):
         self.assertEqual(I.worth("freezer", world((200, -3500, 300, 0, -2200, 0)), me(0, -4000)), 1.0)
         self.assertEqual(I.worth("freezer", world((0, 3000, 300, 0, 1500, 0)), me(0, 0)), 0.0, "never our own shot")
+        self.assertEqual(I.worth("freezer", world((0, -500, 300, 0, -2400, 0)), me(0, -3500)), 1.0, "a shot from the middle")
+        foe = R.Car(2, 1, x=100, y=-1800)
+        self.assertGreater(I.worth("freezer", world((0, -2000, 100, 0, 0, 0), foe), me(0, -4600)), 0.7, "their ball in our half")
 
     def test_items_against_cars_need_one_in_reach(self):
         far = R.Car(2, 1, x=0, y=4800)
@@ -134,6 +137,15 @@ class ItemsTest(unittest.TestCase):
             self.assertIsNone(held.of("Nico", 1, 3000, 0), "nobody of that team")
             held.ask()
             self.assertEqual(len(os.listdir(os.path.join(box, "to-game"))), 1, "asked once")
+
+    def test_a_crew_members_tag_does_not_hide_his_power_up(self):
+        """RLBot says "Paskii | Tester", the game "Paskii"; the file is only written on a change, so he is long elsewhere"""
+        held = I.Held(None)
+        car = lambda name, x, kind: {"name": name, "team": 0, "x": x, "y": 0, "kind": kind, "own": "", "used": False}  # noqa: E731
+        held.cars = [car("Paskii", 0, "SpecialPickup_Swapper_TA"), car("Nico", 3000, "SpecialPickup_Tornado_TA")]
+        self.assertEqual(held.of("Paskii | Tester", 0, 3000, 0), "swapper")
+        self.assertEqual(held.of("Nico", 0, 0, 0), "tornado")
+        self.assertIsNone(held.of("Paski | Tester", 0, 1500, 0), "another name is not his")
 
     def test_without_the_plugin_nothing_is_pressed(self):
         """no folder, an empty one (an older plugin), a file of an earlier match, half a file: no press, no error"""

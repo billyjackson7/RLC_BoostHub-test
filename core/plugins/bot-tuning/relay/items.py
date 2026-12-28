@@ -27,7 +27,7 @@ GOAL_Y = 5120.0
 GOAL_Z = 320.0
 PRESS = 0.12               # seconds the button is held down
 AGAIN = 0.9                # the press did nothing (no target in reach): earliest next try
-EASY, LATEST = 7.0, 16.0   # held this long: a fair moment is enough; any moment in which it can hit something
+EASY, LATEST = 4.5, 11.0   # held this long: a fair moment is enough; any moment in which it can hit something
 
 # how far each one reaches, about (uu); what needs the ball and what needs an opponent
 BALL = {"haymaker": 1500.0, "grapplinghook": 2200.0, "plunger": 2400.0, "magnetizer": 1300.0, "freezer": 4000.0,
@@ -99,9 +99,13 @@ def worth(item, world, me):
                 return 0.0
             return 1.0 if danger or ours else 0.4
         if item == "freezer":
-            if danger:
-                return 1.0
-            return 0.6 if ours and near < 700.0 and not first else 0.0
+            if toward < -500.0:                   # on its way to their goal: never
+                return 0.0
+            if danger or (soon < 2.6 and abs(at[0] + vel[0] * soon) < 1600.0):
+                return 1.0                         # a shot at ours, also one from further out
+            if at[1] * side < 0.0 and not first:   # their ball in our half
+                return 0.75 if near < 1200.0 else 0.5
+            return 0.15 if d < 2000.0 and not first else 0.0
         if item == "magnetizer":
             return 0.9 if first and at[1] * side > -500.0 else 0.35
         if item == "spike":                       # the ball sticks to the car: only on the way forward
@@ -202,6 +206,11 @@ def fold(name):
     return "".join(c for c in str(name).lower() if c.isascii() and c.isalnum())
 
 
+def bare(name):
+    """the name without a crew member's tag"""
+    return fold(str(name).split(" | ")[0])
+
+
 class Held:
     """What our BakkesMod plugin says every car holds (rumble.json in its link folder)."""
 
@@ -239,7 +248,9 @@ class Held:
     def of(self, name, team, x, y):
         """the power-up of this car, "" for none, None when the plugin does not know it"""
         ours = [c for c in self.cars or () if c.get("team") == team]
-        same = [c for c in ours if fold(c.get("name", "")) == fold(name)]
+        # (a crew member's bot is "ikwy | Developer" for RLBot and "ikwy" in the game)
+        same = [c for c in ours if fold(c.get("name", "")) == fold(name)] \
+            or [c for c in ours if bare(c.get("name", "")) == bare(name) != ""]
         near = sorted(same or ours, key=lambda c: math.hypot(c.get("x", 0) - x, c.get("y", 0) - y))
         if not near or (not same and math.hypot(near[0].get("x", 0) - x, near[0].get("y", 0) - y) > 400.0):
             return None
