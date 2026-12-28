@@ -38,16 +38,12 @@ function weekKey(date) {
   return new Date(ms - day * 864e5).toISOString().slice(0, 10);
 }
 
-/** the pool as the draw uses it: sound items only, always in the same order; sorted once per list, it has thousands */
-const known = new WeakMap();
-function sorted(pool) {
-  if (!Array.isArray(pool)) return [];
-  if (!known.has(pool)) {
-    const key = (x) => [x.kind, x.slot || "", String(x.id).padStart(16, "0"), String(x.paint || 0).padStart(2, "0")].join("|");
-    const list = pool.filter((x) => x && x.id != null && GRADES.includes(x.grade)).map((x) => ({ x, k: key(x) }));
-    known.set(pool, list.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0)).map((y) => y.x));
-  }
-  return known.get(pool);
+/** the pool by grade, sound items only: { uncommon: [...], ... }. One walk through it, it has thousands (odds and price take either) */
+function byGrade(pool) {
+  if (!Array.isArray(pool)) return pool || {};
+  const out = Object.fromEntries(GRADES.map((g) => [g, /** @type {any[]} */ ([])]));
+  for (const x of pool) if (x && x.id != null && Object.hasOwn(out, x.grade)) out[x.grade].push(x);
+  return out;
 }
 
 /**
@@ -55,19 +51,25 @@ function sorted(pool) {
  * item for is left out and the others share its part. Without any item of its grades a drop holds the best there is.
  */
 function odds(grade, pool) {
-  const all = sorted(pool);
-  const of = (g) => all.filter((x) => x.grade === g);
-  let list = Object.entries(CHANCES[grade] || CHANCES.uncommon).map(([g, w]) => ({ grade: g, w, items: of(g) })).filter((x) => x.items.length);
+  const of = byGrade(pool);
+  const has = (g) => !!(of[g] && of[g].length);
+  let list = Object.entries(CHANCES[grade] || CHANCES.uncommon).filter(([g]) => has(g)).map(([g, w]) => ({ grade: g, w, items: of[g] }));
   if (!list.length) {
-    const best = [...GRADES].reverse().find((g) => of(g).length);
+    const best = [...GRADES].reverse().find(has);
     if (!best) return [];
-    list = [{ grade: best, w: 1, items: of(best) }];
+    list = [{ grade: best, w: 1, items: of[best] }];
   }
   const sum = list.reduce((n, x) => n + x.w, 0);
-  const out = list.map((x) => ({ grade: x.grade, chance: Math.floor((x.w * 1000) / sum), rest: ((x.w * 1000) / sum) % 1, items: x.items }));
+  const out = list.map((x) => ({ grade: x.grade, chance: Math.floor((x.w * 1000) / sum), rest: (x.w * 1000) % sum, items: x.items }));
   let left = 1000 - out.reduce((n, x) => n + x.chance, 0);
   for (const x of [...out].sort((a, b) => b.rest - a.rest)) if (left > 0) x.chance++, left--;
   return out.map(({ rest, ...x }) => x);
+}
+
+/** the order the draw counts in: the items' own, whatever order the inventory gives them in */
+const keyOf = (x) => [x.kind, x.slot || "", String(x.id).padStart(16, "0"), String(x.paint || 0).padStart(2, "0")].join("|");
+function inOrder(items) {
+  return items.map((x) => ({ x, k: keyOf(x) })).sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0)).map((y) => y.x);
 }
 
 /** what comes out: rnd gives numbers from 0 to 1 */
@@ -76,11 +78,16 @@ function draw(grade, pool, rnd) {
   if (!list.length) return null;
   let at = rnd() * 1000;
   const hit = list.find((x) => (at -= x.chance) < 0) || list[list.length - 1];
-  return hit.items[Math.min(hit.items.length - 1, Math.floor(rnd() * hit.items.length))];
+  return inOrder(hit.items)[Math.min(hit.items.length - 1, Math.floor(rnd() * hit.items.length))];
 }
 
-function price(grade, pool, worth) {
-  const mean = odds(grade, pool).reduce((n, x) => n + (x.chance / 1000) * (x.items.reduce((m, it) => m + whole(worth(it)), 0) / x.items.length), 0);
+/** what a drop costs in the shop. means: what an item of a grade is worth on average, kept between the drops of one shop */
+function price(grade, pool, worth, means = new Map()) {
+  const meanOf = (x) => {
+    if (!means.has(x.grade)) means.set(x.grade, x.items.reduce((m, it) => m + whole(worth(it)), 0) / x.items.length);
+    return means.get(x.grade);
+  };
+  const mean = odds(grade, pool).reduce((n, x) => n + (x.chance / 1000) * meanOf(x), 0);
   if (!(mean > 0)) return 0;
   const p = mean * RULES.markup;
   const step = p >= 10000 ? 500 : p >= 1000 ? 50 : 5;
@@ -107,7 +114,8 @@ function series(f, team) {
   return { over: !!f.played || Math.max(mine, theirs) >= need, won: mine > theirs, real: games.length > 0 && games.filter((g) => !g.simulated).length * 2 >= games.length };
 }
 
-const empty = () => ({ n: 0, waiting: [], log: [], week: { key: "" }, open: [], cups: {}, ranked: 0 });
+/** seed: what makes this career's drops its own, set with the first one */
+const empty = () => ({ n: 0, seed: "", waiting: [], log: [], week: { key: "" }, open: [], cups: {}, ranked: 0 });
 
 /** counts one for this week; false when the week has had its share */
 function takeWeek(d, date, what) {
@@ -126,4 +134,4 @@ function give(d, grade, from, date) {
   return x;
 }
 
-module.exports = { GRADES, CHANCES, RULES, weekKey, sorted, odds, draw, price, refund, forLevel, forPlace, series, empty, takeWeek, weekLeft, give };
+module.exports = { GRADES, CHANCES, RULES, weekKey, byGrade, odds, draw, price, refund, forLevel, forPlace, series, empty, takeWeek, weekLeft, give };

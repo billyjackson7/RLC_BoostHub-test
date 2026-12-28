@@ -241,15 +241,19 @@ test("the shop: for career money, two a week, never without enough of it", async
   const x = setup();
   const v = await x.main.invoke("view");
   assert.deepEqual(v.shop.map((s) => s.grade), ["uncommon", "rare", "very-rare"]);
-  const [cheap] = v.shop;
-  assert.equal((await x.main.invoke("buy", { ...cheap, price: 1 })).why, "price", "not another price than the one shown");
+  const buy = (g, more) => x.main.invoke("buy", { ...g, ...more });
+  const cheap = { ...v.shop[0], left: v.left };
+  assert.equal((await buy(cheap, { price: 1 })).why, "price", "not another price than the one shown");
   assert.equal((await x.main.invoke("buy", { grade: "exotic", price: 1 })).why, "gone");
-  for (let i = 0; i < 2; i++) assert.equal((await x.main.invoke("buy", cheap)).ok, true);
-  assert.equal((await x.main.invoke("buy", cheap)).why, "week");
+  assert.equal((await buy(cheap)).ok, true);
+  assert.equal((await buy(cheap)).why, "again", "the same press twice: paid once");
+  assert.equal(x.state.wallet.balance, 100000 - cheap.price);
+  assert.equal((await buy(cheap, { left: 1 })).ok, true);
+  assert.equal((await buy(cheap, { left: 0 })).why, "week");
   assert.equal(x.state.wallet.balance, 100000 - 2 * cheap.price);
   x.state.currentDate = "2026-01-05";
   x.state.wallet.balance = 1;
-  assert.equal((await x.main.invoke("buy", cheap)).why, "money");
+  assert.equal((await buy(cheap)).why, "money");
   assert.equal(x.d().waiting.length, 2);
   const m = setup({ careerType: "manager" });
   m.state.teams[0].budget = 1;
@@ -280,9 +284,12 @@ test("switched off and on again: what waits is still there", () => {
   assert.deepEqual(x.main.snapshot(x.state), { waiting: 1 });
 });
 
-function windowOf(x, language = "en") {
-  return loadWindow(DIR, { ingame: true, language, snapshot: x.main.snapshot(x.state), invoke: (a, p) => x.main.invoke(a, p) });
+function windowOf(x, language = "en", more = {}) {
+  const win = loadWindow(DIR, { ingame: true, language, snapshot: x.main.snapshot(x.state), invoke: (a, p) => x.main.invoke(a, p), ...more });
+  win.ctx.ui.select("drops.main");
+  return win;
 }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("the page: the odds stand there before a drop is opened, and one press ends the show", async () => {
   const x = setup();
@@ -293,7 +300,7 @@ test("the page: the odds stand there before a drop is opened, and one press ends
     assert.match(text(el), /Uncommon Drop/);
     for (const o of M.odds("uncommon", POOL)) assert.ok(text(el).includes(`${o.chance / 10} %`), `${o.grade} ${o.chance}`);
     byKey(el, "drops/go")[0].click();
-    await new Promise((r) => setTimeout(r, 20));
+    await wait(20);
     const page = win.ingame.page("drops.main");
     assert.equal(page.sub.done, false);
     assert.equal(x.d().waiting.length, 0, "it is in the inventory already: leaving the show loses nothing");
@@ -308,7 +315,7 @@ test("the page: the odds stand there before a drop is opened, and one press ends
     el = await win.ingame.render("drops.main");
     assert.match(text(el), /No drop here right now/);
   } finally {
-    await new Promise((r) => setTimeout(r, 800)); // the car's look goes back
+    await wait(800); // the car's look goes back
     win.restore();
   }
 });
@@ -333,5 +340,280 @@ test("the page: shop, latest and the list of every item, in both languages", asy
     } finally {
       win.restore();
     }
+  }
+});
+
+// ------------------------------------------------------------------ the dice
+
+/** what the next n drops of a career hold */
+async function contents(x, n, grade = "uncommon") {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const drop = M.give(x.d(), grade, "goal", x.state.currentDate);
+    const r = await x.main.invoke("open", { id: drop.id });
+    out.push([r.item.kind, r.item.slot, r.item.id, r.grade].join("|"));
+  }
+  return out;
+}
+
+test("an old save loaded again gives the same item, also under a new name; the save needs no id and no start date", async () => {
+  for (const extra of [{}, { startDate: undefined }, { userPlayerId: null, teams: [], players: [] }]) {
+    const x = setup();
+    Object.assign(x.state, extra);
+    x.main.emit("training:goal", { state: x.state, goal: "heat" });
+    assert.equal(x.d().waiting.length, 1);
+    const old = JSON.stringify(x.state);
+    const first = await x.main.invoke("open", { id: 1 });
+    assert.equal(first.ok, true);
+    for (const change of [() => {}, (s) => s.players.forEach((p) => (p.name = "Renamed"))]) {
+      const again = JSON.parse(old);
+      change(again);
+      again.wallet.balance += 5;
+      x.inv.have.clear();
+      x.main.emit("game:career-loaded", { state: again });
+      assert.deepEqual((await x.main.invoke("open", { id: 1 })).item, first.item);
+    }
+  }
+});
+
+test("the same drops of two careers hold different things", async () => {
+  const lists = [];
+  for (const o of [{ save: "a-1" }, { save: "a-2" }, { balance: 5 }, { balance: 6 }]) {
+    const x = setup();
+    if (o.save) x.main.ctx.game.get = (_where, name) => (name === "saveId" ? o.save : undefined);
+    if (o.balance) x.state.wallet.balance = o.balance;
+    lists.push((await contents(x, 12)).join());
+  }
+  assert.equal(new Set(lists).size, lists.length);
+});
+
+test("thousands of drops with the career's own dice come out as the page says", async () => {
+  const x = setup();
+  const n = 6000;
+  const seen = {};
+  for (const c of await contents(x, n)) {
+    const g = c.split("|")[3];
+    seen[g] = (seen[g] || 0) + 1;
+  }
+  for (const o of M.odds("uncommon", POOL)) {
+    const p = o.chance / 1000;
+    const off = Math.abs((seen[o.grade] || 0) / n - p);
+    assert.ok(off < 4 * Math.sqrt((p * (1 - p)) / n), `${o.grade}: ${seen[o.grade]} of ${n}, said ${p}`);
+  }
+});
+
+test("the page's odds are the draw's for every grade, also when some grades have no items", async () => {
+  for (const missing of [[], ["uncommon"], ["rare", "exotic"], ["import", "exotic", "black-market"]]) {
+    const pool = POOL.filter((x) => !missing.includes(x.grade));
+    const v = await setup({ pool }).main.invoke("view");
+    for (const g of M.GRADES) {
+      const hits = {};
+      for (let i = 0; i < 1000; i++) {
+        const rolls = [(i + 0.5) / 1000, 0.5];
+        const it = M.draw(g, pool, () => rolls.shift());
+        hits[it.grade] = (hits[it.grade] || 0) + 1;
+      }
+      assert.deepEqual(hits, Object.fromEntries(v.holds[g].map((x) => [x.grade, x.chance])), `${g} without ${missing}`);
+    }
+  }
+});
+
+test("only what the pool has comes out: never a decal by code or one the player made", async () => {
+  const x = setup();
+  const gift = { kind: "decal", id: "00000000000000aa" }; // made up, as in test/gifts.test.js
+  x.inv.have.set(keyOf(gift), gift);
+  x.inv.owns = (_s, it) => it.id === gift.id || x.inv.have.has(keyOf(it));
+  const allowed = new Set(POOL.map((p) => [p.kind, p.slot, p.id].join("|")));
+  for (const g of M.GRADES) {
+    for (const c of await contents(x, 150, g)) assert.ok(allowed.has(c.split("|").slice(0, 3).join("|")), c);
+    for (const o of await x.main.invoke("items", { grade: g })) assert.ok(o.items.every((it) => it.id !== gift.id));
+  }
+  assert.deepEqual(M.odds("rare", [null, {}, { kind: "decal", id: gift.id }, { kind: "decal", id: gift.id, grade: "constructor" }]), [], "without a grade it is not in a drop");
+});
+
+test("a pool of thousands: one walk through it, every item's worth asked once, also when the list is new each time", async () => {
+  const grades = Object.keys(WORTH);
+  const big = Array.from({ length: 8000 }, (_, i) => ({ kind: "game", slot: "wheels", id: i + 1, grade: grades[i % 6] }));
+  const x = setup();
+  let pools = 0;
+  let asked = 0;
+  x.inv.pool = () => (pools++, big.map((it) => ({ ...it })));
+  x.inv.worth = () => (asked++, 100);
+  await x.main.invoke("view");
+  assert.equal(pools, 1);
+  assert.ok(asked <= big.length, `${asked} times`);
+});
+
+// ------------------------------------------------------------------ money, and what goes wrong
+
+/** the core's own money: a manager's is the club's (the test kit only knows the wallet) */
+function realMoney(x) {
+  const { Career } = require("../core/kernel/career");
+  const c = new Career({ game: { scopeGet: () => null }, currentState: () => x.state });
+  x.main.ctx.career.money = (n, note, s) => c.money(n, note, s, "drops");
+}
+
+test("a manager pays and earns with the club, a player with the wallet", async () => {
+  for (const careerType of ["manager", "player"]) {
+    const x = setup({ careerType, pool: [POOL[0]] });
+    realMoney(x);
+    const team = x.state.teams[0];
+    const v = await x.main.invoke("view");
+    x.inv.have.set(keyOf(POOL[0]), POOL[0]);
+    assert.equal((await x.main.invoke("buy", { ...v.shop[0], left: v.left })).ok, true);
+    const r = await x.main.invoke("open", { id: 1 });
+    assert.deepEqual([r.twice, r.money], [true, 30]);
+    const moved = 30 - v.shop[0].price;
+    assert.deepEqual([team.budget, x.state.wallet.balance], careerType === "manager" ? [100000 + moved, 100000] : [100000, 100000 + moved]);
+  }
+});
+
+test("a drop is never lost and never paid twice when something fails on the way", async () => {
+  const x = setup({ pool: [POOL[0]] });
+  const { inv, main } = x;
+  M.give(x.d(), "uncommon", "goal", "2026-01-01");
+  const was = { add: inv.add, worth: inv.worth, money: main.ctx.career.money };
+  const boom = () => {
+    throw new Error("made up");
+  };
+  inv.worth = boom;
+  await assert.rejects(main.invoke("open", { id: 1 }));
+  assert.equal(inv.have.size, 0, "nothing given yet");
+  inv.worth = was.worth;
+  inv.add = boom;
+  assert.equal((await main.invoke("open", { id: 1 })).why, "inventory");
+  inv.add = was.add;
+  inv.have.set(keyOf(POOL[0]), POOL[0]);
+  main.ctx.career.money = boom;
+  assert.equal((await main.invoke("open", { id: 1 })).why, "inventory");
+  assert.equal(x.d().waiting.length, 1, "still there after each of them");
+  const v = await main.invoke("view");
+  assert.equal((await main.invoke("buy", { ...v.shop[0], left: v.left })).why, "money");
+  assert.equal(x.d().waiting.length, 1);
+  assert.equal((await main.invoke("view")).left, v.left, "not counted either");
+  // the money moved, only its line in the book failed
+  main.ctx.career.money = (...a) => (was.money(...a), boom());
+  assert.equal((await main.invoke("open", { id: 1 })).money, 30);
+  assert.equal(x.state.wallet.balance, 100030);
+  assert.equal(x.d().waiting.length, 0);
+});
+
+// ------------------------------------------------------------------ in a friend's career
+
+test("somebody who lives in a friend's career: a series won there counts for them, once, and only there", () => {
+  const send = (x, o = {}) => x.main.emit("coop:friend-result", { kind: "career", pair: "p1", match: "m" + ids++, won: true, series: { us: 2, them: 1, over: true }, ...o });
+  const x = setup();
+  send(x);
+  assert.equal(x.d().waiting.length, 0, "a guest in a match, their own career is another one");
+  x.state.rlcCore.plugins.together = { v: 1, data: { role: "member", link: "p1" } };
+  send(x, { pair: "p2" });
+  send(x, { series: { us: 1, them: 1, over: false } });
+  send(x, { series: { us: 0, them: 2, over: true } });
+  assert.equal(x.d().waiting.length, 0);
+  x.state.events.push({ id: 5, stage: "done", standings: Array.from({ length: 8 }, (_, i) => ({ teamId: i + 1, placement: i + 1 })) });
+  x.state.fixtures.push({ id: 70, homeId: 1, awayId: 2, date: x.state.currentDate, eventId: 5, games: [] });
+  send(x, { match: "same" });
+  send(x, { match: "same" });
+  assert.deepEqual(x.d().waiting.map((w) => w.from), ["series"]);
+  x.main.emit("game:day-advanced", { state: x.state });
+  assert.deepEqual(x.d().waiting.map((w) => w.from), ["series", "cup"], "and their club's place in the tournament");
+  x.main.emit("coop:friend-result", { kind: "ranked", match: "r1" });
+  x.main.emit("ranked:season-over", { state: x.state, season: 1, level: 2 });
+  assert.equal(x.d().waiting.at(-1).from, "ranked", "ranked with a friend counts too");
+});
+
+// ------------------------------------------------------------------ the item on the car
+
+test("the item is on the car while its card shows, then the player's own car is back and nothing runs on", async () => {
+  const x = setup({ pool: [POOL[0]] });
+  play(x);
+  const win = windowOf(x);
+  const live = [];
+  const preset = { name: "Mine", items: { wheels: { id: 77, paint: 0 } }, colors: {}, wrap: { blue: "00000000000000bb" } };
+  let slow = 0;
+  const g = globalThis.RLC;
+  g.invoke = async (_plugin, action, look) => {
+    if (action === "state") {
+      if (slow) await wait(slow);
+      return { data: { active: 0, presets: [preset] }, club: { id: 1 }, clubKit: true };
+    }
+    live.push(action === "live" ? look.preset.items.wheels.id : action);
+    assert.equal(look.preset.wrap, undefined, "with the club's look on, no decal of one's own");
+  };
+  g.carPresets = { LOOK: { sideItems: (p) => ({ ...p.items }) }, catalogue: async () => null, itemName: () => "Wheel", slotLabel: String, paintName: String, withPic: (el) => el };
+  const real = setInterval;
+  let running = 0;
+  globalThis.setInterval = (fn, ms) => (running++, real(fn, ms));
+  const stop = globalThis.clearInterval;
+  const stopped = new Set();
+  globalThis.clearInterval = (id) => (id && stopped.add(id), stop(id));
+  try {
+    let el = await win.ingame.render("drops.main");
+    byKey(el, "drops/go")[0].click();
+    await wait(20);
+    const page = win.ingame.page("drops.main");
+    win.ingame.ig.screens.get("tab/drops.main").action("back"); // any button skips the show
+    assert.equal(page.sub.done, true);
+    await wait(20);
+    assert.deepEqual(live, [1]);
+    await wait(800);
+    assert.deepEqual(live, [1], "still on");
+    slow = 60;
+    win.ctx.ui.select("somewhere.else");
+    await wait(900);
+    assert.deepEqual(live, [1, 77], "the own car again");
+    assert.equal(page.sub, null, "not shown a second time");
+    assert.equal(stopped.size, running, "no interval is left");
+    await wait(800);
+    assert.deepEqual(live, [1, 77]);
+  } finally {
+    Object.assign(globalThis, { setInterval: real, clearInterval: stop });
+    win.restore();
+  }
+});
+
+test("performance mode: no show, the item at once; a double press opens one drop and asks once in the shop", async () => {
+  const x = setup();
+  play(x);
+  play(x);
+  const asked = [];
+  const win = windowOf(x, "en", { choose: (def) => (asked.push(def), true) });
+  const list = document.documentElement.classList;
+  list.add("rlc-lite");
+  try {
+    let el = await win.ingame.render("drops.main");
+    const [open] = byKey(el, "drops/go");
+    open.click();
+    open.click();
+    await wait(20);
+    const page = win.ingame.page("drops.main");
+    assert.equal(page.sub.done, true);
+    assert.equal(x.d().waiting.length, 1);
+    page.sub = null;
+    el = await win.ingame.render("drops.main", "shop");
+    const [buy] = byKey(el, "drops/shop/");
+    buy.click();
+    buy.click();
+    await wait(20);
+    assert.equal(asked.length, 1);
+    assert.equal(x.d().waiting.length, 2);
+  } finally {
+    list.remove("rlc-lite");
+    await wait(800);
+    win.restore();
+  }
+});
+
+test("the sign: how many wait stands on the page's entry, and without drops there is no entry", () => {
+  const x = setup();
+  play(x);
+  for (const ingame of [true, "window"]) {
+    const win = loadWindow(DIR, { ingame, language: "en", snapshot: x.main.snapshot(x.state) });
+    const tab = win.tabs.get("drops.main");
+    assert.deepEqual([tab.visible(), tab.badge(), tab.section], [true, 1, "garage"]);
+    win.restore();
+    const none = loadWindow(DIR, { ingame, language: "en", snapshot: null });
+    assert.deepEqual([none.tabs.get("drops.main").visible(), none.tabs.get("drops.main").badge()], [false, 0]);
+    none.restore();
   }
 });

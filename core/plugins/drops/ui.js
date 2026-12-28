@@ -7,6 +7,8 @@
 module.exports = function activate(ctx) {
   const PAGE = "drops.main";
   const SHOW_MS = 3000;
+  /** so long the item stays on the car at most, when nobody leaves the page */
+  const WEAR_MS = 180000;
   const { h } = ctx.dom;
   const L = (de, en) => ({ de, en });
   const t = (x, vars) => ctx.t(x, vars);
@@ -39,6 +41,7 @@ module.exports = function activate(ctx) {
     empty: L("Im Moment gibt es keine Items für Drops", "There are no items for drops at the moment"),
     inventory: L("Das Item liess sich nicht ins Inventar legen. Der Drop bleibt dir.", "The item could not be put into the inventory. You keep the drop."),
     price: L("Der Preis hat sich geändert", "The price has changed"),
+    again: L("Das ist schon gekauft", "That is bought already"),
     week: L("Diese Woche hast du schon alle gekauft", "You have bought all of them this week"),
     money: L("Dafür reicht dein Geld nicht", "You do not have enough money"),
   };
@@ -87,14 +90,17 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the item on the player's car
 
   let worn = 0;
+  /** counts the changes: a slow one never comes after a newer one */
+  let change = 0;
   const stage = () => document.querySelector("#ig-backdrop .ig-bd-car");
   async function carLook(it) {
     const g = garage();
     const v = await RLC.invoke("car-presets", "state");
-    const p = v && v.data && (v.data.presets[v.data.active] || v.data.presets[0]);
-    if (!p) return null;
+    if (!v || !v.data) return null;
+    const p = v.data.presets[v.data.active] || v.data.presets[0] || { name: "", items: {}, colors: {} };
     const items = { ...g.LOOK.sideItems(p, "blue") };
-    let wrap = p.wrap && p.wrap.blue ? { blue: p.wrap.blue } : null;
+    // (as the garage does it: the club's look goes over a decal of one's own)
+    let wrap = p.wrap && p.wrap.blue && !(v.clubKit && v.club) ? { blue: p.wrap.blue } : null;
     const d = it && ownDecal(it);
     if (d) {
       wrap = { blue: it.id };
@@ -110,28 +116,35 @@ module.exports = function activate(ctx) {
         if (bodies.length && !bodies.includes(now)) items.body = { id: bodies[0], paint: 0 };
       }
     }
-    return { v, look: { preset: { name: p.name, items, orange: null, colors: { ...(p.colors || {}) }, ...(wrap ? { wrap } : {}) }, team: "blue" } };
+    return { v, none: !v.data.presets.length, look: { preset: { name: p.name, items, orange: null, colors: { ...(p.colors || {}) }, ...(wrap ? { wrap } : {}) }, team: "blue" } };
   }
   async function dress(it) {
     if (!garage()) return;
+    const mine = ++change;
     try {
       const x = await carLook(it);
-      if (!x) return;
+      if (!x || mine !== change) return;
       if (stage()) await garage().showCar(stage(), x.look, it ? { ...x.v, clubKit: false, useBody: true } : x.v);
-      await RLC.invoke("car-presets", "live", x.look);
+      if (mine !== change) return;
+      // (without a preset the car in Rocket League is the player's own there)
+      if (!it && x.none) await RLC.invoke("car-presets", "liveStop");
+      else await RLC.invoke("car-presets", "live", x.look);
     } catch (e) {
       ctx.log.debug("the item on the car: " + (e && e.message));
     }
   }
-  function wear(page, it) {
+  const here = () => (ctx.ui.activeTab() || {}).id === PAGE;
+  /** the item is on while its card is on screen, the player's own car is back as soon as they are somewhere else */
+  function wear(page, sub) {
     clearInterval(worn);
-    dress(it);
-    // only while the item is on: the player's own car is back as soon as they are somewhere else
+    dress(sub.got.item);
+    const till = Date.now() + WEAR_MS;
     worn = setInterval(() => {
-      const at = ctx.ui.activeTab();
-      if (at && at.id === PAGE && page.sub && page.sub.got) return;
+      const shows = page.sub === sub && here() && (!sub.card || sub.card.isConnected);
+      if (shows && Date.now() < till) return;
       clearInterval(worn);
       dress(null);
+      if (!shows && page.sub === sub) page.sub = null; // it is under "Latest" from now on
     }, 700);
   }
 
@@ -158,17 +171,19 @@ module.exports = function activate(ctx) {
 
     const end = (page) => {
       clearTimeout(timer);
-      if (!page.sub || !page.sub.got || page.sub.done) return;
-      page.sub.done = true;
-      wear(page, page.sub.got.item);
+      const sub = page.sub;
+      if (!sub || !sub.got || sub.done) return;
+      if (!here()) return void (page.sub = null);
+      sub.done = true;
       page.draw();
+      wear(page, sub);
     };
     async function open(page, drop) {
       if (busy || !drop) return;
       busy = true;
       try {
         const got = await call("open", { id: drop.id });
-        page.open({ got, done: false });
+        page.open({ got, done: false, at: Date.now(), card: null });
         if (lite()) end(page);
         else timer = setTimeout(() => end(page), SHOW_MS);
         ctx.game.refresh();
@@ -178,10 +193,15 @@ module.exports = function activate(ctx) {
       busy = false;
       page.load();
     }
-    const buy = (page, x) =>
+    let asking = false;
+    function buy(page, x, left) {
+      if (asking) return;
+      asking = true;
       ctx.ui
         .choice({ title: DROP[x.grade], text: t(L("Für {price} Karrieregeld kaufen?", "Buy it for {price} of career money?"), { price: money(x.price) }), options: [{ label: L("Kaufen", "Buy"), value: true, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: false }] })
-        .then((yes) => yes && page.do(() => call("buy", x).then(() => ctx.game.refresh()), L("Gekauft. Der Drop liegt bei deinen Drops.", "Bought. The drop is with your drops.")));
+        .then((yes) => yes && page.do(() => call("buy", { ...x, left }).then(() => void ctx.game.refresh()), L("Gekauft. Der Drop liegt bei deinen Drops.", "Bought. The drop is with your drops.")))
+        .finally(() => (asking = false));
+    }
 
     const openAll = (page, grade) =>
       ctx.invoke("items", { grade }).then(
@@ -215,15 +235,16 @@ module.exports = function activate(ctx) {
     const card = (it, grade) => h("div", { class: `dr-item dr-tier-${grade}` }, pic(it), h("b", null, nameOf(it)), h("span", null, `${t(GRADE[grade])} · ${slotName(it)}`));
 
     function show(page) {
-      const { got, done } = page.sub;
-      if (!done) return { title: t(DROP[got.drop]), full: h("div", { class: `dr-show dr-tier-${got.drop}` }, box(got.drop), h("b", null, t(DROP[got.drop]))), bar: { cta: { key: "drops/skip", title: L("Überspringen", "Skip"), icon: "forward", first: true, run: () => end(page) } } };
+      const { got, done, at: began } = page.sub;
+      if (!done) return { title: t(DROP[got.drop]), full: h("div", { class: `dr-show dr-tier-${got.drop}`, style: { "--at": `${began - Date.now()}ms` } }, box(got.drop), h("b", null, t(DROP[got.drop]))), bar: { cta: { key: "drops/skip", title: L("Überspringen", "Skip"), icon: "forward", first: true, run: () => end(page) } } };
       const close = () => {
         page.sub = null;
         page.draw();
       };
+      const shown = (page.sub.card = card(got.item, got.grade));
       return {
         title: t(DROP[got.drop]),
-        left: { nodes: ui.panel(null, card(got.item, got.grade), ui.line(got.twice ? (got.money ? t(L("Hattest du schon: {n} Karrieregeld dafür", "You already had it: {n} of career money for it"), { n: money(got.money) }) : L("Hattest du schon", "You already had it")) : L("Neu in deinem Inventar", "New in your inventory"), got.twice ? "dim" : "g-up")) },
+        left: { nodes: ui.panel(null, shown, ui.line(got.twice ? (got.money ? t(L("Hattest du schon: {n} Karrieregeld dafür", "You already had it: {n} of career money for it"), { n: money(got.money) }) : L("Hattest du schon", "You already had it")) : L("Neu in deinem Inventar", "New in your inventory"), got.twice ? "dim" : "g-up")) },
         bar: { cta: { key: "drops/ok", title: L("Fertig", "Done"), icon: "check", first: true, run: close } },
       };
     }
@@ -262,7 +283,7 @@ module.exports = function activate(ctx) {
         key: (x) => x.grade,
         onPick: (x) => (at = x),
         row: (x) => ({ title: DROP[x.grade], sub: L("Für Karrieregeld", "For career money"), art: box(x.grade), side: money(x.price) }),
-        run: (x) => buy(page, x),
+        run: (x) => buy(page, x, v.left),
         detail: (x) => holds(v, x.grade),
       });
       return { left: { nodes: [ld.list, ui.panel(null, ui.line(t(L("Du kannst {n} Drops pro Woche kaufen, diese Woche noch {left}.", "You can buy {n} drops a week, {left} more this week."), { n: v.perWeek, left: v.left }), "dim"))] }, right: { nodes: ld.detail } };
@@ -291,6 +312,7 @@ module.exports = function activate(ctx) {
       parts: (v) => [{ id: "mine", title: L("Deine Drops", "Your drops"), badge: v.waiting.length || null }, { id: "shop", title: L("Shop", "Shop") }, { id: "log", title: L("Zuletzt", "Latest") }],
       view(v, part, page) {
         inside = !!page.sub;
+        at = null;
         if (page.sub && page.sub.got) return show(page);
         if (page.sub && page.sub.all) return all(page.sub);
         return part === "shop" ? shop(v, page) : part === "log" ? log(v) : mine(v, page);
