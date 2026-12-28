@@ -412,6 +412,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Forfeits in ranked.** Opponents give up when hopelessly behind, in teams by vote; you can give up in the pause menu.
 - 🛠️ **Mutators for fun matches.** Unlimited boost, gravity, ball, goals, match length and unlimited jumps in Kick Off, showmatches and your own tournaments, alone or with friends. Off by default; the host decides and friends see the rules before they join. Never in ranked, the RLCS, league matches or 6Mans, and such matches do not count for MMR, records, stats or titles. (Idea: trackscavein)
 - 🛠️ **Crowd at LAN events.** Rocket League's own crowd louder at Majors, Worlds, the EWC and other LANs, or only there. Off by default.
+- 🛠️ **Well-rehearsed teams.** ChadGPT 3v3 by Cosmic Skye plays strong opponents as one mind. Fetched on wish, off by default.
+- 🛠️ **Living transfer market.** Other clubs rebuild and spend, new organisations come in. On in new careers.
 - 🛠️ **Formats of the big events.** Opens, Majors, LCQ, Worlds and EWC with your own format, playoffs, series lengths, number of teams and places per region.
 - 🛠️ **Analysis.** Your matches in numbers and charts, and a talk about them with the assistant coach.
 - 🛠️ **Staff contracts and loans.** Candidates, contracts and experience for staff; loans for the whole squad.
