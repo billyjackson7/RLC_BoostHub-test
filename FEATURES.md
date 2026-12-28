@@ -184,7 +184,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Own ranked system** for 1v1, 2v2 and 3v3 with MMR and the real ranks.
   - At the start you choose where you begin (e.g. Champion 1) and work your way up.
   - Placement matches, streaks, top 100 leaderboards worldwide and per region; your co-op friends are on them with the MMR of their own career.
-  - 🛠️ **Ranked seasons like Rocket League** on the in-game calendar: 4 a year by default (1 to 12 a year, every X days, with the career season, or off); each new season brings a soft reset and new placement matches, a season summary by mail, and a button to reset all ranks now.
+  - 🛠️ **Ranked seasons like Rocket League** on the in-game calendar: 4 a year by default (1 to 12 a year, every X days, with the career season, or off); each new season brings a soft reset and new placement matches, a season summary by mail, and a button to reset all ranks now. In 2v2 and 3v3 a season starts at 1660 at most.
   - 🛠️ **MMR like Rocket League** (switchable): Elo-like gains, a wider search at the top (a favourite wins little and loses more), MMR per even game (default 9), every mode's top shaped like the real ladder (2v2 #1 about 2,650, 3v3 #1 about 2,090, 1v1 #1 about 1,830), soft reset or none. "Thin air" and the compact top stay as options.
   - 🛠️ **Real players:** paste a real leaderboard from your browser; its players take over the places of unknown players, pros are recognised by name.
   - ✅ **Rocket League's rank emblems**, one for every step (Bronze I to Grand Champion III, Supersonic Legend); our own emblems as a setting.
@@ -363,7 +363,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Tournament builder.** Your own events as a package (community cups, showmatches) with format, prize money and banner.
 - 📋 **Home advantage.** A fixed home arena per club with its own goal anthem.
 - 📋 **Meta patches per split.** Slightly different rules per split (ball speed, boost, arena pool).
-- 🛠️ **RLCS History.** A career through the real RLCS: 16 seasons from Season 1 (2016) to the 2027 Kick-Off with the clubs, players, regions, calendars, formats, prize money and points of the time, open qualifiers and the Rival Series with promotion and relegation included. How strong everybody is comes from the results of about 24,000 real series, and between the splits the clubs change players as they did. Archive, records, awards, titles and prize money work across every season; the arenas are the ones each season was played on, and before the end of 2019 nobody drives a Fennec. Everything is included, there is nothing to download.
+- 🛠️ **RLCS History.** A career through the real RLCS: 16 seasons from Season 1 (2016) to the 2027 Kick-Off with the clubs, players, regions, calendars, formats, prize money and points of the time, open qualifiers and the Rival Series with promotion and relegation included. How strong everybody is comes from the results of about 24,000 real series, and between the splits the clubs change players as they did. Archive, records, awards, titles and prize money work across every season; the arenas are the ones each season was played on, and before the end of 2019 nobody drives a Fennec. Everything is included, there is nothing to download. Ranked has the ranks and MMR of the year, from Prospect in 2016 to Supersonic Legend.
   - rosters as they were, free (players stay, leave and sign between seasons) or from a fantasy draft with your own picks;
   - the bot system (V1, V2, V3 or BoostHub's own bot) picked at the start, like in every other career;
   - clubs of any season in Kick Off, against each other or today's clubs; a folder for your own club logos, per season too.
@@ -391,7 +391,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Rocket League stays open** after series and training; the next match starts in the already open game, and the game comes to the front for the next drill. The drill's loading screen is in the BoostHub look.
   - a match of another team size (a 1v1 or 2v2 ranked game after a 3v3 series) restarts Rocket League first, so it never loads into the old lobby.
 - 🛠️ **No restart for a new arena.** A new series in another arena no longer restarts Rocket League for the event posters (optional: restart for the new posters).
-- ✅ **Sim the rest.** Simulate a running match to the end from its current state.
+- ✅ **Sim the rest.** Simulate a running match to the end from its current state. "Set result" enters a result of your own instead, in Rocket League and in the hub.
 - ✅ **Car presets.** Up to 8 looks of your own (body, decal, wheels, boost, trail, goal explosion, paints), starting from a pro's look, in Kick Off as "My car".
   - New editor: the car in 3D on the left, the parts on the right, preview as you move onto them.
   - Club stickers, colours, paint finish and rims right on the car.

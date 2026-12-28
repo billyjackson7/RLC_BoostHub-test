@@ -9,6 +9,25 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Ranks of the time, clan tags for every team, sturdier bots and more** *(built, not released; tests and the plugin's self test pass; not seen in Rocket League yet)*
+- **RLCS History has the ranks of its time** (Will, Mr Figg, issues 121 and 129): Prospect to Grand Champion in 2016, Bronze to Grand Champion from 2017 on, Supersonic Legend only since the game is free. MMR, rank names, emblems and season rewards change with the years, also in a career that goes on from one system to the next. Part of the old MMR limits is estimated, the sources are in docs/research/ranks-by-date.md. Careers of today stay as they are.
+- **A new ranked season starts at 1660 at most** in 2v2 and 3v3, for you and for the whole ladder (jalon, issue 126). Before, somebody with 2000 began the next season at about 1890. 1v1 is unchanged, and the reset can still be switched off.
+- **Rank S in 6Mans with a big club's contract** (issue 125): for you and for who signed with you, also if you are at such a club already. Small clubs change nothing, and nobody loses the rank again when the contract ends.
+- **Every player wears the clan tag of their team** (issue 123), in running careers too. A transfer changes it at once, clans of friends are for players without a team, and no two teams of a region share a tag. Your own choices stay.
+- **The D-pad works again in the plain RL Career Hub** when BoostHub is installed (issue 132). Our plugin only touches the keys for tactics and kickoff calls in matches BoostHub started.
+- **Bots that Windows does not let start** ("A community bot crashed while starting", often in the second game of a series): BoostHub starts RLBot's server anew and tries the match once more. Not in matches with friends yet.
+- **The first kickoff waits up to 45 seconds** for bots that take long to load. Press again after 10 seconds to start without them.
+- **An empty message no longer switches off** how a bot plays in the team for the rest of the match, and logs/bots-relay.log says who closed a bot's connection.
+- **From slipz's pull request 124,** built anew on this version, with thanks for the ideas and the first version:
+  - Alt+B opens the browser in the menu inside Rocket League too, and the mouse takes over from the controller right away there. The menu does less work, and Performance mode calms it as well.
+  - "Sim the rest" gives shots, saves and points that fit the time that was left and the players' MMR.
+  - "Set result" on the hub's match screen, with "Make realistic" and "Randomize match".
+  - Road to Pro: prize money, bonuses and signing grants go into your wallet from now on. Cups share out their prize by place and show how, so the winner of a bigger cup gets less than before.
+  - Road to Pro: pro events invite a free agent only once they have shown something. Open sign-ups and your own cups are open as before.
+  - Road to Pro: new cups up to Champion III, up to Grand Champion I and from Grand Champion I.
+  - Road to Pro's Discord: answers that fit the message, clearer news of 6Mans upsets, and the reactions no longer cover "Reply".
+- **Fix: a co-op friend's place in their profile** does not jump after a season's reset.
+
 **Intro before a grand final, and your own walkout music** (Will, issue 108) *(released in v0.3.0-beta.30; tests pass; clicked through in a browser preview in both looks, with films and with a controller stand-in; not seen in the hub or in Rocket League yet)*
 - **Your team's best scenes before a grand final.** Up to five moments from your saved clips, those of the same event first, then your team, its players and its way to the final. In player and manager careers, also in the World Cup (your nation), in 1v1 and 2v2, and in the cups of Road to Pro.
 - **It never holds up the match.** It runs while Rocket League loads and ends the moment the match is ready. Mouse, keyboard or controller skip it at once.
