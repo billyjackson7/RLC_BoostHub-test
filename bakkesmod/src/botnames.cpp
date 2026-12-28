@@ -73,6 +73,15 @@ std::string plain(const std::string& utf8) {
 	return out;
 }
 
+std::string bare(const std::string& name) {
+	std::string s = name;
+	const size_t tag = s.empty() || s[0] != '[' ? std::string::npos : s.find("] ");
+	if (tag != std::string::npos && tag + 2 < s.size()) s = s.substr(tag + 2);
+	const size_t role = s.rfind(" | ");
+	if (role != std::string::npos && role > 0) s = s.substr(0, role);
+	return s;
+}
+
 std::string asGameReads(const std::string& utf8) {
 	std::string out;
 	for (char ch : utf8) {
@@ -121,6 +130,20 @@ std::vector<Rename> plan(const std::vector<Bot>& bots, int myTeam, const std::ve
 			if (settled[i]) continue;
 			for (size_t k = 0; k < names.size(); k++)
 				if (!taken[k] && (bots[i].name == broken[k] || plain(bots[i].name) == names[k])) {
+					taken[k] = true;
+					settled[i] = true;
+					want.push_back({i, names[k]});
+					break;
+				}
+		}
+		// the right name with a crew role behind it or a clan tag in front ("X | Tester"): with two of them in a team the next
+		// free name would be the other one's, and with it their goals, title and decal
+		for (size_t i : ours) {
+			if (settled[i]) continue;
+			const std::string have = plain(bare(bots[i].name));
+			if (have.empty()) continue;
+			for (size_t k = 0; k < names.size(); k++)
+				if (!taken[k] && (have == bare(names[k]) || bare(bots[i].name) == bare(broken[k]))) {
 					taken[k] = true;
 					settled[i] = true;
 					want.push_back({i, names[k]});
