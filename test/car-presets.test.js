@@ -582,7 +582,9 @@ test("the editor's view: your own setup and the club colours", () => {
   assert.deepEqual(v.own.blue.items.wheels, { id: 1580, paint: 3 });
   assert.deepEqual(v.own.blue.colors, { primary: "#2463c9", secondary: "#ffffff" });
   assert.deepEqual(v.own.orange, v.own.blue, "no orange of your own: your blue");
-  assert.deepEqual(v.club, { name: "Team Vitality", primary: "#ffe600", secondary: "#000000" });
+  const { blue, orange, ...club } = v.club; // what each team wears: test/car-presets-club.test.js
+  assert.deepEqual(club, { name: "Team Vitality", primary: "#ffe600", secondary: "#000000" });
+  assert.deepEqual([blue, orange], Array(2).fill({ primary: "#ffe600", secondary: "#000000", away: false }));
   assert.equal(setup().actions.state().club, null, "a club without colours");
   assert.equal(setup().actions.state().own, null, "no item mod setup");
 });

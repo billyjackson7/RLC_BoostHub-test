@@ -31,6 +31,22 @@ module.exports = function mates(ctx, api) {
     }
   };
 
+  /**
+   * The club's colours are on and this side wears the away ones: a team mate the game built in the club's main colours
+   * wears them too, else one team would drive in two colours. Any other look (a pro's own) stays theirs.
+   */
+  function sameKit(car, state, player, team, club) {
+    const old = car && car.type === "rlbot" && car.livery;
+    if (!old || !Array.isArray(old.primary) || !api.isCareer(state) || !player || !api.kitNow) return;
+    if (Number(team) === 1 || !(player.teamId === state.userTeamId || (club && club.id === sideTeam(state)))) return;
+    const kit = api.kitNow(state);
+    const worn = kit && kit.blue;
+    if (!worn || !worn.away || !kit.primary.every((v, i) => Math.abs(v - Number(old.primary[i])) <= 2)) return;
+    car.livery = { ...old, primary: worn.primary, secondary: worn.secondary };
+    delete car.livery.teamColorId;
+    delete car.livery.customColorId;
+  }
+
   /** the preset a player drives in a match on the user's side, or null */
   function presetFor(state, player, club) {
     if (!api.isCareer(state) || !player || player.id == null || player.id === state.userPlayerId) return null;
@@ -51,6 +67,7 @@ module.exports = function mates(ctx, api) {
       if (told) soon(); // nobody may be left who drives a preset: the plugin forgets the last match's
     }
     last = now;
+    sameKit(car, state, player, team, club);
     const preset = presetFor(state, player, club);
     if (!preset || !car || typeof car !== "object") return car;
     const cat = api.cat();

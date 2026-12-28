@@ -193,7 +193,7 @@ test("garage: a new name reaches the preset of now, focused colours keep their c
   assert.match(garage, /const now = presets\(\)\[at\];/, "the garage reads its presets anew while a name is typed");
   assert.match(garage, /list: key }\)\.list, id, true\)/);
   assert.ok(!read("plugins", "ingame", "css", "select.css").includes(".gr-paint"), "the red light would paint over the colour one stands on");
-  assert.match(read("plugins", "car-presets", "main.js"), /"state", \(\) => \{[\s\S]{0,140}\}, \{ duringMatch: true \}/);
+  assert.match(read("plugins", "car-presets", "main.js"), /"state", \(p\) => \{[\s\S]{0,240}\}, \{ duringMatch: true \}/);
 });
 
 test("menu: Tab does what the page says it does, and opens the friends where it says nothing", () => {
