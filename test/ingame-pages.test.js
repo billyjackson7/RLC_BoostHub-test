@@ -217,3 +217,27 @@ test("ingame: another topic of the settings starts without the search of the one
   assert.equal(see("hub").sig, next.sig, "nothing left to draw a second time");
   assert.equal(see("rl").field.attrs.value, "", "and it does not come back");
 });
+
+test("ranked result: \"To Ranked\" leads to the ranked page, whatever lies below it", () => {
+  const did = [];
+  const any = () => new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => "" : any()), apply: () => any() });
+  const h = (tag, props, ...kids) => ({ tag, props: props || {}, kids });
+  const ig = { h, L: (de, en) => ({ de, en }), t: (x) => (x && x.en) || x, lite: true, keys: () => [], btn2: () => null, rankedName: () => "3v3", openPage: (id) => did.push("page " + id) };
+  const was = { RLC: globalThis.RLC, raf: globalThis.requestAnimationFrame, st: globalThis.setTimeout };
+  globalThis.RLC = { ranked: any(), ingame: {} };
+  globalThis.requestAnimationFrame = () => 0;
+  globalThis.setTimeout = () => 0;
+  try {
+    require(path.join(UI, "result.js"))({ ig: new Proxy(ig, { get: (o, k) => (k in o ? o[k] : any()) }), icon: () => null, ui: any(), events: any(), game: any(), focus: any() });
+    const page = globalThis.RLC.ingame.result({ won: true, mode: 3, before: 1405, mmr: 1441, delta: 36, score: [5, 4], placed: false, placement: { of: 10, played: 1 }, rankAfter: {}, rankBefore: {}, lines: [], blue: [], orange: [], mates: [], opps: [], board: [] }, () => did.push("close"), { classList: { add() {} } });
+    const find = (n) => (!n || typeof n !== "object" ? null : Array.isArray(n) ? n.map(find).find(Boolean) : n.props && n.props["data-focus-key"] === "result/close" ? n : find(n.kids));
+    const button = find(page);
+    assert.ok(button, "the button is there");
+    button.props.onclick();
+    assert.deepEqual(did, ["close", "page ranked.play"]);
+  } finally {
+    globalThis.RLC = was.RLC;
+    globalThis.requestAnimationFrame = was.raf;
+    globalThis.setTimeout = was.st;
+  }
+});
