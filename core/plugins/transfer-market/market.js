@@ -266,7 +266,7 @@ function change(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */
     const hole = seller && w.info(seller).line.includes(c.p);
     x.move(c.p, seller, club, fee, 1 + Math.floor(x.rand() * 3), wage);
     // the other way round for the one who goes: to the seller, who has a place now, else he sits, else he is free
-    if (hole && num(out.rating) >= num(c.p.rating) - 5 && !g.block(s, seller, out)) {
+    if (hole && num(out.rating) >= num(c.p.rating) - 5 && !g.block(s, seller, out) && wouldGo(w, g, out, seller)) {
       const back = Math.min(g.round(s, g.value(s, out) * 0.8), Math.max(0, num(seller.budget) * 0.75));
       if (affords(w, g, seller, back, num(out.wage))) {
         x.move(out, club, seller, back, 1 + Math.floor(x.rand() * 2), g.wage(s, out));

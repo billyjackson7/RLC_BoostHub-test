@@ -183,6 +183,25 @@ test("transfer market: the user's club, the user, co-op friends and players in t
   }
 });
 
+test("transfer market: a year of windows sends no good player to a smaller region, and brings talents to the big ones", () => {
+  let up = 0;
+  for (let seed = 1; seed < 25; seed++) {
+    const s = world();
+    const g = game();
+    for (const p of s.players) if (p.home === "sam" && p.id % 2) p.age = 18;
+    const mid = new M.World(s).mid("eu");
+    const real = g.transfer;
+    g.transfer = (st, p, from, to, ...rest) => {
+      const was = from ? from.region : p.home;
+      if (to && to.region === "sam" && was !== "sam" && p.home !== "sam") assert.ok(p.rating < mid - 3, `${p.rating} from ${was} to sam`);
+      if (to && to.region !== "sam" && was === "sam") up++;
+      real(st, p, from, to, ...rest);
+    };
+    windowOf(s, { wants: {}, seen: true }, g, rng(seed * 6133));
+  }
+  assert.ok(up > 3, `${up} talents`);
+});
+
 test("transfer market: squads stay whole and nobody spends money he does not have, over many windows", () => {
   const s = world();
   const g = game();
