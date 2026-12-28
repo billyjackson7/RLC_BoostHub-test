@@ -42,8 +42,8 @@ function useSystem(top) {
   return system;
 }
 
-const todayBounds = (mode) => (Number(mode) === 1 ? BOUNDS.solo : BOUNDS.team);
-const bounds = (mode) => (system ? system.limits[Number(mode)] : todayBounds(mode));
+/** the limits of today's ranks, whatever system is in use (an old one: eras.js rankIn, or lo and hi of rankOf) */
+const bounds = (mode) => (Number(mode) === 1 ? BOUNDS.solo : BOUNDS.team);
 /** how much an MMR gap means: Elo scale per mode (1v1 is compressed) */
 const scaleOf = (mode) => (Number(mode) === 1 ? 320 : 400);
 
@@ -70,7 +70,7 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 /** the rank of an MMR: { i, t, n, div (1-4, 0 for SSL), lo, hi }; in an old system also `at`, its place in it from 0 */
 function rankOf(mmr, mode) {
   if (system) return E.rankIn(system, num(mmr, 0), Number(mode));
-  const b = todayBounds(mode);
+  const b = bounds(mode);
   const m = num(mmr, 0);
   let i = 0;
   for (let k = b.length - 1; k >= 0; k--) {
@@ -99,7 +99,7 @@ function mmrOfTier(i, mode) {
   return todayStart(i, mode);
 }
 function todayStart(i, mode) {
-  const b = todayBounds(mode);
+  const b = bounds(mode);
   const k = clamp(Math.round(num(i, 0)), 0, SSL);
   return k < SSL ? Math.round(b[k] + (b[k + 1] - b[k]) * 0.3) : b[k] + 20;
 }
