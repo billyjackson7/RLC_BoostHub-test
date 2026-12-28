@@ -822,10 +822,11 @@ module.exports = function activate(ctx) {
   function mixedMail(state, t, fx, vars) {
     const m = t.mixed;
     if (!m.me) return;
+    const mates = MIX.friendsOf(state, m);
     const nm = (id) => (playerOf(state, id) || { name: "?" }).name;
     const team = m.teams[m.me.team] || { players: [] };
     const v = Object.assign({ player: nm(m.me.id), captain: nm(team.captain), team: team.name, players: team.players.map(nm).join(", ") }, vars, { teams: m.teams.length });
-    if (m.me.captain && m.size === 2) return fx.mail(say(C.TEXT.duoTitle, v), say(C.TEXT.duoBody, v));
+    if (m.me.captain && m.size === 2) return fx.mail(say(C.TEXT.duoTitle, v), say(C.TEXT.duoBody, v) + (mates.length ? " " + say(C.TEXT.duoFriend, { friend: mates.map(nm).join(", ") }) : ""));
     if (m.me.captain) return fx.mail(say(isManager(state) ? C.TEXT.captainTitleM : C.TEXT.captainTitle, v), say(C.TEXT.captainBody, v));
     if (!m.draft) return fx.mail(say(C.TEXT.calledTitle, v), say(C.TEXT.calledBody, v));
     const i = m.draft.picks.findIndex((x) => x.id === m.me.id);
@@ -1391,9 +1392,17 @@ module.exports = function activate(ctx) {
 
   /**
    * the clubs' places of a finished tournament. Drafted rosters are no club's result: only the user's own place counts
-   * (his team is carried by his club); a clash is won by a camp, its clubs share the first place.
+   * (his team is carried by his club); a clash is won by a camp, its clubs share the first place. On the hub of a friend
+   * who lives in this career "the user" of the event is its host: the place is his too when he was in that team, and
+   * only then.
    */
-  const finishedPlacings = (s, t) => t.result.placings.filter((p) => !t.mixed || (p.teamId === s.userTeamId && !!t.mixed.me)).map((p) => ({ teamId: p.teamId, place: p.place, prize: p.prize || 0 }));
+  const guestIn = (s, t) => !!t.mixed && !!t.mixed.me && s.mode === "player" && t.mixed.me.id !== s.userPlayerId && (MIX.playersOf(t.mixed.teams ? t.mixed : null) || t.mixed.players || null);
+  const finishedPlacings = (s, t) => {
+    const team = guestIn(s, t);
+    if (team) return team.includes(s.userPlayerId) && t.result.own ? [{ teamId: s.userTeamId, place: t.result.own.place, prize: t.result.own.prize || 0 }] : [];
+    return ownPlacings(s, t);
+  };
+  const ownPlacings = (s, t) => t.result.placings.filter((p) => !t.mixed || (p.teamId === s.userTeamId && !!t.mixed.me)).map((p) => ({ teamId: p.teamId, place: p.place, prize: p.prize || 0 }));
 
   // for other plugins: what runs and what the user hosted
   ctx.services.provide("tournaments", {

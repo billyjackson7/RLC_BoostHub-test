@@ -161,7 +161,7 @@ module.exports = function activate(ctx) {
       el.classList.add("g-two");
       el.append(ig.head(L("Spielen", "Play"), [f.club, f.date].join(" • "), () => up("root")));
       el.append(h("div", { class: "g-left" }, ig.sec(L("Wie willst du spielen?", "How do you want to play?")), cards.length > 4 && cards.length > own ? ig.scroll("play/cards", h("div", { class: "g-cards g-tight" }, cards.map((c, i) => ig.card({ ...c, i })))) : h("div", { class: ["g-cards", cards.length > 3 && "g-tight"] }, cards.map((c, i) => ig.card({ ...c, i })))));
-      const mates = today && ig.withYou ? ig.withYou() : null;
+      const mates = (today || (ig.guest && ig.guest())) && ig.withYou ? ig.withYou() : null;
       if (mates) el.append(mates);
       const w = d.over || mates ? null : week(d);
       if (w) el.append(h("div", { class: "g-right g-low" }, ig.sec(L("Deine Woche", "Your week")), w));

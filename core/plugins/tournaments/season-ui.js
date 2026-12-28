@@ -349,6 +349,9 @@ function createSeason(kit) {
         refresh();
       });
   }
+  const FRIEND = L("Dein Freund", "Your friend");
+  /** what happens to a co-op friend in the draft of a duo (mixed.js) */
+  const KEPT = L("Niemand nimmt dir deinen Freund weg, bis du gewählt hast. Nimmst du jemand anderen, geht er zu dem Captain, der ihn wollte.", "Nobody takes your friend before you have picked. If you pick somebody else, they go to the captain who wanted them.");
   const POT = { 0: L("Rookies", "Rookies"), 1: L("Veteranen", "Veterans") };
 
   function teams(d, done) {
@@ -389,9 +392,9 @@ function createSeason(kit) {
             .map((p) =>
               h(
                 "button",
-                { class: ["ts-pp", p.can && "can"], disabled: !p.can || D.busy, "data-focus-key": `draft/${p.id}`, onclick: () => pick(d, p, done) },
+                { class: ["ts-pp", p.can && "can", p.friend && "friend"], disabled: !p.can || D.busy, "data-focus-key": `draft/${p.id}`, onclick: () => pick(d, p, done) },
                 h("span", { class: "ts-rt num" }, String(p.rating)),
-                h("span", { class: "ts-pn" }, h("b", null, p.name), h("small", null, [p.clubName, p.nation, p.age ? t(L("{n} Jahre", "age {n}"), { n: p.age }) : null].filter(Boolean).join(" · "))),
+                h("span", { class: "ts-pn" }, h("b", null, p.name, p.friend ? h("em", null, t(FRIEND)) : null), h("small", null, [p.clubName, p.nation, p.age ? t(L("{n} Jahre", "age {n}"), { n: p.age }) : null].filter(Boolean).join(" · "))),
                 p.can ? h("span", { class: "ts-pick" }, t(L("Draften", "Draft"))) : null
               )
             ),
@@ -399,11 +402,12 @@ function createSeason(kit) {
       )
     );
     const note = dr.turn ? null : h("p", { class: "ts-dim" }, t(L("Sag zuerst zu, dann beginnt der Draft.", "Accept first, then the draft begins.")));
-    return h("div", { class: "ts-draft" }, h("div", null, note, pool), grid);
+    const kept = dr.pool.some((p) => p.friend) ? h("p", { class: "ts-dim" }, t(KEPT)) : null;
+    return h("div", { class: "ts-draft" }, h("div", null, note, kept, pool), grid);
   }
 
   // for another menu (the "ingame" plugin draws the season in its own look): every name and the lines about an event
-  const text = { ACT, TIER, ROSTER, DUOS, FORMAT, ABOUT, HOW, POT };
+  const text = { ACT, TIER, ROSTER, DUOS, FORMAT, ABOUT, HOW, POT, FRIEND, KEPT };
   return { render, teams, P, range, formatText, row, text, rosterText, aboutText, where };
 }
 
@@ -506,6 +510,7 @@ const CSS = `
 .ts-rt { font-size: 24px; font-weight: 800; text-align: center; }
 .ts-pn { display: flex; flex-direction: column; min-width: 0; }
 .ts-pn b { font-size: 16px; font-weight: 700; }
+.ts-pn em { margin-left: 9px; color: var(--rlc-gold); font-size: 12px; font-style: normal; font-weight: 700; }
 .ts-pn small { overflow: hidden; color: var(--rlc-text-dim); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .ts-pick { padding: 7px 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; font-size: 13px; font-weight: 650; }
 .ts-pp.can:hover .ts-pick, .ts-pp.can.gp-focus .ts-pick { border-color: var(--rlc-gold); color: var(--rlc-gold); }

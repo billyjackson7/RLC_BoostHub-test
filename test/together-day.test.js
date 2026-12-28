@@ -72,3 +72,67 @@ test("a match day of two people: the plan, the goal, the locker room, and the da
     else globalThis.__rlcIngameHost = before;
   }
 });
+
+test("a drafted team of two people from different clubs: seated, ready, one locker room, and the guest's view of it", async () => {
+  const before = globalThis.__rlcIngameHost;
+  const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  const T = (id, ids) => ({ id, name: "Club" + id, region: "eu", playerIds: ids, lineup: ids.slice(0, 3) });
+  const s = { mode: "player", userPlayerId: 1, userTeamId: 10, season: 1, currentDate: "2026-04-04", pendingMatch: null, wallet: { balance: 50000 }, players: [1, 2, 7, 21, 22, 23, 31, 32].map((id) => ({ id, name: "P" + id, teamId: id > 30 ? 30 : id === 2 || id > 20 ? 20 : 10, wage: 1000, followers: 1000, morale: 70, rating: 70, form: 0 })), teams: [T(10, [1, 7]), T(20, [2, 21, 22, 23]), T(30, [31, 32])], fixtures: [{ id: 5, homeId: 10, awayId: 30, date: "2026-04-04", eventId: 1, games: [], played: false, rlcEvent: { owner: "tournaments", mixed: true, lineups: { 10: [1, 2], 30: [31, 32] } } }], events: [], rlcCore: { plugins: {} } };
+  const actions = {}, on = {}, hooks = {}, pushed = [], money = []; let mod = null; const box = {}; const sent = [], seats = [];
+  const L = { addDays, lineupFor: (st, t) => t.lineup, sideLineup: () => [1, 7], completeTransfer: (st, p, a, b) => { a.playerIds = a.playerIds.filter((x) => x !== p.id); b.playerIds.push(p.id); p.teamId = b.id; } };
+  const peers = [{ id: "p1", mine: true, here: true, together: true, pid: 2, name: "ale", online: true, linked: true }];
+  const coop = { peers: () => peers, fast: (id, type, body) => (sent.push([type, JSON.parse(JSON.stringify(body))]), true), send: async () => true, seat: (x) => (seats.push(x), true), introduction: () => "", me: () => ({ name: "x" }), startMatch: async () => ({ ok: true }) };
+  globalThis.__rlcIngameHost = {};
+  const bad = [];
+  const ctx = {
+    log: { info() {}, warn: (...a) => bad.push(a), error: (...a) => bad.push(a) },
+    store: { define: (d) => ({ get: () => (box.v = box.v || d.defaults()), has: () => true }) },
+    data: null, services: { has: (n) => n === "coop", get: () => coop, provide() {} }, settings: { get: () => 30 },
+    game: { state: () => s, get: (a, b) => (a === "league" ? L[b] : undefined), save() {}, matchRunning: () => false },
+    career: { modify: (k, fn) => (mod = fn), money: (n, note) => (money.push([n, note]), (s.wallet.balance += n), true), train: (xp) => pushed.push(["xp", xp]), news: (x) => pushed.push(["news", x.headline]), post: (x) => pushed.push(["post", x.text]) },
+    hooks: { has: () => true, around: (id, fn) => (hooks[id] = fn), after() {} }, events: { on: (n, f) => (on[n] = on[n] || []).push(f), emit() {} },
+    actions: { register: (n, f) => (actions[n] = f) }, ui: { push: (n, x) => pushed.push([n, x]) }, t: (x, v) => String(x.en || x).replace(/\{(\w+)\}/g, (_, k) => (v || {})[k]),
+  };
+  const off = require("../core/plugins/together/main.js")(ctx);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    on["game:career-loaded"].forEach((f) => f({ state: s }));
+    await wait(1300);
+    on["coop:message"].forEach((f) => f({ id: "p1", type: "w:hello", body: { v: 1, rev: 0 } }));
+    await wait(200);
+    const doo = (b) => actions.do(b);
+    const ale = (type, body) => on["coop:message"].forEach((f) => f({ id: "p1", type, body }));
+    const v = () => actions.view();
+
+    // the host's team, with the friend of another club in it
+    const m = v().match;
+    assert.deepEqual([m.id, m.mine, m.theirs, m.guest, m.lead, m.starts, m.bench], [5, true, false, false, 1, [1, 2], false]);
+    assert.deepEqual(m.who.map((p) => [p.pid, p.club, p.foe]), [[1, 10, false], [2, 20, false]]);
+    await wait(1100);
+    assert.ok(seats.some((x) => x.join() === "p1"), "the friend sits in the party of the one who starts it");
+    ale("m:ready", { id: 5 });
+    assert.equal(v().match.who[1].ready, true);
+
+    const line = (id, g) => ({ id, name: "P" + id, goals: g, assists: 1, saves: 1, shots: 2, points: 100 });
+    Object.assign(s.fixtures[0], { played: true, homeWins: 2, awayWins: 0, games: [1, 2].map(() => ({ homeGoals: 3, awayGoals: 1, homeLines: [line(1, 2), line(2, 1)], awayLines: [line(31, 1), line(32, 0)] })) });
+    await wait(1700);
+    assert.deepEqual(v().club.locker.asked, [1, 2], "one locker room for both");
+    ale("c:do", { what: "vote", pid: 1 });
+    assert.equal(v().club.locker.votes[2], 1, "the friend votes in it, from another club");
+    assert.ok(!v().club.locker.closed);
+    doo({ what: "vote", pid: 2 });
+    assert.equal(v().club.locker.closed, true);
+
+    // the other way round: a team the friend's club carries, with me in it: a guest's match, the friend starts it
+    s.fixtures.push({ id: 6, homeId: 20, awayId: 30, date: s.currentDate, eventId: 1, games: [], played: false, rlcEvent: { owner: "tournaments", mixed: true, lineups: { 20: [2, 1], 30: [31, 32] } } });
+    const g = v().match;
+    assert.deepEqual([g.id, g.mine, g.theirs, g.guest, g.lead, g.starts, g.bench], [6, false, false, true, 2, [2, 1], false]);
+    assert.equal(actions.ready().ok, true);
+    assert.deepEqual(sent.filter((x) => x[0] === "m:ready").pop()[1], { id: 6 });
+    assert.deepEqual(bad, [], "nothing went wrong on the way");
+  } finally {
+    off();
+    if (before === undefined) delete globalThis.__rlcIngameHost;
+    else globalThis.__rlcIngameHost = before;
+  }
+});

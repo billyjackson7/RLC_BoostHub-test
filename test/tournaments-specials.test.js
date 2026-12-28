@@ -251,6 +251,117 @@ test("mixed duos: in his region the user always has a place and picks his partne
   assert.ok(m.teams.every((x) => x.players.every((id) => state.teams.find((c) => c.id === playerIn(state, id).teamId).region === "eu")), "friends of the region");
 });
 
+/** Mixed Duos with a friend of the career together (coop/main.js marks his player: rlcCoop), up to the user's turn; since: what happened to him after the invitation */
+function duos(user, friend, more = {}, since = {}) {
+  const state = career({ mode: "player", user });
+  if (friend != null) Object.assign(playerIn(state, friend), { rlcCoop: "f1" }, more);
+  const data = T.newData();
+  const t = C.instantiate(state, data, planned(state, "mixed-duos"), ctxOf(state));
+  assert.equal(t.mixed.teams.length, 16);
+  Object.assign(playerIn(state, friend) || {}, since);
+  const env = { rand: () => rng(8), fx: null };
+  T.answerInvite(state, data, t.id, true, env);
+  assert.ok(M.onClock(t.mixed));
+  return { state, data, t, m: t.mixed, pick: (id) => T.draftPick(state, data, t.id, id, env) };
+}
+function finished({ state, t, m }) {
+  assert.ok(m.draft.done);
+  assert.equal(m.teams.length, 16, "the field keeps its size");
+  assert.equal(m.draft.holds, undefined);
+  checkTeams(state, m, 2);
+  assert.deepEqual(t.invites.map((r) => r.teamId).sort(), m.teams.map((x) => x.carrier).sort());
+}
+const partners = (m) => m.teams.map((x) => x.players.join("+")).sort();
+
+test("mixed duos: a friend of the career together can always be picked: a club mate, another club, any rating, another captain", () => {
+  for (const [what, user, friend, more] of [["club mate", 24, 71, {}], ["club mate of a strong user", 2, 5, {}], ["another club, a low rating", 24, 78, { rating: 31 }], ["another captain", 24, 1, {}]]) {
+    const d = duos(user, friend, more);
+    if (what === "another captain") assert.ok(d.m.teams.some((x) => x.captain === friend));
+    const pool = M.view(d.state, d.t).draft.pool;
+    assert.deepEqual([pool[0].id, pool[0].friend, pool[0].can], [friend, true, true], `${what}: first in the list, marked`);
+    assert.equal(pool.filter((p) => p.id === friend).length, 1, what);
+    assert.ok(pool.slice(1).every((p) => !p.friend && (!p.can || p.club !== user)), `${what}: nobody else of the own club`);
+    assert.ok(d.pick(friend).ok, what);
+    finished(d);
+    assert.deepEqual(M.teamOf(d.t, user).players, [d.state.userPlayerId, friend], what);
+    assert.deepEqual(M.playersOf(d.m), [d.state.userPlayerId, friend]);
+  }
+});
+
+test("mixed duos: no captain takes the friend before the user has picked; left, he goes to the one who wanted him", () => {
+  // the user is the best and picks last; his club mate 5's place in the draft came long before
+  const kept = duos(1, 5);
+  assert.equal(kept.m.draft.holds.length, 1);
+  const { team, id } = kept.m.draft.holds[0];
+  assert.equal(id, 5);
+  const second = kept.m.teams[team].players[1];
+  assert.ok(second && second !== 5, "that captain plays with his second choice for now");
+  assert.ok(!kept.m.draft.picks.some((x) => x.id === 5));
+  assert.ok(kept.pick(5).ok);
+  finished(kept);
+  assert.equal(kept.m.teams[team].players[1], second);
+
+  const left = duos(1, 5);
+  assert.ok(left.pick(M.choices(left.state, left.m)[1]).ok);
+  finished(left);
+  assert.deepEqual(left.m.teams[team].players, [left.m.teams[team].captain, 5], "the draft as it would have been");
+  assert.ok(!left.m.teams.some((x) => x.players.includes(second)), "his second choice is free again");
+
+  // a friend who leads a team keeps it when the user takes somebody else; one nobody wanted is nobody's partner
+  const lead = duos(24, 1);
+  lead.pick(M.choices(lead.state, lead.m)[1]);
+  finished(lead);
+  assert.equal(lead.m.teams.find((x) => x.players.includes(1)).captain, 1);
+  const weak = duos(24, 78, { rating: 31 });
+  weak.pick(M.choices(weak.state, weak.m)[1]);
+  finished(weak);
+  assert.ok(!weak.m.teams.some((x) => x.players.includes(78)));
+});
+
+test("mixed duos: said yes and never picked: the friend it is; a no in the middle of it leaves whole teams", () => {
+  const late = duos(1, 5);
+  M.runDraft(late.state, late.m, rng(3), false);
+  assert.deepEqual(M.playersOf(late.m), [1, 5]);
+  const no = duos(1, 5);
+  M.withoutUser(no.state, no.m, ctxOf(no.state), rng(3));
+  assert.ok(no.m.draft.done && !no.m.draft.holds && no.m.me === null);
+  checkTeams(no.state, no.m, 2);
+  assert.ok(no.m.teams.some((x) => x.players.includes(5)), "the captain who wanted him has him");
+});
+
+test("mixed duos: an injured or retired friend is not offered; without a friend the draft is what it was", () => {
+  for (const more of [{ absence: { until: "2027-12-31" } }, { retired: true }])
+    for (const [user, friend] of [[24, 71], [24, 78], [24, 1]]) {
+      const d = duos(user, friend, {}, more);
+      assert.deepEqual(M.friendsOf(d.state, d.m), []);
+      assert.ok(!M.choices(d.state, d.m).includes(friend));
+      assert.equal(d.pick(friend).ok, false);
+      assert.ok(M.view(d.state, d.t).draft.pool.every((p) => !p.friend));
+    }
+  // (what this draft gave before friends could be picked)
+  const d = duos(24, null);
+  d.pick(M.choices(d.state, d.m)[0]);
+  finished(d);
+  assert.deepEqual(partners(d.m), ["1+21", "10+18", "13+17", "16+20", "19+15", "22+14", "25+12", "28+9", "31+11", "34+6", "37+5", "4+24", "40+8", "43+3", "7+23", "70+2"]);
+  // other drafts keep "no club mates", with a friend too
+  const state = career({ mode: "player", user: 2 });
+  playerIn(state, 5).rlcCoop = "f1";
+  const t = C.instantiate(state, T.newData(), planned(state, "captains-draft"), ctxOf(state));
+  assert.deepEqual(M.friendsOf(state, t.mixed), []);
+});
+
+test("mixed duos: a draft that is over in a running career stays as it is", () => {
+  const d = duos(24, null);
+  d.pick(M.choices(d.state, d.m)[0]);
+  const was = JSON.stringify(d.t);
+  for (const id of [71, 1]) playerIn(d.state, id).rlcCoop = "f" + id;
+  assert.deepEqual(M.friendsOf(d.state, d.m), []);
+  assert.deepEqual(M.view(d.state, d.t).draft.pool, []);
+  assert.equal(d.pick(71).ok, false);
+  M.runDraft(d.state, d.m, rng(1), false);
+  assert.equal(JSON.stringify(d.t), was);
+});
+
 test("next gen, legends, generations: age limits and one rookie and one veteran per captain", () => {
   const state = career({ mode: "manager", user: 5 });
   const young = C.instantiate(state, T.newData(), planned(state, "next-gen"), ctxOf(state));
@@ -591,6 +702,35 @@ test("prize money with a friend in the career: their share of every drafted team
   const clubs = new Set(shares.map((x) => x[1]));
   assert.ok(clubs.size > 3 && [...clubs].some((id) => id !== state.userTeamId), "friends of other clubs are asked for too");
   assert.equal(new Set(shares.map((x) => x.join("|"))).size, shares.length, "each club's prize once");
+  g.kernel.stop();
+});
+
+test("mixed duos with a friend, a whole season: the mail names him, his share is his, the archive and his own hub know the team", async () => {
+  const state = career({ mode: "player", user: 2 });
+  const friend = 5;
+  playerIn(state, friend).rlcCoop = "f1";
+  const g = boot(state);
+  const owed = [];
+  g.kernel.services.provide("together", "test", { prize: (_s, pid, x) => pid === friend && !!owed.push(x) });
+  await season(state, g, true); // (picks the first of the list: the friend)
+  const mail = state.inbox.find((m) => /always pick your friend/.test(m.body));
+  assert.ok(mail && mail.body.includes("P5"), "the invitation says so");
+  const data = state.rlcCore.plugins.tournaments.data;
+  const t = [...(data.list || []), ...(data.archive || [])].find((x) => /Mixed Duos/.test(x.name) && x.status === "done");
+  assert.deepEqual((t.mixed.teams ? M.playersOf(t.mixed) : t.mixed.players), [state.userPlayerId, friend]);
+  assert.ok(Object.values(t.names || {}).concat((t.mixed.teams || []).map((x) => x.name)).includes("P4 & P5"), "the name of the team stays");
+  if (t.result.own.prize) assert.ok(owed.some((x) => /Mixed Duos/.test(x.name) && x.amount > 0), "the friend's half");
+  // the same save on the friend's hub: he is the user there, at whatever club
+  const service = g.kernel.services.get("tournaments");
+  const of = () => service.finished(state).find((x) => x.id === t.id).placings;
+  const mine = of();
+  assert.deepEqual(mine.map((x) => [x.teamId, x.place]), [[2, t.result.own.place]]);
+  const host = [state.userPlayerId, state.userTeamId];
+  [state.userPlayerId, state.userTeamId] = [friend, 9];
+  assert.deepEqual(of(), [{ ...mine[0], teamId: 9 }]);
+  state.userPlayerId = 6; // somebody else of this career was not in it
+  assert.deepEqual(of(), []);
+  [state.userPlayerId, state.userTeamId] = host;
   g.kernel.stop();
 });
 

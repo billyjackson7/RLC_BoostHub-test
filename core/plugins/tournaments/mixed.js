@@ -16,8 +16,13 @@
  * line-ups. The user's team is always carried by the user's own club: that is what makes its matches real match
  * days. The team has a name of its own everywhere we draw it ("Team zen", "zen & Atow", "Europe").
  *
+ * A friend of a career together (coop/main.js marks his player: rlcCoop) can always be the user's partner in a duo: from
+ * the same club, with any rating, also when he leads a team of his own. Until the user has picked he is his: a captain
+ * who wants him puts him on hold and plays with his second choice for now. If the user takes somebody else, the friend
+ * goes where the draft would have put him: to that captain, back among the others, or on with his own team.
+ *
  * t.mixed = { kind, size, teams: [{ carrier, captain, name, players: [id], level }], draft: null | { rounds, order:
- *   [team index], at, pool: [{ id, pot }], picks: [{ team, id, round }], done }, me: null | { id, team, captain } }
+ *   [team index], at, pool: [{ id, pot }], picks: [{ team, id, round }], done, holds?: [{ team, id }] }, me: null | { id, team, captain } }
  */
 
 const active = (p, today) => !!p && !p.retired && !(p.absence && p.absence.until && today && p.absence.until >= today);
@@ -222,26 +227,87 @@ const isRookie = (p) => p.age != null && p.age <= 17;
 
 // ------------------------------------------------------------------ the draft
 
-/** who may be picked now: not taken, the round's pot, no club mate of the team (unless nobody else is left) */
+/** the friends the user can still take as his partner, the best first (only in a duo, and until he has picked) */
+function friendsOf(state, m) {
+  const d = m.draft;
+  if (!d || d.done || m.size !== 2 || !m.me || !m.me.captain || state.mode !== "player" || m.me.id !== state.userPlayerId) return [];
+  if (m.teams[m.me.team].players.length > 1) return [];
+  const gone = new Set(d.picks.map((x) => x.id));
+  return (state.players || [])
+    .filter((p) => p && p.rlcCoop != null && p.id !== m.me.id && !gone.has(p.id) && active(p, state.currentDate))
+    .sort((a, b) => ratingOf(b) - ratingOf(a) || a.id - b.id)
+    .map((p) => p.id);
+}
+
+/** who may be picked now: the user's friends first, then what the rules of the draft leave */
 function choices(state, m) {
+  const mates = onClock(m) ? friendsOf(state, m) : [];
+  if (!onClock(m)) return openTo(state, m, new Set(((m.draft && m.draft.holds) || []).map((x) => x.id)));
+  // (a friend who dropped out since the event was announced is not among the others either)
+  const friends = m.size === 2 ? (state.players || []).filter((p) => p && p.rlcCoop != null).map((p) => p.id) : [];
+  return mates.concat(openTo(state, m, new Set(friends)));
+}
+
+/** the rules: not taken, the round's pot, no club mate of the team (unless nobody else is left); without `skip` */
+function openTo(state, m, skip) {
   const d = m.draft;
   if (!d || d.done) return [];
   const byId = playersById(state);
   const teamI = d.order[d.at];
   const round = Math.floor(d.at / m.teams.length);
-  const gone = new Set(d.picks.map((x) => x.id));
+  const gone = new Set(d.picks.map((x) => x.id).concat([...skip]));
   const open = d.pool.filter((x) => !gone.has(x.id) && byId.has(x.id) && (!m.pots || x.pot === round));
   const clubs = new Set(m.teams[teamI].players.map((id) => (byId.get(id) || {}).teamId));
   const other = open.filter((x) => !clubs.has(byId.get(x.id).teamId));
   return (other.length ? other : open).map((x) => x.id);
 }
 
+/** the user has picked: a friend he left goes to the captain who wanted him, whose second choice is free again */
+function endHolds(state, m) {
+  const d = m.draft;
+  const byId = playersById(state);
+  for (const x of d.holds || []) {
+    const pick = d.picks.find((y) => y.team === x.team);
+    if (!pick || d.picks.some((y) => y.id === x.id) || !active(byId.get(x.id), state.currentDate)) continue;
+    m.teams[x.team].players = m.teams[x.team].players.map((id) => (id === pick.id ? x.id : id));
+    pick.id = x.id;
+  }
+  delete d.holds;
+}
+
+/** the user's friend led a team of his own: the best one left leads it, from a club without a team where there is one */
+function newCaptain(state, m, team) {
+  const d = m.draft;
+  const byId = playersById(state);
+  const mates = team.players.filter((id) => id !== team.captain);
+  const gone = new Set(d.picks.map((x) => x.id));
+  const lead = new Set(m.teams.map((x) => x.captain));
+  const clubs = new Set(m.teams.filter((x) => x !== team).flatMap((x) => [x.carrier, (byId.get(x.captain) || {}).teamId]));
+  const beside = new Set(mates.map((id) => (byId.get(id) || {}).teamId));
+  const here = (p) => Number(active(p, state.currentDate));
+  const left = d.pool.map((x) => byId.get(x.id)).filter((p) => p && !p.retired && !gone.has(p.id) && !lead.has(p.id)).sort((a, b) => here(b) - here(a) || ratingOf(b) - ratingOf(a) || a.id - b.id);
+  const fits = (p) => p.teamId !== state.userTeamId && !beside.has(p.teamId);
+  const next = left.find((p) => fits(p) && !clubs.has(p.teamId)) || left.find(fits) || left[0];
+  if (!next) return false;
+  d.pool = d.pool.filter((x) => x.id !== next.id);
+  // (another team's club cannot carry two: then the friend's club goes on doing it)
+  if (next.teamId !== state.userTeamId && !clubs.has(next.teamId)) team.carrier = next.teamId;
+  team.captain = next.id;
+  team.players = [next.id].concat(mates);
+  team.level = levelOf(byId, team.players);
+  team.name = nameOf(m, team, byId);
+  return true;
+}
+
 function take(state, m, id) {
   const d = m.draft;
   const teamI = d.order[d.at];
+  const own = m.teams.find((x, i) => i !== teamI && x.captain === id);
+  if (own) newCaptain(state, m, own);
   d.picks.push({ team: teamI, id, round: Math.floor(d.at / m.teams.length) });
   m.teams[teamI].players.push(id);
   d.at++;
+  if (d.holds && m.me && teamI === m.me.team) endHolds(state, m);
   if (d.at >= d.order.length) finishDraft(state, m);
 }
 
@@ -262,7 +328,18 @@ function runDraft(state, m, rand, stopAtUser) {
     }
     const cap = byId.get(m.teams[teamI].captain) || {};
     const score = (id) => ratingOf(byId.get(id)) + (cap.nation && byId.get(id).nation === cap.nation ? 0.8 : 0) + rand() * 2.2;
-    let best = ids.map((id) => ({ id, s: score(id) })).sort((a, b) => b.s - a.s)[0].id;
+    const ranked = ids.map((id) => ({ id, s: score(id) })).sort((a, b) => b.s - a.s);
+    let best = ranked[0].id;
+    const mates = friendsOf(state, m);
+    if (mates.length && teamI === m.me.team) best = mates[0]; // he never picked: his friend it is
+    else if (mates.includes(best)) {
+      const free = new Set(openTo(state, m, new Set(mates)));
+      const second = ranked.find((x) => free.has(x.id)) || [...free].map((id) => ({ id, s: score(id) })).sort((a, b) => b.s - a.s)[0];
+      if (second) {
+        (d.holds = d.holds || []).push({ team: teamI, id: best });
+        best = second.id;
+      }
+    }
     // whoever is in the draft gets a team: the user goes with the last pick at the latest (of his pot)
     const n = m.teams.length;
     const mine = m.me && !m.me.captain ? d.pool.find((x) => x.id === m.me.id) : null;
@@ -291,6 +368,7 @@ function pick(state, m, id, rand) {
 /** the draft is over: names, levels, the user's team when he was drafted; the seeds go by level (order()) */
 function finishDraft(state, m) {
   const byId = playersById(state);
+  delete m.draft.holds;
   m.draft.done = true;
   for (const x of m.teams) {
     x.level = levelOf(byId, x.players);
@@ -328,6 +406,7 @@ const order = (m) => m.teams.slice().sort((a, b) => b.level - a.level || a.capta
  */
 function withoutUser(state, m, ctx, rand) {
   if (!m.me) return false;
+  if (m.draft && m.draft.holds) endHolds(state, m);
   const byId = playersById(state);
   const taken = new Set(m.teams.flatMap((x) => x.players));
   const me = m.me.id;
@@ -360,6 +439,9 @@ function withoutUser(state, m, ctx, rand) {
 /** the team a club carries in the event (null: none, or a normal event) */
 const teamOf = (t, carrier) => (t && t.mixed && t.mixed.teams.find((x) => x.carrier === carrier)) || null;
 
+/** who plays in the user's team; null: he is not in the event */
+const playersOf = (m) => (m && m.me && m.teams[m.me.team] ? m.teams[m.me.team].players.slice() : null);
+
 /** { carrier: [player ids] } */
 const lineups = (m) => Object.fromEntries(m.teams.map((x) => [x.carrier, x.players.slice()]));
 
@@ -378,6 +460,8 @@ function view(state, t) {
   const clock = d && !d.done ? d.order[d.at] : null;
   const gone = new Set(d ? d.picks.map((x) => x.id) : []);
   const can = new Set(onClock(m) ? choices(state, m) : []);
+  const mates = friendsOf(state, m);
+  const open = d && !d.done ? d.pool.filter((x) => !gone.has(x.id) && !mates.includes(x.id)) : [];
   return {
     kind: m.kind,
     size: m.size,
@@ -395,11 +479,11 @@ function view(state, t) {
           pick: Math.min(d.order.length, d.at + 1),
           of: d.order.length,
           next: d.done ? [] : d.order.slice(d.at, d.at + 8),
-          pool: d.done ? [] : d.pool.filter((x) => !gone.has(x.id)).map((x) => Object.assign(card(x.id), { pot: x.pot, can: can.has(x.id) })).sort((a, b) => a.pot - b.pot || b.rating - a.rating),
+          pool: mates.map((id) => Object.assign(card(id), { pot: 0, can: can.has(id), friend: true })).concat(open.map((x) => Object.assign(card(x.id), { pot: x.pot, can: can.has(x.id) })).sort((a, b) => a.pot - b.pot || b.rating - a.rating)),
           picks: d.picks,
         }
       : null,
   };
 }
 
-module.exports = { build, choices, runDraft, onClock, pick, settleCarriers, withoutUser, order, teamOf, lineups, view, nameOf, poolOf };
+module.exports = { build, choices, friendsOf, runDraft, onClock, pick, settleCarriers, withoutUser, order, teamOf, playersOf, lineups, view, nameOf, poolOf };
