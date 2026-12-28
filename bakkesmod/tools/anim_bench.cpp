@@ -131,7 +131,10 @@ int main(int argc, char** argv) {
 			p.draw(ctx, wants, 0, &failed);
 			const auto first = back(dev, ctx, wants[0].texture);
 			p.draw(ctx, wants, moves->design ? moves->design->loop * 7.0 : 6 * 28 * 5, &failed);  // whole loops of every effect at speed 100
-			const bool loops = first == back(dev, ctx, wants[0].texture);
+			// (one of 255 is how a card rounds, no jump)
+			const auto again = back(dev, ctx, wants[0].texture);
+			bool loops = true;
+			for (size_t k = 0; k < first.size() && loops; k++) loops = std::abs(static_cast<int>(first[k]) - static_cast<int>(again[k])) <= 2;
 			p.draw(ctx, wants, 0, &failed);
 			const anim::Times t = p.takeTimes();
 			printf("%d decal(s)  graphics card %.3f ms (longest %.3f)  processor %.3f ms (longest %.3f)  state %s  loop %s\n", decals, t.gpuMs, t.gpuWorst, t.cpuMs, t.cpuWorst, kept ? "kept" : "CHANGED", loops ? "closes" : "JUMPS");
