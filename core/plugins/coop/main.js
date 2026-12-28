@@ -975,9 +975,17 @@ module.exports = function activate(ctx) {
     const s = state();
     const cid = isCareer(s) ? careerId(s) : null;
     const all = cid && pid != null ? allEntries().filter((e) => pidOf(e, cid) === Number(pid)) : [];
-    // paired twice with one friend: the pairing that is in use
-    return all.find((e) => host.members.has(e.id)) || all.find((e) => ((lineOf(e.id) || {}).ch || {}).online) || all[0] || null;
+    return best(all);
   };
+  /** of several pairings with one friend the one in use: in a party, then reachable, then this career's, then the newest */
+  function best(all) {
+    const s = state();
+    const cid = isCareer(s) ? careerId(s) : null;
+    const worth = (e) => (host.members.has(e.id) || friend.party === e.id ? 8 : 0) + (((lineOf(e.id) || {}).ch || {}).online ? 4 : 0) + (isMine(e) && cid && e.careerId === cid ? 2 : 0) + (peerName(e) ? 1 : 0);
+    return all.slice().sort((a, b) => worth(b) - worth(a) || String(b.created || "").localeCompare(String(a.created || "")))[0] || null;
+  }
+  /** every friend once, however often we are paired with them */
+  const friendsOnce = () => allEntries().filter((e) => best(sameFriend(e)) === e);
   const lineOf = (id) => lines.get(id) || null;
   /** a message to the other side: over the direct link at once when it is up (party invites in a moment, not after
    *  the relays' seconds to minutes), and over the relays as always; "_m" lets the receiver drop the second copy */
@@ -2572,7 +2580,7 @@ module.exports = function activate(ctx) {
       /** the career's code, once it was made */
       door: cid ? (d.doors.find((x) => x.careerId === cid) || {}).code || null : null,
       // everyone we are paired with, whoever made the code: each can be invited and can invite us
-      mates: allEntries().map((e) => {
+      mates: friendsOnce().map((e) => {
         const l = lineOf(e.id);
         const peer = peerOf(e) || {};
         const pending = isMine(e) && !(e.friend && e.friend.pub);
@@ -2714,12 +2722,14 @@ module.exports = function activate(ctx) {
   /** the start step's list: everyone we are paired with (named), online or not; a code made there and not used yet */
   ctx.actions.register("setupFriends", () => {
     const d = data();
-    const list = allEntries()
+    const all = friendsOnce()
       .filter((e) => peerName(e))
       .map((e) => {
         const l = lineOf(e.id);
         return { id: e.id, name: peerName(e), online: !!(l && l.ch.online) };
       });
+    // somebody who set BoostHub up anew is somebody else to us: their old pairing never answers again
+    const list = all.filter((x) => x.online || !all.some((y) => y !== x && y.online && y.name.toLowerCase() === x.name.toLowerCase()));
     const fresh = d.hosting.find((e) => e.careerId == null && !(e.friend && e.friend.pub));
     const door = d.doors.find((x) => x.careerId == null);
     return { ok: true, list, code: fresh ? fresh.code : door ? door.code : null, max: MAX_FRIENDS };
@@ -2799,7 +2809,12 @@ module.exports = function activate(ctx) {
   });
 
   /** the host ends a pairing (the friend's player stays in the career, as an ordinary player) */
-  ctx.actions.register("revoke", (q) => {
+  /** ending it with a friend ends every pairing with them */
+  function endOthers(e) {
+    const x = sameFriend(e).find((y) => y.id !== e.id && !y.met);
+    if (x) (isMine(x) ? revoke : leave)({ id: x.id });
+  }
+  const revoke = (q) => {
     const d = data();
     const i = d.hosting.findIndex((e) => e.id === (q && q.id));
     if (i < 0) return { ok: false };
@@ -2825,12 +2840,15 @@ module.exports = function activate(ctx) {
       friend.match = null;
     }
     friend.invites.delete(e.id);
+    endOthers(e);
     ctx.data.saveNow();
     return { ok: true };
-  });
+  };
+
+  ctx.actions.register("revoke", revoke);
 
   /** the friend leaves a pairing */
-  ctx.actions.register("leave", (q) => {
+  const leave = (q) => {
     const d = data();
     const i = d.joined.findIndex((e) => e.id === (q && q.id));
     if (i < 0) return { ok: false };
@@ -2855,9 +2873,12 @@ module.exports = function activate(ctx) {
       lines.delete(e.id);
     }
     if (link) link.forget(e.id.slice(0, 12));
+    endOthers(e);
     ctx.data.saveNow();
     return { ok: true };
-  });
+  };
+
+  ctx.actions.register("leave", leave);
 
   // the other side ended the pairing (either side can): it goes here too, out of any party
   ctx.events.on("coop:message", ({ id, type }) => {

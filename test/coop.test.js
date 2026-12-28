@@ -579,18 +579,17 @@ test("co-op: a friend paired twice is one player in the career; ended and paired
     // and b's code, which a enters: the same person, the same player
     const second = await inv(b, "invite");
     assert.equal((await inv(a, "redeem", { code: second.code })).ok, true);
-    assert.ok(await until2(async () => (await inv(a, "view")).mates.filter((m) => m.online && m.name === "Kill-You").length === 2));
+    assert.ok(await until2(async () => (await inv(a, "view")).joined.some((m) => m.online && m.host && m.host.name === "Kill-You")));
+    assert.equal((await inv(a, "view")).mates.length, 1, "once in every list");
+    assert.equal((await inv(a, "setupFriends")).list.length, 1);
     const svc = a.services.get("coop");
     assert.deepEqual(svc.friends({ make: true }).map((f) => f.playerId), [pid], "one friend, not two");
     assert.deepEqual(friends().map((p) => p.id), [pid]);
     assert.equal(svc.double(pid), null, "nothing to take away");
 
-    // one pairing ends: they are still a friend's player
+    // ended: with all pairings. A player like any other, until they are paired again
     assert.equal((await inv(a, "revoke", { id: first.id })).ok, true);
-    assert.ok(friends()[0].rlcCoop, "the other pairing goes on");
-    // the other one too: a player like any other, until they are paired again
-    const other = (await inv(a, "view")).mates.find((m) => m.name === "Kill-You");
-    assert.equal((await inv(a, "leave", { id: other.id })).ok, true);
+    assert.deepEqual([(await inv(a, "view")).mates.length, (await inv(a, "view")).joined.length], [0, 0]);
     assert.equal(friends()[0].rlcCoop, undefined);
     const third = await inv(a, "invite");
     assert.ok(await until2(async () => !(await inv(b, "view")).mates.length));

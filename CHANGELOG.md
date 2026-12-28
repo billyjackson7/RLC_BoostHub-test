@@ -13,6 +13,9 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **A whole animated design of ours, for everybody,** first in the garage among your own decals as soon as you drive the Octane. No code and no download of its own. It can be given to team mates; painting on it is not possible.
 - A plugin of its own (free-decals 0.1.0, new; car-presets 0.5.7), so an update of the garage does not fetch it again.
 
+**Fix: a friend stood in the co-op lists several times** (Darkau) *(built, not released; tested with two hubs)*
+- Whoever was linked more than once with the same friend saw them once for every link, for example at the start of a Road to Pro. Every friend stands there once now, with the link that is in use, and "End co-op" ends all links with them (coop 0.6.9).
+
 **Fix: a co-op friend was in the career twice** (Darkau) *(released in v0.3.0-beta.32; tested with two hubs; not seen in Rocket League)*
 - Every pairing made a player of its own, and the editor does not let a friend's player go. Pairings with the same person share one player now, a pairing that starts anew finds the old player again, and the second one of an older career can be removed in the editor (coop 0.6.8, editor 0.3.3).
 
