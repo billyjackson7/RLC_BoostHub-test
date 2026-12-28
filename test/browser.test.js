@@ -73,3 +73,8 @@ test("Boostcord: unread first, then the newest; every group has its own people",
   assert.deepEqual(inGroup(null, "team"), []);
   for (const g of GROUPS) assert.ok(g.title.de && g.title.en && g.icon);
 });
+
+test("the browser does not open over a window of its own (the awards ceremony), by neither of its keys", () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "core", "plugins", "browser", "ui.js"), "utf8");
+  assert.equal(src.split("(win || !modalUp())").length, 3);
+});

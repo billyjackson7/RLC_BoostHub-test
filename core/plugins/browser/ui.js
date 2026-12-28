@@ -345,6 +345,8 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ keys and controller
 
+  /** a window of its own over everything is up (the awards ceremony): the browser does not open over it */
+  const modalUp = () => (ctx.focus.modals || []).some((/** @type {Element} */ x) => x.isConnected);
   const nested = () => {
     const top = overlays().top();
     return !!top && (!win || top !== win.el);
@@ -352,7 +354,7 @@ module.exports = function activate(ctx) {
   RLC.ui.onAction(
     (/** @type {string} */ action, /** @type {string} */ source) => {
       if (action === "browser") {
-        if (ctx.settings.get("shortcut") !== false && inCareer() && !nested() && !RLC.shell.pickerOpen && !RLC.shell.sideOpen) toggle();
+        if (ctx.settings.get("shortcut") !== false && inCareer() && !nested() && !RLC.shell.pickerOpen && !RLC.shell.sideOpen && (win || !modalUp())) toggle();
         return true;
       }
       if (!win || nested() || RLC.shell.pickerOpen || RLC.shell.sideOpen) return false;
@@ -377,7 +379,7 @@ module.exports = function activate(ctx) {
   let alt = false;
   window.addEventListener("keydown", (e) => {
     if (e.key === "Alt") alt = true;
-    else if (e.code === "KeyB" && (e.altKey || alt) && !e.ctrlKey && !e.repeat && ctx.settings.get("shortcut") !== false && inCareer() && !nested()) {
+    else if (e.code === "KeyB" && (e.altKey || alt) && !e.ctrlKey && !e.repeat && ctx.settings.get("shortcut") !== false && inCareer() && !nested() && (win || !modalUp())) {
       e.preventDefault();
       e.stopImmediatePropagation();
       toggle();

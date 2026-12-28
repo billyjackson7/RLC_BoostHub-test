@@ -742,7 +742,7 @@ module.exports = function activate(ctx) {
   }, { first: true });
   // (a window of its own over everything, the awards' ceremony: the keys are its own. Back turned the pages behind it, so
   // the ceremony could not be skipped)
-  RLC.ui.onAction((/** @type {string} */ action, /** @type {string} */ source) => (action === "browser" || covers() || modalUp() ? false : handle(action, source)));
+  RLC.ui.onAction((/** @type {string} */ action, /** @type {string} */ source) => action !== "browser" && (covers() || modalUp() ? false : handle(action, source)));
 
   // the holds: the light on the edge fills while L2 is held
   ctx.input.onHold((e) => {
