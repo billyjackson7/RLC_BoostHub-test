@@ -265,7 +265,7 @@ A preset has the core's shape:
 ### Commands (core → plugin)
 
 `{ "v": 1, "kind": "rlcareercore-command", "at": 0, "cmd": "<name>", ... }`. Any command may also carry
-`"lang": "de"|"en"`.
+`"lang": "de"|"en"`. The core's commands carry `hub`, its process (see [When BoostHub is closed](#when-boosthub-is-closed)).
 
 | cmd | fields | does |
 |---|---|---|
@@ -555,6 +555,23 @@ them back: they are put back at once, before a match can be armed. Log lines sta
 What was on the keys may not be known: Rocket League was closed in a match before our plugin saw the keys free, and
 BakkesMod kept the hub's commands in `binds.cfg`. The hub's commands then go off the D-pad and 1–4, what is beside
 them stays (`default_up; rlcareer_tactic up` → `default_up`), and they do not come back after the match.
+
+### When BoostHub is closed
+
+The core's orders for a match stay in this plugin's memory, and BoostHub sends nothing when it crashes. So that they
+never go on a match of RL Career Hub without BoostHub (or of the player's own), the plugin gives them back itself
+(`owner.h`, self-tested; `giveBack` in `hubplugin_game.cpp`):
+
+- **BoostHub is gone** when neither the process that sent the last command (`hub` in every command of the core) nor the
+  one in `hub.json` runs any more.
+- **Outside a match** for 2 s with BoostHub gone: what was for its matches goes. That is the name, picture, clan tags and
+  MMR, titles, team and bot names, the scoreboard and RL Career Hub's score line, the pause and end menu, match length,
+  unlimited jumps, forfeit and kickoff hold, the cars' looks, the quick chat, the casters, the search notice and (after a
+  crash) the hub inside Rocket League.
+- **A new match begins** with BoostHub gone, or RL Career Hub arms one itself: the same, and the look for free play.
+- **The match that ran when BoostHub closed or restarted** keeps everything until it is left, a match together too.
+
+A new order that stays in memory belongs into `hubOrders` and `giveBack`.
 
 ### The live look and the user's own item mod
 

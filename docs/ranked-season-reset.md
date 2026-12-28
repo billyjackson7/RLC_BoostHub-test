@@ -1,7 +1,19 @@
-# The reset at a new ranked season
+# The resets at a new ranked season
 
 Issue 126 (jalon): "Ranks should be hard reset like in normal rl back down to 1660 in 2s and 3s if you were well above
-1800 in both modes". What is known about the real game, what ranked did before, what it does now. Written 2026-12-28.
+1800 in both modes". What is known about the real game, and what the setting "At a new season" does. Written 2026-12-28.
+
+**In short:** the soft reset stays the usual one, exactly as in v0.3.0-beta.30. The reset to 1660 is a choice, because the
+number rests on one player and one unofficial guide and would change every ladder.
+
+| "At a new season" (`ranked/seasonReset`) | 2v2 and 3v3 | 1v1 |
+| --- | --- | --- |
+| **Soft reset** (`soft`, the default) | above 1435 (Grand Champion I) 80 % of the distance stays | the same above 1110 |
+| **Strong reset** (`strong`) | as soft, but nobody starts above about 1660 | as soft |
+| **No reset** (`none`) | everybody keeps his MMR | everybody keeps his MMR |
+
+Placement matches come again with all three. The setting is read on the day a season begins, so a change counts from the
+next season on.
 
 ## What is known about Rocket League
 
@@ -28,57 +40,62 @@ refuse automated reading. Another formula in circulation, (old + 600) / 2, has n
 **Per playlist:** 2v2 and 3v3 have the number above. **For 1v1 nobody names one**, only the official "all playlists", so
 1v1 keeps its rule.
 
-## What ranked did, and does now
+## The strong reset in numbers
 
-| | Before | Now |
-| --- | --- | --- |
-| 2v2, 3v3 | above 1435, 80 % of the distance stays (on the compact scale) | the same, but nobody starts above **1660** (61 % of the way through Grand Champion II, read from the rank table: `rating.resetCap`) |
-| 1v1 | above 1110, 80 % stays | unchanged |
-| Placement matches | ten, yours are new | unchanged; the other players above the cap play theirs at once |
-| Settings | `seasonCycle`, `placements`, `seasonReset` (none) | unchanged |
+The limit lies 61 % of the way through Grand Champion II, read from the rank table (`rating.resetCap`): 1660. You play ten
+new placement matches from there; the other players above the limit play theirs at once.
 
 You, 2v2, at the season's end and on the next day:
 
 | MMR | 1200 | 1500 | 1700 | 1800 | 1900 | 2100 | 2400 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Before | 1200 | 1487 | 1647 | 1727 | 1791 | 1884 | 2171 |
-| Now | 1200 | 1487 | 1647 | **1660** | **1660** | **1660** | **1660** |
+| Soft | 1200 | 1487 | 1647 | 1727 | 1791 | 1884 | 2171 |
+| Strong | 1200 | 1487 | 1647 | **1660** | **1660** | **1660** | **1660** |
 
-The 2v2 ladder of a simulated world (1,000 unknown players, 700 pros, four seasons of 91 days, the same seed):
+The 2v2 ladder of a simulated world (1,000 unknown players, 700 pros, seasons of 91 days, the same seed):
 
 | | #1 | #10 | #100 | #300 | Supersonic Legends |
 | --- | --- | --- | --- | --- | --- |
 | End of season 1 | 2634 | 2458 | 2240 | 2048 | 486 |
-| First day of season 2, before | 2381 | 2231 | 2004 | 1851 | 276 |
-| First day of season 2, **now** | 1831 | 1824 | 1813 | 1784 | 0 |
-| Day 14, now | 2080 | 2012 | 1926 | 1844 | 258 |
-| Day 30, now | 2270 | 2166 | 2013 | 1901 | 371 |
-| End of season 2, before | 2600 | 2415 | 2203 | 2021 | 477 |
-| End of season 2, **now** | 2556 | 2390 | 2178 | 2007 | 471 |
+| First day of season 2, soft | 2381 | 2231 | 2004 | 1851 | 276 |
+| First day of season 2, **strong** | 1831 | 1824 | 1813 | 1784 | 0 |
+| Day 14, strong | 2080 | 2012 | 1926 | 1844 | 258 |
+| Day 30, strong | 2270 | 2166 | 2013 | 1901 | 371 |
+| End of season 2, soft | 2600 | 2415 | 2203 | 2021 | 477 |
+| End of season 2, **strong** | 2556 | 2390 | 2178 | 2007 | 471 |
 
-The other players are at 1660 plus what their ten placements bring (`rating.placementGain`: 0 to 170, the better the
-more, estimated from the Elo rule of ranked). 85 of the last season's top 100 are in the top 100 of the first day.
+After the strong reset the other players are at 1660 plus what their ten placements bring (`rating.placementGain`: 0 to
+170, the better the more, estimated from the Elo rule of ranked). 85 of the last season's top 100 are in the top 100 of the
+first day.
 
 ## What hangs on the ladder
 
 The strength of the bots is measured from the ladder's #5, and a place below the best 300 from the ladder's #300. With
-the whole top at 1660 to 1830 both would be wrong: a Champion would meet bots as strong as a pro's. The old reset had a
-smaller version of this: the bots of a 1300 player went from 36 to 49, his place from #31,120 to #9,636, over night.
+the whole top at 1660 to 1830 both would be wrong: a Champion would meet bots as strong as a pro's. (The soft reset has a
+smaller version of this, and always had; it stays as it is.)
 
-So the world keeps the ladder from before the reset (20 numbers for each of the two playlists, `world.usual`) until it has
-climbed back, and `world.usualOf` says what an MMR of today is worth: the MMR the same place had before. The bots, the
-places and Road to Pro's scene (its teams and cups have MMRs of their own that no season resets) go by that.
+So after a **strong** reset, and only then, the world keeps the ladder from before it (20 numbers for each of the two
+playlists, `world.usual`) until it has climbed back, a season later at the latest. `world.usualOf` says what an MMR of
+today is worth: the MMR the same place had before. The bots, the places and Road to Pro's scene (its teams and cups have
+MMRs of their own that no season resets) go by that.
 
 | 2v2 at the season's end | 1300 | 1500 | 1650 |
 | --- | --- | --- | --- |
 | Bots before the reset | 36.2 | 52.5 | 66.9 |
-| Bots after it, old rule | 49.4 | 67.3 | 78.5 |
-| Bots after it, **now** | 35.8 | 51.9 | 66.2 |
+| Bots after a soft one | 49.4 | 67.3 | 78.5 |
+| Bots after a **strong** one | 35.8 | 51.9 | 66.2 |
 | Place before the reset | 31,120 | 9,566 | 3,595 |
-| Place after it, **now** | 31,120 | 9,566 | 3,595 |
+| Place after a soft one | 9,636 | 3,224 | 1,474 |
+| Place after a **strong** one | 31,120 | 9,566 | 3,595 |
 
-Worlds with the rank system of an earlier year (RLCS History) do not get the 1660, which is a number of today's ladder:
-they keep the rule from before.
+Worlds with the rank system of an earlier year (RLCS History) only know the soft reset: 1660 is a number of today's
+ladder. With "strong" chosen they get the soft one.
 
-Old saves: nothing is recalculated. A season that is over keeps its ranks, places and rewards; the new rule begins with
-the next season change. Tests: `test/ranked-season-reset.test.js`.
+## Checked against v0.3.0-beta.30
+
+Three careers (2v2 at 1500, 1950 and, on the compact scale, 2300) with the same seed in the released version and in this
+one, with "soft", over two season changes and with games in between: ladders with places, ranks and trends, rewards,
+history, bots, mails, news and Road to Pro's scene, teams, cups and 6Mans, about 415,000 values each. Not one differs;
+only the field `nextTier` is new (from the ranks of earlier years). Seasons that are over are never recalculated.
+
+Tests: `test/ranked-season-reset.test.js`.

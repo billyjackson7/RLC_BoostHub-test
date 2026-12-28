@@ -315,27 +315,44 @@ int sumOf(const ResultEdit& e, int team, int col) {
 		if (r.team == team) n += r.v[col];
 	return n;
 }
+/** the lowest score a team can have: its players' goals, and what the user's own goals and assists need */
+int leastScore(const ResultEdit& e, int team) {
+	int n = sumOf(e, team, 0);
+	for (const EditRow& r : e.rows)
+		if (r.team == team && r.me) n = std::max(n, r.v[0] + r.v[1]);
+	return std::min(kMaxValue, n);
+}
+/**
+ * No more assists than there can be: nobody assists their own goal, and a team has no more of them than goals. Too many
+ * go from the last player on, `keep` (whose number was just entered) after the others and the user last of all.
+ */
+void trimAssists(ResultEdit& e, int team, const EditRow* keep) {
+	for (EditRow& r : e.rows)
+		if (r.team == team) r.v[1] = std::min(r.v[1], std::max(0, e.score[team] - r.v[0]));
+	int over = sumOf(e, team, 1) - e.score[team];
+	for (int turn = 0; turn < 3; turn++)
+		for (int i = static_cast<int>(e.rows.size()) - 1; over > 0 && i >= 0; i--) {
+			EditRow& r = e.rows[static_cast<size_t>(i)];
+			if (r.team != team || (r.me ? 2 : &r == keep ? 1 : 0) != turn) continue;
+			const int cut = std::min(over, r.v[1]);
+			r.v[1] -= cut, over -= cut;
+		}
+}
 /** a value in focus set, and what depends on it with it */
 void put(ResultEdit& e, int value) {
 	value = std::max(0, std::min(kMaxValue, value));
 	if (e.line == 0) {
 		const int t = e.col == 1 ? 1 : 0;
-		e.score[t] = std::max(value, sumOf(e, t, 0));
-		// fewer goals than assists: the assists go, from the last player on
-		for (int over = sumOf(e, t, 1) - e.score[t], i = static_cast<int>(e.rows.size()) - 1; over > 0 && i >= 0; i--) {
-			EditRow& r = e.rows[static_cast<size_t>(i)];
-			if (r.team != t) continue;
-			const int cut = std::min(over, r.v[1]);
-			r.v[1] -= cut, over -= cut;
-		}
+		e.score[t] = std::max(value, leastScore(e, t));
+		trimAssists(e, t, nullptr);
 		return;
 	}
 	if (e.line < 1 || e.line > static_cast<int>(e.rows.size())) return;
 	EditRow& r = e.rows[static_cast<size_t>(e.line - 1)];
 	const int c = std::max(0, std::min(2, e.col));
-	if (c == 1) value = std::min(value, std::max(0, e.score[r.team] - (sumOf(e, r.team, 1) - r.v[1])));
 	r.v[c] = value;
-	if (c == 0) e.score[r.team] = std::max(e.score[r.team], std::min(kMaxValue, sumOf(e, r.team, 0)));
+	if (c == 0) e.score[r.team] = std::max(e.score[r.team], leastScore(e, r.team));
+	trimAssists(e, r.team, &r);
 }
 }  // namespace
 
@@ -352,7 +369,8 @@ ResultEdit editFrom(const Snap& s) {
 			r.shots = std::max(p.shots, p.goals);
 			e.rows.push_back(r);
 		}
-		e.score[t] = std::max(e.score[t], sumOf(e, t, 0));
+		e.score[t] = std::max(e.score[t], std::min(kMaxValue, sumOf(e, t, 0)));
+		trimAssists(e, t, nullptr);
 	}
 	return e;
 }
@@ -383,6 +401,28 @@ int openGoals(const ResultEdit& e) {
 	return n;
 }
 
+std::vector<int> editShots(const ResultEdit& e) {
+	std::vector<int> shots;
+	for (const EditRow& r : e.rows) shots.push_back(std::max(r.shots, r.v[0]));
+	for (int t = 0; t < 2; t++) {
+		// every save was a shot of the other side that did not go in; the user gets one only when nobody else is there
+		int open = sumOf(e, 1 - t, 2);
+		bool others = false;
+		for (size_t i = 0; i < e.rows.size(); i++)
+			if (e.rows[i].team == t) open -= shots[i] - e.rows[i].v[0], others = others || !e.rows[i].me;
+		for (; open > 0; open--) {
+			int to = -1;
+			for (size_t i = 0; i < e.rows.size(); i++) {
+				if (e.rows[i].team != t || (others && e.rows[i].me)) continue;
+				if (to < 0 || shots[i] - e.rows[i].v[0] < shots[static_cast<size_t>(to)] - e.rows[static_cast<size_t>(to)].v[0]) to = static_cast<int>(i);
+			}
+			if (to < 0) break;
+			shots[static_cast<size_t>(to)]++;
+		}
+	}
+	return shots;
+}
+
 std::string editWhy(const ResultEdit& e) { return e.score[0] == e.score[1] ? "draw" : ""; }
 
 Json resultEvent(int match, const ResultEdit& e, int myTeam) {
@@ -394,11 +434,13 @@ Json resultEvent(int match, const ResultEdit& e, int myTeam) {
 	s.push(e.score[0]), s.push(e.score[1]);
 	j.set("score", s);
 	j.set("overtime", e.ot);
+	const std::vector<int> shots = editShots(e);
 	Json list = Json::array();
-	for (const EditRow& r : e.rows) {
+	for (size_t i = 0; i < e.rows.size(); i++) {
+		const EditRow& r = e.rows[i];
 		Json p = Json::object();
 		p.set("name", r.name), p.set("team", r.team), p.set("me", r.me), p.set("bot", r.bot);
-		p.set("goals", r.v[0]), p.set("assists", r.v[1]), p.set("saves", r.v[2]), p.set("shots", std::max(r.shots, r.v[0]));
+		p.set("goals", r.v[0]), p.set("assists", r.v[1]), p.set("saves", r.v[2]), p.set("shots", shots[i]);
 		list.push(p);
 	}
 	j.set("players", list);

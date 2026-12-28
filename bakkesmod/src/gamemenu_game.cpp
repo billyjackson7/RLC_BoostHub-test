@@ -198,6 +198,7 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 }
 
 void RLCareerCore::applyCareerName() {
+	matchOwner();  // (hooks come here before the first tick of a match)
 	std::string name;
 	{
 		Lock lk(mx_);

@@ -32,6 +32,7 @@
 #include "titlefx.h"
 #include "wraps.h"
 #include "binds.h"
+#include "owner.h"
 #include "json.h"
 #include "loadout_code.h"
 #include "local-portrait.h"
@@ -1200,6 +1201,89 @@ static void testBinds() {
 }
 
 
+// BoostHub is closed and somebody else's match comes: its orders go (issue 132); its own match keeps them
+static void testOwner() {
+	using namespace owner;
+	struct Rig {
+		Watch w;
+		Seen s;
+		bool runs = true, held = true;  // BoostHub runs; an order of it is still here
+		int asked = 0, orders = 0, all = 0;
+		/** so long in this state, looked at every 200 ms as in the game */
+		void go(int ms) {
+			for (int t = 0; t < ms; t += 200) {
+				s.now += 200;
+				const Give g = w.look(s, [&] { return ++asked, held && !runs; });
+				if (g == Give::Orders) orders++, held = false;
+				if (g == Give::All) all++, held = false;
+			}
+		}
+		void out(int ms) { s.match = false, s.server = 0, go(ms); }
+		void in(uintptr_t server, int ms) { s.match = true, s.server = server, go(ms); }
+		bool kept() const { return !orders && !all && held; }
+		Rig() { s.now = 1000000; }
+	};
+	{  // BoostHub's own series, with the menu between the games or without: nothing goes, and it is asked once a match
+		Rig r;
+		r.out(5000), r.in(1, 60000);
+		const int before = r.asked;
+		r.in(1, 60000);
+		CHECK(r.asked == before);
+		r.in(2, 60000), r.out(3000), r.in(3, 60000), r.out(60000);
+		CHECK(r.kept());
+	}
+	{  // it restarts, or closes, during its own match: all stays to the end of it, also when the game says "menu" for a moment
+		Rig r;
+		r.out(5000), r.in(1, 60000), r.runs = false, r.in(1, 200000), r.out(1000), r.in(1, 60000);
+		CHECK(r.kept());
+		r.runs = true, r.in(1, 60000), r.out(60000), r.in(2, 60000);
+		CHECK(r.kept());  // back again before the match was over
+	}
+	{  // closed in its match, then the match is left: the orders go, once
+		Rig r;
+		r.out(5000), r.in(1, 60000), r.runs = false, r.in(1, 60000), r.out(1800);
+		CHECK(r.kept());
+		r.out(60000);
+		CHECK(r.orders == 1 && r.all == 0);
+		r.held = true, r.in(1, 200);  // (its look for free play is still there) the next match, at the same address
+		CHECK(r.all == 1);
+	}
+	{  // the match of the other hub comes right over the one that was left open: everything goes at its first look
+		Rig r;
+		r.out(5000), r.in(1, 60000), r.runs = false, r.in(1, 60000), r.in(0, 3000);
+		CHECK(r.kept());
+		r.in(2, 200);
+		CHECK(r.all == 1 && r.orders == 0);
+	}
+	{  // the game stood still while it loaded: the same address, but not the same match
+		Rig r;
+		r.in(1, 60000), r.runs = false, r.out(200), r.s.now += 20000, r.in(1, 200);
+		CHECK(r.all == 1);
+	}
+	{  // BoostHub armed a match and closed before it was there: that one is its own
+		Rig r;
+		r.out(5000), r.s.armed = true, r.runs = false, r.out(30000), r.in(1, 1000), r.s.armed = false, r.in(1, 60000);
+		CHECK(r.kept());
+	}
+	{  // a match together is never armed, and its lobby starts new games by itself: it stays as it is
+		Rig r;
+		r.out(5000), r.s.coop = true, r.in(1, 60000), r.runs = false, r.in(1, 60000), r.in(2, 60000);
+		CHECK(r.kept());
+		r.s.coop = false, r.out(60000);
+		CHECK(r.orders == 1);
+	}
+	{  // orders of last time read when RL Career Hub opens Rocket League: gone before its first match
+		Rig r;
+		r.runs = false, r.out(4000);
+		CHECK(r.orders == 1);
+	}
+	{  // outside a match it is asked once a second, not five times
+		Rig r;
+		r.out(12000);
+		CHECK(r.asked >= 9 && r.asked <= 11 && r.kept());
+	}
+}
+
 static void testCoop() {
 	using namespace coop;
 	Order o;
@@ -1650,6 +1734,45 @@ static void testGameMenu() {
 			gamemenu::Clicks only;  // the mouse never reaches us
 			CHECK(only.one(false, true, 1000) && only.one(false, true, 1200) && only.one(false, true, 1400));
 			CHECK(!only.one(false, false, 1500));
+		}
+		{
+			// numbers that cannot be (issue 134): your own goals are not yours to assist, a team's assists are its goals
+			Snap full;
+			full.score[0] = 4, full.score[1] = 1, full.myTeam = 0;
+			full.players = {pl("tt", 0, 4, 0, 0, true), pl("Zekey", 0, 0, 2, 0, false), pl("mildpork", 0, 0, 2, 0, false), pl("Catalysm", 1, 1, 0, 0, false), pl("Kevin", 1, 0, 0, 0, false)};
+			ResultEdit x = editFrom(full);
+			x.line = 1, x.col = 1;
+			editSet(x, 5);
+			CHECK(x.rows[0].v[1] == 0 && x.score[0] == 4);  // all four are theirs
+			x.line = 0, x.col = 0, editSet(x, 6);
+			x.line = 1, x.col = 1, editSet(x, 5);
+			CHECK(x.rows[0].v[1] == 2 && x.rows[0].v[0] == 4 && x.score[0] == 6);
+			// one more for a mate: the other mate's give way, the user's stay
+			x.line = 2, editSet(x, 4);
+			CHECK(x.rows[1].v[1] == 4 && x.rows[2].v[1] == 0 && x.rows[0].v[1] == 2);
+			x.line = 3, editSet(x, 1);
+			CHECK(x.rows[2].v[1] == 1 && x.rows[1].v[1] == 3 && x.rows[0].v[1] == 2);
+			// another goal of the user: the score grows with it, their assists stay; the score cannot take them away
+			x.line = 1, x.col = 0, editStep(x, 1);
+			CHECK(x.rows[0].v[0] == 5 && x.rows[0].v[1] == 2 && x.score[0] == 7);
+			x.line = 0, x.col = 0, editSet(x, 1);
+			CHECK(x.score[0] == 7);
+			// twenty saves are twenty shots of the other side next to its goal, and none that were there are lost
+			x.line = 1, x.col = 2, editSet(x, 20);
+			auto shots = editShots(x);
+			CHECK(shots.size() == 5 && shots[0] == 5 && shots[3] + shots[4] == 21 && shots[3] == 11 && shots[4] == 10);
+			x.rows[4].shots = 30;
+			CHECK(editShots(x)[4] == 30 && editShots(x)[3] == 1);
+			// the other side's saves: shots of the user's mates, not of the user; alone they are all theirs
+			x.line = 4, x.col = 2, editSet(x, 5);
+			shots = editShots(x);
+			CHECK(shots[0] == 5 && shots[1] == 3 && shots[2] == 2);
+			Json sent = resultEvent(7, x, 0);
+			CHECK(sent["players"].items()[1]["shots"].asInt() == 3 && sent["players"].items()[0]["shots"].asInt() == 5);
+			Snap duel;
+			duel.players = {pl("me", 0, 1, 0, 0, true), pl("x", 1, 0, 0, 3, false)};
+			duel.score[0] = 1;
+			CHECK(editShots(editFrom(duel))[0] == 4);
 		}
 		{
 			ResultEdit more = e;
@@ -2236,6 +2359,7 @@ int main(int argc, char** argv) {
 		CHECK(!q.post && !q.keepAfterLeaving());
 	}
 	testBinds();
+	testOwner();
 	testCoop();
 	testReport();
 	testNextMatch();
