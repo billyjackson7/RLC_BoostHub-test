@@ -6,7 +6,7 @@
  * them, opened from its package (gift-package.js) with the same files in it as the folder below.
  *
  * The folder is for making them, and only a developer install looks at it (`unlocked`): nothing unsigned runs on a
- * player's PC.
+ * player's PC. The free ones that come with BoostHub itself (plugin free-decals) have the same folders (`shipped`).
  *
  *   decals\designs\<id>\design.json   { v: 1, id: 16 hex, name, body, side: 512 | 1024 | 2048, loop: seconds (2..30),
  *                                       maps: [{ file, side, kind: "r8" | "rg8" | "rgba8" | "rgba16" }] (at most 5) }
@@ -125,6 +125,24 @@ function list(home, log = console, dev = false) {
   }
   return out;
 }
+/** the designs that come with BoostHub for everybody (plugin free-decals): a folder of the app, as trusted as its code */
+function shipped(home, log = console) {
+  let names = [];
+  try {
+    names = fs.readdirSync(home).filter((n) => ID.test(n)).sort();
+  } catch (e) {
+    return [];
+  }
+  return names.flatMap((n) => {
+    try {
+      const d = read(path.join(home, n));
+      return [decal(d, d.hash())];
+    } catch (e) {
+      log.warn(`a free decal is left out: ${(e && e.message) || e}`);
+      return [];
+    }
+  });
+}
 /** a design as one of our own decals */
 const decal = (d, hash) => {
   const may = (name) => (d.from.has(name) ? d.from.read(name) : null);
@@ -146,4 +164,4 @@ function pack(d) {
   return Buffer.concat([Buffer.from("RLD1", "latin1"), n(head.length), head, n(text.length), text, ...d.maps.map((m) => d.from.read(m.file))]);
 }
 
-module.exports = { unlocked, read, list, pack, ID };
+module.exports = { unlocked, read, list, shipped, pack, ID };

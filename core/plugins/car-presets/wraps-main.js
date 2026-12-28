@@ -13,6 +13,7 @@ const path = require("path");
 const wraps = require("./wraps");
 const png = require("./png");
 const map = require("./decal-map");
+const designs = require("./decal-designs");
 const model = require("./model");
 const gifts = require("./gifts");
 const giftNet = require("./gift-net");
@@ -33,7 +34,9 @@ const dataUrl = (file, mime) => {
 module.exports = function wrapsMain(ctx, api) {
   /** special decals by code (gifts.js) */
   const special = gifts.create({ dir: () => path.join(ctx.filesDir, "gifts"), ...giftNet, config: giftNet.config(), log: ctx.log });
-  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: special.list, dev: !!devInstall(path.resolve(__dirname, "../../..")) });
+  /** folders of designs that come with BoostHub (plugin free-decals) @type {Set<string>} */
+  const free = new Set();
+  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: () => [...[...free].flatMap((d) => designs.shipped(d, ctx.log)), ...special.list()], dev: !!devInstall(path.resolve(__dirname, "../../..")) });
 
   const shown = (m) => {
     const f = lib.file(m.id, "thumb.png");
@@ -223,6 +226,12 @@ module.exports = function wrapsMain(ctx, api) {
       /** what makes a decal move in Rocket League, ours or a friend's; {} when it stands still */
       motion: (hash, body, mine) => motionFor(hash, body, !!mine),
       take: takeFriend,
+      /** a folder of designs that everybody has (plugin free-decals); returns how to take them away again */
+      designs(folder) {
+        free.add(folder);
+        lib.again(); // (read when somebody asks for the list, not while BoostHub starts)
+        return () => void (free.delete(folder) && lib.again());
+      },
       /** a decal somebody earned: { key, name, body, picture: Buffer (PNG, 2048 x 2048) }. The same key comes once. */
       grant({ key, name, body, picture, share, thumb }) {
         const had = lib.list().find((m) => m.grant === key);
