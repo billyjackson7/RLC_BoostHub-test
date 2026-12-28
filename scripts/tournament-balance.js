@@ -122,9 +122,11 @@ function plan(size, quali, host, seed) {
 }
 
 /** what the planning window forecasts for a plan: the share of its costs that is left over (the middle of the forecast) */
+const clubs = new Map(); // the same made-up career every time: its clubs are listed once per host
 function forecast(host, cfg) {
-  const state = career(host);
-  const cands = T.candidates(state, cfg.teamSize || 3);
+  const key = `${host.name}:${cfg.teamSize || 3}`;
+  if (!clubs.has(key)) clubs.set(key, T.candidates(career(host), cfg.teamSize || 3));
+  const cands = clubs.get(key);
   const c = T.normalize(cfg).cfg;
   const field = cands.slice(0, c.size);
   const days = T.schedule(c, c.size).days;
