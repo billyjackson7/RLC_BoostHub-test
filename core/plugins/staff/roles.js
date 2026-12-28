@@ -63,8 +63,8 @@ const ROLES = [
     wage: 1.2,
     hq: [0, 2, 4],
     summary: L(
-      "Holt mehr aus jeder Trainingseinheit heraus, verkürzt die Pause zwischen den Einheiten und kann das Training selbst leiten.",
-      "Gets more out of every training session, shortens the break between sessions and can run training on his own."
+      "Holt mehr aus jeder Trainingseinheit heraus, verkürzt die Pause zwischen den Einheiten und kann das Training selbst leiten. Nach jeder Serie bespricht er mit dir die letzten Matches.",
+      "Gets more out of every training session, shortens the break between sessions and can run training on his own. After every series he talks the last matches through with you."
     ),
     tiers: [
       { gain: 0.05, cut: 0, autoFill: false },
@@ -214,8 +214,8 @@ const ROLES = [
     wage: 1,
     hq: [0, 0, 0],
     summary: L(
-      "Wertet deine Spiele aus: jeden Monat ein Bericht mit Resultaten, besten Spielern und Baustellen. Ab Stufe II eine Gegner-Analyse vor jeder Serie, ab Stufe III mit Direktvergleich und den Spielstilen des Gegners. Braucht kein HQ.",
-      "Breaks down your games: every month a report with results, best players and things to watch. From tier II a scouting report before every series, from tier III with the head-to-head and the opponents' playstyles. Needs no HQ."
+      "Vergleicht deinen Club und deine Spieler mit der ganzen Region (Statistiken, Analyse). Jeden Monat ein Bericht mit Resultaten, besten Spielern und Baustellen. Ab Stufe II eine Gegner-Analyse vor jeder Serie, ab Stufe III mit Direktvergleich und den Spielstilen des Gegners. Braucht kein HQ.",
+      "Compares your club and your players with the whole region (Stats, Analysis). Every month a report with results, best players and things to watch. From tier II a scouting report before every series, from tier III with the head-to-head and the opponents' playstyles. Needs no HQ."
     ),
     tiers: [
       { monthly: true, preview: false, deep: false },

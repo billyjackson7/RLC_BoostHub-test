@@ -114,7 +114,7 @@ module.exports = function activate(ctx) {
   /**
    * A list on the left, and on the right what is selected: the panel follows the selection.
    * high: the height of a row with its gap; a long list then only holds the rows in sight (renderer/windowed.js).
-   * @param {{ id: string, items: any[], key: (x: any) => string, head?: (x: any) => any, row: (x: any, i: number) => any, detail: (x: any) => any, card?: boolean, high?: number, run?: (x: any) => void, onPick?: (x: any) => void }} o
+   * @param {{ id: string, items: any[], key: (x: any) => string, head?: (x: any) => any, row: (x: any, i: number) => any, detail: (x: any) => any, card?: boolean, high?: number, run?: (x: any) => void, onPick?: (x: any) => void, at?: any }} o
    * @returns {{ list: HTMLElement, detail: HTMLElement, at: () => any }}
    */
   const picked = new Map();
@@ -127,7 +127,8 @@ module.exports = function activate(ctx) {
     /** @type {any} */
     let win = null;
     const real = (x) => !(o.head && o.head(x));
-    let at = Math.max(0, o.items.findIndex((x) => o.key(x) === picked.get(o.id)));
+    // (o.at: where a list starts that nobody has walked through yet)
+    let at = Math.max(0, o.items.findIndex((x) => String(o.key(x)) === String(picked.get(o.id) ?? o.at)));
     if (o.items[at] && !real(o.items[at])) at = Math.max(0, o.items.findIndex(real));
     const show = (i) => {
       at = i;
