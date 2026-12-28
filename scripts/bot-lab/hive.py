@@ -26,7 +26,8 @@ def load(where):
     from chadgpt.roles import opponent_order, trajectory_times
     from pathlib import Path
     from chadgpt.state import empty_state
-    MODEL = policy.ChadGPTModel(policy.find_checkpoint(where["bot"]), "cpu", threads=1, precision="fp32")
+    os.environ["CHADGPT_CPU_WEIGHTS"] = "bf16"      # as the bot counts; many matches at once: three times as fast as fp32
+    MODEL = policy.ChadGPTModel(policy.find_checkpoint(where["bot"]), "cpu", threads=1, precision="bf16")
     seed = np.load(os.path.join(where["bot"], "memory", "seed.npy"))
     PARTS.update(torch=torch, obs=observation, policy=policy, table=ACTION_TABLE, mirrored=list(MIRRORED_CONTROLS),
                  opponents=opponent_order, times=trajectory_times, empty=empty_state, pads=packet.TRAINING_PAD_XY,
@@ -105,9 +106,10 @@ class Team:
         if not kickoff and self.delay:
             self.late(s, tick)
         self.policy.fold_context(s, np.float32(dt), goal)
-        self.policy.update_roles(s)
+        keys = PARTS["times"](s)
+        self.policy.update_roles(s, keys)
         self.s = s
-        obs, self.mirror = PARTS["obs"].team_observation(s, self.team, self.policy.roles, PARTS["opponents"](s, self.team, PARTS["times"](s)),
+        obs, self.mirror = PARTS["obs"].team_observation(s, self.team, self.policy.roles, PARTS["opponents"](s, self.team, keys),
                                                          self.policy.context)
         return obs
 

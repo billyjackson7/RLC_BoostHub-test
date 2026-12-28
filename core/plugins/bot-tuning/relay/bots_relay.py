@@ -708,7 +708,7 @@ def serve(spec, flat, listener, server, brain, child_env=None):
     """Runs the hub's command behind `listener` until it and the server are done with each other."""
     crew = spec.get("team") or {}
     by = time.monotonic() + float(crew.get("load") or LOAD_S)
-    failed = None
+    failed, said = None, 0
     port = listener.getsockname()[1]
     env = dict(child_env if child_env is not None else os.environ,
                RLBOT_SERVER_IP="127.0.0.1", RLBOT_SERVER_PORT=str(port))
@@ -728,6 +728,9 @@ def serve(spec, flat, listener, server, brain, child_env=None):
                 failed = fallen(child, links, brain, by)
                 if failed:
                     break
+                if len(brain.rate.seen) != said:        # as it goes: at the end of a match nobody may be left to say it
+                    said = len(brain.rate.seen)
+                    report(crew, brain, None)
             if child.poll() is not None and all(l.closed for l in links):
                 break
             try:

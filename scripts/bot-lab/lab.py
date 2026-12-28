@@ -14,6 +14,7 @@ Not deterministic, even with a seed: compare totals over many minutes.
          "hive": true                the whole side is ChadGPT 3v3 (hive.py), "delay" as the hub's relay shows it the play
          "rank", "attrs"             the relay's shaping (human.py) and the player's attributes (attrs.py)
          "tag"                       a name to add cars up by
+    "kickoff": true                  the network's cars drive their kickoffs from a script, as Nexto really does (its bot.py)
     "chat": "normal"                 the blue bots' quick chat is counted too (needs a person on blue)
 
 Prints one JSON line: per tag the minutes and what the cars did.
@@ -63,6 +64,10 @@ NORM = np.array([1.0] * 5 + [2300] * 6 + [1] * 6 + [5.5] * 3 + [1] * 4)
 N, STEP = O.get("size", 3), 4
 CARS = O["cars"]
 assert len(CARS) == 2 * N
+# Nexto's own kickoff (bot.py KICKOFF_CONTROLS), a row a tick, in FIELDS' order; without it the network drives kickoffs
+KICKOFF = tuple(row for n, row in ((44, (1, 0, 0, 0, 0, 0, 1, 0)), (16, (1, -1, 0, 0, 0, 0, 1, 0)), (8, (1, 0, 0, 0, 0, 1, 1, 0)),
+                                   (4, (1, 0, 0, 0, 0, 0, 1, 0)), (4, (1, 0, -0.7, 0.8, 0, 1, 1, 0)), (52, (1, 0, 1, 0, 0, 0, 1, 0)),
+                                   (40, (1, 0, 0.5, 0, 1, 0, 0, 0))) for _ in range(n)) if O.get("kickoff") else ()
 FIELDS = ("throttle", "steer", "pitch", "yaw", "roll", "jump", "boost", "handbrake")
 STATS = ("goals", "assists", "saves", "shots", "demos")
 
@@ -121,6 +126,15 @@ class Match:
         self.hist.clear()
         self.moves = [[(0, int(self.act[i]))] for i in range(2 * N)]
         self.next = [self.tick] * (2 * N)
+        self.began = self.tick
+        self.takers = set()
+        if KICKOFF:                         # of each side the nearest one; of two as near the left one goes
+            at = [c.get_state().pos.as_tuple() for c in self.cars]
+            near = min(math.hypot(p[0], p[1]) for p in at)
+            for team in (0, 1):
+                first = [i for i in range(team * N, team * N + N) if math.hypot(at[i][0], at[i][1]) - near <= 10.0]
+                if first and not CARS[team * N].get("hive"):
+                    self.takers.add((max if team == 0 else min)(first, key=lambda i: at[i][0]))
         for t in self.hives:
             t.kick()
 
@@ -270,10 +284,12 @@ class Match:
                     else:
                         break
                 move = next((m for from_, m in reversed(q) if from_ <= at), q[0][1])
+                if i in self.takers and self.tick - self.began < len(KICKOFF):
+                    move = KICKOFF[self.tick - self.began]
                 if move != now[i]:
                     now[i] = move
                     self.steer(i, c, move, ov, w, live, bx, by, bz)
-            if all(len(q) == 1 for q in self.moves):
+            if all(len(q) == 1 for q in self.moves) and not (self.takers and self.tick - self.began < len(KICKOFF)):
                 n = rest                        # nothing changes any more in this step
             self.a.step(n)
             self.tick += n
