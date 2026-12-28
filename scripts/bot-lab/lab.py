@@ -115,8 +115,9 @@ class Match:
         self.left = []                      # who left the ball to a team-mate and when: who touches it next?
         self.yielding = [False] * (2 * N)
         self.s = [dict.fromkeys(("touch", "cover", "demo_rule", "dist", "chal", "still", "slow", "up", "air", "boost", "pass", "lost", "yield", "bump",
-                                 "touch_own", "touch_opp", "won_own", "won_opp", "goalside", "left", "left_ours", "left_theirs", "first", "speed", "high", "won"), 0.0) for _ in CARS]
-        self.hives = [HV.Team(t, self.cars, pads, CARS[t * N].get("delay", 0), CARS[t * N].get("lag", 2), CARS[t * N].get("jitter", 2)) for t in (0, 1) if CARS[t * N].get("hive")]
+                                 "touch_own", "touch_opp", "won_own", "won_opp", "goalside", "left", "left_ours", "left_theirs", "first", "speed", "high", "won",
+                                 "crowd", "back", "mate_bump", "apart"), 0.0) for _ in CARS]
+        self.hives = [HV.Team(t, self.cars, pads, CARS[t * N].get("delay", 0), CARS[t * N].get("lag", 2), CARS[t * N].get("jitter", 2), CARS[t * N].get("ahead", 0)) for t in (0, 1) if CARS[t * N].get("hive")]
         self.goal = 0.0
         self.kick()
 
@@ -245,6 +246,18 @@ class Match:
                 self.rules[i].take_events()
             lag = 0.0 if CARS[i].get("hive") else CARS[i].get("lag", 0.0)       # ticks, everywhere: to measure what being late costs
             plan.append((ov, lag if live else 0.0))
+        if live:
+            # how a side plays together: two and more of it on the ball, nobody behind it, how far apart they are
+            for side in (range(N), range(N, 2 * N)):
+                up = [i for i in side if not w.cars[i].demolished]
+                crowd = sum(gap[i] < 900.0 for i in up) > 1
+                back = any(R.ahead(w.cars[i].team, w.cars[i].y) < R.ahead(w.cars[i].team, by) - 1000.0 for i in up)
+                near = [math.dist((w.cars[i].x, w.cars[i].y, w.cars[i].z), (w.cars[j].x, w.cars[j].y, w.cars[j].z)) for i in up for j in up if j > i]
+                for i in side:
+                    self.s[i]["crowd"] += dt * crowd
+                    self.s[i]["back"] += dt * back
+                    self.s[i]["mate_bump"] += dt * any(d < 200.0 for d in near)
+                    self.s[i]["apart"] += dt * (sum(near) / len(near) if near else 0.0)
         for i, c in enumerate(w.cars):
             if live:
                 s = self.s[i]
