@@ -107,11 +107,12 @@ Moves readDesign(const std::vector<uint8_t>& f) {
 		return n == 512 || n == 1024 || n == 2048 ? static_cast<uint32_t>(n) : 0u;
 	};
 	d->side = side(j["side"]), d->loop = within(j["loop"], 2.f, 30.f, 6.f);
-	if (!d->side || d->text.empty() || j["maps"].size() > 4) return m.why = "the design cannot be read", m;
+	if (!d->side || d->text.empty() || j["maps"].size() > Design::kImages) return m.why = "the design cannot be read", m;
 	for (size_t i = 0; i < j["maps"].size(); i++) {
 		Design::Image x;
-		x.side = side(j["maps"][i]["side"]), x.fine = j["maps"][i]["kind"].str() == "rgba16";
-		const size_t n = static_cast<size_t>(x.side) * x.side * (x.fine ? 8 : 4);
+		const std::string kind = j["maps"][i]["kind"].str();
+		x.side = side(j["maps"][i]["side"]), x.bytes1 = kind == "r8" ? 1 : kind == "rg8" ? 2 : kind == "rgba8" ? 4 : kind == "rgba16" ? 8 : 0;
+		const size_t n = static_cast<size_t>(x.side) * x.side * x.bytes1;
 		if (!n || f.size() - at < n) return m.why = "the design is not whole", m;
 		x.bytes.assign(f.begin() + static_cast<std::ptrdiff_t>(at), f.begin() + static_cast<std::ptrdiff_t>(at + n)), at += n;
 		d->images.push_back(std::move(x));

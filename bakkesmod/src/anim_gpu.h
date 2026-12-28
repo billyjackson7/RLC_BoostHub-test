@@ -71,7 +71,7 @@ private:
 		ID3D11Texture2D* target = nullptr;
 		void *view = nullptr, *still = nullptr, *stillV = nullptr, *masks = nullptr, *masksV = nullptr, *tile = nullptr, *tileV = nullptr, *cover = nullptr, *coverV = nullptr, *cb = nullptr;
 		void* ps = nullptr;                  // a design's own
-		void *image[4] = {}, *imageV[4] = {};
+		void *image[Design::kImages] = {}, *imageV[Design::kImages] = {};
 		void* mapV = nullptr;                // in maps_
 		std::shared_ptr<const Moves> moves;
 		uint32_t w = 0, h = 0;
@@ -85,7 +85,7 @@ private:
 	ID3D11Device* dev_ = nullptr;
 	ID3D11DeviceContext* ctx_ = nullptr;
 	void *ctx1_ = nullptr, *state_ = nullptr;
-	void *vs_ = nullptr, *lin_ = nullptr, *rep_ = nullptr, *near_ = nullptr, *blend_ = nullptr, *raster_ = nullptr, *depth_ = nullptr, *box_ = nullptr, *boxV_ = nullptr;
+	void *vs_ = nullptr, *lin_ = nullptr, *rep_ = nullptr, *blend_ = nullptr, *raster_ = nullptr, *depth_ = nullptr, *box_ = nullptr, *boxV_ = nullptr;
 	struct Query {
 		void *span = nullptr, *from = nullptr, *to = nullptr;
 		bool asked = false;

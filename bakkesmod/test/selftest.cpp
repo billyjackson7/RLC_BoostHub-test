@@ -2097,7 +2097,7 @@ static void testMovingDecals() {
 	CHECK(shader->ok());
 	if (!shader->ok()) std::printf("%s\n", shader->why.c_str());
 	anim::Design d;
-	d.text = "vec3 design(vec2 uv, float at, float soft) { float v = 0.0; for (int i = 0; i < 3; i++) v += fxNoise(vec3(uv * float(i + 1) * 8.0, at)); return mix(fxMap0(uv).rgb, fxPoint3(uv).rgb, v / 3.0 + 0.0 * fxAngle(uv.y, uv.x) * soft); }";
+	d.text = "vec3 design(vec2 uv, float at, float soft) { float v = 0.0; for (int i = 0; i < 3; i++) v += fxNoise(vec3(uv * float(i + 1) * 8.0, at)); return mix(fxMap0(uv).rgb, fxPoint4(uv).rgb + fxWrap2(uv * 3.0).rgb, v / 3.0 + 0.0 * fxAngle(uv.y, uv.x) * soft); }";
 	CHECK(anim::program(d)->ok());
 	d.text = "vec3 design(vec2 uv, float at, float soft) { return nothing; }";
 	CHECK(!anim::program(d)->ok() && anim::program(d)->why.find("nothing") != std::string::npos);
@@ -2116,7 +2116,7 @@ static void testMovingDecals() {
 	const std::string head = R"({"v":1,"side":1024,"loop":5,"maps":[{"side":512,"kind":"rgba16"},{"side":512,"kind":"rgba8"}]})";
 	const size_t both = 512 * 512 * 12;
 	anim::Moves own = anim::readDesign(design(head, "x", both));
-	CHECK(own.any() && own.design->side == 1024 && own.design->images.size() == 2 && own.design->images[0].fine && !own.design->images[1].fine && std::fabs(own.design->at(12.5) - .5f) < 1e-6f);
+	CHECK(own.any() && own.design->side == 1024 && own.design->images.size() == 2 && own.design->images[0].bytes1 == 8 && own.design->images[1].bytes1 == 4 && std::fabs(own.design->at(12.5) - .5f) < 1e-6f);
 	anim::withMap(own, nullptr);
 	CHECK(own.any());
 	for (const auto& bad : {design(head, "x", both - 1), design(head, "x", both + 1), design(head, "", both), design("{}", "x", 0), std::vector<uint8_t>{'R', 'L', 'D', '1', 255, 255, 255, 255, 0, 0, 0, 0, 0}}) CHECK(!anim::readDesign(bad).any());

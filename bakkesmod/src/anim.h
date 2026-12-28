@@ -41,14 +41,15 @@ struct Map {
 
 /** a whole design of BoostHub's own: a shader's text and the pictures it reads (core side: decal-designs.js) */
 struct Design {
+	static constexpr size_t kImages = 5;
 	struct Image {
 		uint32_t side = 0;
-		bool fine = false;               // 16 bits a number, else 8
+		uint32_t bytes1 = 4;             // of one point: 1, 2, 4 (8 bits a number) or 8 (four of 16)
 		std::vector<uint8_t> bytes;
 	};
 	uint32_t side = 1024;                // it is drawn this big
 	float loop = 6.f;
-	std::vector<Image> images;           // four at most
+	std::vector<Image> images;           // kImages at most
 	std::string text;
 	float at(double seconds) const;
 };
