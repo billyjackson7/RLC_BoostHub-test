@@ -36,6 +36,9 @@ const STAGES = {
   league: { de: "Liga", en: "League" },
 };
 
+/** the heading of a club's try-out (Road to Pro) */
+const TRIAL = { de: "Probetraining", en: "Try-out" };
+
 /** a known design, or automatic */
 function design(v) {
   return typeof v === "string" && DESIGNS.includes(v) ? v : DEFAULT;
@@ -124,6 +127,39 @@ function teamPart(t) {
   const logo = logoName(t.logo);
   if (logo) out.logo = logo;
   return out;
+}
+
+/**
+ * The club a try-out (Road to Pro, fx.rlcTrial) is played for. The fixture's home is the user's free-agent team, whose
+ * name nobody chose. A club that left the career: the name the invitation had, in plain blue. null without a name.
+ */
+function trialClub(state, fx) {
+  const club = teamPart(teamOf(state, fx.rlcTrial.clubId));
+  if (club && club.name) return club;
+  const name = String(fx.rlcTrial.club || "").trim().slice(0, 64);
+  if (!name) return null;
+  const out = { name, color: "#2f6fe0", color2: "#12305f" };
+  const tag = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase();
+  if (tag) out.tag = tag;
+  return out;
+}
+
+/**
+ * The competition above the score. Not every match has one of the game's events (fx.eventId): the EWC's and the hosted
+ * tournaments' fixtures carry their own name (rlcEvent), the World Cup is in state.intl.cups, the 1v1 and 2v2 in
+ * state.duels.events. Only what is none of these is the league's.
+ */
+function eventNameOf(state, fx, ev, lang) {
+  if (fx && fx.rlcTrial) return TRIAL[lang];
+  if (fx && fx.rlcEvent && fx.rlcEvent.name) return String(fx.rlcEvent.name);
+  if (ev && ev.name) return String(ev.name);
+  const own = (list, id) => {
+    const e = Array.isArray(list) ? list.find((x) => x && x.id === id) : null;
+    return e && e.name ? String(e.name) : "";
+  };
+  if (fx && fx.wcId != null) return own(state.intl && state.intl.cups, fx.wcId);
+  if (fx && fx.duelId != null) return own(state.duels && state.duels.events, fx.duelId);
+  return state && state.leagueName ? String(state.leagueName) : "";
 }
 
 /** a rank the ranked plugin put on its fixture: { de, en, icon } with a safe picture name, else null */
@@ -280,7 +316,7 @@ function profile(state, fixtureId, opts = {}) {
     const homeBlue = homeIsBlue(state, fx, opts.userSideId);
     const blueId = homeBlue ? fx.homeId : fx.awayId;
     const orangeId = homeBlue ? fx.awayId : fx.homeId;
-    const blue = teamPart(teamOf(state, blueId));
+    const blue = fx.rlcTrial ? trialClub(state, fx) : teamPart(teamOf(state, blueId));
     const orange = teamPart(teamOf(state, orangeId));
     if (blue) out.blue = blue;
     if (orange) out.orange = orange;
@@ -295,7 +331,7 @@ function profile(state, fixtureId, opts = {}) {
       orange: homeBlue ? aw : hw,
     };
   }
-  const eventName = ev && ev.name ? String(ev.name) : state && state.leagueName ? String(state.leagueName) : "";
+  const eventName = eventNameOf(state, fx, ev, lang);
   if (eventName) out.event = eventName.slice(0, 60);
   // (an event with a format of its own calls its Swiss stage "group" as well: plugin event-formats)
   const now = fx && fx.stage === "group" && ev && Array.isArray(ev.stages) ? ev.stages[ev.at] : null;
@@ -307,8 +343,9 @@ function profile(state, fixtureId, opts = {}) {
 /**
  * The team names on Rocket League's own scoreboard (the "team-names" command), as Rocket League does it: a team of
  * club mates is its club ("GHT"), anybody else is simply blue and orange. So a career fixture between two teams
- * (league, tournaments, Majors, national teams, Kick Off's two clubs) shows both teams' names; ranked (solo queue,
- * random mates), a showmatch (two players, no teams) and a match without a fixture show "Blue" / "Orange".
+ * (league, tournaments, Majors, national teams, Kick Off's two clubs, a try-out for a club) shows both teams' names;
+ * ranked (solo queue, random mates), a showmatch (two players, no teams) and a match without a fixture show "Blue" /
+ * "Orange".
  * -> { match?, blue, orange } (names, never empty). Independent of the board's design: also with the game's scorebug.
  */
 function teamNames(state, fixtureId, opts = {}) {
@@ -335,13 +372,12 @@ function teamNames(state, fixtureId, opts = {}) {
     };
   }
   const homeBlue = homeIsBlue(state, fx, opts.userSideId);
-  const nameOf = (teamId) => {
-    const t = teamOf(state, teamId);
+  const nameOf = (t) => {
     const n = t ? String(t.name || t.abbrev || "").trim() : "";
     return n ? n.slice(0, 32) : null;
   };
-  const blue = nameOf(homeBlue ? fx.homeId : fx.awayId);
-  const orange = nameOf(homeBlue ? fx.awayId : fx.homeId);
+  const blue = nameOf(fx.rlcTrial ? trialClub(state, fx) : teamOf(state, homeBlue ? fx.homeId : fx.awayId));
+  const orange = nameOf(teamOf(state, homeBlue ? fx.awayId : fx.homeId));
   // both or none: one club against "Orange" would read as if the other side had no team
   if (blue && orange) {
     out.blue = blue;
