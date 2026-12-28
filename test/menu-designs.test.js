@@ -209,6 +209,10 @@ test("colours: the standard's style sheets stay as written, the other design cha
   const gold = own([255, 130, 102, 1], "color");
   assert.ok(gold[0] > gold[1] && gold[1] > gold[2] && gold[1] > 170, "coral writing is gold");
   assert.ok(Math.max(...own([226, 94, 74, 0.97], "background").slice(0, 3)) < 160, "a filled one carries white writing");
+  // blue against orange: the sides of a match (the selectors stay as they are written)
+  const src = read("css/versus.css") + read("css/match.css");
+  assert.match(src, /\.v-side\.orange/);
+  assert.match(fs.readFileSync(path.join(CORE, "renderer", "ingame-skin.js"), "utf8"), /const TEAMS = .*orange/);
   for (const c of [[255, 139, 139, 1], [255, 165, 102, 1], [95, 211, 141, 1], [255, 0, 0, 1]]) assert.equal(own(c, "color"), null, String(c));
 });
 /** ingame-skin.js keeps them to itself: the same small ones */

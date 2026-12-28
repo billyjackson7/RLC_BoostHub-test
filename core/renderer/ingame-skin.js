@@ -77,13 +77,18 @@ function value(value, prop, dress = shift) {
   });
 }
 
+/** a property, its colon, its value (with what stands in brackets) */
+const DECLARATION = /([\w-]+)(\s*:\s*)((?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[^;(])+)/g;
+/** blue against orange: the two sides of a match keep their colours in every design (css/versus.css, .v and .v-*) */
+const TEAMS = /\.orange\b|\.v(?![\w-])|\.v-(?!link|go)/;
+
 /** a whole style sheet @param {string} css */
 function recolour(css) {
   // selector { declarations }: at-rules only open a block, their inner rules are matched by themselves
   return css.replace(/([^{}]*)\{([^{}]*)\}/g, (all, sel, body) => {
     const name = String(sel).replace(/\/\*[\s\S]*?\*\//g, "");
     if (APP.test(name) || KEEP.test(name.replace(/rlc-gold/g, ""))) return all;
-    const next = body.replace(/([\w-]+)(\s*:\s*)((?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[^;(])+)/g, (/** @type {string} */ m, /** @type {string} */ prop, /** @type {string} */ sep, /** @type {string} */ v) => (/#|rgb/i.test(v) ? prop + sep + value(v, prop.toLowerCase()) : m));
+    const next = body.replace(DECLARATION, (/** @type {string} */ m, /** @type {string} */ prop, /** @type {string} */ sep, /** @type {string} */ v) => (/#|rgb/i.test(v) ? prop + sep + value(v, prop.toLowerCase()) : m));
     return `${sel}{${next}}`;
   });
 }
@@ -96,7 +101,10 @@ function recolour(css) {
 function own(css) {
   if (!look.own) return css;
   const dress = (/** @type {number[]} */ c, /** @type {string} */ prop) => look.own(c, prop, tools);
-  return css.replace(/([\w-]+)(\s*:\s*)((?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[^;{}(])+)(?=[;}])/g, (all, prop, sep, v) => (/#|rgb/i.test(v) ? prop + sep + value(v, prop.toLowerCase(), dress) : all));
+  return css.replace(/([^{}]*)\{([^{}]*)\}/g, (all, sel, body) => {
+    if (TEAMS.test(String(sel).replace(/\/\*[\s\S]*?\*\//g, ""))) return all;
+    return `${sel}{${body.replace(DECLARATION, (/** @type {string} */ m, /** @type {string} */ prop, /** @type {string} */ sep, /** @type {string} */ v) => (/#|rgb/i.test(v) ? prop + sep + value(v, prop.toLowerCase(), dress) : m))}}`;
+  });
 }
 
 /** the same for rules the page has loaded already (the game's own sheets) @param {any} rules */
