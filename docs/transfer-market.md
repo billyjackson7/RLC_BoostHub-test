@@ -81,10 +81,15 @@ that did well makes contracts longer before they end. Fees and wages stay inside
 
 **New organisations** (`orgs.js`, `orgs.json`, issue 148). Every summer about 3 % of the clubs change hands, at most
 eight. An up-and-coming team of a small club is bought: the three go on under the new name with its money, its points and
-its aims. Or a club of the lower part closes and an organisation builds a new team from the region's free players. 133
+its aims. Or a club of the lower part closes and an organisation builds a new team from the region's free players. 124
 names in three sizes: big ones (Team Liquid, Cloud9 ...) only buy strong teams and look for the best, small ones cannot
-pay them. The names are those of the packs World plus ships and made-up ones; World plus draws the crests, no logo of
-anybody is used. Old matches and titles keep the old club's name (the editor's way of closing a club). Clubs somebody
+pay them. Half of the names are esports organisations that once had a
+Rocket League team, as the packs World plus ships know them, the others are made up; football clubs, brands from outside
+esports and organisations that stand for one person are left out; World plus draws the crests, no logo of
+anybody is used. Old matches and titles keep the old club's name (the editor's way of closing a club),
+and its last season stays its own: points, region and place in the profile and the archive, with a line about who bought
+it. The points seed the buyer in the new season. Nobody is bought by an organisation as big as itself or with less money.
+A mail sums up every summer, because the menu has no page for the news. Clubs somebody
 made or changed by hand (editor, My world, World editor) are never closed or bought.
 
 **Never touched:** the user's club and player, co-op friends, their clubs in a career together, players the user is
@@ -94,8 +99,10 @@ negotiating with or scouting, who has just signed, legends on their one-season c
 career together (the host's hub decides for all). On the Road to Pro moves and money are lively, but no clubs change
 hands, because its scene knows them by name.
 
-**A running career** changes from the next window on; its first window has 40 % of the usual changes, and no club changes
-hands before the summer after it. Balances saved up over years go down over years.
+**A career that was already running** when the plugin sees it first stays as before: the setting is written down as "As
+before" and one mail says what there is and where to switch it on. Careers that begin with this version are lively. Whoever
+switches it on gets it from the next window on: the first one has 40 % of the usual changes, and no club changes hands
+before the summer after it. Balances saved up over years go down over years.
 
 ## Measured, before and after
 
@@ -190,7 +197,8 @@ loan all the time (62 and 42 loans), Majors as Swiss with places by strength, Op
 
 ## Limits
 
-- Not seen in the hub's window or in Rocket League yet: the news, the crest of a new organisation, a career together.
+- Looked at in a browser with the real engine (both menu designs, German and English), not in Rocket League; a career
+  together was only tried with stand-ins.
 - Rosters still change a little less than in reality, on purpose: a career needs faces one knows.
 - Hardly any free agents are left after ten seasons (before and now): the base game retires them and makes few new players.
 - Fees and balances have no real numbers to compare with.

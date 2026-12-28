@@ -100,6 +100,22 @@ function twoSeasons() {
   return s;
 }
 
+test("archives: a club that ended in the summer stands in its region for the season it played, and not in later ones", () => {
+  const club = (id, region) => ({ id, name: `Club ${id}`, region, playerIds: [] });
+  const gone = { ...club(2, null), rlcClosed: { on: "2027-09-21", region: "eu", by: 9 } };
+  const base = { regions: [{ id: "eu", name: "Europe" }, { id: "na", name: "North America" }], userRegion: "eu", userTeamId: 1, players: [], fixtures: [], events: [] };
+  const now = { events: [{ id: 5, kind: "open", name: "Open 1", startDate: "2027-11-13", stage: "pending" }] };
+  const state = { ...base, ...now, season: 2, currentDate: "2027-11-01", teams: [club(1, "eu"), gone, club(3, "na"), club(9, "eu")], ranking: { 1: 5, 9: 3 }, seasonHistory: [{ ...base, season: 1, startDate: "2026-11-14", endDate: "2027-09-20", teams: [club(1, "eu"), club(2, null), club(3, "na"), club(9, "eu")], ranking: { 1: 30, 2: 20, 3: 25 } }] };
+  const tours = { list: [], archive: [] };
+  const row = (n) => lib.season(state, n, tours).ranking.find((r) => r.teamId === 2);
+  assert.deepEqual([row(1).region, row(1).points, row(1).worldRank, row(1).regionRank], ["eu", 20, 3, 2]);
+  assert.equal(row(2), undefined);
+  assert.equal(lib.season(state, 2, tours).ranking.find((r) => r.teamId === 9).worldRank, 2, "nobody stands behind a club that is gone");
+  const team = lib.team(state, 2, (n) => lib.season(state, n, tours));
+  assert.deepEqual([team.region, team.seasons.map((x) => x.season)], ["eu", [1]]);
+  assert.equal(gone.region, null, "nothing changed in the career");
+});
+
 test("archives: one season on the real save: events, shared places, series, ranking", needPlayed, () => {
   const s = fresh();
   const list = lib.seasons(s);

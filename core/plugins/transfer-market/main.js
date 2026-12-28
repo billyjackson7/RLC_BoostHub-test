@@ -13,9 +13,13 @@ const TEXTS = require("./texts");
  *   league:resolveTransferRequests, league:bestFreeAgent, league:residencyBlock
  *                                 the game's AI sends nobody to another region without a reason (wouldGo); the import
  *                                 rule stays the game's
+ *   league:startSeasonEvents      the points of clubs that ended go to who bought them, once the old season is archived
  *   league:startNextSeason        the new season's budgets are set: the summer's money
  *   league:processWages           the first of a month: no club stays below zero
  *   league:completeTransfer       keeps our picture of the world and the clubs' books right
+ *
+ * A career that begins with this plugin is lively. One that was running before keeps the market it had (setting "As
+ * before") until its player chooses, and hears of it in one mail (`meet`).
  *
  * Off: setting "As before", RLCS History (its recorded seasons have their own rosters), and on a friend's hub in a
  * career together (the host's hub decides for everybody). On the Road to Pro no clubs change hands: its scene knows
@@ -38,12 +42,35 @@ module.exports = function activate(ctx) {
   }
   const service = (/** @type {string} */ id) => (ctx.services.has(id) ? ctx.services.get(id) : null);
 
-  function on(state) {
-    if (!state || typeof state !== "object" || !Array.isArray(state.teams) || !Array.isArray(state.players) || state.historical || state.kickoff) return false;
-    if (ctx.settings.get("mode", state) === "before") return false;
+  const isCareer = (state) => !!state && typeof state === "object" && Array.isArray(state.teams) && Array.isArray(state.players) && !state.historical && !state.kickoff;
+  /** a friend's hub in a career together: the host's career decides (asked of the save too: it opens before the link is up) */
+  function isMember(state) {
     const together = service("together");
-    if (together && typeof together.role === "function" && together.role() === "member") return false;
+    if (!together) return false;
+    if (typeof together.role === "function" && together.role() === "member") return true;
+    const box = ((state.rlcCore || {}).plugins || {}).together;
+    return !!(box && box.data && box.data.role === "member");
+  }
+  function on(state) {
+    if (!isCareer(state) || isMember(state)) return false;
+    if (!store.has(state)) meet(state);
+    if (ctx.settings.get("mode", state) === "before") return false;
     return ready();
+  }
+
+  /**
+   * A career this plugin has not seen: it was running already (a new one is marked as it is made). Nothing may change in
+   * it by itself: its setting becomes "As before", written down like a choice, so it never turns on its own. What the
+   * player has set already counts. The box in the save is the mark that it was asked: one mail, however often it loads.
+   */
+  function meet(state) {
+    if (!isCareer(state) || isMember(state) || store.has(state)) return;
+    store.get(state).met = state.currentDate || true;
+    const chosen = ((state.rlcCore.settings || {})[ctx.id] || {}).mode !== undefined;
+    if (chosen) return;
+    ctx.settings.set("mode", "before", state);
+    ctx.career.mail({ title: ctx.t(TEXTS.meet), body: ctx.t(TEXTS.meetBody), type: "news" }, state);
+    ctx.log.info("a running career: the market stays as before, its player has a mail about the lively one");
   }
   const road = (state) => state.teams.some((t) => t && t.rlcFreeAgent) || !!((((state.rlcCore || {}).plugins || {})["road-to-pro"] || {}).data || {}).scene;
 
@@ -147,11 +174,18 @@ module.exports = function activate(ctx) {
     if (from && tell) return tell(s, dayRand, p, from, to, fee, wage);
     news(s, { playerId: p.id, teamId: to.id, data: { kind: "free-agent" }, headline: ctx.t(TEXTS.signs, { club: to.name, name: p.name }), body: ctx.t(TEXTS.signsBody, { club: to.name, name: p.name, age: p.age }) });
   }
+  const heard = (s, c) => c.team.region === s.userRegion || c.size >= 2;
   function reportOrg(s, c) {
-    if (c.team.region !== s.userRegion && c.size < 2) return;
+    if (!heard(s, c)) return;
     const v = { org: c.team.name, club: c.from, names: c.team.playerIds.map((id) => (s.players.find((p) => p.id === id) || {}).name).filter(Boolean).slice(0, 3).join(", ") };
     const k = c.kind === "bought" ? "bought" : "closed";
     news(s, { teamId: c.team.id, data: { kind: "organisation" }, headline: ctx.t(TEXTS[k], v), body: ctx.t(TEXTS[k + "Body"], v) });
+  }
+
+  /** the summer in one mail: the menu has no page for the news */
+  function mailOrgs(s, change) {
+    const lines = change.filter((c) => heard(s, c)).map((c) => ctx.t(TEXTS[c.kind === "bought" ? "bought" : "closed"], { org: c.team.name, club: c.from }));
+    if (lines.length) ctx.career.mail({ title: ctx.t(TEXTS.summer), body: lines.map((x) => `${x}.`).join("\n"), type: "news" }, s);
   }
 
   // ------------------------------------------------------------------ the world, as the market sees it
@@ -210,6 +244,7 @@ module.exports = function activate(ctx) {
           ctx.log.info(`organisation: ${c.team.name} (${c.team.region}, size ${c.size}) for ${c.from}, ${c.kind}`);
           reportOrg(state, c);
         }
+        mailOrgs(state, change);
         if (n) ctx.log.debug(`${n} contracts made longer`);
       }
       M.day(w, data, g, rand);
@@ -257,6 +292,10 @@ module.exports = function activate(ctx) {
     if (out !== null && on(state)) safe("the owners' money", () => books.cover(state, parts()));
     return out;
   });
+  around("league:startSeasonEvents", (next, state, ...rest) => {
+    if (state && store.has(state) && store.get(state).ended) safe("the points of clubs that ended", () => orgs.newSeason(state, store.get(state)));
+    return next(state, ...rest);
+  });
   around("league:startNextSeason", (next, state, rand, ...rest) => {
     const lively = on(state);
     world = null;
@@ -277,4 +316,18 @@ module.exports = function activate(ctx) {
     return out;
   });
   ctx.events.on("game:career-closed", () => (world = null));
+
+  // a career that begins now is lively from its first day; every other one is asked when it opens
+  if (ctx.hooks.has("engine:generateLeague"))
+    ctx.hooks.after(
+      "engine:generateLeague",
+      (state, args) => {
+        if (isCareer(state) && !(args[0] && args[0].historical)) safe("a new career", () => (store.get(state).born = true));
+      },
+      { anyCareer: true }
+    );
+  else ctx.log.warn("game part not found: engine:generateLeague (new careers begin with the market as before)");
+  const open = (state) => safe("a running career", () => meet(state));
+  ctx.events.on("game:career-loaded", ({ state }) => open(state));
+  open(ctx.game.state());
 };

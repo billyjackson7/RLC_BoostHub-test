@@ -311,7 +311,7 @@ function team(state, data, id, opts) {
   const rows = [];
   for (const h of seasons) {
     const d = h.short ? unfold(h.short) : opts.season(h.season);
-    if (!d || !d.teams[id]) continue;
+    if (!d || !d.teams[id] || d.teams[id].over) continue; // (it had ended before that season)
     const mine = [];
     for (const ev of d.events)
       for (const x of ev.standings) {
@@ -328,7 +328,12 @@ function team(state, data, id, opts) {
     .map(([date, season, pid, from, to, fee]) => ({ ...side(state, data, { date, season, from, to, fee }), pid, name: names.get(pid) || null, here: here.has(pid), in: to === id }))
     .filter((m) => m.name)
     .reverse();
-  return { id, since: data.since, late: !!(data.since && state.startDate && data.since > state.startDate), titles: count(results), seasons: rows.reverse(), results: results.sort(newest), moves };
+  // a club that ended (closed by hand, or bought by an organisation: plugin transfer-market)
+  const club = list(state.teams).find((x) => x && x.id === id);
+  const shut = club && club.rlcClosed && typeof club.rlcClosed === "object" ? club.rlcClosed : null;
+  const heir = shut && shut.by != null ? list(state.teams).find((x) => x && x.id === shut.by) : null;
+  const ended = shut ? { on: shut.on || null, by: heir ? heir.name : null } : null;
+  return { id, since: data.since, ended, late: !!(data.since && state.startDate && data.since > state.startDate), titles: count(results), seasons: rows.reverse(), results: results.sort(newest), moves };
 }
 
 // ------------------------------------------------------------------ every move of a season
