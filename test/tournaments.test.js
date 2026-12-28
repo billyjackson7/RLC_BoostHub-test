@@ -1825,7 +1825,8 @@ test("recognized organizer: the grant pays a part, the titles go to the ones who
   assert.equal(t.budget.net, sheet);
 
   const item = h.log.memory.find((m) => m.type === "tournament:placings");
-  assert.deepEqual(item.data.titles, { champion: "WLCS Major Champion", participant: "WLCS Contender", look: "red" });
+  // his own words, and the ones every hosted tournament has for the places after the first
+  assert.deepEqual(item.data.titles, { champion: "WLCS Major Champion", finalist: `${t.name} Finalist`, semifinalist: `${t.name} Semifinalist`, participant: "WLCS Contender", look: "red" });
   const R = require("../core/plugins/titles/rewards");
   const won = R.eventPlacingTitles("tournaments", item.data.id, item.data.name, item.data.prestige, item.data.places, item.data.titles, item.data.field);
   assert.equal(won[0].title.text, "WLCS Major Champion");

@@ -116,6 +116,7 @@ module.exports = function activate(ctx) {
     clash: L("Punkt", "Point"),
     upper: L("Upper", "Upper"),
     lower: L("Lower", "Lower"),
+    r128: L("1/64-Final", "Round of 128"),
     r64: L("1/32-Final", "Round of 64"),
     r32: L("Sechzehntelfinal", "Round of 32"),
     r16: L("Achtelfinal", "Round of 16"),
@@ -136,6 +137,56 @@ module.exports = function activate(ctx) {
     arena: [L("Arena", "Arena"), L("6'000 Plätze", "6,000 seats")],
     stadium: [L("Stadion", "Stadium"), L("15'000 Plätze", "15,000 seats")],
   };
+  /** the venues of the list by size (big.js KIND) */
+  const PLACE = {
+    hall: L("Kleine Halle", "Small hall"),
+    arena: L("Arena", "Arena"),
+    bigarena: L("Grosse Arena", "Big arena"),
+    dome: L("Kuppelarena", "Dome"),
+    stadium: L("Stadion", "Stadium"),
+  };
+  /** what a big brand asks for (big.js demands) */
+  const DEMAND = {
+    full: L("{need} % der geplanten Teams spielen", "{need}% of the planned teams play"),
+    seats: L("die Halle ist zu {need} % voll", "the venue is {need}% full"),
+    viewers: L("im Schnitt {need} Zuschauer", "{need} viewers on average"),
+    stars: L("{need} Clubs der Top 10 sind dabei", "{need} clubs of the top 10 take part"),
+    clean: L("kein Zwischenfall", "no incident"),
+  };
+  const demandText = (d) => t(DEMAND[d.key] || L(d.key, d.key), { need: ui.number(d.need) });
+  const BIG_TEXT = {
+    quali: L("Offene Qualifikation", "Open qualifier"),
+    qualiHint: L("{n} Teams melden sich an und spielen um {s} Plätze im Hauptfeld. Du siehst alle Resultate als Liste; gespielt wird zwei Tage vor dem Start.", "{n} teams sign up and play for {s} places in the main event. You see every result as a list; it is played two days before the start."),
+    qualiNone: L("Alle Teams werden eingeladen.", "Every team is invited."),
+    half: L("Die Hälfte der Plätze ausspielen", "Play for half of the places"),
+    halfHint: L("Sonst ist es ein Viertel.", "Otherwise it is a quarter."),
+    places: L("Bekannte Orte", "Well-known places"),
+    placesHint: L("Echte Städte, eigene Preise. Teams aus der Region reisen günstiger an; fern deiner Heimat kommen weniger Fans.", "Real cities, prices of their own. Teams of the region travel for less; far from your home fewer fans come."),
+    fill: L("Erwartet: etwa {p} % voll.", "Expected: about {p}% full."),
+    empty: L("Erwartet: nur etwa {p} % voll. Mehr Stars im Feld, ein grösserer Name oder eine kleinere Halle helfen.", "Expected: only about {p}% full. More stars in the field, a bigger name or a smaller venue help."),
+    risk: L("Chance auf einen Zwischenfall", "Chance of an incident"),
+    riskHint: L("Je grösser das Turnier, desto mehr kann schiefgehen. Eine bessere Produktion hilft.", "The bigger the tournament, the more can go wrong. A better production helps."),
+    brandsYes: L("Dein Name reicht für grosse Marken: ihr Angebot kommt per Mail und hat Bedingungen.", "Your name is big enough for the big brands: their offer comes by mail and has conditions."),
+    brandsNo: L("Grosse Marken kommen erst, wenn dein Name in der Szene grösser ist.", "Big brands only come once your name in the scene is bigger."),
+    honours: L("Titel für Finalist und Halbfinalisten", "Titles for the finalist and the semi-finalists"),
+    honoursHint: L("Der Sieger bekommt immer einen. Alle können ihn auf dem Auto tragen.", "The winner always gets one. Everybody can wear theirs on the car."),
+    semi: L("Titel für die Halbfinalisten", "Title for the semi-finalists"),
+    amount: L("Betrag eingeben", "Enter an amount"),
+    amountHint: L("Zum Beispiel 750000, 750k oder 2.5m", "For example 750000, 750k or 2.5m"),
+    planned: L("Gespielt wird am {d}: {n} Teams um {s} Plätze. Die Resultate stehen dann hier.", "Played on {d}: {n} teams for {s} places. The results will be here."),
+    through: L("Qualifiziert", "Qualified"),
+    left: L("Noch {n} Teams", "{n} teams left"),
+    signed: L("Angemeldet", "Signed up"),
+    slots: L("Plätze", "Places"),
+    wants: L("Bedingungen", "Conditions"),
+    halfPaid: L("Die Hälfte kommt am ersten Tag, die andere nach dem Final, wenn alles erfüllt ist.", "Half comes on the first day, the other half after the final if everything was met."),
+    metAll: L("Alles erfüllt", "Everything met"),
+    notMet: L("Nicht erfüllt: {d}", "Not met: {d}"),
+    crowd: L("Zuschauer vor Ort", "Crowd"),
+    full: L("{p} % voll", "{p}% full"),
+    none: L("Keine", "None"),
+    total: L("{n} insgesamt", "{n} in total"),
+  };
   const PRODUCTION = {
     basic: [L("Einfach", "Basic"), L("Ein Caster, Stream ohne Extras.", "One caster, a plain stream.")],
     pro: [L("Professionell", "Professional"), L("Caster-Duo, Studio, Replays, Medienrechte.", "A caster duo, studio, replays, media rights.")],
@@ -153,6 +204,7 @@ module.exports = function activate(ctx) {
     venue: [L("Halle / Arena", "Venue"), L("Aufbau und Miete für {days} Tage, {seats} Plätze.", "Build and rent for {days} days, {seats} seats.")],
     staff: [L("Personal", "Staff"), L("Admins, Schiedsrichter und Helfer für {teams} Teams.", "Admins, referees and helpers for {teams} teams.")],
     travel: [L("Reisen und Hotels", "Travel and hotels"), L("Flüge und Zimmer für {persons} Personen pro Team (Spieler und Coach).", "Flights and rooms for {persons} people per team (players and coach).")],
+    quali: [L("Offene Qualifikation", "Open qualifier"), L("Admins und Server für {teams} angemeldete Teams.", "Admins and servers for {teams} teams that signed up.")],
     licence: [L("Lizenz", "Licence"), L("Sanktionsgebühr: Grundbetrag plus 4 % des Preisgelds.", "Sanctioning fee: a base plus 4% of the prize pool.")],
     marketing: [L("Marketing", "Marketing"), L("Trailer, Werbung, Social Media.", "Trailers, ads, social media.")],
     reserve: [L("Reserve", "Reserve"), L("3 % Puffer für Unvorhergesehenes.", "A 3% buffer for surprises.")],
@@ -172,6 +224,8 @@ module.exports = function activate(ctx) {
     deposit: [L("Anzahlung", "Deposit")],
     rest: [L("Restzahlung", "Rest payment")],
     refund: [L("Rückzahlung", "Refund")],
+    mishap: [L("Zwischenfall", "Incident")],
+    brands: [L("Grosse Marken, zweite Hälfte", "Big brands, second half")],
   });
   const STEPS = [
     L("Vorlage", "Preset"),
@@ -793,6 +847,61 @@ module.exports = function activate(ctx) {
     });
   }
 
+  /** the amount somebody typed: 750000, 750k, 2.5m, 1'000'000 */
+  const askAmount = (value) => {
+    const n = amountOf(value);
+    if (n == null) return false;
+    set((x) => (x.prize = n), false);
+    return true;
+  };
+  /** where it is played, in a few words: "LAN · London", "LAN · Arena", "Online" */
+  const whereText = (c) => {
+    const v = c.lan && c.site && W.setup ? (W.setup.venues || []).find((x) => x.id === c.site) : null;
+    return !c.lan ? t(L("Online", "Online")) : `LAN · ${v ? v.city : t((VENUE[c.venue] || VENUE.hall)[0])}`;
+  };
+  /** the field in a few words: "512 → 128 · 3v3" */
+  const fieldText = (c) => `${c.quali ? `${c.quali} → ` : ""}${c.size} × ${c.teamSize}v${c.teamSize}`;
+  /** an open qualifier in front of the main event */
+  function qualiBlock() {
+    const c = W.cfg;
+    const pv = W.pv;
+    const totals = (W.setup.totals || []).filter((n) => n >= c.size * 2);
+    if (c.nations || c.size < 8 || !totals.length) return null;
+    return h(
+      "div",
+      { class: "tour-quali" },
+      h("span", { class: "tour-stepper-l" }, t(BIG_TEXT.quali)),
+      seg("tour/quali", [{ value: 0, label: t(BIG_TEXT.none) }].concat(totals.map((n) => ({ value: n, label: t(BIG_TEXT.total, { n }) }))), c.quali || 0, (v) => set((x) => (x.quali = v))),
+      h("div", { class: "tour-dim" }, c.quali && pv && pv.quali ? t(BIG_TEXT.qualiHint, { n: pv.quali.entrants, s: pv.quali.slots }) : t(BIG_TEXT.qualiNone)),
+      c.quali ? toggle("tour/qhalf", t(BIG_TEXT.half), !!c.qualiHalf, (v) => set((x) => (x.qualiHalf = v)), t(BIG_TEXT.halfHint)) : null
+    );
+  }
+  /** the venues of the list, a region at a time */
+  function placesBlock() {
+    const c = W.cfg;
+    const st = W.setup;
+    const list = st.venues || [];
+    if (!c.lan || !list.length) return null;
+    const regions = [...new Set(list.map((v) => v.region))];
+    const at = regions.includes(W.region) ? W.region : ((list.find((v) => v.id === c.site) || {}).region || (regions.includes(hostRegion()) ? hostRegion() : regions[0]));
+    const days = (W.pv && W.pv.days) || 4;
+    const fill = c.site && W.pv && W.pv.eco.fill != null ? Math.round(W.pv.eco.fill * 100) : null;
+    return section(
+      t(BIG_TEXT.places),
+      seg("tour/placeregion", regions.map((r) => ({ value: r, label: (st.regions.find((x) => x.id === r) || {}).short || r.toUpperCase() })), at, (r) => ((W.region = r), ui.refresh())),
+      tiles(
+        "tour/place",
+        list.filter((v) => v.region === at).map((v) => ({ value: v.id, label: v.name, hint: `${v.city} · ${t(PLACE[v.kind])}`, meta: `${t(L("{n} Plätze", "{n} seats"), { n: ui.number(v.seats) })} · ${money(v.setup + v.day * days)}` })),
+        c.site,
+        (v) => set((x) => (x.site = v), false),
+        { min: 200, cls: "compact" }
+      ),
+      fill == null ? h("div", { class: "tour-dim" }, t(BIG_TEXT.placesHint)) : h("div", { class: ["tour-note", fill < 50 && "warn"] }, t(fill < 50 ? BIG_TEXT.empty : BIG_TEXT.fill, { p: fill }))
+    );
+  }
+  /** what the user should know about the money before he pays (logic.js) */
+  const moneyWarnings = () => (W.pv && W.host === "self" ? W.pv.warnings.filter((w) => w.key === "mostMoney" || w.key === "restShort") : []);
+
   function stepField() {
     const st = W.setup;
     const c = W.cfg;
@@ -826,6 +935,7 @@ module.exports = function activate(ctx) {
         section(
           t(L("Teilnehmer", "Field")),
           stepper("tour/size", t(L("Teams", "Teams")), sizeIdx, String(c.size), (d) => set((x) => (x.size = sizes[Math.max(0, Math.min(sizes.length - 1, sizeIdx + d))])), { min: 0, max: sizes.length - 1, cls: "big" }),
+          qualiBlock(),
           !c.nations && st.hostTeamId != null ? toggle("tour/own", t(L("Mein Team spielt mit", "My team plays")), c.includeOwn, (v) => set((x) => (x.includeOwn = v)), t(L("Es wird immer eingeladen und sagt immer zu.", "Always invited, always accepts."))) : null
         )
       )
@@ -1175,13 +1285,14 @@ module.exports = function activate(ctx) {
               tiles(
                 "tour/venue",
                 Object.keys(VENUE).map((k) => ({ value: k, label: VENUE[k][0], hint: VENUE[k][1] })),
-                c.venue,
-                (v) => set((x) => (x.venue = v), false),
+                c.site ? null : c.venue,
+                (v) => set((x) => ((x.venue = v), delete x.site), false),
                 { min: 120, cls: "compact" }
               )
             )
           : null
       ),
+      placesBlock(),
       cols(
         section(
           t(L("Produktion", "Production")),
@@ -1227,8 +1338,10 @@ module.exports = function activate(ctx) {
               btn(`−${money(s.small)}`, () => bump(-s.small), { small: true, key: "tour/pz/m" }),
               btn(`+${money(s.small)}`, () => bump(s.small), { small: true, key: "tour/pz/p" }),
               btn(`+${money(s.big)}`, () => bump(s.big), { small: true, key: "tour/pz/pp" })
-            )
+            ),
+            h("input", { class: "rlc-input tour-amount", "data-focus-key": "tour/pz/amount", "aria-label": t(BIG_TEXT.amount), placeholder: t(BIG_TEXT.amountHint), maxlength: 16, onchange: (e) => askAmount(e.target.value) })
           ),
+          moneyWarnings().map((w) => h("div", { class: "tour-note warn" }, w.text)),
           h(
             "div",
             { class: "tour-chips tour-prize-quick" },
@@ -1269,6 +1382,7 @@ module.exports = function activate(ctx) {
       );
     }
     if (pv && pv.prizes) more.push(section(t(L("So wird verteilt", "How it is split")), prizeRows(pv.prizes)));
+    if (c.size >= 8 && !c.nations && W.host !== "organizer") more.push(section(t(L("Titel", "Titles")), toggle("tour/honours", t(BIG_TEXT.honours), c.honours !== false, (v) => set((x) => (x.honours = v), false), t(BIG_TEXT.honoursHint))));
     if (more.length) out.push(cols(...more));
     return h("div", { class: "tour-step" }, out);
   }
@@ -1327,11 +1441,15 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "tour-facts" },
-          fact(t(L("Anzahlung jetzt", "Deposit now")), money(eco.deposit)),
+          fact(t(L("Jetzt zu zahlen", "To pay now")), money(eco.deposit)),
           fact(t(L("Rest am ersten Tag", "Rest on the first day")), money(eco.rest)),
-          pv.funds >= eco.deposit ? null : fact(t(L("Verfügbar (zu wenig)", "Available (not enough)")), money(pv.funds))
+          pv.funds >= eco.deposit ? null : fact(t(L("Verfügbar (zu wenig)", "Available (not enough)")), money(pv.funds)),
+          eco.risk ? fact(t(BIG_TEXT.risk), pct(eco.risk)) : null
         ),
-        h("div", { class: "tour-dim" }, t(L("Anzahlung: Lizenz, ein Viertel von Produktion, Halle und Marketing, ein Viertel des Preisgelds. Sponsoren und Startgelder verrechnen sich mit der Restzahlung; Tickets, Stream und Merch kommen nach dem Turnier. Absage: das Preisgeld kommt ganz zurück, bis 14 Tage vorher auch die Hälfte der übrigen Anzahlung.", "Deposit: the licence, a quarter of production, venue and marketing, a quarter of the prize pool. Sponsors and entry fees are set against the rest payment; tickets, stream and merch come after the event. Cancelling: the prize money comes back in full, up to 14 days before also half of the rest of the deposit.")))
+        moneyWarnings().map((w) => h("div", { class: "tour-note warn" }, w.text)),
+        eco.risk ? h("div", { class: "tour-dim" }, t(BIG_TEXT.riskHint)) : null,
+        pv.brands ? h("div", { class: "tour-dim" }, t(pv.brands === "yes" ? BIG_TEXT.brandsYes : BIG_TEXT.brandsNo)) : null,
+        h("div", { class: "tour-dim" }, t(L("Jetzt: das ganze Preisgeld, die Lizenz und ein Viertel von Produktion, Halle und Marketing. Sponsoren und Startgelder verrechnen sich mit dem Rest; Tickets, Stream und Merch kommen nach dem Turnier. Absage: das Preisgeld kommt ganz zurück, bis 14 Tage vorher auch die Hälfte der übrigen Anzahlung.", "Now: the whole prize pool, the licence and a quarter of production, venue and marketing. Sponsors and entry fees are set against the rest; tickets, stream and merch come after the event. Cancelling: the prize money comes back in full, up to 14 days before also half of the rest of the deposit.")))
           ),
           section(
             t(L("Vorlage", "Template")),
@@ -1374,7 +1492,7 @@ module.exports = function activate(ctx) {
     return section(
       title,
       toggle("tour/grant", t(L("Zuschuss zum Preisgeld", "Grant towards the prize pool")), !!c.grant && W.host === "self", () => canGrant && ((W.cfg.grant = !W.cfg.grant), changed()), W.host !== "self" ? t(L("Nur wenn du selbst bezahlst.", "Only when you pay yourself.")) : o.left > 0 || c.grant ? t(L("{s} % des Preisgelds, höchstens {m}. Noch {n} Turniere, gültig bis {d}.", "{s}% of the prize pool, {m} at most. {n} tournaments left, valid until {d}."), { s: Math.round(o.share * 100), m: money(o.cap), n: o.left, d: o.untilText }) : t(L("Alle Zuschüsse sind vergeben.", "All grants are used."))),
-      h("div", { class: "tour-owns" }, field("champion", t(L("Titel für den Sieger", "Title for the winner")), `${name} Champion`), field("finalist", t(L("Titel für den Finalisten", "Title for the finalist")), `${name} Finalist`), field("participant", t(L("Titel für alle Teilnehmer", "Title for everybody who plays")), t(L("leer: keiner", "empty: none")))),
+      h("div", { class: "tour-owns" }, field("champion", t(L("Titel für den Sieger", "Title for the winner")), `${name} Champion`), field("finalist", t(L("Titel für den Finalisten", "Title for the finalist")), `${name} Finalist`), field("semifinalist", t(BIG_TEXT.semi), `${name} Semifinalist`), field("participant", t(L("Titel für alle Teilnehmer", "Title for everybody who plays")), t(L("leer: keiner", "empty: none")))),
       seg("tour/look", LOOKS.map(([value, label]) => ({ value, label: t(label) })), own.look || "gold", (id) => ((W.cfg.titles = Object.assign({}, W.cfg.titles || {}, { look: id })), ui.refresh()))
     );
   }
@@ -1600,7 +1718,7 @@ module.exports = function activate(ctx) {
     ui.choice({
       kicker: byOrganizer ? t(L("Turnier eintragen", "Add the tournament")) : t(L("Turnier ankündigen", "Announce the tournament")),
       title: W.cfg.name || W.pv.name,
-      text: byOrganizer ? t(L("Der Veranstalter bezahlt alles, die Einladungen gehen sofort raus. Dein Team ist dabei.", "The organizer pays for everything, the invitations go out right away. Your team is in.")) : t(L("Jetzt werden {d} als Anzahlung fällig, am ersten Tag {r}. Die Einladungen gehen sofort raus.", "{d} is due now as the deposit, {r} on the first day. The invitations go out right away."), { d: money(eco.deposit), r: money(eco.rest) }) + (typeof RLC !== "undefined" && RLC.mutators && W.cfg.includeOwn !== false && !W.pv.internal ? RLC.mutators.line("cup", " ") : ""),
+      text: byOrganizer ? t(L("Der Veranstalter bezahlt alles, die Einladungen gehen sofort raus. Dein Team ist dabei.", "The organizer pays for everything, the invitations go out right away. Your team is in.")) : t(L("Jetzt zahlst du {d}: das ganze Preisgeld und die Anzahlung. Am ersten Tag kommen {r} dazu. Die Einladungen gehen sofort raus.", "You pay {d} now: the whole prize pool and the deposit. {r} more on the first day. The invitations go out right away."), { d: money(eco.deposit), r: money(eco.rest) }) + moneyWarnings().map((w) => " " + w.text).join("") + (typeof RLC !== "undefined" && RLC.mutators && W.cfg.includeOwn !== false && !W.pv.internal ? RLC.mutators.line("cup", " ") : ""),
       options: [
         { label: byOrganizer ? t(L("Eintragen", "Add")) : t(L("Ankündigen", "Announce")), value: true, kind: "gold" },
         { label: t(L("Zurück", "Back")), value: false },
@@ -1631,10 +1749,10 @@ module.exports = function activate(ctx) {
     const tpl = W.from === "random" ? t(L("Zufällig", "Random")) : p ? t(p.name) : "–";
     const rows = [
       [0, L("Vorlage", "Template"), tpl],
-      [1, L("Teilnehmer", "Field"), `${c.size} × ${c.teamSize}v${c.teamSize}${c.nations ? ` · ${t(L("Nationen", "nations"))}` : ""}`],
+      [1, L("Teilnehmer", "Field"), `${fieldText(c)}${c.nations ? ` · ${t(L("Nationen", "nations"))}` : ""}`],
       [2, L("Format", "Format"), stagesText(c)],
       [4, L("Termin", "Dates"), pv && pv.startDate ? shortRange(pv.startDate, pv.endDate) : shortDate(c.startDate) || "–"],
-      [5, L("Austragung", "Where"), c.lan ? `LAN · ${t((VENUE[c.venue] || VENUE.hall)[0])}` : t(L("Online", "Online"))],
+      [5, L("Austragung", "Where"), whereText(c)],
       [6, L("Preisgeld", "Prize pool"), money(c.prize), "gold"],
     ];
     return [
@@ -1669,10 +1787,12 @@ module.exports = function activate(ctx) {
       pickedHost() ? h("div", { class: "tour-side-row" }, h("span", null, t(L("Gastgeber", "Host"))), h("b", null, pickedHost().name)) : null,
       pickedHost() ? h("div", { class: "tour-side-row" }, h("span", null, t(L("Chance", "Chance"))), h("b", null, pickedHost().bandText)) : null,
       pickedHost() ? h("div", { class: "tour-side-row pos" }, h("span", null, t(L("Du zahlst", "You pay"))), h("b", { class: "num" }, money(0))) : null,
-      pickedHost() ? null : h("div", { class: "tour-side-row" }, h("span", null, t(L("Anzahlung", "Deposit"))), h("b", { class: "num" }, money(eco.deposit))),
+      pickedHost() ? null : h("div", { class: "tour-side-row" }, h("span", null, t(L("Jetzt zu zahlen", "To pay now"))), h("b", { class: "num" }, money(eco.deposit))),
       // the balance itself is in the top bar; here only when it is too small for the deposit
       pickedHost() || pv.funds >= eco.deposit ? null : h("div", { class: "tour-side-row neg" }, h("span", null, t(L("Verfügbar (zu wenig)", "Available (not enough)"))), h("b", { class: "num" }, money(pv.funds))),
       h("div", { class: "tour-side-row" }, h("span", null, t(L("Zuschauer", "Viewers"))), h("b", { class: "num" }, `Ø ${ctx.ui.number(eco.viewers)}`)),
+      eco.risk && !pickedHost() ? h("div", { class: "tour-side-row" }, h("span", null, t(BIG_TEXT.risk)), h("b", { class: "num" }, pct(eco.risk))) : null,
+      pv.errors.length ? null : moneyWarnings().map((w) => h("div", { class: "tour-clash" }, w.text)),
       pv.errors.length
         ? h("div", { class: "tour-side-errs" }, pv.errors.map((e) => h("div", { class: "tour-clash bad" }, e.text)))
         : pickedHost()
@@ -2014,15 +2134,17 @@ module.exports = function activate(ctx) {
         "div",
         { class: "tour-facts" },
         fact(t(L("Termin", "Dates")), shortRange(d.startDate, d.endDate)),
-        fact(t(L("Feld", "Field")), `${c.size} × ${cfg.teamSize}v${cfg.teamSize}`),
+        fact(t(L("Feld", "Field")), fieldText({ ...cfg, size: c.size })),
         fact(t(L("Format", "Format")), cfg.format.type === "groups" && cfg.format.playoff === "ladder" ? t(L("Gruppen + Gauntlet", "Groups + gauntlet")) : t(FORMAT[cfg.format.type] || FORMAT.se)),
-        fact(t(L("Austragung", "Where")), cfg.lan ? `LAN · ${t(VENUE[cfg.venue][0])}` : t(L("Online", "Online"))),
+        fact(t(L("Austragung", "Where")), d.site ? `${d.site.city} · ${d.site.name}` : cfg.lan ? `LAN · ${t(VENUE[cfg.venue][0])}` : t(L("Online", "Online"))),
+        d.result && d.result.real && d.result.real.fill != null ? fact(t(BIG_TEXT.crowd), t(BIG_TEXT.full, { p: d.result.real.fill })) : null,
         fact(t(L("Preisgeld", "Prize pool")), money(cfg.prize)),
         fact(t(L("Gastgeber", "Host")), d.funder ? d.funder.name : d.host.name),
         d.funder && d.funder.fee ? fact(t(L("Deine Gage", "Your fee")), money(d.funder.fee)) : null
       )
     );
     if (c.mutators && typeof RLC !== "undefined" && RLC.mutators) out.push(h("div", { class: "tour-note" }, RLC.mutators.text(c.mutators)));
+    if (d.mishaps) out.push(h("div", { class: "tour-note warn" }, d.mishaps.texts.map((x) => t(x)).join(" "), d.mishaps.cost ? ` ${signed(-d.mishaps.cost)}` : ""));
     if (d.internal) out.push(h("div", { class: "tour-note" }, cfg.nations ? t(L("Die Spiele der Nationalteams werden simuliert.", "The national teams' matches are simulated.")) : t(L("{n}v{n} wird simuliert: Resultate kommen per Mail.", "{n}v{n} is simulated: results come by mail."), { n: cfg.teamSize })));
     const won = d.camps && d.result && d.result.camp != null ? d.result.camp : null;
     if (won != null && d.camps[won]) {
@@ -2142,7 +2264,7 @@ module.exports = function activate(ctx) {
     pending: [L("offen", "open"), "warn"],
     late: [L("keine Antwort", "no answer"), ""],
   };
-  const WHY = { own: L("dein Team", "your team"), first: L("eingeladen", "invited"), replacement: L("Ersatz", "replacement"), user: L("dein Team", "your team") };
+  const WHY = { qualifier: L("qualifiziert", "qualified"), own: L("dein Team", "your team"), first: L("eingeladen", "invited"), replacement: L("Ersatz", "replacement"), user: L("dein Team", "your team") };
   function fieldTab(d) {
     return h(
       "div",
@@ -2161,7 +2283,33 @@ module.exports = function activate(ctx) {
       })
     );
   }
-  const TIER = { title: L("Titelsponsor", "Title sponsor"), main: L("Hauptpartner", "Main partner"), partner: L("Partner", "Partner"), supplier: L("Ausrüster", "Supplier") };
+  /** the open qualifier: what is planned, or who is through and every round as a list */
+  let qRound = -1;
+  const qualiName = (x) => (typeof x === "number" ? teamName(x) : x);
+  function qualiTab(d) {
+    const q = d.quali;
+    if (!q) return h("div", { class: "tour-note" }, t(BIG_TEXT.planned, { d: shortDate(d.qualiPlan.date), n: d.qualiPlan.entrants, s: d.qualiPlan.slots }));
+    const last = q.rounds.length - 1;
+    const at = qRound < 0 || qRound > last ? last : qRound;
+    const r = q.rounds[at];
+    return [
+      h("div", { class: "tour-facts" }, fact(t(BIG_TEXT.signed), String(q.entrants)), fact(t(BIG_TEXT.slots), String(q.slots)), fact(t(L("Termin", "Dates")), shortDate(q.date))),
+      section(t(BIG_TEXT.through), h("div", { class: "tour-field" }, q.through.map((id) => h("span", { class: "tour-fieldchip" }, crest(id), " ", teamName(id))))),
+      r
+        ? section(
+            t(L("Runde {n}", "Round {n}"), { n: at + 1 }),
+            seg("tour/qr", q.rounds.map((x, i) => ({ value: i, label: t(L("Runde {n}", "Round {n}"), { n: i + 1 }) })), at, (i) => ((qRound = i), ui.refresh())),
+            h("div", { class: "tour-dim" }, `${t(BIG_TEXT.left, { n: r.left })} · Bo${r.bo}`),
+            h(
+              "div",
+              { class: "tour-list tour-qlist" },
+              r.m.map(([a, b, x, y]) => h("div", { class: "tour-li" }, h("span", { class: ["tour-q-a", x > y ? "win" : "tour-dim"] }, qualiName(q.teams[a])), h("b", { class: "num" }, `${x}:${y}`), h("span", { class: y > x ? "win" : "tour-dim" }, qualiName(q.teams[b]))))
+            )
+          )
+        : null,
+    ];
+  }
+  const TIER = { brand: L("Grosse Marke", "Big brand"), title: L("Titelsponsor", "Title sponsor"), main: L("Hauptpartner", "Main partner"), partner: L("Partner", "Partner"), supplier: L("Ausrüster", "Supplier") };
   const SP_STATUS = { future: [L("kommt noch", "still to come"), ""], offered: [L("Angebot offen", "offer open"), "warn"], accepted: [L("unterschrieben", "signed"), "ok"], declined: [L("abgelehnt", "declined"), "bad"], expired: [L("verfallen", "expired"), ""] };
   function sponsorTab(d) {
     if (!d.sponsors.length) return h("div", { class: "tour-dim" }, t(L("Keine Sponsoren.", "No sponsors.")));
@@ -2174,7 +2322,7 @@ module.exports = function activate(ctx) {
           "div",
           { class: "tour-li" },
           h("span", { class: "tour-li-name" }, s.status === "future" ? t(L("Noch unbekannt", "Not known yet")) : s.name),
-          h("span", { class: "tour-dim" }, t(TIER[s.tier] || L(s.tier, s.tier))),
+          h("span", { class: "tour-dim" }, t(TIER[s.tier] || L(s.tier, s.tier)), s.big && s.status !== "future" ? h("div", null, s.met ? t(BIG_TEXT.metAll) : s.lost && s.lost.length ? t(BIG_TEXT.notMet, { d: s.demands.filter((x) => s.lost.includes(x.key)).map(demandText).join(", ") }) : `${t(BIG_TEXT.wants)}: ${s.demands.map(demandText).join(", ")}. ${t(BIG_TEXT.halfPaid)}`) : null),
           h("b", { class: "tour-money" }, s.status === "future" ? "?" : money(s.amount)),
           s.status === "offered"
             ? h("span", { class: "tour-row" }, btn(t(L("Annehmen", "Accept")), () => answerSponsor(s.id, true), { small: true, key: `tour/sp/${s.id}/y` }), btn(t(L("Ablehnen", "Decline")), () => answerSponsor(s.id, false), { small: true, key: `tour/sp/${s.id}/n` }), h("span", { class: "tour-dim" }, t(L("bis {d}", "until {d}"), { d: shortDate(s.until) })))
@@ -2250,6 +2398,7 @@ module.exports = function activate(ctx) {
     const tabs = [
       ["overview", L("Übersicht", "Overview")],
       d.mixed && seasonUi ? ["teams", drafting ? L("Draft", "Draft") : L("Teams", "Teams")] : null,
+      d.quali || d.qualiPlan ? ["quali", L("Qualifikation", "Qualifier")] : null,
       ["bracket", L("Tableau", "Bracket")],
       d.mixed && seasonUi ? null : ["field", L("Teilnehmer", "Field")],
       !c.ai && !c.organized ? ["sponsors", L("Sponsoren", "Sponsors")] : null,
@@ -2265,6 +2414,8 @@ module.exports = function activate(ctx) {
           })
         : sub === "bracket"
         ? d.stages.map((s) => stageView(s, d))
+        : sub === "quali"
+          ? qualiTab(d)
         : sub === "field"
           ? fieldTab(d)
           : sub === "sponsors"
@@ -2551,7 +2702,9 @@ module.exports = function activate(ctx) {
     stars: prestigeStars,
     circuitKicker,
     stageText,
-    text: { STATUS, PRESET_TROPHY, RLCS_NOTE, FORMAT, FORMAT_HINT, FORMAT_SHORT, STAGE_KEY, STAGE_TYPE, SLOT_STAGE, INVITE, INVITE_HINT, SEEDING, SEEDING_HINT, TEAM_HINT, VENUE, PRODUCTION, DIST, COST, INCOME, LINE, ASK_STATUS, INV_STATUS, WHY, TIER, SP_STATUS, LOOKS },
+    demandText,
+    amountOf,
+    text: { PLACE, BIG: BIG_TEXT, STATUS, PRESET_TROPHY, RLCS_NOTE, FORMAT, FORMAT_HINT, FORMAT_SHORT, STAGE_KEY, STAGE_TYPE, SLOT_STAGE, INVITE, INVITE_HINT, SEEDING, SEEDING_HINT, TEAM_HINT, VENUE, PRODUCTION, DIST, COST, INCOME, LINE, ASK_STATUS, INV_STATUS, WHY, TIER, SP_STATUS, LOOKS },
   };
 
 };
@@ -2612,6 +2765,18 @@ function prestigeStars(prestige) {
   return Math.max(1, Math.min(5, Math.round((p - 0.55) / 0.15)));
 }
 
+/** a sum of money as somebody types it: "750000", "1'000'000", "750k", "2.5m"; null when there is no number in it */
+function amountOf(value) {
+  const s = String(value == null ? "" : value).toLowerCase().replace(/[\s'’_$€]/g, "");
+  const m = /^(\d+(?:[.,]\d{1,2})?)(k|m)$/.exec(s);
+  if (m) return Math.round(Number(m[1].replace(",", ".")) * (m[2] === "k" ? 1e3 : 1e6));
+  const digits = s.replace(/[.,](?=\d{3})/g, "");
+  if (!/^\d+$/.test(digits)) return null;
+  const n = Number(digits);
+  return n <= 1e12 ? n : null;
+}
+
+module.exports.amountOf = amountOf;
 module.exports.formatStages = formatStages;
 module.exports.carStep = carStep;
 module.exports.carClass = carClass;
@@ -2655,6 +2820,14 @@ const CSS = `
 .tour-fact b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px var(--rlc-font-num); font-variant-numeric: tabular-nums; text-align: right; }
 .tour-note { padding: 10px 14px; border-radius: var(--rlc-radius-sm); background: rgba(255,255,255,.04); border-left: 3px solid var(--rlc-gold); color: var(--rlc-text-dim); font-size: 13.5px; }
 .tour-note.warn { border-left-color: var(--rlc-warn); }
+.tour-quali { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+.tour-quali .tour-seg { align-self: flex-start; flex-wrap: wrap; }
+.tour-amount { width: 100%; max-width: 340px; margin-top: 10px; }
+.tour-qlist { margin-top: 10px; }
+.tour-qlist .tour-li { display: grid; grid-template-columns: 1fr 52px 1fr; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 38px; }
+.tour-qlist .tour-li b { text-align: center; }
+.tour-qlist .tour-q-a { text-align: right; }
+.tour-qlist .win { color: var(--rlc-text); font-weight: 600; }
 .tour-clash { font-size: 13.5px; padding: 4px 0; }
 .tour-clash.warn { color: var(--rlc-warn); }
 .tour-clash.ok { color: var(--rlc-ok); }
