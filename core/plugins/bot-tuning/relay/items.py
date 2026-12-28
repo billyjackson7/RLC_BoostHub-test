@@ -214,11 +214,6 @@ def fold(name):
     return "".join(c for c in str(name).lower() if c.isascii() and c.isalnum())
 
 
-def bare(name):
-    """the name without a crew member's tag"""
-    return fold(str(name).split(" | ")[0])
-
-
 class Held:
     """What our BakkesMod plugin says every car holds (rumble.json in its link folder)."""
 
@@ -230,7 +225,7 @@ class Held:
         self.asked = None
         self.looked, self.stamp, self.cars = -1.0, None, None
         self.at = 0.0              # when the plugin wrote (ms)
-        self.whose = {}            # car index -> (its name in the file, how sure)
+        self.whose = {}            # car index -> its name in the file
 
     def ask(self):
         """once, when the relay has its car: from then on the plugin writes"""
@@ -258,40 +253,42 @@ class Held:
         except (OSError, ValueError, TypeError, AttributeError):
             return False                           # written this very moment: the next look
 
-    def pair(self, cars):
+    def pair(self, cars, standing=False):
         """Which car is which in the file, by where they are: called when it has just been written. The names do not say it:
-        a team's crew bots can carry each other's in the game (seen 2026-12-28, one relay pressed for another car)."""
-        if self.clock() * 1000.0 - self.at > 400.0:
-            return
-        for team in (0, 1):
-            mine = [c for c in cars if c.team == team and not c.demolished]
-            for c in self.cars or ():
-                if c.get("team") != team or not c.get("name"):
-                    continue
-                near = sorted((math.hypot(m.x - c.get("x", 0), m.y - c.get("y", 0)), m.index) for m in mine)
-                if not near or near[0][0] > 700.0 or (len(near) > 1 and near[1][0] < 2.0 * near[0][0] + 300.0):
-                    continue                       # two cars close together say nothing
-                index = near[0][1]
-                name, sure = self.whose.get(index, ("", 0))
-                if name == c["name"]:
-                    self.whose[index] = (name, min(5, sure + 1))
-                else:
-                    self.whose[index] = (c["name"], 1) if sure <= 1 else (name, sure - 1)
+        a team's crew bots can carry each other's in the game (seen 2026-12-28, one relay pressed for another car).
 
-    def of(self, name, team, x, y, index=None):
-        """the power-up of this car, "" for none, None when the plugin does not know it"""
+        `standing`: the cars wait for a kickoff, every one is where the file says. In play only a car nobody has placed yet
+        is looked for, and never with another one near it. What a kickoff has said holds until the next one."""
+        late = self.clock() * 1000.0 - self.at
+        if late > (400.0 if standing else 250.0):
+            return
+        names = [(c.get("team"), c.get("name")) for c in self.cars or ()]
+        for c in self.cars or ():
+            key = (c.get("team"), c.get("name"))
+            mine = [m for m in cars if m.team == key[0] and not m.demolished]
+            if not mine or not key[1] or names.count(key) > 1:
+                continue
+            near = sorted((math.hypot(m.x - c.get("x", 0), m.y - c.get("y", 0)), m.index) for m in mine)
+            far = near[1][0] if len(near) > 1 else 9999.0
+            if near[0][0] > (80.0 if standing else 600.0) or far < 2.0 * near[0][0] + (300.0 if standing else 700.0):
+                continue
+            index = near[0][1]
+            if standing or not self.knows(index):
+                self.whose[index] = c["name"]
+
+    def knows(self, index):
+        """this car is placed, and the file still has that name (the game's names are put on in the first second)"""
+        return index in self.whose and any(c.get("name") == self.whose[index] for c in self.cars or ())
+
+    def of(self, name, team, index=None):
+        """the power-up of this car, "" for none, None when nobody knows which car in the file it is"""
         ours = [c for c in self.cars or () if c.get("team") == team]
-        known = [c for c in ours if index in self.whose and c.get("name") == self.whose[index][0]]
-        if len(known) == 1:
-            return "" if known[0].get("used") else kind_of(known[0].get("kind"), known[0].get("own", ""))
-        # not seen apart from the others yet: by the name
-        # (a crew member's bot is "ikwy | Developer" for RLBot and "ikwy" in the game)
-        same = [c for c in ours if fold(c.get("name", "")) == fold(name)] \
-            or [c for c in ours if bare(c.get("name", "")) == bare(name) != ""]
-        near = sorted(same or ours, key=lambda c: math.hypot(c.get("x", 0) - x, c.get("y", 0) - y))
-        if not near or (not same and math.hypot(near[0].get("x", 0) - x, near[0].get("y", 0) - y) > 400.0):
+        there = [c for c in ours if index in self.whose and c.get("name") == self.whose[index]]
+        if len(there) != 1:                        # not placed yet: only a name that is his beyond doubt
+            there = [c for c in ours if fold(c.get("name", "")) == fold(name) != ""]
+        if len(there) != 1:
             return None
-        return "" if near[0].get("used") else kind_of(near[0].get("kind"), near[0].get("own", ""))
+        return "" if there[0].get("used") else kind_of(there[0].get("kind"), there[0].get("own", ""))
 
 
 class Hands:
@@ -308,7 +305,7 @@ class Hands:
         pressed = {}
         self.held.ask()
         if self.held.look():
-            self.held.pair(world.cars)
+            self.held.pair(world.cars, not world.live and all(c.speed < 50.0 for c in world.cars))
         for index in own:
             if index >= len(players):
                 continue
@@ -322,8 +319,7 @@ class Hands:
         """what this car holds: by RLBot, should it ever say so, else by the plugin; "" when nobody says"""
         if p.rumble_item is not None:
             return p.rumble_item
-        at = p.physics.location
-        return self.held.of(p.name, p.team, at.x, at.y, index) or ""
+        return self.held.of(p.name, p.team, index) or ""
 
     def down(self, index):
         return bool(self.pressed.get(index))
