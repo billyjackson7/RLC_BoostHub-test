@@ -41,7 +41,7 @@ module.exports = function wrapsMain(ctx, api) {
   const list = () => lib.list().map(shown);
   const told = () => {
     try {
-      ctx.ui.push("presets", { kind: "decals", list: list() });
+      ctx.ui.push("presets", { kind: "decals", list: list(), codes: special.on() });
     } catch (e) {
       ctx.log.warn("the window was not told about the decals:", e);
     }

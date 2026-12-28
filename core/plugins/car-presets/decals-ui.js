@@ -27,6 +27,7 @@ module.exports = function activate(ctx) {
   ctx.on("presets", (m) => {
     if (!m || m.kind !== "decals" || !Array.isArray(m.list)) return;
     all = m.list;
+    codes = !!m.codes;
     asked = Promise.resolve(all);
     tell();
   });
