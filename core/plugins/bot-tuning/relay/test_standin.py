@@ -65,11 +65,11 @@ while True:
 '''
 
 
-def packet(frame):
+def packet(frame, phase=None):
     v = flat.Vector3
     cars = [flat.PlayerInfo(physics=flat.Physics(location=v(i * 500.0, 0.0, 17.0)), team=int(i > 2), is_bot=i > 0, name=f"p{i}",
                             score_info=flat.ScoreInfo(), air_state=flat.AirState.OnGround) for i in range(6)]
-    info = flat.MatchInfo(seconds_elapsed=frame / 120.0, match_phase=flat.MatchPhase.Active, frame_num=frame, game_time_remaining=300)
+    info = flat.MatchInfo(seconds_elapsed=frame / 120.0, match_phase=flat.MatchPhase.Active if phase is None else phase, frame_num=frame, game_time_remaining=300)
     ball = flat.BallInfo(physics=flat.Physics(location=v(0.0, 3000.0, 93.0), velocity=v(0.0, 500.0, 0.0)))
     return flat.GamePacket(players=cars, balls=[ball], match_info=info, teams=[flat.TeamInfo(0, 0), flat.TeamInfo(1, 0)])
 
@@ -204,15 +204,10 @@ class Team(unittest.TestCase):
         brain = B.Brain(spec, flat)
         self.assertFalse(brain.live)
         brain.own = {3, 4, 5}
-        moving = packet(5)
-        moving.balls[0].physics.velocity.x = 900.0
-        brain.server_message(flat.CorePacket(moving).pack())
+        brain.server_message(flat.CorePacket(packet(5)).pack())
         self.assertTrue(brain.live)
-        over = packet(20)
-        over.match_info = flat.MatchInfo(seconds_elapsed=1.0, match_phase=flat.MatchPhase.Ended, frame_num=20)
-        brain.server_message(flat.CorePacket(over).pack())
-        for i in range(8):
-            brain.server_message(flat.CorePacket(over).pack())
+        for i in range(20, 32):
+            brain.server_message(flat.CorePacket(packet(i, flat.MatchPhase.Ended)).pack())
         self.assertFalse(brain.live, "after the last whistle nothing counts")
 
     def test_a_program_that_does_not_start_leaves_the_cars_to_the_usual_bots(self):
