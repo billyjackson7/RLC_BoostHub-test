@@ -694,7 +694,10 @@ test("ranked: a game in Rocket League: a kickoff fixture of the game's own kind,
   // the result comes back
   const careerGames = s.players.map((p) => p.season.games);
   const forms = s.players.map((p) => p.form);
+  const told = [];
+  kernel.events.on("ranked:game", (e) => told.push(e.how));
   game.run(`resultIn(${fx.id}, 4, 2)`);
+  assert.deepEqual(told, ["rl"], "the other plugins hear that it was played in Rocket League");
   const res = pushed.find((m) => m.name === "ranked:result");
   assert.ok(res, "the result goes to the window");
   assert.equal(res.data.won, true);

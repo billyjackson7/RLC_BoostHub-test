@@ -1618,10 +1618,7 @@ module.exports = function activate(ctx) {
 
   /** apply a finished ranked game: MMR, world, relations, condition, milestones */
   function resolve(state, d, res) {
-    if (d.pending.extra) {
-      ctx.events.emit("ranked:extra-game", { how: res.how });
-      return EX().resolve(state, d, res);
-    }
+    if (d.pending.extra) return EX().resolve(state, d, res);
     const p = d.pending;
     const w = world(state, d);
     const u = userOf(state);

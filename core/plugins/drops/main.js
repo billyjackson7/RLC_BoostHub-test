@@ -163,13 +163,12 @@ module.exports = function activate(ctx) {
   // (the third goal, the club's drill, can be simulated)
   ctx.events.on("training:goal", ({ state, goal }) => safe("weekly goal", () => on(state) && ["freeplay", "heat"].includes(goal) && weekly(state, "rare", "goal")));
 
-  for (const name of ["ranked:game", "ranked:extra-game"])
-    ctx.events.on(name, ({ how }) =>
-      safe("ranked game", () => {
-        const state = ctx.game.state();
-        if (how === "rl" && on(state)) store.get(state).ranked++;
-      })
-    );
+  ctx.events.on("ranked:game", ({ how }) =>
+    safe("ranked game", () => {
+      const state = ctx.game.state();
+      if (how === "rl" && on(state)) store.get(state).ranked++;
+    })
+  );
   ctx.events.on("ranked:season-over", ({ state, level }) =>
     safe("ranked season", () => {
       if (!on(state)) return;
