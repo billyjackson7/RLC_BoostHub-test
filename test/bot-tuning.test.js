@@ -713,6 +713,85 @@ test("bot-tuning: the team-mates' quick chat follows the setting in tournaments 
   kernel.stop();
 });
 
+test("bot-tuning: original bots with quick chat: a process beside the match talks, nothing in front of a bot (issue 127)", async () => {
+  const makeWatch = require("../core/plugins/bot-tuning/watch");
+  // the process itself: one a game, the last one ended first, the spec in a file it removes itself
+  const started = [];
+  const spawn = (exe, args, o) => {
+    const p = { exe, args, o, spec: JSON.parse(fs.readFileSync(args[1], "utf8")), exitCode: null, killed: 0, on() {}, unref() {}, kill() { p.killed++; } };
+    fs.rmSync(args[1]);
+    started.push(p);
+    return p;
+  };
+  const script = path.join(PLUGIN, "relay", "watcher.py");
+  const w = makeWatch({ log: { warn() {} }, python: () => process.execPath, script, env: () => ({}), spawn });
+  assert.equal(w.start("7", (x) => x), false, "no original bot was built for this match");
+  w.seen("7", { name: "Mate", quick: "q", tilt: true });
+  w.seen("7", { name: "Opp", quick: "q", timeline: "t" });
+  assert.equal(w.start("7", (x) => ({ ...x, chat: { amount: "few" } })), true);
+  assert.deepEqual(started[0].spec, { v: 1, quick: "q", timeline: "t", marked: "Opp", quickTilt: true, chat: { amount: "few" } });
+  assert.deepEqual([started[0].args[0], started[0].o.detached, started[0].o.windowsHide], [script, true, true]);
+  assert.equal(w.start("7", (x) => x), true, "the next game of the series");
+  assert.deepEqual([started.length, started[0].killed, started[1].killed], [2, 1, 0]);
+  assert.equal(w.start("8", (x) => x), false, "another match");
+  assert.equal(started[1].killed, 1, "nobody talks into it");
+
+  // in the plugin: who gets what
+  const dir = tempDir("rlc-bt-watch-");
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  const token = "f".repeat(32);
+  game.main.run(`async function launchBotMatch() { return { ok: true, error: null }; }
+    Object.assign(state.fixtures[0], { rlcRanked: { timeline: "${token}" }, lineups: { 20: [4, 5] } })`);
+  const kernel = start(game, { originalBots: true, chatAmount: "many", chatLanguage: "de", chemistry: false, rival: false });
+  const set = (k, v) => kernel.settings.set("bot-tuning", k, v);
+  const relayed = () => /bots_relay/.test(fs.readFileSync(game.main.run(`botTomlFor(state.players[3], 0, {}, "t1s0")`), "utf8"));
+  const cp = require("child_process");
+  const real = cp.spawn;
+  const calls = [];
+  cp.spawn = (exe, args, o) => {
+    if (!/watcher\.py$/.test(String(args && args[0]))) return real(exe, args, o);
+    calls.push(JSON.parse(fs.readFileSync(args[1], "utf8")));
+    fs.rmSync(args[1]);
+    return { exitCode: null, on() {}, unref() {}, kill() {} };
+  };
+  try {
+    assert.equal(kernel.settings.get("bot-tuning", "originalChat"), false, "off unless somebody wants it");
+    assert.equal(relayed(), true, "off: ranked's observer as before");
+    await game.main.run("launchBotMatch()");
+    assert.equal(calls.length, 0, "off: nothing is started");
+    set("originalChat", true);
+    assert.equal(relayed(), false, "on: not even the marked opponent has anything in front");
+    await game.main.run("launchBotMatch()");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].timeline, path.join(os.tmpdir(), "boosthub-" + token + ".json"), "ranked's record comes from it");
+    assert.equal(calls[0].quick, path.join(os.tmpdir(), "boosthub-" + token + ".qc"), "it hears the player's own quick chat");
+    assert.deepEqual([calls[0].chat.amount, calls[0].chat.lang, calls[0].chat.ranked, calls[0].rules, calls[0].hold], ["many", "de", true, undefined, undefined]);
+    // the same matches stay silent
+    set("chatAmount", "off");
+    assert.equal(relayed(), true);
+    await game.main.run("launchBotMatch()");
+    set("chatAmount", "normal");
+    game.main.run(`delete state.fixtures[0].rlcRanked; state.events = [{ id: 77, kind: "major" }]; state.fixtures[0].eventId = 77; state.pendingMatch = state.fixtures[0].id`);
+    assert.equal(relayed(), false);
+    kernel.services.get("bot-ranks").matchOn();
+    assert.equal(calls.length, 2, "with friends the co-op says when");
+    set("chatPro", false);
+    relayed();
+    kernel.services.get("bot-ranks").matchOn();
+    assert.equal(calls.length, 2, "switched off, and an RLCS match without quick chat");
+    // our own bots talk through their relays: no second voice
+    set("chatPro", true);
+    set("originalBots", false);
+    assert.equal(relayed(), true);
+    set("originalBots", true); // built with our relays, whatever is set now
+    await game.main.run("launchBotMatch()");
+    assert.equal(calls.length, 2);
+  } finally {
+    cp.spawn = real;
+    kernel.stop();
+  }
+});
+
 test("bot-tuning: a player's attributes go to his bot and leave his strength alone (issue 119)", () => {
   const dir = tempDir("rlc-bt-attrs-");
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
