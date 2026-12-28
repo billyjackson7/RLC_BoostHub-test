@@ -441,6 +441,7 @@ void RLCareerCore::tick() {
 	step("bindsTick"), bindsTick();
 	step("matchLengthTick"), matchLengthTick();
 	step("careerNameTick"), careerNameTick(now);
+	step("overtimeTick"), overtimeTick(now);
 	step("boardTick"), boardTick();
 	step("streamTick"), streamTick();
 	step("casterTick"), casterTick(now);

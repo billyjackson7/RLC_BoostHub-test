@@ -48,6 +48,7 @@
 #include "keys.h"
 #include "board.h"
 #include "match_length.h"
+#include "overtime.h"
 #include "stage.h"
 #include "stream.h"
 #include "caster.h"
@@ -582,6 +583,10 @@ private:
 
 	// ------------------------------------------------------------ board_game.cpp: the scoreboard at the top of the match
 	void handleBoard(const Json& c);           // the core's "board" command (game thread)
+	void overtimeTick(int64_t now);           // from tick(), before boardTick: how long overtime has run (game thread)
+	float overtimePlayed(ServerWrapper& sw);  // for the goal times (game thread)
+	overtime::Clock otClock_;                 // game thread
+	float otSecs_ = 0.f;                      // game thread: what it said at the last tick
 	void boardTick();                         // from tick(): score, clock, whether it shows (game thread)
 	void endBoard(const std::string& why);    // the profile goes (game thread)
 	void renderBoard();                       // render thread, under mx_
@@ -598,7 +603,6 @@ private:
 		std::string names[2];
 		uint32_t gameCol[2] = {0x2f6fe0, 0xf08a24};
 		int64_t seenAt = 0;
-		float otBase = -1.f;      // the game time played when overtime began (the overtime clock counts from it)
 		int opens = 0;            // how often our window was opened for this profile (a few times at most)
 		uintptr_t countdownOn = 0;  // the match (server) whose first kickoff countdown began: the board shows from then
 		bool ivory = false;

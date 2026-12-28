@@ -486,7 +486,9 @@ score line (`rlcareer_scorebug`) off too, so only Rocket League's scorebug is le
   clock) is opaque and at least as wide and high as the game's own at 100 % HUD scale
   (`board::kNativeW` / `kNativeH`, shares of the screen height). A HUD scaled above 100 % can show at the edges.
 - **Live**: score, clock (`+m:ss` in overtime) and the game's team names and colours come from the server every
-  200 ms (`boardTick`). The hub's names, colours and logos win; without them (ranked, Kick Off) the game's.
+  200 ms (`boardTick`). In overtime a friend in a co-op match gets neither `TotalGameTimePlayed` nor
+  `OvertimeTimePlayed` from the host, but `SecondsRemaining`, which counts up there (`overtime.h`; the log line
+  `overtime clock:` names the source once per match with overtime). The hub's names, colours and logos win; without them (ranked, Kick Off) the game's.
 - **The hub's score line stays off** while the board shows, also when another plugin turns `rlcareer_scorebug` on again
   (RL Career+'s does when its own HUD goes off or it is unloaded). The core switches RL Career+'s own HUD off in its
   `cp_broadcast\meta.json` before each board (`bm.js` `quietCareerPlus`).

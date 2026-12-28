@@ -44,6 +44,7 @@ add_library(rlcc_core STATIC
   src/panels.cpp
   src/caster.cpp
   src/match_length.cpp
+  src/overtime.cpp
   src/coop.cpp
   src/botnames.cpp
   src/report.cpp
