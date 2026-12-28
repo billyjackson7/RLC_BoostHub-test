@@ -153,8 +153,8 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ an event of such a career
 
   const X = () => ig.comp;
-  /** is this one of the recorded events (they have a key of their own) */
-  const is = (/** @type {any} */ e) => !!(e && e.key && H() && !e.duel && !e.rlcEvent);
+  /** is this one of the recorded events (they have a key of their own), or an event whose format the player changed */
+  const is = (/** @type {any} */ e) => !!(e && (e.key || e.fmt) && H() && !e.duel && !e.rlcEvent);
   const roundName = (/** @type {any} */ col, /** @type {number} */ i) => t(H().text.ROUND[col.key] || H().text.ROUND.round, { n: i + 1 });
 
   /**

@@ -38,6 +38,7 @@
     "ui/p-life.js",
     "ui/p-road.js",
     "ui/p-comp.js",
+    "ui/p-formats.js",
     "ui/p-stats.js",
     "ui/p-tools.js",
     "ui/p-files.js",

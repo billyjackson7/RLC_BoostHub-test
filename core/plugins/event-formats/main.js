@@ -569,7 +569,10 @@ module.exports = function activate(ctx) {
       if (!slots) return { ...show(state, q.kind, ruleFrom(state, q.kind, r)), stuck: true };
       r.places = { ...r.places, slots };
     }
-    return show(state, q.kind, ruleFrom(state, q.kind, r));
+    const out = show(state, q.kind, ruleFrom(state, q.kind, r));
+    // ("by hand" and still the numbers of the RLCS: nothing to keep yet, but the page is on it)
+    if (out.places && r.places && r.places.mode === "hand" && out.places.mode === "rlcs") out.places.mode = "hand";
+    return out;
   });
   /** { kind, rule | null (as in the RLCS), now: true (this season's undrawn events too) } */
   ctx.actions.register(

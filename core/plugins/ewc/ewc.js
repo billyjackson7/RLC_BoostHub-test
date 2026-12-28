@@ -518,7 +518,8 @@ function view(state, data, env) {
     finalScore: ev.finalScore || "",
     judged: ev.judged || null,
     pool: Math.round((ev.key === "lcq" ? LCQ_POOL : poolFor(ewcSize)) * scale),
-    prizes: Object.entries(ev.key === "lcq" ? LCQ_PRIZES : PRIZES).filter(([p]) => ev.key === "lcq" || Number(p) <= ewcSize).map(([p, v]) => ({ place: Number(p), money: Math.round(v * scale) })),
+    prizes: Object.entries(ev.key === "lcq" ? LCQ_PRIZES : PRIZES).filter(([p]) => ev.key === "lcq" || Number(p) <= ewcSize).map(([p, v]) => ({ place: Number(p), money: Math.round(v * scale), ...(ev.key === "ewc" && ewcSize !== 16 ? { to: ewcSize } : {}) })),
+    ...(ev.key === "ewc" && ewcSize !== 16 ? { size: ewcSize } : {}),
   }));
   return {
     season: data.season,
