@@ -133,6 +133,45 @@ test("ranks by date: nobody in a lobby of 2016 wears a stat tracker or a title o
   assert.equal(T.lobbyPools(cat).trackers, true);
 });
 
+test("ranks by date: the season reset of today stops at today's ladder, the kept ladder moves with the scale", () => {
+  const pros = Array.from({ length: 80 }, (_, i) => ({ id: i + 1, rating: 48 + (i % 44), name: `Pro ${i}` }));
+  const seed = (top) => W.seedWorld({ seed: "reset", size: "small", today: "2016-04-10", season: 2, pros, top });
+  const places = (w, m) => [1, 10, 100].map((n) => W.ladder(w, m)[n - 1].mmr);
+  // in an old system the best stay well above everybody: no 1660 there
+  const old = seed("s6");
+  R.useSystem("s6");
+  const was = places(old, 2);
+  W.seasonReset(old, 3, {});
+  const now = places(old, 2);
+  assert.ok(now[0] > 1660 && now[0] < was[0] && now[0] > now[1] && now[1] > now[2], `${was} -> ${now}`);
+  assert.ok(E.systemOf("s6").ranks.includes(R.rankOf(now[2], 2).i));
+  // a new system after it: the ladder from before the reset (the measure for every place) is on the same scale
+  const before = JSON.parse(JSON.stringify(old.usual));
+  W.setTop(old, "s10");
+  R.useSystem("s10");
+  for (const m of [2, 3]) old.usual[m].forEach((v, i) => assert.ok(Math.abs(R.unstretch(v, m, "s10") - R.unstretch(before[m][i], m, "s6")) <= 4, `${m}: ${before[m][i]} -> ${v}`));
+  assert.deepEqual(W.unpack(W.pack(old)).usual, old.usual);
+  // today: the cap, read from today's table, also while a career of the past is the one in use
+  const cap = R.resetCap(2, "real");
+  R.useSystem(null);
+  assert.equal(R.resetCap(2, "real"), cap);
+  assert.ok(cap > R.BOUNDS.team[R.GC1 + 1] && cap < R.BOUNDS.team[R.GC1 + 2]);
+  for (const s of E.SYSTEMS) assert.equal(R.resetCap(2, s.id), Infinity, s.id);
+});
+
+test("ranks by date: the cups of Road to Pro keep today's rank caps", () => {
+  // Road to Pro has a table of its own (its pages count without ranked) and never runs in RLCS History
+  const { capsOf, rankInfo } = require("../core/plugins/road-to-pro/ranks");
+  const today = [];
+  for (const id of [null, "s2", "s6", "f1"]) {
+    R.useSystem(id);
+    today.push(JSON.stringify(R.MODES.map((mode) => ["D1–C1", "C2–GC2", "≤ GC1", "≥ GC1", "≤ C3"].map((f) => capsOf(f, mode)))));
+    for (const mode of R.MODES) R.TIERS.forEach((x) => assert.equal(rankInfo(Math.max(1, R.bounds(mode)[x.i]), mode).tier, x.i, `${mode} ${x.i}`));
+  }
+  assert.equal(new Set(today).size, 1);
+  assert.deepEqual(capsOf("C2–GC2", 2), { lo: R.BOUNDS.team[16], hi: R.BOUNDS.team[20] - 1 });
+});
+
 // ------------------------------------------------------------------ a career
 
 function game(state) {

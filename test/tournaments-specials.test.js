@@ -236,6 +236,44 @@ test("drafted, not captain: the user is picked, plays under his club, and can st
   checkTeams(small, t2.mixed, 3);
 });
 
+test("a free agent on the Road to Pro: pro events invite him once he has shown something, the open doors stay open", () => {
+  const make = (more = {}) => {
+    const state = career({ mode: "player", user: 24 });
+    const team = state.teams.find((t) => t.id === 24);
+    team.rlcFreeAgent = true;
+    const me = playerIn(state, state.userPlayerId);
+    Object.assign(me, { rating: 52, followers: 5e6 });
+    state.rlcCore = { plugins: { "road-to-pro": { v: 1, data: { scene: { standing: { level: 1 }, ...more } } } } };
+    return { state, me };
+  };
+  const inIt = (state, id) => {
+    const t = C.instantiate(state, T.newData(), planned(state, id), ctxOf(state));
+    return !!t && t.invites.some((r) => r.teamId === 24);
+  };
+  const { state, me } = make();
+  assert.equal(T.invitable(state), false);
+  // (Mixed Duos always has a place for somebody of the region, the draft one for the fans' favourite)
+  for (const id of ["mixed-duos", "captains-draft"]) assert.equal(inIt(state, id), false, id);
+  // a region with hardly any clubs: ranked last he is still among "the best sixteen"
+  state.teams = state.teams.filter((t) => t.region !== "eu" || t.id <= 9 || t.id === 24);
+  assert.equal(inIt(state, "winter-cup"), false);
+  // signing up and the cups for the lower-ranked are his as before
+  assert.equal(inIt(state, "midweek-1"), true);
+  assert.equal(inIt(state, "challenger-1"), true);
+  assert.ok(T.candidates(state, 3).some((c) => c.id === 24), "a cup of his own has his team in it");
+  // an overall, a place on the ladder, a name in the scene: each is enough
+  for (const more of [{ officialOvr: 71 }, { rankedRegionRank: 12 }, { standing: { level: 5 } }]) {
+    const x = make(more).state;
+    assert.equal(inIt(x, "mixed-duos"), true, JSON.stringify(more));
+  }
+  me.rating = 74;
+  assert.equal(inIt(state, "winter-cup"), true);
+  // somebody in a club is asked as always
+  const signed = make();
+  delete signed.state.teams.find((t) => t.id === 24).rlcFreeAgent;
+  assert.equal(inIt(signed.state, "mixed-duos"), true);
+});
+
 test("mixed duos: in his region the user always has a place and picks his partner from another club", () => {
   const state = career({ mode: "player", user: 24 });
   const data = T.newData();

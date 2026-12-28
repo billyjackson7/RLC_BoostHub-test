@@ -20,6 +20,15 @@ module.exports = function discordPage(ctx) {
   const { h, L, t, X, ICO, svgSpan, coreAsset, avatarEl, renderRichText, tournamentLogoEl, computeBadges, fmtNum, fmtDateShort, fmtDateLong, act, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr } = road;
   const T = (de, en) => t(L(de, en));
 
+  /** what a message is about (dialogue.js CONTEXT_REPLIES), null for small talk */
+  const topicOf = (sc, text) => (sc.dialogueCatalog?.contextReplyTones || []).find((c) => new RegExp(c.match, "i").test(text))?.id || null;
+  /** the answers offered to a message */
+  const replyTones = (sc, reply) => {
+    const dlg = sc.dialogueCatalog || {};
+    const fit = reply.congrats ? dlg.congratsReplyTones : (dlg.contextReplyTones || []).find((c) => c.id === reply.topic)?.tones;
+    return fit?.length ? fit : dlg.replyTones || [];
+  };
+
   // where the reader is: kept while other pages are open
   let activeServer = "hub";
   let activeChannel = "g-tier-cups";
@@ -594,6 +603,30 @@ module.exports = function discordPage(ctx) {
             av,
             h("div", { class: "rtp-hover" },
               EMOJI.map((e) => h("button", { title: T("Reagieren", "React"), tabindex: "-1", onclick: () => act("discord", { type: "react", id: m.id, emoji: e }) }, e)),
+              canReplyToMsg
+                ? h(
+                    "button",
+                    {
+                      class: "reply",
+                      title: T(`@${m.from} antworten`, `Reply to @${m.from}`),
+                      "data-focus-key": "rtp/reply/" + m.id,
+                      onclick: (e) => {
+                        e.stopPropagation();
+                        const text = String(m.text || "");
+                        const congrats = Boolean(
+                          m.congrats ||
+                          /\b(congrats|deserved win|ran the whole|took .* clean|won .* gg|clean series in the final|world champ|major champ|regional champ|lan champ|trophy|ggs @|wp @)\b/i.test(text)
+                        );
+                        replyTarget = { channel: currentChannelKey, from: m.from, text: text.slice(0, 120), congrats, topic: congrats ? null : topicOf(sc, text) };
+                        const tones = replyTones(sc, replyTarget);
+                        if (!tones.some((x) => x.id === activeReplyTone)) activeReplyTone = congrats ? "congrats_respect" : tones[0]?.id || "agree";
+                        ctx.ui.refresh();
+                      },
+                    },
+                    svgSpan(ICO.reply),
+                    T("Antworten", "Reply")
+                  )
+                : null,
               clickable ? h("button", { title: T("Spieler ansehen", "View the profile"), tabindex: "-1", onclick: (e) => (e.stopPropagation(), openMemberPopout(author)) }, svgSpan(ICO.users)) : null),
             h(
               "div",
@@ -624,30 +657,7 @@ module.exports = function discordPage(ctx) {
                 m.stance && Number.isFinite(Number(m.chemDelta))
                   ? h("span", { class: ["rtp-chem-pill", m.chemDelta >= 0 ? "pos" : "neg"] }, `${road.signed(m.chemDelta)} ${T("Chemie", "chemistry")}`)
                   : null,
-                h("span", { class: "rtp-msg-dt" }, fmtDateShort(dt)),
-                canReplyToMsg
-                  ? h(
-                      "button",
-                      {
-                        class: "rtp-msg-reply",
-                        title: T(`@${m.from} antworten`, `Reply to @${m.from}`),
-                        onclick: (e) => {
-                          e.stopPropagation();
-                          const txtStr = String(m.text || "");
-                          const isCongrats = Boolean(
-                            m.congrats ||
-                            /\b(congrats|deserved win|ran the whole|took .* clean|won .* gg|clean series in the final|world champ|major champ|regional champ|lan champ|trophy|ggs @|wp @)\b/i.test(txtStr)
-                          );
-                          replyTarget = { channel: currentChannelKey, from: m.from, text: txtStr.slice(0, 120), congrats: isCongrats };
-                          if (isCongrats && !String(activeReplyTone || "").startsWith("congrats_")) activeReplyTone = "congrats_respect";
-                          else if (!isCongrats && String(activeReplyTone || "").startsWith("congrats_")) activeReplyTone = "agree";
-                          ctx.ui.refresh();
-                        },
-                      },
-                      svgSpan(ICO.reply),
-                      T(" Antworten", " Reply")
-                    )
-                  : null
+                h("span", { class: "rtp-msg-dt" }, fmtDateShort(dt))
               ),
               h("div", { class: "rtp-msg-txt" }, renderRichText(m.text, sc.name, openMemberPopout)),
               reactions(m.id, m.mine, base),
@@ -1029,11 +1039,9 @@ module.exports = function discordPage(ctx) {
       const dlg = sc.dialogueCatalog || {};
       const activeReply = replyTarget && replyTarget.channel === currentChannelKey ? replyTarget : null;
 
-      // Hover Reply-to-Message Banner + 5 Tones (uses Victory Congrats reply bank when replying to a win congratulations ping!)
+      // Hover Reply-to-Message Banner + tones that fit it: a win's congratulations, what the message is about, or the usual five
       if (activeReply) {
-        const repTones = activeReply.congrats && Array.isArray(dlg.congratsReplyTones) && dlg.congratsReplyTones.length
-          ? dlg.congratsReplyTones
-          : (Array.isArray(dlg.replyTones) ? dlg.replyTones : []);
+        const repTones = replyTones(sc, activeReply);
         bar.append(
           h(
             "div",

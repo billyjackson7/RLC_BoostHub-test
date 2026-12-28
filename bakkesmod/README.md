@@ -194,6 +194,8 @@ No RCON is needed. The plugin reads its inbox every 200 ms; `rlcc_poll` (for exa
 | `status.json` | plugin | `rlcareercore-status` | what the plugin does; `at` renewed at least once a second |
 | `presets.json` | core | `rlcareercore-presets` | the loaded career's presets, for `rlcc_editor` |
 | `restore.json` | plugin | – | the user's item mod values while a live look is on (crash safety) |
+| `hub.json` | core | `rlcareercore-hub` | BoostHub runs: `pid`, `at` (when it wrote this), `marks` (it can say when it arms a match). There from its start to its end; after a crash the process is gone and it does not count |
+| `armed.json` | core | `rlcareercore-armed` | written right before BoostHub sends `rlcareer_arm`; the plugin deletes it when it sees the keys change (older than 3 minutes: does not count) |
 | `to-game\<ms13>-<n4>.json` | core | `rlcareercore-command` | one command per file, done in name order, then deleted |
 | `to-core\<ms13>-<n4>.json` | plugin | `rlcareercore-event` | one event per file; the core deletes it after reading |
 | `thumbs\<package>.png` | core | – | item pictures (about 128 px) for the editor, named by thumbnail package |
@@ -505,10 +507,14 @@ the game's own quick chat feed at the top left; the hub's own plugin (`rlcareerm
 
 ### Keys in career matches
 
-The hub's own BakkesMod plugin (`rlcareermode.dll`, not ours, only read) takes 8 keys for every career match: when
-the hub arms it (`rlcareer_arm`, before the match loads) it binds them to its commands, logging "`<key>` now also
-shifts the bots up", "… calls the kickoff on the left" and "8 keys carry only the career's buttons this match".
-At full time it puts the binds back ("your binds are back on the career's keys (full time)").
+The hub's own BakkesMod plugin (`rlcareermode.dll`, not ours, only read) uses 8 keys, in two ways:
+
+- **Every day**: about 13 s after it is loaded, once, it adds its commands beside your binds, in any arena or the menu
+  (`default_up` → `default_up; rlcareer_tactic up`; it logs "`<key>` now also shifts the bots up", a second later
+  "… now also does", another second later "… now also calls the kickoff on the left"). No match has to do with it.
+- **A match**: when the hub arms it (`rlcareer_arm`), it adds what is missing and then leaves only its commands on all 8
+  ("8 keys carry only the career's buttons this match"). At full time it puts back what was there ("your binds are back
+  on the career's keys (full time)").
 
 | key | the hub's command | what it is |
 |---|---|---|
@@ -520,19 +526,31 @@ At full time it puts the binds back ("your binds are back on the career's keys (
 So quick chat on the D-pad (and 1–4) is gone for the match. The core's setting (`car-presets`, "Tactic and
 kickoff keys in career matches") comes as `match-binds`:
 
-- `hub`: nothing is touched (the default).
+- `hub`: 1–4 keep the hub's buttons. The D-pad gets back what you had on it, in every mode.
 - `own`: when the hub has taken its keys, they get back what you had on them, and the keys you chose carry the
   career's commands, copied from what the hub put on its D-pad (so its team talk comes along). Two buttons on one
   key: both.
 - `off`: the 8 keys get back what you had on them, nothing else (tactics only in the hub).
 
-How: the 8 keys are read every 200 ms (`getBindStringForKey`). While none carries a career command, what is on
-them is yours and remembered (`binds-user.json`, for a plugin loaded during a match). When the hub takes them, the
-plan (`binds.cpp`, self-tested) is applied with `setBind` / `removeBind`. If the hub sets its keys again during the
+**Only in BoostHub** (issue 132): this plugin is loaded in every Rocket League, also when RL Career Hub runs without
+BoostHub, and there the keys stay as RL Career Hub sets them. `binds::ours` decides:
+
+- all 8 keys carry only career commands (an armed match): ours if BoostHub marked it. The base game sends everything to
+  BakkesMod through `rconSend`; the core hooks it (`bm.js`) and writes `armed.json` right before an `rlcareer_arm` goes
+  out. One mark counts for one match. A match together is never armed: there a running BoostHub is enough.
+- the everyday state: ours while BoostHub runs (`hub.json` and its process). If you have nothing on the 8 keys, this
+  state looks like an armed match, and the same counts for that.
+- our keys are on and RL Career Hub arms a match without BoostHub: the keys you chose go back, its 8 keys stay its.
+
+BoostHub closed or crashed during its match changes nothing for that match.
+
+How: the 8 keys are read every 200 ms (`getBindStringForKey`). What is on them beside the career's commands is yours
+and remembered (`binds-user.json`, for a plugin loaded during a match). When a match of ours has them, the plan (`binds.cpp`, self-tested) is applied with `setBind` / `removeBind`. If the hub sets its keys again during the
 match, ours are put again. After the match (`EventMatchEnded`, leaving the match, or no match within 3 minutes of
 the hub taking its keys) and when the plugin unloads, every key we changed gets back what it had, unless it was
 bound again meanwhile. `binds-active.json` keeps the record while a match runs; after a crash it is put back 4 s
-after the next start. Log lines start with `binds:`.
+after the next start, in RL Career Hub too. If `cfg\binds.cfg` was written while a match had the keys, every start brings
+them back: they are put back at once, before a match can be armed. Log lines start with `binds:`.
 
 What was on the keys may not be known: Rocket League was closed in a match before our plugin saw the keys free, and
 BakkesMod kept the hub's commands in `binds.cfg`. The hub's commands then go off the D-pad and 1–4, what is beside

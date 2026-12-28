@@ -58,6 +58,7 @@ const RULES = {
   placements: 10,
   resetKeep: 0.8, // above the anchor, 80 % of the distance stays
   resetAnchor: { team: 1435, solo: 1110 },
+  resetAt: 0.607, // how far into Grand Champion II the highest start of a season is (2v2 and 3v3: 1660)
   minMmr: 0,
   maxMmr: 3600,
 };
@@ -195,7 +196,7 @@ function teamGame(a, b, aWon, mode, opts = {}) {
  * With the setting "Top of the world: like Rocket League" a mode's top goes along its map (compact MMR -> the real
  * game's MMR at the same rank); below the first point nothing changes.
  * The stored skills (ceilings, the pros' ratings) and everything that measures strength or counts players (the
- * bots' rating, the population curve, the soft reset) stay on the compact scale: stretch and unstretch convert.
+ * bots' rating, the population curve) stay on the compact scale: stretch and unstretch convert.
  */
 const STRETCH = {
   2: [
@@ -250,14 +251,53 @@ function unstretch(mmr, mode, top = "real") {
 
 // ------------------------------------------------------------------ seasons
 
-/** the soft reset at a season start: above the anchor the distance shrinks, below nothing changes (`top`: the
- *  world's top, see stretch: the reset is done on the compact scale) */
+/**
+ * Where a new season starts at most in 2v2 and 3v3: in Grand Champion II, about 1660. Read from the rank table, so it
+ * moves with it. 1v1 has none: nobody has a number for it (docs/ranked-season-reset.md: what is known and what is not).
+ * Only for today's ladder (`top` "real" or "compact"): the number says nothing about the rank systems of earlier years.
+ */
+const todays = (top) => top == null || top === "real" || top === "compact";
+function resetCap(mode, top) {
+  if (Number(mode) === 1 || !todays(top)) return Infinity;
+  const b = bounds(mode);
+  return Math.round(b[GC1 + 1] + (b[GC1 + 2] - b[GC1 + 1]) * RULES.resetAt);
+}
+/**
+ * The reset at a season start, on the MMR as it is shown: above the anchor the distance shrinks, below nothing changes,
+ * and in 2v2 and 3v3 nobody starts above resetCap: whoever was well above 1800 is back at about 1660. A world with
+ * another `top` (an earlier rank system) goes over the compact scale, without the cap.
+ */
 function softReset(mmr, mode, top) {
-  if (stretches(mode, top)) return stretch(softReset(unstretch(mmr, mode, top), mode), mode, top);
+  if (!todays(top)) return Math.round(stretch(shrink(unstretch(mmr, mode, top), mode), mode, top));
+  return Math.round(Math.min(resetCap(mode, top), shrink(mmr, mode)));
+}
+/** above the anchor resetKeep of the distance stays, below it everything */
+function shrink(mmr, mode) {
   const a = Number(mode) === 1 ? RULES.resetAnchor.solo : RULES.resetAnchor.team;
   const m = num(mmr, 0);
-  if (m <= a) return Math.round(m);
-  return Math.round(a + (m - a) * RULES.resetKeep);
+  return m <= a ? Math.round(m) : a + (m - a) * RULES.resetKeep;
+}
+/** the lowest MMR that lands on the cap: whoever was above it is "reset", everybody else keeps his place below */
+const resetFrom = (mode, top) => {
+  const a = RULES.resetAnchor.team;
+  return Math.round(a + (resetCap(mode, top) - a) / RULES.resetKeep);
+};
+/**
+ * What the placement matches of a new season bring on average to a player of this level, who meets the others at the
+ * cap in them: the MMR of ten games, each with the K of its game. 0 for whoever is no better than they are, and where
+ * there is no cap (1v1, the rank systems of earlier years).
+ */
+function placementGain(level, mode, top) {
+  if (!Number.isFinite(resetCap(mode, top))) return 0;
+  const edge = expected(level, resetFrom(mode, top), mode) - 0.5;
+  if (!(edge > 0)) return 0;
+  let u = RULES.uSeason;
+  let k = 0;
+  for (let i = 0; i < RULES.placements; i++) {
+    k += kOf(u);
+    u = afterGame(u);
+  }
+  return k * edge;
 }
 
 /** placement state: { done, played, of } */
@@ -325,11 +365,13 @@ function dropBelowTop(gap) {
  * user's difficulty (engine.botRating: the difficulty's bot shift), so on "Professional" the best of ranked play
  * like the best pros do there, and on an easier difficulty the user still meets "the best in the world", at his
  * level. No clamp below: the game's own bot scale has a floor, and points below 40 still make a bot weaker there.
+ * `top.usual` (after a season's reset, world.js usualOf): what an MMR is worth once the ladder has climbed back.
  */
 function botRatingFor(mmr, mode, top, worldTop = "compact") {
   const t = top && Number.isFinite(top.mmr) && Number.isFinite(top.rating) ? top : { mmr: stretch(skillOfRating(92, mode), mode, worldTop), rating: 92 };
+  const usual = typeof t.usual === "function" ? t.usual : num;
   // measured on the compact scale: a stretched top plays exactly as strong as before
-  const gap = ((unstretch(t.mmr, mode, worldTop) - unstretch(num(mmr, t.mmr), mode, worldTop)) * 18) / perPoint(mode);
+  const gap = ((unstretch(usual(t.mmr), mode, worldTop) - unstretch(usual(num(mmr, t.mmr)), mode, worldTop)) * 18) / perPoint(mode);
   const r = gap >= 0 ? t.rating - dropBelowTop(gap) : t.rating + Math.min(ABOVE_CAP, -gap / ABOVE_TOP);
   return Math.round(r * 10) / 10;
 }
@@ -430,8 +472,10 @@ function popAbove(mmr, mode) {
  * `share` scales the curve for a region (the world list is already the region's).
  */
 function position(mmr, sorted, mode, opts = {}) {
-  // the population curve is on the compact scale (opts.top: the world's top, see stretch)
-  const curve = (x) => popAbove(unstretch(x, mode, opts.top), mode);
+  // the population curve is on the compact scale (opts.top: the world's top, see stretch), and it knows the ladder of a
+  // running season (opts.usual: after a reset, world.js usualOf)
+  const usual = typeof opts.usual === "function" ? opts.usual : num;
+  const curve = (x) => popAbove(unstretch(usual(x), mode, opts.top), mode);
   const dense = Math.max(1, Math.round(num(opts.dense, 300)));
   const share = clamp(num(opts.share, 1), 0.01, 1);
   const m = num(mmr, 0);
@@ -499,6 +543,9 @@ module.exports = {
   afterIdle,
   teamGame,
   softReset,
+  resetCap,
+  resetFrom,
+  placementGain,
   placement,
   skillOfRating,
   ratingOfSkill,

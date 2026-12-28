@@ -31,6 +31,35 @@ bool isCareerBind(const std::string& bind);
 std::string withoutCareer(const std::string& bind);
 /** the hub's plugin holds its keys now (any of them carries a career bind) */
 bool hubHolds(const Binds& now);
+/** the keys as an armed match has them: all 8 carry career commands and nothing else. (About 13 s after it is loaded
+ *  the hub's plugin also adds its commands beside your binds, "default_up; rlcareer_tactic up": that is no match.) */
+bool armedLook(const Binds& now);
+/** what is known to be yours on the hub's keys after a look at them outside a match of ours: a key without career
+ *  commands as it is, one with something beside them that rest, one with nothing else as it was known before */
+Binds learn(const Binds& user, const Binds& now);
+/** the hub's keys in a binds.cfg (lines like `bind One "default_down"`); a key that is not in it is left out */
+Binds fromCfg(const std::string& bindsCfg);
+
+// ---- whose match is it? Our plugin is loaded in every Rocket League, also when RL Career Hub runs without BoostHub.
+// Its keys are only ours to change when BoostHub started the match. The core tells us in two files:
+//   hub.json    while BoostHub runs: its process, so a crashed one does not count
+//   armed.json  written right before BoostHub arms the hub's plugin for a match; taken (deleted) once we see the keys
+
+/** how long armed.json counts: a slow PC loads the match in this time; one that was never taken is of no use later */
+constexpr int64_t kMarkMs = 180000;
+/** armed.json: BoostHub arms a match now */
+bool freshMark(const Json& j, int64_t now);
+
+struct Sign {
+	bool alive = false;   // BoostHub runs (hub.json and its process)
+	bool marks = true;    // it can say when it arms a match (a RL Career Hub without the place to hook: false)
+	bool marked = false;  // it has just armed one (armed.json)
+	bool coop = false;    // a match together is on: BoostHub's own, the hub's plugin is never armed for it
+};
+/** may we change the hub's keys now? `user`: what is known to be yours on them, `active`: ours are on already,
+ *  `marked`: for a match BoostHub armed. Without any binds of yours on the 8 keys the everyday state looks like an armed
+ *  match: a running BoostHub decides then. */
+bool ours(const Binds& now, const Binds& user, const Sign& s, bool active, bool marked);
 
 enum Action { TacticUp = 0, TacticDown, KickoffLeft, KickoffRight, kActions };
 /** the config key of an action: tacticUp, tacticDown, kickoffLeft, kickoffRight */
@@ -64,6 +93,10 @@ struct Plan {
  *  what is on it beside the hub's commands, and never gets those back), `now` the binds now (the hub's keys and the chosen keys),
  *  `keep` what the keys get back from an earlier plan of this match (it wins: the first "before" is the right one). */
 Plan planMatch(const Config& c, const Binds& user, const Binds& now, const Binds& keep = {});
+
+/** what the record on the disk puts back after a crash: `restore`, and your binds on the hub's keys we did not touch
+ *  (with "hub" its buttons are on 1..4, and nobody is left to take them off) */
+Binds recordOf(const Binds& restore, const Binds& user);
 
 /** after the match: back to `restore`, but only keys that still carry our bind or a career bind (a key you bound
  *  again yourself meanwhile stays as you made it). */

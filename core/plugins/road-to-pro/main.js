@@ -31,6 +31,7 @@ const Handles = require("./handles");
 const Emblems = require("./emblems");
 const Dialogue = require("./dialogue");
 const ExtendedPool = require("./extended-pool");
+const Words = require("./words");
 const duoModule = require("./duo");
 const { makeSolo, link: linkSolo } = require("./solo");
 const { makeDuo, gamesOf } = duoModule;
@@ -270,30 +271,35 @@ module.exports = function activate(ctx) {
       const m1 = list.find((x) => x && x.mode === 1);
       const m2 = list.find((x) => x && x.mode === 2);
       const m3 = list.find((x) => x && x.mode === 3);
+      // right after a season's reset the scene goes by what you are worth (ranked: usual), the pages show Ranked's number
+      const now = {};
+      for (const m of [m1, m2, m3]) if (m && Number(m.usual) > 0) now[m.mode] = Math.round(m.mmr);
+      if (Object.keys(now).length) r.mmrNow = now;
+      else delete r.mmrNow;
       if (m1 && Number.isFinite(m1.mmr) && m1.mmr > 0) {
         r.mmr1 = Math.round(m1.mmr);
         if (Number.isFinite(m1.peak) && m1.peak > 0) r.peak1 = Math.max(r.peak1 || 0, Math.round(m1.peak), r.mmr1);
         hasRealMmr = true;
       }
       if (m2 && Number.isFinite(m2.mmr) && m2.mmr > 0) {
-        r.mmr2 = Math.round(m2.mmr);
-        if (Number.isFinite(m2.peak) && m2.peak > 0) r.peak2 = Math.max(r.peak2 || 0, Math.round(m2.peak), r.mmr2);
+        r.mmr2 = Math.round(m2.usual || m2.mmr);
+        if (Number.isFinite(m2.peak) && m2.peak > 0) r.peak2 = Math.max(r.peak2 || 0, Math.round(m2.peak), Math.round(m2.mmr));
         hasRealMmr = true;
       }
       if (m3 && Number.isFinite(m3.mmr) && m3.mmr > 0) {
-        r.mmr3 = Math.round(m3.mmr);
-        if (Number.isFinite(m3.peak) && m3.peak > 0) r.peak3 = Math.max(r.peak3 || 0, Math.round(m3.peak), r.mmr3);
+        r.mmr3 = Math.round(m3.usual || m3.mmr);
+        if (Number.isFinite(m3.peak) && m3.peak > 0) r.peak3 = Math.max(r.peak3 || 0, Math.round(m3.peak), Math.round(m3.mmr));
         hasRealMmr = true;
       }
       const bestTeam = Math.max(r.mmr2 || 0, r.mmr3 || 0);
       if (bestTeam > 0) {
         r.mmr = bestTeam;
-        r.peakMmr = Math.max(r.peakMmr || 0, bestTeam);
+        r.peakMmr = Math.max(r.peakMmr || 0, now[2] || r.mmr2 || 0, now[3] || r.mmr3 || 0);
       }
       // Count ONLY real played matches (w + l) — NEVER synthetic setUserMmr placement.played on Day 1!
       const gamesSum = [m1, m2, m3].reduce((s, m) => s + (m ? (Number(m.w) || 0) + (Number(m.l) || 0) : 0), 0);
       if (gamesSum > (r.rankedGamesPlayed || 0)) r.rankedGamesPlayed = gamesSum;
-      // RL6Mans Rank Check: climbing Ranked MMR promotes up to Rank A automatically (Rank X and S must be earned in the lobbies)
+      // RL6Mans Rank Check: climbing Ranked MMR promotes up to Rank A automatically (Rank X and S must be earned in the lobbies; the one exception is Rank S with the contract of a big club, clubRank below)
       if (r.six && !r.six.calibrated && !r.six.lobby && (r.rankedGamesPlayed || 0) >= 3 && bestTeam >= 1715) {
         r.six.calibrated=true;
         const order = SixMans.SIX_RANKS.map((x) => x.id);
@@ -922,6 +928,7 @@ module.exports = function activate(ctx) {
       offer: null,
       signed: { clubId: club.id, club: club.name, date: state.currentDate, via, role: o.role, buyout: Boolean(o.buyout) },
     });
+    if (r) safe("rank of the contract", () => clubRank(state, r, null, roster || []));
     remember(state, d, "signed", { club: club.name, role: o.role, via });
     if (r) news.yPost(state, r, "signed", { club: club.name, key: `${club.id}:${state.currentDate}` }, true);
     ctx.career.remember({
@@ -1036,6 +1043,7 @@ module.exports = function activate(ctx) {
     if (d.scene) {
       Career.season(d.scene, Number(state.season) || 1);
       syncLengths(state, d.scene);
+      payOut(state, d.scene);
       duo.sync(state, d.scene);
       if (!d.scene.rlcs && d.scene.world?.EU) rlcsDay(state, d.scene);
       const ext = getExtendedPool(state, d.scene.region);
@@ -1056,6 +1064,11 @@ module.exports = function activate(ctx) {
         if (en.event && !en.event.official && !d.scene.servers?.includes(en.event.name)) Discord.joinCupServer(d.scene, en.event, buildAllMembers(state, d.scene));
     }
     return d.scene;
+  }
+
+  /** what the road brought in goes onto the player's account (the career's wallet), with its line in the book */
+  function payOut(state, r) {
+    Life.payDue(r, (amount, reason) => safe("prize money", () => ctx.career.money(amount, "Road to Pro: " + t(Words.say(reason)), state)));
   }
 
   /** how long the series are that this player chose (settings): the cups outside the RLCS, and 6Mans */
@@ -1331,6 +1344,16 @@ module.exports = function activate(ctx) {
     }
   }
 
+  /** a contract with a big club brings Rank S in 6Mans (pro.js); `came`: who signed with you besides the friends */
+  function clubRank(state, r, members, came = []) {
+    if (!r.club || !r.six || r.six.contract === r.club) return;
+    const here = duo.people(state).filter((p) => p.teamId === state.userTeamId).map((p) => p.id);
+    if (!Pro.clubRank(r, teamRanks(r, members || buildAllMembers(state, r)), [...here, ...came])) return;
+    log.info(`road-to-pro: 6Mans Rank S with the contract at ${r.club}`);
+    Life.note(r, `6Mans Rank S · contract with ${r.club}`);
+    Discord.post(r, "general", `${r.name} plays for ${r.club}: promoted to 6Mans Rank S!`, "6Mans Bot");
+  }
+
   /** is the road done? The page then shows it once (pro.js) */
   function proCheck(state, r, members = null) {
     if (!r.club || r.proGraduated) return;
@@ -1371,7 +1394,7 @@ module.exports = function activate(ctx) {
         currentDate: today,
         age: r.age,
         rankedRegionRank: r.rankedRegionRank,
-        sixRank: r.six?.rank || "E",
+        sixRank: r.six?.given ? "A" : r.six?.rank || "E",
         hasClub: Boolean(r.club),
       });
       World.tickWorld(r, state, (ch, text) => Discord.post(r, ch, text, "BoostHub"));
@@ -1426,6 +1449,7 @@ module.exports = function activate(ctx) {
       if (sixUpsetNews) Discord.post(r, "news", sixUpsetNews, "RL6Mans News");
       for (const m of members) m.sixRank = SixMans.memberRank(r.six, m); // yesterday's series moved some of them
       news.echo(state, r, members);
+      clubRank(state, r, members);
       proCheck(state, r, members);
       Pro.floor(r);
 
@@ -1726,7 +1750,7 @@ module.exports = function activate(ctx) {
     if (e.kind && e.kind !== "qualifier" && e.mode === 3 && result?.points) r.rlcsBest = Math.min(r.rlcsBest || 99, place);
     // a deep run: the playoffs of an RLCS event, the semifinals of any other cup
     const deepRun = champion || (e.kind ? place <= 8 : en.stageIdx >= Math.max(1, e.stages.length - 2));
-    const prize=e.kind?Circuit.prizeFor(e,place):champion?e.prize:deepRun?e.prize*0.2:0;
+    const prize=Circuit.prizeFor(e,place);
     const prizeShare=Math.round(prize*(en.strict && e.mode===3?0.4:1/e.mode));
     Life.finish(r,en,champion,place);
 
@@ -1752,6 +1776,7 @@ module.exports = function activate(ctx) {
       }
     }
     if(prizeShare) Life.credit(r,eventId,prizeShare,e.title);
+    payOut(state,r);
     if (champion) r.cupWins = (r.cupWins || 0) + 1;
     duo.onCup(state, r, en.roster, { id: eventId, title: e.title, champion, place, deep: Boolean(deepRun), money: prizeShare });
     news.cup(state, r, e, { champion, place, upset: en.upset || null }, buildAllMembers(state, r));
@@ -1877,7 +1902,7 @@ module.exports = function activate(ctx) {
     const decided = !going && (champion || place === 2 || !(e.mode === 3 && ["open", "major", "lcq", "worlds"].includes(e.kind)));
     const nameAt = (key, x) => (key === "user" ? meLabel : x?.name);
     const podium = (n) => out.filter((x) => x.place === n).map((x) => nameAt(x.key, x)).filter(Boolean);
-    const pay = (n) => Math.round((e.kind ? Circuit.prizeFor(e, n) : n === 1 ? e.prize : e.prize * 0.2) || 0);
+    const pay = (n) => Circuit.prizeFor(e, n);
     const money = (n, each) => (pay(n) ? ` ($${pay(n)}${each ? " each" : ""})` : "");
     const firstPrize = pay(1);
     const lastRound = en.rounds[en.rounds.length - 1] || null;
@@ -3564,6 +3589,7 @@ module.exports = function activate(ctx) {
       r.cupGames = (r.cupGames || 0) + 1;
       if (x.money > 0) {
         Life.credit(r, id, x.money, x.title);
+        payOut(state, r);
         out.cash = x.money;
       }
       // the last series of the run: how far it went, as a cup of your own (resolveCupRound)
@@ -3689,6 +3715,7 @@ module.exports = function activate(ctx) {
         auto: World.autoEvent(r, e),
         eligibility: World.checkEligibility(r, e) || (!r.entries[e.id] && !Career.lineup(state,r,e) ? "Check roster permits in My Stack" : ""),
         access: Standing.tierAccess(r, e.tier),
+        prizes: Circuit.prizeSplit(e),
         entry: r.entries[e.id] || null,
       }));
       const members = buildAllMembers(state, r);
@@ -3762,8 +3789,11 @@ module.exports = function activate(ctx) {
       // the page reads the world, the rules' own records and the season through the board: they stay here
       const { world, life, circuit, series, permits, trios, solo: soloCups, ...page } = r;
       const { table, results, ranks, ...six } = r.six || {};
+      // your own numbers as Ranked shows them (right after a reset the scene goes by others, see syncRankedSnapshot)
+      const own2 = r.mmrNow?.[2] || r.mmr2 || r.mmr, own3 = r.mmrNow?.[3] || r.mmr3 || r.mmr;
       sceneView = {
         ...page,
+        ...(r.mmrNow ? { mmr: Math.max(own2, own3), mmr2: own2, mmr3: own3 } : {}),
         six: r.six ? six : null,
         board: Board.build(r, state, d, events, st, members),
         duo: safe("duo view", () => duo.view(state, r), null),
@@ -3785,6 +3815,7 @@ module.exports = function activate(ctx) {
           freeTalkTones: Dialogue.getAllFreeTalkCatalog(),
           replyTones: Dialogue.getReplyTones(),
           congratsReplyTones: Dialogue.getCongratsReplyTones(),
+          contextReplyTones: Dialogue.getContextReplyTones(),
           recruit: Recruit.drafts(r),
           groupPresets: {
             q2s: Dialogue.GROUP_CHAT_PRESETS.q2s.map((fn) => fn("{mate}")),
@@ -3808,10 +3839,10 @@ module.exports = function activate(ctx) {
           : null,
         unreadCh: r.unreadCh || {},
         softUnreadCh: r.softUnreadCh || {},
-        rankInfo: Discord.rankInfo(r.mmr2 || r.mmr, 2),
+        rankInfo: Discord.rankInfo(own2, 2),
         rank1Info: Discord.rankInfo(r.mmr1, 1),
-        rank2Info: Discord.rankInfo(r.mmr2 || r.mmr, 2),
-        rank3Info: Discord.rankInfo(r.mmr3 || r.mmr, 3),
+        rank2Info: Discord.rankInfo(own2, 2),
+        rank3Info: Discord.rankInfo(own3, 3),
         peakRankInfo: Discord.rankInfo(r.peakMmr || r.mmr, 2),
         standingInfo,
         peakInfo,
@@ -4044,6 +4075,8 @@ module.exports = function activate(ctx) {
       Object.assign(r.orgSigned,{previousName,previousCrest,until:L.addDays(r.day,126),
         core:Life.unit(r.stack.map(name=>Career.findPlayer(state,r,name)||{name}))});
       Life.init(r).ledger.unshift({id:"grant:"+r.orgSigned.id+":"+r.day,date:r.day,amount:r.orgSigned.grant,reason:r.orgSigned.name+" · signing grant"});
+      Life.owe(r,r.orgSigned.grant,r.orgSigned.name+" · signing grant");
+      payOut(state,r);
       r.life.sponsor=null;
       Life.note(r,"Signed with "+r.orgSigned.name+" · grant $"+r.orgSigned.grant);
     }

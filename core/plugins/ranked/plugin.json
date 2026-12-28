@@ -590,8 +590,8 @@
         "en": "At a new season"
       },
       "description": {
-        "de": "«Sanft zurücksetzen»: Ab Grand Champion I rücken alle etwas zusammen, und es gibt neue Platzierungsspiele. «Nicht zurücksetzen»: alle behalten ihre MMR, nur die Platzierungsspiele kommen neu.",
-        "en": "\"Soft reset\": from Grand Champion I up everyone moves a little closer together, with new placement games. \"No reset\": everyone keeps their MMR, only the placement games come again."
+        "de": "«Sanft zurücksetzen»: Wie in Rocket League beginnt niemand eine Saison über etwa 1660 MMR in 2v2 und 3v3; ab Grand Champion I rücken alle zusammen, und es gibt neue Platzierungsspiele. «Nicht zurücksetzen»: alle behalten ihre MMR, nur die Platzierungsspiele kommen neu.",
+        "en": "\"Soft reset\": as in Rocket League, nobody starts a season above about 1660 MMR in 2v2 and 3v3; from Grand Champion I up everyone moves closer together, with new placement games. \"No reset\": everyone keeps their MMR, only the placement games come again."
       },
       "options": [
         {

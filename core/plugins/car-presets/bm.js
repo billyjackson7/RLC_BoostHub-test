@@ -1236,6 +1236,39 @@ module.exports = function bakkes(ctx, api) {
     }
   }
 
+  // ---- whose match it is: our plugin leaves the keys alone in a match RL Career Hub started without BoostHub
+
+  /** the base game sends everything to BakkesMod through this one function, arming its plugin for a match too */
+  const canMark = ctx.hooks.has("main:rconSend");
+  /** hub.json: there while BoostHub runs and uses the plugin */
+  function sayRunning() {
+    const f = files();
+    if (!f) return;
+    if (!enabled() || !installed().dll) return link.removeHub(f);
+    if (!link.ownHub(f)) link.writeHub(f, canMark);
+  }
+  if (canMark) {
+    ctx.hooks.around("main:rconSend", (next, commands, ...rest) => {
+      const f = link.arms(commands) && enabled() && installed().dll ? files() : null;
+      if (!f) return next(commands, ...rest);
+      try {
+        sayRunning();
+        link.writeArmed(f);
+      } catch (e) {
+        log.warn("the match keys: Rocket League is not told that this match is BoostHub's:", e);
+      }
+      const sent = next(commands, ...rest);
+      Promise.resolve(sent).catch(() => {
+        try {
+          link.removeArmed(f);
+        } catch (e) {
+          /* it runs out by itself */
+        }
+      });
+      return sent;
+    });
+  } else log.warn("main:rconSend not found: every match counts as BoostHub's while it runs (keys in career matches)");
+
   // ---------------------------------------------------------------- our keys in Rocket League (rl-keys.js)
 
   let keysSent = "";
@@ -1555,6 +1588,7 @@ module.exports = function bakkes(ctx, api) {
   every(1000, freeLook);
   every(3000, freezeLog);
   every(1000, sendMatchBinds);
+  every(2000, sayRunning);
   every(1000, sendNotices);
   every(1000, sendKeys);
   every(1000, resendForMatch);
@@ -1593,6 +1627,12 @@ module.exports = function bakkes(ctx, api) {
     dispose() {
       clearTimeout(first);
       for (const t of timers) clearInterval(t);
+      try {
+        const f = files();
+        if (f) link.removeHub(f);
+      } catch (e) {
+        /* the plugin sees that the process is gone */
+      }
       if (worker) worker.postMessage({ stop: true });
       worker = null;
     },

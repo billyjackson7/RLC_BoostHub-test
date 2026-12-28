@@ -94,5 +94,19 @@ function grow(list, me) {
   return list;
 }
 
-module.exports = { rankInfo, rankShort, rankFull, rankIcon, slim, grow };
+/**
+ * The ratings a cup is for, from what its entry says: "D1–C1" (from, to), "≤ GC1" (up to and with), "≥ GC2" (from).
+ * null: every rank may enter ("Open", an age limit, a region).
+ * @returns {{ lo: number, hi: number } | null}
+ */
+function capsOf(filter, mode = 3) {
+  const m = /^(?:([≤≥]) ?)?([A-Z]+\d?)(?:–([A-Z]+\d?))?$/.exec(String(filter || "").trim());
+  if (!m || Boolean(m[1]) === Boolean(m[3])) return null;
+  const from = MMR_SHORT.indexOf(m[2]), to = m[3] ? MMR_SHORT.indexOf(m[3]) : from;
+  if (from < 0 || to < from) return null;
+  const bounds = Number(mode) === 1 ? SOLO_BOUNDS : TEAM_BOUNDS;
+  return { lo: m[1] === "≤" ? 0 : bounds[from], hi: m[1] === "≥" || to + 1 >= bounds.length ? 9999 : bounds[to + 1] - 1 };
+}
+
+module.exports = { rankInfo, rankShort, rankFull, rankIcon, capsOf, slim, grow };
 if (typeof ctx === "object" && ctx) ctx.roadRanks = module.exports;
