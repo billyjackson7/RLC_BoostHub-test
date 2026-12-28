@@ -20,6 +20,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Bots that Windows does not let start** ("A community bot crashed while starting", often in the second game of a series): BoostHub starts RLBot's server anew and tries the match once more. Not in matches with friends yet.
 - **The first kickoff waits up to 45 seconds** for bots that take long to load. Press again after 10 seconds to start without them.
 - **An empty message no longer switches off** how a bot plays in the team for the rest of the match, and logs/bots-relay.log says who closed a bot's connection.
+- **Your own AI can write in the stream chat** (issue 122), off by default: viewers answer what you write and know the score. It uses the connection you set up for Y. With an online service your chat messages are sent there; Ollama on your PC only works between matches. Without an answer the usual texts go on.
 - **Quick chat with "V1 to V3 as in the original"** (jalon, issue 127): a switch of its own under that setting, off by default. The bots play exactly as RL Career Hub makes them and still write in the chat, and they answer yours.
 - **No more results that cannot be** (poggerinho, issue 134): with "Set result" and "Sim the rest" nobody assists their own goal, a team has no more assists than goals, and saves count as shots of the other side. Your own numbers stay as you entered them.
 - **From slipz's pull request 124,** built anew on this version, with thanks for the ideas and the first version:

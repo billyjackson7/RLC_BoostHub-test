@@ -5,6 +5,7 @@ const M = require("./model");
 const X = require("./texts");
 const V = require("./videos");
 const S = require("./streams");
+const AI = require("./chat-ai");
 const PR = require("./pr");
 const SPOT = require("./spot");
 /** the ranks by their number (ranked/ranks.js); without that plugin nobody has one */
@@ -746,14 +747,90 @@ module.exports = function activate(ctx) {
    * this stream (none comes twice); `visitors`: the pros and creators who came in; `fixture`: the hub's match being
    * played in Rocket League right now; `announced`: fixtures the chat talked about before they started.
    */
-  const newChat = (key) => ({ streamKey: key, lines: [], seq: 0, recent: new Set(), used: new Set(), cast: null, visitors: [], fixture: null, announced: new Set(), match: null, lastMatch: null, tuned: new Set(), waves: [], signed: new Set(), teamId: null, drift: 1, rl: null, rlDone: [] });
+  const newChat = (key) => ({ streamKey: key, lines: [], seq: 0, recent: new Set(), used: new Set(), cast: null, visitors: [], fixture: null, announced: new Set(), match: null, ai: null, startsAt: 0, lastMatch: null, tuned: new Set(), waves: [], signed: new Set(), teamId: null, drift: 1, rl: null, rlDone: [] });
   let chat = newChat(null);
   /** which stream it is: the number alone starts at 1 in every career (streams from before the uid have only that) */
   const keyOf = (stream) => stream.uid || `${stream.id}:${stream.date}:${stream.title}`;
   function chatOf(stream) {
     if (!stream) return null;
-    if (chat.streamKey !== keyOf(stream)) chat = newChat(keyOf(stream));
+    if (chat.streamKey !== keyOf(stream)) {
+      if (chat.ai) chat.ai.close();
+      chat = newChat(keyOf(stream));
+    }
     return chat;
+  }
+  // ---- the player's own AI in the chat (chat-ai.js), off by default
+
+  const aiService = () => (ctx.services.has("ai-writer") ? ctx.services.get("ai-writer") : null);
+  /** null: switched off; "setup": Y's AI is not set up; "on"; "rests": it did not answer lately */
+  function aiMode(state) {
+    if (setting("chatAi", state) !== true) return null;
+    const r = safe("ai mode", () => aiService() && aiService().ready(state), null);
+    return !r ? "setup" : r.rests ? "rests" : "on";
+  }
+  /** the AI of the running stream's chat, null while it is off (nothing of it exists then) */
+  function aiOf(state, stream) {
+    const c = chatOf(stream);
+    if (!["on", "rests"].includes(aiMode(state) || "")) {
+      if (c.ai) c.ai.close();
+      c.ai = null;
+      return null;
+    }
+    if (c.ai) return c.ai;
+    const live = () => {
+      const st = ctx.game.state();
+      const me = owner(st);
+      const s = me && channels(st).twitch.live;
+      return s && chat === c && c.streamKey === keyOf(s) ? { st, me, s } : null;
+    };
+    const lastResult = () => {
+      const x = c.rlDone[c.rlDone.length - 1];
+      return x ? `${x.my > x.their ? "won" : "lost"} ${x.my}:${x.their}` : undefined;
+    };
+    c.ai = AI.createChatAi({
+      service: aiService,
+      state: () => ctx.game.state(),
+      // (a friend in a co-op match plays without a match of this career; one left early never says that it is over)
+      busy: () => !!(ctx.game.matchRunning() || Date.now() - c.startsAt < 10000 || (c.rl && c.rl.guest && Date.now() - c.rl.at < 10 * 60000)),
+      lang,
+      ask: (says, event, online) => {
+        const x = live();
+        if (!x) return {};
+        const rl = c.rl;
+        const match = rl ? { score: `${rl.my}:${rl.their}`, overtime: rl.ot || undefined, opponent: rl.vars.opp, theirStar: rl.vars.oppStar, final: (c.match && c.match.final) || undefined } : undefined;
+        return AI.contextOf({ name: x.me.name, title: x.s.title, viewers: x.s.viewers, cast: c.cast, lines: c.lines.slice(-30), match, lastResult: rl ? undefined : lastResult(), event, says, online });
+      },
+      make: (list) => (live() ? AI.linesOf(list, { cast: c.cast, used: c.used }, randFor(live().s, "ai")) : []),
+      say: (line) => {
+        const x = live();
+        if (x) (say(x.s, line), pushOverlay(true));
+      },
+      fallback: () => {
+        const x = live();
+        if (!x) return;
+        const rand = randFor(x.s, "ai-none");
+        for (let i = 0, n = 0; i < 8 && !n; i++) {
+          const lines = S.chatFor({ trigger: "idle", viewers: Math.max(15, x.s.viewers), lang: lang(), vars: { name: x.me.name }, recent: c.recent, used: c.used, cast: c.cast, visitors: [], emotes: setting("chatEmotes", x.st) !== false }, rand);
+          n = lines.length;
+          for (const l of lines) say(x.s, l);
+        }
+        pushOverlay(true);
+      },
+    });
+    return c.ai;
+  }
+  /** the streamer writes in the own chat; only with an AI that can answer, else nobody would */
+  function sayMine(state, p) {
+    const me = owner(state);
+    const stream = me && channels(state).twitch.live;
+    const text = String((p && p.text) || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, AI.SAY_MAX);
+    if (!stream) return ERR(tr("Du bist gerade nicht live.", "You are not live right now."));
+    const ai = aiOf(state, stream);
+    if (!ai || !text) return { ok: false };
+    say(stream, { name: me.name, text, kind: "streamer" });
+    ai.said({ name: me.name, text });
+    pushOverlay(true);
+    return { ok: true, live: liveOut(state, stream, p.since) };
   }
   /** the channel's regulars: the same people every stream (seeded by the channel's owner), more on a bigger channel */
   function castOf(state, me, stream) {
@@ -851,7 +928,10 @@ module.exports = function activate(ctx) {
     const stakes = c.match ? c.match.stakes : 0;
     // overtime: people flood in, the most in a final
     if (trigger === "overtime") surge(stream, S.otSurge(stakes, setting("stakesEffect", state)));
-    const lines = S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: c.recent, used: c.used, cast: castOf(state, me, stream), visitors: c.visitors, stakes, emotes: setting("chatEmotes", state) !== false }, rand);
+    const ai = aiOf(state, stream);
+    if (ai) ai.moment(trigger);
+    const smart = ai && trigger === "idle" ? ai.take(S.idleSize(stream.viewers, rand)) : [];
+    const lines = smart.length ? smart : S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: c.recent, used: c.used, cast: castOf(state, me, stream), visitors: c.visitors, stakes, emotes: setting("chatEmotes", state) !== false }, rand);
     for (const l of lines) say(stream, l);
     queueWave(state, me, stream, trigger, opts);
     if (!QUIET.has(trigger)) {
@@ -1010,7 +1090,10 @@ module.exports = function activate(ctx) {
     if (n) pushOverlay(true);
     return n;
   }
-  const waveTimer = setInterval(() => safe("chat wave", pumpWaves, 0), 1000);
+  const waveTimer = setInterval(() => {
+    safe("chat wave", pumpWaves, 0);
+    if (chat.ai) safe("chat ai", chat.ai.pump, false);
+  }, 1000);
   if (waveTimer && typeof waveTimer.unref === "function") waveTimer.unref();
 
   /** where the series stands after a game, if it is one */
@@ -1259,6 +1342,8 @@ module.exports = function activate(ctx) {
     }
     tw.unpaid = (Number(tw.unpaid) || 0) + Math.round(sum.hours * sum.avg * 0.02);
     tw.streamedMonth = String(state.currentDate || "").slice(0, 7);
+    if (chat.ai) chat.ai.close();
+    chat.ai = null;
     tw.live = null;
     sys(stream, deEn("Stream beendet. Danke fürs Zuschauen!", "Stream ended. Thanks for watching!"), "end");
     safe("overlay off", () => pushOverlay(true), null);
@@ -1330,6 +1415,7 @@ module.exports = function activate(ctx) {
       subs: stream.subs,
       raids: stream.raids,
       chat: c.lines.filter((l) => l.id > (Number(since) || 0)).slice(-40),
+      ai: aiMode(state),
       seq: c.seq,
     };
   }
@@ -1360,7 +1446,7 @@ module.exports = function activate(ctx) {
     const f = e.guest ? null : fixtureOf(state, c.fixture);
     if (e.guest && e.start) c.match = null;
     if (e.start || !c.rl) {
-      c.rl = { my, their, ot: !!e.ot, behind: false, ended: false, vars: matchVars(state, me, f, randFor(stream, "live-vars")) };
+      c.rl = { my, their, ot: !!e.ot, behind: false, ended: false, guest: !!e.guest, vars: matchVars(state, me, f, randFor(stream, "live-vars")) };
       if (e.start) {
         const first = !f || !Array.isArray(f.games) || f.games.length === 0;
         const m = f ? startMatch(state, me, stream, f, c.rl.vars) : c.match;
@@ -1384,6 +1470,7 @@ module.exports = function activate(ctx) {
     if (e.ot && !rl.ot && my === their) moment(state, me, stream, "overtime", { ...rl.vars, score });
     rl.my = my;
     rl.their = their;
+    rl.at = Date.now();
     rl.ot = rl.ot || !!e.ot;
     if (e.ended && !rl.ended) {
       rl.ended = true;
@@ -1524,6 +1611,7 @@ module.exports = function activate(ctx) {
       const c = chatOf(stream);
       c.drift = Math.max(0.92, Math.min(1.08, c.drift * (0.985 + rand() * 0.03)));
       moment(state, me, stream, "idle", {});
+      if (c.ai) c.ai.look();
       maybeVisit(state, me, stream, rand, 1);
       // after a match the people who came for it leave again, a few every beat
       if (stream.cooling && stream.tuned > 0) {
@@ -1540,6 +1628,11 @@ module.exports = function activate(ctx) {
   }
   const beatTimer = setInterval(() => safe("stream beat", beat, null), 3000);
   if (beatTimer && typeof beatTimer.unref === "function") beatTimer.unref();
+  // an AI on this PC makes room before the match, not three seconds into it
+  ctx.events.on("game:match-starting", () => {
+    chat.startsAt = Date.now();
+    if (chat.ai) safe("chat ai", chat.ai.look, null);
+  });
   // another career or none: its own stream, or the overlay goes off at once
   for (const name of ["game:career-loaded", "game:career-closed"]) ctx.events.on(name, () => safe("overlay of this career", () => pushOverlay(true), null));
 
@@ -1552,6 +1645,7 @@ module.exports = function activate(ctx) {
 
   ctx.actions.register("tw.live", (p) => safe("go live", () => goLive(ctx.game.state(), p || {}), ERR("error")), { saves: true });
   ctx.actions.register("tw.end", (p) => safe("end stream", () => endStream(ctx.game.state(), p || {}), ERR("error")), { saves: true });
+  ctx.actions.register("tw.say", (p) => safe("stream say", () => sayMine(ctx.game.state(), p || {}), { ok: false }));
   ctx.actions.register("tw.tick", (p) => safe("stream tick", () => tick(p || {}), { ok: false }));
 
   // ------------------------------------------------------------------ the page
@@ -1909,7 +2003,10 @@ module.exports = function activate(ctx) {
           const s = me && channels(st).twitch.live;
           const t = String(text || "").replace(/\s+/g, " ").trim().slice(0, 120);
           if (!s || !t) return false;
-          say(s, { name: String(name || "Friend").replace(/\s+/g, " ").trim().slice(0, 24) || "Friend", text: t, kind: "friend" });
+          const who = String(name || "Friend").replace(/\s+/g, " ").trim().slice(0, 24) || "Friend";
+          say(s, { name: who, text: t, kind: "friend" });
+          const ai = aiOf(st, s);
+          if (ai) ai.said({ name: who, text: t }, true);
           pushOverlay(true);
           return true;
         },
@@ -1939,6 +2036,8 @@ module.exports = function activate(ctx) {
     deactivate() {
       clearInterval(beatTimer);
       clearInterval(waveTimer);
+      if (chat.ai) chat.ai.close();
+      chat.ai = null;
       safe("overlay off", () => pushOverlay(true), null);
     },
   };

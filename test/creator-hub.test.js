@@ -1602,6 +1602,38 @@ test("the stream page: the chat's position in Rocket League is chosen there, a n
   }
 });
 
+test("the stream page: writing in the chat is only there with an AI of the player's own", async () => {
+  for (const ai of [null, "setup", "on", "rests"]) {
+    const data = viewData();
+    data.twitch.live = { title: "Grind", viewers: 40, chat: [], ai };
+    const calls = [];
+    const mine = { id: 7, name: "ikwy", text: "<b>hi</b> chat", kind: "streamer" };
+    const answer = (action) => (action === "tw.tick" || action === "tw.say" ? { ok: true, live: { ...data.twitch.live, chat: calls.some((c) => c.action === "tw.say") ? [mine] : [] } } : data);
+    const win = loadWindow(DIR, { language: "en", snapshot: { live: null }, invoke: async (action, p) => (calls.push({ action, p }), answer(action)) });
+    try {
+      win.ctx.game.snapshot = () => ({ career: { mode: "player" }, rlcCore: { plugins: {} } });
+      win.render("creator-hub.hub");
+      await new Promise((r) => setImmediate(r));
+      win.headerItems.get("creator-hub.live").render().click();
+      const page = win.render("creator-hub.hub");
+      const input = byKey(page, "creator-hub.hub/say")[0];
+      assert.equal(!!input && !/send/.test(input.getAttribute("data-focus-key")), ai === "on" || ai === "rests", String(ai));
+      assert.equal(/set up the AI writer of Y/.test(text(page)), ai === "setup");
+      assert.equal(/does not answer right now/.test(text(page)), ai === "rests");
+      if (ai !== "on") continue;
+      input.value = " hi chat ";
+      win.click(byKey(page, "creator-hub.hub/say-send")[0]);
+      await new Promise((r) => setImmediate(r));
+      assert.deepEqual(calls.filter((c) => c.action === "tw.say").map((c) => c.p.text), ["hi chat"]);
+      assert.equal(input.value, "");
+      assert.equal(text(page).split("<b>hi</b> chat").length, 2, "shown once, as plain text");
+    } finally {
+      win.leave();
+      win.restore();
+    }
+  }
+});
+
 test("the header: LIVE goes with the snapshot that ends it: another save, or a new day", async () => {
   const live = { title: "Grind", viewers: 40 };
   const data = viewData();

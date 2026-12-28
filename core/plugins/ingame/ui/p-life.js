@@ -546,7 +546,7 @@ module.exports = function activate(ctx) {
       const box = h("div", { class: "pl-chat" }, stream.lines.length ? stream.lines.map(chatLine) : h("p", { class: "sys" }, t(L("Der Chat füllt sich gleich.", "The chat fills up in a moment."))));
       requestAnimationFrame(() => (box.scrollTop = box.scrollHeight));
       return {
-        left: { nodes: [ig.panel(null, h("div", { class: "pl-top" }, name(stream.live.title), h("em", { class: "pl-on" }, "LIVE")), h("div", { class: "pl-live" }, liveNumbers()), stream.live.games ? ig.line(t(L("{n} Spiele, {w} gewonnen", "{n} games, {w} won"), { n: stream.live.games, w: stream.live.wins }), "dim") : ig.line(L("Spiel los: Der Chat schaut zu.", "Go and play: the chat is watching."), "dim")), h("div", { class: "g-cards g-rows cr-top" }, tw.raidTargets && tw.raidTargets.length ? dial({ key: "tw/raid", label: L("Raid am Ende", "Raid at the end"), note: L("Er merkt es sich", "They will remember it"), value: t(raids[stream.raid] || raids[""]), step: (n) => ((stream.raid = turn(raids, stream.raid, n)), page.draw()) }) : null, spotRow(page)), go("tw/end", "exit", L("Stream beenden", "End stream"), end, { soft: true })] },
+        left: { nodes: [ig.panel(null, h("div", { class: "pl-top" }, name(stream.live.title), h("em", { class: "pl-on" }, "LIVE")), h("div", { class: "pl-live" }, liveNumbers()), stream.live.games ? ig.line(t(L("{n} Spiele, {w} gewonnen", "{n} games, {w} won"), { n: stream.live.games, w: stream.live.wins }), "dim") : ig.line(L("Spiel los: Der Chat schaut zu.", "Go and play: the chat is watching."), "dim")), h("div", { class: "g-cards g-rows cr-top" }, tw.raidTargets && tw.raidTargets.length ? dial({ key: "tw/raid", label: L("Raid am Ende", "Raid at the end"), note: L("Er merkt es sich", "They will remember it"), value: t(raids[stream.raid] || raids[""]), step: (n) => ((stream.raid = turn(raids, stream.raid, n)), page.draw()) }) : null, chatRow(tw.live.ai), spotRow(page)), go("tw/end", "exit", L("Stream beenden", "End stream"), end, { soft: true })] },
         right: { nodes: ig.panel(L("Chat", "Chat"), box) },
       };
     }
@@ -565,6 +565,26 @@ module.exports = function activate(ctx) {
     };
   }
 
+  /** the streamer writes in the chat: only there with an AI of the player's own that answers (creator-hub, "chatAi") */
+  const chatRow = (ai) =>
+    !ai
+      ? null
+      : ai === "setup"
+        ? ig.line(L("Die KI für den Chat fehlt noch: richte bei Y den KI-Schreiber ein.", "The AI for the chat is still missing: set up the AI writer of Y."), "dim")
+        : ig.row({
+            key: "tw/say",
+            art: ctx.icon("edit", 30),
+            title: L("Schreib in deinen Chat", "Write in your chat"),
+            sub: ai === "rests" ? L("Die KI antwortet gerade nicht. Der Chat schreibt wie bisher.", "The AI does not answer right now. The chat writes as before.") : "",
+            side: chev(),
+            run: async () => {
+              const x = await typeText(L("Schreib in deinen Chat", "Write in your chat"), "");
+              if (!x) return;
+              const r = await say("tw.say", { text: x, since: stream ? stream.since : 0 });
+              if (!r || !r.ok) return oops(r);
+              if (stream && stream.page) tick(stream.page);
+            },
+          });
   /** where the chat stands while you play: dragged with the mouse, or moved with left and right */
   const spotRow = (page) => ig.row({ key: "tw/spot", art: ctx.icon("chat", 30), title: L("Chat in Rocket League verschieben", "Move the chat in Rocket League"), sub: Y().spot.NAME[Y().spot.now().position], side: chev(), run: () => page.open("spot") });
   function spotPage(page) {
