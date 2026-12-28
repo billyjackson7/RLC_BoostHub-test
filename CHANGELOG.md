@@ -1784,6 +1784,27 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.3.0-beta.33] – Item shop, inventory, drops and codes (2026-12-29)
+
+**New**
+- **An inventory of your own, if you want one.** Choose it for a new career ("Items in the garage") or later under Settings, Career. You start with the Octane, Fennec, Dominus and a few items, and collect the rest. "Everything is yours" stays the default, and running careers do not change.
+- **The item shop:** four featured items for three days and six new ones every career day. You see each one on your own car before you buy. It costs career money, never real money. Garage, Item shop.
+- **Drops for playing:** weekly training goals, won series, tournament places and ranked seasons give you drops. You see every chance before you open one, nothing expires, and what you own already turns into career money. Only with an inventory of your own, and you can switch them off. Garage, Drops.
+- **Codes for special decals:** Garage, Decal, "Redeem a code". The decal is yours in every career, also without internet. Write down your recovery word: it brings your decals back on a new PC.
+- **Bigger tournaments:** host up to 128 teams, or up to 512 with an open qualifier. Any prize pool you can pay, 35 venues in real cities, big brands with conditions of their own, incidents you can switch off, and titles for finalists and semi-finalists.
+
+**Changed**
+- When you host a tournament, the whole prize pool is paid when you announce it. It comes back in full if you cancel.
+
+**Fixed**
+- Co-op: a friend could stand in the lists several times.
+- The menu inside Rocket League: some clicks did nothing while the page was drawing itself anew, and the page behind showed through the match screen.
+
+**Good to know**
+- If you play together, everybody needs this version. In a career with friends the host chooses whether there is an inventory; items and money are your own.
+
+---
+
 ## [0.3.0-beta.32] – A free animated decal for everybody (2026-12-28)
 
 **New**
