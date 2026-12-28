@@ -117,7 +117,7 @@
 
 .bos-hero-title {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100vw - 120px);
-  margin-top: 16px !important;
+  margin-top: 6px !important; padding-top: 10px; /* (room for the accents of capital letters) */
   font-family: "BH-Unbounded", "BH-Grotesk", sans-serif !important;
   font-size: 56px; line-height: 1.02; font-weight: 800; letter-spacing: -.028em !important;
   text-transform: uppercase; color: #ffffff;
