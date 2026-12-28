@@ -1,7 +1,7 @@
 // Moving decals beside the game (anim_gpu.cpp), on every graphics card of this PC: what a picture costs, that the
 // context is left as it was found, that a loop ends where it began, that the still picture comes back, and pictures to
 // look at or to hold against the editor's.
-//   rlcc_anim_bench <car.rlm> <decal.rla> <folder for the pictures>
+//   rlcc_anim_bench <car.rlm> <decal.rla> <folder for the pictures>     (six: one whole, five in half the size, as in a 3v3)
 //   rlcc_anim_bench design <package folder> <folder for the pictures>   one of our own designs (decal-designs.js)
 #include "anim_gpu.h"
 #include "json.h"
@@ -103,7 +103,7 @@ int main(int argc, char** argv) {
 		if (FAILED(D3D11CreateDevice(ad, D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_SINGLETHREADED, &want, 1, D3D11_SDK_VERSION, &dev, nullptr, &ctx))) { printf("no device\n"); ad->Release(); continue; }
 		for (int decals : {1, 6}) {
 			std::vector<anim::Want> wants;
-			for (int k = 0; k < decals; k++) wants.push_back({"decal" + std::to_string(k), textureLikeTheGames(dev, side, true), moves, true, 0.f});
+			for (int k = 0; k < decals; k++) wants.push_back({"decal" + std::to_string(k), textureLikeTheGames(dev, k && !moves->design ? side / 2 : side, true), moves, true, 0.f});
 			// something of a game's: bound before, and still after
 			ID3D11Texture2D* scene = textureLikeTheGames(dev, 256, true);
 			D3D11_RENDER_TARGET_VIEW_DESC rd{DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, D3D11_RTV_DIMENSION_TEXTURE2D};
