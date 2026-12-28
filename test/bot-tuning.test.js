@@ -1348,7 +1348,7 @@ test("bot-tuning: a well-rehearsed team: off by default; on, its three cars shar
   };
   // a strength in the middle of what it plays: on this made-up game a rating is its bot rating
   const P = require(path.join(PLUGIN, "presets.js"));
-  const rating = T.ratingOn(P.DEFAULT_SCALE, (HM.NATIVE + HM.FLOOR) / 2);
+  const rating = T.ratingOn(P.DEFAULT_SCALE, (HM.nativeAt(14) + HM.FLOOR) / 2);
   let match = 100;
   const team = (setup = "", difficulty = '{ id: "professional" }') => {
     match++;
@@ -1385,7 +1385,8 @@ test("bot-tuning: a well-rehearsed team: off by default; on, its three cars shar
     assert.ok(spec.team.stand_ins.every((m) => /bots_relay|hub_bot/.test(m.cmd) && m.agent), JSON.stringify(spec.team));
     assert.equal(new Set(spec.team.stand_ins.map((m) => m.agent)).size, 3);
     const relay = JSON.parse(fs.readFileSync(`${base}.relay.json`, "utf8"));
-    assert.equal(relay.delay, HM.strengthFor((HM.NATIVE + HM.FLOOR) / 2).delay);
+    assert.equal(relay.delay, HM.strengthFor((HM.nativeAt(14) + HM.FLOOR) / 2, 14).delay);
+    assert.ok(relay.delay > 0);
     assert.match(relay.cmd, /--threads 1$/);
 
     // the next game of the series, after a team talk: the same
@@ -1412,6 +1413,11 @@ test("bot-tuning: a well-rehearsed team: off by default; on, its three cars shar
       kernel.settings.set("bot-tuning", k, off);
     }
     assert.equal(plays(team()), 3, "and back");
+
+    // the last match says how long a decision really takes here: the next team is played by that
+    fs.writeFileSync(path.join(home, "last-match.json"), JSON.stringify({ failed: null, rates: [[120, 120, 118]], ms: 9 }));
+    assert.equal(plays(team()), 3);
+    assert.ok(JSON.parse(fs.readFileSync(`${base}.relay.json`, "utf8")).delay > relay.delay, "a faster answer, a stronger bot, so later");
 
     // it failed in its last match: the usual bots, until it is tested again
     fs.writeFileSync(path.join(home, "last-match.json"), JSON.stringify({ failed: "did not load in time", rates: [] }));

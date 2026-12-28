@@ -13,7 +13,7 @@
  *   BOT                       what it is, where it is from
  *   install(o), remove(dir)   the download, checked, unpacked, tried once; and gone again
  *   rehearsed(state, ids)     have these three played together for long? (the career's own results)
- *   strengthFor(theta)        the delay it plays a team of this strength with, or null (too weak or too strong for it)
+ *   strengthFor(theta, ms)    the delay it plays a team of this strength with on a PC this fast, or null (not its team)
  *   tomlFor(o)                one car's bot.toml: the three share agent and command, so RLBotServer starts it once
  */
 
@@ -42,15 +42,28 @@ const BOT = {
 const DONE = "boosthub-source.json"; // written last: with it the bot is there
 
 /**
- * How strong it is, on the hub's scale (theta, the log goal rate of data/bot-ladders.json: stock Nexto 1.70), by the
- * ticks it sees the ball and the other side late. Measured in the bot lab (scripts/bot-lab/hive.py), 3v3 against Nexto;
- * the numbers are in docs/research/chadgpt-3v3.md.
- * @type {[number, number][]}  [ticks, theta], stronger first
+ * How strong it is, on the hub's scale (theta, the log goal rate of data/bot-ladders.json: stock Nexto 1.70). It learned
+ * to play with answers that take no time and is very touchy about it, so that depends on the PC first: by what one of
+ * its decisions takes in a match, in ms. Then, what it loses by the ticks it sees the ball and the other side late.
+ * Measured in the bot lab (scripts/bot-lab/hive.py), 3v3 against Nexto, some 30 to 80 minutes each and so within about
+ * 0.3 to 0.5; the numbers are in docs/research/chadgpt-3v3.md.
+ * @type {[number, number][]}
  */
-const LADDER = [
-  [0, 1.88],
-  [30, 0.6],
+const BY_MS = [
+  [8, 2.2],
+  [17, 1.2],
+  [25, 0.5],
+  [33, -1.6],
 ];
+/** @type {[number, number][]}  [ticks, theta lost] */
+const BY_DELAY = [
+  [0, 0],
+  [10, 0.45],
+  [20, 0.7],
+  [30, 1.8],
+];
+/** a team weaker than this (about Champion I on the presets' scale) is none for it */
+const FLOOR = 0.7;
 /** a team may be this much stronger than the bot at its best and still get it (theta: about half a rank) */
 const ABOVE = 0.15;
 /** Majors and World Championships the same three must have played together */
@@ -59,10 +72,10 @@ const BIG = new Set(["major", "worlds"]);
 
 /** its threads sleep between two decisions instead of spinning (Intel's OpenMP) */
 const ENV = { KMP_BLOCKTIME: "0", OMP_WAIT_POLICY: "PASSIVE" };
-/** one decision of the team lasts 33 ms (30 a second); with the game beside it this much, measured alone, is the limit */
+/** the most a decision may take, in its own test: with the game beside it, it gets no faster */
 const TOO_SLOW_MS = 20;
-/** in a match a decision has to be back within three ticks: from four on the bot falls apart (docs/research/chadgpt-3v3.md) */
-const LATE_MS = 25;
+/** in a match: past this it is no top team any more, a little later it falls apart */
+const LATE_MS = 23;
 /** answers a second (one car's) below which it missed decisions */
 const ANSWERS_MIN = 40;
 
@@ -126,20 +139,25 @@ const rehearsed = (state, ids) => bigEvents(state, ids) >= EVENTS;
 
 // ------------------------------------------------------------------ strength
 
-/** the strongest it plays, and the weakest a team may be for it */
-const NATIVE = LADDER[0][1];
-const FLOOR = LADDER[LADDER.length - 1][1];
-
-/** the delay for a team of strength `theta`; null: not a team for it, the usual bots play better or worse than it can */
-function strengthFor(theta) {
-  if (!num(theta) || theta > NATIVE + ABOVE || theta < FLOOR) return null;
-  if (theta >= NATIVE) return { delay: 0, theta: NATIVE };
-  for (let i = 1; i < LADDER.length; i++) {
-    const [d0, t0] = LADDER[i - 1];
-    const [d1, t1] = LADDER[i];
-    if (theta >= t1) return { delay: Math.round(d0 + ((t0 - theta) * (d1 - d0)) / (t0 - t1 || 1)), theta };
+/** y at x on a line of points [[x, y], ...], x rising; level past the ends */
+function along(points, x) {
+  if (x <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    if (x <= x1) return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0);
   }
-  return null;
+  return points[points.length - 1][1];
+}
+/** the strongest it plays where a decision takes `ms` */
+const nativeAt = (ms) => along(BY_MS, num(ms) && ms > 0 ? ms : TOO_SLOW_MS);
+
+/** the delay for a team of strength `theta`; null: not a team for it, the usual bots play it closer to what it is */
+function strengthFor(theta, ms) {
+  const native = nativeAt(ms);
+  if (!num(theta) || theta < FLOOR || theta > native + ABOVE || native < FLOOR) return null;
+  const lose = Math.max(0, native - theta);
+  return { delay: Math.round(along(BY_DELAY.map(([d, l]) => [l, d]), lose)), theta: Math.min(theta, native) };
 }
 
 // ------------------------------------------------------------------ the download
@@ -366,4 +384,4 @@ const relaySpec = (dir, delay, threads) => ({
   delay: Math.max(0, Math.min(60, Math.round(Number(delay) || 0))),
 });
 
-module.exports = { BOT, LADDER, ABOVE, EVENTS, NATIVE, FLOOR, bigEvents, rehearsed, strengthFor, download, install, remove, ready, noted, check, recheck, judge, forget, ENV, TOO_SLOW_MS, LATE_MS, ANSWERS_MIN, exeOf, tomlFor, relaySpec, run };
+module.exports = { BOT, BY_MS, BY_DELAY, ABOVE, EVENTS, FLOOR, nativeAt, bigEvents, rehearsed, strengthFor, download, install, remove, ready, noted, check, recheck, judge, forget, ENV, TOO_SLOW_MS, LATE_MS, ANSWERS_MIN, exeOf, tomlFor, relaySpec, run };

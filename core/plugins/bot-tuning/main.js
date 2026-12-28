@@ -1012,6 +1012,11 @@ module.exports = function activate(ctx) {
       const r = JSON.parse(fs.readFileSync(file, "utf8"));
       fs.rmSync(file, { force: true });
       const why = HM.judge(r);
+      // how long it really takes with Rocket League beside it: its strength goes by that (hivemind.js BY_MS)
+      if (!why && Number(r.ms) > 0) {
+        d.hiveMs = Number(r.ms);
+        ctx.data.save();
+      }
       if (why) {
         d.hiveTrouble = { why, at: new Date().toISOString() };
         ctx.data.save();
@@ -1059,9 +1064,10 @@ module.exports = function activate(ctx) {
     const off = hiveOff(cfg);
     if (off) return no(off);
     const theta = hiveTheta(state, ids, points, difficulty, cfg);
-    const strength = HM.strengthFor(theta);
-    if (!strength) return no(`their strength does not fit it (${theta == null ? "unknown" : theta.toFixed(2)}, it plays ${HM.FLOOR} to ${HM.NATIVE})`);
-    log.info(`${HM.BOT.name}: ${name} play as one mind (${n} big events together, strength ${theta.toFixed(2)}, ${strength.delay} ticks late)`);
+    const ms = Number(ctx.data.load().hiveMs) || (HM.noted(hiveDir()) || {}).ms;
+    const strength = HM.strengthFor(theta, ms);
+    if (!strength) return no(`their strength does not fit it (${theta == null ? "unknown" : theta.toFixed(2)}, it plays ${HM.FLOOR} to ${(HM.nativeAt(ms) + HM.ABOVE).toFixed(2)} at ${ms} ms a decision)`);
+    log.info(`${HM.BOT.name}: ${name} play as one mind (${n} big events together, strength ${theta.toFixed(2)}, ${strength.delay} ticks late, ${ms} ms a decision)`);
     HM.forget(hiveDir());
     return (hiveMatch.plan = { ids, name, delay: strength.delay, seats: new Map() });
   }
@@ -1176,7 +1182,7 @@ module.exports = function activate(ctx) {
         python,
         stage: (s, share) => Object.assign(busy, { stage: s, share: share == null ? null : Math.round(share * 100) }),
       });
-      ctx.data.load().hiveTrouble = null;
+      Object.assign(ctx.data.load(), { hiveTrouble: null, hiveMs: null });
       ctx.data.save();
       hiveBusy = null;
       log.info(`${HM.BOT.name}: installed from ${HM.BOT.link}, checksum right, one decision takes ${r.ms} ms`);
@@ -1191,7 +1197,7 @@ module.exports = function activate(ctx) {
     if (hiveBusy && !hiveBusy.error) return { ok: false, why: "busy" };
     HM.remove(hiveDir());
     hiveBusy = hiveMatch = null;
-    ctx.data.load().hiveTrouble = null;
+    Object.assign(ctx.data.load(), { hiveTrouble: null, hiveMs: null });
     ctx.data.save();
     return { ok: true };
   });
@@ -1200,7 +1206,7 @@ module.exports = function activate(ctx) {
     const dir = hiveDir();
     if (!HM.ready(dir)) return { ok: false, why: "not installed" };
     const { ms } = await HM.recheck(dir);
-    ctx.data.load().hiveTrouble = null;
+    Object.assign(ctx.data.load(), { hiveTrouble: null, hiveMs: null });
     ctx.data.save();
     return { ok: true, ms, slow: ms > HM.TOO_SLOW_MS };
   });

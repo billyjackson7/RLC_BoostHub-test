@@ -40,16 +40,26 @@ test("well-rehearsed: only what was played counts, a substitution in the series 
 });
 
 test("strength: a weaker team sees the play later, never earlier; too weak or too strong a team keeps the usual bots", () => {
-  for (let i = 1; i < HM.LADDER.length; i++) assert.ok(HM.LADDER[i][0] > HM.LADDER[i - 1][0] && HM.LADDER[i][1] < HM.LADDER[i - 1][1], "the ladder falls");
-  let before = -1;
-  for (let t = HM.NATIVE + HM.ABOVE; t >= HM.FLOOR; t -= 0.02) {
-    const s = HM.strengthFor(t);
-    assert.ok(s && s.delay >= before && s.delay <= HM.LADDER[HM.LADDER.length - 1][0], `at ${t}`);
-    before = s.delay;
+  for (const ms of [5, 8, 12, 17, 20]) {
+    const native = HM.nativeAt(ms);
+    let before = -1;
+    for (let t = native + HM.ABOVE - 0.001; t >= HM.FLOOR; t -= 0.02) {
+      const s = HM.strengthFor(t, ms);
+      assert.ok(s && s.delay >= before && s.delay <= 30, `${t} at ${ms} ms`);
+      before = s.delay;
+    }
+    assert.equal(HM.strengthFor(native, ms).delay, 0);
+    for (const t of [native + HM.ABOVE + 0.01, HM.FLOOR - 0.01, NaN, null, undefined]) assert.equal(HM.strengthFor(t, ms), null);
   }
-  assert.equal(HM.strengthFor(HM.NATIVE).delay, 0);
-  for (const [d, t] of HM.LADDER) assert.equal(HM.strengthFor(t).delay, d);
-  for (const t of [HM.NATIVE + HM.ABOVE + 0.01, HM.FLOOR - 0.01, NaN, null, undefined]) assert.equal(HM.strengthFor(t), null);
+  assert.equal(HM.strengthFor(HM.nativeAt(8) - 0.45, 8).delay, 10);
+});
+
+test("strength: a slower PC makes it weaker, so it is delayed less there, and past a point it does not play", () => {
+  for (let ms = 5; ms < 40; ms++) assert.ok(HM.nativeAt(ms + 1) <= HM.nativeAt(ms));
+  assert.ok(HM.strengthFor(1.1, 8).delay > HM.strengthFor(1.1, 15).delay);
+  assert.equal(HM.strengthFor(1.1, 25), null);
+  assert.equal(HM.strengthFor(HM.FLOOR, 30), null);
+  assert.deepEqual(HM.strengthFor(1, undefined), HM.strengthFor(1, HM.TOO_SLOW_MS), "not measured: as on the slowest PC it plays on");
 });
 
 test("a match's report: broken or too slow in its own right, not because the game was slow", () => {
