@@ -12,6 +12,8 @@
 const os = require("os");
 const { next, sceneOf, shotOf, arenaAfter, ARENAS } = require("./scene");
 const FILES = require("./files");
+const inWindow = require("./window");
+const design = require("./design");
 
 /** the phases in which a drill (the game's drills.js) or a co-op game (our plugin's status) has Rocket League */
 const DRILL_BUSY = new Set(["preparing", "launching", "loading", "ready", "running", "choice", "between", "restarting", "closing"]);
@@ -31,8 +33,11 @@ const EPIC_MS = 25 * 1000;
 /** the player closed Rocket League: the hub in it ends too (it may be closed for a moment to be opened again) */
 const LEFT_MS = 12 * 1000;
 
-/** Windows' file windows would open behind the game: the menu asks instead (files.js) @param {any} ctx */
-function fileWindows(ctx) {
+/**
+ * Windows' file windows would open behind the game, and a controller cannot use them: the menu asks instead (files.js)
+ * @param {any} ctx @param {() => Promise<boolean>} [windows] may Windows' own window come this time?
+ */
+function fileWindows(ctx, windows) {
   /** @type {any} */ let electron = null;
   try {
     electron = require("electron");
@@ -55,6 +60,7 @@ function fileWindows(ctx) {
     ask: (q) => ctx.ui.push("file.ask", q),
     saved: (name) => ctx.ui.push("file.saved", { name }),
     log: ctx.log,
+    windows,
   });
   ctx.actions.register("file.answer", (/** @type {any} */ q) => files.answer(q && q.id != null ? q.id : null), { duringMatch: true });
   ctx.actions.register("file.list", (/** @type {any} */ q) => files.list(((q && q.exts) || []).map(String)), { duringMatch: true });
@@ -67,7 +73,8 @@ const SLOW_DAYS = 14;
 
 /** @param {any} ctx */
 module.exports = function activate(ctx) {
-  const host = /** @type {any} */ (globalThis).__rlcIngameHost;
+  const menu = ctx.menu || require("../../kernel/menu-place");
+  const host = menu.inGame ? menu.host : null; // drawn inside Rocket League: everything below is about that
   /** the arena, and whether it may stand still as a picture @param {string} map */
   const sceneNow = (map) => ({ ...sceneOf(map), still: String(ctx.settings.get("still")), slow: knownSlow() });
   /**
@@ -97,8 +104,42 @@ module.exports = function activate(ctx) {
   /** can the player see this menu in Rocket League? The window holds its music until then */
   // declared up here: in the hub's own window nothing below the early return runs, and "state" is asked there too
   let visible = false;
-  ctx.actions.register("state", () => ({ active: !!host, visible, needs: needs() }), { duringMatch: true });
-  if (!host) return () => {};
+  ctx.actions.register("state", () => ({ active: !!menu.full, place: menu.place, visible: visible || !!menu.inWindow, needs: needs(), ...(menu.inWindow ? { weak: knownSlow() } : {}) }), { duringMatch: true });
+  // the same menu in the other place (it asks before): the career and the page come along
+  ctx.actions.register("place", (/** @type {any} */ p) => {
+    const to = p && p.to === "ingame" ? "ingame" : "window";
+    if (to === "ingame" && needs()) return { ok: false, why: needs() };
+    // a match, a drill or a friend's game runs: a hub that starts anew would end it
+    const link = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (busy((link && typeof link.status === "function" && link.status()) || {})) return { ok: false, why: "match" };
+    return inWindow.change(ctx, require("electron"), require("path").join(require("electron").app.getPath("userData"), "rlc-core"), to, p);
+  }, { duringMatch: true });
+  /** where the menu was before it changed its place: told once */
+  ctx.actions.register("return", () => {
+    const at = /** @type {any} */ (globalThis).__rlcMenuReturn || null;
+    /** @type {any} */ (globalThis).__rlcMenuReturn = null;
+    return at;
+  });
+  // the menu's design: another one loads the page again, never while something runs
+  const designs = !menu.full ? () => {} : design(ctx, {
+    page: () => (menu.host.win && !menu.host.win.isDestroyed() ? menu.host.win.webContents : null),
+    busy: () => {
+      const link = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+      return busy((link && typeof link.status === "function" && link.status()) || {});
+    },
+    keep: (at) => (/** @type {any} */ (globalThis).__rlcMenuReturn = at),
+  });
+  if (menu.inWindow) {
+    const w = menu.host;
+    const pick = fileWindows(ctx, async () => (await w.mode()) === "keyboard");
+    const stop = inWindow(ctx, w, { needs });
+    return () => {
+      if (pick) pick.stop();
+      stop();
+      designs();
+    };
+  }
+  if (!host) return designs;
   const files = fileWindows(ctx);
   // the menu flies the camera (scene.js names the shots) and moves the car
   let arena = ""; // the one behind the menu now
@@ -165,7 +206,6 @@ module.exports = function activate(ctx) {
       driving = false;
     }
   }, { duringMatch: true });
-  ctx.actions.register("window", () => host.on.window && host.on.window());
   // "Quit game": Rocket League first, then the hub, also when Rocket League cannot be closed
   ctx.actions.register("quit", async () => {
     ctx.log.info("quit: Rocket League and the hub");
@@ -470,5 +510,6 @@ module.exports = function activate(ctx) {
     const link = bm();
     // Rocket League stays open: its own menu back
     if (link) link.send("ingame", { on: false });
+    designs();
   };
 };

@@ -30,7 +30,7 @@
 
 You need **[RL Career Hub](https://github.com/Elekid123/RLCareerHub-releases)** installed and started once.
 **[BakkesMod](https://bakkesmod.com)** is strongly recommended: BoostHub's menu lives right inside Rocket League and
-needs it. Without BakkesMod BoostHub opens in a window of its own, as before.
+needs it. Without BakkesMod the same menu opens in a window of its own.
 
 1. Close RL Career Hub and Rocket League.
 2. Download **`RLC-BoostHub-v….zip`** from the [newest release](https://github.com/imikwy/RLC_BoostHub/releases/latest).
@@ -187,8 +187,8 @@ what one system changes, the others see. The full list is in [FEATURES.md](FEATU
   </tr>
 </table>
 
-- **A menu inside Rocket League** (needs BakkesMod), with mouse, keyboard and full controller support. The hub's own
-  window in dark graphite and gold stays a choice in the settings.
+- **A menu inside Rocket League** (needs BakkesMod), with mouse, keyboard and full controller support. The same menu
+  runs in a window of its own when you want it there.
 - **In the match**: a broadcast scoreboard, steadier bots, car presets and a garage that works like Rocket League's.
 - **Career settings** at any time: difficulty, series length, bot system and match length (1 to 20 minutes).
 - **Career depth**: records and history, awards, titles, rivals, tournaments, staff, youth academy, club business.

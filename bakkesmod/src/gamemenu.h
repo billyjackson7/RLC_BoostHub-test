@@ -97,8 +97,10 @@ struct Clicks {
  * "Set result": the score, and everybody's goals, assists and saves, filled from the match as it stands. Lines: 0 the
  * score (two values), one per player (goals, assists, saves), then overtime, then "Apply". What is entered always
  * fits together: a player's goal raises the team's score when it has to, the score never goes below the goals of its
- * players, and nobody assists more goals than were scored. Goals of the score that no player has are said (openGoals):
- * the hub gives them to the team's players, the user's own numbers stay.
+ * players, nobody assists their own goal and a team has no more assists than goals (the others' give way to the one just
+ * entered, the user's own last of all). Goals of the score that no player has are said (openGoals): the hub gives them
+ * to the team's players, the user's own numbers stay. The shots are not shown: they are what the goals and the other
+ * side's saves need (editShots). The same rules in the hub: core/plugins/sim-rest/stats.js.
  */
 struct EditRow {
 	std::string name;
@@ -128,6 +130,8 @@ void editSet(ResultEdit& e, int value);
 std::string editWhy(const ResultEdit& e);
 /** how many goals of the score no player has */
 int openGoals(const ResultEdit& e);
+/** everybody's shots, in the rows' order: at least their goals, and a team's at least its goals and the saves against it */
+std::vector<int> editShots(const ResultEdit& e);
 /** the "match-result" event: what was entered ("set") or the match as it stands ("sim") */
 Json resultEvent(int match, const ResultEdit& e, int myTeam);
 Json simEvent(int match, const Snap& s);

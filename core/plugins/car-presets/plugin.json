@@ -5,7 +5,7 @@
     "de": "Auto-Presets",
     "en": "Car presets"
   },
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": {
     "de": "Bis zu 8 Looks für dein eigenes Auto, mit dem Auto in 3D vor Augen. Eines ist aktiv und fährt in deinen Karriere-Spielen mit, auch in Anstoss, im Freeplay und in Drills.",
     "en": "Up to 8 looks for your own car, with the car in 3D in front of you. One is active and drives in your career matches, in Kick Off, free play and drills too."
@@ -59,6 +59,7 @@
     "decal-fx.js",
     "decal-kit.js",
     "studio.js",
+    "show-car.js",
     "decals-ui.js",
     "gifts-ui.js",
     "ui.js"

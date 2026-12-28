@@ -642,7 +642,7 @@ test("plugin.json: description and features in German and English, Swiss spellin
     assert.ok(f.de && f.en);
     assert.ok(!f.de.includes("ß"), f.de);
   }
-  assert.deepEqual(raw.renderer, ["look.js", "stage.js", "decal-fx.js", "decal-kit.js", "studio.js", "decals-ui.js", "gifts-ui.js", "ui.js"]);
+  assert.deepEqual(raw.renderer, ["look.js", "stage.js", "decal-fx.js", "decal-kit.js", "studio.js", "show-car.js", "decals-ui.js", "gifts-ui.js", "ui.js"]);
 });
 
 test("the window part: no sharp s anywhere in the German texts", () => {

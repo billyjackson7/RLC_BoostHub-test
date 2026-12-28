@@ -1,0 +1,9 @@
+/* Over css/own.css. */
+.ig-seg em { background: #e5b453; color: #1c1406; font: 700 14px/1.3 "BH-Mono", monospace; }
+.g-row { border-radius: 10px; border: 1px solid var(--edge) !important; box-shadow: 0 6px 18px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .05); transition: transform .18s var(--out), border-color .15s, box-shadow .18s var(--out); }
+.g-row.on, button.g-row:is(:hover, .rlc-gp-focus) { box-shadow: 0 0 0 1px var(--gold-edge), 0 12px 30px rgba(0, 0, 0, .48) !important; background: linear-gradient(120deg, rgba(229, 180, 83, .14), rgba(16, 19, 24, .94) 65%) !important; }
+.ig-tile:is(:hover, .rlc-gp-focus) { box-shadow: 0 0 0 1px var(--gold-edge), 0 14px 32px rgba(0, 0, 0, .5); }
+.ig-tile > svg { color: var(--dim); }
+.g-tr:nth-child(even) { background: rgba(255, 255, 255, .04) !important; }
+.g-tr.me { background: linear-gradient(90deg, rgba(229, 180, 83, .22), rgba(229, 180, 83, .06)) !important; font-weight: 600; }
+button.g-tr:is(:hover, .rlc-gp-focus) { background: rgba(229, 180, 83, .14) !important; }

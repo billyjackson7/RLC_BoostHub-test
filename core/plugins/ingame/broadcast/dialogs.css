@@ -1,0 +1,9 @@
+/* Over css/dialogs.css. */
+:host-context(html.rlc-ingame) .rlc-ov:not(.full, .ig-clear) .rlc-ov-box { border: 1px solid rgba(229, 180, 83, .36) !important; border-radius: 16px; background: linear-gradient(180deg, rgba(20, 23, 30, .98), rgba(11, 13, 17, .98)) !important; box-shadow: 0 26px 80px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .07) !important; }
+:host-context(html.rlc-ingame) .rlc-ov-opt:is(:hover, .rlc-gp-focus, .gp-focus) { background: linear-gradient(90deg, rgba(229, 180, 83, .22), rgba(229, 180, 83, .06)) !important; box-shadow: 0 0 0 1px var(--coral), 0 0 24px rgba(229, 180, 83, .28) !important; }
+:host-context(html.rlc-ingame) .rlc-ov:not(.ig-clear) .rlc-btn:is(.primary, .gold) { border-color: #fff2cc !important; color: #1c1406 !important; }
+:host-context(html.rlc-ingame) .rlc-ov:not(.ig-clear) .rlc-btn:is(:hover, .rlc-gp-focus) { box-shadow: 0 0 0 1px var(--coral), 0 0 26px rgba(229, 180, 83, .42) !important; }
+:host-context(html.rlc-ingame) .rlc-note { border-radius: 12px; border: 1px solid rgba(229, 180, 83, .34) !important; background: linear-gradient(180deg, rgba(20, 23, 30, .96), rgba(11, 13, 17, .97)) !important; box-shadow: 0 16px 44px rgba(0, 0, 0, .55), inset 4px 0 0 var(--coral) !important; }
+:host-context(html.rlc-ingame) .rlc-note-b button { font: 550 18px/1 "BH-Grotesk", sans-serif; }
+:host-context(html.rlc-ingame) .rlc-note-b button.go { border-color: #fff2cc !important; color: #1c1406 !important; }
+:host-context(html.rlc-ingame) .rlc-ov, html.rlc-ingame .rlc-ov { font-family: "BH-Manrope", "Segoe UI Variable Text", "Segoe UI", sans-serif; font-stretch: 100%; }

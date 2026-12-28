@@ -76,7 +76,7 @@ test("your own team: a taken name keeps the form, two players of one name are ca
 });
 
 test("a new career: no welcome back, no new titles for effects won long ago, missing fields are shown", () => {
-  assert.match(read("plugins", "ingame", "ui", "home.js"), /ig\.firstDay\(\) \? L\("Willkommen,", "Welcome,"\)/);
+  assert.match(read("plugins", "ingame", "ui", "root.js"), /ig\.firstDay\(\) \? L\("Willkommen,", "Welcome,"\)/);
   assert.match(read("plugins", "titles", "main.js"), /award\(state, state\.userPlayerId, t, true\)\) n\+\+/);
   assert.match(read("plugins", "ingame", "ui", "start.js"), /if \(step\(\) !== "start"\) loading\(save\);\s+else flip\("base"\);/);
 });

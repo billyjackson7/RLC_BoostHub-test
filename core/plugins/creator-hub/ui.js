@@ -1310,8 +1310,46 @@ module.exports = function activate(ctx) {
     const stats = h("div", { class: "shb-stream-stats" });
     const picture = h("div", { class: "shb-stream-pic" });
 
+    // ---- the streamer writes in the chat (only with an AI of the player's own that can answer: setting "chatAi")
+    const foot = h("div", { class: "shb-chat-foot" });
+    /** @type {any} */ let footAs = null;
+    async function write(/** @type {any} */ input) {
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      try {
+        const r = await ctx.invoke("tw.say", { text, since });
+        if (r && r.ok && r.live && box.isConnected) addLines(r.live.chat);
+        else if (r && !r.ok) ctx.ui.toast(r.error || t("Das hat nicht geklappt.", "That did not work."), "error");
+      } catch (e) {
+        ctx.log.warn("writing in the stream chat failed:", e);
+      }
+    }
+    function drawFoot() {
+      const as = (live && live.ai) || null;
+      if (as === footAs) return;
+      footAs = as;
+      const had = /** @type {any} */ (foot.querySelector("input"));
+      const kept = had ? had.value : "";
+      const mine = !!had && had.getRootNode().activeElement === had;
+      foot.textContent = "";
+      if (!as) return;
+      if (as === "setup") return void foot.append(h("span", { class: "shb-dim" }, t("Die KI für den Chat fehlt noch: richte bei Y den KI-Schreiber ein.", "The AI for the chat is still missing: set up the AI writer of Y.")));
+      const input = h("input", { class: "shb-chat-in", type: "text", maxlength: 120, value: kept, placeholder: t("Schreib in deinen Chat", "Write in your chat"), "data-focus-key": `${TAB}/say` });
+      input.addEventListener("keydown", (/** @type {any} */ e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        void write(input);
+      });
+      foot.append(h("div", { class: "shb-chat-write" }, input, kit.button(L("Senden", "Send"), { icon: "chat", key: `${TAB}/say-send`, onClick: () => void write(input) })));
+      if (as === "rests") foot.append(h("span", { class: "shb-dim" }, t("Die KI antwortet gerade nicht. Der Chat schreibt wie bisher.", "The AI does not answer right now. The chat writes as before.")));
+      if (mine) input.focus({ preventScroll: true });
+    }
+
     function drawStats() {
       if (!live) return;
+      drawFoot();
       stats.textContent = "";
       stats.append(
         kit.stats([
@@ -1327,6 +1365,7 @@ module.exports = function activate(ctx) {
     function addLines(lines) {
       const atBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 40;
       for (const l of lines || []) {
+        if (l.id && l.id <= since) continue; // (what was written came back at once, the next look has it too)
         chatBox.append(chatLine(l));
         since = Math.max(since, l.id || 0);
       }
@@ -1429,7 +1468,7 @@ module.exports = function activate(ctx) {
           }),
           spotCard()
         ),
-        h("div", { class: "shb-chat" }, h("div", { class: "shb-chat-head" }, t("Stream-Chat", "Stream chat")), chatBox)
+        h("div", { class: "shb-chat" }, h("div", { class: "shb-chat-head" }, t("Stream-Chat", "Stream chat")), chatBox, foot)
       )
     );
     drawStats();
@@ -1909,6 +1948,11 @@ module.exports = function activate(ctx) {
     .shb-chat { display: flex; flex-direction: column; height: max(360px, calc(100vh - 400px)); overflow: hidden; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
     .shb-chat-head { padding: 16px 22px 12px; border-bottom: 1px solid var(--rlc-line); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; font-size: 12.5px; color: var(--rlc-text-dim); }
     .shb-chat-lines { flex: 1; overflow-y: auto; padding: 10px 22px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.35; }
+    .shb-chat-foot { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 14px; border-top: 1px solid var(--rlc-line); }
+    .shb-chat-foot:empty { display: none; }
+    .shb-chat-write { display: flex; gap: 8px; align-items: center; }
+    .shb-chat-in { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--rlc-line); background: rgba(0,0,0,.35); color: var(--rlc-text); font: inherit; font-size: 14px; }
+    .shb-chat-in:focus, .shb-chat-in.gp-focus, .shb-chat-in.rlc-gp-focus { outline: none; border-color: var(--rlc-gold); }
     .shb-chat-line { word-break: break-word; color: var(--rlc-text-dim); }
     .shb-chat-line > b { color: var(--rlc-text); }
     .shb-badge { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-right: 4px; border-radius: 4px; font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 1; vertical-align: -2px; color: #fff; }

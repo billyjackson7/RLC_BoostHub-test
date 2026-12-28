@@ -1,9 +1,10 @@
-# The menu inside Rocket League: `ctx.ingame`
+# The menu: `ctx.ingame`
 
-With BakkesMod the hub runs right inside Rocket League: the player's car stands in an arena, the menu lies over it, and
-everything works with a controller from the couch. That menu does not show the hub's pages. It has pages of its own,
-made for a big picture. `ctx.ingame` is how your plugin gets into it, with the same building blocks the built-in pages
-use:
+BoostHub has one menu in two places. With BakkesMod it runs right inside Rocket League: the player's car stands in an
+arena, the menu lies over it. Without it, or when the player wants it that way, the same menu runs in a window of its
+own, with a still picture of the arena behind it. Everything works with a controller, a keyboard and a mouse in both.
+The menu does not show the hub's pages. It has pages of its own, made for a big picture. `ctx.ingame` is how your plugin
+gets into it, with the same building blocks the built-in pages use. **You write one page, and it is in both places:**
 
 | You want | Call |
 | --- | --- |
@@ -18,12 +19,20 @@ use:
 
 Start with the template: `node scripts/new-plugin.js my-plugin --template ingame`.
 
-`make` is a function that gets the building blocks: `(ui) => ({ ... })`. It runs once, **only inside Rocket League**. In
-the hub's own window all these calls do nothing, so you need no `if`. (`ctx.ingame.active` tells you where you are.)
+`make` is a function that gets the building blocks: `(ui) => ({ ... })`. It runs once, only in the menu. With the hidden old
+look all these calls do nothing, so you need no `if`. (`ctx.ingame.active` tells you whether the menu is on.)
+
+`ctx.ingame.place` is `"game"` inside Rocket League and `"window"` in the menu's own window. Ask it only when Rocket
+League itself is a part of what you do: in the window it may be closed, or not even installed. Then say what is missing
+instead of doing nothing. Everything else is the same in both, places in the arena too: the window shows their light and
+their side of the arena.
+The player can choose between two designs of the menu (Settings: "Menu design"). Your page is in both without extra work: use the
+building blocks and the colour variables (`--text`, `--dim`, `--coral`, `--glass`, `--edge` ...), then it wears the colours of each.
+
 Every call returns a function that takes its thing away again.
 
-A plugin without a word about `ctx.ingame` still works there: its tabs are listed, and the player sees the hub's page.
-It just looks like a page from a desk on a TV.
+A plugin without a word about `ctx.ingame` still works: its tabs are listed, and the player sees the page it draws for
+the hub. It just looks like a page from a desk on a TV.
 
 ## A page
 
@@ -33,11 +42,11 @@ First the tab, as always ([window-api.md](window-api.md#sections-and-tabs)). `in
 ctx.ui.addTab({
   id: "my-plugin.main", section: "stats", title: { de: "Meins", en: "Mine" }, visible: () => !!ctx.snapshot(),
   ingame: { group: "team", sub: { de: "Eine Zeile dazu", en: "One line about it" } },   // both optional; ingame: false: not listed there
-  render(el) { /* the hub's window */ },
+  render(el) { /* the old look */ },
 });
 ```
 
-Then the page for Rocket League:
+Then the page for the menu:
 
 ```js
 ctx.ingame.page("my-plugin.main", (ui) => ({

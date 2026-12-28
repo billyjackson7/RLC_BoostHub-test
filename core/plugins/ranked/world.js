@@ -900,43 +900,55 @@ function rewardWin(u, tier, need) {
 }
 
 /**
- * The reset for every world player; the hall (top 100 per mode) is written first. In 2v2 and 3v3 everybody above
- * R.resetFrom lands on the same MMR (R.softReset); they play their placement matches at once, so the new ladder has
- * an order from its first day on (R.placementGain and some luck). The user plays his own, and so do the people in
- * opts.people (ids: the co-op friends). Returns what an MMR of the old ladder was worth ({ [mode]: function }, only
+ * The reset for every world player; the hall (top 100 per mode) is written first. opts.reset false: everybody keeps his
+ * MMR; else the soft reset (R.softReset), or with opts.strong the strong one (R.strongReset): in 2v2 and 3v3 everybody
+ * above R.resetFrom lands on the same MMR and plays his placement matches at once, so the new ladder has an order from
+ * its first day on (R.placementGain and some luck). The user plays his own, and so do the people in opts.people (ids:
+ * the co-op friends). Returns what an MMR of the old ladder was worth ({ [mode]: function }, only for a strong reset
  * after a season too short for the ladder to climb back).
  */
 function seasonReset(world, season, names, opts = {}) {
   writeHall(world, world.season, names);
-  const reset = opts.reset !== false;
+  settleUsual(world, 150); // after a strong reset: a whole season later the ladder is what it was
+  if (opts.strong && opts.reset !== false && Number.isFinite(R.resetCap(2, world.top))) return strongSeason(world, season, opts.people);
+  const each = (row, off) => {
+    for (const mode of R.MODES) {
+      const m = modeOf(row, off, mode);
+      if (!m) continue;
+      const mmr = opts.reset === false ? m.mmr : R.softReset(m.mmr, mode, world.top);
+      setMode(row, off, mode, { mmr, u: Math.max(m.u, R.RULES.uSeason), peak: mmr, prev: mmr, games: 0 });
+    }
+  };
+  for (const row of Object.values(world.pros)) each(row, 0);
+  for (const row of world.rnd) each(row, RND_HEAD);
+  world.season = season;
+  return {};
+}
+function strongSeason(world, season, people) {
   const rand = rng(`${world.seed}:season:${season}`);
   // what everybody is worth: his MMR, or after a short season that has not climbed back yet what it stands for
-  if (reset) settleUsual(world, 150);
-  const worth = reset ? { 2: usualOf(world, 2), 3: usualOf(world, 3) } : {};
-  const before = reset ? { 2: ladderPlaces(world, 2, worth[2]), 3: ladderPlaces(world, 3, worth[3]) } : null;
+  const worth = { 2: usualOf(world, 2), 3: usualOf(world, 3) };
+  const before = { 2: ladderPlaces(world, 2, worth[2]), 3: ladderPlaces(world, 3, worth[3]) };
   const each = (row, off, person) => {
     for (const mode of R.MODES) {
       const m = modeOf(row, off, mode);
       if (!m) continue;
-      let mmr = m.mmr;
+      const was = worth[mode] ? worth[mode](m.mmr) : m.mmr;
+      const gain = person ? 0 : R.placementGain(was, mode, world.top);
+      let mmr = R.strongReset(was, mode, world.top);
       let u = Math.max(m.u, R.RULES.uSeason);
       let games = 0;
-      if (reset) {
-        const was = worth[mode] ? worth[mode](m.mmr) : m.mmr;
-        mmr = R.softReset(was, mode, world.top);
-        const gain = person ? 0 : R.placementGain(was, mode, world.top);
-        if (gain > 0) {
-          games = R.RULES.placements;
-          mmr = Math.round(mmr + gain + R.clamp(gauss(rand), -2, 2) * PLACED_LUCK);
-          for (let k = 0; k < games; k++) u = R.afterGame(u);
-        }
+      if (gain > 0) {
+        games = R.RULES.placements;
+        mmr = Math.round(mmr + gain + R.clamp(gauss(rand), -2, 2) * PLACED_LUCK);
+        for (let k = 0; k < games; k++) u = R.afterGame(u);
       }
       setMode(row, off, mode, { mmr, u, peak: mmr, prev: mmr, games });
     }
   };
-  for (const [id, row] of Object.entries(world.pros)) each(row, 0, !!opts.people && opts.people.has(Number(id)));
+  for (const [id, row] of Object.entries(world.pros)) each(row, 0, !!people && people.has(Number(id)));
   for (const row of world.rnd) each(row, RND_HEAD, false);
-  if (reset) world.usual = before;
+  world.usual = before;
   world.season = season;
   return worth;
 }
@@ -951,10 +963,10 @@ function ladderPlaces(world, mode, level) {
   return USUAL_AT.filter((n) => n <= list.length).map((n) => Math.round(level ? level(list[n - 1]) : list[n - 1]));
 }
 /**
- * After a reset the whole top of the ladder is within a few points and climbs back over the season, as in the real
+ * After a strong reset the whole top of the ladder is within a few points and climbs back over the season, as in the real
  * game. What measures strength or counts all players of the game (the bots, the places below the ladder's best, Road to
  * Pro's scene) means the usual ladder: this gives the function "MMR now -> the MMR of the same place before the reset".
- * null: no reset lies behind this world, or it has climbed back (settleUsual): every MMR is what it says.
+ * null: no strong reset lies behind this world, or it has climbed back (settleUsual): every MMR is what it says.
  * @param {any} world @param {number} mode @returns {null | ((mmr: any) => number)}
  */
 function usualOf(world, mode) {
@@ -1852,7 +1864,8 @@ function userEntry(u, mode, placements) {
 /**
  * The season end for the user: history entry, rewards, soft reset with new placements. Like Rocket League the
  * season reward is the reward level reached (one for all modes); the final ranks go into the history, a final
- * place in the top 100 of a mode is a reward of its own. `worth`: what seasonReset gave back.
+ * place in the top 100 of a mode is a reward of its own. reset: false (none), "strong" or else the soft one; `worth`:
+ * what seasonReset gave back.
  */
 function userSeasonEnd(u, season, positions, placements, worth, reset = true, top = "real") {
   const entry = { s: season, m: {}, rewards: [] };
@@ -1866,9 +1879,12 @@ function userSeasonEnd(u, season, positions, placements, worth, reset = true, to
     const pos = positions && positions[mode] ? positions[mode] : null;
     entry.m[mode] = [m.mmr, m.seasonPeak == null ? m.mmr : m.seasonPeak, placed ? r.i : -1, placed ? pos : null, m.w, m.l];
     if (placed && pos && pos <= 100) entry.rewards.push({ s: season, kind: pos === 1 ? "no1" : pos <= 10 ? "top10" : "top100", mode, pos });
-    // what he was worth, until his placement matches are done (Road to Pro reads it, main.js standing)
-    m.was = m.mmr;
-    if (reset !== false) m.mmr = R.softReset(worth && worth[mode] ? worth[mode](m.mmr) : m.mmr, mode, top);
+    delete m.was;
+    if (reset === "strong") {
+      // what he was worth, until his placement matches are done (Road to Pro reads it, main.js standing)
+      if (Number.isFinite(R.resetCap(mode, top))) m.was = Math.round(worth && worth[mode] ? worth[mode](m.mmr) : m.mmr);
+      m.mmr = R.strongReset(m.was != null ? m.was : m.mmr, mode, top);
+    } else if (reset !== false) m.mmr = R.softReset(m.mmr, mode, top);
     m.u = Math.max(m.u, R.RULES.uSeason);
     m.placed = 0;
     m.w = 0;

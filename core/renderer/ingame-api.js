@@ -1,22 +1,21 @@
 "use strict";
 
 /**
- * ctx.ingame: how a plugin builds into the menu inside Rocket League (sdk/docs/ingame.md).
+ * ctx.ingame: how a plugin builds into the menu (sdk/docs/ingame.md), inside Rocket League and in its own window.
  *
- * The menu itself is the built-in plugin "ingame"; plugins start in any order, and in the hub's own window that menu
+ * The menu itself is the built-in plugin "ingame"; plugins start in any order, and with the hidden old look that menu
  * is not there at all. So everything a plugin adds is noted here first. When the menu is up it takes the notes
  * (connect) and hears of every later one; without it nothing of them ever runs.
  *
- * What a plugin gives as `make` is a function of the menu's building blocks (ui): it is called once, inside Rocket
- * League only.
+ * What a plugin gives as `make` is a function of the menu's building blocks (ui): it is called once, in the menu only.
  *
  * @typedef {{ kind: string, id: string, owner: string, log: any, make: any, def: any }} Note
  */
 
 const KINDS = ["page", "over", "extend", "decorate", "entry", "place", "style", "ready"];
 
-/** @param {{ active: boolean, log: any }} opts active: this window is the one inside Rocket League */
-function createIngameApi({ active, log }) {
+/** @param {{ active: boolean, place?: "game" | "window", log: any }} opts active: this window is the menu; place: where it stands */
+function createIngameApi({ active, place = "game", log }) {
   /** @type {Set<Note>} */
   const notes = new Set();
   /** @type {any} the menu, once it is up: { ui, add(note), remove(note), changed(), open, show, home, back, shot } */
@@ -68,9 +67,13 @@ function createIngameApi({ active, log }) {
       const base = { owner, log: plog || log };
       const call = (/** @type {string} */ name, /** @type {any[]} */ ...a) => (host && typeof host[name] === "function" ? host[name](...a) : undefined);
       return {
-        /** is this window the menu inside Rocket League? */
+        /** is this window the menu with its own pages? (in both places; with the old look nothing here runs) */
         get active() {
           return active;
+        },
+        /** where that menu stands: "game" (drawn inside Rocket League), "window" (its own window), "" with the old look */
+        get place() {
+          return active ? place : "";
         },
         /** the building blocks, or null while the menu is not up */
         get ui() {

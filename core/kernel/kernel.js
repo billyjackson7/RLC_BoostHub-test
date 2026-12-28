@@ -456,6 +456,9 @@ class Kernel {
         has: (/** @type {string} */ name) => kernel.services.has(name),
       },
 
+      /** where BoostHub's menu is: { full, inGame, inWindow, place } (menu-place.js) */
+      menu: require("./menu-place"),
+
       actions: {
         /** opts.duringMatch: the action may run while a match is played (it must not change the career then);
          *  opts.saves: the action changes the career, the core saves it when it worked */

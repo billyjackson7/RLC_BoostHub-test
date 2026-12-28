@@ -264,7 +264,7 @@ module.exports = function activate(ctx) {
     const mine = myPlace(x);
     const until = gap(C().currentDate, x.startDate);
     return {
-      cls: x.stage === "done" ? "c-ev past" : "c-ev",
+      cls: ["c-ev", x.stage === "done" && "past", (e.tier === "S" || /^(open|major|worlds|lcq|ewc)$/.test(String(e.kind))) && "c-ev-gold"].filter(Boolean).join(" "), // (the big ones: a design may mark them)
       art: seasonCup(e),
       title: e.name,
       sub: days(x.startDate, x.endDate),

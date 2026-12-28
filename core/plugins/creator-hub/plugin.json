@@ -210,6 +210,16 @@
       ]
     },
     {
+      "key": "chatAi",
+      "type": "boolean",
+      "default": false,
+      "label": { "de": "Eigene KI im Stream-Chat", "en": "Your own AI in the stream chat" },
+      "description": {
+        "de": "Zuschauer antworten dir, wenn du in deinen Chat schreibst, und reden über dein laufendes Match. Nimmt die KI, die du bei Y unter «KI-Schreiber» einrichtest. Bei einem Online-Dienst werden der Chat, was du schreibst, dein Name und der Spielstand dorthin gesendet. Mit Ollama kommen solche Zeilen nur zwischen den Matches, damit Rocket League flüssig bleibt. Antwortet die KI nicht, schreibt der Chat wie bisher.",
+        "en": "Viewers answer when you write in your chat and talk about your running match. Uses the AI you set up as the \"AI writer\" of Y. With an online service the chat, what you write, your name and the score are sent there. With Ollama such lines only come between matches, so Rocket League stays smooth. When the AI does not answer, the chat writes as before."
+      }
+    },
+    {
       "key": "stakesEffect",
       "type": "select",
       "default": "normal",

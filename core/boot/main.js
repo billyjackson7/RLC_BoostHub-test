@@ -65,19 +65,33 @@ function boot(hostArgs) {
   const language = () => (languages ? languages.active() : readJson(path.join(userData, "language.json")).language || "en");
   const windowLink = new WindowLink({ electron, kernel, coreDir: CORE_DIR, gameAppDir, logger: logger.child("window"), language });
   windowLink.attach();
-  // the hub drawn inside Rocket League instead of its own window (the "ingame" plugin: unless the player chose the window)
-  if (scopes.main && require("./ingame").wanted(dataDir)) {
+  // the menu: inside Rocket League, or in a window of its own (boot/menu.js); only the hidden old look has neither
+  const menu = require("./menu");
+  const place = scopes.main ? menu.place(dataDir) : "old";
+  if (place !== "old") {
     try {
-      const { Ingame } = require("./ingame");
-      const ingame = new Ingame({ electron, scope: scopes.main, logger: logger.child("ingame"), dataDir, version: coreVersion, language });
-      if (!ingame.alone()) {
-        log.info("the hub runs already in Rocket League: this second start ends");
+      const opts = { electron, scope: scopes.main, dataDir, version: coreVersion, language };
+      const host =
+        place === "game"
+          ? new (require("./ingame").Ingame)({ ...opts, logger: logger.child("ingame") })
+          : new (require("./menu-window").MenuWindow)({ ...opts, logger: logger.child("window"), fullScreen: () => readJson(path.join(dataDir, "settings.json")).values?.ingame?.fullScreen !== false });
+      if (!host.alone()) {
+        log.info(place === "game" ? "the hub runs already in Rocket League: this second start ends" : "the hub runs already: this second start brings it to the front and ends");
         return app.exit(0);
       }
-      ingame.attach();
-      /** @type {any} */ (globalThis).__rlcIngameHost = ingame;
+      host.attach();
+      /** @type {any} */ (globalThis)[place === "game" ? "__rlcIngameHost" : "__rlcMenuWindow"] = host;
     } catch (e) {
-      log.error("the hub stays in its own window:", e);
+      log.error("the menu falls back to the old look:", e);
+    }
+  }
+  // the menu changed its place: the same career on the same page
+  const note = menu.takeNote(dataDir);
+  if (note) {
+    /** @type {any} */ (globalThis).__rlcMenuReturn = note;
+    if (note.save) {
+      process.env.RLC_OPEN_SAVE = note.save; // the base game's own way to start in a career
+      app.once("browser-window-created", () => delete process.env.RLC_OPEN_SAVE); // it is read by then; the next start is a normal one
     }
   }
   // why the app disappeared or its window went empty: written down, and the window loads itself again
@@ -149,6 +163,13 @@ function boot(hostArgs) {
   });
 
   kernel.start();
+  // the plugin that draws the menu did not come up: the old look then, not an empty window
+  const own = /** @type {any} */ (globalThis).__rlcMenuWindow;
+  if (own && !kernel.plugins.active().some((/** @type {any} */ r) => r.id === "ingame")) {
+    log.error("the menu's plugin is not there: the window shows the old look");
+    own.plain = true;
+    delete (/** @type {any} */ (globalThis).__rlcMenuWindow);
+  }
 
   try {
     updater.start();

@@ -289,9 +289,26 @@ module.exports = function activate(ctx) {
     return { look, decal };
   }
 
+  /**
+   * The car somebody wears, on the stage of the menu in its own window.
+   * @param {HTMLElement} host @param {{ preset: any, team: string }} worn as Rocket League gets it @param {any} v the garage's state
+   */
+  async function showCar(host, worn, v) {
+    if (!ctx.showCar) return "";
+    if (!cat) await loadCatalogue().catch(() => null);
+    const o = v || {};
+    const car = carOf(worn.preset, worn.team, { kit: o.clubKit && o.club ? o.club : null, own: o.own, useBody: o.useBody !== false, drivenBody: o.drivenBody || 0 });
+    const picture = async () => {
+      const id = car.look.bodyId;
+      const r = id ? await ctx.invoke("pictures", { list: "body", ids: [id] }) : null;
+      return (r && r[id]) || null;
+    };
+    return ctx.showCar.put(host, car, { picture });
+  }
+
   // the menu inside Rocket League has a garage of its own (core/plugins/ingame/ui/p-garage.js): the item list, the names
   // and the pictures come from here
-  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).carPresets = { LOOK, ORDER, own: OWN, catalogue: loadCatalogue, decalFor, paintable, slotLabel, paintName, paintHex, swatchName, itemName, presetName: (p) => presetName(p), withPic, fold, letterOf, sortKey };
+  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).carPresets = { LOOK, ORDER, own: OWN, catalogue: loadCatalogue, decalFor, paintable, slotLabel, paintName, paintHex, swatchName, itemName, presetName: (p) => presetName(p), withPic, fold, letterOf, sortKey, showCar, turnCar: (dx, dy) => ctx.showCar && ctx.showCar.turn(dx, dy), editInGame: editThere };
 
   if (OWN) OWN.bodyName = (id) => itemName("body", id);
 
@@ -1366,6 +1383,14 @@ module.exports = function activate(ctx) {
         .catch((e) => ctx.ui.toast(String((e && e.message) || e), "error"));
     // what is still waiting to be saved goes first: the game starts from the stored presets
     (saveTimer ? flush() : Promise.resolve()).then(go);
+  }
+
+  /** the same for the menu's garage in its own window: true when the editor is open in Rocket League; else it says why not */
+  async function editThere(/** @type {number} */ index, /** @type {string} */ team) {
+    rl.state = (await ctx.invoke("bmState").catch(() => null)) || rl.state;
+    const r = await ctx.invoke("editInGame", { index, team }).catch((e) => ({ ok: false, said: String((e && e.message) || e) }));
+    ctx.ui.toast(r && r.ok ? t(L("Der Editor ist in Rocket League offen.", "The editor is open in Rocket League.")) : (r && r.said) || rlWhy(r && r.why), r && r.ok ? undefined : "error");
+    return !!(r && r.ok);
   }
 
   /** why Rocket League cannot do it now, in words */

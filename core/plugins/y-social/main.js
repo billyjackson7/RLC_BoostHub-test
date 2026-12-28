@@ -1944,6 +1944,15 @@ module.exports = function activate(ctx) {
   if (ctx.services && typeof ctx.services.provide === "function") {
     try {
       ctx.services.provide("y-posts", { post: (o) => safe("y-posts", () => servicePost(o), null) });
+      // the player's own AI for other plugins (the stream chat): this connection, its settings, limits and filter
+      const aiOf = (/** @type {any} */ state) => ai.config((k) => setting(k, state));
+      ctx.services.provide("ai-writer", {
+        /** null while no AI is set up; online: what is sent leaves this PC; rests: it did not answer lately */
+        ready: (/** @type {any} */ state) => safe("ai-writer", () => ((c) => c && { online: c.provider !== "ollama", rests: writer.chatRests })(aiOf(state)), null),
+        /** { lines: Promise<[{ name, text }] | null>, cancel() } */
+        chat: (/** @type {any} */ state, /** @type {any} */ context, /** @type {string} */ lang, /** @type {number} */ count) => writer.chat(aiOf(state), context, lang, count),
+        release: (/** @type {any} */ state) => writer.release(aiOf(state)),
+      });
     } catch (e) {
       ctx.log.warn("y-posts service:", e.message);
     }

@@ -1,0 +1,11 @@
+/* Over css/pages.css. */
+html.rlc-ingame :is(#app, #modal-root, #office-root), html.rlc-ingame :is(#app, #modal-root, #office-root) :not(svg, svg *) { font-family: "BH-Manrope", "Segoe UI Variable Text", "Segoe UI", sans-serif !important; }
+html.rlc-ingame :is(#app, #modal-root, #office-root) :is(h1, h2, h3, .card-h, .pre-title) { font-family: "BH-Grotesk", "BH-Unbounded", sans-serif !important; letter-spacing: -.01em; }
+html.rlc-ingame :is(#app, #modal-root, #office-root) .btn.primary { color: #1c1406 !important; border: 1px solid #fff2cc !important; }
+html.rlc-ingame #modal-root > .overlay { background: radial-gradient(70% 80% at 50% 50%, rgba(11, 13, 17, .84), rgba(11, 13, 17, .55)) !important; }
+html.rlc-ingame #modal-root .modal { border: 1px solid rgba(229, 180, 83, .36) !important; border-radius: 16px !important; background: linear-gradient(180deg, rgba(20, 23, 30, .98), rgba(11, 13, 17, .98)) !important; box-shadow: 0 26px 80px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .07) !important; font-size: 18px; }
+html.rlc-ingame #office-root .mp-tile { border: 1px solid var(--edge) !important; border-radius: 10px !important; }
+html.rlc-ingame #office-root .mp-tile:first-child { border-color: #fff2cc !important; color: #1c1406 !important; }
+#office-root select, #modal-root select { border: 1px solid var(--edge) !important; }
+#office-root select option, #modal-root select option { background: #101318; color: #f3f3f5; }
+html.rlc-ingame :is(#app, #modal-root, #office-root), html.rlc-ingame :is(#app, #modal-root, #office-root) :not(svg, svg *) { font-stretch: 100% !important; }
