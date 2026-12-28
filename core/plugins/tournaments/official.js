@@ -6,7 +6,8 @@
  * Whoever is a big name in the scene can apply for recognition: a big following (Y, YouTube and Twitch together), or
  * results the RLCS knows. The answer comes after a few days. A recognized organizer gets, for a year,
  *  - a grant towards the prize pool of a few own tournaments (paid at the start, less with a half-empty field), and
- *  - titles of the tournament in words of his own: the champion's, the finalist's and one for everybody who played.
+ *  - titles of the tournament in words of his own: the champion's, the finalist's, the semi-finalists' and one for
+ *    everybody who played.
  * A no is remembered for a while; a flop makes the next yes less likely.
  *
  * Kept in the tournaments' data: official = { status: "pending" | "yes" | "no", asked, answerOn, until, left, share, by }.
@@ -36,7 +37,7 @@ const RULES = {
 /** the colours an own title can have (titles/rewards.js LOOK) */
 const LOOKS = ["gold", "ice", "purple", "red", "lime", "white"];
 /** which places can have a title of their own */
-const PLACES = ["champion", "finalist", "participant"];
+const PLACES = ["champion", "finalist", "semifinalist", "participant"];
 const TITLE_MAX = 40;
 
 /** does the user have the name for it? who: { reach, results } */

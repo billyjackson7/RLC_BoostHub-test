@@ -29,6 +29,10 @@
       "en": "Host a tournament: preset, field, format, series, dates, venue, prize pool, budget"
     },
     {
+      "de": "Gross denken: bis 128 Teams, mit offener Qualifikation bis 512, Hallen und Stadien in echten Städten, grosse Marken mit eigenen Forderungen, Titel bis zum Halbfinal",
+      "en": "Think big: up to 128 teams, up to 512 with an open qualifier, halls and stadiums in real cities, big brands with demands of their own, titles down to the semi-final"
+    },
+    {
       "de": "K.-o., Double Elimination mit Reset, Gruppen (Jeder gegen jeden oder GSL), Swiss, Open-Qualifikation",
       "en": "Knockout, double elimination with reset, groups (round robin or GSL), Swiss, open qualifier"
     },
@@ -168,6 +172,21 @@
       "description": {
         "de": "Aus: jedes Angebot wird gleich angenommen.",
         "en": "Off: every offer is accepted right away."
+      }
+    },
+    {
+      "key": "mishaps",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "Zwischenfälle bei grossen Turnieren",
+        "en": "Incidents at big tournaments"
+      },
+      "description": {
+        "de": "Bei grossen eigenen Turnieren kann etwas schiefgehen, zum Beispiel die Technik oder der Vorverkauf. Das kostet Geld. Aus: alles läuft glatt.",
+        "en": "At big tournaments of your own something can go wrong, the equipment or the ticket sales for example. That costs money. Off: everything runs smoothly."
       }
     },
     {

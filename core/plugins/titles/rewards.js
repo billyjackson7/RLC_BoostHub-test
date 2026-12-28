@@ -232,6 +232,14 @@ function eventPlacingTitles(source, id, name, prestige, places, own, field) {
       if (second) second.title.text = words(own.finalist);
       else out.push({ place: 2, team: list[1], title: { code: `ev:${source}:${id}:2`, text: words(own.finalist), look: "purple", rank: 25, src: srcOf({ de: "Finale: {name}", en: "Final: {name}" }, { name: n }) } });
     }
+    if (words(own.semifinalist)) {
+      for (const k of [2, 3]) {
+        if (list[k] == null) continue;
+        const semi = out.find((x) => x.place === k + 1);
+        if (semi) semi.title.text = words(own.semifinalist);
+        else out.push({ place: k + 1, team: list[k], title: { code: `ev:${source}:${id}:${k + 1}`, text: words(own.semifinalist), look: "purple", rank: 20, src: srcOf({ de: "Halbfinale: {name}", en: "Semi-final: {name}" }, { name: n }) } });
+      }
+    }
     if (words(own.participant)) {
       const has = new Set(out.map((x) => x.team));
       for (const team of new Set(Array.isArray(field) ? field : [])) {

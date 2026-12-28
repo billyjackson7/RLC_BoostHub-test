@@ -123,7 +123,7 @@ module.exports = function activate(ctx) {
 
   /**
    * Asks for a line of text; with a controller the letters stand below it.
-   * @param {{ title: any, text?: any, value?: string, max?: number, chars?: string, upper?: boolean, area?: boolean, hold?: string, ok?: any }} o
+   * @param {{ title: any, text?: any, value?: string, max?: number, chars?: string, upper?: boolean, num?: boolean, area?: boolean, hold?: string, ok?: any }} o
    * @returns {Promise<string|null>}
    */
   const write = (o) =>
@@ -132,6 +132,7 @@ module.exports = function activate(ctx) {
       input.value = o.value || "";
       const clean = () => {
         if (o.upper) input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (o.num) input.value = input.value.replace(/\D/g, "");
       };
       input.addEventListener("input", clean);
       const type = (c) => {
@@ -142,10 +143,10 @@ module.exports = function activate(ctx) {
       let low = false;
       const pad = h("div", { class: "c-keys" });
       const letters = () => {
-        const list = [...("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + (o.upper ? "" : ".-!?&'"))];
+        const list = [...(o.num ? "1234567890" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" + (o.upper ? "" : ".-!?&'"))];
         pad.replaceChildren(
           ...list.map((c) => h("button", { "data-focus-key": "comp/key/" + c, onclick: () => type(low ? c.toLowerCase() : c) }, low ? c.toLowerCase() : c)),
-          ...(o.upper ? [] : [h("button", { "data-focus-key": "comp/key/case", onclick: () => ((low = !low), letters(), keepKey("comp/key/case")) }, low ? "ABC" : "abc"), h("button", { class: "w", "data-focus-key": "comp/key/space", onclick: () => type(" ") }, t(L("Leer", "Space")))]),
+          ...(o.upper || o.num ? [] : [h("button", { "data-focus-key": "comp/key/case", onclick: () => ((low = !low), letters(), keepKey("comp/key/case")) }, low ? "ABC" : "abc"), h("button", { class: "w", "data-focus-key": "comp/key/space", onclick: () => type(" ") }, t(L("Leer", "Space")))]),
           h("button", { class: "w", "data-focus-key": "comp/key/del", onclick: () => type("←") }, t(L("Löschen", "Delete")))
         );
       };
@@ -2040,7 +2041,7 @@ module.exports = function activate(ctx) {
         if (d.archived) return [];
         const mine = !d.card.ai && !d.card.organized;
         const mixed = !!d.mixed && !!SX();
-        return [{ id: "info", title: L("Übersicht", "Overview") }, mixed ? { id: "teams", title: drafting() ? L("Draft", "Draft") : L("Teams", "Teams") } : null, { id: "tree", title: L("Tableau", "Bracket") }, mixed ? null : { id: "field", title: L("Teilnehmer", "Field") }, mine ? { id: "spons", title: L("Sponsoren", "Sponsors"), badge: d.sponsors.filter((s) => s.status === "offered").length } : null, mine ? { id: "money", title: L("Finanzen", "Money") } : null, { id: "prizes", title: L("Preisgeld", "Prize money") }].filter(Boolean);
+        return [{ id: "info", title: L("Übersicht", "Overview") }, mixed ? { id: "teams", title: drafting() ? L("Draft", "Draft") : L("Teams", "Teams") } : null, d.quali || d.qualiPlan ? { id: "quali", title: L("Qualifikation", "Qualifier") } : null, { id: "tree", title: L("Tableau", "Bracket") }, mixed ? null : { id: "field", title: L("Teilnehmer", "Field") }, mine ? { id: "spons", title: L("Sponsoren", "Sponsors"), badge: d.sponsors.filter((s) => s.status === "offered").length } : null, mine ? { id: "money", title: L("Finanzen", "Money") } : null, { id: "prizes", title: L("Preisgeld", "Prize money") }].filter(Boolean);
       },
       action: (a) => {
         if (a !== "aux" || page.part !== "tree" || !d || !d.stages || d.stages.length < 2) return false;
@@ -2070,13 +2071,29 @@ module.exports = function activate(ctx) {
           return { ...head, sub: [word(X().STAGE_KEY, st.key), word(X().STAGE_TYPE, st.type), st.drawn ? null : t(L("Vorschau", "Preview")), !st.drawn && st.preview && st.preview.kind === "de" ? t(L("Lower Bracket mit {n} Runden", "lower bracket with {n} rounds"), { n: st.preview.lower.length }) : null, st.clash && d.camps && d.camps.length === 2 ? `${d.camps[0].label} ${st.clash[0]}:${st.clash[1]} ${d.camps[1].label}` : null].filter(Boolean).join(" · "), full: [stage(st)] };
         }
         if (part === "teams" && d.mixed) return { ...head, ...teamsView() };
+        if (part === "quali" && (d.quali || d.qualiPlan)) {
+          const B = X().BIG;
+          const q = d.quali;
+          if (!q) return { ...head, left: { nodes: [ig.empty("bracket", B.quali, t(B.planned, { d: day(d.qualiPlan.date), n: d.qualiPlan.entrants, s: d.qualiPlan.slots }))] } };
+          const nm = (x) => (typeof x === "number" ? nameOf(T1(x)) : x);
+          const items = [{ id: "in" }, ...q.rounds.map((r, i) => ({ id: "r" + i, r, i })).reverse()];
+          const ld = ig.listDetail({
+            id: "comp/tq/" + id,
+            items,
+            key: (x) => x.id,
+            row: (x) => (x.r ? { art: ctx.icon("bracket", 30), title: round(x.i + 1), sub: `${t(B.left, { n: x.r.left })} · Bo${x.r.bo}` } : { art: ctx.icon("check", 30), title: B.through, sub: `${q.entrants} → ${q.slots}` }),
+            run: () => toRight(),
+            detail: (x) => (x.r ? ig.panel(round(x.i + 1), h("div", { class: "c-mini", tabindex: "0", "data-focus-key": "comp/tq/list" }, x.r.m.map(([a, b, p1, p2]) => h("div", null, h("span", { class: p1 > p2 ? "" : "lose" }, h("b", null, nm(q.teams[a]))), h("em", null, `${p1}:${p2}`), h("span", { class: ["c-rt", p2 < p1 && "lose"] }, h("b", null, nm(q.teams[b]))))))) : ig.panel(B.through, h("div", { class: "c-top" }, q.through.map((k) => h("div", null, mark(T1(k)), h("b", null, nameOf(T1(k)))))))),
+          });
+          return { ...head, left: { nodes: [ig.scroll("comp/tq", ld.list)] }, right: { nodes: [ig.scroll("comp/tqd", ld.detail)] } };
+        }
         if (part === "field") {
           const ld = ig.listDetail({ id: "comp/tf/" + id, items: d.invites, key: (r) => String(r.teamId), row: (r) => ({ cls: r.teamId === me() ? "c-rk0 me" : "", art: mark(T1(r.teamId)), title: nameOf(T1(r.teamId)), sub: [(d.names[r.teamId] || {}).rank ? "#" + d.names[r.teamId].rank : null, word(X().WHY, r.why)].filter(Boolean).join(" · "), side: tag(word(X().INV_STATUS, r.status), tone(X().INV_STATUS, r.status)) }), run: (r) => (cfg.nations ? null : showClub(r.teamId)), detail: (r) => ig.panel(null, h("div", { class: "c-evhead" }, mark(T1(r.teamId)), h("div", null, h("b", null, nameOf(T1(r.teamId))), h("small", null, String((d.names[r.teamId] || {}).region || "").toUpperCase()))), ig.kv([[L("Rangliste", "Ranking"), (d.names[r.teamId] || {}).rank ? "#" + d.names[r.teamId].rank : "–"], r.status === "pending" ? [L("Antwort bis", "Answer by"), day(r.answerOn)] : null, r.chance != null ? [L("Chance auf Zusage", "Chance of a yes"), typeof r.chance === "number" ? Math.round(r.chance * (r.chance <= 1 ? 100 : 1)) + " %" : String(r.chance)] : null, ((d.lineups || {})[r.teamId] || []).length ? [L("Aufstellung", "Line-up"), d.lineups[r.teamId].map((p) => (typeof p === "object" ? p.name : ((C().players || []).find((k) => k && k.id === p) || {}).name)).join(", ")] : null])) });
           return { ...head, left: { nodes: [ig.scroll("comp/tf", ld.list)] }, right: { nodes: [ld.detail] } };
         }
         if (part === "spons") {
           if (!d.sponsors.length) return { ...head, left: { nodes: [ig.empty("briefcase", L("Keine Sponsoren", "No sponsors"))] } };
-          const ld = ig.listDetail({ id: "comp/tsp/" + id, items: d.sponsors, key: (s) => String(s.id), row: (s) => ({ art: ctx.icon("briefcase", 30), title: s.status === "future" ? L("Noch unbekannt", "Not known yet") : s.name, sub: word(X().TIER, s.tier), side: s.status === "future" ? "" : cash(s.amount) }), run: () => toRight(), detail: (s) => [ig.panel(word(X().TIER, s.tier), ig.big([{ label: s.status === "future" ? L("Noch unbekannt", "Not known yet") : s.name, value: s.status === "future" ? "?" : cash(s.amount), sub: word(X().SP_STATUS, s.status) }])), s.status === "offered" ? btns(ig.btn2("comp/sp/y", "check", L("Annehmen", "Accept"), () => act("sponsor", { id, sponsor: s.id, yes: true })), ig.btn2("comp/sp/n", "close", L("Ablehnen", "Decline"), () => act("sponsor", { id, sponsor: s.id, yes: false }))) : null] });
+          const ld = ig.listDetail({ id: "comp/tsp/" + id, items: d.sponsors, key: (s) => String(s.id), row: (s) => ({ art: ctx.icon("briefcase", 30), title: s.status === "future" ? L("Noch unbekannt", "Not known yet") : s.name, sub: word(X().TIER, s.tier), side: s.status === "future" ? "" : cash(s.amount) }), run: () => toRight(), detail: (s) => [ig.panel(word(X().TIER, s.tier), ig.big([{ label: s.status === "future" ? L("Noch unbekannt", "Not known yet") : s.name, value: s.status === "future" ? "?" : cash(s.amount), sub: word(X().SP_STATUS, s.status) }]), s.big && s.status !== "future" ? [ig.line(s.met ? X().BIG.metAll : s.lost && s.lost.length ? t(X().BIG.notMet, { d: s.demands.filter((k) => s.lost.includes(k.key)).map(TR().demandText).join(", ") }) : `${t(X().BIG.wants)}: ${s.demands.map(TR().demandText).join(", ")}`, s.met ? "c-ok" : s.lost && s.lost.length ? "c-bad" : ""), ig.line(X().BIG.halfPaid, "dim")] : null), s.status === "offered" ? btns(ig.btn2("comp/sp/y", "check", L("Annehmen", "Accept"), () => act("sponsor", { id, sponsor: s.id, yes: true })), ig.btn2("comp/sp/n", "close", L("Ablehnen", "Decline"), () => act("sponsor", { id, sponsor: s.id, yes: false }))) : null] });
           return { ...head, left: { nodes: [ig.scroll("comp/tsp", ld.list)] }, right: { nodes: [ld.detail] } };
         }
         if (part === "money" && d.budget) return { ...head, left: { nodes: [ig.scroll("comp/tmon", moneyPanel(d.budget.lines, d.budget.net, d.budget.ownPrize))] }, right: { nodes: [ig.scroll("comp/tfor", ig.panel(L("Prognose beim Ankündigen", "Forecast when announced"), ecoRows(d.budget.forecast)))] } };
@@ -2092,14 +2109,15 @@ module.exports = function activate(ctx) {
           ...head,
           left: {
             nodes: [
-              ig.panel(null, h("div", { class: "c-evhead" }, cupOf(c), h("div", null, h("b", null, cash(cfg.prize)), h("small", null, t(L("Preisgeld", "Prize pool"))))), ig.kv([[L("Termin", "Dates"), days(d.startDate, d.endDate)], [L("Feld", "Field"), `${c.size} × ${vs(c)}`], [L("Format", "Format"), word(X().FORMAT, cfg.format.type)], [L("Austragung", "Where"), cfg.lan ? `LAN · ${c.circuit && c.circuit.city ? c.circuit.city : word(X().VENUE, cfg.venue)}` : t(L("Online", "Online"))], [L("Gastgeber", "Host"), by && by !== c.name ? by : L("Ein Veranstalter", "An organizer")], d.funder && d.funder.fee ? [L("Deine Gage", "Your fee"), cash(d.funder.fee)] : null])),
+              ig.panel(null, h("div", { class: "c-evhead" }, cupOf(c), h("div", null, h("b", null, cash(cfg.prize)), h("small", null, t(L("Preisgeld", "Prize pool"))))), ig.kv([[L("Termin", "Dates"), days(d.startDate, d.endDate)], [L("Feld", "Field"), `${cfg.quali ? cfg.quali + " → " : ""}${c.size} × ${vs(c)}`], [L("Format", "Format"), word(X().FORMAT, cfg.format.type)], [L("Austragung", "Where"), d.site ? `${d.site.city} · ${d.site.name}` : cfg.lan ? `LAN · ${c.circuit && c.circuit.city ? c.circuit.city : word(X().VENUE, cfg.venue)}` : t(L("Online", "Online"))], [L("Gastgeber", "Host"), by && by !== c.name ? by : L("Ein Veranstalter", "An organizer")], d.funder && d.funder.fee ? [L("Deine Gage", "Your fee"), cash(d.funder.fee)] : null])),
+              d.mishaps ? ig.line(d.mishaps.texts.map((x) => t(x)).join(" ") + (d.mishaps.cost ? ` ${signed(-d.mishaps.cost)}` : ""), "c-bad") : null,
               c.mutators && RLC.mutators ? ig.line(RLC.mutators.text(c.mutators)) : null,
               d.internal ? ig.line(cfg.nations ? L("Die Spiele der Nationalteams werden simuliert.", "The national teams' matches are simulated.") : L("Die Spiele deines Teams werden simuliert.", "Your team's matches are simulated."), "dim") : null,
             ],
           },
           right: {
             nodes: [
-              res && res.champion != null ? ig.panel(null, h("div", { class: "c-champ" }, mark(T1(res.champion)), h("b", null, nameOf(T1(res.champion))), h("small", null, res.runnerUp != null ? t(L("{s} im Final gegen {r}", "{s} in the final against {r}"), { s: res.score || "", r: nameOf(T1(res.runnerUp)) }) : "")), res.own ? ig.kv([[L("Dein Team", "Your team"), `${place(res.own.place)} · ${cash(res.own.prize)}`]]) : null, res.flop ? ig.line(L("Das Turnier gilt als Flop: das kostet Ansehen.", "The tournament counts as a flop: that costs reputation."), "c-bad") : null) : null,
+              res && res.champion != null ? ig.panel(null, h("div", { class: "c-champ" }, mark(T1(res.champion)), h("b", null, nameOf(T1(res.champion))), h("small", null, res.runnerUp != null ? t(L("{s} im Final gegen {r}", "{s} in the final against {r}"), { s: res.score || "", r: nameOf(T1(res.runnerUp)) }) : "")), res.own ? ig.kv([[L("Dein Team", "Your team"), `${place(res.own.place)} · ${cash(res.own.prize)}`]]) : null, res.real && res.real.fill != null ? ig.kv([[X().BIG.crowd, t(X().BIG.full, { p: res.real.fill })]]) : null, res.flop ? ig.line(L("Das Turnier gilt als Flop: das kostet Ansehen.", "The tournament counts as a flop: that costs reputation."), "c-bad") : null) : null,
               d.cancelled ? ig.panel(L("Abgesagt", "Cancelled"), ig.line(t(L("Am {d}. Zurück: {m}.", "On {d}. Refunded: {m}."), { d: day(d.cancelled.date), m: cash(d.cancelled.refund || 0) }))) : null,
               nextM ? ig.panel(L("Dein nächstes Spiel", "Your next match"), h("div", { class: "c-solo1" }, match({ ...one(nextM), key: "comp/tnext" }))) : null,
               open ? [ig.panel(L("Einladung an dein Team", "Invitation to your team"), ig.line(t(L("{h} lädt dich ein. Antwort bis {d}.", "{h} invites you. Answer by {d}."), { h: d.host.name, d: day(open.answerOn) }))), btns(ig.btn2("comp/ti/y", "check", d.mixed && d.mixed.kind === "draft" ? L("Zusagen und draften", "Accept and draft") : L("Zusagen", "Accept"), () => answer(true)), ig.btn2("comp/ti/n", "close", L("Absagen", "Decline"), () => answer(false)))] : null,
@@ -2172,6 +2190,19 @@ module.exports = function activate(ctx) {
   const swRow = (key, title, sub, on, run, i) => ig.row({ key, i, title, sub, run, side: h("i", { class: ["c-switch", on && "on"] }) });
   const clampTo = (x, a, b) => Math.max(a, Math.min(b, x));
 
+  /** an open qualifier in front of the main event */
+  const qualiPanel = (page) => {
+    const { st, cfg: c, pv } = W;
+    const B = X().BIG;
+    const totals = (st.totals || []).filter((n) => n >= c.size * 2);
+    if (c.nations || c.size < 8 || !totals.length) return null;
+    return ig.panel(B.quali, optRow("comp/w/quali", [{ id: 0, title: B.none }, ...totals.map((n) => ({ id: n, title: String(n) }))], c.quali || 0, (n) => set(page, (x) => (x.quali = n))), ig.line(c.quali && pv && pv.quali ? t(B.qualiHint, { n: pv.quali.entrants, s: pv.quali.slots }) : B.qualiNone, "dim"), c.quali ? swRow("comp/w/qhalf", B.half, B.halfHint, !!c.qualiHalf, () => set(page, (x) => (x.qualiHalf = !x.qualiHalf))) : null);
+  };
+  /** the wizard's place in words: "LAN · London" */
+  const whereOf = (c) => { const v = c.lan && c.site ? (W.st.venues || []).find((x) => x.id === c.site) : null; return !c.lan ? t(L("Online", "Online")) : `LAN · ${v ? v.city : word(X().VENUE, c.venue)}`; };
+  /** what the user should know about his money before he pays */
+  const moneyWarnings = () => (W.pv && W.host === "self" ? W.pv.warnings.filter((w) => w.key === "mostMoney" || w.key === "restShort") : []);
+
   const fieldEdit = (page) => ({
     title: L("Teilnehmer", "Field"),
     view: () => {
@@ -2189,6 +2220,7 @@ module.exports = function activate(ctx) {
         left: {
           nodes: [
             ig.panel(null, stepRow("comp/w/size", L("Teams", "Teams"), c.size, () => set(page, (x) => (x.size = sizes[clampTo(si - 1, 0, sizes.length - 1)])), () => set(page, (x) => (x.size = sizes[clampTo(si + 1, 0, sizes.length - 1)]))), optRow("comp/w/ts", [3, 2, 1].map((n) => ({ id: n, title: `${n}v${n}`, off: c.nations && n !== 3 })), c.teamSize, (n) => set(page, (x) => (x.teamSize = n))), c.nations ? ig.line(L("Nationalteams mit ihren besten drei Spielern. Ihre Spiele werden simuliert.", "National teams with their best three players. Their matches are simulated."), "dim") : c.teamSize < 3 && st.smallSim ? ig.line(L("Die Spiele deines Teams werden simuliert.", "Your team's matches are simulated."), "dim") : null),
+            qualiPanel(page),
             !c.nations && st.hostTeamId != null ? swRow("comp/w/own", L("Mein Team spielt mit", "My team plays"), L("Es sagt immer zu", "It always accepts"), c.includeOwn, () => set(page, (x) => (x.includeOwn = !x.includeOwn))) : null,
             c.nations ? null : h("div", { class: "g-hd" }, t(L("Wer eingeladen wird", "Who gets invited"))),
             c.nations ? null : h("div", { class: "g-cards g-rows" }, Object.keys(X().INVITE).map((k, i) => ig.row({ key: "comp/w/inv/" + k, i, cls: c.invite.mode === k ? "c-chosen" : "", title: X().INVITE[k], sub: X().INVITE_HINT[k], side: c.invite.mode === k ? ctx.icon("check", 24) : null, run: () => set(page, (x) => { x.invite.mode = k; if (k === "regions" && !x.invite.regions.length && homeRegion()) x.invite.regions = [homeRegion()]; }) }))),
@@ -2292,11 +2324,39 @@ module.exports = function activate(ctx) {
       const pick = (map, key, on, fn) => Object.keys(map).map((k, i) => ig.row({ key: `comp/w/${key}/${k}`, i, cls: on === k ? "c-chosen" : "", title: map[k][0], sub: map[k][1], side: on === k ? ctx.icon("check", 24) : null, run: () => set(page, (x) => fn(x, k), false) }));
       return {
         title: L("Austragung", "Where"), sub: theName(),
-        left: { nodes: [h("div", { class: "g-cards g-rows" }, ig.row({ key: "comp/w/online", first: !c.lan, cls: !c.lan ? "c-chosen" : "", art: ctx.icon("globe", 30), title: L("Online", "Online"), sub: L("Günstig, keine Halle, keine Tickets.", "Cheap, no venue, no tickets."), side: c.lan ? null : ctx.icon("check", 24), run: () => set(page, (x) => (x.lan = false), false) }), ig.row({ key: "comp/w/lan", i: 1, first: c.lan, cls: c.lan ? "c-chosen" : "", art: ctx.icon("users", 30), title: L("LAN", "LAN"), sub: L("Halle, Reisen, Tickets: teurer, mehr Prestige.", "Venue, travel, tickets: dearer, more prestige."), side: c.lan ? ctx.icon("check", 24) : null, run: () => set(page, (x) => (x.lan = true), false) }), c.lan ? h("div", { class: "g-hd" }, t(L("Halle", "Venue"))) : null, c.lan ? pick(X().VENUE, "ven", c.venue, (x, k) => (x.venue = k)) : null)] },
+        left: { nodes: [h("div", { class: "g-cards g-rows" }, ig.row({ key: "comp/w/online", first: !c.lan, cls: !c.lan ? "c-chosen" : "", art: ctx.icon("globe", 30), title: L("Online", "Online"), sub: L("Günstig, keine Halle, keine Tickets.", "Cheap, no venue, no tickets."), side: c.lan ? null : ctx.icon("check", 24), run: () => set(page, (x) => (x.lan = false), false) }), ig.row({ key: "comp/w/lan", i: 1, first: c.lan, cls: c.lan ? "c-chosen" : "", art: ctx.icon("users", 30), title: L("LAN", "LAN"), sub: L("Halle, Reisen, Tickets: teurer, mehr Prestige.", "Venue, travel, tickets: dearer, more prestige."), side: c.lan ? ctx.icon("check", 24) : null, run: () => set(page, (x) => (x.lan = true), false) }), c.lan ? h("div", { class: "g-hd" }, t(L("Halle", "Venue"))) : null, c.lan ? pick(X().VENUE, "ven", c.site ? "" : c.venue, (x, k) => ((x.venue = k), delete x.site)) : null, c.lan && (W.st.venues || []).length ? ig.row({ key: "comp/w/places", i: 5, cls: c.site ? "c-chosen" : "", art: ctx.icon("globe", 30), title: X().BIG.places, sub: c.site ? `${((W.st.venues || []).find((v) => v.id === c.site) || {}).city} · ${((W.st.venues || []).find((v) => v.id === c.site) || {}).name}` : L("Hallen und Stadien in echten Städten", "Halls and stadiums in real cities"), side: ctx.icon("chevron", 22), run: () => page.open(placeEdit(page)) }) : null)] },
         right: { nodes: [h("div", { class: "g-hd" }, t(L("Produktion", "Production"))), h("div", { class: "g-cards g-rows" }, pick(X().PRODUCTION, "prod", c.production, (x, k) => (x.production = k))), ig.panel(null, stepRow("comp/w/fee", L("Startgeld pro Team", "Entry fee per team"), c.entryFee ? cash(c.entryFee) : L("keines", "none"), () => set(page, (x) => (x.entryFee = Math.max(0, x.entryFee - fee)), false), () => set(page, (x) => (x.entryFee = x.entryFee + fee), false)))] },
       };
     },
   });
+  /** the venues of the list: the regions as tabs, a venue with its numbers on the right */
+  const placeEdit = (page) => {
+    const list = W.st.venues || [];
+    const regions = [...new Set(list.map((v) => v.region))];
+    const own = (list.find((v) => v.id === W.cfg.site) || {}).region || homeRegion();
+    return {
+      title: X().BIG.places,
+      part: regions.includes(own) ? own : regions[0],
+      parts: regions.map((r) => ({ id: r, title: (W.st.regions.find((x) => x.id === r) || {}).short || r.toUpperCase() })),
+      view: (v, part) => {
+        const { cfg: c, pv } = W;
+        const at = regions.includes(part) ? part : regions[0];
+        const days = (pv && pv.days) || 4;
+        const ld = ig.listDetail({
+          id: "comp/w/place/" + at,
+          items: list.filter((x) => x.region === at),
+          key: (x) => x.id,
+          row: (x) => ({ cls: c.site === x.id ? "c-chosen" : "", art: ctx.icon("globe", 30), title: x.name, sub: `${x.city} · ${t(X().PLACE[x.kind])}`, side: c.site === x.id ? ctx.icon("check", 24) : nf(x.seats) }),
+          run: (x) => set(page, (y) => ((y.lan = true), (y.site = x.id)), false),
+          detail: (x) => {
+            const fill = c.site === x.id && pv && pv.eco.fill != null ? Math.round(pv.eco.fill * 100) : null;
+            return ig.panel(x.name, ig.kv([[L("Stadt", "City"), x.city], [L("Plätze", "Seats"), nf(x.seats)], [L("Miete und Aufbau", "Rent and build"), cash(x.setup + x.day * days)], [L("Ticket", "Ticket"), cash(x.price)]]), fill == null ? ig.line(X().BIG.placesHint, "dim") : ig.line(t(fill < 50 ? X().BIG.empty : X().BIG.fill, { p: fill }), fill < 50 ? "c-bad" : "c-ok"));
+          },
+        });
+        return { title: X().BIG.places, sub: theName(), left: { nodes: [ig.scroll("comp/w/place", ld.list)] }, right: { nodes: [ld.detail] } };
+      },
+    };
+  };
   const prizeEdit = (page) => ({
     title: L("Preisgeld", "Prize pool"),
     view: () => {
@@ -2311,7 +2371,8 @@ module.exports = function activate(ctx) {
         title: L("Preisgeld", "Prize pool"), sub: theName(),
         left: {
           nodes: [
-            ig.panel(null, h("b", { class: ["c-prize", c.prize < min && "c-bad"] }, cash(c.prize)), h("div", { class: "c-opts" }, btn("mm", "−" + cash(mag), -mag), btn("m", "−" + cash(mag / 4), -mag / 4), btn("p", "+" + cash(mag / 4), mag / 4), btn("pp", "+" + cash(mag), mag)), ig.line(t(L("Minimum für dieses Feld: {m}", "Minimum for this field: {m}"), { m: cash(min) }), c.prize < min ? "c-bad" : "dim"), min ? optRow("comp/w/pq", [1, 2, 5, 10].map((k) => ({ id: Math.round(min * k), title: cash(min * k) })), c.prize, (n) => set(page, (x) => (x.prize = n), false)) : null),
+            ig.panel(null, h("b", { class: ["c-prize", c.prize < min && "c-bad"] }, cash(c.prize)), h("div", { class: "c-opts" }, btn("mm", "−" + cash(mag), -mag), btn("m", "−" + cash(mag / 4), -mag / 4), btn("p", "+" + cash(mag / 4), mag / 4), btn("pp", "+" + cash(mag), mag)), ig.line(t(L("Minimum für dieses Feld: {m}", "Minimum for this field: {m}"), { m: cash(min) }), c.prize < min ? "c-bad" : "dim"), min ? optRow("comp/w/pq", [1, 2, 5, 10].map((k) => ({ id: Math.round(min * k), title: cash(min * k) })), c.prize, (n) => set(page, (x) => (x.prize = n), false)) : null, btns(ig.btn2("comp/w/pz/amount", "edit", X().BIG.amount, async () => { const x = await write({ title: X().BIG.amount, value: String(c.prize || ""), num: true, max: 12, ok: L("Übernehmen", "Apply") }); const n = x == null ? null : TR().amountOf(x); if (n != null) set(page, (y) => (y.prize = n), false); })), moneyWarnings().map((w) => ig.line(w.text, "c-bad"))),
+            c.size >= 8 && !c.nations && W.host !== "organizer" ? swRow("comp/w/honours", X().BIG.honours, X().BIG.honoursHint, c.honours !== false, () => set(page, (x) => (x.honours = x.honours === false), false)) : null,
             h("div", { class: "g-hd" }, t(L("Verteilung", "Distribution"))),
             h("div", { class: "g-cards g-rows" }, Object.keys(X().DIST).map((k, i) => ig.row({ key: "comp/w/dist/" + k, i, cls: c.dist === k ? "c-chosen" : "", title: X().DIST[k][0], sub: X().DIST[k][1], side: c.dist === k ? ctx.icon("check", 24) : null, run: () => set(page, (x) => { x.dist = k; if (k === "custom" && (!x.custom || x.custom.reduce((a, b) => a + b, 0) !== 100)) x.custom = null; }, false) }))),
           ],
@@ -2325,7 +2386,7 @@ module.exports = function activate(ctx) {
     view: () => {
       const { pv } = W;
       const org = pv.organized || { used: 0, max: 3 };
-      const items = [{ id: "self", icon: "coin", name: L("Du selbst", "Yourself"), sub: t(L("Anzahlung {m}", "Deposit {m}"), { m: cash(pv.eco.deposit) }) }, { id: "organizer", icon: "trophy", name: L("Ein Veranstalter", "An organizer"), sub: t(L("Diese Saison {n} von {m}", "This season {n} of {m}"), { n: org.used, m: org.max }) }, ...(pv.hosts || []).map((o) => ({ id: o.id, o, icon: { sponsor: "briefcase", coach: "user", creator: "star" }[o.kind] || "users", name: o.name, sub: o.kindText + (o.sub ? ` · ${o.sub}` : "") }))];
+      const items = [{ id: "self", icon: "coin", name: L("Du selbst", "Yourself"), sub: `${t(L("Jetzt zu zahlen", "To pay now"))}: ${cash(pv.eco.deposit)}` }, { id: "organizer", icon: "trophy", name: L("Ein Veranstalter", "An organizer"), sub: t(L("Diese Saison {n} von {m}", "This season {n} of {m}"), { n: org.used, m: org.max }) }, ...(pv.hosts || []).map((o) => ({ id: o.id, o, icon: { sponsor: "briefcase", coach: "user", creator: "star" }[o.kind] || "users", name: o.name, sub: o.kindText + (o.sub ? ` · ${o.sub}` : "") }))];
       const ld = ig.listDetail({
         id: "comp/w/host",
         items,
@@ -2333,7 +2394,7 @@ module.exports = function activate(ctx) {
         row: (x) => ({ cls: W.host === x.id ? "c-chosen" : "", art: ctx.icon(x.icon, 30), title: x.name, sub: x.sub, side: W.host === x.id ? ctx.icon("check", 26) : x.o ? tag(x.o.blocked ? (x.o.blocked === "pending" ? L("Anfrage offen", "Request open") : L("Noch nicht wieder", "Not again yet")) : x.o.bandText, x.o.blocked || x.o.band < 2 ? "bad" : x.o.band > 2 ? "good" : "gold") : null }),
         run: (x) => { W.host = x.id; page.draw(); changed(page); },
         detail: (x) => {
-          if (x.id === "self") return ig.panel(x.name, ig.big([{ label: L("Anzahlung jetzt", "Deposit now"), value: cash(pv.eco.deposit), cls: "c-mid" }, { label: L("Rest am ersten Tag", "Rest on the first day"), value: cash(pv.eco.rest), cls: "c-mid" }]), ig.line(L("Du trägst Kosten und Risiko, die Einnahmen gehören dir.", "You carry the costs and the risk, the income is yours.")), pv.funds < pv.eco.deposit ? ig.line(t(L("Du hast {m}: zu wenig.", "You have {m}: not enough."), { m: cash(pv.funds) }), "c-bad") : null, ig.line(L("Sponsoren und Startgelder verrechnen sich mit der Restzahlung; Tickets, Stream und Merch kommen nach dem Turnier.", "Sponsors and entry fees are set against the rest; tickets, stream and merch come after the tournament."), "dim"));
+          if (x.id === "self") return ig.panel(x.name, ig.big([{ label: L("Jetzt zu zahlen", "To pay now"), value: cash(pv.eco.deposit), cls: "c-mid" }, { label: L("Rest am ersten Tag", "Rest on the first day"), value: cash(pv.eco.rest), cls: "c-mid" }]), ig.line(L("Du trägst Kosten und Risiko, die Einnahmen gehören dir.", "You carry the costs and the risk, the income is yours.")), pv.funds < pv.eco.deposit ? ig.line(t(L("Du hast {m}: zu wenig.", "You have {m}: not enough."), { m: cash(pv.funds) }), "c-bad") : null, ig.line(L("Sponsoren und Startgelder verrechnen sich mit der Restzahlung; Tickets, Stream und Merch kommen nach dem Turnier.", "Sponsors and entry fees are set against the rest; tickets, stream and merch come after the tournament."), "dim"));
           if (x.id === "organizer") return [ig.panel(x.name, ig.kv([[L("Du zahlst", "You pay"), cash(0), "good"], [L("Name", "Name"), W.organizer || theName()]]), ig.line(L("Der Veranstalter bezahlt Preisgeld und Kosten, dein Team spielt mit. Du bekommst nur das Preisgeld deines Platzes.", "The organizer pays the prize pool and the costs, your team plays. You only get the prize money of your place."))), btns(ig.btn2("comp/w/oname", "edit", L("Name des Veranstalters", "Organizer's name"), async () => { const k = await write({ title: L("Name des Veranstalters", "Organizer's name"), value: W.organizer, max: 40, ok: L("Übernehmen", "Apply") }); if (k != null) { W.organizer = k; page.draw(); } }))];
           const o = x.o;
           const stop = hostStop(o);
@@ -2380,7 +2441,7 @@ module.exports = function activate(ctx) {
         ...head,
         left: {
           nodes: [
-            h("div", { class: "g-cards g-rows" }, row("champion", L("Titel für den Sieger", "Title for the winner"), `${theName()} Champion`, 0), row("finalist", L("Titel für den Finalisten", "Title for the finalist"), `${theName()} Finalist`, 1), row("participant", L("Titel für alle Teilnehmer", "Title for everybody who plays"), t(L("Keiner", "None")), 2)),
+            h("div", { class: "g-cards g-rows" }, row("champion", L("Titel für den Sieger", "Title for the winner"), `${theName()} Champion`, 0), row("finalist", L("Titel für den Finalisten", "Title for the finalist"), `${theName()} Finalist`, 1), row("semifinalist", X().BIG.semi, `${theName()} Semifinalist`, 2), row("participant", L("Titel für alle Teilnehmer", "Title for everybody who plays"), t(L("Keiner", "None")), 3)),
             h("div", { class: "g-k" }, t(L("Farbe des Siegertitels", "Colour of the winner's title"))),
             optRow("comp/w/look", X().LOOKS.map(([id, title]) => ({ id, title })), own.look || "gold", (id) => put("look", id)),
           ],
@@ -2408,16 +2469,16 @@ module.exports = function activate(ctx) {
       const full = org && pv.organized && pv.organized.used >= pv.organized.max;
       const stop = pv.errors.length ? pv.errors[0].text : o ? hostStop(o) : full ? t(L("Höchstens {n} solche Turniere pro Saison.", "At most {n} such tournaments a season."), { n: pv.organized.max }) : !org && pv.funds < pv.eco.deposit ? t(L("Zu wenig Geld für die Anzahlung", "Not enough money for the deposit")) : null;
       const bar = {
-        say: [stop ? h("span", { class: "c-bad" }, stop) : o ? t(L("{h} bezahlt", "{h} pays"), { h: o.name }) : org ? t(L("Der Veranstalter bezahlt", "The organizer pays")) : [t(L("Anzahlung ", "Deposit ")), h("strong", null, cash(pv.eco.deposit))]],
+        say: [stop ? h("span", { class: "c-bad" }, stop) : o ? t(L("{h} bezahlt", "{h} pays"), { h: o.name }) : org ? t(L("Der Veranstalter bezahlt", "The organizer pays")) : [`${t(L("Jetzt zu zahlen", "To pay now"))} `, h("strong", { class: moneyWarnings().length ? "c-bad" : "" }, cash(pv.eco.deposit))]],
         cta: { key: "comp/w/go", title: o ? L("Anfragen", "Send request") : org ? L("Eintragen", "Add") : L("Ankündigen", "Announce"), off: !!stop, run: () => go(page, o, org) },
       };
       const extra = btns([ig.btn2("comp/w/name", "edit", L("Name ändern", "Change name"), async () => { const x = await write({ title: L("Name des Turniers", "Tournament name"), value: c.name || "", hold: pv.name, max: 60, ok: L("Übernehmen", "Apply") }); if (x != null) { W.cfg.name = x; changed(page, false); } }), ig.btn2("comp/w/save", "save", L("Als Vorlage sichern", "Save as template"), async () => { const x = await write({ title: L("Als Vorlage sichern", "Save as a template"), value: theName(), max: 40 }); if (!x) return; const r = await TR().call("saveTemplate", { name: x, cfg: W.cfg }); if (r && r.ok) { W.st.templates = r.list; ctx.ui.toast(t(L("Vorlage gespeichert", "Template saved")), "success"); } })]);
       if (part === "eco") return { ...head, bar, left: { nodes: [ig.scroll("comp/w/eco", ig.panel(null, ecoRows(pv.eco)))] }, right: { nodes: [budget()] } };
       const rows = [
-        ["field", "users", L("Teilnehmer", "Field"), `${c.size} × ${vs(c)}${c.nations ? " · " + t(L("Nationen", "nations")) : ""}`, fieldEdit],
+        ["field", "users", L("Teilnehmer", "Field"), `${c.quali ? c.quali + " → " : ""}${c.size} × ${vs(c)}${c.nations ? " · " + t(L("Nationen", "nations")) : ""}`, fieldEdit],
         ["format", "bracket", L("Format", "Format"), stepsOf(c), formatEdit],
         ["dates", "calendar", L("Termin", "Dates"), days(pv.startDate || c.startDate, pv.endDate), dateEdit],
-        ["where", "globe", L("Austragung", "Where"), c.lan ? `LAN · ${word(X().VENUE, c.venue)}` : t(L("Online", "Online")), venueEdit],
+        ["where", "globe", L("Austragung", "Where"), whereOf(c), venueEdit],
         ["prize", "medal", L("Preisgeld", "Prize pool"), cash(c.prize), prizeEdit],
         ["host", "coin", L("Wer bezahlt?", "Who pays?"), o ? o.name : org ? t(L("Ein Veranstalter", "An organizer")) : t(L("Du selbst", "Yourself")), hostEdit],
         ...(pv.official && !org ? [["official", "star", L("Anerkannter Veranstalter", "Recognized organizer"), officialSub(), officialEdit]] : []),
@@ -2429,13 +2490,13 @@ module.exports = function activate(ctx) {
     const eco = W.pv.eco;
     const o = theHost();
     const theirs = o || W.host === "organizer";
-    return ig.panel(L("Budget", "Budget"), theirs ? ig.big([{ label: L("Du zahlst", "You pay"), value: cash(0), cls: "c-mid c-ok" }]) : ig.big([{ label: L("Erwartetes Ergebnis", "Expected result"), value: h("span", { class: eco.netExp >= 0 ? "c-ok" : "c-bad" }, signed(eco.netExp)), sub: `${signed(eco.netLow)} … ${signed(eco.netHigh)}` }]), ig.kv([[L("Kosten", "Costs"), cash(eco.cost)], [L("Einnahmen", "Income"), `${cash(eco.incomeLow)} – ${cash(eco.incomeHigh)}`], theirs ? null : [L("Verfügbar", "Available"), cash(W.pv.funds), W.pv.funds < eco.deposit ? "bad" : ""], o ? [L("Chance", "Chance"), o.bandText] : null, [L("Zuschauer", "Viewers"), "Ø " + nf(eco.viewers)]]));
+    return ig.panel(L("Budget", "Budget"), theirs ? ig.big([{ label: L("Du zahlst", "You pay"), value: cash(0), cls: "c-mid c-ok" }]) : ig.big([{ label: L("Erwartetes Ergebnis", "Expected result"), value: h("span", { class: eco.netExp >= 0 ? "c-ok" : "c-bad" }, signed(eco.netExp)), sub: `${signed(eco.netLow)} … ${signed(eco.netHigh)}` }]), ig.kv([[L("Kosten", "Costs"), cash(eco.cost)], [L("Einnahmen", "Income"), `${cash(eco.incomeLow)} – ${cash(eco.incomeHigh)}`], theirs ? null : [L("Verfügbar", "Available"), cash(W.pv.funds), W.pv.funds < eco.deposit ? "bad" : ""], o ? [L("Chance", "Chance"), o.bandText] : null, [L("Zuschauer", "Viewers"), "Ø " + nf(eco.viewers)], eco.risk && !theirs ? [X().BIG.risk, Math.round(eco.risk * 100) + " %"] : null]), theirs ? null : moneyWarnings().map((w) => ig.line(w.text, "c-bad")), W.pv.brands && !theirs ? ig.line(W.pv.brands === "yes" ? X().BIG.brandsYes : X().BIG.brandsNo, "dim") : null);
   };
   const go = async (page, o, org) => {
     const eco = W.pv.eco;
     const yes = o
       ? await ask(o.name, t(L("{h} bekommt deine Anfrage für {n}. Die Antwort kommt in ein paar Tagen per Mail; bis dahin zahlst du nichts.", "{h} gets your request for {n}. The answer comes by mail in a few days; until then you pay nothing."), { h: o.name, n: theName() }), L("Anfrage senden", "Send request"))
-      : await ask(theName(), org ? L("Der Veranstalter bezahlt alles, die Einladungen gehen sofort raus.", "The organizer pays for everything, the invitations go out right away.") : t(L("Jetzt werden {d} als Anzahlung fällig, am ersten Tag {r}. Die Einladungen gehen sofort raus.", "{d} is due now as a deposit, {r} on the first day. The invitations go out right away."), { d: cash(eco.deposit), r: cash(eco.rest) }) + (RLC.mutators && W.cfg.includeOwn !== false && !W.pv.internal ? RLC.mutators.line("cup", " ") : ""), org ? L("Eintragen", "Add") : L("Ankündigen", "Announce"));
+      : await ask(theName(), org ? L("Der Veranstalter bezahlt alles, die Einladungen gehen sofort raus.", "The organizer pays for everything, the invitations go out right away.") : t(L("Jetzt zahlst du {d}: das ganze Preisgeld und die Anzahlung. Am ersten Tag kommen {r} dazu. Die Einladungen gehen sofort raus.", "You pay {d} now: the whole prize pool and the deposit. {r} more on the first day. The invitations go out right away."), { d: cash(eco.deposit), r: cash(eco.rest) }) + moneyWarnings().map((w) => " " + w.text).join("") + (RLC.mutators && W.cfg.includeOwn !== false && !W.pv.internal ? RLC.mutators.line("cup", " ") : ""), org ? L("Eintragen", "Add") : L("Ankündigen", "Announce"));
     if (!yes || W.busy) return;
     W.busy = true;
     const r = await (o ? TR().call("askHost", { cfg: W.cfg, host: o.id }) : TR().call("announce", org ? { cfg: W.cfg, organizer: W.organizer || "" } : { cfg: W.cfg })).catch((e) => ({ text: e.message }));

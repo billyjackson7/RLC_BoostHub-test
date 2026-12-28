@@ -4,6 +4,7 @@ const T = require("./logic");
 const C = require("./circuit");
 const MIX = require("./mixed");
 const OFF = require("./official");
+const BIG = require("./big");
 const SEASON = require("./season");
 const LINE = require("./lineup");
 const { addDays } = require("../ewc/engine").dates;
@@ -99,6 +100,8 @@ module.exports = function activate(ctx) {
     swiss: { de: "Swiss", en: "Swiss" },
     upper: { de: "Upper Bracket", en: "Upper bracket" },
     lower: { de: "Lower Bracket", en: "Lower bracket" },
+    r128: { de: "1/64-Final", en: "Round of 128" },
+    r64: { de: "1/32-Final", en: "Round of 64" },
     r32: { de: "Sechzehntelfinal", en: "Round of 32" },
     r16: { de: "Achtelfinal", en: "Round of 16" },
     quarter: { de: "Viertelfinal", en: "Quarter-final" },
@@ -591,6 +594,7 @@ module.exports = function activate(ctx) {
       fx,
       scale: moneyScale(state),
       sponsorMails: ctx.settings.get("sponsorMails", state) !== false,
+      mishaps: ctx.settings.get("mishaps", state) !== false,
       rand: (key) => ctx.career.rand(key),
       info: (t) => {
         if (!infos.has(t.id)) infos.set(t.id, infoFor(state, t));
@@ -998,6 +1002,8 @@ module.exports = function activate(ctx) {
       playerId: h.playerId,
       career: h.career,
       ownTours: own,
+      funds: funds(state),
+      renown: safe("name", () => T.reputation(whoOf(state).rep).rep, 0),
       rand: ctx.career.rand(`tour:plan:${state.currentDate}`),
       official: isMember() ? null : data.official || null,
     };
@@ -1052,6 +1058,8 @@ module.exports = function activate(ctx) {
       presets,
       presetKeys: T.PRESET_KEYS,
       sizes: T.SIZES,
+      totals: BIG.TOTALS,
+      venues: BIG.venues().map((v) => ({ id: v.id, region: v.region, kind: v.kind, city: v.city, name: v.name, seats: v.cap, price: Math.round(v.price * scale), setup: Math.round(v.setup * scale), day: Math.round(v.day * scale) })),
       minLead: T.MIN_LEAD,
       seasonEnd: T.seasonEnd(state, cal),
       calendar: cal.map((e) => ({ id: e.id, kind: e.kind, name: e.name, startDate: e.startDate, endDate: e.endDate, big: !!e.big })),
@@ -1079,7 +1087,7 @@ module.exports = function activate(ctx) {
     return {
       cfg: pv.cfg,
       errors: pv.errors.map((k) => ({ key: k, text: checkText(k, Object.assign({}, pv.vars, { min: money(pv.vars.min || 0), date: pv.vars.date ? date(pv.vars.date) : "" })) })),
-      warnings: pv.warnings.map((k) => ({ key: k, text: checkText(k, {}) })),
+      warnings: pv.warnings.map((k) => ({ key: k, text: checkText(k, pv.vars) })),
       stages: pv.stages.map((s) => ({ key: s.key, type: s.type, days: s.days, autoDays: s.autoDays, waves: s.waves, expect: s.expect, groups: s.groups, advance: s.advance, wins: s.wins, losses: s.losses })),
       days: pv.days,
       startDate: pv.startDate,
@@ -1091,7 +1099,11 @@ module.exports = function activate(ctx) {
         return { id, name: c.name, abbrev: c.abbrev, region: c.region, rank: c.rank, level: c.level, own: id === pctx.ownId };
       }),
       reserve: pv.invites.reserve.length,
-      eco: { costs: eco.costs, income: eco.income, cost: eco.cost, incomeLow: eco.incomeLow, incomeExp: eco.incomeExp, incomeHigh: eco.incomeHigh, netLow: eco.netLow, netExp: eco.netExp, netHigh: eco.netHigh, deposit: eco.deposit, rest: eco.rest, minPrize: eco.minPrize, viewers: eco.viewers, attendance: eco.attendance },
+      eco: { costs: eco.costs, income: eco.income, cost: eco.cost, incomeLow: eco.incomeLow, incomeExp: eco.incomeExp, incomeHigh: eco.incomeHigh, netLow: eco.netLow, netExp: eco.netExp, netHigh: eco.netHigh, deposit: eco.deposit, rest: eco.rest, minPrize: eco.minPrize, viewers: eco.viewers, attendance: eco.attendance, fill: eco.fill, risk: ctx.settings.get("mishaps", state) !== false ? eco.risk : 0 },
+      quali: pv.cfg.quali ? { entrants: pv.cfg.quali - pv.cfg.size + BIG.slotsOf(pv.cfg), slots: BIG.slotsOf(pv.cfg) } : null,
+      // big brands: "yes" (the host's name is enough), "no", or null (not a big tournament)
+      brands: BIG.isBig(pv.cfg) ? (pctx.renown >= BIG.BRAND_K.nameMin ? "yes" : "no") : null,
+      totals: BIG.totalsFor(pv.cfg),
       prizes: pv.prizes,
       funds: funds(state),
       internal: internal(state, { cfg: pv.cfg }),
@@ -1303,6 +1315,11 @@ module.exports = function activate(ctx) {
     const cfg = JSON.parse(JSON.stringify(tpl.cfg));
     cfg.prize = Math.round((cfg.prize || 0) * scale);
     cfg.entryFee = Math.round((cfg.entryFee || 0) * scale);
+    // a template of a career with more clubs
+    if (state && Array.isArray(state.teams) && !cfg.nations) {
+      const most = Math.max(T.MIN_FIELD, T.candidates(state, cfg.teamSize || 3).length);
+      if (cfg.size > most) cfg.size = T.SIZES.filter((n) => n <= most).pop();
+    }
     return { ok: true, cfg: T.normalize(cfg).cfg };
   });
   ctx.actions.register("deleteTemplate", (p) => {
