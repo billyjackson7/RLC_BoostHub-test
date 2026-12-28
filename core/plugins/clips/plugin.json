@@ -75,6 +75,7 @@
       "step": 1,
       "label": { "de": "Platz für Clips (GB)", "en": "Space for clips (GB)" },
       "description": { "de": "Ist der Platz voll, gehen die ältesten Clips. Markierte bleiben.", "en": "When it is full, the oldest clips go. Marked ones stay." }
-    }
+    },
+    { "key": "replays", "type": "action", "action": "replays", "label": { "de": "Replays deiner Matches", "en": "Replays of your matches" }, "button": { "de": "Öffnen", "en": "Open" } }
   ]
 }
