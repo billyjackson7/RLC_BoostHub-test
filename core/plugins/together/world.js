@@ -50,6 +50,8 @@ function worldOf(state) {
   // what the people of this world went through together (club.js), kept by this plugin in the same place
   if (own.together && own.together.data && own.together.data.book) w.book = own.together.data.book;
   w.boost = plugins;
+  // items in the garage: all, or an inventory of one's own (plugin inventory). The host decides, everybody has their own
+  w.items = ((state.rlcCore && state.rlcCore.settings && state.rlcCore.settings.inventory) || {}).mode || "all";
   // the host's own share of the prize money (the game keeps it with the event): not everybody's (prizes.js)
   if ((w.events || []).some((/** @type {any} */ e) => e && "myShare" in e)) w.events = w.events.map((/** @type {any} */ e) => (e && "myShare" in e ? (({ myShare, ...rest }) => rest)(e) : e));
   w.fixtures = (w.fixtures || []).map((/** @type {any} */ f) => {
@@ -117,6 +119,12 @@ function settle(state, world, pid, o = {}) {
     p.together = p.together || { v: 1, data: {} };
     p.together.data = { ...(p.together.data || {}), book: copy(world.book) };
     Prizes.shares(state, world.book, pid);
+  }
+  const items = ((state.rlcCore && state.rlcCore.settings && state.rlcCore.settings.inventory) || {}).mode || "all";
+  if ((world.items === "own" || world.items === "all") && world.items !== items) {
+    state.rlcCore = state.rlcCore || {};
+    const set = (state.rlcCore.settings = state.rlcCore.settings || {});
+    set.inventory = { ...set.inventory, mode: world.items };
   }
   if (world.boost && Object.keys(world.boost).length) {
     state.rlcCore = state.rlcCore || {};

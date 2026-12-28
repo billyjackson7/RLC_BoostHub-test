@@ -1,0 +1,61 @@
+# Item shop & inventory
+
+A career has everything in the garage, as always, or an inventory of its own: the setting "Items in the garage" (`mode`,
+per career, default "Everything is yours"). A new career can choose it on its last step (career-setup).
+
+## For other plugins
+
+```js
+const inv = ctx.services.has("inventory") ? ctx.services.get("inventory") : null;
+inv.mode(state);                       // "all" | "own"
+inv.owns(state, item);                 // always true in "all" and for a decal the player made or redeemed, and the free ones
+inv.add(state, item, { from });        // { ok, twice }; the caller saves (ctx.game.save())
+inv.items(state);                      // [{ kind, slot, id, from, date }]
+inv.worth(item);                       // its price in the money of the open career
+inv.pool();                            // every item that can be sold or dropped: [{ kind, slot, id, name, grade }];
+                                       // the same array until Rocket League's list changes: do not change it
+```
+
+An item is `{ kind: "game", slot, id, paint? }` (slot as in the garage) or `{ kind: "decal", id }`. Who owns an item has it
+in every paint. Grades: `uncommon`, `rare`, `very-rare`, `import`, `exotic`, `black-market`, from Rocket League's own
+quality; limited and legacy items are sorted in by their slot.
+
+## Prices
+
+| | Uncommon | Rare | Very rare | Import | Exotic | Black market |
+| --- | --- | --- | --- | --- | --- | --- |
+| player, real economy | $50 | $150 | $400 | $1,200 | $4,000 | $15,000 |
+| player, prospect economy (x10) | $500 | $1,500 | $4,000 | $12,000 | $40,000 | $150,000 |
+| club (manager), real economy (x5) | $250 | $750 | $2,000 | $6,000 | $20,000 | $75,000 |
+
+A body costs half as much again, a goal explosion a quarter more; antennas, toppers, engine sounds and anthems 60 %, finishes
+80 %.
+
+What that is in weeks of a whole wage (real economy, wheels, a decal or a boost):
+
+| | A week | Very rare | Import | Exotic | Black market |
+| --- | --- | --- | --- | --- | --- |
+| beginner: first contract on the Road to Pro | $550 | 0.7 | 2.2 | 7 | 27 |
+| starting pro | $1,300 | 0.3 | 0.9 | 3 | 12 |
+| top pro | $8,500 | - | 0.1 | 0.5 | 1.8 |
+| manager: the wage budget of a club rated 75 | $9,100 | 0.2 | 0.7 | 2.2 | 8 |
+
+Where the wages come from: the first contract is `offerFor` in road-to-pro/logic.js at level 62 (a free agent before it has
+no wage, only prize money); the pros' $1,300 and $7,000 to $10,000 stand in lifestyle/model.js, and so does the factor of
+the prospect economy ("roughly ten times"). A manager has no wage of their own: the money is the club's. What a club takes in
+a week, or starts with, is in the game and not in this repository, so its line is measured against a wage budget as
+historical/squads.js makes it, (rating - 40) x $260. That is a comparison, not an income. In the prospect economy the club's
+prices take the game's own factor (`FACILITY_LEGACY_SCALE`), else 30, as the staff's wages do (staff/main.js).
+
+## How it works
+
+- `model.js` holds everything without the game: grades, prices, the start set, the shop. The offers of a day come from
+  the career's seed and the date, so nothing is stored and nothing runs by itself.
+- What this Rocket League has comes from the service `car-items` (car-presets).
+- The lock itself is in car-presets (`keepOwned` in model.js): every way into a preset goes through `setData`, the garage,
+  codes, pros' looks and the editor inside Rocket League. What a preset wears already always stays.
+- Decals of the player's own library (made, earned, by code, free) belong to the player, not to a career: never in the pool,
+  never locked.
+- An item of the shop is on the car while its page is seen (`RLC.ingame.tryOn`, ingame/ui/p-garage.js, in the clock that
+  dresses the car anyway); nothing of that is saved.
+- In a career together the host's choice counts (together/world.js); everybody has their own items.

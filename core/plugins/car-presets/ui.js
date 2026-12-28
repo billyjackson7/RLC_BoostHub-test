@@ -1459,6 +1459,7 @@ module.exports = function activate(ctx) {
     body: L("Du behältst die Karosserie deines eigenen Autos: Einstellungen → Auto-Presets → \"Karosserie aus dem Preset tragen\" ist aus.", "You keep your own car's body: Settings → Car presets → \"Wear the preset's body\" is off."),
   };
   ctx.on("presets", (m) => {
+    if (m && m.kind === "locked") return void ctx.ui.toast(t(L("Teile, die dir nicht gehören, bleiben weg: {n}", "Parts you do not own were left out: {n}"), { n: m.n }), "error");
     // a preset was just put on and will not show: said here for the window and for the menu inside Rocket League
     if (m && m.kind === "rests") return void (m.why || []).forEach((/** @type {keyof typeof RESTS} */ k) => RESTS[k] && ctx.ui.toast(t(RESTS[k]), "error"));
     if (!m || !m.view || !m.view.data || !view || saveTimer) return;
@@ -1934,6 +1935,8 @@ module.exports = function activate(ctx) {
   }
 
   function choose(key, id) {
+    const inv = typeof RLC !== "undefined" && /** @type {any} */ (RLC).inventory; // (plugin inventory: not everything is theirs)
+    if (id > 0 && inv && !inv.owns(id) && current(key).id !== id) return void ctx.ui.toast(t(L("Gehört dir noch nicht. Neue Items gibt es im Shop.", "Not yours yet. The shop has new items.")));
     // a decal of Rocket League's takes your own off, on this team
     if (key === "decal") {
       const p = preset();

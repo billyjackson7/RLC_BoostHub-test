@@ -13,6 +13,7 @@
  *   rosterLock      no transfers before the first split is over (career-settings "firstSplitLock")
  *   matchLength     how long a career match lasts (career-settings)
  *   humanBots       weaker bots play like people (bot-tuning; every career)
+ *   items           everything in the garage, or an inventory of your own (inventory)
  *   roadToPro       a player career starts without a club, as a free agent (road-to-pro)
  *
  * The choices wait here ("pending") from the start button until the game makes the career (engine:generateLeague),
@@ -27,6 +28,7 @@ const SETTINGS = {
   matchLength: [3, 4, 5, 10],
   humanBots: [true, false],
   rlBots: ["off", "gold", "platinum", "diamond"],
+  items: ["all", "own"],
   roadToPro: [false, true],
   rtpPacing: ["realistic", "fast"],
   rtpAge: [13, 14, 15],
@@ -135,6 +137,7 @@ module.exports = function activate(ctx) {
         if (s.rosterLock !== undefined || s.matchLength || s.startMoney) call("career-settings", "configureNew", [state, { firstSplitLock: s.rosterLock, matchLength: s.matchLength, startMoney: s.startMoney }], "career settings");
         if (s.humanBots !== undefined) call("bot-ranks", "setHumanBots", [s.humanBots], "bots");
         if (s.rlBots !== undefined) call("bot-ranks", "setRlBots", [s.rlBots], "Rocket League's bots");
+        if (s.items === "own") call("inventory", "configureNew", [state, { mode: s.items }], "inventory");
         // a player career that starts without a club (road-to-pro): last, once the rest of the career is set
         if (s.roadToPro === true) {
           call(

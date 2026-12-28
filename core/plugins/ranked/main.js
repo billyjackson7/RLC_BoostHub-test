@@ -863,6 +863,7 @@ module.exports = function activate(ctx) {
       return;
     }
     const entry = W.userSeasonEnd(d.me, old, positions, placements(state), worth, reset, w.top);
+    ctx.events.emit("ranked:season-over", { state, season: old, level: E.titleLevel(w.top, entry.level) });
     // the user's titles: the season reward level reached and the final places (titles plugin)
     safe("season titles", () => {
       const ts = titlesSvc();
@@ -1785,7 +1786,7 @@ module.exports = function activate(ctx) {
     }
     // rankBefore/rankAfter (tier index), placed/placedNow and the known pros and creators across the table: the
     // stream chat (creator-hub) reacts to a rank up, a derank, the end of the placements and a pro in the lobby
-    ctx.events.emit("ranked:game", { clanMates: p.mates.filter((e) => e.kind === "p").map((e) => e.id), mode, lobbyTier, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null, rankBefore: out.rankBefore.i, rankAfter: out.rankAfter.i, placed, placedNow, vs: starsIn(p.opps) });
+    ctx.events.emit("ranked:game", { how: res.how, clanMates: p.mates.filter((e) => e.kind === "p").map((e) => e.id), mode, lobbyTier, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null, rankBefore: out.rankBefore.i, rankAfter: out.rankAfter.i, placed, placedNow, vs: starsIn(p.opps) });
     return result;
   }
 
