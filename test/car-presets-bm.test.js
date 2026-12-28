@@ -606,6 +606,68 @@ test("bm main: the controls setting for career matches goes to the plugin as mat
   }
 });
 
+test("bm link: hub.json is this process's own, armed.json goes with the command that arms a match", () => {
+  const p = link.paths(tmp("hub-files"));
+  assert.equal(link.ownHub(p), false);
+  link.writeHub(p, true, 5000);
+  assert.deepEqual(link.readJson(p.hub), { v: 1, kind: "rlcareercore-hub", at: 5000, pid: process.pid, marks: true });
+  assert.equal(link.ownHub(p), true);
+  // another BoostHub took over (a restart: the old one closes after the new one started): it keeps its file
+  link.writeJsonAtomic(p.hub, { v: 1, kind: "rlcareercore-hub", at: 6000, pid: process.pid + 1, marks: true });
+  link.removeHub(p);
+  assert.ok(fs.existsSync(p.hub));
+  link.writeHub(p, false);
+  link.removeHub(p);
+  assert.ok(!fs.existsSync(p.hub));
+  link.removeHub(p); // not there: nothing happens
+
+  assert.equal(link.arms(["rcon_refresh_allowed", "rlcareer_arm 12 size=2", "rlcareer_watch_match \"A;B\" play"]), true);
+  assert.equal(link.arms(["rlcareer_disarm"]), false);
+  assert.equal(link.arms(["rcon_refresh_allowed", "rlcareer_locker"]), false);
+  assert.equal(link.arms([]), false);
+  assert.equal(link.arms(undefined), false);
+});
+
+test("bm main: a match BoostHub arms is marked before its commands go out; no other command is", async () => {
+  const around = {};
+  const hooks = { has: (id) => id === "main:rconSend", after() {}, around: (id, fn) => (around[id] = fn) };
+  const g = hubWithBakkes({}, null, hooks);
+  try {
+    const hook = around["main:rconSend"];
+    const arm = ["rcon_refresh_allowed", "rlcareer_arm 7", 'rlcareer_watch_match "A;B" play'];
+    // our plugin is not installed: nothing is written, the commands go out as they are
+    assert.equal(await hook(async () => "sent", arm, 12000), "sent");
+    assert.ok(!fs.existsSync(g.p.armed) && !fs.existsSync(g.p.hub));
+    // a BakkesMod with it (another folder: looked at anew at once)
+    const bm = tmp("hub-armed");
+    fs.mkdirSync(path.join(bm, "plugins"), { recursive: true });
+    fs.writeFileSync(path.join(bm, "plugins", install.DLL), "dll");
+    g.vars.bmDir = () => bm;
+    g.p = link.paths(bm);
+    // the mark is there when the commands go out, and BoostHub says that it runs
+    let seen = null;
+    const r = await hook(async (...a) => ((seen = [link.readJson(g.p.armed), link.readJson(g.p.hub), a]), "sent"), arm, 12000);
+    assert.equal(r, "sent");
+    assert.equal(seen[0].kind, "rlcareercore-armed");
+    assert.ok(Math.abs(Date.now() - seen[0].at) < 5000);
+    assert.equal(seen[1].pid, process.pid);
+    assert.equal(seen[1].marks, true);
+    assert.deepEqual(seen[2], [arm, 12000]);
+    // the plugin took it; other commands bring none back
+    fs.rmSync(g.p.armed);
+    await hook(async () => "sent", ["rcon_refresh_allowed", "rlcareer_locker"], 3000);
+    await hook(async () => "sent", ["rlcareer_disarm"]);
+    assert.ok(!fs.existsSync(g.p.armed));
+    // Rocket League was not reached: no mark stays for the next match, and the base game gets its error
+    await assert.rejects(hook(async () => Promise.reject(new Error("no connection")), arm, 12000), /no connection/);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(!fs.existsSync(g.p.armed));
+  } finally {
+    g.inst.deactivate();
+  }
+  assert.ok(!fs.existsSync(g.p.hub), "BoostHub closed: it says so");
+});
+
 test("bm notices: the spot of the match notices is one of eight, anything else is top centre", () => {
   const notices = require("../core/plugins/car-presets/notices");
   assert.deepEqual(notices.POSITIONS, ["top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right"]);

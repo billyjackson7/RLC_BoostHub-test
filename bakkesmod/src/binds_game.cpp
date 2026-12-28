@@ -15,7 +15,16 @@
 // match, or no match within 3 minutes of the hub taking the keys) and when the plugin unloads, every key we changed
 // gets back what it had, unless you bound it again yourself meanwhile. binds-active.json keeps that record while a
 // match runs, so a crash is repaired at the next start.
+//
+// All of this only for BoostHub (issue 132): we are loaded in every Rocket League, also in one that RL Career Hub
+// opened without BoostHub, and there its keys stay as it sets them. Who armed a match and whether BoostHub runs is
+// told by two files of the core, armed.json and hub.json (bindsSign, binds::ours). The hub's plugin arms by itself with
+// all 8 keys, whatever we did to them before, so nothing of ours stays behind in its matches.
 #include "plugin.h"
+
+#include <windows.h>
+
+#include <algorithm>
 
 #include "bakkesmod/wrappers/includes.h"
 
@@ -27,6 +36,25 @@ constexpr int64_t kNoMatchMs = 180000;  // the hub took its keys but no match ca
 fs::path cfgFile(const Mailbox& b) { return b.dir() / L"binds.json"; }
 fs::path userFile(const Mailbox& b) { return b.dir() / L"binds-user.json"; }
 fs::path recordFile(const Mailbox& b) { return b.dir() / L"binds-active.json"; }
+fs::path hubFile(const Mailbox& b) { return b.dir() / L"hub.json"; }
+fs::path markFile(const Mailbox& b) { return b.dir() / L"armed.json"; }
+
+/** the process that wrote a file at `at` still runs (not another one that got its number since) */
+bool processRuns(int pid, double at) {
+	if (pid <= 0) return false;
+	HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+	if (!h) return GetLastError() == ERROR_ACCESS_DENIED;  // it is there, started as administrator
+	DWORD code = 0;
+	FILETIME made{}, x{}, y{}, z{};
+	bool runs = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
+	if (runs && GetProcessTimes(h, &made, &x, &y, &z)) {
+		const uint64_t t = (static_cast<uint64_t>(made.dwHighDateTime) << 32) | made.dwLowDateTime;
+		const double ms = static_cast<double>(t / 10000) - 11644473600000.0;  // since 1601 -> since 1970
+		runs = ms <= at + 2000;
+	}
+	CloseHandle(h);
+	return runs;
+}
 
 Json bindsJson(const binds::Binds& b) {
 	Json j = Json::object();
@@ -72,7 +100,7 @@ void RLCareerCore::saveBindsRecord() {
 	}
 	Json j = Json::object();
 	j.set("ours", bindsJson(bdOurs_));
-	j.set("restore", bindsJson(bdRestore_));
+	j.set("restore", bindsJson(binds::recordOf(bdRestore_, bdUser_)));
 	j.set("at", static_cast<double>(nowMs()));
 	writeTextAtomic(recordFile(box_), j.dump(2));
 }
@@ -82,6 +110,44 @@ void RLCareerCore::loadMatchBinds() {
 	Json cfg = readJsonFile(cfgFile(box_));
 	if (cfg.isObject() && !binds::parse(cfg, &bdCfg_, &why)) logLine("binds: binds.json not read: " + why);
 	bdUser_ = bindsOf(readJsonFile(userFile(box_)));
+	auto text = readText(gameWrapper->GetBakkesModPath() / L"cfg" / L"binds.cfg");
+	if (!text) return;
+	// what every start puts on the keys: yours, known before a match can take them
+	binds::Binds cfgBinds = binds::fromCfg(*text), all = cfgBinds;
+	for (const std::string& k : binds::hubKeys()) all.emplace(k, "");
+	bdUser_ = binds::learn(bdUser_, all);
+	// or the keys of a match: BakkesMod wrote the file while one ran, and every start brings them back
+	if (binds::armedLook(cfgBinds)) bdStale_ = cfgBinds;
+}
+
+/** those keys off again, as soon as BakkesMod has set them: no match can be armed that early */
+void RLCareerCore::cleanStaleBinds() {
+	if (bdStale_.empty() || readBinds(binds::hubKeys()) != bdStale_) return;
+	std::vector<std::pair<std::string, std::string>> set;
+	for (auto& kv : bdStale_) {
+		auto known = bdUser_.find(kv.first);
+		set.push_back({kv.first, known == bdUser_.end() ? std::string() : known->second});
+	}
+	bdStale_.clear();
+	applyBinds(set);
+	logLine("binds: the keys of a match from last time were still in binds.cfg: put back (" + listOf(set) + ")");
+}
+
+/** what BoostHub says about the match the hub's plugin took its keys for (reads two small files) */
+binds::Sign RLCareerCore::bindsSign() {
+	binds::Sign s;
+	Json hub = readJsonFile(hubFile(box_));
+	s.alive = hub.isObject() && hub["kind"].str() == "rlcareercore-hub" && processRuns(hub["pid"].asInt(), hub["at"].asNumber());
+	s.marks = hub["marks"].asBool(true);
+	Json mark = readJsonFile(markFile(box_));
+	if (mark.isObject()) {
+		// for one match only: taken, so the next match without BoostHub does not find it
+		s.marked = binds::freshMark(mark, nowMs()) && mark["at"].asNumber() != bdMarkAt_;
+		bdMarkAt_ = mark["at"].asNumber();
+		removeFile(markFile(box_));
+	}
+	s.coop = !coopRole_.empty() && coopPhase_ != "ended" && coopPhase_ != "idle" && coopPhase_ != "left" && coopPhase_ != "failed";
+	return s;
 }
 
 void RLCareerCore::repairMatchBinds() {
@@ -94,6 +160,14 @@ void RLCareerCore::repairMatchBinds() {
 		for (auto& kv : restore) keys.push_back(kv.first);
 		std::vector<std::string> notes;
 		auto set = binds::planRestore(restore, ours, readBinds(keys), &notes);
+		if (binds::armedLook(readBinds(binds::hubKeys()))) {
+			// a match was armed in these first seconds: the hub's keys are its (it had ours from before the crash on
+			// them, the hub puts those back itself), only the keys you chose go back now
+			set.erase(std::remove_if(set.begin(), set.end(), [](const auto& kv) { return binds::isHubKey(kv.first); }), set.end());
+		}
+		if (bdUser_.empty())
+			for (auto& kv : restore)
+				if (binds::isHubKey(kv.first)) bdUser_[kv.first] = kv.second;
 		applyBinds(set);
 		std::error_code ec;
 		fs::remove(recordFile(box_), ec);
@@ -120,26 +194,42 @@ void RLCareerCore::handleMatchBinds(const Json& c) {
 }
 
 void RLCareerCore::bindsTick() {
-	if (!bdReady_) return;
+	if (!bdReady_) {
+		cleanStaleBinds();
+		return;
+	}
 	binds::Binds hub = readBinds(binds::hubKeys());
 	const bool holds = binds::hubHolds(hub);
 	const int64_t now = nowMs();
 
 	if (!bdActive_) {
-		if (!holds) {  // the hub's keys are yours now: remembered
+		binds::Binds user = binds::learn(bdUser_, hub);  // what is yours on them: remembered
+		if (user != bdUser_) {
+			bdUser_ = user;
+			writeTextAtomic(userFile(box_), bindsJson(user).dump(2));
+		}
+		if (!holds) {
 			bdHubHeld_ = false;
-			if (hub != bdUser_) {
-				bdUser_ = hub;
-				writeTextAtomic(userFile(box_), bindsJson(hub).dump(2));
-			}
+			bdLeft_.clear();
 			return;
 		}
-		if (!bdHubHeld_) {
+		// whose are they? Asked when they change, and once a second (BoostHub may open or arm later)
+		if (hub == bdLeft_ && now - bdLookedAt_ < 1000) return;
+		const binds::Sign sign = bindsSign();
+		bdLookedAt_ = now;
+		if (!binds::ours(hub, bdUser_, sign, false, false)) {
+			if (hub != bdLeft_ && binds::armedLook(hub)) logLine("binds: a match BoostHub did not start: its keys stay as RL Career Hub sets them");
+			bdLeft_ = hub;
+			bdHubHeld_ = true;
+			return;
+		}
+		if (!bdHubHeld_ || !bdLeft_.empty()) {
 			bdHubHeld_ = true;
 			std::string list;
 			for (auto& kv : hub) list += " " + kv.first + "=\"" + kv.second + "\"";
 			logLine("binds: the hub's plugin took its keys for a match:" + list);
 		}
+		bdLeft_.clear();
 		// ours for this match ("hub" too: the D-pad is always the player's, for quick chat)
 		binds::Binds cur = hub;
 		for (int a = 0; a < binds::kActions; a++)
@@ -149,14 +239,30 @@ void RLCareerCore::bindsTick() {
 		bdOurs_ = p.ours;
 		bdRestore_ = p.restore;
 		bdActive_ = true;
+		bdMarked_ = sign.marked;
 		bdSince_ = now;
 		bdSawMatch_ = false;
 		bdAgain_ = 0;
+		bdSeen_ = readBinds(binds::hubKeys());
 		saveBindsRecord();
 		logLine("binds: " + bdCfg_.mode + " keys for this match: " + listOf(p.set));
 		for (auto& n : p.notes) logLine("binds: " + n);
 		return;
 	}
+
+	// the hub's plugin changed its keys: for a match of BoostHub again, or one RL Career Hub armed without it
+	if (holds && hub != bdSeen_) {
+		const binds::Sign sign = bindsSign();
+		if (!binds::ours(hub, bdUser_, sign, true, bdMarked_)) {
+			leaveMatchBinds();
+			return;
+		}
+		if (sign.marked) {
+			bdMarked_ = true;
+			bdSince_ = now;  // this match has its own time to load
+		}
+	}
+	bdSeen_ = hub;
 
 	// a match with our keys: when it is over, they go back
 	const bool inMatch = where_ == Where::Offline || where_ == Where::Online;
@@ -179,9 +285,16 @@ void RLCareerCore::bindsTick() {
 		applyBinds(p.set);
 		for (auto& kv : p.ours) bdOurs_[kv.first] = kv.second;
 		for (auto& kv : p.restore) bdRestore_.emplace(kv.first, kv.second);
+		bdSeen_ = readBinds(binds::hubKeys());
 		saveBindsRecord();
 		if (++bdAgain_ <= 3) logLine("binds: the hub set its keys again: ours again (" + listOf(p.set) + ")");
 	}
+}
+
+/** our keys were on and RL Career Hub armed a match without BoostHub: its 8 keys are its, only yours go back */
+void RLCareerCore::leaveMatchBinds() {
+	for (const std::string& k : binds::hubKeys()) bdRestore_.erase(k);
+	endMatchBinds("a match BoostHub did not start: the hub's keys stay as it sets them");
 }
 
 void RLCareerCore::endMatchBinds(const char* why) {
@@ -192,6 +305,8 @@ void RLCareerCore::endMatchBinds(const char* why) {
 	auto set = binds::planRestore(bdRestore_, bdOurs_, readBinds(keys), &notes);
 	applyBinds(set);
 	bdActive_ = false;
+	bdMarked_ = false;
+	bdSeen_.clear();
 	bdOurs_.clear();
 	bdRestore_.clear();
 	saveBindsRecord();
