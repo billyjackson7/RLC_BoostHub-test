@@ -13,6 +13,9 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **A whole animated design of ours, for everybody,** first in the garage among your own decals as soon as you drive the Octane. No code and no download of its own. It can be given to team mates; painting on it is not possible.
 - A plugin of its own (free-decals 0.1.0, new; car-presets 0.5.7), so an update of the garage does not fetch it again.
 
+**Fix: a co-op friend was in the career twice** (Darkau) *(released in v0.3.0-beta.32; tested with two hubs; not seen in Rocket League)*
+- Every pairing made a player of its own, and the editor does not let a friend's player go. Pairings with the same person share one player now, a pairing that starts anew finds the old player again, and the second one of an older career can be removed in the editor (coop 0.6.8, editor 0.3.3).
+
 **Ranks of the time, clan tags for every team, sturdier bots and more** *(released in v0.3.0-beta.31; tests and the plugin's self test pass; most of it seen in Rocket League. Not seen there yet: a match of an event with a changed format, the heatmap of the analysis, the lively transfer market, moving decals in co-op)*
 - **Two menu designs, your choice.** "Standard" is the menu as you know it and stays the default. "Broadcast" is made by slipz: all menus along the top, tiles on the first screen and the week at a glance. At the first start of this version you are asked once, later you change it in the settings. Only the menu loads again for it, and only the chosen one is loaded.
 - **The menu runs in a window too** (issue 100): without the menu inside Rocket League, the hub shows the same menu in a window of its own, with everything it can do, the career together included. The old window is still there as a choice.
@@ -1782,6 +1785,9 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 **New**
 - **Apex, a free animated decal for the Octane.** Red, black and white, with an animation drawn just for it. It comes with this version: Garage, Car, pick the Octane, Decal, "Your own decals". Your team mates can wear it too, and friends with this version see it move.
+
+**Fixed**
+- **A friend was in the career twice** (Darkau). Whoever was paired twice with the same friend, for example because both had sent a code, got a second player. One friend is one player now, also after ending co-op and pairing again. A second one that is there already can be removed: Editor, Players, pick them, "Remove player". The one your friend plays with is protected.
 
 **Good to know**
 - Your own moving decals: Garage, Car, Decal, "New decal", then "Animated template", or paint one and open "Animation" on a layer.

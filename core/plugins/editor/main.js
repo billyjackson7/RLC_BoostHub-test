@@ -259,7 +259,7 @@ module.exports = function activate(ctx) {
   // a player: name, nation, role, injury; new players, and players taken out of the career
   clubAction("player.change", (state, data, q, g) => P.change(state, q, g));
   clubAction("player.create", (state, data, q, g) => P.create(state, q, g));
-  clubAction("player.remove", (state, data, q, g) => P.remove(state, q.id, g));
+  clubAction("player.remove", (state, data, q, g) => P.remove(state, q.id, g, (service("coop") || {}).double));
   clubAction("player.back", (state, data, q) => P.back(state, q.id));
   /** a whole region stronger or weaker */
   ctx.actions.register("region.set", (q) => {

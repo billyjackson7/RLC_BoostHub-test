@@ -562,6 +562,60 @@ test("co-op end to end: invite, the friend enters the code, both online, the fri
   }
 });
 
+test("co-op: a friend paired twice is one player in the career; ended and paired again they get it back; an old second one can go", async () => {
+  const relay = await fakeRelay();
+  const aGame = fakeGame(career("Darkau", 77));
+  const bGame = fakeGame(career("Kill-You", 71));
+  const a = hub(aGame, relay.url);
+  const b = hub(bGame, relay.url);
+  const friends = () => [...aGame.state().players].filter((p) => p.name === "Kill-You" && !p.retired);
+  const until2 = async (f) => { for (const end = Date.now() + 8000; Date.now() < end; await wait(40)) if (await f()) return true; return false; };
+  try {
+    // a's code, which b enters: b has a player at once
+    const first = await inv(a, "invite");
+    assert.equal((await inv(b, "redeem", { code: first.code })).ok, true);
+    assert.ok(await until2(() => friends().length === 1));
+    const pid = friends()[0].id;
+    // and b's code, which a enters: the same person, the same player
+    const second = await inv(b, "invite");
+    assert.equal((await inv(a, "redeem", { code: second.code })).ok, true);
+    assert.ok(await until2(async () => (await inv(a, "view")).mates.filter((m) => m.online && m.name === "Kill-You").length === 2));
+    const svc = a.services.get("coop");
+    assert.deepEqual(svc.friends({ make: true }).map((f) => f.playerId), [pid], "one friend, not two");
+    assert.deepEqual(friends().map((p) => p.id), [pid]);
+    assert.equal(svc.double(pid), null, "nothing to take away");
+
+    // one pairing ends: they are still a friend's player
+    assert.equal((await inv(a, "revoke", { id: first.id })).ok, true);
+    assert.ok(friends()[0].rlcCoop, "the other pairing goes on");
+    // the other one too: a player like any other, until they are paired again
+    const other = (await inv(a, "view")).mates.find((m) => m.name === "Kill-You");
+    assert.equal((await inv(a, "leave", { id: other.id })).ok, true);
+    assert.equal(friends()[0].rlcCoop, undefined);
+    const third = await inv(a, "invite");
+    assert.ok(await until2(async () => !(await inv(b, "view")).mates.length));
+    assert.equal((await inv(b, "redeem", { code: third.code })).ok, true);
+    assert.ok(await until2(() => friends()[0].rlcCoop));
+    await wait(300);
+    assert.deepEqual(friends().map((p) => p.id), [pid], "paired again: the same player");
+
+    // a career from before has two of them: only the one they do not live with may go
+    const s = aGame.state();
+    s.players.push({ ...JSON.parse(JSON.stringify(friends()[0])), id: 900, rating: 67 });
+    assert.equal(svc.double(pid).ok, false, "the one they play with stays");
+    assert.equal(svc.double(900).ok, true);
+    assert.ok(s.players.find((p) => p.id === 900).rlcCoop, "asked only");
+    assert.equal(svc.double(900, true).ok, true);
+    assert.equal(s.players.find((p) => p.id === 900).rlcCoop, undefined);
+    assert.equal(svc.friends()[0].playerId, pid);
+  } finally {
+    a.stop();
+    b.stop();
+    await wait(400);
+    await relay.close();
+  }
+});
+
 test("co-op: other plugins hear of the friend's party only when it changes, not on every relay or link status (beta.52 redrew the Ranked page all the time)", async () => {
   const relay = await fakeRelay();
   const hostGame = fakeGame(career("ikwy", 74));
