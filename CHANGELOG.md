@@ -1784,6 +1784,19 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.3.0-beta.34] – Two more free decals (2026-12-29)
+
+**New**
+- **Yozakura, free for everybody.** Cherry blossom under a gold moon, and the wind takes the petals along.
+- **Neon Skyline, free for everybody.** A city at night with a neon grid and a low sun.
+
+Both are for the Octane and lie beside Apex: Garage, Car, pick the Octane, Decal, "Your own decals". Your team mates can wear them too, and friends with this version see them move.
+
+**Good to know**
+- If you play together, everybody needs this version.
+
+---
+
 ## [0.3.0-beta.33] – Item shop, inventory, drops and codes (2026-12-29)
 
 **New**
