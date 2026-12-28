@@ -96,6 +96,13 @@ career. Found and fixed on the way:
   car's bot.toml has the command now.
 - After a series the program goes on running in the finished match and answers at once: only time in play is measured now.
 
+A second Bo3 the same morning with these fixes and games of two minutes: 1:2 and 0:4, the player's car standing still again.
+From the first kickoff on, watched as a client of RLBotServer: the three cars moved 0.03 to 0.06 s after it was released, in
+both games, and never stood still for longer than 0.4 s. One program per game, the first gone when the second was there. The
+strength now: 9 ticks late at an expected 15 ms, 16 to 17 ms measured, still right after the whistle. The next match of the
+career in the still open game, against a team with the usual bots: ChadGPT gone after two seconds, all five bots moving
+0.03 s after the kickoff.
+
 Not seen: the stand-ins in a real match (tested over sockets only), the scoreboard, a series against a person who plays.
 
 ## When it plays
