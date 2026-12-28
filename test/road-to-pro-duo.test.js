@@ -242,6 +242,8 @@ it("a trial is played side by side, and the contract is for both; on free agency
     assert.equal(new Set(club.playerIds).size, 7);
     assert.ok(!s.teams.some((t) => t.rlcFreeAgent));
     assert.ok(duo.scene().duo.moments.some((m) => m.kind === "sign" && m.x === "Kestrel"));
+    // Kestrel is one of the region's big clubs: Rank S in 6Mans for both (issue 125)
+    assert.deepEqual([duo.scene().six.rank, duo.scene().six.ranks["p:" + zen.id]], ["S", "S"]);
     const road = await until(async () => { const x = await duo.road(); return x.team.club ? x : null; }, "the friend's club");
     assert.equal(road.team.name, "Kestrel");
     assert.equal(road.team.inTeam, true);
@@ -396,6 +398,7 @@ it("a club's offer to the whole team: signed by both after the friend left the p
     assert.equal(res.ok, true, JSON.stringify(res));
     assert.equal(club.playerIds.length, 7, "never more than seven");
     for (const id of [s.userPlayerId, zen.id, bot.id]) assert.ok(club.playerIds.includes(id));
+    assert.deepEqual([r.six.rank, r.six.ranks["p:" + zen.id], r.six.ranks["p:" + bot.id]], ["S", "S", "S"], "the whole team that was signed (issue 125)");
     assert.ok(s.players.every((p) => p.teamId === -1 || s.teams.some((t) => t.id === p.teamId && t.playerIds.includes(p.id))));
     assert.ok(!s.teams.some((t) => t.rlcFreeAgent));
   } finally {
