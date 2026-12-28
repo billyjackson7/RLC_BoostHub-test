@@ -395,6 +395,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Car presets.** Up to 8 looks of your own (body, decal, wheels, boost, trail, goal explosion, paints), starting from a pro's look, in Kick Off as "My car".
   - New editor: the car in 3D on the left, the parts on the right, preview as you move onto them.
   - Club stickers, colours, paint finish and rims right on the car.
+  - 🛠️ **Away colours:** with club colours on, your car takes the club's second colour when the main one looks like the other team or is too close to the opponents'; or always the main one, or rather the second (setting).
   - 2D pictures of the parts in the list, on the tiles and next to the car, from your Rocket League's files. With the BakkesMod plugin, 4621 parts get their exact picture; without it, about every ninth.
   - Editor right in Rocket League (BakkesMod plugin), with a live look on the real car in freeplay: every car, decal, wheel, paint and colour is on the car at once, built the way Rocket League builds every car. *(checked in the game at 1920x1080 with keyboard and mouse)*
   - Every item has its picture: the ones Rocket League keeps closed are read by the game itself, once, in about three minutes.

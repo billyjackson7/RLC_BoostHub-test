@@ -301,7 +301,8 @@ const ITEM_LIMIT = 15; // the item mod code holds at most 15 items per team
  * opts:
  *   cat         the catalogue
  *   own         your own item mod setup (locker.decode of it), or null: kept for every slot the preset leaves free
- *   kit         { decalId, primary, secondary } when you wear your club's colours (the game's lockerKitFor), or null
+ *   kit         { decalId, primary, secondary } when you wear your club's colours (the game's lockerKitFor), or null;
+ *               with blue / orange { primary, secondary } when a team wears others (kit.js)
  *   drivenBody  the body in your Rocket League garage (0 = unknown)
  *   useBody     false: the preset's body is not worn
  *   wrapFits    (id, body) => is this decal of your own there, and made for this body?
@@ -368,8 +369,9 @@ function loadoutFor(preset, opts) {
 
     const ownColors = (ownSide && ownSide.colors) || null;
     let colors = ownColors;
-    if (kit && kit.primary) {
-      colors = { primary: kit.primary, secondary: kit.secondary || [255, 255, 255] };
+    const worn = kit && (kit[side] || kit);
+    if (worn && worn.primary) {
+      colors = { primary: worn.primary, secondary: worn.secondary || [255, 255, 255] };
       touched = true;
     } else if (preset && preset.colors) {
       // the same rule as the preview in Rocket League (preset.cpp teamLook) and the sheet (look.js colourSheet): the code

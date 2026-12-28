@@ -1120,7 +1120,7 @@ module.exports = function activate(ctx) {
         )
       );
     });
-    const cs = LOOK.colourSheet(p, { own: view.own, clubKit: kit });
+    const cs = LOOK.colourSheet(p, { own: view.own, clubKit: kit, side });
     const colour = (field, label) => {
       const c = cs[field];
       const from = c.from === "kit" ? (view.club ? view.club.name : t(L("Verein", "Club"))) : c.from === "own" ? t(L("deine eigene", "your own")) : c.from === "default" ? t(L("Standard von Rocket League", "Rocket League's default")) : null;
@@ -2081,6 +2081,10 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------- colours
 
+  const awayNote = L("Auf dieser Seite trägst du die Auswärtsfarben deines Vereins (Einstellungen, Auto-Presets).", "On this team you wear your club's away colours (Settings, Car presets).");
+  // picked and nothing happened: "choosing a brown colour, but the car stays dark blue" (issue 162)
+  const kitCovers = L("Gespeichert, aber die Vereinsfarben sind an und liegen darüber.", "Saved, but your club's colours are on and cover it.");
+
   function openColours() {
     st.view = "colors";
     st.preview = null;
@@ -2119,6 +2123,7 @@ module.exports = function activate(ctx) {
           )
         ),
         kitOn ? h("div", { class: "cp-hint" }, t(L("Solange die Vereinsfarben an sind, gelten die Farben unten nicht.", "While club colours are on, the colours below are not used."))) : null,
+        kitOn && view.club && view.club[st.team] && view.club[st.team].away ? h("div", { class: "cp-hint" }, t(awayNote)) : null,
         group("blue", t(L("Hauptfarbe · Blaues Team", "Primary colour · blue team"))),
         group("orange", t(L("Hauptfarbe · Oranges Team", "Primary colour · orange team"))),
         group("accent", t(L("Akzentfarbe · beide Teams", "Accent colour · both teams")))
@@ -2153,6 +2158,7 @@ module.exports = function activate(ctx) {
           p.colors = Object.keys(c).length ? c : null;
           driveThis();
           changed();
+          if (view.clubKit && view.club) ctx.ui.toast(t(kitCovers), "info");
           st.preview = null;
           for (const b of els.panel.querySelectorAll(`[data-focus-key^="cp/col/${field}/"]`)) b.classList.toggle("active", b.getAttribute("data-focus-key") === `cp/col/${field}/${hex || "own"}`);
           drawTeams();
@@ -2451,11 +2457,11 @@ module.exports = function activate(ctx) {
     if (!c) return;
     const fx = ctx.game.get("previewFx");
     const f = (Array.isArray(c.fixtures) ? c.fixtures : []).find((x) => x && x.id === fx);
-    const side = f && f.awayId === c.userTeamId ? "orange" : "blue";
+    const side = "blue"; // the user's side in every match of the hub, at home and away (board.js homeIsBlue)
     const key = String(fx);
     if (!mpAsked || mpAsked.key !== key) {
       mpAsked = { key, view: null };
-      Promise.all([loadCatalogue(), ctx.invoke("state")])
+      Promise.all([loadCatalogue(), ctx.invoke("state", { fixture: f ? f.id : null })])
         .then(([, v]) => {
           if (mpAsked && mpAsked.key === key) mpAsked.view = v || { career: false };
           mpInject();

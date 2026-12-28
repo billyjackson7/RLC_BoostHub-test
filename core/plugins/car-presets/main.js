@@ -22,6 +22,8 @@
 const fs = require("fs");
 const path = require("path");
 const model = require("./model");
+const kits = require("./kit");
+const board = require("./board");
 const decals = require("./decals");
 const thumbs = require("./thumbs");
 const bakkes = require("./bm");
@@ -188,12 +190,8 @@ module.exports = function activate(ctx) {
     const lk = locker();
     const c = cat();
     if (!lk || !c || typeof lk.encode !== "function" || !match || match.spectating) return NOTHING;
-    let kit = null;
     const preset = presetForMatch(state);
-    if (preset && isCareer(state)) {
-      if (match.id != null && ctx.settings.get("clubKit", state) === true) kit = call("lockerKitFor", match, { clubKit: true }) || null;
-    }
-    return encodeLook(preset, kit);
+    return encodeLook(preset, preset ? kitNow(state, match) : null);
   }
 
   /**
@@ -221,17 +219,60 @@ module.exports = function activate(ctx) {
     });
     return lo ? { code: lk.encode(lo), wrap: ownDecals.refs(lo.wraps), bare: lo.bare || null } : NOTHING;
   }
-  /** the club's colours as a kit, when they are worn */
-  const kitNow = (state) => {
-    const club = isCareer(state) && ctx.settings.get("clubKit", state) === true ? clubColours(state) : null;
-    return club ? { primary: model.hexToRgb(club.primary), secondary: model.hexToRgb(club.secondary) } : null;
+  /**
+   * The club's colours, with what each team wears (kit.js), or null: { name, primary, secondary, decalId, blue, orange },
+   * hex. The one place that decides it: the garage, free play, the match, the friends and the team mates all ask here.
+   * With a match (a fixture) they are the game's kit for it, and away colours also keep clear of its opponents'.
+   */
+  function clubLook(state, match) {
+    let club = isCareer(state) ? clubColours(state) : null;
+    let opp = null;
+    if (match && match.id != null && isCareer(state)) {
+      const k = call("lockerKitFor", match, { clubKit: true });
+      if (!k) return null;
+      const primary = model.rgbToHex(k.primary);
+      if (primary) club = { name: club ? club.name : "", primary, secondary: model.rgbToHex(k.secondary) || "#ffffff" };
+      if (club) club.decalId = k.decalId || 0;
+      opp = opponentColour(state, match.id);
+    }
+    return club && kits.sides(club, { mode: ctx.settings.get("clubAway", state), opp });
+  }
+  /** the opponents' colour in a match, as the scoreboard has it (it knows nations, ranked, showmatches), or null */
+  function opponentColour(state, id) {
+    try {
+      const p = board.profile(state, id, { setting: "auto", userSideId: ctx.game.get("league", "userSideId") });
+      return (p.orange && p.orange.color) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+  /** the club's colours as a kit for the item mod code, when they are worn */
+  const kitNow = (state, match) => {
+    const club = isCareer(state) && ctx.settings.get("clubKit", state) === true ? clubLook(state, match) : null;
+    if (!club) return null;
+    const side = (c) => ({ primary: model.hexToRgb(c.primary), secondary: model.hexToRgb(c.secondary), away: !!c.away });
+    return { ...side(club), decalId: club.decalId || 0, blue: side(club.blue), orange: side(club.orange) };
   };
+  /** a preset looked at live on the real car: in the club's colours while they are worn, as everywhere else */
+  function inKit(preset, team) {
+    const state = ctx.game.state();
+    const club = isCareer(state) && ctx.settings.get("clubKit", state) === true ? clubLook(state) : null;
+    if (!club) return preset;
+    const { wrap, ...rest } = preset; // a decal of the player's own rests meanwhile
+    return { ...rest, colors: { blue: club.blue.primary, orange: club.orange.primary, accent: club[team].secondary } };
+  }
+  /** the career match that is on its way (or being played), or null */
+  function fixtureNow(state) {
+    const id = state && state.pendingMatch;
+    if (id && typeof id === "object") return id;
+    return (id != null && Array.isArray(state.fixtures) && state.fixtures.find((f) => f && f.id === id)) || null;
+  }
   /** what you drive in a match, for the people you play with (whatever free play does) */
   function matchNow() {
     const state = ctx.game.state();
     if (!state || lockerReady()) return NOTHING;
-    const preset = presetForMatch(state);
-    return preset ? encodeLook(preset, kitNow(state)) : NOTHING;
+    const fx = fixtureNow(state);
+    return codeFor(state, fx && !fx.spectating ? fx : {});
   }
 
   /**
@@ -302,6 +343,7 @@ module.exports = function activate(ctx) {
     cat,
     crewCode,
     wrapFits: ownDecals.fits,
+    kitNow: (state) => kitNow(state, fixtureNow(state)),
     send: (payload, matchId) => bm && bm.crewLook(payload, matchId),
   });
   /** the squad with what each of them drives, for the window */
@@ -541,7 +583,8 @@ module.exports = function activate(ctx) {
     return c.length ? { name: t.name || "", primary: c[0].toLowerCase(), secondary: (c[1] || "#ffffff").toLowerCase() } : null;
   }
 
-  const view = (state) => {
+  /** match: a fixture, for the car as it is worn there */
+  const view = (state, match) => {
     const d = dataOf(state);
     const body = Number(call("drivenBody")) || 0;
     return {
@@ -554,7 +597,7 @@ module.exports = function activate(ctx) {
       lockerReady: lockerReady(),
       ready: !!(locker() && game("bmDataFile")),
       own: ownLook(),
-      club: clubColours(state),
+      club: clubLook(state, match),
       crew: crewView(state),
     };
   };
@@ -814,9 +857,10 @@ module.exports = function activate(ctx) {
     { duringMatch: true }
   );
 
-  ctx.actions.register("state", () => {
+  ctx.actions.register("state", (p) => {
     const state = ctx.game.state();
-    return isCareer(state) ? view(state) : { career: false };
+    if (!isCareer(state)) return { career: false };
+    return view(state, p && p.fixture != null ? (state.fixtures || []).find((f) => f && f.id === p.fixture) : null);
   }, { duringMatch: true }); // only read: the garage behind a match asks for it too
 
   ctx.actions.register("save", (p) => {
@@ -979,6 +1023,7 @@ module.exports = function activate(ctx) {
     wearTogether,
     freeCode,
     matchNow,
+    inKit,
     wrapOf: ownDecals.ofPreset,
     bareOf: (preset) => {
       const bare = {};
