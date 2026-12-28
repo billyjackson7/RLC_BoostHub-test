@@ -2,6 +2,7 @@
 
 const R = require("./roles");
 const REP = require("./reports");
+const PEOPLE = require("./people");
 
 /**
  * Staff (manager careers).
@@ -23,6 +24,9 @@ const REP = require("./reports");
  *   data analyst     monthly report and opponent report by mail (reports.js)
  *   youth coach      weekly development of players up to 21
  *   loan manager     used by the youth academy (service "staff")
+ *
+ * People: experience, contracts by the season and the candidates to choose from are in people.js. Contracts that end
+ * are renewed by themselves (setting "autoRenew") unless the manager wants to do it.
  *
  * The daily work runs after the game's own day (league:processDailyEvents), with game:day-advanced as a fallback.
  * Hires, promotions and departures go into the career memory (ctx.career.remember, "staff.hired" / "staff.fired"),
@@ -112,6 +116,11 @@ module.exports = function activate(ctx) {
   };
   function roundMoney(state, x) {
     const step = isReal(state) ? 50 : 500;
+    return Math.max(step, Math.round(x / step) * step);
+  }
+  /** a person's own price: finer, or more experience would cost the same at the small wages of tier I */
+  function roundFine(state, x) {
+    const step = isReal(state) ? 10 : 100;
     return Math.max(step, Math.round(x / step) * step);
   }
   function wageRoom(state) {
@@ -216,15 +225,20 @@ module.exports = function activate(ctx) {
   const members = (state, role) => staffList(state).filter((m) => m && typeof m === "object" && (!role || m.role === role));
   function best(state, role) {
     let top = null;
-    for (const m of members(state, role)) if (!top || R.tierOf(m) > R.tierOf(top)) top = m;
+    for (const m of members(state, role)) if (!top || R.tierOf(m) > R.tierOf(top) || (R.tierOf(m) === R.tierOf(top) && PEOPLE.expOf(m) > PEOPLE.expOf(top))) top = m;
     return top;
   }
   /** the effect of the best member of a role, or null */
   function effect(state, role) {
     if (!state || !isManager(state)) return null;
     const m = best(state, role);
-    return m ? R.effectOf(role, R.tierOf(m), strength(state)) : null;
+    return m ? effectBy(state, m) : null;
   }
+  /** what one member does: his tier, the career's setting and his experience */
+  const effectBy = (state, m) => R.effectOf(m.role, R.tierOf(m), strength(state) * PEOPLE.factor(PEOPLE.expOf(m)));
+  /** does experience make this role stronger? (the data analyst has nothing that grows) */
+  const grows = (roleKey) => ((R.BY_KEY.get(roleKey) || {}).scaled || []).length > 0;
+  const seasonNow = (state) => Number(state.season) || 1;
 
   function wageFor(state, roleKey, tier) {
     const role = R.BY_KEY.get(roleKey);
@@ -279,6 +293,37 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ hiring and firing
 
+  /** a name for somebody new: from the world packs ("World plus") when that plugin runs, else from our own pool */
+  function newName(taken, rand) {
+    const world = ctx.services.get("world-plus");
+    let name = null;
+    try {
+      name = world && typeof world.staffName === "function" ? world.staffName(taken) : null;
+    } catch (e) {
+      name = null;
+    }
+    return name && !taken.includes(name) ? name : R.pickName(taken, rand);
+  }
+  /** who can be hired for a role and tier this month: the same all month, without those who already work here */
+  function candidatesFor(state, roleKey, tier) {
+    const data = store.get(state);
+    const month = String(state.currentDate || "").slice(0, 7);
+    if (!data.market || data.market.month !== month) data.market = { month, by: {} };
+    const key = `${roleKey}:${tier}`;
+    if (!data.market.by[key]) {
+      const rand = ctx.career.rand(`staff:market:${state.userTeamId}:${month}:${key}`);
+      const taken = [...staffList(state).map((m) => m && m.name), ...Object.values(data.market.by).flat().map((c) => c.name)].filter(Boolean);
+      data.market.by[key] = PEOPLE.candidates(rand, {
+        name: () => {
+          const n = newName(taken, rand);
+          taken.push(n);
+          return n;
+        },
+      });
+    }
+    return data.market.by[key].map((c, i) => ({ i, name: c.name, exp: c.exp, wage: roundFine(state, wageFor(state, roleKey, tier) * c.ask), effect: grows(roleKey) ? effectText(R.BY_KEY.get(roleKey), R.effectOf(roleKey, tier, strength(state) * PEOPLE.factor(c.exp))) : null }));
+  }
+
   function hire(state, p) {
     if (!isManager(state)) return { ok: false, error: say(R.L("Staff gibt es nur in der Manager-Karriere.", "Staff is only available in a manager career.")) };
     const role = R.BY_KEY.get(String(p && p.role));
@@ -301,7 +346,10 @@ module.exports = function activate(ctx) {
     if (target && R.tierOf(target) === tier) return { ok: false, error: say(R.L("Ist schon auf dieser Stufe.", "Already at this tier.")) };
     if (!target && list.length >= role.max) return { ok: false, error: say(R.L("Höchstens {n} pro Rolle.", "At most {n} per role."), { n: role.max }) };
 
-    const wage = wageFor(state, role.key, tier);
+    // one of this month's candidates, or (as other plugins ask for it) somebody without experience at the tier's wage
+    const who = !target && p.candidate != null ? candidatesFor(state, role.key, tier).find((c) => c.i === Number(p.candidate)) : null;
+    if (!target && p.candidate != null && (!who || (p.name != null && who.name !== p.name))) return { ok: false, error: say(R.L("Diese Person ist nicht mehr zu haben.", "This person is no longer available.")) };
+    const wage = who ? who.wage : wageFor(state, role.key, tier);
     const oldWage = target ? Number(target.wage) || 0 : 0;
     const room = wageRoom(state);
     if (wage - oldWage > 0 && wage - oldWage > room) {
@@ -314,19 +362,16 @@ module.exports = function activate(ctx) {
     if (member) {
       member.tier = tier;
       member.wage = wage;
+      // a new tier is new work: his experience starts again (the tier itself is worth more than all of it)
+      delete member.exp;
+      delete member.xp;
     } else {
       const all = staffList(state);
       const id = all.reduce((max, m) => Math.max(max, Number(m && m.id) || 0), 0) + 1;
       const taken = all.map((m) => m && m.name).filter(Boolean);
-      // names from the world packs ("World plus") when that plugin runs, else our own pool
-      const world = ctx.services.get("world-plus");
-      let name = null;
-      try {
-        name = world && typeof world.staffName === "function" ? world.staffName(taken) : null;
-      } catch (e) {
-        name = null;
-      }
-      member = { id, role: role.key, name: name || R.pickName(taken), wage, tier, hiredOn: state.currentDate || null };
+      member = { id, role: role.key, name: who ? who.name : newName(taken), wage, tier, hiredOn: state.currentDate || null, ends: seasonNow(state) + PEOPLE.seasonsOf(p.seasons) - 1 };
+      if (who && who.exp) member.exp = who.exp;
+      if (who) store.get(state).market.by[`${role.key}:${tier}`].splice(who.i, 1);
       all.push(member);
     }
     if (fee > 0) {
@@ -358,13 +403,76 @@ module.exports = function activate(ctx) {
       if (s && s.busy === "job") return { ok: false, error: say(R.L("{name} beobachtet gerade einen Spieler. Ruf ihn zuerst zurück.", "{name} is watching a player. Recall them first."), { name: m.name }) };
       if (s && s.busy === "reserved") return { ok: false, error: say(R.L("{name} sucht gerade Talente für die Akademie.", "{name} is searching talents for the academy."), { name: m.name }) };
     }
+    const team = teamOf(state);
+    const pay = severance(state, m);
+    if (pay > 0 && team) {
+      if (pay > (Number(team.budget) || 0)) return { ok: false, error: say(R.L("Zu wenig Budget für die Abfindung.", "Not enough budget for the severance pay.")) };
+      team.budget = Math.round((Number(team.budget) || 0) - pay);
+      ledger(state, "staff", -pay, say(R.L("Abfindung: {name}", "Severance pay: {name}"), { name: m.name }));
+    }
     list.splice(i, 1);
     store.get(state).managed = true;
-    const team = teamOf(state);
     safe("remember", () =>
       ctx.career.remember({ type: "staff.fired", text: `${m.name} (${m.role}) was let go${team ? ` by ${team.name}` : ""}`, teams: team ? [team.id] : [], data: { role: m.role, tier: R.tierOf(m) } })
     );
     return { ok: true };
+  }
+
+  // ------------------------------------------------------------------ contracts and experience
+
+  /** what letting him go costs now (nothing without a contract, nothing in its last season) */
+  const severance = (state, m) => Math.round((Number(m.wage) || 0) * PEOPLE.severanceWeeks(m, seasonNow(state)));
+  /** what he asks for a new contract: today's price of his tier, more with experience, never less than he has */
+  const askOf = (state, m) => Math.max(Number(m.wage) || 0, roundFine(state, wageFor(state, m.role, R.tierOf(m)) * PEOPLE.factor(PEOPLE.expOf(m))));
+
+  /** a new contract in the last season of the old one: the seasons after this one */
+  function renew(state, p) {
+    if (!isManager(state)) return { ok: false, error: say(R.L("Staff gibt es nur in der Manager-Karriere.", "Staff is only available in a manager career.")) };
+    const m = staffList(state).find((x) => x && String(x.id) === String(p && p.id));
+    if (!m) return { ok: false, error: say(R.L("Diese Person arbeitet nicht mehr bei dir.", "This person no longer works for you.")) };
+    if (PEOPLE.left(m, seasonNow(state)) !== 1) return { ok: false, error: say(R.L("Verlängern geht in der letzten Saison des Vertrags.", "A contract can be renewed in its last season.")) };
+    const wage = askOf(state, m);
+    const more = wage - (Number(m.wage) || 0);
+    if (more > 0 && more > wageRoom(state)) return { ok: false, error: say(R.L("Zu wenig Spielraum im Lohnbudget.", "Not enough room in the wage budget.")) };
+    m.wage = wage;
+    m.ends = seasonNow(state) + PEOPLE.seasonsOf(p.seasons);
+    return { ok: true, name: m.name, wage };
+  }
+
+  /**
+   * A new season: contracts that ran out. By themselves they go on for two seasons at the new wage, or for one at the
+   * old wage when the budget has no room for more: nobody is lost because nobody looked. Without "autoRenew" he leaves.
+   */
+  function newSeason(state) {
+    const now = seasonNow(state);
+    const auto = setting("autoRenew", state) !== false;
+    const stayed = [];
+    const gone = [];
+    for (const m of staffList(state).slice()) {
+      if (!m || !Number.isFinite(m.ends) || m.ends >= now) continue;
+      if (!auto) {
+        gone.push(m);
+        continue;
+      }
+      const wage = askOf(state, m);
+      const fits = wage - (Number(m.wage) || 0) <= Math.max(0, wageRoom(state));
+      if (fits) m.wage = wage;
+      m.ends = now + (fits ? PEOPLE.SEASONS.default : 1) - 1;
+      stayed.push(m);
+    }
+    if (gone.length) state.staff = staffList(state).filter((m) => !gone.includes(m));
+    if (gone.length) store.get(state).managed = true;
+    if (setting("reports", state) === false) return;
+    const line = (m) => `${m.name} (${say((R.BY_KEY.get(m.role) || { name: m.role }).name)})`;
+    const last = auto ? [] : staffList(state).filter((m) => PEOPLE.left(m, now) === 1);
+    if (stayed.length) ctx.career.mail({ title: say(R.L("Staff: Verträge verlängert", "Staff: contracts renewed")), body: say(R.L("Für die neue Saison verlängert: {list}.", "Renewed for the new season: {list}."), { list: stayed.map((m) => `${line(m)}, ${money(m.wage)}`).join("; ") }) }, state);
+    if (gone.length) ctx.career.mail({ title: say(R.L("Staff: Verträge ausgelaufen", "Staff: contracts ran out")), body: say(R.L("Sie haben den Club verlassen: {list}.", "They have left the club: {list}."), { list: gone.map(line).join("; ") }) }, state);
+    if (last.length) ctx.career.mail({ title: say(R.L("Staff: letzte Saison im Vertrag", "Staff: last season of the contract")), body: say(R.L("Diese Verträge enden nach dieser Saison: {list}. Verlängern kannst du unter Team, Staff.", "These contracts end after this season: {list}. You can renew them under Team, Staff."), { list: last.map(line).join("; ") }) }, state);
+  }
+
+  /** the club played a series: everybody who can learn from the work does */
+  function worked(state, xp, only) {
+    for (const m of staffList(state)) if (m && typeof m === "object" && R.BY_KEY.has(m.role) && grows(m.role) && (!only || only(m))) PEOPLE.work(m, R.tierOf(m), xp);
   }
 
   // ------------------------------------------------------------------ daily and weekly work
@@ -544,7 +652,7 @@ module.exports = function activate(ctx) {
     if (!job) return result;
     if (job.scoutId == null || !free.some((s) => s.id === job.scoutId)) job.scoutId = free[0].id;
     const m = scouts.find((s) => s.id === job.scoutId);
-    const e = R.effectOf("scout", R.tierOf(m), strength(state));
+    const e = m ? effectBy(state, m) : R.effectOf("scout", 1, strength(state));
     if (e && e.speed > 0 && job.startDate && job.endDate) {
       const total = Math.max(1, daysBetween(job.startDate, job.endDate));
       let end = addDays(job.startDate, Math.max(2, Math.ceil(total * (1 - e.speed))));
@@ -573,8 +681,10 @@ module.exports = function activate(ctx) {
   hook("around", "league:processScouting", (next, state, ...rest) => {
     if (!isManager(state) || !state.scouts || !Array.isArray(state.scouts.jobs)) return next(state, ...rest);
     const due = state.scouts.jobs.filter((j) => j && j.endDate <= state.currentDate && j.teamId == null && j.scoutId != null);
+    const by = new Set(due.map((j) => j.scoutId));
     const tierBy = new Map(due.map((j) => [j.playerId, R.tierOf(members(state, "scout").find((m) => m.id === j.scoutId))]));
     const result = next(state, ...rest);
+    if (by.size) worked(state, PEOPLE.XP.report, (m) => by.has(m.id));
     const ceiling = fn("reachableCeiling");
     for (const [pid, tier] of tierBy) {
       const e = R.effectOf("scout", tier || 1);
@@ -665,7 +775,10 @@ module.exports = function activate(ctx) {
   // playstyle coach: after every series the game settles (played or simulated)
   hook("after", "league:applySeriesResult", (_r, args) => {
     const [state, ids, won] = args;
-    if (state && isManager(state)) styleSeries(state, ids, !!won);
+    if (!state || !isManager(state)) return;
+    styleSeries(state, ids, !!won);
+    // (the game settles every series of the season here, the other clubs' too)
+    if (Array.isArray(ids) && ids.some((id) => (playerOf(state, id) || {}).teamId === state.userTeamId)) worked(state, PEOPLE.XP.series);
   });
 
   // physio: injuries and illness of the own players are shorter (before the game writes dates and news)
@@ -756,6 +869,12 @@ module.exports = function activate(ctx) {
     return out;
   });
 
+  // the new season: contracts that ran out
+  hook("after", "engine:startNextSeason", (result, args) => {
+    const state = result && typeof result === "object" && result.season ? result : args[0];
+    if (isManager(state) && !state.sacked && ctx.store.has(state)) newSeason(state);
+  });
+
   // ------------------------------------------------------------------ the service for other plugins
 
   const api = {
@@ -767,7 +886,7 @@ module.exports = function activate(ctx) {
       return m ? R.tierOf(m) : 0;
     },
     effect: (state, role) => effect(state, role),
-    members: (state, role) => (state ? members(state, role).map((m) => ({ id: m.id, role: m.role, name: m.name, tier: R.tierOf(m), wage: m.wage })) : []),
+    members: (state, role) => (state ? members(state, role).map((m) => ({ id: m.id, role: m.role, name: m.name, tier: R.tierOf(m), exp: PEOPLE.expOf(m), wage: m.wage })) : []),
     /** scouts with what they are doing: busy = null | "job" | "reserved" */
     scouts: (state) => (state && isManager(state) ? scoutStatus(state).map((s) => ({ ...s, academy: R.effectOf("scout", s.tier).academy })) : []),
     /** keep a scout for something else (the academy) until a date; normal scouting skips him */
@@ -824,7 +943,7 @@ module.exports = function activate(ctx) {
         hired: list.map((m) => {
           const t = R.tierOf(m);
           const sc = scouts.find((x) => x.id === m.id);
-          return { id: m.id, name: m.name, tier: t, wage: Number(m.wage) || 0, effect: effectText(role, R.effectOf(role.key, t, s)), hiredOn: m.hiredOn || null, busy: sc ? sc.busy : null, until: sc ? sc.until : null, watching: sc ? sc.watching : null, by: sc ? sc.by : null };
+          return { id: m.id, name: m.name, tier: t, wage: Number(m.wage) || 0, effect: effectText(role, effectBy(state, m)), exp: grows(role.key) ? PEOPLE.expOf(m) : null, next: grows(role.key) && PEOPLE.expOf(m) < PEOPLE.MAX ? Math.min(1, (Number(m.xp) || 0) / PEOPLE.barOf(t)) : null, left: PEOPLE.left(m, seasonNow(state)), severance: severance(state, m), ask: PEOPLE.left(m, seasonNow(state)) === 1 ? askOf(state, m) : null, hiredOn: m.hiredOn || null, busy: sc ? sc.busy : null, until: sc ? sc.until : null, watching: sc ? sc.watching : null, by: sc ? sc.by : null };
         }),
         tiers: [1, 2, 3].map((t) => {
           const need = requiredHq(state, role.key, t);
@@ -836,6 +955,8 @@ module.exports = function activate(ctx) {
             needHq: need,
             needName: need ? names[need - 1] || `HQ ${need}` : null,
             locked: need > tierNow,
+            // who could start now (nobody needs a list while the place is taken)
+            people: need <= tierNow && list.length < role.max ? candidatesFor(state, role.key, t) : [],
           };
         }),
       };
@@ -849,6 +970,9 @@ module.exports = function activate(ctx) {
       wageRoom: wageRoom(state),
       staffWages: hired.reduce((sum, m) => sum + (Number(m.wage) || 0), 0),
       hq: { tier: tierNow, name: tierNow ? names[tierNow - 1] || `HQ ${tierNow}` : null },
+      autoRenew: setting("autoRenew", state) !== false,
+      seasons: PEOPLE.SEASONS,
+      maxExp: PEOPLE.MAX,
       autoTrain: !!data.autoTrain,
       autoFill: data.autoFill !== false,
       cooldown: cooldown(state) || Number(lg("TRAIN_COOLDOWN_DAYS")) || 7,
@@ -877,6 +1001,8 @@ module.exports = function activate(ctx) {
   ctx.actions.register("view", () => view());
   ctx.actions.register("hire", guard(hire), { saves: true });
   ctx.actions.register("fire", guard(fire), { saves: true });
+  ctx.actions.register("renew", guard(renew), { saves: true });
+  ctx.actions.register("autoRenew", guard((state, p) => (ctx.settings.set("autoRenew", !!p.on, state), { ok: true })), { saves: true });
   ctx.actions.register(
     "autoTrain",
     guard((state, p) => {
@@ -902,7 +1028,7 @@ module.exports = function activate(ctx) {
   );
 
   // for tests and other code in this plugin
-  return { api, hire, fire, tick, youthWeek, autoTrain, view, wageFor, feeFor, styleSeries };
+  return { api, hire, fire, renew, newSeason, candidatesFor, effect, tick, youthWeek, autoTrain, view, wageFor, feeFor, styleSeries };
 };
 
 function clamp(v, lo, hi) {

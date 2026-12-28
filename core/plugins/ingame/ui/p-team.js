@@ -1288,7 +1288,11 @@ module.exports = function activate(ctx) {
       if (!r || !r.ok) throw new Error(plain((r && r.error) || t(L("Das ging nicht", "That did not work"))));
       await fresh();
     }, ok);
-  const letGo = async (page, m) => (await ask(L(`${m.name} entlassen?`, `Let ${m.name} go?`), L("Er verlässt den Club sofort.", "He leaves the club straight away."), L("Entlassen", "Let go"), "danger")) && staffDo(page, "fire", { id: m.id }, L("Entlassen", "Let go"));
+  /** how long the next contract is, in seasons */
+  let years = 2;
+  const exp = (n, of = 5) => h("span", { class: "pt-exp" }, Array.from({ length: of }, (_, i) => h("i", { class: i < n ? "on" : "" })));
+  const contract = (m) => (m.left == null ? t(L("Unbefristet", "Open-ended")) : m.left === 1 ? t(L("Vertrag bis Saisonende", "Contract to the end of the season")) : t(L("Vertrag: noch {n} Saisons", "Contract: {n} more seasons"), { n: m.left }));
+  const letGo = async (page, m) => (await ask(L(`${m.name} entlassen?`, `Let ${m.name} go?`), m.severance ? t(L("Er verlässt den Club sofort. Abfindung: {m}", "He leaves the club straight away. Severance pay: {m}"), { m: money(m.severance) }) : L("Er verlässt den Club sofort.", "He leaves the club straight away."), L("Entlassen", "Let go"), "danger")) && staffDo(page, "fire", { id: m.id }, L("Entlassen", "Let go"));
 
   deep(
     ig.own("staff.overview", {
@@ -1331,10 +1335,20 @@ module.exports = function activate(ctx) {
     const full = !one && r.hired.length >= r.max;
     const hire = async (x, m) => {
       if (x.locked || (!m && (now === x.tier || full))) return;
+      // a free place: who of this month's three?
+      if (!m && !now && (x.people || []).length) {
+        const i = await ctx.ui.choice({
+          title: t(L("{n}, Stufe {t}", "{n}, tier {t}"), { n: t(r.name), t: TIER[x.tier] }),
+          text: [seasons(years), x.fee ? t(L("Handgeld {m}", "Signing fee {m}"), { m: money(x.fee) }) : ""].filter(Boolean).join(" · "),
+          options: [...x.people.map((c) => ({ label: c.name, tag: perWeek(c.wage), hint: [t(L("Erfahrung {n} von {of}", "Experience {n} of {of}"), { n: c.exp, of: v.maxExp }), c.exp && c.effect ? t(c.effect).split(" · ")[0] : ""].filter(Boolean).join(" · "), value: c.i + 1 })), { label: L("Abbrechen", "Cancel"), value: 0 }],
+        });
+        const c = i && x.people.find((y) => y.i === i - 1);
+        return c ? staffDo(page, "hire", { role: r.key, tier: x.tier, candidate: c.i, name: c.name, seasons: years }, L("Eingestellt", "Hired")) : undefined;
+      }
       if (now > x.tier && !(await ask(L(`Auf Stufe ${TIER[x.tier]} zurückgehen?`, `Go down to tier ${TIER[x.tier]}?`), L("Das kostet weniger Lohn, wirkt aber schwächer.", "It costs less but does less."), L("Zurückstufen", "Downgrade")))) return;
       // a press on a tier is how one looks at it with the mouse: money never goes without a question
-      if (now <= x.tier && x.fee && !(await ask(t(word(x)) + "?", t(L("Handgeld {m}", "Signing fee {m}"), { m: money(x.fee) }) + " · " + perWeek(x.wage), word(x)))) return;
-      staffDo(page, "hire", { role: r.key, tier: x.tier, memberId: m ? m.id : undefined }, L("Eingestellt", "Hired"));
+      if (now <= x.tier && x.fee && !(await ask(t(word(x)) + "?", t(L("Handgeld {m}", "Signing fee {m}"), { m: money(x.fee) }) + " · " + perWeek(x.wage) + ((m || r.hired[0] || {}).exp ? ". " + t(L("Seine Erfahrung beginnt auf der neuen Stufe von vorn.", "His experience starts again at the new tier.")) : ""), word(x)))) return;
+      staffDo(page, "hire", { role: r.key, tier: x.tier, memberId: m ? m.id : undefined, seasons: years }, L("Eingestellt", "Hired"));
     };
     const word = (x) => (now === x.tier ? L("Aktuelle Stufe", "Current tier") : x.locked ? L("Gesperrt", "Locked") : full ? L("Alle Plätze besetzt", "All places taken") : now ? (x.tier > now ? L("Aufsteigen", "Upgrade") : L("Zurückstufen", "Downgrade")) : L("Einstellen", "Hire"));
     const barOf = (x) => ({ say: [say(perWeek(x.wage), ""), x.locked ? t(L("Braucht als HQ: {n}", "Needs as HQ: {n}"), { n: own(x.needName) }) : x.fee ? say(L("Handgeld", "Signing fee"), money(x.fee)) : t(L("Kein Handgeld", "No signing fee"))], cta: x.locked ? { key: "sr/go", title: L("Zum HQ", "To the HQ"), icon: "home", run: () => ig.toHq() } : { key: "sr/go", title: word(x), icon: "check", off: full || now === x.tier, run: () => hire(x) } });
@@ -1347,10 +1361,12 @@ module.exports = function activate(ctx) {
     });
     const people = r.hired.map((m) => {
       const next = !one && m.tier < 3 ? r.tiers[m.tier] : null;
-      return h("div", { class: "g-panel g-glass mv" }, h("div", { class: "pt-p" }, tier(m.tier), h("div", null, h("b", null, m.name), h("small", null, [perWeek(m.wage), RLC.staff.busy(m)].filter(Boolean).join(" · ")))), acts(next ? { key: "sr/up" + m.id, icon: "forward", title: L(`Auf Stufe ${TIER[next.tier]}`, `To tier ${TIER[next.tier]}`), sub: next.locked ? L(`Braucht: ${own(next.needName)}`, `Needs: ${own(next.needName)}`) : `${perWeek(next.wage)} · ${money(next.fee)}`, off: next.locked, run: () => hire(next, m) } : null, { key: "sr/fire" + m.id, icon: "exit", bad: true, title: L("Entlassen", "Let go"), off: !!m.busy, run: () => letGo(page, m) }));
+      return h("div", { class: "g-panel g-glass mv" }, h("div", { class: "pt-p" }, tier(m.tier), h("div", null, h("b", null, m.name), h("small", null, [perWeek(m.wage), contract(m), RLC.staff.busy(m)].filter(Boolean).join(" · ")))), m.exp == null ? null : h("div", { class: "pt-expl" }, h("span", null, t(L("Erfahrung", "Experience"))), exp(m.exp, v.maxExp), m.next == null ? null : ig.track(m.next)), m.exp && m.effect ? h("p", { class: "g-line dim pt-gap" }, t(m.effect)) : null, acts(m.left === 1 && !v.autoRenew ? { key: "sr/re" + m.id, icon: "edit", main: true, title: L("Verlängern", "Renew"), sub: `${seasons(years)} · ${perWeek(m.ask)}`, run: () => staffDo(page, "renew", { id: m.id, seasons: years }, L("Verlängert", "Renewed")) } : null, next ? { key: "sr/up" + m.id, icon: "forward", title: L(`Auf Stufe ${TIER[next.tier]}`, `To tier ${TIER[next.tier]}`), sub: next.locked ? L(`Braucht: ${own(next.needName)}`, `Needs: ${own(next.needName)}`) : `${perWeek(next.wage)} · ${money(next.fee)}`, off: next.locked, run: () => hire(next, m) } : null, { key: "sr/fire" + m.id, icon: "exit", bad: true, title: L("Entlassen", "Let go"), off: !!m.busy, run: () => letGo(page, m) }));
     });
     const set = [];
     const onoff = (x) => (x ? L("An", "On") : L("Aus", "Off"));
+    if (!full && !now || r.hired.some((m) => m.left === 1 && !v.autoRenew)) set.push(stepRow({ key: "sr/years", title: L("Neuer Vertrag", "New contract"), sub: L("So lange bleibt der Lohn gleich", "The wage stays the same that long"), value: seasons(years), step: (n) => ((years = Math.max(v.seasons.min, Math.min(v.seasons.max, years + n))), page.draw()) }));
+    if (r.hired.some((m) => m.left != null)) set.push(stepRow({ key: "sr/renew", title: L("Von selbst verlängern", "Renew automatically"), sub: L("Gilt für alle Mitarbeiter", "Counts for all staff"), value: onoff(v.autoRenew), step: () => staffDo(page, "autoRenew", { on: !v.autoRenew }) }));
     if (r.key === "assistant_coach" && r.hired.length) {
       set.push(stepRow({ key: "sr/auto", title: L("Training von selbst", "Automatic training"), sub: L(`Sobald die ${v.cooldown} Tage Pause vorbei sind`, `As soon as the ${v.cooldown}-day break is over`), value: onoff(v.autoTrain), step: () => staffDo(page, "autoTrain", { autoTrain: !v.autoTrain }) }));
       if (r.hired[0].tier >= 2) set.push(stepRow({ key: "sr/fill", title: L("Leere Plätze füllen", "Fill empty slots"), sub: L("Mit dem meisten Potenzial", "With the most potential"), value: onoff(v.autoFill), step: () => staffDo(page, "autoTrain", { autoFill: !v.autoFill }) }));

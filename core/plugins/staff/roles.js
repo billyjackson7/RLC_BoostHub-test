@@ -262,8 +262,8 @@ const ROLES = [
     wage: 0.9,
     hq: [0, 2, 4],
     summary: L(
-      "Verleiht Absolventen der Nachwuchs-Akademie an andere Clubs, wo sie Spielpraxis sammeln. Ohne ihn sind keine Leihen möglich.",
-      "Loans youth academy graduates to other clubs where they get game time. Without him no loans are possible."
+      "Verleiht Spieler an andere Clubs, wo sie Spielpraxis sammeln: Absolventen der Nachwuchs-Akademie und Spieler aus dem Kader. Ohne ihn sind keine Leihen möglich.",
+      "Loans players to other clubs where they get game time: youth academy graduates and players from the squad. Without him no loans are possible."
     ),
     tiers: [
       { capacity: 1, chance: 0.25, gain: 0.2 },
