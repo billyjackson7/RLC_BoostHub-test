@@ -247,6 +247,36 @@ function normalise(raw, cat) {
   return crew ? { active, presets, crew } : { active, presets };
 }
 
+/**
+ * With an inventory of their own (plugin inventory) a player puts on what they own: anything else falls back to what the
+ * preset had there before. What one of the presets of before wears stays allowed: nobody's car changes by itself.
+ * @param {any} data the new presets, checked @param {any} before the ones of before
+ * @param {(slot: string, id: number) => boolean} owns
+ * @returns {{ data: any, locked: number }} locked: how many parts were not theirs
+ */
+function keepOwned(data, before, owns) {
+  const had = (before && before.presets) || [];
+  const worn = new Set(had.flatMap((p) => [p.items, p.orange].flatMap((x) => Object.values(x || {}).map((v) => v.id))));
+  let locked = 0;
+  const side = (items, old) => {
+    const out = {};
+    for (const [slot, v] of Object.entries(items || {})) {
+      if (!v.id || worn.has(v.id) || owns(slot, v.id)) out[slot] = v;
+      else {
+        locked++;
+        if (old && old[slot]) out[slot] = old[slot];
+      }
+    }
+    return out;
+  };
+  const presets = data.presets.map((p) => {
+    const was = had.find((x) => x.id === p.id) || {};
+    const orange = side(p.orange, was.orange);
+    return { ...p, items: side(p.items, was.items), orange: Object.keys(orange).length ? orange : null };
+  });
+  return locked ? { data: { ...data, presets }, locked } : { data, locked };
+}
+
 /** What a preset puts on one team: the orange changes on top of the blue items. */
 function sideItems(preset, side) {
   const out = { ...((preset && preset.items) || {}) };
@@ -534,6 +564,7 @@ module.exports = {
   cleanPreset,
   giveIds,
   normalise,
+  keepOwned,
   sideItems,
   isEmpty,
   hexToRgb,

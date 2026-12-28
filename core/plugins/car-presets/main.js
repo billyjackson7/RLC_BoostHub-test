@@ -103,7 +103,11 @@ module.exports = function activate(ctx) {
   function setData(state, raw) {
     // the garage saves its presets; who drives them stays as it is
     const had = store.get(state);
-    const data = model.normalise(raw && !("crew" in raw) && had && had.crew ? { ...raw, crew: had.crew } : raw, cat());
+    const next = model.normalise(raw && !("crew" in raw) && had && had.crew ? { ...raw, crew: had.crew } : raw, cat());
+    // only what this career owns goes on (plugin inventory; without it, or with "everything is yours", all of it)
+    const inventory = ctx.services && ctx.services.has("inventory") ? ctx.services.get("inventory") : null;
+    const { data, locked } = inventory && inventory.mode(state) === "own" ? model.keepOwned(next, had, (slot, id) => inventory.owns(state, { kind: "game", slot, id })) : { data: next, locked: 0 };
+    if (locked && ctx.ui && typeof ctx.ui.push === "function") ctx.ui.push("presets", { kind: "locked", n: locked });
     store.set(state, data);
     ctx.game.save();
     remember(state, data);
@@ -574,6 +578,36 @@ module.exports = function activate(ctx) {
     // plain: the items the game has no paints for (a paint picked for them would change nothing on the car)
     return { ok: true, slots: c.slots, lists, paints: Array.isArray(lk.PAINTS) ? lk.PAINTS : [], plain: bm ? bm.unpaintable() : [], absent: bm ? bm.absent(lk.items() || {}) : [], max: model.MAX_PRESETS, ...artLists(lists.decal || []) };
   }, { duringMatch: true });
+
+  /** every item this Rocket League has, for the rest of BoostHub: the same list until it changes */
+  let itemList = { of: /** @type {any} */ (null), list: /** @type {any[]} */ ([]) };
+  function allItems() {
+    const lk = locker();
+    if (!lk) return itemList.list;
+    const all = bm ? bm.lists(lk.items() || {}) : lk.items() || {};
+    if (itemList.of === all) return itemList.list;
+    const idx = bm && bm.items();
+    const gone = new Set(bm ? bm.absent(lk.items() || {}) : []);
+    const list = [];
+    for (const [slot, items] of Object.entries(all))
+      for (const x of items || []) {
+        if (gone.has(x[0])) continue;
+        const p = idx && idx.byId.get(x[0]);
+        list.push({ slot, id: x[0], name: String(x[1] || ""), bodies: Array.isArray(x[3]) && x[3].length ? x[3] : x[2] ? [x[2]] : [], quality: p ? p.quality : null, asset: (p && p.asset) || "" });
+      }
+    itemList = { of: all, list };
+    return list;
+  }
+  if (ctx.services && typeof ctx.services.provide === "function") {
+    ctx.services.provide("car-items", {
+      list: allItems,
+      /** what the presets of a career wear, on both teams */
+      worn(state) {
+        const d = dataOf(state);
+        return ((d && d.presets) || []).flatMap((p) => [p.items, p.orange].flatMap((x) => Object.entries(x || {}).filter(([, v]) => v.id > 0).map(([slot, v]) => ({ slot, id: v.id }))));
+      },
+    });
+  }
 
   // ---------------------------------------------------------------- decal pictures for the 3D car
   // The game reads the esports decals of its clubs straight from Rocket League's files (setup/club-decal.js),

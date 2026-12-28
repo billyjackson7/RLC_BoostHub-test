@@ -406,6 +406,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - 🛠️ **Decals of your own**, above Rocket League's in the list: paint one (shapes, text, strokes, pictures, layers) with the car in 3D beside it, upload a finished design, or take the template of your car and a ready text to an AI or a drawing program. Hand one on as a plain picture that knows its car.
   - 🛠️ **What your team drives:** one of your presets for each team mate, or one for the whole team.
   - 🛠️ **With friends** everybody sees everybody's car and decals: they travel between the hubs before the match.
+- 🛠️ **Item shop and an inventory of your own.** Choose it for a career (start or settings, off by default): you start with a few items and buy the rest with career money. Featured items for three days, new ones every day, each on your own car before you buy.
 - ✅ **Play as a pro** 👤. Start the player career as a real pro of your club.
 - ✅ **New scoreboard.** Esports Pro, Minimal Broadcast or Cyber Tournament at the top of the match, with the career's teams, logos, colours, series and competition; "Automatic" picks by competition. Drawn over Rocket League's own (BakkesMod plugin).
 - ✅ **Career settings.** Difficulty, series length, bot system and match length (1 to 20 minutes; career, ranked and tournaments separately) at any time.

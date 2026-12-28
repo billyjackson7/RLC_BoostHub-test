@@ -33,6 +33,8 @@ module.exports = function activate(ctx) {
   /** the player's own decals (car-presets/decals-ui.js) */
   const own = () => cp().own;
   const wrapNow = (p, side) => (own() ? own().wrapOf(p, side) : "");
+  /** what the career owns (plugin inventory), when not everything is theirs */
+  const inventory = () => (RLC.inventory && RLC.inventory.on() ? RLC.inventory : null);
   /** the club's look is worn: its decal, not the player's own */
   const kitOn = () => !!(st.v && st.v.clubKit && st.v.club);
   const pic = (key, id, cls) => cp().withPic(h("i", { class: ["gr-pic", cls] }), (slotOf(key) || { list: key }).list, id, true);
@@ -90,6 +92,23 @@ module.exports = function activate(ctx) {
 
   let sent = "";
   let sendTimer = 0;
+  /** an item of the shop (plugin inventory) on the active preset, as long as its page is open: { slot, id, bodies } */
+  /** @type {any} */
+  let tried = null;
+  const SHOP = "tab/inventory.shop";
+  RLC.ingame = Object.assign(RLC.ingame || {}, {
+    tryOn(/** @type {any} */ x) {
+      if (JSON.stringify(x) === JSON.stringify(tried)) return;
+      tried = x;
+      dressedAt = 0;
+    },
+  });
+  /** a decal shows only on a car it is made for: that one comes with it */
+  const withTried = (look) => {
+    const { body } = look.preset.items;
+    if (tried && tried.slot === "decal" && tried.bodies.length && !tried.bodies.includes(body && body.id)) look.preset.items.body = { id: tried.bodies[0], paint: 0 };
+    return look;
+  };
   /** the preset with what is looked at on top, as one team's look */
   function lookNow(p, side, peek) {
     const { LOOK } = cp();
@@ -169,7 +188,7 @@ module.exports = function activate(ctx) {
     if (here()) return;
     if (own()) await own().load();
     const p = v && v.data && (v.data.presets[v.data.active] || v.data.presets[0]);
-    stand(p ? lookNow(p, "blue", null) : { preset: { name: "", items: {}, orange: null, colors: {} }, team: "blue" }, v);
+    stand(p ? withTried(lookNow(p, "blue", tried)) : { preset: { name: "", items: {}, orange: null, colors: {} }, team: "blue" }, v);
   }
   async function dressNow() {
     if (here() || document.hidden || !cp()) return;
@@ -182,15 +201,17 @@ module.exports = function activate(ctx) {
     const v = await call("state").catch(() => null);
     if (!st.cat || !v || !v.data || here()) return;
     if (!v.data.presets.length) return;
-    wear(lookNow(v.data.presets[v.data.active] || v.data.presets[0], "blue", null));
+    wear(withTried(lookNow(v.data.presets[v.data.active] || v.data.presets[0], "blue", tried)));
   }
   let dressedAt = 0;
   let dressedFor = "";
   setInterval(() => {
+    if (tried && ig.state.front !== SHOP) (tried = null), (dressedAt = 0);
     const c = ig.career();
     const who = c ? String(c.id || c.userTeamId || "career") : "";
-    if (who === dressedFor && ((ig.backdrop && ig.away) || Date.now() - dressedAt < 5000)) return;
+    if (who === dressedFor && dressedAt && ((ig.backdrop && ig.away) || Date.now() - dressedAt < 5000)) return;
     if (who !== dressedFor) sent = "";
+    if (dressing && !dressedAt) return; // the last item is still being put on: this one right after it
     dressedFor = who;
     dressedAt = Date.now();
     dress();
@@ -210,6 +231,7 @@ module.exports = function activate(ctx) {
     async load() {
       if (!st.cat) st.cat = await cp().catalogue();
       if (own()) await own().load();
+      if (inventory()) await inventory().load();
       const seq = st.saving;
       const v = await call("state");
       if (seq === st.saving || !st.v) st.v = v;
@@ -438,6 +460,7 @@ module.exports = function activate(ctx) {
       const body = (own && own.id) || st.v.drivenBody || 0;
       list = list.filter((x) => cp().decalFor(x, body));
     }
+    if (inventory()) list = [...list.filter((x) => inventory().owns(x.id)), ...list.filter((x) => !inventory().owns(x.id))];
     const q = cp().fold(st.query).trim();
     return q ? list.filter((x) => x.find.includes(q)) : list;
   }
@@ -471,7 +494,9 @@ module.exports = function activate(ctx) {
         peek({ slot: key, id: x.id });
         if (!side.querySelector(".rlc-gp-focus")) about(x);
       };
-      const r = ig.row({ key: `gr/${key}/${x.id}`, i, first: on, title: x.name, sub: x.sub, cls: "gr-item", art: x.id > 0 ? pic(key, x.id) : ctx.icon("user", 28), side: on ? ctx.icon("check", 26) : null, run: () => (key === "decal" && offWrap(x.id), setItem(key, x.id), (st.peek = null), ig.car("boost"), page.draw()) });
+      const shut = x.id > 0 && !on && inventory() && !inventory().owns(x.id);
+      const sold = shut && inventory().offered(x.id);
+      const r = ig.row({ key: `gr/${key}/${x.id}`, i, first: on, title: x.name, sub: shut && !sold ? L("Gehört dir noch nicht", "Not yours yet") : x.sub, cls: shut ? "gr-item gr-shut" : "gr-item", art: x.id > 0 ? pic(key, x.id) : ctx.icon("user", 28), side: on ? ctx.icon("check", 26) : sold ? ig.tag(L("Im Shop", "In the shop")) : null, run: () => shut ? (sold ? inventory().open() : ctx.ui.toast(t(L("Gehört dir noch nicht. Neue Items gibt es im Shop.", "Not yours yet. The shop has new items.")))) : (key === "decal" && offWrap(x.id), setItem(key, x.id), (st.peek = null), ig.car("boost"), page.draw()) });
       r.addEventListener("focus", look);
       r.addEventListener("mouseenter", () => ctx.input.pointer && look());
       return r;
