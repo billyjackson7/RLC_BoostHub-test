@@ -1,4 +1,6 @@
 {
-  "server": "",
-  "keys": []
+  "server": "https://frplztnfzkaeixhelvxw.supabase.co/functions/v1/gifts",
+  "keys": [
+    "8OOCbrDj5UeaLhVq98mwuxSl99wrVMXqX0dQL5afmmQ="
+  ]
 }
