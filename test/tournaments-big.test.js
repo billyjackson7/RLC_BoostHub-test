@@ -167,6 +167,89 @@ test("prize pool: a tournament announced before the update is paid the way it wa
   assert.deepEqual(T.titleWords({ cfg: t.cfg, name: "Old Cup" }, { field: [] }, 8), {}, "and gives the titles it gave");
 });
 
+test("old save: an announced pre-update tournament runs cleanly to completion", () => {
+  const state = require("../scripts/tournament-balance").career(KNOWN);
+  const cands = T.candidates(state, 3);
+  const map = new Map(cands.map((c) => [c.id, c]));
+  const own = state.teams.find((x) => x.id === state.userTeamId);
+  const cfg = { preset: "custom", name: "Legacy Cup", teamSize: 3, size: 8, nations: false, includeOwn: true, invite: { mode: "ranking", regions: [], picks: [] }, seeding: "ranking", format: SE, bo: { qualifier: 1, groups: 3, swiss: 3, playoffs: 3, semi: 5, final: 5 }, lan: true, venue: "hall", production: "pro", prize: 80000, dist: "balanced", entryFee: 0, startDate: "2026-03-01", days: null, lineup: [] };
+  const eco = T.economics(cfg, { field: cands.slice(0, 8), hostRegion: "eu", hostFollowers: KNOWN.followers, scale: 1, days: 3 });
+  const escrow = Math.round(0.25 * cfg.prize);
+  const licence = eco.costs.find((c) => c.key === "licence").amount;
+  const fixedPaid = eco.fixedPaid;
+  const deposit = licence + fixedPaid + escrow;
+  const rest = eco.cost - deposit;
+  const forecast = Object.assign({}, eco, { deposit, rest, escrow, fixedPaid });
+  const oldSch = T.schedule(cfg, 8);
+  const old = {
+    id: 1,
+    name: "Legacy Cup",
+    status: "announced",
+    announcedOn: "2026-02-01",
+    startDate: "2026-03-01",
+    endDate: addDays("2026-03-01", oldSch.days - 1),
+    days: oldSch.days,
+    stagesPlan: oldSch.stages.map((s) => ({ key: s.key, type: s.type, days: s.days })),
+    order: cands.slice(0, 8).map((c) => c.id),
+    cfg,
+    host: { teamId: own.id, name: own.name, region: "eu", career: "manager" },
+    invites: cands.slice(0, 8).map((c) => ({ teamId: c.id, status: "accepted", sentOn: "2026-02-01", answerOn: "2026-02-02" })),
+    reserve: [],
+    sponsors: [{ id: "s1", name: "Northwind Energy", tier: "title", amount: 25000, status: "accepted", arrive: 1, arriveOn: "2026-02-02" }],
+    budget: { forecast, depositPaid: deposit, escrow, fixedPaid, paid: deposit, received: 0, sponsors: 0, entry: 0, lines: [{ date: "2026-02-01", key: "deposit", amount: -deposit }], net: -deposit },
+    event: null,
+    result: null,
+  };
+  const data = Object.assign(T.newData(), { list: [old], nextId: 2 });
+  const memory = [];
+  const rand = (key) => rng(key.length * 997 + 13);
+  const env = {
+    fx: {
+      say: (x, v) => T.fill(typeof x === "string" ? x : x.en, v),
+      money: (n) => `$${n}`,
+      date: (d) => d,
+      ordinal: String,
+      stage: String,
+      format: () => "",
+      canPay: (a) => own.budget >= a,
+      pay: (a) => ((own.budget += a), true),
+      mail: () => {},
+      news: () => {},
+      post: () => {},
+      remember: (e) => memory.push(e),
+      relate: () => {},
+      fans: () => {},
+      note: () => {},
+      prize: () => {},
+      hostLoad: () => {},
+      hostFame: () => {},
+      wonOwn: () => {},
+      board: () => {},
+      host: { name: own.name },
+    },
+    rand,
+    scale: 1,
+    sponsorMails: false,
+    mishaps: true,
+    internal: () => true,
+    info: () => ({ cands: () => cands, cand: (id) => map.get(id) || null, name: (id) => (map.get(id) || {}).name || "?", card: (id) => ({ id }), rel: () => 0, hostFollowers: KNOWN.followers, hostRegion: "eu", busy: () => null, lineup: () => [], budget: () => own.budget, manager: true }),
+    simulate: (t, s) => ({ winner: s.teamA, score: [Math.floor((s.bestOf + 1) / 2), 0] }),
+    mark: () => ({}),
+  };
+  for (let i = 0; i < 45 && old.status !== "done"; i++) {
+    state.currentDate = addDays(state.currentDate, 1);
+    T.daily(state, data, env);
+    T.progress(state, data, env);
+  }
+  assert.equal(old.status, "done");
+  assert.equal(old.result.placings.length, 8);
+  assert.equal(old.mishaps, undefined);
+  assert.equal(old.quali, undefined);
+  assert.equal(old.budget.lines.reduce((a, l) => a + l.amount, 0), old.budget.net);
+  const mem = memory.find((e) => e.type === "tournament:placings");
+  assert.ok(mem && mem.data.titles === undefined);
+});
+
 test("prize pool: a warning when most of the money goes, and when the first day needs sponsors", () => {
   const state = require("../scripts/tournament-balance").career(KNOWN);
   const ctx = (funds, extra) => ({ state, cands: T.candidates(state, 3), today: state.currentDate, calendar: [], scale: 1, hostFollowers: 300000, hostRegion: "eu", ownId: state.userTeamId, ownTours: [], rand: rng(1), funds, ...extra });
