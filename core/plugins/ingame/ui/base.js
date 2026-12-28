@@ -148,7 +148,7 @@ module.exports = function activate(ctx) {
     const w = Math.max(34, 18 + s.length * 9.4);
     return svg(`<rect x="1" y="3" width="${w - 2}" height="31" rx="6" fill="#060b1a"/><rect x="1" y="1" width="${w - 2}" height="29" rx="6" fill="#22315a" stroke="rgba(190,212,250,.5)" stroke-width="1.2"/><rect x="4" y="3" width="${w - 8}" height="22" rx="4" fill="#2c3e6e"/>${label(w / 2, 19, s, 14)}`, Math.round(w), 35);
   };
-  const KB = { confirm: ["Enter"], back: ["Esc"], aux: [t(L("Leer", "Space"))], aux2: ["Tab"], menuL: ["Q"], menuR: ["E"], pages: ["1", "3"], options: ["F10"], move: ["↑", "↓"], turn: [t(L("Maus", "Mouse"))] };
+  const KB = { confirm: ["Enter"], back: ["Esc"], aux: [t(L("Leer", "Space"))], aux2: ["Tab"], menuL: ["Q"], menuR: ["E"], pages: ["1", "3"], options: ["F10"], browser: ["Alt+B"], move: ["↑", "↓"], turn: [t(L("Maus", "Mouse"))] };
   /** the symbols of an action on what the player holds now (PlayStation, Xbox, keyboard) @returns {HTMLElement[]} */
   function keys(action) {
     const mode = RLC.shell.mode;
