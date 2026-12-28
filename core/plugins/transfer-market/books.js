@@ -10,12 +10,13 @@
  *   2. what lies above a comfortable balance (about one and a half times what a club of its size begins with) is put to
  *      use, a part of it every summer: better wages for the starters, a building, more room for wages
  *
- * A club with a small balance pays its share and is left alone; nobody goes under because of it.
+ * A club with a small balance pays its share and is left alone. Nobody ends a season below zero (`cover`): the base game
+ * takes wages above the wage budget from the balance every month, however little is there.
  *
  * data: { book: { teamId: [balance as the season began, transfer fees since] }, built: { teamId: 1..3 } }
  */
 
-const { num, clamp } = require("./market");
+const { num, clamp, isClub } = require("./market");
 
 const SHARE = 0.6;
 const COMFORT = 1.5;
@@ -98,4 +99,16 @@ function summer(/** @type {import("./market").World} */ w, /** @type {any} */ da
   return built;
 }
 
-module.exports = { summer, extend, fee, comfort, SHARE, COMFORT, USE };
+/** the month's wages took more than a club had: its owner pays them until the season is over */
+function cover(/** @type {any} */ state, /** @type {any} */ g) {
+  let n = 0;
+  for (const t of state.teams || []) {
+    if (!isClub(t) || t.id === state.userTeamId || !(num(t.budget) < 0) || !g.manages(state, t)) continue;
+    t.wageBudget = Math.max(num(t.wageBudget), num(g.wages(state, t)));
+    t.budget = 0;
+    n++;
+  }
+  return n;
+}
+
+module.exports = { summer, cover, extend, fee, comfort, SHARE, COMFORT, USE };

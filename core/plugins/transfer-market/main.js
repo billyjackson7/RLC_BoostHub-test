@@ -14,6 +14,7 @@ const TEXTS = require("./texts");
  *                                 the game's AI sends nobody to another region without a reason (wouldGo); the import
  *                                 rule stays the game's
  *   league:startNextSeason        the new season's budgets are set: the summer's money
+ *   league:processWages           the first of a month: no club stays below zero
  *   league:completeTransfer       keeps our picture of the world and the clubs' books right
  *
  * Off: setting "As before", RLCS History (its recorded seasons have their own rosters), and on a friend's hub in a
@@ -26,7 +27,7 @@ module.exports = function activate(ctx) {
     const f = ctx.game.get("league", name);
     return typeof f === "function" ? f : null;
   };
-  const NEEDED = ["transferWindow", "windowKey", "completeTransfer", "aiManages", "playerValue", "wageFor", "homeOf", "residencyBlock", "roundFee", "roundWage", "clubSize", "justSigned", "freeAgentScore"];
+  const NEEDED = ["transferWindow", "windowKey", "completeTransfer", "aiManages", "playerValue", "wageFor", "homeOf", "residencyBlock", "roundFee", "roundWage", "clubSize", "justSigned", "freeAgentScore", "teamWages"];
   let missing = null;
   function ready() {
     if (!missing) {
@@ -77,6 +78,7 @@ module.exports = function activate(ctx) {
       size: (s, t, strength) => (base ? base(strength, isReal(s)) * (big[t.origName || t.name] || 1) : f.clubSize(s, t)),
       settling: f.justSigned,
       score: f.freeAgentScore,
+      wages: f.teamWages,
       scale: (s) => (isReal(s) ? 1 : Number(scale) || 1),
       budget: (s, level) => (base ? base(level, isReal(s)) : 200000),
       big: (t) => !!(big[t.origName || t.name] || 0),
@@ -247,6 +249,12 @@ module.exports = function activate(ctx) {
     const out = next(state, p, from, to, fee, ...rest);
     if (state && state.rlcCore && store.has(state)) books.fee(store.get(state), from, to, Number(fee) || 0);
     if (world && world.state === state) world.touch(from, to);
+    return out;
+  });
+  around("league:processWages", (next, state, ...rest) => {
+    const out = next(state, ...rest);
+    // (it answers null on every day but the first of a month)
+    if (out !== null && on(state)) safe("the owners' money", () => books.cover(state, parts()));
     return out;
   });
   around("league:startNextSeason", (next, state, rand, ...rest) => {

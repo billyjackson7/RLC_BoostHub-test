@@ -391,6 +391,8 @@ function hub(state) {
     clubSize: () => 100000,
     justSigned: () => false,
     freeAgentScore: (p) => p.rating,
+    teamWages: (s, t) => 100 * t.playerIds.length,
+    processWages: (s) => (s.currentDate.endsWith("-01") ? 0 : null),
     budgetForBaseline: () => 100000,
     realMoney: () => true,
     maybeAiTransfer: () => calls.push("own"),
@@ -424,6 +426,15 @@ test("transfer market: in the game, lively and as before", () => {
   assert.ok(calls.length > 25, "and ours on top");
   // the game's AI sends a European starter to South America: not any more, but its import rule for the user stays
   assert.ok(box.resolveTransferRequests(s), "blocked");
+  s.teams[20].budget = s.teams[5].budget = -9000;
+  s.teams[20].wageBudget = 0;
+  s.currentDate = "2028-10-31";
+  box.processWages(s);
+  assert.equal(s.teams[20].budget, -9000, "not pay day");
+  s.currentDate = "2028-11-01";
+  box.processWages(s);
+  assert.deepEqual([s.teams[20].budget, s.teams[20].wageBudget], [0, 100 * s.teams[20].playerIds.length], "the owner pays");
+  assert.equal(s.teams[5].budget, -9000, "the user's club is the user's");
   assert.equal(box.residencyBlock(s, s.teams[30], s.players[0]), null, "asked by the user's side: the game's answer");
   assert.equal(box.bestFreeAgent(s, s.teams[5]).teamId, -1, "the user's own club: the game's pick");
   assert.ok(box.bestFreeAgent(s, s.teams[41]).rating <= 82 - 13 * 1.5 + 8, "a small club gets somebody of its level");
