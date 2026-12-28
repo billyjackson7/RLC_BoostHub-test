@@ -78,6 +78,23 @@ class ItemsTest(unittest.TestCase):
         self.assertTrue(8 < t1[0] < 17, t1)
         self.assertLess(t0[0], t1[0])
 
+    def test_power_ups_that_last_are_used_on_the_way_to_the_ball(self):
+        ball, foe = (0, 2500, 100, 0, 0, 0), R.Car(2, 1, x=0, y=5000)
+        for item in ("powerhitter", "spike"):
+            car = me(0, 1200)
+            self.assertGreater(I.worth(item, world(ball, car, foe), car), 0.5, item)
+            self.assertEqual(I.worth(item, world(ball, car, foe), me(0, 3500, yaw=-math.pi / 2)), 0.0, f"{item}: towards the own goal")
+            t = self.play(I.Hand(1.0, 1), item, ball, car, 12, others=(foe,))
+            self.assertTrue(t and t[0] < 9.0, (item, t))
+
+    def test_after_ten_seconds_the_next_halfway_moment_is_taken(self):
+        foe = R.Car(2, 1, x=0, y=1500)
+        for item, ball, car in (("swapper", (0, 2000, 100, 0, 0, 0), me(0, 700)), ("plunger", (0, 2000, 100, 0, 0, 0), me(0, 200)),
+                                ("tornado", (0, 1400, 100, 0, 0, 0), me(0, 500)), ("freezer", (0, 2000, 100, 0, 0, 0), me(0, -1000)),
+                                ("haymaker", (700, 1200, 100, 0, 0, 0), me(0, 100, yaw=math.pi / 4))):
+            t = self.play(I.Hand(1.0, 1), item, ball, car, 14, others=(foe,))
+            self.assertTrue(t and 5.0 < t[0] < 11.0, (item, t))
+
     def test_nothing_is_pressed_without_an_item_or_before_the_kickoff(self):
         shot, car = (0, 3000, 100, 0, 0, 0), me(0, 2000)
         self.assertEqual(self.play(I.Hand(), None, shot, car, 5), [])

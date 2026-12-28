@@ -27,11 +27,11 @@ GOAL_Y = 5120.0
 GOAL_Z = 320.0
 PRESS = 0.12               # seconds the button is held down
 AGAIN = 0.9                # the press did nothing (no target in reach): earliest next try
-EASY, LATEST = 4.5, 11.0   # held this long: a fair moment is enough; any moment in which it can hit something
+EASY, LATEST = 4.5, 10.0   # held this long: a fair moment is enough; any moment in which it can hit something
 
 # how far each one reaches, about (uu); what needs the ball and what needs an opponent
-BALL = {"haymaker": 1500.0, "grapplinghook": 2200.0, "plunger": 2400.0, "magnetizer": 1300.0, "freezer": 4000.0,
-        "spike": 650.0, "powerhitter": 700.0, "tornado": 1100.0}
+BALL = {"haymaker": 1500.0, "grapplinghook": 2200.0, "plunger": 2400.0, "magnetizer": 1800.0, "freezer": 4000.0,
+        "spike": 1500.0, "powerhitter": 2500.0, "tornado": 1600.0}   # (the last three last some seconds: also on the way)
 CAR = {"boot": 1600.0, "disruptor": 2600.0, "swapper": 4000.0}
 
 
@@ -87,7 +87,7 @@ def worth(item, world, me):
             shot = _cos(to_ball, _sub(theirs, at))
             if danger:
                 return 1.0 if shot > 0.0 else 0.0
-            return max(0.0, min(1.0, (shot - 0.55) / 0.35))
+            return max(0.2 if shot > 0.25 else 0.0, min(1.0, (shot - 0.55) / 0.35))
         if item == "grapplinghook":               # pulls the car to the ball: a run at it
             shot = _cos(to_ball, _sub(theirs, at))
             if d < 450.0 or shot < 0.0:
@@ -95,8 +95,8 @@ def worth(item, world, me):
             return 1.0 if danger or (shot > 0.75 and not first) else 0.7 * shot
         if item == "plunger":                     # pulls the ball to the car: away from our goal, never towards it
             back = (at[1] - me.y) * side          # < 0: the ball is behind us, seen from our goal
-            if back > -200.0:
-                return 0.0
+            if back > -200.0:                     # late: a ball the others have in front of their goal
+                return 0.2 if at[1] * side > 0.0 and not first else 0.0
             return 1.0 if danger or ours else 0.4
         if item == "freezer":
             if toward < -500.0:                   # on its way to their goal: never
@@ -105,17 +105,23 @@ def worth(item, world, me):
                 return 1.0                         # a shot at ours, also one from further out
             if at[1] * side < 0.0 and not first:   # their ball in our half
                 return 0.75 if near < 1200.0 else 0.5
-            return 0.15 if d < 2000.0 and not first else 0.0
+            return 0.0 if first else 0.15
         if item == "magnetizer":
-            return 0.9 if first and at[1] * side > -500.0 else 0.35
+            return 0.9 if first and d < 1300.0 and at[1] * side > -500.0 else 0.35
         if item == "spike":                       # the ball sticks to the car: only on the way forward
             shot = _cos(to_ball, _sub(theirs, pos))
-            return 1.0 if first and shot > 0.4 and ahead > 0.5 else 0.0
+            if first and shot > 0.4 and ahead > 0.5:
+                return 1.0 if d < 650.0 else 0.6
+            return 0.2 if shot > 0.0 and ahead > 0.0 else 0.0
         if item == "powerhitter":
             shot = _cos(to_ball, _sub(theirs, at))
-            return 1.0 if ahead > 0.5 and shot > 0.3 else 0.3
+            if ahead > 0.5 and shot > 0.3:
+                return 1.0 if d < 700.0 else 0.6 if first else 0.3
+            return 0.25 if shot > 0.0 or danger else 0.0
         if item == "tornado":
             crowd = sum(1 for c in foes if _len(_sub((c.x, c.y, c.z), pos)) < 1100.0)
+            if d > 1100.0:
+                return 0.2 if crowd else 0.0
             return min(1.0, 0.35 + 0.35 * crowd) if at[1] * side > 0.0 or danger else 0.2 * crowd
         return 0.0
 
@@ -138,7 +144,9 @@ def worth(item, world, me):
             return 0.0
         his = _len(_sub((best.x, best.y, best.z), at))
         if item == "swapper":                     # his place is the better one
-            return 1.0 if his < 900.0 and his + 900.0 < d else 0.0
+            if his + 300.0 > d:
+                return 0.0
+            return 1.0 if his < 900.0 and his + 900.0 < d else 0.25
         if his < 900.0:                           # he is about to play the ball
             return 1.0
         return 0.45 if his < 2000.0 else 0.15
