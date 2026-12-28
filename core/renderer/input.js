@@ -127,8 +127,14 @@ class Input {
       },
       true
     );
+    // inside Rocket League the page's mouse has no "movement", there it is how far it went since the last time
+    /** @type {{ x: number, y: number } | null} */
+    let mouse = null;
     window.addEventListener("mousemove", (e) => {
-      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) {
+      const far = (/** @type {number} */ moved, /** @type {number} */ now, /** @type {number|undefined} */ was) => Math.max(Math.abs(moved || 0), was == null ? 0 : Math.abs(now - was));
+      const way = far(e.movementX, e.clientX, mouse?.x) + far(e.movementY, e.clientY, mouse?.y);
+      mouse = { x: e.clientX, y: e.clientY };
+      if (way > 2) {
         this.setMode("keyboard");
         this.setPointer(true);
       }
