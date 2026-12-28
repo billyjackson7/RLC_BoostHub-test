@@ -202,6 +202,25 @@ test("transfer market: a year of windows sends no good player to a smaller regio
   assert.ok(up > 3, `${up} talents`);
 });
 
+test("transfer market: a prospect from abroad comes as the fourth man, the starters stay", () => {
+  let n = 0;
+  for (let seed = 1; seed < 60 && n < 3; seed++) {
+    const s = world();
+    for (const p of s.players) if (p.home === "sam" && p.teamId >= 0) Object.assign(p, { age: 18, potential: 95 });
+    const g = game();
+    const real = g.transfer;
+    g.transfer = (st, p, from, to, ...rest) => {
+      const line = to ? new M.World(st).info(to).line.slice() : [];
+      const strong = to && to.region !== "sam" && from && from.region === "sam" && p.rating < line[2].rating - 3;
+      real(st, p, from, to, ...rest);
+      if (strong) n++, assert.deepEqual(new M.World(st).info(to).line, line);
+    };
+    windowOf(s, { wants: {}, seen: true }, g, rng(seed * 2741));
+    for (const t of s.teams) assert.ok(t.playerIds.length >= 3 && t.playerIds.length <= 6);
+  }
+  assert.ok(n >= 3, `${n} prospects`);
+});
+
 test("transfer market: squads stay whole and nobody spends money he does not have, over many windows", () => {
   const s = world();
   const g = game();

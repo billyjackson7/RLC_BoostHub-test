@@ -58,7 +58,8 @@ into the game's own days (`main.js` lists the places) and takes its chances from
 wage at a club of about the same strength, or a place in the line-up for somebody who sits. To a smaller region only
 those go who do not start at home and are well below its middle, one in five of them a season. Going home is always fine.
 The rule holds for our moves and for the base game's three ways to other regions. The import rule stays the game's.
-Bigger clubs of Europe, North America and MENA look abroad for players up to 21 now and then.
+Bigger clubs of Europe, North America and MENA look abroad now and then, mostly in the smaller regions: for a player up
+to 21 who can start, or one up to 20 with the potential for it, who comes as the fourth man.
 
 **Rosters** (`plan`, `day`). At the start of a window every club compares its place in the region with what its line-up
 said. Chance for 0, 1, 2, 3 changes:

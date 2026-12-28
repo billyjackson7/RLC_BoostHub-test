@@ -29,7 +29,7 @@ const FIRST = 0.4;
 const PER_DAY = 9;
 const SQUAD_MAX = 5;
 /** looking abroad: how often a club that can afford it does */
-const ABROAD = 0.3;
+const ABROAD = 0.4;
 
 const num = (/** @type {any} */ v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const clamp = (/** @type {number} */ v, /** @type {number} */ a, /** @type {number} */ b) => Math.max(a, Math.min(b, v));
@@ -233,13 +233,16 @@ function change(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */
   const hi = Math.max(num(out.rating) + 3, me.strength + 2 + 6 * aim);
   /** @type {any[]} */ const list = [];
   const home = (/** @type {any} */ p) => g.home(s, p);
-  const where = abroad ? Object.keys(TIER).filter((k) => k !== club.region) : [club.region];
+  // abroad: mostly to the smaller regions, for a talent who may start at once or has it in him (a prospect)
+  const small = abroad && x.rand() < 0.75;
+  const where = abroad ? Object.keys(TIER).filter((k) => k !== club.region && (!small || tier(k) < 3)) : [club.region];
+  const prospect = (/** @type {any} */ p) => abroad && num(p.age) <= 20 && num(p.rating) < num(out.rating) - 3;
   for (const p of where.flatMap((k) => w.around(k, home))) {
     const r = num(p.rating);
-    if (r < (abroad ? lo - 3 : lo) || r > hi || p.teamId === club.id || p.teamId < -1 || x.off(p)) continue;
+    if (r < (abroad ? lo - (num(p.potential) >= num(out.rating) + 1 ? 9 : 3) : lo) || r > hi || p.teamId === club.id || p.teamId < -1 || x.off(p)) continue;
     const seller = p.teamId >= 0 ? w.byId.get(p.teamId) : null;
     if (p.teamId >= 0 && (!seller || seller.id === s.userTeamId || !x.manages(seller))) continue;
-    if (abroad && num(p.age) > 21) continue;
+    if (abroad && num(p.age) > (r < num(out.rating) - 3 ? 20 : 21)) continue;
     let price = 0;
     if (seller) {
       const has = w.info(seller);
@@ -267,6 +270,13 @@ function change(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */
     const seller = c.seller;
     const hole = seller && w.info(seller).line.includes(c.p);
     x.move(c.p, seller, club, fee, 1 + Math.floor(x.rand() * 3), wage);
+    if (prospect(c.p)) {
+      // he comes as the fourth man: whoever sat there before him makes room
+      const rest = w.info(club).squad.slice(3).filter((/** @type {any} */ p) => p !== c.p && !x.off(p));
+      if (rest.length && w.info(club).squad.length > 4) x.move(rest[rest.length - 1], club, null, 0, 0, null);
+      if (hole) data.wants[seller.id] = Math.max(1, num(data.wants[seller.id])); // and his old club has a fee to spend
+      return true;
+    }
     // the other way round for the one who goes: to the seller, who has a place now, else he sits, else he is free
     if (hole && num(out.rating) >= num(c.p.rating) - 5 && !g.block(s, seller, out) && wouldGo(w, g, out, seller)) {
       const back = Math.min(g.round(s, g.value(s, out) * 0.8), Math.max(0, num(seller.budget) * 0.75));
