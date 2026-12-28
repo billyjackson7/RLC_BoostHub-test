@@ -92,15 +92,17 @@ module.exports = function activate(ctx) {
 
   let sent = "";
   let sendTimer = 0;
-  /** an item of the shop (plugin inventory) on the active preset, as long as its page is open: { slot, id, bodies } */
+  /** what the shop (plugin inventory) shows, and what of it is on the car: { slot, id, bodies }, as long as its page is seen */
+  /** @type {any} */
+  let wanted = null;
   /** @type {any} */
   let tried = null;
   const SHOP = "tab/inventory.shop";
   RLC.ingame = Object.assign(RLC.ingame || {}, {
     tryOn(/** @type {any} */ x) {
-      if (JSON.stringify(x) === JSON.stringify(tried)) return;
-      tried = x;
-      dressedAt = 0;
+      if (JSON.stringify(x) === JSON.stringify(wanted)) return;
+      wanted = x;
+      if (ig.state.front === SHOP) cameraTo(x ? x.slot : "");
     },
   });
   /** a decal shows only on a car it is made for: that one comes with it */
@@ -206,7 +208,8 @@ module.exports = function activate(ctx) {
   let dressedAt = 0;
   let dressedFor = "";
   setInterval(() => {
-    if (tried && ig.state.front !== SHOP) (tried = null), (dressedAt = 0);
+    const shown = ig.state.front === SHOP && !ig.away ? wanted : null;
+    if (shown !== tried) (tried = shown), (dressedAt = 0); // another item, or the shop was left: their own car again
     const c = ig.career();
     const who = c ? String(c.id || c.userTeamId || "career") : "";
     if (who === dressedFor && dressedAt && ((ig.backdrop && ig.away) || Date.now() - dressedAt < 5000)) return;
@@ -496,7 +499,7 @@ module.exports = function activate(ctx) {
       };
       const shut = x.id > 0 && !on && inventory() && !inventory().owns(x.id);
       const sold = shut && inventory().offered(x.id);
-      const r = ig.row({ key: `gr/${key}/${x.id}`, i, first: on, title: x.name, sub: shut && !sold ? L("Gehört dir noch nicht", "Not yours yet") : x.sub, cls: shut ? "gr-item gr-shut" : "gr-item", art: x.id > 0 ? pic(key, x.id) : ctx.icon("user", 28), side: on ? ctx.icon("check", 26) : sold ? ig.tag(L("Im Shop", "In the shop")) : null, run: () => shut ? (sold ? inventory().open() : ctx.ui.toast(t(L("Gehört dir noch nicht. Neue Items gibt es im Shop.", "Not yours yet. The shop has new items.")))) : (key === "decal" && offWrap(x.id), setItem(key, x.id), (st.peek = null), ig.car("boost"), page.draw()) });
+      const r = ig.row({ key: `gr/${key}/${x.id}`, i, first: on, title: x.name, sub: shut && !sold ? L("Gehört dir noch nicht", "Not yours yet") : x.sub, cls: shut ? "gr-item gr-shut" : "gr-item", art: x.id > 0 ? pic(key, x.id) : ctx.icon("user", 28), side: on ? ctx.icon("check", 26) : sold ? ig.tag(L("Im Shop", "In the shop")) : null, run: () => shut ? (sold ? (ig.pick("inv/shop", x.id), inventory().open()) : ctx.ui.toast(t(L("Gehört dir noch nicht. Neue Items gibt es im Shop.", "Not yours yet. The shop has new items.")))) : (key === "decal" && offWrap(x.id), setItem(key, x.id), (st.peek = null), ig.car("boost"), page.draw()) });
       r.addEventListener("focus", look);
       r.addEventListener("mouseenter", () => ctx.input.pointer && look());
       return r;

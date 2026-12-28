@@ -120,10 +120,11 @@ function settle(state, world, pid, o = {}) {
     p.together.data = { ...(p.together.data || {}), book: copy(world.book) };
     Prizes.shares(state, world.book, pid);
   }
-  if (world.items === "own" || world.items === "all") {
+  const items = ((state.rlcCore && state.rlcCore.settings && state.rlcCore.settings.inventory) || {}).mode || "all";
+  if ((world.items === "own" || world.items === "all") && world.items !== items) {
     state.rlcCore = state.rlcCore || {};
     const set = (state.rlcCore.settings = state.rlcCore.settings || {});
-    if (world.items === "own" || (set.inventory && set.inventory.mode)) set.inventory = { ...set.inventory, mode: world.items };
+    set.inventory = { ...set.inventory, mode: world.items };
   }
   if (world.boost && Object.keys(world.boost).length) {
     state.rlcCore = state.rlcCore || {};

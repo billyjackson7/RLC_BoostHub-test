@@ -72,6 +72,7 @@ module.exports = function activate(ctx) {
   async function run(/** @type {string} */ action, /** @type {any} */ payload) {
     const r = await ctx.invoke(action, payload).catch(() => null);
     if (r && r.ok) return take(r.view), true;
+    await load().catch(() => null); // (the day went on: what is shown is not what there is)
     ctx.ui.toast(t((r && WHY[/** @type {keyof typeof WHY} */ (r.why)]) || L("Das hat nicht geklappt", "That did not work")), "error");
     return false;
   }
@@ -86,17 +87,40 @@ module.exports = function activate(ctx) {
     if (yes && (await run("buy", { id: x.id }))) ctx.ui.toast(t(L("{name} gehört jetzt dir", "{name} is yours now"), { name: x.name }), "success");
   }
 
+  // ------------------------------------------------------------------ what a running career keeps
+
+  /** product id -> slot */
+  const keep = new Map();
+  /** @type {any} */
+  let cat = null;
+  let query = "";
+  /** the career this choice is for: another one starts again */
+  let begun = "";
+  const starters = () => new Set(v.starters || []);
+  const slots = () => cp().ORDER.filter((/** @type {string} */ k) => k !== "accent" && cat && cat.sorted[k]);
+  async function ready() {
+    const next = await load();
+    if (next.mode !== "own" || next.picked || !cp()) return;
+    cat = await cp().catalogue().catch(() => null);
+    if (!cat || begun === next.key) return;
+    begun = next.key;
+    query = "";
+    keep.clear();
+    const free = starters();
+    for (const slot of slots()) for (const x of cat.sorted[slot]) if (own.has(x.id) && !free.has(x.id)) keep.set(x.id, slot);
+  }
+  const toggle = (/** @type {number} */ id, /** @type {string} */ slot) => void (keep.delete(id) || keep.set(id, slot));
+  const count = (/** @type {string} */ slot) => [...keep.values()].filter((x) => x === slot).length;
+  async function done() {
+    const yes = await ctx.ui.choice({ title: L("Mit diesen Items starten?", "Start with these items?"), text: t(L("{n} Items und das Startset. Das wählst du nur einmal.", "{n} items and the start set. You choose this only once."), { n: keep.size }), options: [{ label: L("Fertig", "Done"), value: 1, kind: "primary" }, { label: L("Weiter wählen", "Keep choosing"), value: 0 }] });
+    if (yes) await run("keep", { items: [...keep].map(([id, slot]) => ({ id, slot })) });
+  }
+
   // ------------------------------------------------------------------ the page
 
   const left = (/** @type {any} */ x) => (x.days > 1 ? t(L("noch {n} Tage", "{n} more days"), { n: x.days }) : t(L("nur heute", "today only")));
 
   ctx.ingame.page(TAB, (/** @type {any} */ ui) => {
-    /** what a running career keeps: product id -> slot */
-    const keep = new Map();
-    /** @type {any} */
-    let cat = null;
-    let query = "";
-    let begun = false;
     const pic = (/** @type {string} */ slot, /** @type {number} */ id, /** @type {string} */ cls = "") => (cp() ? cp().withPic(h("i", { class: ["gr-pic", cls] }), slot, id, true) : null);
     const tryOn = (/** @type {any} */ x) => {
       const f = /** @type {any} */ (RLC).ingame && /** @type {any} */ (RLC).ingame.tryOn;
@@ -134,25 +158,11 @@ module.exports = function activate(ctx) {
       return { sub: L("Du siehst jedes Item an deinem Auto", "You see every item on your car"), left: { nodes: ui.scroll("inv/shop", ld.list) }, right: { nodes: ld.detail } };
     }
 
-    const starters = () => new Set(v.starters || []);
-    const slots = () => cp().ORDER.filter((/** @type {string} */ k) => k !== "accent" && cat && cat.sorted[k]);
-    function begin() {
-      begun = true;
-      keep.clear();
-      const free = starters();
-      for (const slot of slots()) for (const x of cat.sorted[slot]) if (own.has(x.id) && !free.has(x.id)) keep.set(x.id, slot);
-    }
-    const count = (/** @type {string} */ slot) => [...keep.values()].filter((x) => x === slot).length;
-    async function done() {
-      const yes = await ctx.ui.choice({ title: L("Mit diesen Items starten?", "Start with these items?"), text: t(L("{n} Items und das Startset. Das wählst du nur einmal.", "{n} items and the start set. You choose this only once."), { n: keep.size }), options: [{ label: L("Fertig", "Done"), value: 1, kind: "primary" }, { label: L("Weiter wählen", "Keep choosing"), value: 0 }] });
-      if (yes && (await run("keep", { items: [...keep].map(([id, slot]) => ({ id, slot })) }))) begun = false;
-      page.draw();
-    }
-    const doneButton = () => ui.buttons(ui.button("inv/done", L("Fertig", "Done"), done, "check"));
+    const doneButton = () => ui.buttons(ui.button("inv/done", L("Fertig", "Done"), () => done().then(() => page.draw()), "check"));
 
     function choose() {
       if (!cat) return { left: { nodes: ui.empty("car", L("Der Shop ist noch leer", "The shop is still empty"), L("Die Item-Liste von Rocket League fehlt noch.", "Rocket League's item list is not there yet.")) } };
-      if (!begun) begin();
+      tryOn(null);
       return {
         title: L("Was behältst du?", "What do you keep?"),
         sub: L("Einmal wählen, der Rest kommt in den Shop", "Choose once, the rest goes to the shop"),
@@ -173,7 +183,7 @@ module.exports = function activate(ctx) {
         row: (/** @type {any} */ x) => ({ cls: "gr-item", art: pic(slot, x.id), title: x.name, side: free.has(x.id) ? ui.tag(L("Startset", "Start set")) : keep.has(x.id) ? ctx.icon("check", 26) : null }),
         run: (/** @type {any} */ x) => {
           if (free.has(x.id)) return;
-          if (!keep.delete(x.id)) keep.set(x.id, slot);
+          toggle(x.id, slot);
           page.draw();
         },
         detail: (/** @type {any} */ x) => big({ slot, id: x.id, name: x.name }, ui.kv([[L("Behalten", "Kept"), String(count(slot))]])),
@@ -188,12 +198,8 @@ module.exports = function activate(ctx) {
       place: "garage",
       title: L("Item-Shop", "Item shop"),
       when: on,
-      every: 30000,
-      async load() {
-        const next = await load();
-        if (next.mode === "own" && !next.picked && cp()) cat = await cp().catalogue().catch(() => null);
-        return { ready: true };
-      },
+      every: 8000,
+      load: () => ready().then(() => ({ ready: true })),
       sig: () => [v && v.own && v.own.length, v && v.balance, v && v.picked, v && v.featured, v && v.daily, keep.size, query, !!cat],
       view(/** @type {any} */ _v, /** @type {string} */ _part, /** @type {any} */ p) {
         page = p;
@@ -216,13 +222,32 @@ module.exports = function activate(ctx) {
     visible: on,
     ingame: { sub: L("Neue Items für dein Auto", "New items for your car") },
     render(/** @type {HTMLElement} */ el) {
+      const kit = ctx.ui.kit;
+      const box = h("div");
+      el.append(box);
+      const offers = (/** @type {any} */ title, /** @type {any[]} */ list) =>
+        list.length ? kit.card({ title, chip: left(list[0]), body: list.map((x) => kit.button(`${x.name} · ${gradeOf(x)} · ${x.owned ? t(L("Deins", "Yours")) : cash(x.price)}`, { key: "inv/old/" + x.id, disabled: x.owned, onClick: () => buy(x).then(draw) })) }) : null;
+      /** what they keep: found by name, pressed to keep or not */
+      function chooser() {
+        const list = h("div");
+        const show = () => {
+          const q = cp().fold(query).trim();
+          const free = starters();
+          const hit = slots().flatMap((/** @type {string} */ slot) => cat.sorted[slot].filter((/** @type {any} */ x) => !free.has(x.id) && (q ? x.find.includes(q) : keep.has(x.id))).map((/** @type {any} */ x) => ({ ...x, slot })));
+          list.replaceChildren(...hit.slice(0, 40).map((/** @type {any} */ x) => kit.button(`${x.name} · ${slotName(x.slot)}`, { key: "inv/old/keep/" + x.id, icon: keep.has(x.id) ? "check" : null, onClick: () => (toggle(x.id, x.slot), show()) })));
+        };
+        show();
+        return kit.card({
+          title: L("Was behältst du?", "What do you keep?"),
+          body: [h("p", null, t(L("Einmal wählen, der Rest kommt in den Shop", "Choose once, the rest goes to the shop"))), kit.input({ key: "inv/old/find", value: query, placeholder: L("Suchen", "Search"), onInput: (/** @type {string} */ x) => ((query = x), show()) }), list],
+          actions: [kit.button(L("Fertig", "Done"), { key: "inv/old/done", kind: "primary", onClick: () => done().then(draw) })],
+        });
+      }
       const draw = () => {
-        const list = v && v.mode === "own" ? [...v.featured, ...v.daily] : [];
-        el.replaceChildren(
-          ...list.map((x) => h("button", { class: "rlc-btn", "data-focus-key": "inv/old/" + x.id, disabled: x.owned || null, onclick: () => buy(x).then(draw) }, `${x.name} · ${gradeOf(x)} · ${x.owned ? t(L("Deins", "Yours")) : cash(x.price)}`))
-        );
+        const nodes = !v || v.mode !== "own" ? [] : v.picked ? [offers(L("Highlights", "Featured"), v.featured), offers(L("Täglich", "Daily"), v.daily)] : cat ? [chooser()] : [];
+        box.replaceChildren(...(nodes.some(Boolean) ? nodes.filter(Boolean) : [kit.empty({ size: "inline", text: L("Der Shop ist noch leer", "The shop is still empty") })]));
       };
-      load().then(draw, () => null);
+      ready().then(draw, (e) => ctx.log.warn("the shop:", e));
     },
   });
 };

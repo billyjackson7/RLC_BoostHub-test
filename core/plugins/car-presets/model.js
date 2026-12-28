@@ -271,8 +271,11 @@ function keepOwned(data, before, owns) {
   };
   const presets = data.presets.map((p) => {
     const was = had.find((x) => x.id === p.id) || {};
+    const items = side(p.items, was.items);
     const orange = side(p.orange, was.orange);
-    return { ...p, items: side(p.items, was.items), orange: Object.keys(orange).length ? orange : null };
+    // a part that was refused goes back on both teams (orange only holds what differs from blue)
+    for (const slot of Object.keys(was.orange || {})) if (p.items[slot] && items[slot] !== p.items[slot] && !(p.orange && p.orange[slot])) orange[slot] = was.orange[slot];
+    return { ...p, items, orange: Object.keys(orange).length ? orange : null };
   });
   return locked ? { data: { ...data, presets }, locked } : { data, locked };
 }

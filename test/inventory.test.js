@@ -9,7 +9,10 @@ const path = require("path");
 const M = require("../core/plugins/inventory/model");
 const presets = require("../core/plugins/car-presets/model");
 const World = require("../core/plugins/together/world");
+const fs = require("fs");
+const crypto = require("crypto");
 const { loadMain, loadWindow, text } = require("../sdk/testing");
+const { tempDir } = require("./fixtures/temp");
 
 const DIR = path.join(__dirname, "..", "core", "plugins", "inventory");
 const MINE = "0123456789abcdef";
@@ -38,7 +41,12 @@ test("everything is yours by default: nothing changes, nothing is written into t
   assert.equal(inv.mode(state), "all");
   assert.equal(inv.owns(state, { kind: "game", slot: "wheels", id: 10099 }), true);
   assert.deepEqual(await main.invoke("view"), { mode: "all" });
+  const before = JSON.stringify(state);
   assert.deepEqual(inv.items(state), []);
+  inv.worth(LIST[0]);
+  inv.pool();
+  main.snapshot(state);
+  assert.equal(JSON.stringify(state), before, "an old save stays as it is");
   assert.equal((await main.invoke("buy", { id: 10099 })).ok, false);
   assert.equal(inv.mode(null), "all");
 });
@@ -68,11 +76,21 @@ test("an own inventory: the start set, player-made decals, add and twice", () =>
 });
 
 test("the pool: real items with a grade, without the start set and Rocket League's stand-ins", () => {
-  const { inv } = start();
+  const { main, inv } = start();
   const pool = inv.pool();
   assert.equal(pool.length, 440);
   assert.ok(pool.every((x) => x.kind === "game" && M.GRADES.includes(x.grade) && M.SLOTS.includes(x.slot)));
   assert.ok(!pool.some((x) => M.STARTERS.has(x.id) || x.id === 3138 || x.id === 5366));
+  assert.equal(inv.pool(), pool, "the same array, so the drops can keep what they sorted");
+  main.services.set("car-items", { list: () => LIST.map((x) => ({ ...x })), worn: () => [] });
+  assert.equal(inv.pool(), pool, "read anew, nothing changed");
+  main.services.set("car-items", { list: () => LIST.slice(1), worn: () => [] });
+  assert.equal(inv.pool().length, 439, "another Rocket League, another pool");
+  main.services.delete("car-items");
+  assert.equal(inv.pool().length, 439);
+  const none = loadMain(DIR).services.get("inventory");
+  assert.equal(none.pool(), none.pool());
+  assert.deepEqual(none.pool(), []);
   const plain = M.gradeOf({ slot: "wheels", id: 5, quality: null });
   assert.equal(M.gradeOf({ slot: "wheels", id: 5, quality: null }), plain, "without the game's list a grade stays the same");
 });
@@ -80,10 +98,10 @@ test("the pool: real items with a grade, without the start set and Rocket League
 test("prices: by grade, by economy, the club pays more", () => {
   const { state, inv } = start();
   const by = (/** @type {string} */ g) => inv.worth(inv.pool().find((/** @type {any} */ x) => x.grade === g && x.slot === "wheels"));
-  assert.deepEqual(M.GRADES.map(by), [50, 120, 300, 900, 2500, 8000]);
+  assert.deepEqual(M.GRADES.map(by), [50, 150, 400, 1200, 4000, 15000]);
   state.economy = null;
-  assert.equal(by("import"), 36000);
-  assert.equal(M.priceOf("wheels", "import", { manager: true }), 4500);
+  assert.equal(by("import"), 12000, "a player of the prospect economy earns ten times as much");
+  assert.equal(M.priceOf("wheels", "import", { manager: true }), 6000);
   assert.equal(inv.worth({ kind: "game", slot: "wheels", id: 1 }), 0, "not in this Rocket League");
   assert.ok(inv.worth({ kind: "decal", id: MINE }) > 0);
 });
@@ -181,6 +199,297 @@ test("a career together: the host decides, everybody keeps their own items", () 
   host.rlcCore.settings = {};
   World.settle(member, World.worldOf(host), 11);
   assert.equal(member.rlcCore.settings.inventory.mode, "all");
+  const plain = { ...structuredClone(state), rlcCore: { plugins: {} } };
+  World.settle(plain, World.worldOf(host), 11);
+  assert.deepEqual(plain.rlcCore, { plugins: {} }, "nothing to decide, nothing written");
+});
+
+test("odd questions: no career, no item, half an item", () => {
+  const { main, state, inv } = start();
+  const odd = [null, undefined, {}, { kind: "game" }, { kind: "game", slot: "wheels", id: "x" }, { kind: "game", slot: "wheels", id: Infinity }, { kind: "decal" }, { kind: "decal", id: "constructor" }, "Fennec", 7];
+  for (const x of odd) {
+    assert.equal(inv.worth(x), 0);
+    assert.equal(inv.owns(state, x), true, "everything is theirs");
+    assert.equal(inv.owns(null, x), true);
+    assert.equal(inv.add(null, x, { from: "drop" }).ok, false);
+  }
+  main.settings.set("mode", "own", state);
+  for (const x of odd) {
+    assert.equal(inv.owns(state, x), false);
+    assert.equal(inv.add(state, x).ok, false);
+  }
+  assert.equal(inv.owns(state, { kind: "game", slot: "body", id: 0 }), true, "their own item in Rocket League");
+  assert.deepEqual(inv.add(state, { kind: "decal", id: MINE }), { ok: true, twice: true }, "their own decal was there already");
+  // no career open: real money
+  const closed = loadMain(DIR);
+  closed.services.set("car-items", { list: () => LIST });
+  const i = closed.services.get("inventory");
+  assert.equal(i.worth(i.pool().find((/** @type {any} */ x) => x.grade === "import" && x.slot === "wheels")), 1200);
+  assert.deepEqual([i.mode(undefined), i.items(null)], ["all", []]);
+});
+
+// ------------------------------------------------------------------ together with the real garage (car-presets)
+
+const CARS = path.join(DIR, "..", "car-presets");
+/** both plugins on one career, with a game that has an item list; before(ctx): what is on this PC already */
+function garage(o = {}) {
+  const cars = loadMain(CARS);
+  const lists = Object.fromEntries(M.SLOTS.map((s) => [s, LIST.filter((x) => x.slot === s).map((x) => [x.id, x.name, 0])]));
+  const lk = { SLOTS: presets.FALLBACK_SLOTS, PAINTS: ["None"], items: () => lists, itemIn: (/** @type {string} */ l, /** @type {any} */ id) => (lists[l] || []).find((x) => x[0] === Number(id)) || null, encode: () => "x", decode: () => o.decoded };
+  const ctx = { ...cars.ctx, filesDir: o.files || tempDir("bh-inv-"), game: { ...cars.ctx.game, get: (/** @type {string} */ _s, /** @type {string} */ n) => (n === "locker" ? lk : undefined) } };
+  require(path.join(CARS, "main.js"))(ctx);
+  const main = loadMain(DIR);
+  for (const k of ["car-items", "car-decals"]) main.services.set(k, cars.services.get(k));
+  cars.services.set("inventory", main.services.get("inventory"));
+  const state = main.newCareer({ economy: "real", currentDate: "2026-02-01" });
+  cars.emit("game:career-loaded", { state });
+  const wears = () => state.rlcCore.plugins["car-presets"].data;
+  return { cars, main, state, inv: main.services.get("inventory"), wears, own: () => main.settings.set("mode", "own", state) };
+}
+
+test("a decal by code and a free one: theirs in every career and both modes, never sold, never locked", async () => {
+  const codes = require("../core/plugins/car-presets/gift-codes");
+  const packages = require("../core/plugins/car-presets/gift-package");
+  const config = require("../core/plugins/car-presets/gifts.json");
+  const GIFT = "00000000000000aa";
+  const FREE = "00000000000000bb";
+  // a decal nobody drew, redeemed on this PC before the app was started
+  const files = tempDir("bh-inv-gift-");
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
+  const secret = crypto.randomBytes(16);
+  const key = crypto.randomBytes(32);
+  const me = codes.account(secret);
+  const pack = packages.build({ id: GIFT, kind: "still", name: "Made up", body: 23, hash: "0".repeat(20) }, { "picture.png": Buffer.from("a picture") }, key, privateKey);
+  fs.mkdirSync(path.join(files, "gifts"));
+  const put = (/** @type {string} */ n, /** @type {any} */ x) => fs.writeFileSync(path.join(files, "gifts", n), Buffer.isBuffer(x) ? x : JSON.stringify(x));
+  put("account.json", { v: 1, list: [{ id: me.id, secret: secret.toString("base64"), open: true }] });
+  put("owned.json", { v: 1, list: [{ id: GIFT, account: me.id, box: codes.boxFor(me.pub, key), size: pack.length, sha256: packages.sha256(pack) }] });
+  put(GIFT + ".bhg", pack);
+  const folder = path.join(tempDir("bh-inv-free-"), FREE);
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "design.json"), JSON.stringify({ v: 1, id: FREE, name: "Free one", body: 23, side: 512, loop: 6, maps: [{ file: "a.raw", side: 512, kind: "r8" }] }));
+  fs.writeFileSync(path.join(folder, "shader.txt"), "vec3 design(vec2 uv, float at, float soft) { return fxMap0(uv).rgb; }");
+  fs.writeFileSync(path.join(folder, "a.raw"), Buffer.alloc(512 * 512, 7));
+  for (const n of ["still.png", "share.webp", "thumb.png"]) fs.writeFileSync(path.join(folder, n), "x");
+
+  const keys = config.keys;
+  config.keys = [publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64")];
+  try {
+    const g = garage({ files });
+    // the first question of all: nothing has read the library yet
+    g.own();
+    assert.equal(g.inv.owns(g.state, { kind: "decal", id: GIFT }), true);
+    assert.equal(g.inv.owns(g.state, { kind: "decal", id: FREE }), false, "the plugin with the free ones is not on yet");
+    g.main.services.get("car-decals").designs(path.dirname(folder));
+    const other = structuredClone(g.state);
+    other.rlcCore = undefined;
+    for (const id of [GIFT, FREE]) {
+      const it = { kind: "decal", id };
+      for (const mode of ["all", "own"])
+        for (const s of [g.state, other]) {
+          g.main.settings.set("mode", mode, s);
+          assert.equal(g.inv.owns(s, it), true, `${id} ${mode}`);
+        }
+      assert.deepEqual(g.inv.add(g.state, it, { from: "drop" }), { ok: true, twice: true });
+      assert.ok(!g.inv.pool().some((/** @type {any} */ x) => String(x.id) === id));
+      assert.equal((await g.main.invoke("buy", { id })).why, "gone");
+    }
+    assert.ok(g.inv.pool().every((/** @type {any} */ x) => x.kind === "game"));
+    const v = await g.main.invoke("view");
+    assert.ok([...v.featured, ...v.daily].every((x) => x.kind === "game"));
+    // put on in the garage
+    await g.cars.invoke("save", { active: 0, presets: [{ id: "p1", name: "A", items: { body: { id: 23 } }, wrap: { blue: GIFT, orange: FREE } }] });
+    assert.deepEqual(g.wears().presets[0].wrap, { blue: GIFT, orange: FREE });
+    assert.ok(!g.cars.pushed.some((x) => x.data && x.data.kind === "locked"));
+  } finally {
+    config.keys = keys;
+  }
+});
+
+test("the real garage: worn items stay through copies, both teams and codes; what is not owned stays off", async () => {
+  const [w1, w2, b1, locked] = [10099, 10100, 10130, 10131];
+  const g = garage({ decoded: { version: 4, blue: { items: { 2: { id: 10101, paint: 0 }, 3: { id: b1, paint: 0 } }, colors: null, wheelTeam: 0 }, orange: null } });
+  const two = [{ id: "p1", name: "A", items: { body: { id: 23 }, wheels: { id: w1 } }, orange: { boost: { id: b1 } } }, { id: "p2", name: "B", items: { wheels: { id: w2 } } }];
+  await g.cars.invoke("save", { active: 1, presets: two, crew: { all: "p2", players: {} } });
+  const all = JSON.stringify(g.wears());
+  assert.equal(JSON.stringify(g.state).includes('"inventory"'), false, "without the choice nothing is written");
+  g.own();
+  g.inv.owns(g.state, { kind: "game", slot: "wheels", id: w1 });
+  assert.equal(JSON.stringify(g.wears()), all, "nobody's car changes by itself");
+  assert.equal((await g.main.invoke("keep", { items: [] })).ok, true);
+  assert.equal(g.inv.owns(g.state, { kind: "game", slot: "wheels", id: w1 }), false, "not kept");
+  // saved as it is, copied, a new one: what is worn stays valid
+  const now = g.wears().presets;
+  let v = await g.cars.invoke("save", { active: 0, presets: [...now, { ...now[0], id: undefined, name: "A 2" }, { name: "New", items: {} }] });
+  assert.deepEqual(v.data.presets.map((/** @type {any} */ p) => [p.items.wheels && p.items.wheels.id, p.orange && p.orange.boost.id]), [[w1, b1], [w2, null], [w1, b1], [undefined, null]]);
+  assert.deepEqual(v.data.crew.all, "p2", "team mates drive on");
+  // something locked, on both teams
+  const next = structuredClone(v.data.presets);
+  next[0].items.boost = { id: locked };
+  next[0].orange.boost = { id: 10132 };
+  v = await g.cars.invoke("save", { active: 0, presets: next });
+  assert.equal(v.data.presets[0].items.boost, undefined);
+  assert.equal(v.data.presets[0].orange.boost.id, b1);
+  assert.equal(g.cars.pushed.filter((x) => x.data && x.data.kind === "locked").at(-1).data.n, 2);
+  const same = structuredClone(v.data.presets);
+  same[0].items.boost = same[0].orange.boost = { id: locked };
+  v = await g.cars.invoke("save", { active: 0, presets: same });
+  assert.deepEqual([v.data.presets[0].items.boost, v.data.presets[0].orange.boost.id], [undefined, b1], "the same locked part on both teams: both as before");
+  // a code goes the same way
+  const code = await g.cars.invoke("importCode", { code: "abcdefgh1234" });
+  assert.equal(code.ok, true);
+  assert.deepEqual(code.data.presets[code.index].items, { boost: { id: b1, paint: 0 } }, "the wheels are not theirs, the boost is worn already");
+  // everything again, and back: both know what they had
+  g.inv.add(g.state, { kind: "game", slot: "boost", id: locked }, { from: "drop" });
+  g.main.settings.set("mode", "all", g.state);
+  v = await g.cars.invoke("save", { active: 0, presets: next });
+  assert.equal(v.data.presets[0].items.boost.id, locked);
+  g.own();
+  assert.equal(g.inv.owns(g.state, { kind: "game", slot: "boost", id: locked }), true);
+  assert.equal(JSON.stringify(g.wears().presets), JSON.stringify(v.data.presets));
+});
+
+test("choosing what to keep: not without Rocket League's list, and an unknown worn item stays", async () => {
+  const { main, state, inv } = start({ list: [], worn: [{ slot: "wheels", id: 10099 }] });
+  main.settings.set("mode", "own", state);
+  assert.equal((await main.invoke("keep", { items: [] })).ok, false);
+  assert.equal(inv.owns(state, { kind: "game", id: 10099 }), true);
+  main.services.set("car-items", { list: () => LIST.filter((x) => x.id !== 10099), worn: () => [] });
+  assert.equal((await main.invoke("keep", { items: [] })).ok, true);
+  assert.equal(inv.owns(state, { kind: "game", id: 10099 }), true);
+});
+
+/** the window with a stand-in for the garage's window part (car-presets/ui.js) */
+function windowOf(/** @type {any} */ main, /** @type {any} */ state, o = {}) {
+  const win = loadWindow(DIR, { language: "en", snapshot: main.snapshot(state), invoke: (/** @type {string} */ a, /** @type {any} */ p) => main.invoke(a, p), ...o });
+  const g = /** @type {any} */ (globalThis);
+  g.RLC = g.RLC || {};
+  const fold = (/** @type {any} */ x) => String(x).toLowerCase();
+  const sorted = Object.fromEntries(M.SLOTS.map((s) => [s, LIST.filter((x) => x.slot === s).map((x) => ({ id: x.id, name: x.name, body: 0, bodies: null, find: fold(x.name) }))]));
+  g.RLC.carPresets = { ORDER: [...M.SLOTS, "accent"], slotLabel: (/** @type {string} */ k) => k, itemName: () => "", withPic: (/** @type {any} */ el) => el, fold, catalogue: async () => ({ sorted }) };
+  const tried = /** @type {any[]} */ ([]);
+  g.RLC.ingame = { tryOn: (/** @type {any} */ x) => tried.push(x) };
+  return { win, tried };
+}
+const beat = () => new Promise((r) => setTimeout(r, 20));
+
+test("what do you keep, with a controller only: every step is a button, back leads out, done once", async () => {
+  const { main, state, inv } = start({ worn: [{ slot: "wheels", id: 10099 }] });
+  main.settings.set("mode", "own", state);
+  const { win, tried } = windowOf(main, state, { ingame: true });
+  try {
+    const TAB = "inventory.shop";
+    let el = await win.ingame.render(TAB);
+    const page = win.ingame.page(TAB);
+    assert.match(text(el), /What do you keep\?/);
+    win.byKey(el, "inv/slot/wheels")[0].click();
+    assert.equal(page.sub, "wheels");
+    el = await win.ingame.render(TAB);
+    const row = (/** @type {number} */ id) => win.byKey(el, "inv/keep/wheels/" + id)[0];
+    row(10099).dispatchEvent({ type: "focus" });
+    assert.equal(tried.at(-1).id, 10099, "looked at on the own car");
+    row(10099).click(); // not kept
+    el = await win.ingame.render(TAB);
+    row(10100).dispatchEvent({ type: "focus" });
+    row(10100).click();
+    el = await win.ingame.render(TAB);
+    row(376).dispatchEvent({ type: "focus" });
+    row(376).click(); // the start set is not to be given away
+    win.ingame.ig.screens.get("tab/" + TAB).back();
+    assert.equal(page.sub, null);
+    el = await win.ingame.render(TAB);
+    assert.equal(tried.at(-1), null, "their own car again");
+    win.byKey(el, "inv/done")[0].click();
+    await beat();
+    const has = (/** @type {number} */ id) => inv.owns(state, { kind: "game", id });
+    assert.deepEqual([10099, 10100, 376].map(has), [false, true, true]);
+    el = await win.ingame.render(TAB);
+    assert.match(text(el), /Featured/);
+    win.ingame.ig.screens.get("tab/" + TAB).back();
+    assert.equal(win.ingame.screen, "home/root");
+    // another career starts its own choice
+    const next = main.newCareer({ economy: "real", startDate: "2027-01-01" });
+    main.settings.set("mode", "own", next);
+    await page.load();
+    el = await win.ingame.render(TAB);
+    win.byKey(el, "inv/done")[0].click();
+    await beat();
+    assert.deepEqual([10099, 10100].map((id) => inv.owns(next, { kind: "game", id })), [true, false]);
+  } finally {
+    win.restore();
+  }
+});
+
+test("the plain window: the first choice and the shop are there too", async () => {
+  const { main, state, inv } = start({ career: { wallet: { balance: 1000000 } } });
+  main.settings.set("mode", "own", state);
+  const { win } = windowOf(main, state);
+  try {
+    const el = win.render("inventory.shop");
+    await beat();
+    const find = win.byKey(el, "inv/old/find")[0];
+    find.value = "goal 3";
+    find.dispatchEvent({ type: "input", target: find });
+    const hit = LIST.find((x) => x.name === "goal 3");
+    win.byKey(el, "inv/old/keep/" + (hit && hit.id))[0].click();
+    win.byKey(el, "inv/old/done")[0].click();
+    await beat();
+    assert.equal(inv.owns(state, { kind: "game", id: hit && hit.id }), true);
+    const v = await main.invoke("view");
+    win.byKey(el, "inv/old/" + v.daily[0].id)[0].click();
+    await beat();
+    assert.equal(inv.owns(state, v.daily[0]), true);
+  } finally {
+    delete (/** @type {any} */ (globalThis).RLC);
+    win.restore();
+  }
+});
+
+test("the car in the arena: an item of the shop is on it while the shop is seen, then the own car again; no new timer", async () => {
+  const g = /** @type {any} */ (globalThis);
+  const was = { RLC: g.RLC, document: g.document, setInterval: g.setInterval };
+  const ticks = /** @type {Function[]} */ ([]);
+  const worn = /** @type {any[]} */ ([]);
+  let asked = 0;
+  g.setInterval = (/** @type {Function} */ fn) => ticks.push(fn);
+  g.document = { hidden: false };
+  const data = { active: 0, presets: [{ id: "p1", name: "A", items: { body: { id: 23, paint: 0 } } }] };
+  const answers = /** @type {any} */ ({ bmState: { alive: true, liveAllowed: true, where: "freeplay", live: { on: true } }, state: { data } });
+  g.RLC = {
+    invoke: async (/** @type {string} */ _id, /** @type {string} */ a, /** @type {any} */ p) => (asked++, a === "live" ? (worn.push(p.preset.items), { ok: true }) : answers[a]),
+    carPresets: { catalogue: async () => ({ slots: M.SLOTS.map((key) => ({ key, list: key, paint: true })) }), LOOK: { sideItems: (/** @type {any} */ p) => ({ ...p.items }) } },
+  };
+  const ig = { L: () => "", t: String, state: { front: "tab/inventory.shop" }, away: false, career: () => ({ id: 1 }), own: () => ({}), shot() {} };
+  const file = path.join(DIR, "..", "ingame", "ui", "p-garage.js");
+  const step = async () => (ticks[0](), await beat());
+  try {
+    delete require.cache[require.resolve(file)];
+    require(file)({ ig, ui: {}, log: { warn() {} } });
+    assert.equal(ticks.length, 1);
+    await step();
+    assert.deepEqual(worn.at(-1), { body: { id: 23, paint: 0 } });
+    const quiet = asked;
+    for (let i = 0; i < 5; i++) await step();
+    assert.equal(asked, quiet, "nothing changed: nobody is asked");
+    g.RLC.ingame.tryOn({ slot: "wheels", id: 10099, bodies: [] });
+    await step();
+    assert.equal(worn.at(-1).wheels.id, 10099);
+    g.RLC.ingame.tryOn({ slot: "decal", id: 10050, bodies: [4284] });
+    await step();
+    assert.deepEqual([worn.at(-1).decal.id, worn.at(-1).body.id], [10050, 4284], "on the car it is made for");
+    ig.away = true; // the menu is closed, or a match runs
+    await step();
+    assert.deepEqual(worn.at(-1), { body: { id: 23, paint: 0 } });
+    ig.away = false;
+    await step();
+    assert.equal(worn.at(-1).decal.id, 10050);
+    ig.state.front = "home/garage";
+    await step();
+    assert.deepEqual(worn.at(-1), { body: { id: 23, paint: 0 } });
+    assert.equal(data.presets[0].items.body.id, 23);
+  } finally {
+    Object.assign(g, was);
+  }
 });
 
 test("the page: hidden by default; offers, a purchase, and choosing what to keep", async () => {

@@ -41,16 +41,22 @@ module.exports = function activate(ctx) {
   let byId = new Map();
   /** @type {any[]} */
   let pool = [];
+  /** the pool as other plugins get it: the same array until the item list changes, so they can keep what they make of it
+   *  @type {any[]} */
+  let given = [];
   /** @type {any} */
   let shelf = {};
   /** the item list, read when somebody asks and again when Rocket League's changed */
   function catalogue() {
     const items = service("car-items");
-    const list = items ? items.list() : [];
+    const list = (items && items.list()) || from || [];
     if (list === from) return;
+    const same = !!from && from.length === list.length && list.every((/** @type {any} */ x, /** @type {number} */ i) => ["id", "slot", "name", "quality"].every((k) => x[k] === from[i][k]));
     from = list;
+    if (same) return;
     byId = new Map(list.map((/** @type {any} */ x) => [x.id, x]));
     pool = M.poolOf(list);
+    given = pool.map(({ kind, slot, id, name, grade }) => ({ kind, slot, id, name, grade }));
     shelf = M.shelves(pool);
   }
 
@@ -73,16 +79,21 @@ module.exports = function activate(ctx) {
     for (const [slot, ids] of Object.entries(M.START)) for (const id of ids) put(state, d, slot, id, "start");
   }
   const isDecal = (/** @type {any} */ item) => !!item && (item.kind === "decal" || DECAL.test(String(item.id)));
+  /** the decals that belong to the player, not to a career: made, earned, redeemed with a code, and the free ones */
+  const theirs = (/** @type {string} */ id) => {
+    const lib = service("car-decals");
+    return !!lib && lib.list().some((/** @type {any} */ x) => x.id === id);
+  };
 
   function owns(/** @type {any} */ state, /** @type {any} */ item) {
     if (mode(state) !== "own") return true;
     if (!item) return false;
     if (isDecal(item)) {
-      const lib = service("car-decals");
-      return !!dataOf(state).decals[item.id] || !!(lib && lib.list().some((/** @type {any} */ x) => x.id === item.id));
+      const id = String(item.id);
+      return DECAL.test(id) && (!!dataOf(state).decals[id] || theirs(id));
     }
-    const id = Math.floor(Number(item.id)) || 0;
-    return id <= 0 || !!dataOf(state).own[id]; // 0: the player's own item in Rocket League
+    const id = item.id == null ? NaN : Math.floor(Number(item.id));
+    return id === 0 || !!dataOf(state).own[id]; // 0: the player's own item in Rocket League
   }
 
   function add(/** @type {any} */ state, /** @type {any} */ item, /** @type {{ from?: string }} */ o = {}) {
@@ -92,20 +103,20 @@ module.exports = function activate(ctx) {
     if (isDecal(item)) {
       const id = String(item.id);
       if (!DECAL.test(id)) return { ok: false, twice: false };
-      const twice = !!d.decals[id];
+      const twice = !!d.decals[id] || theirs(id);
       if (!twice) d.decals[id] = { date: state.currentDate || "", from: by };
       return { ok: true, twice };
     }
     const id = Math.floor(Number(item.id)) || 0;
     const slot = M.slotOf(item.slot);
-    if (id <= 0 || !M.SLOTS.includes(slot)) return { ok: false, twice: false };
+    if (id <= 0 || !Number.isSafeInteger(id) || !M.SLOTS.includes(slot)) return { ok: false, twice: false };
     const twice = !!d.own[id];
     put(state, d, slot, id, by);
     return { ok: true, twice };
   }
 
   function items(/** @type {any} */ state) {
-    if (!isCareer(state)) return [];
+    if (!isCareer(state) || (mode(state) !== "own" && !store.has(state))) return []; // (asking writes nothing into an old save)
     const d = dataOf(state);
     return [
       ...Object.entries(d.own).map(([id, x]) => ({ kind: "game", slot: x.slot, id: Number(id), from: x.from, date: x.date })),
@@ -125,13 +136,16 @@ module.exports = function activate(ctx) {
     } catch (e) {
       ctx.log.warn("realMoney failed: " + (/** @type {any} */ (e).message));
     }
-    return { prospect: !isReal, manager: !ctx.career.isPlayer(state) };
+    const manager = !ctx.career.isPlayer(state);
+    if (isReal) return { scale: 1, manager };
+    const factor = manager ? Number(ctx.game.get("league", "FACILITY_LEGACY_SCALE")) : 0; // the game's own, as in club-business
+    return { scale: !manager ? M.PROSPECT.player : factor > 0 ? factor : M.PROSPECT.club, manager };
   }
   const priceIn = (/** @type {any} */ state, /** @type {any} */ item) => M.priceOf(item.slot, item.grade, economy(state));
   function worth(/** @type {any} */ item) {
     if (!item) return 0;
     const state = ctx.game.state();
-    if (isDecal(item)) return priceIn(state, { slot: "decal", grade: "very-rare" });
+    if (isDecal(item)) return DECAL.test(String(item.id)) ? priceIn(state, { slot: "decal", grade: "very-rare" }) : 0;
     catalogue();
     const x = byId.get(Math.floor(Number(item.id)));
     return x ? priceIn(state, { slot: x.slot, grade: M.gradeOf(x) }) : 0;
@@ -150,7 +164,7 @@ module.exports = function activate(ctx) {
     worth,
     pool() {
       catalogue();
-      return pool.map(({ kind, slot, id, name, grade }) => ({ kind, slot, id, name, grade }));
+      return given;
     },
     /** a new career's choice (career-setup): it starts with the start set, there is nothing to keep */
     configureNew(/** @type {any} */ state, /** @type {any} */ o) {
@@ -180,6 +194,7 @@ module.exports = function activate(ctx) {
     const offer = (/** @type {any} */ x) => ({ ...x, price: priceIn(state, x), owned: !!d.own[x.id] });
     return {
       mode: "own",
+      key: d.seed,
       picked: d.picked,
       starters: d.picked ? null : [...M.STARTERS],
       own: Object.keys(d.own).map(Number),
@@ -218,7 +233,8 @@ module.exports = function activate(ctx) {
     const d = dataOf(state);
     if (d.picked) return { ok: false, why: "twice" };
     catalogue();
-    for (const id of Object.keys(d.own)) if (d.own[id].from === "worn") delete d.own[id];
+    if (!byId.size) return { ok: false, why: "list" }; // nothing could be kept without Rocket League's list
+    for (const id of Object.keys(d.own)) if (d.own[id].from === "worn" && byId.has(Number(id))) delete d.own[id];
     for (const x of (p && Array.isArray(p.items) && p.items) || []) if (byId.has(Number(x && x.id))) put(state, d, byId.get(Number(x.id)).slot, Number(x.id), "kept");
     d.picked = true;
     ctx.game.save();

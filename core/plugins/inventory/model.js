@@ -11,11 +11,12 @@
 const GRADES = ["uncommon", "rare", "very-rare", "import", "exotic", "black-market"];
 
 /** dollars of the real economy in a player career; see README.md for what that is in weeks of wage */
-const PRICE = { uncommon: 50, rare: 120, "very-rare": 300, import: 900, exotic: 2500, "black-market": 8000 };
+const PRICE = { uncommon: 50, rare: 150, "very-rare": 400, import: 1200, exotic: 4000, "black-market": 15000 };
 /** what one sees most on the car costs more, what one hardly sees less */
 const SLOT_PRICE = { body: 1.5, goal: 1.25, finish: 0.8, antenna: 0.6, topper: 0.6, engine: 0.6, anthem: 0.6 };
-/** wages of the prospect economy are about forty times those of the real one, a club's budget is not one player's wage */
-const PROSPECT = 40;
+/** the prospect economy pays a player about ten times the real one (lifestyle/model.js SCALE), a club's staff about thirty (staff/main.js) */
+const PROSPECT = { player: 10, club: 30 };
+/** a club's budget is not one player's wage */
 const MANAGER = 5;
 
 const SLOTS = ["body", "decal", "wheels", "boost", "antenna", "topper", "finish", "engine", "trail", "goal", "anthem"];
@@ -57,9 +58,9 @@ function gradeOf(item) {
   return n < 0.3 ? "uncommon" : n < 0.55 ? "rare" : n < 0.78 ? "very-rare" : n < 0.92 ? "import" : n < 0.985 ? "exotic" : "black-market";
 }
 
-/** @param {string} slot @param {string} grade @param {{ prospect?: boolean, manager?: boolean }} [o] */
+/** @param {string} slot @param {string} grade @param {{ scale?: number, manager?: boolean }} [o] scale: what a dollar of the real economy is */
 function priceOf(slot, grade, o = {}) {
-  const n = (PRICE[grade] || PRICE.uncommon) * (SLOT_PRICE[slot] || 1) * (o.prospect ? PROSPECT : 1) * (o.manager ? MANAGER : 1);
+  const n = (PRICE[grade] || PRICE.uncommon) * (SLOT_PRICE[slot] || 1) * (o.scale || 1) * (o.manager ? MANAGER : 1);
   const step = n >= 1000 ? 100 : 10;
   return Math.max(10, Math.round(n / step) * step);
 }
@@ -140,4 +141,4 @@ function shopOn(shelf, seed, date) {
   return { featured: featured.map(offer(last)), daily: daily.map(offer(day)) };
 }
 
-module.exports = { GRADES, SLOTS, START, STARTERS, FEATURED_DAYS, slotOf, chance, gradeOf, priceOf, sellable, poolOf, shelves, shopOn };
+module.exports = { GRADES, SLOTS, START, STARTERS, PROSPECT, FEATURED_DAYS, slotOf, chance, gradeOf, priceOf, sellable, poolOf, shelves, shopOn };
