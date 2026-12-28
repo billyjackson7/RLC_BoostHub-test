@@ -32,6 +32,10 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Brackets: no more lines that lead to the match for third place.
 - **The crowd at LAN events** (jalon, issue 128), off by default: at Majors, the World Championship, the EWC and other LAN tournaments Rocket League's own crowd is louder, or only heard there. Goals never get louder than Rocket League itself allows, and your own volume is back after the match. Needs BakkesMod.
 - **Your own AI can write in the stream chat** (issue 122), off by default: viewers answer what you write and know the score. It uses the connection you set up for Y. With an online service your chat messages are sent there; Ollama on your PC only works between matches. Without an answer the usual texts go on.
+- **The other clubs' transfer market is alive** (mafe, issue 147): disappointing teams rebuild, successful ones stay together, clubs use their money, and a move to another region needs a reason: more wage, a stronger club or a place in the team.
+- **New organisations** (issue 148) buy up-and-coming teams or come in for clubs that stop. Clubs you made or changed by hand never close.
+- Both are on in new careers. A career that is already running keeps the market it had until you switch, a mail tells you where (Settings, Tournaments & world).
+- **Fix:** a club closed in the editor no longer gets a new budget every summer or bids for your players.
 - **Quick chat with "V1 to V3 as in the original"** (jalon, issue 127): a switch of its own under that setting, off by default. The bots play exactly as RL Career Hub makes them and still write in the chat, and they answer yours.
 - **No more results that cannot be** (poggerinho, issue 134): with "Set result" and "Sim the rest" nobody assists their own goal, a team has no more assists than goals, and saves count as shots of the other side. Your own numbers stay as you entered them.
 - **From slipz's pull request 124,** built anew on this version, with thanks for the ideas and the first version:
@@ -42,6 +46,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - Road to Pro: pro events invite a free agent only once they have shown something. Open sign-ups and your own cups are open as before.
   - Road to Pro: new cups up to Champion III, up to Grand Champion I and from Grand Champion I.
   - Road to Pro's Discord: answers that fit the message, clearer news of 6Mans upsets, and the reactions no longer cover "Reply".
+- **Fix: crew members in one team no longer swap names in Rocket League.** With two or more of them ("X | Tester") the names could stand on each other's cars, and with the name went their goals, saves, title and decal.
 - **Fix: a co-op friend's place in their profile** does not jump after a season's reset.
 - **Fix: the sound of a clip no longer goes on** after you left it. Going through clips quickly, or leaving the page while one was still loading, let it play on unseen, several at once, until the hub was closed.
 

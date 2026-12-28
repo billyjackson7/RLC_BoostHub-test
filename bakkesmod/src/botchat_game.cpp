@@ -179,18 +179,20 @@ void RLCareerCore::handleBotChat(const Json& c) {
 		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
 		PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
 		if (!sw.IsNull() && !pc.IsNull()) {
-			// the bot's PRI: its exact name (as RLBot gave it), else the same name in other case; same team where known
+			// the bot's PRI: its exact name (as RLBot gave it), else the same name in other case, else without the crew role or
+			// clan tag it started with (botnames_game.cpp writes the plain name on it); same team where known
 			PriWrapper found(0);
 			ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
 			const std::string want = lower(name);
-			for (int pass = 0; pass < 2 && found.IsNull(); pass++) {
+			const std::string core = lower(botnames::plain(botnames::bare(name)));
+			for (int pass = 0; pass < 3 && found.IsNull(); pass++) {
 				for (int i = 0; i < pris.Count(); i++) {
 					PriWrapper p = pris.Get(i);
 					if (p.IsNull()) continue;
 					UnrealStringWrapper n = p.GetPlayerName();
 					if (n.IsNull()) continue;
 					std::string have = toUtf8(n.ToWideString());
-					if (pass == 0 ? have != name : lower(have) != want) continue;
+					if (pass == 0 ? have != name : pass == 1 ? lower(have) != want : core.empty() || lower(botnames::plain(botnames::bare(have))) != core) continue;
 					if (team >= 0 && p.GetTeamNum() != team) continue;
 					found = p;
 					break;
