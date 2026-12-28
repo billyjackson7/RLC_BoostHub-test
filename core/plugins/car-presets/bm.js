@@ -397,6 +397,7 @@ module.exports = function bakkes(ctx, api) {
     } else if (ev.event === "closed") ctx.ui.push("bm", { kind: "closed", saved: !!ev.saved });
     else if (ev.event === "thumbs") want(Array.isArray(ev.want) ? ev.want : []);
     else if (ev.event === "game-thumbs") gamePictures(ev);
+    else if (ev.event === "decals-slow") decalsSlow(Math.max(1, Math.min(3, Number(ev.level) || 1)));
     else if (ev.event === "items") {
       itemsChecked = 0;
       items();
@@ -557,12 +558,22 @@ module.exports = function bakkes(ctx, api) {
     if (text) log.warn(`${text} (the picture of its threads: ${path.join(f.dir, "freeze.dmp")})`);
   }
 
+  /** decals that move were too much for this PC and Rocket League's side turned them down: said once */
+  let slowSaid = false;
+  function decalsSlow(level) {
+    log.info(`decals that move are too much for this graphics card: ${["the others' stand still", "the player's own is worked out smaller", "all stand still"][level - 1]} now`);
+    if (slowSaid) return;
+    slowSaid = true;
+    ctx.ui.push("bm", { kind: "decals-slow", level });
+  }
+
   /**
    * The active preset for free play (freeLook in the plugin): it wears it in every arena, with no garage open. The
    * plugin says in its status which look it has; another one (a change, a restart, a new plugin) and it gets ours. An
    * older plugin says nothing and is left alone.
    */
   let freeAt = 0;
+  let freeMoves = ""; // what moved on the look that was sent last: the plugin only tells which decals it has
   /** which decals a look has, as the plugin says it in its status ("lookWrap") */
   const wrapKey = (w) => (w ? `${(w.blue && w.blue.hash) || ""}|${(w.orange && w.orange.hash) || ""}` : "");
   /** the teams without any decal, as the plugin says it ("lookBare"): the code cannot (model.js NO_DECAL) */
@@ -575,9 +586,11 @@ module.exports = function bakkes(ctx, api) {
     const now = Date.now();
     if (now - freeAt < 900) return; // the last one is still on its way
     const { code, wrap, bare } = api.freeCode();
+    const moves = JSON.stringify([wrap && wrap.blue, wrap && wrap.orange].map((w) => (w && (w.design || w.anim) ? 1 : 0)));
     // an older plugin knows no decals of ours and does not say which it has
-    if (code === st.look && (typeof st.lookWrap !== "string" || st.lookWrap === wrapKey(wrap)) && (typeof st.lookBare !== "string" || st.lookBare === bareKey(bare))) return;
+    if ((moves === freeMoves || !freeMoves) && code === st.look && (typeof st.lookWrap !== "string" || st.lookWrap === wrapKey(wrap)) && (typeof st.lookBare !== "string" || st.lookBare === bareKey(bare))) return;
     freeAt = now;
+    freeMoves = moves;
     link.send(f, "free-look", { code, ...(wrap ? { wrap } : {}), ...(bare ? { bare } : {}) });
   }
 

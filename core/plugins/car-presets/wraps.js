@@ -8,12 +8,18 @@
  *   decals\<id>\share.webp   the same, small, for a friend's PC
  *   decals\<id>\thumb.png    for the lists
  *   decals\<id>\layers.json  what the editor drew (missing for a picture that was only uploaded)
- *   decals\friends\<hash>.png   decals friends wear in matches together; not in the lists
+ *   decals\<id>\anim.json   { v, tracks }: what moves on it and how (decal-fx.js); missing on a still decal
+ *   decals\<id>\anim.png    where it moves (decal-kit.js paintMasks), 1024 x 1024
+ *   decals\<id>\tile.png    the picture a pattern on it is made of, 512 x 512; mostly missing
+ *   decals\friends\<hash>.png   decals friends wear in matches together; not in the lists. <hash>.webp: as it came
+ *   decals\designs\          whole designs of our own, locked until they are not (decal-designs.js)
  *   decals\game\<hash>.rlw      a worn decal unpacked for Rocket League (bakkesmod/src/wraps.h), so the game does not
  *                               wait for that; the last few, made again when they are needed
+ *   decals\game\<hash>.rla      its recipe with the masks (decal-map.js), for one that moves
  *
  * A preset names a decal by its id, which stays when the decal is painted on; `hash` is the picture itself: Rocket
- * League and friends go by it, so a changed decal is a new picture to them.
+ * League and friends go by it, so a changed decal is a new picture to them. What moves on it is noted in the picture, so another
+ * recipe over the same drawing is another decal too. decal.png is always the whole decal standing still.
  *
  * No game access here: tested on its own (test/car-presets-wraps.test.js).
  */
@@ -23,11 +29,14 @@ const path = require("path");
 const crypto = require("crypto");
 const png = require("./png");
 const { WRAP_ID } = require("./model");
+const FX = require("./decal-fx");
+const map = require("./decal-map");
+const designs = require("./decal-designs");
 
 const SIDE = 2048;
 const MAX = 200;
 const NAME_MAX = 32;
-const FROM = ["editor", "upload", "reward"];
+const FROM = ["editor", "upload", "reward", "design"];
 const MAX_LAYERS = 30 * 1024 * 1024;
 const MAX_SHARE = 4 * 1024 * 1024;
 const FRIENDS = 40;
@@ -56,7 +65,7 @@ function create({ dir, log = console, now = Date.now }) {
     try {
       const m = JSON.parse(fs.readFileSync(at(id, "decal.json"), "utf8"));
       if (!m || m.id !== id || !HASH.test(String(m.hash)) || !(Number(m.body) > 0) || !fs.existsSync(at(id, "decal.png"))) return null;
-      return { id, name: cleanName(m.name) || "Decal", body: Number(m.body), hash: m.hash, at: Number(m.at) || 0, made: Number(m.made) || 0, from: FROM.includes(m.from) ? m.from : "upload", grant: typeof m.grant === "string" ? m.grant : undefined, layers: !!m.layers };
+      return { id, name: cleanName(m.name) || "Decal", body: Number(m.body), hash: m.hash, at: Number(m.at) || 0, made: Number(m.made) || 0, from: FROM.includes(m.from) ? m.from : "upload", grant: typeof m.grant === "string" ? m.grant : undefined, layers: !!m.layers, anim: !!m.anim && fs.existsSync(at(id, "anim.png")) };
     } catch (e) {
       return null;
     }
@@ -77,25 +86,51 @@ function create({ dir, log = console, now = Date.now }) {
     }
     return all;
   }
-  /** the newest first */
-  const list = () => [...load().values()].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name));
-  const get = (id) => load().get(String(id || "")) || null;
+  /** our own designs, those the player has: read once, with everything in them */
+  /** @type {any[] | null} */ let ours = null;
+  function owned() {
+    if (ours) return ours;
+    try {
+      return (ours = designs.list(path.join(home(), "designs"), log));
+    } catch (e) {
+      return []; // no folder for files (yet)
+    }
+  }
+  const asDecal = (d) => ({ id: d.id, name: d.name, body: d.body, hash: d.hash, at: 0, made: 0, from: "design", layers: false, anim: true });
+  /** the newest first, our own designs before them */
+  const list = () => [...owned().map(asDecal), ...[...load().values()].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))];
+  const design = (key) => owned().find((d) => d.id === key || d.hash === key) || null;
+  const get = (id) => load().get(String(id || "")) || (id && design(String(id)) ? asDecal(design(String(id))) : null);
+  /** is it one of the player's own making? Ours are worn, not painted on, renamed or handed on */
+  const made = (id) => load().has(String(id || ""));
 
   /**
-   * A new decal, or an old one painted on (`id`). picture: the PNG; share, thumb, layers: see above.
+   * A new decal, or an old one painted on (`id`). picture: the PNG; share, thumb, layers: see above;
+   * anim: { tracks, masks: PNG } for one that moves.
    * Throws when the picture is none Rocket League can take, or the library is full.
    */
-  function save({ id, name, body, picture, share, thumb, layers, from, grant }) {
-    const had = id ? get(id) : null;
+  function save({ id, name, body, picture, share, thumb, layers, from, grant, anim }) {
+    const had = id && made(id) ? get(id) : null;
     if (id && !had) throw new Error("gone");
     if (!had && load().size >= MAX) throw new Error("full");
     if (!(Number.isInteger(body) && body > 0)) throw new Error("no car");
     png.check(picture, SIDE);
+    const tracks = anim ? FX.cleanTracks(anim.tracks) : [];
+    if (tracks.length) png.check(anim.masks, FX.MASK_SIDE);
+    const tile = tracks.some((t) => t.tile === "picture") && anim.tile ? anim.tile : null;
+    if (tile) png.check(tile, FX.TILE_SIDE);
     const key = had ? had.id : crypto.randomBytes(8).toString("hex");
     const label = cleanName(name) || (had && had.name) || "Decal";
-    const file = png.withNote(picture, { v: 1, name: label, body });
+    const moves = tracks.length ? hashOf(Buffer.concat([Buffer.from(JSON.stringify(tracks)), anim.masks, ...(tile ? [tile] : [])])) : "";
+    const file = png.withNote(picture, { v: 1, name: label, body, ...(moves ? { anim: moves } : {}) });
     fs.mkdirSync(path.join(home(), key), { recursive: true });
     put(at(key, "decal.png"), file);
+    if (moves) {
+      put(at(key, "anim.json"), JSON.stringify({ v: 1, tracks }));
+      put(at(key, "anim.png"), png.withNote(anim.masks, null));
+      if (tile) put(at(key, "tile.png"), png.withNote(tile, null));
+    }
+    for (const n of [...(moves ? [] : ["anim.json", "anim.png"]), ...(tile ? [] : ["tile.png"])]) fs.rmSync(at(key, n), { force: true });
     if (isWebp(share)) put(at(key, "share.webp"), share);
     else fs.rmSync(at(key, "share.webp"), { force: true });
     if (thumb && png.size(thumb)) put(at(key, "thumb.png"), thumb);
@@ -104,14 +139,14 @@ function create({ dir, log = console, now = Date.now }) {
     const keep = !!text && text.length <= MAX_LAYERS;
     if (keep) put(at(key, "layers.json"), text);
     else fs.rmSync(at(key, "layers.json"), { force: true });
-    const meta = { id: key, name: label, body, hash: hashOf(file), at: now(), made: had ? had.made : now(), from: had ? had.from : FROM.includes(from) ? from : "upload", layers: keep };
+    const meta = { id: key, name: label, body, hash: hashOf(file), at: now(), made: had ? had.made : now(), from: had ? had.from : FROM.includes(from) ? from : "upload", layers: keep, ...(moves ? { anim: true } : {}) };
     if (had ? had.grant : grant) meta.grant = had ? had.grant : String(grant).slice(0, 80);
     put(at(key, "decal.json"), JSON.stringify(meta));
     load().set(key, meta);
     return meta;
   }
   function rename(id, name) {
-    const m = get(id);
+    const m = made(id) ? get(id) : null;
     const label = cleanName(name);
     if (!m || !label) return null;
     const next = { ...m, name: label };
@@ -120,7 +155,7 @@ function create({ dir, log = console, now = Date.now }) {
     return next;
   }
   function remove(id) {
-    const m = get(id);
+    const m = made(id) ? get(id) : null;
     if (!m) return false;
     fs.rmSync(path.join(home(), m.id), { recursive: true, force: true });
     load().delete(m.id);
@@ -136,6 +171,8 @@ function create({ dir, log = console, now = Date.now }) {
     }
   }
   const file = (id, name) => {
+    const d = made(id) ? null : design(String(id || ""));
+    if (d) return ["decal.png", "thumb.png"].includes(name) ? d.still : null;
     const m = get(id);
     const f = m && at(m.id, name);
     return f && fs.existsSync(f) ? f : null;
@@ -147,6 +184,7 @@ function create({ dir, log = console, now = Date.now }) {
   /** a friend's decal by its picture: ours when we have the same one, else what came */
   function byHash(hash) {
     for (const m of load().values()) if (m.hash === hash) return at(m.id, "decal.png");
+    if (hash && design(String(hash))) return design(String(hash)).still;
     const f = friendFile(hash);
     return f && fs.existsSync(f) ? f : null;
   }
@@ -204,6 +242,79 @@ function create({ dir, log = console, now = Date.now }) {
       return null;
     }
   }
+  /** what moves on a decal, ours or a friend's: { tracks, masks, tile } (PNG files), or null for a still one */
+  function motion(hash) {
+    const m = [...load().values()].find((x) => x.hash === hash && x.anim);
+    if (m) {
+      const tracks = FX.cleanTracks(JSON.parse(fs.readFileSync(at(m.id, "anim.json"), "utf8")).tracks);
+      const tile = at(m.id, "tile.png");
+      return tracks.length ? { tracks, masks: fs.readFileSync(at(m.id, "anim.png")), tile: fs.existsSync(tile) ? fs.readFileSync(tile) : null } : null;
+    }
+    const w = friendSmall(hash);
+    const came = w ? map.motionOf(fs.readFileSync(w)) : null;
+    if (!came) return null;
+    // from another PC: plain pictures of the right size, or nothing moves
+    png.check(came.masks, FX.MASK_SIDE);
+    if (came.tile) png.check(came.tile, FX.TILE_SIDE);
+    return came;
+  }
+  const redFirst = (px) => {
+    for (let i = 0; i < px.length; i += 4) [px[i], px[i + 2]] = [px[i + 2], px[i]];
+    return px;
+  };
+  /** the small copy of one of ours for a friend's PC, with what moves on it behind it; null when there is none */
+  function forFriend(hash) {
+    const d = design(String(hash || ""));
+    if (d) return d.share ? fs.readFileSync(d.share) : null;
+    const m = [...load().values()].find((x) => x.hash === hash);
+    const f = m && file(m.id, "share.webp");
+    if (!f) return friendSmall(hash) ? fs.readFileSync(friendSmall(hash)) : null;
+    const small = fs.readFileSync(f);
+    try {
+      const all = m.anim ? map.withMotion(small, motion(hash)) : small;
+      return all.length <= MAX_SHARE ? all : small;
+    } catch (e) {
+      return small;
+    }
+  }
+  /** one of our own designs for Rocket League, or null */
+  function designed(hash) {
+    const d = design(String(hash || ""));
+    if (!d) return null;
+    const box = path.join(home(), "game");
+    const f = path.join(box, hash + ".rld");
+    try {
+      if (!fs.existsSync(f)) fs.mkdirSync(box, { recursive: true }), put(f, designs.pack(d)), prune(box, ".rld", UNPACKED);
+      return f;
+    } catch (e) {
+      log.warn(`a design stands still in Rocket League: ${(e && e.message) || e}`);
+      return null;
+    }
+  }
+  /** the recipe of a decal that moves, for Rocket League; null for a still one, or when it is damaged */
+  function animated(hash) {
+    const box = path.join(home(), "game");
+    const f = path.join(box, hash + ".rla");
+    if (HASH.test(String(hash)) && fs.existsSync(f)) return fs.utimesSync(f, new Date(), new Date()), f;
+    try {
+      const m = motion(hash);
+      if (!m) return null;
+      const px = png.pixels(m.masks, FX.MASK_SIDE);
+      const tile = m.tile ? { side: FX.TILE_SIDE, pixels: redFirst(png.pixels(m.tile, FX.TILE_SIDE)) } : null;
+      fs.mkdirSync(box, { recursive: true });
+      put(f, map.recipe(m.tracks, px, FX.MASK_SIDE, tile));
+      prune(box, ".rla", UNPACKED);
+      return f;
+    } catch (e) {
+      log.warn(`decal ${hash}: it stands still in Rocket League: ${(e && e.message) || e}`);
+      return null;
+    }
+  }
+  /** the same, only when it is there already */
+  const readyAnim = (hash) => {
+    const f = path.join(home(), "game", hash + ".rla");
+    return HASH.test(String(hash)) && fs.existsSync(f) ? f : "";
+  };
   /** only the files used last stay */
   function prune(box, ext, keep) {
     const all = fs.readdirSync(box).filter((n) => n.endsWith(ext)).map((n) => path.join(box, n)).map((p) => ({ p, t: fs.statSync(p).mtimeMs }));
@@ -216,7 +327,7 @@ function create({ dir, log = console, now = Date.now }) {
     }
   }
 
-  return { list, get, save, rename, remove, layers, file, byHash, keepFriend, friendSmall, unpacked, ready };
+  return { list, get, save, rename, remove, layers, file, byHash, keepFriend, friendSmall, unpacked, ready, animated, readyAnim, made, forFriend, designed };
 }
 
 module.exports = { create, hashOf, isWebp, SIDE, MAX, HASH, MAX_SHARE };

@@ -56,6 +56,7 @@
   "renderer": [
     "look.js",
     "stage.js",
+    "decal-fx.js",
     "decal-kit.js",
     "studio.js",
     "decals-ui.js",
@@ -217,6 +218,43 @@
         "de": "Wie in Rocket League: Spielst du mit deinen Vereinskollegen (Liga, Turniere, Majors, Nationalteam, Kick Off), stehen auf der Tab-Anzeige die Namen beider Teams. Sonst (Ranked, Showmatch) nur Blau und Orange. Braucht das BakkesMod-Plugin; gilt ab dem nächsten Spiel.",
         "en": "As in Rocket League: when you play with your club mates (league, tournaments, Majors, national team, Kick Off), the Tab scoreboard shows both teams' names. Otherwise (ranked, showmatch) just Blue and Orange. Needs the BakkesMod plugin; applies from the next match."
       }
+    },
+    {
+      "key": "decalMotion",
+      "type": "select",
+      "default": "all",
+      "section": "car-presets.rl",
+      "label": {
+        "de": "Animierte Aufkleber",
+        "en": "Animated decals"
+      },
+      "description": {
+        "de": "Welche Autos sich in Rocket League bewegen. Die anderen zeigen das Standbild. Ist dein PC zu langsam dafür, schaltet BoostHub von selbst zurück, bis Rocket League neu startet.",
+        "en": "Which cars move in Rocket League. The others show the still picture. If your PC is too slow for it, BoostHub turns it down by itself until Rocket League starts again."
+      },
+      "options": [
+        {
+          "value": "all",
+          "label": {
+            "de": "Alle Autos",
+            "en": "All cars"
+          }
+        },
+        {
+          "value": "mine",
+          "label": {
+            "de": "Nur mein Auto",
+            "en": "Only my car"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        }
+      ]
     },
     {
       "key": "boardMmr",

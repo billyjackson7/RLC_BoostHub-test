@@ -121,6 +121,7 @@ private:
 	struct OwnDecal {
 		std::string id, name, fold, hash;
 		std::string file;   // the picture ready for the game, "" while it is not (asked for with "decal-want")
+		std::string anim, map, design;  // one that moves (wraps.h Ref)
 		fs::path thumb;
 		int body = 0;
 	};
@@ -271,6 +272,9 @@ private:
 		std::future<wraps::Pixels> loading;
 		wraps::Pixels pixels;
 		void *colour = nullptr, *mask = nullptr;
+		std::shared_ptr<const anim::Moves> moves;  // what moves on it (anim_game.cpp); nullptr: it stands still
+		void* d3d = nullptr;                  // the Direct3D texture behind `colour`, while it moves (holds a reference)
+		int64_t madeAt = 0;
 		int64_t startedAt = 0, usedAt = 0;
 		int tries = 0;
 		bool failed = false;
@@ -280,6 +284,7 @@ private:
 		bool waiting = true;                  // its decal is not on yet: looked at in every picture
 		int64_t firstAt = nowMs(), seenAt = 0;
 		int tints = 0;                        // how often it got its colours
+		std::string wears;                    // the decal that is on it now, by its key; "" none
 	};
 	std::map<std::string, WrapPic> wrapPics_;  // by wraps::Ref::key()
 	std::map<uintptr_t, WrapCar> wrapCars_;
@@ -297,7 +302,7 @@ private:
 	std::set<uintptr_t> crewDone_;            // the players who wear theirs
 	uobj::FName gameName(const char* text);
 	uobj::ObjectList freshList(uobj::ObjectList had);
-	void* makeTexture(const std::vector<uint8_t>& bgra, bool colours);
+	void* makeTexture(const std::vector<uint8_t>& bgra, bool colours, int side, bool drawable = false);
 	void dropTexture(void* tex);
 	bool alive(void* object);
 	WrapPic* wrapPic(const wraps::Ref& ref, int64_t now);
@@ -319,6 +324,21 @@ private:
 	bool skinTaken(const std::string& key, wraps::Raw* out);
 	std::string skinEmpty();                                 // where it was read, for the log
 	bool madeByGame(void* object);
+	void* d3dOf(void* texture);               // the Direct3D texture behind one of ours, with a reference (pictures_game.cpp)
+	// anim_game.cpp: decals that move
+	void animFrame(int64_t now);              // once a picture, after wrapsFrame with the same time
+	void animDrop(WrapPic& pic);
+	void animStop();
+	bool carSeen(void* car, void* mesh);
+	std::string animReport();
+	/** how a decal that moves is worked out on this car: whole, smaller, or standing still */
+	wraps::Ref animRef(const wraps::Ref& ref, bool mine);
+	void animCost(int64_t now);               // what they cost this PC, every few seconds
+	anim::Budget animBudget_;
+	int64_t animCostAt_ = 0;
+	uint32_t animSeen_ = 0;
+	double animSpent_ = 0;
+	int64_t animLookAt_ = 0, animUsedAt_ = 0, animOut_ = 0;
 	void handleCrewLook(const Json& c);
 	void crewTick(int64_t now);               // every tick
 	int dressPlayer(CarWrapper& car, PriWrapper& pri, int team, const CodeTeam& look);  // 0 not yet, 1 has it, 2 done

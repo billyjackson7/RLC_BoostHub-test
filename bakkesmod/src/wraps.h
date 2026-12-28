@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "anim.h"
 #include "json.h"
 
 namespace rlcc {
@@ -18,11 +19,15 @@ namespace wraps {
 
 struct Ref {
 	std::string hash, file;  // file: UTF-8
+	std::string anim, map;   // one that moves: its recipe and the car's map (anim.h); "" none
+	std::string design;      // or one of our own designs (anim.h); "" none
+	bool halfSize = false;      // worked out in half the size: somebody else's car (set in the game, wrapFor)
+	bool moves() const { return !anim.empty() || !design.empty(); }
 	int body = 0;
 	bool all = false;        // over the windows and black parts too
-	bool operator==(const Ref& o) const { return hash == o.hash && body == o.body && all == o.all; }
+	bool operator==(const Ref& o) const { return hash == o.hash && body == o.body && all == o.all && anim == o.anim && design == o.design && map == o.map && halfSize == o.halfSize; }
 	/** what its finished textures are kept under: they hold parts of the car's own skin, so each car has its own */
-	std::string key() const { return hash + "/" + std::to_string(body) + (all ? "a" : ""); }
+	std::string key() const { return hash + "/" + std::to_string(body) + (all ? "a" : "") + (moves() ? halfSize ? "s" : "m" : ""); }
 };
 struct Pair {
 	Ref side[2];  // blue, orange
@@ -60,6 +65,8 @@ const Look* find(const std::vector<Look>& list, const std::string& name);
 /** a decal's two textures as the game takes them */
 struct Pixels {
 	std::vector<uint8_t> colour, mask;
+	std::shared_ptr<anim::Moves> moves;  // what moves on it, nullptr for a still one
+	int colourSide = 2048, maskSide = 2048;
 	bool ok = false;
 };
 
@@ -88,6 +95,10 @@ std::vector<uint8_t> unpack(const Raw& t);
  * Without a skin (it could not be read) everything see-through is painted.
  */
 Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all);
+/** a picture in half the size (4 bytes a point) */
+std::vector<uint8_t> halved(const std::vector<uint8_t>& px, int side);
+/** where the car is paint, 1024 x 1024, by the same rule: only there anything moves; empty: everywhere */
+std::vector<uint8_t> paintOf(const Skin* skin, bool all);
 
 }  // namespace wraps
 }  // namespace rlcc

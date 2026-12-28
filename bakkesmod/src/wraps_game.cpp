@@ -14,6 +14,7 @@
 // Never in an online match: only free play, a match this PC hosts, and a match together (coop_game.cpp) we joined.
 #include "imgui.h"
 
+#include "anim_gpu.h"
 #include "plugin.h"
 #include "util.h"
 
@@ -38,22 +39,40 @@ struct RawArray {
 };
 
 /** the file, read and taken apart beside the game: 16 MB from a disk and two passes over 4 million pixels */
-wraps::Pixels loadPixels(const std::string& file, std::shared_ptr<wraps::Skin> skin, bool all) {
+std::vector<uint8_t> loadFile(const std::string& file) {
 	std::vector<uint8_t> f;
-	{
-		std::ifstream in(fromUtf8(file), std::ios::binary);
-		if (in) {
-			in.seekg(0, std::ios::end);
-			const std::streamoff size = in.tellg();
-			if (size > 0 && size < 64 * 1024 * 1024) {
-				f.resize(static_cast<size_t>(size));
-				in.seekg(0);
-				in.read(reinterpret_cast<char*>(f.data()), size);
-				if (!in) f.clear();
-			}
-		}
+	std::ifstream in(fromUtf8(file), std::ios::binary);
+	if (!in) return f;
+	in.seekg(0, std::ios::end);
+	const std::streamoff size = in.tellg();
+	if (size <= 0 || size >= 64 * 1024 * 1024) return f;
+	f.resize(static_cast<size_t>(size));
+	in.seekg(0);
+	in.read(reinterpret_cast<char*>(f.data()), size);
+	if (!in) f.clear();
+	return f;
+}
+wraps::Pixels loadPixels(wraps::Ref ref, std::shared_ptr<wraps::Skin> skin) {
+	wraps::Pixels p = wraps::compose(loadFile(ref.file), skin.get(), ref.all);
+	if (!p.ok || !ref.moves()) return p;
+	// one that moves: what is wrong with its recipe only takes the movement away (moves->why goes into the log)
+	auto m = std::make_shared<anim::Moves>(ref.design.empty() ? anim::read(loadFile(ref.anim)) : anim::readDesign(loadFile(ref.design)));
+	if (m->any()) anim::withMap(*m, ref.map.empty() ? nullptr : anim::readMap(loadFile(ref.map)));
+	if (m->any()) {
+		m->cover = wraps::paintOf(skin.get(), ref.all);
+		m->coverSide = m->cover.empty() ? 0 : wraps::kSide / 2;
+		// the shaders are made here: that takes a moment
+		m->program = anim::program(*m);
+		if (!m->program->ok()) m->tracks.clear(), m->design.reset(), m->why = m->program->why;
 	}
-	return wraps::compose(f, skin.get(), all);
+	if (m->any()) {
+		int side = m->design ? static_cast<int>(m->design->side) : wraps::kSide;
+		if (ref.halfSize) side = std::min(side, wraps::kSide / 2);
+		for (; p.colourSide > side; p.colourSide /= 2) p.colour = wraps::halved(p.colour, p.colourSide);
+		if (ref.halfSize) p.mask = wraps::halved(p.mask, p.maskSide), p.maskSide /= 2;
+	}
+	p.moves = std::move(m);
+	return p;
 }
 }  // namespace
 
@@ -83,7 +102,7 @@ uobj::FName RLCareerCore::gameName(const char* text) {
 }
 
 /** one of the two textures of a decal, made by the game; nullptr when it cannot be */
-void* RLCareerCore::makeTexture(const std::vector<uint8_t>& bgra, bool colours) {
+void* RLCareerCore::makeTexture(const std::vector<uint8_t>& bgra, bool colours, int side, bool drawable) {
 	if (!wrapMaker_) {
 		if (wrapMakerSought_) return nullptr;
 		wrapObjects_ = freshList({});
@@ -95,9 +114,9 @@ void* RLCareerCore::makeTexture(const std::vector<uint8_t>& bgra, bool colours) 
 	}
 	if (!wrapMaker_) return nullptr;
 	uint8_t p[32] = {};  // int width, int height, byte format, bool resolve target; then the texture
-	const int32_t side = wraps::kSide;
 	memcpy(p, &side, 4), memcpy(p + 4, &side, 4);
 	p[8] = kBGRA;
+	p[12] = drawable ? 1 : 0;  // one the graphics card can draw into (the game calls that a resolve target)
 	if (!reflect_->call(wrapMaker_, "Create", p, sizeof p)) return nullptr;
 	void* tex = nullptr;
 	memcpy(&tex, p + 16, sizeof tex);
@@ -139,7 +158,7 @@ RLCareerCore::WrapPic* RLCareerCore::wrapPic(const wraps::Ref& ref, int64_t now)
 	WrapPic& w = wrapPics_[ref.key()];
 	w.usedAt = now;
 	// the game may have cleared its house in the meantime (it must not: they are held): never a pointer that is not one
-	if (w.colour && (!alive(w.colour) || !alive(w.mask))) w.colour = w.mask = nullptr, w.pixels = wraps::Pixels{}, w.tries++;
+	if (w.colour && (!alive(w.colour) || !alive(w.mask))) animDrop(w), w.colour = w.mask = nullptr, w.pixels = wraps::Pixels{}, w.tries++;
 	if (w.colour) return &w;
 	if (w.failed) return nullptr;
 	if (!w.pixels.ok) {
@@ -148,7 +167,7 @@ RLCareerCore::WrapPic* RLCareerCore::wrapPic(const wraps::Ref& ref, int64_t now)
 			const auto own = wrapSkins_.find(ref.body);
 			if (own == wrapSkins_.end() || !own->second.done) return nullptr;
 			w.startedAt = now;
-			w.loading = std::async(std::launch::async, loadPixels, ref.file, own->second.skin, ref.all);  // (waited for when the plugin goes)
+			w.loading = std::async(std::launch::async, loadPixels, ref, own->second.skin);  // (waited for when the plugin goes)
 			return nullptr;
 		}
 		if (w.loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return nullptr;
@@ -161,15 +180,18 @@ RLCareerCore::WrapPic* RLCareerCore::wrapPic(const wraps::Ref& ref, int64_t now)
 	if (!wrapMaker_ && !wrapMakerSought_ && !freshList({}).data) return nullptr;  // no car in the arena yet: that is no failed try
 	// one texture a picture: each is 16 MB on its way to the graphics card
 	if (!w.mask) {
-		w.mask = makeTexture(w.pixels.mask, false);
+		w.mask = makeTexture(w.pixels.mask, false, w.pixels.maskSide);
 		if (!w.mask && ++w.tries >= kTries) w.failed = true;
 		return nullptr;
 	}
-	w.colour = makeTexture(w.pixels.colour, true);
+	const bool moves = w.pixels.moves && w.pixels.moves->any();
+	w.colour = makeTexture(w.pixels.colour, true, w.pixels.colourSide, moves);
 	if (!w.colour) {
 		if (++w.tries >= kTries) w.failed = true;
 		return nullptr;
 	}
+	if (moves) w.moves = w.pixels.moves, w.madeAt = now;
+	else if (w.pixels.moves) logLine("BoostHub: a decal that moves stands still: " + (w.pixels.moves->why.empty() ? std::string("it shows nowhere") : w.pixels.moves->why));
 	w.pixels = wraps::Pixels{};
 	igMoves(600);
 	logLine("BoostHub: a decal of your own is ready (" + std::to_string(now - w.startedAt) + " ms after it was asked for)");
@@ -256,6 +278,7 @@ void RLCareerCore::wrapsForget(int64_t now, bool all) {
 		const WrapPic& w = it->second;
 		const bool busy = w.loading.valid() && w.loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
 		if (all || (!busy && (now - w.usedAt > kForgetMs || (wrapPics_.size() > kMaxPics && now - w.usedAt > 5000)))) {
+			animDrop(it->second);
 			dropTexture(w.colour);
 			dropTexture(w.mask);
 			it = wrapPics_.erase(it);
@@ -343,11 +366,15 @@ void RLCareerCore::wrapsFrame(int64_t now) {
 		PriWrapper pri = car.GetPRI();
 		if (pri.IsNull()) continue;
 		const bool mine = !me.IsNull() && me.memory_address == pri.memory_address;
-		const wraps::Ref* ref = wrapFor(pri, mine);
+		const wraps::Ref* worn = wrapFor(pri, mine);
+		wraps::Ref own;
+		if (worn && worn->moves()) own = animRef(*worn, mine), worn = &own;
+		const wraps::Ref* ref = worn;
 		if (w.mesh != mesh) w.tints = 0;
 		w.mesh = mesh;
 		if (crewColours_) tintOther(mesh, pri, mine, w);  // before the decal: where that is see-through the paint shows
 		w.waiting = false;
+		w.wears.clear();
 		if (!ref || car.GetLoadoutBody() != ref->body) continue;
 		void* skin = skinOf(mesh);
 		if (!skin) {
@@ -360,7 +387,8 @@ void RLCareerCore::wrapsFrame(int64_t now) {
 			w.waiting = wrapPics_[ref->key()].failed ? false : true;
 			continue;
 		}
-		if (!paintCar(skin, *pic)) w.waiting = now - w.firstAt < 5000;
+		if (paintCar(skin, *pic)) w.wears = ref->key();
+		else w.waiting = now - w.firstAt < 5000;
 	}
 	if (look)
 		for (auto it = wrapCars_.begin(); it != wrapCars_.end();) it = now - it->second.seenAt > 2000 ? wrapCars_.erase(it) : std::next(it);

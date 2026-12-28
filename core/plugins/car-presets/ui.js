@@ -1470,6 +1470,7 @@ module.exports = function activate(ctx) {
       }
       ctx.ui.toast(t(L("Aus Rocket League gespeichert: {name}", "Saved in Rocket League: {name}"), { name: m.name || "" }));
     } else if (m.kind === "refused") ctx.ui.toast(t(L("Rocket League: nicht während eines Online-Spiels.", "Rocket League: not during an online match.")), "error");
+    else if (m.kind === "decals-slow") ctx.ui.toast(t(m.level > 2 ? L("Animierte Aufkleber sind für diesen PC zu viel: Sie stehen in Rocket League jetzt still.", "Animated decals are too much for this PC: they stand still in Rocket League now.") : L("Animierte Aufkleber sind für diesen PC viel Arbeit: Die der anderen Autos stehen in Rocket League jetzt still.", "Animated decals are a lot of work for this PC: those of the other cars stand still in Rocket League now.")), "info");
     else if (m.kind === "closed" && els) rlRefresh();
   });
 

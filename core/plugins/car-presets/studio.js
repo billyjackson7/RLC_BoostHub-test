@@ -7,7 +7,7 @@
  *   ctx.decalStudio.open({ body, bodyName, id?, name?, layers?, picture?, primary, secondary, live }) -> Promise<decal | null>
  *
  * Left the tools, in the middle the picture (2048 x 2048) with the car's parts over it, right the car in 3D, what the
- * chosen thing looks like, and the layers. The mouse draws; a controller draws too: on the picture the left stick is
+ * chosen thing looks like, how it moves (decal-fx.js), and the layers. The mouse draws; a controller draws too: on the picture the left stick is
  * the hand, the confirm button the pen, the right stick turns the car.
  */
 module.exports = function activate(ctx) {
@@ -15,6 +15,7 @@ module.exports = function activate(ctx) {
   const t = ctx.t;
   const L = (de, en) => ({ de, en });
   const KIT = ctx.decalKit;
+  const FX = ctx.decalFx;
   const STAGE = ctx.carStage;
   const SIDE = KIT.SIDE;
   const UNDO = 60;
@@ -42,6 +43,10 @@ module.exports = function activate(ctx) {
     del: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
     lines: "M4 4h16v16H4zM4 12h16M12 4v16",
     fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+    play: "M8 5l11 7-11 7z",
+    pause: "M8 5v14M16 5v14",
+    back: "M19 12H5M11 6l-6 6 6 6",
+    front: "M5 12h14M13 6l6 6-6 6",
   };
   const glyph = (d) => {
     const el = h("i", { class: "ds-g" });
@@ -49,6 +54,32 @@ module.exports = function activate(ctx) {
     return el;
   };
   const NAMES = { image: L("Bild", "Picture"), rect: L("Rechteck", "Rectangle"), ellipse: L("Kreis", "Circle"), triangle: L("Dreieck", "Triangle"), line: L("Linie", "Line"), text: L("Text", "Text"), stroke: L("Pinselstrich", "Brush stroke") };
+
+  /** the effects as the player reads them */
+  const EFFECT = {
+    flow: { name: L("Fliessen", "Flow"), colours: [L("Schein", "Glow"), L("Linien", "Lines"), L("Funken", "Sparks")] },
+    liquid: { name: L("Flüssigkeit", "Liquid"), colours: [L("Tief", "Deep"), L("Mitte", "Middle"), L("Hell", "Bright")] },
+    pulse: { name: L("Puls", "Pulse"), colours: [L("Lichtfarbe", "Light colour")] },
+    shift: { name: L("Farbwechsel", "Colour change"), colours: [L("Farbe {n}", "Colour {n}"), L("Farbe {n}", "Colour {n}"), L("Farbe {n}", "Colour {n}")] },
+    shine: { name: L("Lichtstreifen", "Light streak"), colours: [L("Lichtfarbe", "Light colour")] },
+    electric: { name: L("Elektrisch", "Electric"), colours: [L("Schein", "Glow"), L("Blitze", "Bolts")] },
+    flames: { name: L("Flammen", "Flames"), colours: [L("Rand", "Outline"), L("Mitte", "Middle"), L("Kern", "Core")] },
+    stars: { name: L("Sterne", "Stars"), colours: [L("Grosse", "Big ones"), L("Kleine", "Small ones")] },
+    pattern: { name: L("Muster", "Pattern"), colours: [L("Farbe {n}", "Colour {n}"), L("Farbe {n}", "Colour {n}")] },
+  };
+  const TILE = { stripes: L("Streifen", "Stripes"), arrows: L("Pfeile", "Arrows"), squares: L("Karos", "Checks"), dots: L("Punkte", "Dots"), honeycomb: L("Waben", "Honeycomb"), picture: L("Dein Bild", "Your picture") };
+  /** whole cars to begin with: one click, and it is a decal of one's own */
+  const TEMPLATES = [
+    { name: L("Neon", "Neon"), base: "#16103a", anim: { fx: "flow" } },
+    { name: L("Feuer", "Fire"), base: "#120806", anim: { fx: "flames" } },
+    { name: L("Galaxie", "Galaxy"), base: "#0b0a24", anim: { fx: "stars", colours: ["#ffffff", "#b79bff"] } },
+    { name: L("Flüssiges Gold", "Liquid gold"), base: "#2c1a05", anim: { fx: "liquid", colours: ["#7a4d0c", "#d99a2b", "#fff0b8"] } },
+    { name: L("Gewitter", "Thunderstorm"), base: "#05070f", anim: { fx: "electric" } },
+    { name: L("Farbrausch", "Colour rush"), base: "#5a2fc2", anim: { fx: "shift" } },
+    { name: L("Waben", "Honeycomb"), base: "#0b1220", anim: { fx: "pattern", tile: "honeycomb", colours: ["#19c8c0", "#1e6bff"], strength: 75, speed: 60 } },
+    { name: L("Herzschlag", "Heartbeat"), base: "#7a1430", anim: { fx: "pulse", colours: ["#ff3fa4"], strength: 85 } },
+  ];
+  const DIR = { turn: [L("Im Kreis", "Round and round"), "M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"], grow: [L("Wachsen", "Growing"), "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"], back: [L("Nach hinten", "To the back"), GLYPH.back], front: [L("Nach vorne", "To the front"), GLYPH.front], up: [L("Nach oben", "Upwards"), GLYPH.up], down: [L("Nach unten", "Downwards"), GLYPH.down] };
 
   // ------------------------------------------------------------------ pictures
 
@@ -112,7 +143,9 @@ module.exports = function activate(ctx) {
     const g = small.getContext("2d");
     g.imageSmoothingQuality = "high";
     g.drawImage(full, 0, 0, 192, 192);
-    return { picture: full.toDataURL("image/png"), share: full.toDataURL("image/webp", 0.86), thumb: small.toDataURL("image/png") };
+    const masks = KIT.paintMasks(doc, picture, canvasOf);
+    const tile = masks && KIT.paintTile(doc, picture, canvasOf);
+    return { ...(masks ? { anim: { tracks: KIT.tracks(doc), masks: masks.toDataURL("image/png"), ...(tile ? { tile: tile.toDataURL("image/png") } : {}) } } : {}), picture: full.toDataURL("image/png"), share: full.toDataURL("image/webp", 0.86), thumb: small.toDataURL("image/png") };
   }
 
   // ------------------------------------------------------------------ the car in 3D
@@ -134,7 +167,10 @@ module.exports = function activate(ctx) {
     return mesh;
   }
 
-  /** a small stage of its own: { el, texture(), turn(dx, dy), colours(a, b), stop() } @param {any} mesh @param {HTMLCanvasElement} skin */
+  /**
+   * a small stage of its own: { el, texture(), turn(dx, dy), stop() }, and for what moves: masks(canvas | null) where it
+   * does, moves(tracks) the recipes, play(on) @param {any} mesh @param {HTMLCanvasElement} skin
+   */
   function stage(mesh, skin, primary, secondary) {
     const T = window.THREE;
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
@@ -165,13 +201,60 @@ module.exports = function activate(ctx) {
     quickMap.minFilter = T.LinearFilter;
     const own = { value: new T.Color(primary) };
     const paint = new T.MeshStandardMaterial({ map, metalness: 0.25, roughness: 0.42, side: T.DoubleSide });
+    // what moves: the same text as in Rocket League (decal-fx.js), worked out right on the car
+    const f = KIT.carFrame(mesh.skin.position);
+    const box8 = new T.Data3DTexture(FX.halfBox(), 64, 64, 64);
+    Object.assign(box8, { format: T.RedFormat, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, wrapR: T.RepeatWrapping, needsUpdate: true });
+    const nowhere = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    nowhere.needsUpdate = true;
+    const vec3s = () => [0, 1, 2].map(() => new T.Vector3());
+    const moving = { dfNoise: { value: box8 }, dfTile: { value: nowhere }, dsWhere: { value: nowhere }, dsFrame: { value: new T.Vector3(f.x, f.y, f.long) }, dsFx: { value: [0, 0, 0] }, dsHow: { value: [0, 1, 2].map(() => new T.Vector4()) }, dsA: { value: vec3s() }, dsB: { value: vec3s() }, dsC: { value: vec3s() } };
     paint.onBeforeCompile = (sh) => {
       sh.uniforms.dsOwn = own;
+      Object.assign(sh.uniforms, moving);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 dsPlace;").replace("#include <begin_vertex>", "#include <begin_vertex>\n  dsPlace = position;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform vec3 dsOwn;")
+        .replace(
+          "#include <common>",
+          `#include <common>
+uniform vec3 dsOwn, dsFrame, dsA[3], dsB[3], dsC[3];
+uniform vec4 dsHow[3];
+uniform float dsFx[3];
+uniform sampler2D dsWhere;
+varying vec3 dsPlace;
+${FX.glsl()}
+vec3 dsScreen(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+vec3 dsLinear(vec3 c) { return mix(c / 12.92, pow((max(c, 0.0) + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 dsMove(vec3 ink, vec2 uv) {
+  vec3 m = texture2D(dsWhere, uv).rgb;
+  if (max(m.r, max(m.g, m.b)) < 0.004) return ink;
+  vec3 p = vec3(dsPlace.xy - dsFrame.xy, abs(dsPlace.z)) / dsFrame.z;
+  float soft = max(length(dFdx(p)), length(dFdy(p)));
+  vec3 c = dsScreen(ink);
+  c = mix(c, decalFx(dsFx[0], c, p, soft, dsHow[0], dsA[0], dsB[0], dsC[0]), m.r);
+  c = mix(c, decalFx(dsFx[1], c, p, soft, dsHow[1], dsA[1], dsB[1], dsC[1]), m.g);
+  c = mix(c, decalFx(dsFx[2], c, p, soft, dsHow[2], dsA[2], dsB[2], dsC[2]), m.b);
+  return dsLinear(c);
+}`
+        )
         // what is see-through on the decal is the car's own paint
-        .replace("#include <map_fragment>", "vec4 dsInk = texture2D( map, vMapUv );\n  diffuseColor.rgb = mix( dsOwn, dsInk.rgb, dsInk.a );");
+        .replace("#include <map_fragment>", "vec4 dsInk = texture2D( map, vMapUv );\n  diffuseColor.rgb = mix( dsOwn, dsMove( dsInk.rgb, vMapUv ), dsInk.a );");
     };
+    /** @type {any[]} */ let tracks = [];
+    let playing = true;
+    let clock = 0, beat = 0; // the seconds it has moved for; the last picture's time
+    /** @type {any} */ let where = null, tiled = null;
+    function recipes() {
+      for (let i = 0; i < 3; i++) {
+        const n = tracks[i] ? FX.numbers(tracks[i], clock) : null;
+        moving.dsFx.value[i] = n ? n.fx : 0;
+        if (!n) continue;
+        moving.dsHow.value[i].fromArray(n.how);
+        moving.dsA.value[i].fromArray(n.a);
+        moving.dsB.value[i].fromArray(n.b);
+        moving.dsC.value[i].fromArray(n.c);
+      }
+    }
     const dark = new T.MeshStandardMaterial({ color: secondary, metalness: 0.4, roughness: 0.55, side: T.DoubleSide });
     dark.color.lerp(new T.Color("#23272e"), 0.82);
     const tyre = new T.MeshStandardMaterial({ color: 0x17191d, metalness: 0.1, roughness: 0.85 });
@@ -202,9 +285,15 @@ module.exports = function activate(ctx) {
     const camera = new T.PerspectiveCamera(26, 1.6, 1, 2000);
     const far = box.getSize(new T.Vector3()).length() * 1.32;
     let yaw = 0.75, pitch = 0.38, raf = 0, stopped = false;
-    const draw = () => {
+    let away = far; // a narrow place needs the camera further back
+    const draw = (now) => {
       raf = 0;
       if (stopped) return;
+      const moves = playing && tracks.length > 0;
+      if (moves) clock += beat ? Math.min(0.1, Math.max(0, now - beat) / 1000) : 0;
+      beat = moves ? now : 0;
+      if (moves) soon();
+      recipes();
       const w = el.parentElement ? el.parentElement.clientWidth : 0;
       const hh = el.parentElement ? el.parentElement.clientHeight : 0;
       if (!w || !hh) return;
@@ -212,9 +301,10 @@ module.exports = function activate(ctx) {
       if (size.x !== w || size.y !== hh) {
         renderer.setSize(w, hh, false);
         camera.aspect = w / hh;
+        away = far * Math.max(1, 1.85 / camera.aspect);
         camera.updateProjectionMatrix();
       }
-      camera.position.set(Math.cos(yaw) * Math.cos(pitch) * far, Math.sin(pitch) * far, Math.sin(yaw) * Math.cos(pitch) * far);
+      camera.position.set(Math.cos(yaw) * Math.cos(pitch) * away, Math.sin(pitch) * away, Math.sin(yaw) * Math.cos(pitch) * away);
       camera.lookAt(0, 0, 0);
       renderer.render(scene, camera);
     };
@@ -242,10 +332,32 @@ module.exports = function activate(ctx) {
         paint.map = drawing ? quickMap : map;
         soon();
       },
+      masks(c) {
+        if (where) where.dispose();
+        where = c ? new T.CanvasTexture(c) : null;
+        if (where) Object.assign(where, { flipY: false, colorSpace: T.NoColorSpace, generateMipmaps: false, minFilter: T.LinearFilter });
+        moving.dsWhere.value = where || nowhere;
+        soon();
+      },
+      /** the picture a pattern is made of, or null */
+      tile(c) {
+        if (tiled) tiled.dispose();
+        tiled = c ? new T.CanvasTexture(c) : null;
+        if (tiled) Object.assign(tiled, { flipY: false, colorSpace: T.NoColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping });
+        moving.dfTile.value = tiled || nowhere;
+        soon();
+      },
+      moves: (list) => ((tracks = list), soon()),
+      play: (on) => ((playing = on), soon()),
+      clock: () => clock,
       stop() {
         stopped = true;
         cancelAnimationFrame(raf);
         ro.disconnect();
+        if (where) where.dispose();
+        if (tiled) tiled.dispose();
+        nowhere.dispose();
+        box8.dispose();
         map.dispose();
         quickMap.dispose();
         car.traverse((x) => x.geometry && x.geometry.dispose());
@@ -288,7 +400,7 @@ module.exports = function activate(ctx) {
     let doc = KIT.clean(q.layers || (q.picture ? KIT.fromPicture(q.picture) : null));
     let name = q.name || "";
     let id = q.id || null;
-    let tool = q.picture || q.id ? "select" : "brush";
+    let tool = q.picture || q.id || q.moving ? "select" : "brush";
     let at = -1; // the chosen layer
     let dirty = !!q.picture;
     let busy = false;
@@ -300,6 +412,9 @@ module.exports = function activate(ctx) {
     /** @type {any} */ let car = null;
     /** @type {any} */ let mesh = null;
     let closed = false;
+    let page = q.moving ? "anim" : "look"; // of the chosen thing: how it looks, how it moves
+    let playing = true;
+    let chip = 0; // which of a recipe's colours the palette is for
 
     // the drawing at its real size; the canvas on the page shows a piece of it
     const painter = KIT.painter(() => canvasOf(SIDE, SIDE));
@@ -317,7 +432,15 @@ module.exports = function activate(ctx) {
     const list = h("div", { class: "ds-layers" });
     const foot = h("div", { class: "ds-foot" });
     wrap.append(foot);
-    host.append(h("div", { class: "ds" }, top, left, wrap, h("div", { class: "ds-side" }, box3d, props, list)));
+    const side = h("div", { class: "ds-side" }, box3d, props, list);
+    host.append(h("div", { class: "ds" }, top, left, wrap, side));
+    /** the page "Animation" is about the car: it takes the middle then, and the flat picture waits under it */
+    function stageCar(big) {
+      if (side.classList.contains("two") === big) return;
+      side.classList.toggle("two", big);
+      if (big) wrap.append(box3d);
+      else side.prepend(box3d);
+    }
 
     // ---- painting
 
@@ -342,9 +465,36 @@ module.exports = function activate(ctx) {
       const wait = carAt + (drawing ? CAR_EVERY : small ? CAR_REST : 0) - performance.now();
       if (wait > 0) return void (carLater = window.setTimeout(dress, wait));
       car.texture(drawing);
+      if (!drawing) where();
       carAt = performance.now();
       small = drawing;
       if (small) carLater = window.setTimeout(dress, CAR_REST);
+    }
+    /** where it moves, for the car: painted when the drawing rests, and only when it changed there */
+    let placed = "";
+    function where() {
+      if (!car) return;
+      const kinds = KIT.tracks(doc);
+      car.moves(kinds);
+      const now = kinds.length ? JSON.stringify([!!doc.base, doc.anim ? kinds.findIndex((k) => FX.same(k, doc.anim)) : -1, doc.layers.map((x) => [stamp(x), x.anim ? kinds.findIndex((k) => FX.same(k, x.anim)) : -1])]) : "";
+      if (now === placed) return;
+      placed = now;
+      car.masks(KIT.paintMasks(doc, picture, canvasOf));
+      car.tile(KIT.paintTile(doc, picture, canvasOf));
+    }
+    /** a layer's looks as a short word: the same for the same looks, however it moves. A picture or a stroke is long */
+    const stamps = new WeakMap();
+    let stampAt = 0;
+    /** @type {Map<string, number>} */ const words = new Map();
+    function stamp(x) {
+      let n = stamps.get(x);
+      if (n === undefined) {
+        const w = JSON.stringify(KIT.still(x));
+        n = words.get(w);
+        if (n === undefined) words.set(w, (n = ++stampAt));
+        stamps.set(x, n);
+      }
+      return n;
     }
     function repaint() {
       const piece = painter.paint(doc, draft, picture);
@@ -450,6 +600,7 @@ module.exports = function activate(ctx) {
       doc = from.pop();
       at = Math.min(at, doc.layers.length - 1);
       dirty = true;
+      where();
       soon(true);
       drawSide();
       drawTop();
@@ -468,6 +619,78 @@ module.exports = function activate(ctx) {
       pulling = Date.now();
       doc = setLayer(at, next);
       soon(true);
+    }
+
+    // ---- what moves
+
+    /** what the page "Animation" is about: the chosen layer, or the colour under everything; null: nothing that can move */
+    function mover() {
+      const x = doc.layers[at];
+      if (x) return x.off ? null : { anim: x.anim || null, still: KIT.still(x), colour: x.fill || x.line || "#30343c" };
+      return tool === "select" ? { anim: doc.anim || null, still: null, colour: doc.base || q.primary || "#2463c9" } : null;
+    }
+    /** (the car's own paint is no picture of ours: to move the whole car it gets that colour as its base)
+     * @param {any} anim a recipe, or null @param {boolean} [pulled] by a slider: one step back for all of it */
+    function setAnim(anim, pulled) {
+      const x = doc.layers[at];
+      if (x && anim && anim.tile === "picture" && !doc.base) doc = { ...doc, base: q.primary || "#2463c9" }; // it runs over the car: something has to be under it
+      const next = KIT.clean(x ? setLayer(at, { ...KIT.still(x), ...(anim ? { anim } : {}) }) : { ...doc, base: doc.base || (anim ? q.primary || "#2463c9" : null), anim });
+      // a fourth different one is not kept
+      if (anim && !(x ? next.layers[at].anim : next.anim)) return void ctx.ui.toast(t(L("Drei verschiedene Animationen gehen auf einem Aufkleber. Nimm hier dieselben Werte wie bei einer anderen Ebene.", "A decal takes three different animations. Use the same values here as on another layer.")), "info");
+      if (!pulled || Date.now() - pulling > 700) keep(), drawTop();
+      if (pulled) pulling = Date.now();
+      // the layers that did not change stay the same things: nothing of them is painted again
+      doc = { ...next, layers: next.layers.map((y, i) => (i !== at && JSON.stringify(y) === JSON.stringify(doc.layers[i]) ? doc.layers[i] : y)) };
+      where();
+      soon(true);
+      if (!pulled) drawSide();
+    }
+    const pullAnim = (patch) => {
+      const m = mover();
+      if (m && m.anim) setAnim(FX.clean({ ...m.anim, ...patch }), true);
+    };
+    function setPlaying(on) {
+      playing = on;
+      if (car) car.play(on);
+      drawPlay();
+    }
+    // the tiles that show the effects move by themselves: one small picture after the other out of one canvas
+    /** @type {any} */ let tiles = undefined;
+    let tileRaf = 0;
+    const tileCtx = new Map();
+    const born = performance.now();
+    /** an effect as it starts out on the chosen thing: a picture's pattern is made of itself */
+    const fresh2 = (fx) => FX.clean({ fx, ...(FX.EFFECTS[fx].tile && doc.layers[at] && doc.layers[at].t === "image" ? { tile: "picture" } : {}) });
+    let tileOn = null; // the picture the small tiles have
+    function drawTiles() {
+      tileRaf = 0;
+      if (closed || !tileCtx.size) return;
+      if (tiles === undefined)
+        try {
+          tiles = FX.flat();
+        } catch (e) {
+          tiles = null;
+          ctx.log.warn("the effects in the decal editor: " + e.message);
+        }
+      if (!tiles) return;
+      const m = mover();
+      const its = doc.layers[at] && doc.layers[at].t === "image" ? doc.layers[at] : null;
+      if (its && its.src !== tileOn && picture(its.src)) {
+        tileOn = its.src;
+        const c = KIT.paintTile({ layers: [{ ...its, anim: { tile: "picture" } }] }, picture, canvasOf);
+        if (c) tiles.tile(c);
+      }
+      for (const [fx, c] of tileCtx) {
+        if (!c.isConnected) {
+          tileCtx.delete(fx);
+          continue;
+        }
+        const mineNow = m && m.anim && m.anim.fx === fx ? m.anim : null;
+        const own2 = mineNow || fresh2(fx);
+        const p = tiles.draw(own2, playing ? (performance.now() - born) / 1000 : 0.6, (m && m.colour) || "#30343c", c.width, c.height);
+        c.getContext("2d").drawImage(p, 0, 0);
+      }
+      if (playing && tileCtx.size) tileRaf = requestAnimationFrame(drawTiles);
     }
 
     // ---- the hand: mouse, pen, finger, or a controller's stick
@@ -799,9 +1022,53 @@ module.exports = function activate(ctx) {
         h("div", null, none ? h("button", { class: ["ds-c", "none", !value && "on"], "data-focus-key": `ds/${key}/none`, title: none, "aria-label": none, onclick: () => (set(null), drawSide()) }) : null, COLOURS.map((c) => h("button", { class: ["ds-c", c === value && "on"], style: { background: c }, "data-focus-key": `ds/${key}/${c}`, title: c, "aria-label": c, onclick: () => (set(c), drawSide()) })), pickC)
       );
     }
+    /** the page "Animation" of the chosen thing */
+    function animSide(m) {
+      const nodes = [];
+      const finish = () => {
+        if (!tileRaf) tileRaf = requestAnimationFrame(drawTiles);
+        return nodes;
+      };
+      const a = m.anim;
+      const shapeless = !mesh && meshAsked;
+      tileCtx.clear();
+      const tile = (fx, name, inside, on, run, off) => h("button", { class: ["ds-fx", on && "on"], "data-focus-key": "ds/fx/" + fx, disabled: !!off, onclick: run }, inside, h("span", null, name));
+      const list2 = Object.keys(FX.EFFECTS).map((fx) => {
+        const c = canvasOf(192, 108);
+        tileCtx.set(fx, c);
+        const no = FX.EFFECTS[fx].shape && shapeless;
+        return tile(fx, t(EFFECT[fx].name), c, a && a.fx === fx, () => a && a.fx === fx ? null : ((chip = 0), setAnim(fresh2(fx))), no);
+      });
+      nodes.push(h("div", { class: "ds-fxs" }, tile("none", t(L("Keine", "None")), h("i", { style: { background: m.colour } }), !a, () => a && setAnim(null)), list2));
+      if (shapeless) nodes.push(h("p", { class: "ds-note" }, t(L("Von diesem Auto gibt es keine Form. Effekte, die über das Auto laufen, gehen hier nicht.", "There is no shape of this car. Effects that run over the car do not work here."))));
+      if (a) {
+        const e = FX.EFFECTS[a.fx];
+        const most = Math.min(300, Math.floor((a.loop / e.least) * 100));
+        nodes.push(slider("a/speed", t(L("Tempo", "Speed")), a.speed, 10, most, (v) => pullAnim({ speed: v })));
+        nodes.push(slider("a/strength", t(L("Stärke", "Strength")), a.strength, 5, 100, (v) => pullAnim({ strength: v })));
+        if (e.scale) nodes.push(slider("a/scale", t(L("Grösse", "Size")), a.scale, 40, 300, (v) => pullAnim({ scale: v })));
+        if (e.tile) nodes.push(h("div", { class: "ds-tiles" }, FX.TILES.filter((k) => k !== "picture" || (doc.layers[at] && doc.layers[at].t === "image")).map((k) => h("button", { class: ["ds-chip", a.tile === k && "on"], "data-focus-key": "ds/a/tile/" + k, onclick: () => setAnim({ ...a, tile: k }) }, t(TILE[k])))));
+        if (e.dirs.length) nodes.push(h("div", { class: "ds-row" }, h("span", null, t(L("Richtung", "Direction"))), h("div", { class: "ds-dirs" }, e.dirs.map((d) => btn("a/dir/" + d, t(DIR[d][0]), DIR[d][1], () => setAnim({ ...a, dir: d }), { on: a.dir === d })))));
+        chip = Math.min(chip, a.colours.length - 1);
+        const paint2 = (v) => pullAnim({ colours: ((mover() || m).anim || a).colours.map((c, i) => (i === chip ? v : c)) });
+        if (a.tile === "picture") return finish();
+        if (a.colours.length > 1) nodes.push(h("div", { class: "ds-chips" }, a.colours.map((c, i) => h("button", { class: ["ds-chip", i === chip && "on"], "data-focus-key": "ds/a/chip/" + i, onclick: () => ((chip = i), drawSide()) }, h("i", { style: { background: c } }), t(EFFECT[a.fx].colours[i], { n: i + 1 })))));
+        nodes.push(swatches("a/colour", a.colours.length > 1 ? "" : t(EFFECT[a.fx].colours[0]), a.colours[chip], paint2));
+      }
+      return finish();
+    }
     function drawSide() {
       const x = doc.layers[at];
+      const m = mover();
+      stageCar(!!(m && car && page === "anim"));
       const nodes = [];
+      const tabs = m ? h("div", { class: "ds-tabs" }, [["look", L("Aussehen", "Look")], ["anim", L("Animation", "Animation")]].map(([k, name2]) => h("button", { class: k === page && "on", "data-focus-key": "ds/page/" + k, onclick: () => ((page = /** @type {string} */ (k)), drawSide()) }, t(name2), k === "anim" && m.anim ? h("i") : null))) : null;
+      if (tabs) nodes.push(tabs);
+      if (m && page === "anim") {
+        swap(props, [...nodes, ...animSide(m)]);
+        return drawLayers();
+      }
+      tileCtx.clear();
       if (x) {
         const own = (k) => (v) => tweak({ [k]: v });
         if (x.t === "text") nodes.push(h("div", { class: "ds-row" }, h("button", { class: "ds-wide", "data-focus-key": "ds/text", onclick: editText }, x.text), h("select", { class: "ds-font", "data-focus-key": "ds/font", onchange: (e) => (tweak({ font: e.target.value }), (pen.font = e.target.value)) }, KIT.FONTS.map((f) => h("option", { value: f[0], selected: f[0] === x.font }, f[0])))));
@@ -824,7 +1091,15 @@ module.exports = function activate(ctx) {
       swap(props, nodes);
       drawLayers();
     }
+    /** stop and go, on the car */
+    const playBox = h("div", { class: "ds-play" });
+    function drawPlay() {
+      const on = !!car && KIT.tracks(doc).length > 0;
+      swap(playBox, on ? [btn("play", playing ? t(L("Anhalten", "Pause")) : t(L("Abspielen", "Play the animation")), playing ? GLYPH.pause : GLYPH.play, () => setPlaying(!playing), { key: "P" })] : []);
+      if (playing && tileCtx.size && !tileRaf) tileRaf = requestAnimationFrame(drawTiles);
+    }
     function drawLayers() {
+      drawPlay();
       const x = doc.layers[at];
       const shift = (by) => {
         const to = at + by;
@@ -838,7 +1113,7 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "ds-llist" },
-          doc.layers.length ? doc.layers.map((y, i) => h("button", { class: ["ds-l", i === at && "on"], "data-focus-key": "ds/layer/" + i, onclick: () => ((at = i), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: y.t === "image" ? "none" : y.off ? "none" : y.fill || y.line || "none" } }), h("span", null, y.t === "text" ? y.text : y.off ? t(L("Radiert", "Rubbed out")) : t(NAMES[y.t])))).reverse() : h("p", { class: "ds-none" }, t(L("Noch leer. Male los oder füge ein Bild ein.", "Still empty. Start painting or add a picture.")))
+          doc.layers.length || doc.base ? [...doc.layers.map((y, i) => h("button", { class: ["ds-l", i === at && "on"], "data-focus-key": "ds/layer/" + i, onclick: () => ((at = i), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: y.t === "image" ? "none" : y.off ? "none" : y.fill || y.line || "none" } }), h("span", null, y.t === "text" ? y.text : y.off ? t(L("Radiert", "Rubbed out")) : t(NAMES[y.t])), y.anim ? h("em", null, t(EFFECT[y.anim.fx].name)) : null)).reverse(), h("button", { class: ["ds-l", at < 0 && tool === "select" && "on"], "data-focus-key": "ds/layer/car", onclick: () => ((at = -1), (tool = "select"), drawTools(), drawSide(), soon()) }, h("i", { style: { background: doc.base || q.primary || "none" } }), h("span", null, t(L("Ganzes Auto", "Whole car"))), doc.base && doc.anim ? h("em", null, t(EFFECT[doc.anim.fx].name)) : null)] : h("p", { class: "ds-none" }, t(L("Noch leer. Male los oder füge ein Bild ein.", "Still empty. Start painting or add a picture.")))
         ),
       ]);
     }
@@ -905,6 +1180,7 @@ module.exports = function activate(ctx) {
       } else if (k === "delete" || k === "backspace") remove();
       else if (k === "0") (view.fit = true), fitView(), soon();
       else if (k === "g" && mesh) (lines = !lines), drawTop(), soon();
+      else if (k === "p" && car && KIT.tracks(doc).length) setPlaying(!playing);
       else if (k === "[" || k === "]") (pen.lw = Math.max(2, Math.min(300, Math.round(pen.lw * (k === "]" ? 1.2 : 0.83))))), drawSide();
       else if (k.startsWith("arrow") && tool === "select" && doc.layers[at] && host.getRootNode().activeElement === board) {
         const d = e.shiftKey ? 20 : 4;
@@ -964,24 +1240,29 @@ module.exports = function activate(ctx) {
     const ro = new ResizeObserver(() => soon());
     ro.observe(wrap);
     // the fonts of the text layers are the PC's own: they are there. The pictures are asked for once
-    Promise.all(doc.layers.filter((x) => x.t === "image").map((x) => load(x.src).catch(() => null))).then(() => (painter.reset(), soon(true)));
+    Promise.all(doc.layers.filter((x) => x.t === "image").map((x) => load(x.src).catch(() => null))).then(() => ((placed = ""), painter.reset(), soon(true)));
     box3d.append(h("p", { class: "ds-none" }, t(L("Das Auto wird geladen …", "Loading the car …"))));
+    let meshAsked = false;
     Promise.all([meshOf(q.body), STAGE ? STAGE.available() : false]).then(([m, can]) => {
       if (closed) return;
       mesh = m;
+      meshAsked = true;
       box3d.replaceChildren();
       if (m) KIT.drawTemplate(guide.getContext("2d"), m.skin, "lines", ctx.i18n.language());
       if (m && can)
         try {
           repaint();
           car = stage(m, full, q.primary || "#2463c9", q.secondary || "#e6e6e6");
-          box3d.append(car.el);
+          box3d.append(car.el, playBox);
+          car.play(playing);
+          where();
           car.watch(box3d);
         } catch (e) {
           ctx.log.warn("the car in the decal editor: " + e.message);
         }
       if (!car) box3d.append(h("p", { class: "ds-none" }, t(L("Von diesem Auto gibt Rocket League die Form nicht her. Im Freeplay siehst du den Aufkleber nach dem Speichern an deinem Auto.", "Rocket League does not hand out this car's shape. In free play you see the decal on your car once it is saved."))));
       drawTop();
+      drawSide();
       shown = ""; // the car's lines are there now
       soon(true);
     });
@@ -995,6 +1276,8 @@ module.exports = function activate(ctx) {
       closed = true;
       takeHand(false);
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(tileRaf);
+      if (tiles) tiles.stop();
       ro.disconnect();
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keyup", onKeyUp, true);
@@ -1024,7 +1307,47 @@ module.exports = function activate(ctx) {
     ctx.invoke("decalFriend", { hash: m.hash, picture: url }).catch(() => null);
   });
 
-  ctx.decalStudio = { isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf };
+  /**
+   * Whole cars that move, to start from: small pictures that show it. Returns the drawing of the chosen one, or null.
+   * shape: is the car's shape known? Without it only what needs none is offered
+   */
+  function pickTemplate(kicker, shape) {
+    return new Promise((resolve) => {
+      let raf = 0, on = true;
+      const flat = (() => {
+        try {
+          return FX.flat();
+        } catch (e) {
+          return null;
+        }
+      })();
+      const list = TEMPLATES.map((x) => ({ ...x, anim: FX.clean(x.anim) })).filter((x) => shape || !FX.EFFECTS[x.anim.fx].shape);
+      const o = ctx.ui.overlay({
+        kind: "popup",
+        className: "ds-tplov",
+        title: L("Animierte Vorlagen", "Animated templates"),
+        render(el) {
+          const tiles = list.map((x) => ({ x, c: canvasOf(320, 180) }));
+          el.append(h("p", { class: "ds-note" }, kicker), h("div", { class: "ds-tpls" }, tiles.map(({ x, c }, i) => h("button", { class: "ds-fx", "data-focus-key": "ds/tpl/" + i, onclick: () => o.close(x) }, c, h("span", null, t(x.name))))));
+          const from = performance.now();
+          const beat = () => {
+            if (!on) return;
+            if (flat) for (const { x, c } of tiles) c.getContext("2d").drawImage(flat.draw(x.anim, (performance.now() - from) / 1000 + 1, x.base, c.width, c.height), 0, 0);
+            raf = requestAnimationFrame(beat);
+          };
+          raf = requestAnimationFrame(beat);
+        },
+        onClose: (v) => {
+          on = false;
+          cancelAnimationFrame(raf);
+          if (flat) flat.stop();
+          resolve(v && v.anim ? { name: t(v.name), layers: { base: v.base, anim: v.anim, layers: [] } } : null);
+        },
+      });
+    });
+  }
+
+  ctx.decalStudio = { pickTemplate, isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf };
   ctx.ui.addStyle(CSS);
 };
 
@@ -1068,6 +1391,23 @@ const CSS = `
 .ds-c.none { background: linear-gradient(135deg, transparent 46%, #e8665f 46% 54%, transparent 54%), rgba(255,255,255,.05); }
 .ds-c.on { outline: 2px solid var(--rlc-gold); outline-offset: 1px; }
 .ds-colours input[type=color] { background: conic-gradient(#f44, #fd0, #4d4, #4dd, #44f, #f4f, #f44); overflow: hidden; } .ds-colours input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } .ds-colours input[type=color]::-webkit-color-swatch { border: 0; opacity: 0; }
+.ds-side.two { grid-template-rows: auto minmax(110px, 1fr); } .ds-side.two .ds-props { max-height: 68vh; }
+.ds-board .ds-car { position: absolute; inset: 0; border: 0; background: radial-gradient(60% 70% at 50% 48%, #2a2f39, #0d0f13); } .ds-board:has(.ds-car) .ds-canvas { visibility: hidden; } .ds-board .ds-foot { z-index: 1; } .ds-board .ds-play { right: 18px; bottom: 18px; } .ds-board .ds-play .ds-b { width: 52px; height: 52px; }
+.ds-play { position: absolute; right: 10px; bottom: 10px; } .ds-play .ds-b { background: rgba(0,0,0,.55); color: #fff; }
+.ds-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 11px; background: rgba(255,255,255,.05); }
+.ds-tabs button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--rlc-text-dim); font-weight: 650; font-size: 14px; }
+.ds-tabs button.on { background: rgba(255,255,255,.12); color: var(--rlc-text); } .ds-tabs i { width: 7px; height: 7px; border-radius: 50%; background: var(--rlc-gold); }
+.ds-fxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ds-fxs .ds-fx { font-size: 11.5px !important; overflow: hidden; padding: 3px 3px 6px; }
+.ds-fx { display: grid; gap: 6px; padding: 4px 4px 7px; border-radius: 11px; border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.04); font-size: 13.5px !important; font-weight: 600 !important; }
+.ds-fx.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .ds-fx:hover:not(:disabled):not(.on) { background: rgba(255,255,255,.09); } .ds-fx:disabled { opacity: .35; cursor: default; }
+.ds-fx :is(canvas, i) { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; }
+.ds-tpls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; } .ds-tplov .rlc-ov-box { width: min(960px, 94vw); max-width: none; } .ds-tplov .ds-fx { color: var(--rlc-text); cursor: pointer; } .ds-tplov .ds-fx.rlc-gp-focus { outline: 2px solid var(--rlc-gold); }
+.ds-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .ds-tiles .ds-chip { justify-content: center; }
+.ds-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--rlc-text-dim); }
+.ds-dirs { display: flex; gap: 3px; } .ds-dirs .ds-b { width: 35px; height: 35px; }
+.ds-chips { display: flex; gap: 6px; margin-bottom: -6px; } .ds-chip { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--rlc-line-2); background: none; font-size: 13.5px !important; } .ds-chip.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .ds-chip i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255,255,255,.3); }
+.ds-l em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--rlc-gold); }
+.ds-colours > span:empty { display: none; }
 .ds-layers { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .ds-lhead { display: flex; align-items: center; padding: 8px 10px 4px 18px; font-size: 14px; } .ds-lhead .ds-b { width: 34px; height: 34px; } .ds-lhead .ds-g svg { width: 18px; height: 18px; }
 .ds-llist { overflow: hidden auto; padding: 0 10px 12px; }
