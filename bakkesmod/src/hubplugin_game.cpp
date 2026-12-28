@@ -55,7 +55,7 @@ void RLCareerCore::hubPicturesTick(int64_t now) {
 bool RLCareerCore::hubOrders() const {
 	return gm_.on || !careerName_.empty() || !careerAvatar_.empty() || !clanNames_.empty() || !qc_.token.empty() || board_.on || hubLineOff_ || tnOn_ || bnOn_ ||
 	       !boardNames_.empty() || !tfxWear_.empty() || ml_.seconds > 0 || funJumps_ || ff_.any() || kh_.on || khHolding_ || matchLook_ || !crewLooks_[0].empty() ||
-	       !crewLooks_[1].empty() || nm_.stage != nextmatch::Stage::Off || casterOn_ || igWant_ || igMatch_;
+	       !crewLooks_[1].empty() || nm_.stage != nextmatch::Stage::Off || casterOn_ || igWant_ || igMatch_ || crowd_.on;
 }
 
 /** two signs, so a file that could not be written never makes a running BoostHub look gone */
@@ -104,6 +104,7 @@ void RLCareerCore::giveBack(owner::Give what) {
 		if (!tfxWear_.empty()) handleTitleFx(off);
 		ml_ = matchlen::Want{};
 		funJumps_ = false;
+		crowd_ = crowd::Want{};  // crowdTick gives the player's volume back
 		clearForfeit("BoostHub is closed");
 		clearKickoffHold("BoostHub is closed");
 		matchLook_.reset();

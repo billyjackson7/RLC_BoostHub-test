@@ -22,6 +22,7 @@
 #include "stream.h"
 #include "panels.h"
 #include "match_length.h"
+#include "crowd.h"
 #include "coop.h"
 #include "report.h"
 #include "next_match.h"
@@ -744,6 +745,36 @@ static void testBotNames() {
 	// more bots than names: the rest keep theirs; no team of the user: nothing
 	CHECK(plan({{0, "A"}, {0, "B"}}, 0, {"Hyderr"}, {}).size() == 1);
 	CHECK(plan(bots, -1, mine, theirs).empty());
+}
+
+static void testCrowd() {
+	using namespace crowd;
+	Want w = parse(Json::parse(R"({"cmd":"crowd","match":614,"volume":150})"));
+	CHECK(w.on && w.volume == 1.5f && w.match == 614);
+	CHECK(parse(Json::parse(R"({"match":3,"volume":0})")).on);         // silent is an order too
+	CHECK(!parse(Json::parse(R"({"match":3,"volume":-1})")).on);       // as in Rocket League
+	CHECK(!parse(Json::parse(R"({"match":3})")).on);
+	CHECK(!parse(Json::parse(R"({"volume":"loud"})")).on);
+	CHECK(parse(Json::parse(R"({"volume":100000})")).volume == kMax);
+	// a goal or the end: never louder than the game itself can be; without an order as the player set it
+	Want loud = parse(Json::parse(R"({"volume":200})"));
+	CHECK(target(loud, 0.75f, false) == 2.f && target(loud, 0.75f, true) == kLoudMax);
+	Want soft = parse(Json::parse(R"({"volume":50})"));
+	CHECK(target(soft, 0.75f, true) == 0.5f);
+	CHECK(target(Want{}, 0.75f, true) == 0.75f && target(Want{}, 0.f, false) == 0.f);
+	// faded: up slowly, out of the way of a cheer within a tenth of a second, and it arrives
+	float v = 0.75f;
+	int ms = 0;
+	for (; v < 2.f && ms < 10000; ms += 50) {
+		const float to = fade(v, 2.f, false, 50);
+		CHECK(to > v && to - v < 0.05f);
+		v = to;
+	}
+	CHECK(v == 2.f && ms > 1000 && ms < 2500);
+	for (ms = 0; v > 1.f && ms < 1000; ms += 50) v = fade(v, 1.f, true, 50);
+	CHECK(v == 1.f && ms <= 100);
+	CHECK(fade(1.f, 0.f, false, 50) > 0.9f);       // silent elsewhere: faded too
+	CHECK(fade(1.f, 2.f, false, 60000) < 1.2f);    // a long pause between two looks is no jump
 }
 
 static void testMatchLength() {
@@ -2302,6 +2333,7 @@ int main(int argc, char** argv) {
 	testStream();
 	testPanels();
 	testMatchLength();
+	testCrowd();
 	testBotNames();
 	testWraps();
 	testMovingDecals();

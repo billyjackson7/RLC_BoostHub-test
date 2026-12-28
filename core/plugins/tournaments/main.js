@@ -610,6 +610,7 @@ module.exports = function activate(ctx) {
           stage: s.stage,
           group: groupOf(t, s),
           arena: arenaOf(t.cfg),
+          lan: t.cfg.lan ? true : undefined,
           teamSize: t.cfg.teamSize,
           // the RLCS' own parts (Club League, Kick-Off, an Open's qualifier), unlike a cup or an invitational
           official: !!t.openQual || (!!t.circuit && t.circuit.tier === "rlcs") || undefined,

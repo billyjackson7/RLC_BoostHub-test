@@ -29,7 +29,7 @@ const { matchToken } = require("../ranked/quick-chat");
 /** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
 /** how long the look at the installed plugin counts */
 const INSTALLED_MS = 5000;
-const FOR_MATCH = new Set(["board", "match-length", "mutators", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "crew-look", "title-fx"]);
+const FOR_MATCH = new Set(["board", "match-length", "crowd", "mutators", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "crew-look", "title-fx"]);
 
 /**
  * @param {any} ctx the plugin's ctx
