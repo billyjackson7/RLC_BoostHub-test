@@ -50,6 +50,7 @@
 #include "board.h"
 #include "match_length.h"
 #include "crowd.h"
+#include "rumble.h"
 #include "stage.h"
 #include "stream.h"
 #include "caster.h"
@@ -918,6 +919,13 @@ private:
 	matchlen::Want ml_;                       // game thread
 	uintptr_t mlDone_ = 0;                    // the game (server) whose clock was set
 	int64_t mlGoneSince_ = 0;                 // no match since (the want goes after a while)
+
+	// ------------------------------------------------------------ rumble_game.cpp: the power-ups of Rumble, for the bots
+	void handleRumbleItems(const Json& c);    // a bot relay's "rumble-items" command (game thread)
+	void rumbleTick(int64_t now);             // from tick()
+	rumble::Watch rumble_;                    // game thread, like all of it: the one match whose bots asked
+	std::string rumbleHeld_;                  // what the file says (rumble::held)
+	int64_t rumbleAt_ = 0;
 
 	// ------------------------------------------------------------ crowd_game.cpp: how loud Rocket League's crowd is
 	void handleCrowd(const Json& c);          // the core's "crowd" command (game thread)

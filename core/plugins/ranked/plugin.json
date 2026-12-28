@@ -60,6 +60,8 @@
   "main": "main.js",
   "renderer": [
     "ranks.js",
+    "playlists.js",
+    "ui-extra.js",
     "ui.js"
   ],
   "careers": [
@@ -729,6 +731,23 @@
       "description": {
         "de": "In Ranked hat in Rocket League jeder ein Profilbild statt des Gesichts und ein eigenes Spieler-Banner, wie online. In den Matches deines Vereins bleiben die Gesichter.",
         "en": "In ranked, everybody in Rocket League has a profile picture instead of their face and a player banner of their own, as online. In your club's matches the faces stay."
+      }
+    },
+    {
+      "key": "extraModes",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Extra-Modi",
+        "en": "Extra Modes"
+      },
+      "description": {
+        "de": "Die Extra-Modi von Rocket League als Ranked-Playlists, jede mit eigenem MMR, eigenem Rang und eigener Bestenliste. Sie zählen nur für sich: nicht für dein Overall, Road to Pro, Titel oder den Verein.",
+        "en": "Rocket League's extra modes as ranked playlists, each with its own MMR, rank and leaderboard. They only count for themselves: not for your overall, Road to Pro, titles or the club."
       }
     },
     {

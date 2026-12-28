@@ -104,6 +104,7 @@ void RLCareerCore::giveBack(owner::Give what) {
 		if (!tfxWear_.empty()) handleTitleFx(off);
 		ml_ = matchlen::Want{};
 		funJumps_ = false;
+		rumble_.stop();
 		crowd_ = crowd::Want{};  // crowdTick gives the player's volume back
 		clearForfeit("BoostHub is closed");
 		clearKickoffHold("BoostHub is closed");

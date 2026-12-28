@@ -261,14 +261,18 @@ void RLCareerCore::coopChatToFriends(const std::string& name, const std::string&
 	if (sw.IsNull()) return;
 	ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
 	PriWrapper bot(0);
-	const std::string want = lower(name);
-	for (int i = 0; i < pris.Count() && bot.IsNull(); i++) {
-		PriWrapper p = pris.Get(i);
-		if (p.IsNull()) continue;
-		UnrealStringWrapper n = p.GetPlayerName();
-		if (n.IsNull() || lower(toUtf8(n.ToWideString())) != want) continue;
-		if (team >= 0 && p.GetTeamNum() != team) continue;
-		bot = p;
+	const std::string want = lower(name), core = lower(botnames::plain(botnames::bare(name)));
+	for (int pass = 0; pass < 2 && bot.IsNull(); pass++) {  // second: without the crew role or clan tag it started with
+		for (int i = 0; i < pris.Count() && bot.IsNull(); i++) {
+			PriWrapper p = pris.Get(i);
+			if (p.IsNull()) continue;
+			UnrealStringWrapper n = p.GetPlayerName();
+			if (n.IsNull()) continue;
+			const std::string have = toUtf8(n.ToWideString());
+			if (pass == 0 ? lower(have) != want : core.empty() || lower(botnames::plain(botnames::bare(have))) != core) continue;
+			if (team >= 0 && p.GetTeamNum() != team) continue;
+			bot = p;
+		}
 	}
 	if (bot.IsNull()) {
 		botChatNote("coop-nobot", "co-op: no player \"" + name + "\" in the match: the friends do not get its lines");

@@ -23,6 +23,7 @@
 #include "panels.h"
 #include "match_length.h"
 #include "crowd.h"
+#include "rumble.h"
 #include "coop.h"
 #include "report.h"
 #include "next_match.h"
@@ -760,6 +761,38 @@ static void testBotNames() {
 	// more bots than names: the rest keep theirs; no team of the user: nothing
 	CHECK(plan({{0, "A"}, {0, "B"}}, 0, {"Hyderr"}, {}).size() == 1);
 	CHECK(plan(bots, -1, mine, theirs).empty());
+}
+
+static void testRumble() {
+	using namespace rumble;
+	std::vector<Car> cars = {{"J\xC3\xB6sh.", 1, 100.4f, -2000.f, "SpecialPickup_BallFreeze_TA", "Freeze"}, {"Nico", 0, 0.f, 0.f, "", ""}};
+	const std::string was = held(cars);
+	cars[0].x = 900.f, cars[1].y = -77.f;
+	CHECK(held(cars) == was);              // driving about is no reason to write
+	cars[1].kind = "SpecialPickup_Swapper_TA";
+	CHECK(held(cars) != was);
+	const std::string has = held(cars);
+	cars[1].used = true;
+	CHECK(held(cars) != has);
+	const Json j = Json::parse(toJson(cars, 1798440000123LL).dump());
+	CHECK(j["cars"].size() == 2 && j["at"].asNumber() == 1798440000123.0);
+	CHECK(j["cars"][size_t(0)]["name"].asString() == "J\xC3\xB6sh." && j["cars"][size_t(0)]["x"].asInt() == 900);
+	CHECK(j["cars"][size_t(1)]["kind"].asString() == "SpecialPickup_Swapper_TA" && j["cars"][size_t(1)]["team"].asInt(-1) == 0);
+	CHECK(held({}).empty());
+	// only the match that asked, and nothing before anybody did
+	Watch w;
+	CHECK(!w.in(0x100, 1000));
+	w.ask(1000);
+	CHECK(!w.in(0, 1500) && w.on);              // the match is still loading
+	CHECK(w.in(0x100, 2000) && w.in(0x100, 900000));
+	CHECK(!w.in(0x200, 900100) && !w.on);       // the next one, whatever it is
+	CHECK(!w.in(0x100, 900200));
+	w.ask(1000), w.in(0x100, 1100);
+	CHECK(!w.in(0, 1200) && !w.on);             // left for the menu
+	w.ask(1000);
+	CHECK(!w.in(0, 1000 + kForgetMs + 1) && !w.on);  // no match came
+	w.ask(1000), w.in(0x100, 1100), w.stop();
+	CHECK(!w.in(0x100, 1200));
 }
 
 static void testCrowd() {
@@ -2349,6 +2382,7 @@ int main(int argc, char** argv) {
 	testPanels();
 	testMatchLength();
 	testCrowd();
+	testRumble();
 	testBotNames();
 	testWraps();
 	testMovingDecals();

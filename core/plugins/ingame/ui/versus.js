@@ -11,6 +11,11 @@ module.exports = function activate(ctx) {
     2: [L("Nicht beide auf den Ball: einer geht, einer sichert ab.", "Never both on the ball: one goes, one covers."), L("Ein Pass vor das Tor ist mehr wert als ein harter Schuss von aussen.", "A pass in front of goal beats a hard shot from the side.")],
     3: [L("Dreht weiter: Wer vorne war, geht nach hinten.", "Keep rotating: whoever was up front goes back."), L("Die kleinen Pads auf dem Weg reichen fast immer.", "The small pads on your way are nearly always enough.")],
   };
+  /** @type {Record<string, any[]>} */
+  const EXTRA_TIPS = {
+    rumble: [L("Heb dir dein Power-up nicht ewig auf: Das nächste Power-up kommt erst, wenn deines weg ist.", "Do not save your power-up for ever: the next one only comes once it is gone."), L("Der Eisblock vor dem eigenen Tor ist so gut wie eine Parade.", "Freezing the ball in front of your goal is as good as a save.")],
+    heatseeker: [L("Einer steht im Tor, einer nimmt die tiefen Bälle davor.", "One stands in goal, one takes the low balls in front of it."), L("Mit jeder Berührung wird der Ball schneller. Geh früh auf deine Position.", "The ball gets faster with every touch. Be in position early.")],
+  };
   const num = (n) => (n == null || !Number.isFinite(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
 
   /**
@@ -105,7 +110,7 @@ module.exports = function activate(ctx) {
       // the Ranked page itself, with the search running in its button
       ig.shot("search");
       const el = h("div", { class: "ig-lay ig-screen still" });
-      ig.rankedPage(el, v, { mode: p.mode, t0: s.t0, free: s.free });
+      (p.extra ? ig.extrasSearch : ig.rankedPage)(el, v, { mode: p.mode, extra: p.extra, t0: s.t0, free: s.free });
       body.append(el);
       return true;
     }
@@ -173,12 +178,12 @@ module.exports = function activate(ctx) {
       text = t(stage === "live" ? L("Das Ergebnis kommt hierher, sobald das Match vorbei ist", "The result comes here the moment the match ends") : L("Gleich geht es los", "Nearly there"));
     }
     const S = v.ranked;
-    const tips = TIPS[/** @type {1|2|3} */ (p.mode)] || TIPS[3];
+    const tips = (p.extra && EXTRA_TIPS[p.extra]) || TIPS[/** @type {1|2|3} */ (p.mode)] || TIPS[3];
     body.append(
       screen({
         kicker: stage === "search" ? t(L("Party von {host}", "{host}'s party"), { host: s.guest.host }) : [p.blueName, p.orangeName].filter(Boolean).join(" • ") || `${(p.me && p.me.name) || ""} vs ${(p.opps[0] && p.opps[0].name) || ""}`,
-        title: ig.rankedName(p.mode),
-        sub: "Competitive Ranked" + (S ? ` • ${t(L("Saison", "Season"))} ${S.n}` : ""),
+        title: ig.rankedName(p.mode, p.extra),
+        sub: (p.extra ? `Competitive Ranked • ${p.mode}v${p.mode}` : "Competitive Ranked") + (S ? ` • ${t(L("Saison", "Season"))} ${S.n}` : ""),
         info: text,
         mine: [person(p.me || {}, p.mode, "me"), ...p.mates.map((e) => person(e, p.mode, "mate"))],
         theirs: stage === "search" ? Array.from({ length: Number(p.mode) || 2 }, () => ({ name: "?", sub: t(L("Wird gesucht", "Searching")) })) : p.opps.map((e) => person(e, p.mode, "opp")),

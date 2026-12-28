@@ -539,7 +539,7 @@ function boot(game, settings = {}, withClan = false) {
   const base = tempDir("rlc-ranked-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "ranked"), { recursive: true });
-  for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "ranked", f));
+  fs.cpSync(PLUGIN_DIR, path.join(builtin, "ranked"), { recursive: true });
   if (withClan) fs.cpSync(path.join(PLUGIN_DIR, "..", "clan-tag"), path.join(builtin, "clan-tag"), { recursive: true });
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: withClan ? "0.2.0-beta.68" : "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
@@ -718,6 +718,169 @@ test("ranked: a game in Rocket League: a kickoff fixture of the game's own kind,
   assert.equal(game.run("social"), 2);
   assert.equal(game.run("settled"), 1);
   kernel.stop();
+});
+
+// ------------------------------------------------------------------ the extra modes (extra-play.js; the maths: ranked-extra.test.js)
+
+/** a fake game that also starts matches the hub's way: a match file, its own starter, cars with the player's id */
+function launchingGame(state) {
+  const game = fakeGame(state);
+  game.run(`
+    var paths = { startMatch: "C:/hub/rlbot/start_match.py" }, launched = [], machine = { python: { exe: __v } }, specFile = null;
+    function botRating(r, d) { return r; }
+    function launchBotMatch(file) { launched.push({ file: String(file), starter: paths.startMatch }); return Promise.resolve(); }
+  `, process.execPath);
+  const file = path.join(tempDir("rlc-extra-"), "match.json");
+  const launch = async (cars, more = {}) => {
+    fs.writeFileSync(file, JSON.stringify({ map: "Stadium_P", cars, ...more }));
+    game.sandbox.__f = file;
+    await vm.runInContext("launchBotMatch(__f)", game.sandbox);
+    return { spec: JSON.parse(fs.readFileSync(file, "utf8")), ...plain(game.run("launched[launched.length - 1]")), after: game.run("paths.startMatch") };
+  };
+  return { game, launch, dir: path.dirname(file) };
+}
+// (each mode is opened by a commit of its own, playlists.js `bots`: one of them can go out without the other)
+const openModes = require("../core/plugins/ranked/playlists").open().map((p) => p.id);
+const carsOf = (fx) => [
+  { type: "human", team: 0 },
+  ...fx.lineups[fx.homeId].slice(1).map((pid) => ({ type: "rlbot", team: 0, pid, name: "m" + pid, botToml: "x.toml" })),
+  ...fx.lineups[fx.awayId].map((pid) => ({ type: "rlbot", team: 1, pid, name: "o" + pid, botToml: "x.toml" })),
+];
+
+test("extra modes: a Rumble match from the search to the result, and nothing of it leaves the mode", { skip: !openModes.includes("rumble") }, async () => {
+  const { game, launch } = launchingGame(playerCareer());
+  const { kernel, inv, pushed } = boot(game, { placements: 2, rewardWins: 1, streakBonus: "off" });
+  const s = game.state();
+  assert.equal((await inv("queue", { extra: "rumble" })).error, "start");
+  await inv("start", { tier: R.CHAMP1 });
+  const store = () => s.rlcCore.plugins.ranked;
+  const inside = () => (store().data || store());
+  const before = plain(inside().me);
+  assert.equal(inside().extra, undefined, "nobody has anything of it in the save before the first match");
+  assert.deepEqual((await inv("view")).extras, openModes);
+  assert.equal((await inv("extra")).modes[0].placement.of, 2);
+  assert.equal(inside().extra, undefined, "looking at the page writes nothing");
+  assert.equal((await inv("queue", { extra: "hoops" })).error, "mode", "no bot, no playlist");
+
+  for (let n = 1; n <= 3; n++) {
+    const q = await inv("queue", { extra: "rumble", mode: 3 });
+    assert.ok(q.ok, JSON.stringify(q));
+    assert.equal(q.match.extra, "rumble");
+    assert.equal(q.match.mode, 3);
+    assert.equal(q.match.mates.length + q.match.opps.length, 5);
+    assert.ok((await inv("found")).ok);
+    const r = await inv("play", { how: "rl" });
+    assert.ok(r.ok, JSON.stringify(r));
+    const fx = s.fixtures.find((f) => f.id === r.fixtureId);
+    assert.equal(fx.rlcRanked.extra, "rumble");
+    assert.deepEqual(plain(game.run("lastBug.header"))[0], "RANKED RUMBLE");
+    const l = await launch(carsOf(fx));
+    assert.equal(l.spec.rlcGameMode, "Rumble");
+    assert.match(l.starter, /extra_match\.py$/);
+    assert.equal(l.after, "C:/hub/rlbot/start_match.py", "the hub's own starter is back at once");
+    assert.ok(l.spec.cars.every((c) => c.type === "human" || c.botToml === "x.toml"), "the career's bots play it");
+    // as strong as the same rank in 3v3, give or take the day's form
+    for (const e of [...q.match.mates, ...q.match.opps]) {
+      const usual = R.mmrOfTier(e.tier, 3);
+      const next = R.mmrOfTier(Math.min(R.SSL, e.tier + 1), 3);
+      const at = (/** @type {any} */ m) => R.botRatingFor(m, 3, fx.rlcRanked.top, "real");
+      const bot = Object.values(plain(fx.rlcRanked.bots));
+      assert.ok(e.tier === R.SSL || bot.some((b) => b > at(usual) - 16 && b < at(next) + 16), `${e.name}, rank ${e.tier}: ${bot}`);
+    }
+    game.run(`resultIn(${fx.id}, 5, 4)`);
+    const res = pushed.filter((m) => m.name === "ranked:result").pop().data;
+    assert.equal(res.extra, "rumble");
+    assert.equal(res.won, true);
+    assert.equal(res.placed, n >= 2);
+    if (n === 3) assert.ok(res.reward.reached != null, "a win once placed: the reward level of the extra modes");
+    await inv("resultSeen");
+  }
+  const x = await inv("extra");
+  assert.equal(x.modes[0].w, 3);
+  assert.ok(x.modes.slice(1).every((m) => m.mmr === null), "every other mode has its own numbers");
+  assert.equal(x.log.length, 3);
+  assert.ok(x.modes[0].tier >= 0 && x.reward.level >= 0);
+  const b = await inv("extraBoard", { id: "rumble" });
+  assert.ok(b.rows.length > 20 && b.rows.length <= 100);
+  assert.ok(b.rows.some((r) => r.me) === (x.modes[0].pos != null));
+  // everything of normal ranked and of the career stands as it did
+  const me = plain(inside().me);
+  assert.deepEqual(me, before);
+  assert.ok(s.players.every((p) => !p.season.games && !p.form));
+  assert.equal(game.run("social") + game.run("strength") + game.run("settled"), 0);
+  assert.equal(s.inbox.length + s.news.length, 0);
+  assert.equal((await inv("view")).games, 0, "not one of the day's ranked games");
+  assert.ok(!s.fixtures.some((f) => f.rlcRanked));
+  assert.ok(JSON.stringify(inside().extra).length < 4000, "small");
+  // the season: the mode's rank goes into its own history, and the mail says it
+  await kernel.settings.set("ranked", "seasonCycle", "12");
+  s.currentDate = "2026-02-20";
+  kernel.events.emit("game:day-advanced", { state: s });
+  const y = await inv("extra");
+  assert.equal(y.seasons.length, 1);
+  assert.equal(y.modes[0].placement.played, 0);
+  assert.equal(y.reward.level, -1);
+  assert.equal(inside().me.rewards.length, 0, "no reward of normal ranked");
+  assert.ok(s.inbox.some((m) => /Rumble/.test(m.body)));
+  kernel.stop();
+});
+
+test("extra modes: Heatseeker is 2v2 with our own bots on the cars, a normal match is started as ever", { skip: !openModes.includes("heatseeker") }, async () => {
+  const { game, launch, dir } = launchingGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 2 });
+  const s = game.state();
+  await inv("start", { tier: R.CHAMP1 });
+  assert.ok((await inv("queue", { extra: "heatseeker" })).ok);
+  await inv("found");
+  const r = await inv("play", { how: "rl" });
+  const fx = s.fixtures.find((f) => f.id === r.fixtureId);
+  assert.equal(fx.teamSize, 2);
+  const l = await launch(carsOf(fx));
+  assert.equal(l.spec.rlcGameMode, "Heatseeker");
+  const bots = l.spec.cars.filter((c) => c.type !== "human");
+  assert.equal(new Set(bots.map((c) => c.botToml)).size, 3, "a file for each car: RLBot tells them apart by their id");
+  for (const c of bots) {
+    const toml = fs.readFileSync(c.botToml, "utf8");
+    assert.ok(path.dirname(path.resolve(c.botToml)) === path.resolve(dir));
+    const code = Buffer.from(/b64decode\('([^']+)'\)/.exec(toml)[1], "base64").toString("utf8");
+    const args = JSON.parse(Buffer.from(/b64decode\('([^']+)'\)/.exec(code)[1], "base64").toString("utf8"));
+    assert.ok(fs.existsSync(args[0]) && /heatseeker/.test(args[0]));
+    assert.ok(Number(args[2]) > 0 && Number(args[2]) <= 1);
+  }
+  // it did not happen: kept, and decided by the levels as the last way out
+  game.run("state.pendingMatch = null");
+  kernel.events.emit("game:match-finished", { state: s, ok: false });
+  assert.equal((await inv("view")).pending.failed, true);
+  const res = await inv("play", { how: "sim", rescue: true });
+  assert.ok(res.ok && res.extra === "heatseeker", JSON.stringify(res));
+  // the next match is a normal one: no trace of the mode in its file
+  await inv("resultSeen");
+  await inv("queue", { mode: 2 });
+  await inv("found");
+  const r2 = await inv("play", { how: "rl" });
+  const n = await launch(carsOf(s.fixtures.find((f) => f.id === r2.fixtureId)), { rlcGameMode: "Heatseeker", rlcRlbotDir: "x" });
+  assert.equal(n.spec.rlcGameMode, undefined);
+  assert.equal(n.starter, "C:/hub/rlbot/start_match.py");
+  kernel.stop();
+});
+
+test("extra modes: switched off, in RLCS History before today's ranks, and with a hub that cannot start them, there are none", async () => {
+  const { game } = launchingGame(playerCareer());
+  const { kernel, inv } = boot(game, { extraModes: false });
+  await inv("start", { tier: R.CHAMP1 });
+  assert.deepEqual((await inv("view")).extras, []);
+  assert.equal((await inv("queue", { extra: "rumble" })).error, "mode");
+  kernel.stop();
+  const old = launchingGame({ ...playerCareer(), historical: true, startDate: "2017-01-05", currentDate: "2017-01-10" });
+  const b = boot(old.game);
+  await b.inv("start", { tier: "skill" });
+  assert.deepEqual((await b.inv("view")).extras, []);
+  b.kernel.stop();
+  const plainGame = fakeGame(playerCareer()); // no launchBotMatch
+  const c = boot(plainGame);
+  await c.inv("start", { tier: "skill" });
+  assert.deepEqual((await c.inv("view")).extras, []);
+  c.kernel.stop();
 });
 
 test("clan: Ranked preview, live board and report use the same name without changing the player", async () => {
@@ -1166,6 +1329,45 @@ function fakeWindow(kernel, assets) {
   };
   return win;
 }
+
+test("extra modes: the window: one button on the Ranked page, their own window, and the screens of Ranked say the mode's name", { skip: !openModes.length }, async () => {
+  const last = require("../core/plugins/ranked/playlists").open().pop();
+  const { game } = launchingGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 1, autoStart: 0 });
+  const win = fakeWindow(kernel);
+  global.RLC = {};
+  try {
+    await inv("start", { tier: R.CHAMP1 });
+    require(path.join(PLUGIN_DIR, "ui-extra.js"))(win.ctx);
+    require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const host = win.mk("div");
+    win.tabs.find((d) => d.id === "ranked.play").render(host);
+    await wait(80);
+    assert.match(win.textOf(host), /Extra Modes/);
+    await win.click(host, "ranked/extras");
+    await wait(80);
+    for (const p of require("../core/plugins/ranked/playlists").open()) assert.ok(win.text().includes(p.name.en));
+    assert.doesNotMatch(win.text(), /Hoops|Dropshot/);
+    await win.click(win.top().body, "rx/mode/" + last.id);
+    assert.ok(win.text().includes(`${last.size}v${last.size}`));
+    await win.click(win.top().body, "rx/part/board");
+    await wait(80);
+    assert.match(win.text(), /#1.*#100/);
+    await win.click(win.top().body, "rx/part/games");
+    assert.match(win.text(), /No games yet/);
+    await win.click(win.top().body, "rx/part/play");
+    await win.click(win.top().body, "rx/find");
+    await wait(120);
+    assert.equal((await inv("view")).pending.extra, last.id);
+    assert.ok(win.text().includes(`${last.name.en} · ${last.size}v${last.size}`), "the search screen");
+    assert.doesNotMatch(win.text(), /Doubles|Standard/);
+  } finally {
+    delete global.RLC;
+    win.dead = true;
+    kernel.stop();
+  }
+});
 
 test("ranked: the window is like real ranked: how before the search, out only while searching, none once found, no buttons while Rocket League runs", async () => {
   const game = fakeGame(playerCareer());

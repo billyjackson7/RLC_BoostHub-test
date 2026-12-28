@@ -415,6 +415,12 @@ module.exports = function activate(ctx) {
     const quick = QC.matchToken(state, fx, cfg.chatPro);
     if (quick) out.quick = path.join(os.tmpdir(), "boosthub-" + quick + ".qc");
     out.quickRelay = !!quick && isRankedLike;
+    // ranked Rumble: the bots know nothing of power-ups, the relay uses them (relay/items.py), as well as the player's
+    // rank would
+    if (fx?.rlcRanked?.extra === "rumble") {
+      const tier = Number(fx.rlcRanked.tiers && fx.rlcRanked.tiers[player.id]);
+      out.items = { skill: Math.round((Number.isFinite(tier) ? clamp01(tier / 19) : 0.7) * 100) / 100 };
+    }
     // the player's attributes (plugin "attributes"): how far each value is from his overall, small nudges in the relay
     out.attrs = attrsOf(player);
     let dayForm = cfg.dayForm;
@@ -745,8 +751,8 @@ module.exports = function activate(ctx) {
   }
 
   /** our BakkesMod plugin's link folder, for the bot's "started" / "loaded" lines (the first kickoff waits for them); null: off or no plugin */
-  function readyBox(cfg) {
-    if (!cfg.waitBots) return null;
+  const readyBox = (cfg) => (cfg.waitBots ? linkBox() : null);
+  function linkBox() {
     try {
       const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
       const dir = bm && typeof bm.linkDir === "function" ? bm.linkDir() : null;
@@ -808,6 +814,8 @@ module.exports = function activate(ctx) {
       human: p.humanRank != null ? { rank: p.humanRank, own: p.hold > 0 ? 0 : p.ownDelay || 0 } : null,
       rules: cfg.rules,
       attrs: p.attrs || undefined,
+      // (box: our BakkesMod plugin's link folder, it knows which power-up a car holds)
+      items: p.items ? { ...p.items, box: linkBox() } : undefined,
       chat: { amount: p.noChat ? "off" : cfg.chatAmount, lang, opponents: p.noChat ? false : cfg.chatOpponents, sorry: cfg.chatSorry, where: cfg.chatWhere, box: p.noChat ? null : chatBox(cfg), ranked: !p.pro && Boolean(p.timeline), tier: p.humanRank != null ? p.humanRank : (p.tier != null ? p.tier : 19) },
       ready: { box: readyBox(cfg) },
       // an arena with other boost pads than the usual: the learned bots get the field they know (relay/pads.py)
@@ -846,7 +854,7 @@ module.exports = function activate(ctx) {
       if (originalBots(difficulty)) return car;
       // BoostHub Brain where it is switched on (opt-in): before every other replacement
       try {
-        const own = brainCar(car, player, points, difficulty);
+        const own = fixtureOf(ctx.game.state())?.rlcRanked?.extra ? null : brainCar(car, player, points, difficulty);
         if (own) return own;
       } catch (e) {
         warnOnce("brain", e);
@@ -1461,9 +1469,9 @@ module.exports = function activate(ctx) {
    */
   function watchOnly(tomlPath, player, slot, cfg) {
     const p = plan(player, slot, cfg);
-    if (!p || !p.timeline) return tomlPath;
+    if (!p || (!p.timeline && !p.items)) return tomlPath;
     const rules = { ...cfg.rules, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false };
-    const one = { name: p.name, slot, timeline: p.timeline, toml: "" };
+    const one = { name: p.name, slot, timeline: p.timeline, items: p.items, toml: "" };
     chain(tomlPath, { ...cfg, rules, chatAmount: "off", chatOpponents: false, light: "off", waitBots: false }, one);
     return one.toml || tomlPath;
   }
@@ -1556,7 +1564,7 @@ module.exports = function activate(ctx) {
       // a bot chosen by a preset: the "classic" system plays only Nexto or Ripple, the player system any of them
       if (p.bot !== "auto" && diff && typeof diff === "object" && diff.botSystem === "classic") diff = { ...diff, botSystem: "players" };
       const outer = current;
-      current = { ...p, slot, cfg, changes: [], hold: null, relay: wantsRelay(cfg, p) && !!pythonExe() && fs.existsSync(RELAY_SCRIPT) };
+      current = { ...p, slot, cfg, changes: [], hold: null, relay: (!!p.items || wantsRelay(cfg, p)) && !!pythonExe() && fs.existsSync(RELAY_SCRIPT) };
       const mine = current;
       let result;
       try {

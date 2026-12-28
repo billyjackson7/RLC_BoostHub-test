@@ -112,7 +112,7 @@ module.exports = function activate(ctx) {
     const again = () => {
       close();
       // the page below first gets its new numbers, then the next search starts on it
-      setTimeout(() => R().queue(r.mode, null, r.how === "sim" ? "sim" : "rl"), 60);
+      setTimeout(() => R().queue(r.mode, null, r.how === "sim" ? "sim" : "rl", r.extra), 60);
     };
     // the page it says: below may lie the main menu (the hub was started anew, the match came from elsewhere)
     const toRanked = () => {
@@ -125,7 +125,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "r-top" },
-        h("span", null, `Ranked • ${ig.rankedName(r.mode)}${r.how === "sim" ? " • " + t(L("Simuliert", "Simulated")) : ""}`),
+        h("span", null, `Ranked • ${ig.rankedName(r.mode, r.extra)}${r.how === "sim" ? " • " + t(L("Simuliert", "Simulated")) : ""}`),
         h("h1", null, t(r.won ? L("Sieg", "Victory") : L("Niederlage", "Defeat"))),
         h("i", { class: "rk-rs-verdict", hidden: true }),
         r.forfeit ? h("span", { class: "g-tag" }, t(R().bits.forfeitText(r))) : null,
@@ -138,7 +138,7 @@ module.exports = function activate(ctx) {
         "div",
         { class: "g-bar g-glass" },
         h("div", { class: "g-say" }, h("button", { class: "g-btn2", "data-focus-key": "result/close", onclick: toRanked }, ...ig.keys("back"), h("span", null, t(L("Zu Ranked", "To Ranked")))), r.how !== "sim" && RLC.matchReport ? ig.btn2("result/report", "chart", L("Match-Bericht", "Match report"), () => RLC.matchReport.open()) : null),
-        h("button", { class: "g-cta", "data-focus-key": "result/again", "data-focus-default": "1", onclick: again }, h("b", null, ctx.icon("play", 26), h("span", null, t(L("Nächstes Match", "Next match")))), h("small", null, party ? t(L("mit deiner Party", "with your party")) : ig.rankedName(r.mode)))
+        h("button", { class: "g-cta", "data-focus-key": "result/again", "data-focus-default": "1", onclick: again }, h("b", null, ctx.icon("play", 26), h("span", null, t(L("Nächstes Match", "Next match")))), h("small", null, party ? t(L("mit deiner Party", "with your party")) : ig.rankedName(r.mode, r.extra)))
       )
     );
   }
