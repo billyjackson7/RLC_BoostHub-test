@@ -156,6 +156,7 @@ void RLCareerCore::handleBoard(const Json& c) {
 		return;
 	}
 	if (!why.empty()) logLine("board: " + why);
+	if (where_ != Where::Online) otClock_ = overtime::Clock{};
 	{
 		Lock lk(mx_);
 		board_ = p;
@@ -236,6 +237,43 @@ void RLCareerCore::hubScorebug(bool hide) {
 	logLine("board: the hub's score line is back");
 }
 
+void RLCareerCore::overtimeTick(int64_t now) {
+	ServerWrapper sw = menuServer();
+	if (sw.IsNull()) return;
+	overtime::Look l;
+	l.guest = where_ == Where::Online;
+	l.overtime = sw.GetbOverTime() != 0;
+	l.ended = sw.GetbMatchEnded() != 0;
+	l.played = sw.GetTotalGameTimePlayed();
+	l.secs = sw.GetSecondsRemaining();
+	l.now = now;
+	std::string state;
+	if (l.guest && l.overtime) {
+		// bRoundActive is not sent to a guest either; the name of the match's state and the first touch are
+		if (uobjReady()) {
+			void* game = reinterpret_cast<void*>(sw.memory_address);
+			const int at = reflect_->property(game, "ReplicatedStateName");
+			uobj::FName n;
+			if (at >= 0 && uobj::get(game, static_cast<size_t>(at), &n) && n.index > 0) state = gameWrapper->GetFNameByIndex(n.index);
+		}
+		const bool active = state.empty() ? sw.GetbRoundActive() != 0 : state == "Active";
+		l.inPlay = active && sw.GetbBallHasBeenHit() != 0 && !gamePausedNow();
+	}
+	otSecs_ = overtime::seconds(otClock_, l);
+	if (l.overtime && !otClock_.said && (otClock_.source != overtime::Source::None || l.ended)) {
+		otClock_.said = true;
+		char b[260];
+		std::snprintf(b, sizeof b, "overtime clock: %s; shows %d s (%s, SecondsRemaining %d, TotalGameTimePlayed %.1f, OvertimeTimePlayed %.1f, state %s)",
+		              overtime::name(otClock_.source), static_cast<int>(otSecs_), l.guest ? "guest" : "host", l.secs, l.played,
+		              sw.GetOvertimeTimePlayed(), state.empty() ? "-" : state.c_str());
+		logLine(b);
+	}
+}
+
+float RLCareerCore::overtimePlayed(ServerWrapper& sw) {
+	return where_ == Where::Online ? otSecs_ : sw.GetOvertimeTimePlayed();
+}
+
 void RLCareerCore::boardTick() {
 	const int64_t now = nowMs();
 	bool on;
@@ -296,9 +334,7 @@ void RLCareerCore::boardTick() {
 			b.score[0] = score[0];
 			b.score[1] = score[1];
 		}
-		if (!ot) b.otBase = -1.f;
-		else if (b.otBase < 0.f) b.otBase = played;
-		b.secs = ot ? static_cast<int>(std::max(0.f, played - b.otBase)) : secs;
+		b.secs = ot ? static_cast<int>(otSecs_) : secs;
 		b.ot = ot;
 		b.names[0] = names[0];
 		b.names[1] = names[1];

@@ -3,6 +3,7 @@
 // "v" (the protocol version) and "kind". The full description is in bakkesmod/README.md.
 //
 //   items.json          game -> core   every product of the game (written on load and on "dump")
+//   rumble.json         game -> the bots' relays   the power-ups of a Rumble match (rumble.h)
 //   status.json         game -> core   what the plugin is doing, rewritten about once a second ("at")
 //   presets.json        core -> game   the presets of the loaded career (for the editor opened in game)
 //   to-game\*.json      core -> game   commands, one per file, done in name order, then deleted
@@ -64,6 +65,8 @@ public:
 	/** an event for the core: { v, kind: "rlcareercore-event", at, event, ... } */
 	bool sendEvent(const std::string& event, Json payload);
 	bool writeStatus(Json status);
+	/** what every car holds in Rumble (rumble.h), for the bots' relays */
+	bool writeRumble(const Json& cars) { return put(dir_ / L"rumble.json", cars.dump()); }
 
 private:
 	struct Got {

@@ -22,6 +22,9 @@
 #include "stream.h"
 #include "panels.h"
 #include "match_length.h"
+#include "crowd.h"
+#include "rumble.h"
+#include "overtime.h"
 #include "coop.h"
 #include "report.h"
 #include "next_match.h"
@@ -33,6 +36,7 @@
 #include "wraps.h"
 #include "binds.h"
 #include "owner.h"
+#include "photos.h"
 #include "json.h"
 #include "loadout_code.h"
 #include "local-portrait.h"
@@ -741,9 +745,200 @@ static void testBotNames() {
 		if (rn[0] == rn[1]) rclash = true;
 	}
 	CHECK(!rclash && rn[0] == "Hyderr" && rn[1] == "snuckon" && rr.size() == 3);
+	// a crew role behind the name or a clan tag in front: everybody keeps their own, whatever order they stand in
+	CHECK(bare("Paskii | Tester") == "Paskii" && bare("[ONL] Nachitow") == "Nachitow" && bare("[GG] a | b | Tester") == "a | b");
+	CHECK(bare("Zen") == "Zen" && bare("[Zen]") == "[Zen]" && bare("[GG] ") == "[GG] " && bare(" | x") == " | x" && bare("").empty());
+	const auto after = [](const std::vector<Bot>& b, const std::vector<std::string>& a, const std::vector<std::string>& o) {
+		std::vector<std::string> n;
+		for (const Bot& x : b) n.push_back(x.name);
+		for (const Rename& x : plan(b, 0, a, o)) n[x.bot] = x.name;
+		return n;
+	};
+	using Names = std::vector<std::string>;
+	CHECK(after({{1, "ShadowTV | Tester"}, {1, "KineticYT | Tester"}}, {}, {"KineticYT", "ShadowTV"}) == Names({"ShadowTV", "KineticYT"}));
+	CHECK(after({{0, "Silas | Tester"}, {0, "Nachitow | Tester"}, {0, "Baz | Tester"}}, {"Nachitow", "Baz", "Silas"}, {}) == Names({"Silas", "Nachitow", "Baz"}));
+	CHECK(after({{1, "Nachitow"}, {1, "Baz"}}, {}, {"[ONL] Baz", "[ONL] Nachitow"}) == Names({"[ONL] Nachitow", "[ONL] Baz"}));
+	CHECK(after({{0, asGameReads("K\xC3\xA9rian | Tester")}, {0, "Baz | Tester"}}, {"Baz", "K\xC3\xA9rian"}, {}) == Names({"Kerian", "Baz"}));
+	CHECK(after({{0, "Slider"}, {0, "Baz | Tester"}}, {"Baz", "Silas"}, {}) == Names({"Silas", "Baz"}));  // the others still get what is free
 	// more bots than names: the rest keep theirs; no team of the user: nothing
 	CHECK(plan({{0, "A"}, {0, "B"}}, 0, {"Hyderr"}, {}).size() == 1);
 	CHECK(plan(bots, -1, mine, theirs).empty());
+}
+
+static void testRumble() {
+	using namespace rumble;
+	std::vector<Car> cars = {{"J\xC3\xB6sh.", 1, 100.4f, -2000.f, "SpecialPickup_BallFreeze_TA", "Freeze"}, {"Nico", 0, 0.f, 0.f, "", ""}};
+	const std::string was = held(cars);
+	cars[0].x = 900.f, cars[1].y = -77.f;
+	CHECK(held(cars) == was);              // driving about is no reason to write
+	cars[1].kind = "SpecialPickup_Swapper_TA";
+	CHECK(held(cars) != was);
+	const std::string has = held(cars);
+	cars[1].used = true;
+	CHECK(held(cars) != has);
+	const Json j = Json::parse(toJson(cars, 1798440000123LL).dump());
+	CHECK(j["cars"].size() == 2 && j["at"].asNumber() == 1798440000123.0);
+	CHECK(j["cars"][size_t(0)]["name"].asString() == "J\xC3\xB6sh." && j["cars"][size_t(0)]["x"].asInt() == 900);
+	CHECK(j["cars"][size_t(1)]["kind"].asString() == "SpecialPickup_Swapper_TA" && j["cars"][size_t(1)]["team"].asInt(-1) == 0);
+	CHECK(held({}).empty());
+	// only the match that asked, and nothing before anybody did
+	Watch w;
+	CHECK(!w.in(0x100, 1000));
+	w.ask(1000);
+	CHECK(!w.in(0, 1500) && w.on);              // the match is still loading
+	CHECK(w.in(0x100, 2000) && w.in(0x100, 900000));
+	CHECK(!w.in(0x200, 900100) && !w.on);       // the next one, whatever it is
+	CHECK(!w.in(0x100, 900200));
+	w.ask(1000), w.in(0x100, 1100);
+	CHECK(!w.in(0, 1200) && !w.on);             // left for the menu
+	w.ask(1000);
+	CHECK(!w.in(0, 1000 + kForgetMs + 1) && !w.on);  // no match came
+	w.ask(1000), w.in(0x100, 1100), w.stop();
+	CHECK(!w.in(0x100, 1200));
+}
+
+static void testCrowd() {
+	using namespace crowd;
+	Want w = parse(Json::parse(R"({"cmd":"crowd","match":614,"volume":150})"));
+	CHECK(w.on && w.volume == 1.5f && w.match == 614);
+	CHECK(parse(Json::parse(R"({"match":3,"volume":0})")).on);         // silent is an order too
+	CHECK(!parse(Json::parse(R"({"match":3,"volume":-1})")).on);       // as in Rocket League
+	CHECK(!parse(Json::parse(R"({"match":3})")).on);
+	CHECK(!parse(Json::parse(R"({"volume":"loud"})")).on);
+	CHECK(parse(Json::parse(R"({"volume":100000})")).volume == kMax);
+	// a goal or the end: never louder than the game itself can be; without an order as the player set it
+	Want loud = parse(Json::parse(R"({"volume":200})"));
+	CHECK(target(loud, 0.75f, false) == 2.f && target(loud, 0.75f, true) == kLoudMax);
+	Want soft = parse(Json::parse(R"({"volume":50})"));
+	CHECK(target(soft, 0.75f, true) == 0.5f);
+	CHECK(target(Want{}, 0.75f, true) == 0.75f && target(Want{}, 0.f, false) == 0.f);
+	// faded: up slowly, out of the way of a cheer within a tenth of a second, and it arrives
+	float v = 0.75f;
+	int ms = 0;
+	for (; v < 2.f && ms < 10000; ms += 50) {
+		const float to = fade(v, 2.f, false, 50);
+		CHECK(to > v && to - v < 0.05f);
+		v = to;
+	}
+	CHECK(v == 2.f && ms > 1000 && ms < 2500);
+	for (ms = 0; v > 1.f && ms < 1000; ms += 50) v = fade(v, 1.f, true, 50);
+	CHECK(v == 1.f && ms <= 100);
+	CHECK(fade(1.f, 0.f, false, 50) > 0.9f);       // silent elsewhere: faded too
+	CHECK(fade(1.f, 2.f, false, 60000) < 1.2f);    // a long pause between two looks is no jump
+}
+
+// the user's own name: readable in the game, and still found by everything that looks a player up by name
+static void testOwnName() {
+	using namespace botnames;
+	const std::string warden = "W\xC3\xA2rd\xC3\xAAn";
+	// plain names go into the game as before
+	for (const char* n : {"ikwy", "[GG] ikwy", " a  b ", "0123456789012345678901234567890123456789", ""}) CHECK(gameName(n) == n);
+	// accents, with and without a clan tag; nothing readable: Rocket League's own name stays
+	CHECK(gameName(warden) == "Warden" && gameName("[GG] " + warden) == "[GG] Warden");
+	CHECK(gameName("\xE6\x97\xA5\xE6\x9C\xAC").empty() && gameName("[GG] \xE6\x97\xA5\xE6\x9C\xAC").empty());
+	// the broken form from before is not the name: it is written once more, and then no more
+	CHECK(!carries(asGameReads(warden), gameName(warden)) && carries("Warden", gameName(warden)));
+	// 32 characters: letters, not bytes, and never half a letter
+	const std::string full = std::string(31, 'a') + "\xC3\xA9";
+	CHECK(firstChars(full, 32) == full && firstChars(full + "x", 32) == full && firstChars("ikwy", 32) == "ikwy");
+	CHECK(firstChars(std::string(40, 'a'), 32) == std::string(32, 'a') && gameName(full) == std::string(31, 'a') + "e");
+	const std::string tagged = "[GG] " + full;  // the game cuts it
+	CHECK(carries(gameName(tagged).substr(0, 32), gameName(tagged)));
+	// found by the name the game has now: the MMR line, the chat, titles and decals
+	const auto lines = boardNames(Json::parse("{\"list\":[{\"name\":\"" + warden + "\",\"shown\":\"[1650] [GG] " + warden + "\"},{\"name\":\"" + full + "\",\"shown\":\"[1] " + full + "\"}]}"));
+	const std::vector<std::pair<std::string, std::string>> clans = {{warden, "[GG] " + warden}, {full, tagged}};
+	CHECK(lines.size() == 2);
+	CHECK(boardName(lines, gameName(warden)) == &lines[0] && boardName(lines, gameName("[GG] " + warden), clans) == &lines[0]);
+	CHECK(boardName(lines, gameName(full)) == &lines[1] && boardName(lines, gameName(tagged).substr(0, 32), clans) == &lines[1]);
+	CHECK(chatSender(gameName("[GG] " + warden), clans, false) == warden);
+	CHECK(chatSender(gameName(tagged).substr(0, 32), clans, false) == full);
+	CHECK(titlefx::keyOf(gameName(warden)) == titlefx::keyOf(plain(warden)));
+	// a guest's own line: only a name with other letters changes, and only what is shown
+	CHECK(guestLine("ikwy", "Career").empty() && guestLine("", "Career").empty());
+	CHECK(guestLine(warden, "Career") == "Warden");
+	CHECK(guestLine("We\xCC\x81n", "Career") == "Wen");                   // the accent as a character of its own
+	CHECK(guestLine("W\xCE\x9Brd\xCE\x9En", warden) == "Warden");         // Greek letters for A and E: the career's name
+	CHECK(guestLine("W\xCE\x9Brd\xCE\x9En", "") == "Wrdn");
+	CHECK(guestLine(asGameReads(warden), warden) == "Warden");
+	CHECK(guestLine("\xE6\x97\xA5\xE6\x9C\xAC", "").empty());
+}
+
+// RL Career Hub's pictures on a guest's scoreboard: off, and back as the player had them
+static void testPhotos() {
+	struct Pc {  // what stays when Rocket League closes: the setting (saved or not) and our file
+		std::string cvar = "1";
+		std::optional<std::string> file;
+		void run(photos::Switch& s, bool guest, int64_t now) {
+			if (!s.begun()) s.begin(file, now);
+			const photos::Step st = s.look(guest, cvar, now);
+			if (st.keep) file = st.keep;
+			if (st.set) cvar = *st.set;
+			if (st.forget) file.reset();
+		}
+	};
+	{  // the host and every match alone: nothing happens
+		Pc pc;
+		photos::Switch s;
+		for (int t = 0; t < 20000; t += 100) pc.run(s, false, t);
+		CHECK(pc.cvar == "1" && !pc.file && !s.leave(pc.cvar));
+	}
+	{  // a guest's match and after it, twice; another plugin turns them on in between
+		Pc pc;
+		photos::Switch s;
+		for (int k = 0; k < 2; k++) {
+			pc.run(s, true, 100);
+			CHECK(pc.cvar == "0" && pc.file == "1");
+			pc.cvar = "1";
+			pc.run(s, true, 200);
+			CHECK(pc.cvar == "0" && pc.file == "1");
+			pc.run(s, false, 300);
+			CHECK(pc.cvar == "1" && !pc.file);
+		}
+	}
+	{  // the player has them off: they stay off
+		Pc pc;
+		pc.cvar = "0";
+		photos::Switch s;
+		pc.run(s, true, 100);
+		CHECK(!pc.file && !s.leave(pc.cvar));
+		pc.run(s, false, 200);
+		CHECK(pc.cvar == "0" && !pc.file);
+	}
+	for (const bool saved : {true, false})  // a crash in the match: BakkesMod had saved the "0", or not
+		for (const bool late : {true, false}) {  // and reads what it saved after or before our first look
+			Pc pc;
+			photos::Switch before, after;
+			pc.run(before, true, 100);
+			const std::string config = saved ? "0" : "1";
+			pc.cvar = late ? "1" : config;
+			pc.run(after, false, 1000);
+			CHECK(pc.file == "1");
+			if (late) pc.cvar = config;
+			pc.run(after, false, 1100);
+			CHECK(pc.cvar == "1");
+			pc.run(after, false, 1000 + photos::kSettleMs);
+			CHECK(pc.cvar == "1" && !pc.file);
+			pc.cvar = "0";  // from here on it is the player's again
+			pc.run(after, false, 20000);
+			CHECK(pc.cvar == "0" && !pc.file);
+		}
+	{  // after a crash straight into the next match of a friend
+		Pc pc;
+		photos::Switch before, after;
+		pc.run(before, true, 100);
+		pc.run(after, true, 1000);
+		CHECK(pc.cvar == "0" && pc.file == "1");
+		pc.run(after, false, 90000);
+		CHECK(pc.cvar == "1" && !pc.file);
+	}
+	{  // our plugin goes in the match: back at once, the file stays for a "0" that was saved
+		Pc pc;
+		photos::Switch s, next;
+		pc.run(s, true, 100);
+		CHECK(s.leave(pc.cvar) == "1" && pc.file == "1");
+		pc.run(next, false, 1000);
+		CHECK(pc.cvar == "1");
+	}
 }
 
 static void testMatchLength() {
@@ -762,6 +957,74 @@ static void testMatchLength() {
 	CHECK(!shouldApply(120, 300, 300, true, false));       // overtime
 	CHECK(!shouldApply(120, 300, 300, false, true));       // over
 	CHECK(!shouldApply(0, 300, 300, false, false));        // off
+}
+
+static void testOvertime() {
+	using namespace overtime;
+	Clock c;
+	Look l;
+	auto at = [&](int ms, int secs, bool inPlay) {
+		l.now += ms, l.secs = secs, l.inPlay = inPlay;
+		return seconds(c, l);
+	};
+	auto play = [&](int ms, int secs) {
+		float v = 0.f;
+		for (int i = 0; i < ms; i += 200) v = at(200, secs, true);
+		return v;
+	};
+	auto near2 = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+	l.now = 1000;
+
+	// the host: the game time played since overtime was first seen, whatever the game clock says
+	l.played = 312.4f;
+	CHECK(at(200, 0, false) == 0.f && c.source == Source::None);
+	l.overtime = true;
+	CHECK(at(200, 0, false) == 0.f && c.source == Source::Host);
+	l.played = 375.9f;
+	CHECK(near2(at(200, 99, false), 63.5f));
+	l.played = 300.f;
+	CHECK(at(200, 99, true) == 0.f);  // never negative
+
+	// a guest: the played time stands still, the game clock counts up from 1 at the first touch
+	c = Clock{}, l = Look{}, l.now = 1000, l.guest = true;
+	CHECK(at(200, 1, true) == 0.f);
+	l.overtime = true;
+	CHECK(at(200, 1, false) == 0.f);   // what was left of normal time
+	CHECK(at(4000, 0, false) == 0.f && c.source == Source::None);  // the countdown
+	CHECK(at(200, 1, true) == 0.f && c.source == Source::Game);
+	CHECK(at(1000, 2, true) == 1.f && at(1000, 3, true) == 2.f);
+	CHECK(play(10000, 3) == 2.f);      // paused or a replay: the host's clock stands, so does ours
+	CHECK(at(9000, 0, false) == 2.f && at(200, 9, true) == 8.f);  // out and in again: held until the clock is there
+	l.ended = true;
+	CHECK(at(200, 9, false) == 8.f);
+	// the second overtime in a series: from 0 again, also when the time between them was not seen
+	l.ended = false;
+	CHECK(at(200, 0, false) == 0.f && c.source == Source::None && !c.said);
+	CHECK(at(200, 1, true) == 0.f && at(1000, 2, true) == 1.f);
+	l.overtime = false;
+	CHECK(at(200, 300, true) == 0.f && c.source == Source::None && c.secs == -1);
+	l.overtime = true;
+	CHECK(at(200, 0, false) == 0.f && at(200, 1, true) == 0.f);
+
+	// joined during overtime: the right time at once, no jump at the next second
+	c = Clock{};
+	CHECK(at(200, 38, true) == 37.f && c.source == Source::None);
+	CHECK(static_cast<int>(play(800, 38)) == 37);
+	CHECK(at(200, 39, true) == 38.f && c.source == Source::Game);
+
+	// a guest whose game clock never moves: counted here, only while the ball is in play
+	c = Clock{};
+	CHECK(at(200, 0, false) == 0.f && at(3000, 0, false) == 0.f);  // the countdown
+	CHECK(near2(play(4000, 0), 4.f) && c.source == Source::None);
+	CHECK(near2(play(2000, 0), 6.f) && c.source == Source::Local);
+	for (int i = 0; i < 100; i++) at(200, 0, false);               // a pause or a replay of 20 s
+	CHECK(near2(at(200, 0, false), 6.f) && near2(play(1000, 0), 7.f));
+	CHECK(near2(at(30000, 0, true), 8.f));                          // away for 30 s: no jump
+	CHECK(near2(at(-5000, 0, true), 8.f));                          // the PC's clock set back
+	l.ended = true;
+	CHECK(near2(at(200, 0, true), 8.f));                            // over
+	l.ended = false;
+	CHECK(at(200, 0, false) == 0.f && near2(play(1000, 0), 1.f));   // the next one from 0
 }
 
 static void testPanels() {
@@ -2302,7 +2565,12 @@ int main(int argc, char** argv) {
 	testStream();
 	testPanels();
 	testMatchLength();
+	testCrowd();
+	testRumble();
+	testOvertime();
 	testBotNames();
+	testOwnName();
+	testPhotos();
 	testWraps();
 	testMovingDecals();
 	{

@@ -5,7 +5,7 @@
     "de": "Menü",
     "en": "Menu"
   },
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": {
     "de": "Das Menü von BoostHub, direkt in Rocket League oder in einem eigenen Fenster. Mit Controller, Tastatur und Maus. In Rocket League braucht es BakkesMod.",
     "en": "BoostHub's menu, right inside Rocket League or in a window of its own. With controller, keyboard and mouse. Inside Rocket League it needs BakkesMod."
@@ -38,6 +38,7 @@
     "ui/p-life.js",
     "ui/p-road.js",
     "ui/p-comp.js",
+    "ui/p-formats.js",
     "ui/p-stats.js",
     "ui/p-tools.js",
     "ui/p-files.js",
@@ -48,6 +49,7 @@
     "ui/p-world.js",
     "ui/p-worlds.js",
     "ui/p-ranked.js",
+    "ui/p-extra.js",
     "ui/p-together.js",
     "ui/p-plans.js",
     "ui/p-setup.js",

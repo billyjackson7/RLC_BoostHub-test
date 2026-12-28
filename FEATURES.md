@@ -343,7 +343,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - invitations and sponsor offers by mail, teams accept or decline; your team plays real match days; an archive with placings and the money sheet.
 - 🛠️ **Recognized organizer.** With a big name in the scene (followers on all channels, or results the RLCS knows) you can apply in the budget step of your tournament. Accepted, you get a grant of 30 to 60% of the prize pool for three tournaments a year, and may award titles of your own to the winner, the finalist and everybody who plays; they show over the car like every other title.
 - 🛠️ **Season calendar page.** Competitions → Season calendar: the whole season on one screen in five acts, with your places, your invitations, the event that counts next with a countdown, and the buttons to accept, draft or watch.
-- 🛠️ **Special events with other teams.** Captains Draft (you draft your own team), Mixed Duos with a partner from another club, All-Star Weekend (region selections), Nations Showdown, Next Gen Cup, Generations Cup and, from 2028, the Legends Cup. You play your matches with the drafted players; prize money and titles go to the players.
+- 🛠️ **Special events with other teams.** Captains Draft (you draft your own team), Mixed Duos with a partner from another club or the friend you share a career with, All-Star Weekend (region selections), Nations Showdown, Next Gen Cup, Generations Cup and, from 2028, the Legends Cup. You play your matches with the drafted players; prize money and titles go to the players.
 - 🛠️ **Formats without an upper and lower bracket.** The gauntlet (the winner stays on), lives (a new draw every round, the last one standing wins) and region against region on points (Atlantic Cup and others). Gauntlet and lives for your own tournaments too.
 - 🛠️ **Midweek Series.** One-evening cups through the season, 3v3, 2v2 and 1v1 in turn, with a points table and finals for the best eight.
 - 🛠️ **Challenger Cups.** One-evening 3v3 cups for the lower-ranked clubs of your region, without its top teams: the clubs that have no fixed place at the Opens, in a small region the lower half. 4 a season, 6 with the advanced calendar.
@@ -411,6 +411,14 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Career settings.** Difficulty, series length, bot system and match length (1 to 20 minutes; career, ranked and tournaments separately) at any time.
 - ✅ **Forfeits in ranked.** Opponents give up when hopelessly behind, in teams by vote; you can give up in the pause menu.
 - 🛠️ **Mutators for fun matches.** Unlimited boost, gravity, ball, goals, match length and unlimited jumps in Kick Off, showmatches and your own tournaments, alone or with friends. Off by default; the host decides and friends see the rules before they join. Never in ranked, the RLCS, league matches or 6Mans, and such matches do not count for MMR, records, stats or titles. (Idea: trackscavein)
+- 🛠️ **Crowd at LAN events.** Rocket League's own crowd louder at Majors, Worlds, the EWC and other LANs, or only there. Off by default.
+- 🛠️ **Free animated decal.** Apex for the Octane, drawn by us, for everybody.
+- 🛠️ **Rumble in ranked.** 3v3 with its own MMR and ranks, bots that use their power-ups.
+- 🛠️ **Well-rehearsed teams.** ChadGPT 3v3 by Cosmic Skye plays strong opponents as one mind. Fetched on wish, off by default.
+- 🛠️ **Living transfer market.** Other clubs rebuild and spend, new organisations come in. On in new careers.
+- 🛠️ **Formats of the big events.** Opens, Majors, LCQ, Worlds and EWC with your own format, playoffs, series lengths, number of teams and places per region.
+- 🛠️ **Analysis.** Your matches in numbers and charts, and a talk about them with the assistant coach.
+- 🛠️ **Staff contracts and loans.** Candidates, contracts and experience for staff; loans for the whole squad.
 - 🛠️ **Forfeits in every match.** The same in career series, tournaments, showmatches and Kick Off: weak and shaky players give up sooner, pros rarely, everybody at 10:0. The game ends with its score and counts as normal. Both sides can be switched off.
 - 🛠️ **Team names on the Tab scoreboard, as in Rocket League:** your club and the opponent when club mates play together (league, tournaments, Majors, national team, Kick Off), otherwise Blue and Orange.
 - 🛠️ **Keys in Rocket League:** search again, search in free play, forfeit and the quick replies on keys you choose (controller and keyboard); the hints name them. The queue bar at a spot of its own, also above the training tracker.

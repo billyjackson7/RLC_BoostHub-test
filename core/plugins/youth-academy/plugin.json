@@ -2,7 +2,7 @@
   "id": "youth-academy",
   "name": "Nachwuchs-Akademie",
   "title": { "de": "Nachwuchs-Akademie", "en": "Youth academy" },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": {
     "de": "Eine Nachwuchs-Akademie bauen, Talente finden lassen, Woche für Woche entwickeln, unter Vertrag nehmen und ausleihen.",
     "en": "Build a youth academy, let your scouts find prospects, develop them week by week, sign them and loan graduates out through the staff's loan manager."
@@ -25,8 +25,8 @@
       "en": "Develop prospects week by week and sign them"
     },
     {
-      "de": "Absolventen über den Leihmanager ausleihen: Spielpraxis bringt sie schneller voran",
-      "en": "Loan graduates out through the loan manager: game time makes them grow faster"
+      "de": "Absolventen und Spieler aus dem Kader über den Leihmanager ausleihen: Spielpraxis bringt sie voran",
+      "en": "Loan graduates and players from the squad out through the loan manager: game time makes them better"
     }
   ],
   "author": "BoostHub",

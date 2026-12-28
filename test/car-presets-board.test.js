@@ -55,6 +55,13 @@ test("the user's team is blue, the series is seen from blue", () => {
   assert.equal(board.profile(state, 618, { lang: "en" }).round, "Group stage");
 });
 
+test("an event with a format of its own: its Swiss stage is called one, its groups stay groups", () => {
+  const own = (/** @type {number} */ at) => ({ ...state, events: [{ id: 1002, kind: "open", name: "Open 3", stages: [{ t: "swiss" }, { t: "gsl" }, { t: "se" }], at }] });
+  assert.equal(board.profile(own(0), 618, { lang: "en" }).round, "Swiss stage");
+  assert.equal(board.profile(own(1), 618, { lang: "en" }).round, "Group stage");
+  assert.equal(board.profile({ ...state, events: [{ id: 1002, stages: [{ t: "swiss" }] }] }, 618, { lang: "en" }).round, "Group stage");
+});
+
 test("home is blue when the user is home or not playing", () => {
   const p = board.profile(state, 700, { setting: "auto", lang: "en" });
   assert.equal(p.design, "pro");
@@ -332,4 +339,69 @@ test("board: the MMR in front of the names on the Tab scoreboard, as a setting s
   assert.deepEqual(board.boardNames([{ name: "a", mmr: 800, i: -1 }], "rank").map((x) => x.shown), ["[800] a"]);
   assert.deepEqual([0, 5, 12, 20, 21, -1].map(board.rankShort), ["B1", "S3", "D1", "GC3", "SSL", ""]);
   assert.deepEqual(board.boardNames(undefined, "mmr"), []);
+});
+
+// a try-out as road-to-pro's playLiveTrial starts it: home is the user's free-agent team with its random name
+const tryout = {
+  ...state,
+  userTeamId: 900,
+  userPlayerId: 1,
+  teams: [...state.teams, { id: 900, name: "Backpost Society", abbrev: "BPS", colors: ["#123456"], rlcFreeAgent: true }, { id: 30, name: "Magnifico", abbrev: "MAG", logo: "Magnifico.png", colors: ["#aa00ff", "#220033"] }],
+  fixtures: [
+    ...state.fixtures,
+    { id: 4000, kickoff: true, stage: "trial", mode: "ranked", teamSize: 3, homeId: 900, awayId: 13, lineups: { 900: [1, 2, 3], 13: [4, 5, 6] }, bestOf: 1, games: [], homeWins: 0, awayWins: 0, rlcTrial: { id: 1, clubId: 30, club: "Magnifico" } },
+  ],
+};
+
+test("a try-out: the inviting club is blue, the heading says so in both languages, never the league", () => {
+  const p = board.profile(tryout, 4000, { setting: "auto", lang: "en" });
+  assert.equal(p.event, "Try-out");
+  assert.equal(p.round, undefined);
+  assert.deepEqual(p.blue, { name: "Magnifico", tag: "MAG", color: "#aa00ff", color2: "#220033", logo: "Magnifico.png" });
+  assert.equal(p.orange.name, "Karmine Corp");
+  const de = board.profile(tryout, 4000, { setting: "auto", lang: "de" });
+  assert.equal(de.event, "Probetraining");
+  assert.equal(de.blue.name, "Magnifico");
+  for (const lang of ["de", "en"]) assert.deepEqual(board.teamNames(tryout, 4000, { lang }), { match: 4000, blue: "Magnifico", orange: "Karmine Corp" });
+});
+
+test("a try-out for a club the career no longer has: the invitation's name, no crest", () => {
+  const gone = { ...tryout, teams: tryout.teams.filter((t) => t.id !== 30) };
+  const p = board.profile(gone, 4000, { setting: "auto", lang: "en" });
+  assert.deepEqual(p.blue, { name: "Magnifico", color: "#2f6fe0", color2: "#12305f", tag: "MAGN" });
+  assert.equal(p.orange.name, "Karmine Corp");
+  assert.equal(p.event, "Try-out");
+  assert.deepEqual(board.teamNames(gone, 4000, { lang: "en" }), { match: 4000, blue: "Magnifico", orange: "Karmine Corp" });
+});
+
+test("co-op: a friend's board of a try-out, through the message between the hubs", () => {
+  const { clean } = require("../core/plugins/coop/party");
+  for (const [lang, event] of [["en", "Try-out"], ["de", "Probetraining"]]) {
+    const sh = board.shareable(tryout, 4000, { lang });
+    const got = clean("match:board", JSON.parse(JSON.stringify({ match: "m1", board: sh.profile, logos: sh.logos, people: [] })));
+    const b = board.forFriend({ profile: got.board, logos: got.logos }, "auto");
+    assert.equal(b.profile.event, event);
+    assert.deepEqual(b.profile.blue, { name: "Magnifico", tag: "MAG", color: "#aa00ff", color2: "#220033", logo: "Magnifico.png" });
+    assert.equal(b.profile.orange.name, "Karmine Corp");
+    assert.deepEqual(b.logos.map((l) => l.file), ["Magnifico.png", "Karmine Corp.png"]);
+  }
+});
+
+test("matches without one of the game's events: their own competition's name, a league match still the league's", () => {
+  const st = {
+    ...state,
+    intl: { cups: [{ id: 1, name: "World Cup 2026" }], nations: [] },
+    duels: { events: [{ id: 3, name: "1v1 Open Europe", mode: 1 }], sides: [] },
+    fixtures: [
+      { id: 1, homeId: 10, awayId: 13, bestOf: 5 },
+      { id: 2, homeId: 10, awayId: 13, bestOf: 5, stage: "semi", rlcEvent: { owner: "ewc", name: "Esports World Cup" } },
+      { id: 3, homeId: 10, awayId: 13, bestOf: 5, rlcEvent: { owner: "tournaments", name: "Garage Cup" } },
+      { id: 4, homeId: 10, awayId: 13, bestOf: 5, wcId: 1 },
+      { id: 5, homeId: 10, awayId: 13, bestOf: 5, duelId: 3, mode: 1 },
+      { id: 6, homeId: 10, awayId: 13, bestOf: 5, wcId: 9 },
+      { id: 7, homeId: 10, awayId: 13, bestOf: 5, duelId: 9, mode: 1 },
+    ],
+  };
+  const events = st.fixtures.map((f) => board.profile(st, f.id, { setting: "auto", lang: "en" }).event);
+  assert.deepEqual(events, ["RLCS", "Esports World Cup", "Garage Cup", "World Cup 2026", "1v1 Open Europe", undefined, undefined]);
 });

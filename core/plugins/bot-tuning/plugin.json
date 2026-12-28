@@ -2,7 +2,7 @@
   "id": "bot-tuning",
   "name": "Bots",
   "title": { "de": "Bots", "en": "Bots" },
-  "version": "0.5.12",
+  "version": "0.5.13",
   "description": {
     "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel, leichte Bots für schwache PCs und Bot-Presets für alle Bots, dein Team oder die Gegner, mit Schnelltest. Alles einzeln abschaltbar.",
     "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, light bots for slow PCs, and bot presets for every bot, your team or the opponents, with a quick test. Each part can be switched off."
@@ -230,6 +230,23 @@
       "description": {
         "de": "Bots aus der RLBot-Community (Stick, Kamael, Necto) spielen Gegner und Mitspieler von etwa Gold bis Diamant, wenn du sie auf der Bots-Seite installiert hast. Jeder Spieler behält seinen Bot. Ohne installierte Community-Bots ändert sich nichts.",
         "en": "Bots of the RLBot community (Stick, Kamael, Necto) play opponents and team-mates from about Gold to Diamond, once you installed them on the Bots page. Each player keeps their bot. With none installed nothing changes."
+      }
+    },
+    {
+      "key": "rehearsedTeams",
+      "type": "boolean",
+      "default": false,
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Eingespielte Teams spielen als eine Einheit",
+        "en": "Well-rehearsed teams play as one"
+      },
+      "description": {
+        "de": "Gegner im 3v3 deiner Karriere, die zu dritt schon mindestens zwei Majors oder Weltmeisterschaften zusammen gespielt haben, spielt dann ChadGPT 3v3 von Cosmic Skye: ein einziger Bot für alle drei, die sich blind verstehen. Er spielt so stark, wie das Team ist; ist ein Team zu schwach oder zu stark für ihn, spielen die üblichen Bots. Ein neuer Spieler im Team, und es fängt von vorne an. Du musst ihn zuerst laden: Einstellungen → Bot-Presets → «Eingespielte Teams» (272 MB). Er muss schnell antworten können: auf einem langsamen PC und mit leichten Bots spielen die üblichen Bots. Die Attribute der drei Spieler wirken bei ihm nicht. Nie für dein Team, nicht in Ranked und nicht mit Freunden. Gilt ab dem nächsten Match.",
+        "en": "Opponents in your career's 3v3 whose three players have been to at least two Majors or World Championships together are then played by ChadGPT 3v3 by Cosmic Skye: one single bot for all three, who know each other blind. It plays as strong as the team is; where a team is too weak or too strong for it, the usual bots play. One new player in the team and it starts from nothing. You have to fetch it first: Settings → Bot presets → \"Well-rehearsed teams\" (272 MB). It has to answer fast: on a slow PC and with light bots the usual bots play. The attributes of the three players do nothing with it. Never for your team, not in ranked and not with friends. From the next match."
       }
     },
     {

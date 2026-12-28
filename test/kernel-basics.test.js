@@ -93,6 +93,21 @@ test("hooks: after works with promises", async () => {
   assert.equal(await obj.f(1), 2);
 });
 
+test("hooks: a promise of the game that fails later is the game's error, a handler's own failure is still the plugin's", async () => {
+  const errors = [];
+  const obj = { f: async () => { throw new Error("BakkesMod is not there yet"); }, g: async (/** @type {any} */ x) => x };
+  const hooks = new HookRegistry({ logger: { ...quiet, error: (/** @type {any[]} */ ...m) => errors.push(m) } });
+  hooks.define("f", objectTarget(obj, "f"));
+  hooks.define("g", objectTarget(obj, "g"));
+  hooks.around("f", "outer", (next) => next());
+  hooks.around("f", "waits", async (next) => await next());
+  await assert.rejects(obj.f(), /not there yet/);
+  assert.deepEqual(errors, []);
+  hooks.around("g", "broken", async (next) => { await next(); throw new Error("ours"); });
+  assert.equal(await obj.g(3), 3);
+  assert.equal(errors.length, 1);
+});
+
 test("hooks: missing function is refused", () => {
   const hooks = new HookRegistry({ logger: quiet });
   hooks.define("gone", objectTarget({}, "nope"));

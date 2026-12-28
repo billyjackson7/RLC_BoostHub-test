@@ -193,6 +193,7 @@ No RCON is needed. The plugin reads its inbox every 200 ms; `rlcc_poll` (for exa
 | `items.json` | plugin | `rlcareercore-items` | the game's products; rewritten only when they change |
 | `status.json` | plugin | `rlcareercore-status` | what the plugin does; `at` renewed at least once a second |
 | `presets.json` | core | `rlcareercore-presets` | the loaded career's presets, for `rlcc_editor` |
+| `photos-was.txt` | plugin | text | `rlcareer_photos` as the player had it, while we have it off in a friend's match (crash safety) |
 | `restore.json` | plugin | – | the user's item mod values while a live look is on (crash safety) |
 | `hub.json` | core | `rlcareercore-hub` | BoostHub runs: `pid`, `at` (when it wrote this), `marks` (it can say when it arms a match). There from its start to its end; after a crash the process is gone and it does not count |
 | `armed.json` | core | `rlcareercore-armed` | written right before BoostHub sends `rlcareer_arm`; the plugin deletes it when it sees the keys change (older than 3 minutes: does not count) |
@@ -455,6 +456,11 @@ A friend plays in the user's ranked match (core plugin `coop`; the pure part is 
 - **status.json** says `coop: { role (host, join), match, phase, why, since, me (this game's player name) }`, the host
   also `humans`, `bots`, `blue`, `orange`, `seconds`, `overtime`, `names` (the humans). Phases: host `wait`,
   `opening`, `listening`, `playing`, `ended`; friend `wait`, `joining`, `joined`, `left`; both `failed` with a `why`.
+- **The friend's scoreboard**: RL Career Hub's pictures (`rlcareer_photos`, with it the scorer's picture and banner in
+  the goal replay) are off from joining until the match is left (`photos.h`): its plugin moves them by one fixed step for
+  the panel beside the scoreboard, Rocket League moves the scoreboard further there, and they stood on the names. The
+  player's value waits in `photos-was.txt`, also for the next start after a crash. The friend's own line is shown
+  without letters the scoreboard cannot show (`botnames::guestLine`); the player's name itself stays.
 - Every step is one line in BakkesMod's console (`coop: …`).
 
 ## Training in free play
@@ -488,7 +494,9 @@ score line (`rlcareer_scorebug`) off too, so only Rocket League's scorebug is le
   clock) is opaque and at least as wide and high as the game's own at 100 % HUD scale
   (`board::kNativeW` / `kNativeH`, shares of the screen height). A HUD scaled above 100 % can show at the edges.
 - **Live**: score, clock (`+m:ss` in overtime) and the game's team names and colours come from the server every
-  200 ms (`boardTick`). The hub's names, colours and logos win; without them (ranked, Kick Off) the game's.
+  200 ms (`boardTick`). In overtime a friend in a co-op match gets neither `TotalGameTimePlayed` nor
+  `OvertimeTimePlayed` from the host, but `SecondsRemaining`, which counts up there (`overtime.h`; the log line
+  `overtime clock:` names the source once per match with overtime). The hub's names, colours and logos win; without them (ranked, Kick Off) the game's.
 - **The hub's score line stays off** while the board shows, also when another plugin turns `rlcareer_scorebug` on again
   (RL Career+'s does when its own HUD goes off or it is unloaded). The core switches RL Career+'s own HUD off in its
   `cp_broadcast\meta.json` before each board (`bm.js` `quietCareerPlus`).

@@ -9,7 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Ranks of the time, clan tags for every team, sturdier bots and more** *(built, not released; tests and the plugin's self test pass; not seen in Rocket League yet)*
+**Free decals: Apex for the Octane** *(released in v0.3.0-beta.32; tests pass)*
+- **A whole animated design of ours, for everybody,** first in the garage among your own decals as soon as you drive the Octane. No code and no download of its own. It can be given to team mates; painting on it is not possible.
+- A plugin of its own (free-decals 0.1.0, new; car-presets 0.5.7), so an update of the garage does not fetch it again.
+
+**Ranks of the time, clan tags for every team, sturdier bots and more** *(released in v0.3.0-beta.31; tests and the plugin's self test pass; most of it seen in Rocket League. Not seen there yet: a match of an event with a changed format, the heatmap of the analysis, the lively transfer market, moving decals in co-op)*
 - **Two menu designs, your choice.** "Standard" is the menu as you know it and stays the default. "Broadcast" is made by slipz: all menus along the top, tiles on the first screen and the week at a glance. At the first start of this version you are asked once, later you change it in the settings. Only the menu loads again for it, and only the chosen one is loaded.
 - **The menu runs in a window too** (issue 100): without the menu inside Rocket League, the hub shows the same menu in a window of its own, with everything it can do, the career together included. The old window is still there as a choice.
 - **One button for the browser:** B on the keyboard, View on an Xbox controller, the touchpad or Create on a PlayStation controller. It opens and closes it, and its hint looks like all the others now. Alt+B did nothing inside Rocket League before.
@@ -25,7 +29,21 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **The first kickoff waits up to 45 seconds** for bots that take long to load. Press again after 10 seconds to start without them.
 - **An empty message no longer switches off** how a bot plays in the team for the rest of the match, and logs/bots-relay.log says who closed a bot's connection.
 - **Edit the six attributes of a player** (poggerinho, issue 135), with a slider for each, in the World editor and in the editor of a running career. Whoever you do not touch stays as he is.
+- **Rumble in ranked** (issue 130): 3v3 with its own MMR and ranks on the new page "Extra modes". The bots hold and use their power-ups; in a test match they used 74 % of what they got.
+- **Change the format of the big events** (issue 146): Opens, Majors, Last Chance Qualifier, World Championship and Esports World Cup can have groups, Swiss, a knockout or an upper and lower bracket, with your own playoffs, series lengths and number of teams (Season, "Formats"). Places per region at the Majors, Worlds and the EWC are set by hand or go by strength. From now on or from the next season on; events already drawn never change, and one press brings the RLCS format back. In RLCS History too.
+- **Analysis** (Stats, issue 149): the last five matches with shots, goals, saved and missed, the club against its region, every player and five comparisons as charts. In a manager career your data analyst opens it.
+- **Talk it through with your assistant coach:** after a series he says what stands out, and one suggestion is done with one press.
+- **Staff and loans:** three candidates to choose from, contracts of 1 to 5 seasons that renew themselves, and experience that grows with the work. With a loan manager, first-team players can go on loan too. Your current staff stay as they are. Thanks to poggerinho for the idea.
+- Brackets: no more lines that lead to the match for third place.
+- **Well-rehearsed teams can play as one** (Mr Figg, issue 131), off by default (Settings, Bots): 3v3 opponents who have been to two Majors or World Championships together are played by ChadGPT 3v3 by Cosmic Skye, one bot for all three cars. You fetch it yourself under Settings, Bot presets (272 MB, about 600 MB on the disk, can be removed again). It mostly fits "Professional"; on slow PCs and with light bots the usual bots play. Never in ranked, with friends or on your own team.
+- **The crowd at LAN events** (jalon, issue 128), off by default: at Majors, the World Championship, the EWC and other LAN tournaments Rocket League's own crowd is louder, or only heard there. Goals never get louder than Rocket League itself allows, and your own volume is back after the match. Needs BakkesMod.
 - **Your own AI can write in the stream chat** (issue 122), off by default: viewers answer what you write and know the score. It uses the connection you set up for Y. With an online service your chat messages are sent there; Ollama on your PC only works between matches. Without an answer the usual texts go on.
+- **The other clubs' transfer market is alive** (mafe, issue 147): disappointing teams rebuild, successful ones stay together, clubs use their money, and a move to another region needs a reason: more wage, a stronger club or a place in the team.
+- **New organisations** (issue 148) buy up-and-coming teams or come in for clubs that stop. Clubs you made or changed by hand never close.
+- Both are on in new careers. A career that is already running keeps the market it had until you switch, a mail tells you where (Settings, Tournaments & world).
+- A mail sums up which organisations came and went in the summer.
+- **Fix:** a club that ended keeps its last season, region and points in its profile and in the archive.
+- **Fix:** a club closed in the editor no longer gets a new budget every summer or bids for your players.
 - **Quick chat with "V1 to V3 as in the original"** (jalon, issue 127): a switch of its own under that setting, off by default. The bots play exactly as RL Career Hub makes them and still write in the chat, and they answer yours.
 - **No more results that cannot be** (poggerinho, issue 134): with "Set result" and "Sim the rest" nobody assists their own goal, a team has no more assists than goals, and saves count as shots of the other side. Your own numbers stay as you entered them.
 - **From slipz's pull request 124,** built anew on this version, with thanks for the ideas and the first version:
@@ -36,6 +54,13 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - Road to Pro: pro events invite a free agent only once they have shown something. Open sign-ups and your own cups are open as before.
   - Road to Pro: new cups up to Champion III, up to Grand Champion I and from Grand Champion I.
   - Road to Pro's Discord: answers that fit the message, clearer news of 6Mans upsets, and the reactions no longer cover "Reply".
+- **Fix: crew members in one team no longer swap names in Rocket League.** With two or more of them ("X | Tester") the names could stand on each other's cars, and with the name went their goals, saves, title and decal.
+- **Fix:** a match report left over from hours before no longer counts for the next match, for example when BoostHub decides about light bots.
+- **Fix: a friend in your match sees the overtime clock run** (Kill-You, issue 152). It stood at +0:00 for them, and overtime goals were written down at 5:00.
+- **Fix: no more pictures on top of the names on a friend's scoreboard** (Kill-You, issue 153). In a friend's match RL Career Hub's pictures are off for the guest and come back afterwards, the scorer's picture in the goal replay included. Names with accents are readable ("Wârdên" shows as "Warden").
+- **Mixed Duos with your friend** (Kill-You, issue 156): the friend you share a career with can always be your partner, also from your own club and with any rating. Nobody drafts them before you have picked, and you play the matches together.
+- **Co-op: the log shows the first 90 seconds** of a match on both PCs, every 5 seconds, and when the first goal fell (PaLeRider, issue 103). This does not fix the lag at the start yet, it shows where it comes from.
+- **Fix: a try-out shows the club that invited you** (Kill-You, issues 151 and 154), headed "Try-out" and no longer "RLCS" with a random team name. The EWC, hosted tournaments, the World Cup and the 1v1 and 2v2 events show their own name there too.
 - **Fix: a co-op friend's place in their profile** does not jump after a season's reset.
 - **Fix: the sound of a clip no longer goes on** after you left it. Going through clips quickly, or leaving the page while one was still loading, let it play on unseen, several at once, until the hub was closed.
 
@@ -1750,6 +1775,62 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game.
+
+---
+
+## [0.3.0-beta.32] – A free animated decal for everybody (2026-12-28)
+
+**New**
+- **Apex, a free animated decal for the Octane.** Red, black and white, with an animation drawn just for it. It comes with this version: Garage, Car, pick the Octane, Decal, "Your own decals". Your team mates can wear it too, and friends with this version see it move.
+
+**Good to know**
+- Your own moving decals: Garage, Car, Decal, "New decal", then "Animated template", or paint one and open "Animation" on a layer.
+- If you play together, everybody needs this version.
+
+---
+
+## [0.3.0-beta.31] – Two menus, moving decals, your own event formats, Rumble and more (2026-12-28)
+
+**New**
+- **Two menus to choose from:** "Standard" is the menu you know and stays the default. "Broadcast" is made by slipz. You are asked once, later you change it in the settings.
+- **The menu in a window too,** with everything it can do, for everybody who plays without the menu inside Rocket League.
+- **Decals can move:** nine effects on the new page "Animation" in the decal editor, with templates. Team mates and friends with this version see them too.
+- **Change the format of the big events:** Opens, Majors, LCQ, Worlds and EWC with your own groups, bracket, playoffs, series lengths, number of teams and places per region.
+- **Rumble in ranked:** 3v3 with its own MMR and ranks, on the new page "Extra modes". The bots know how to use their power-ups.
+- **Analysis for your club** (Stats): your last matches in numbers and charts. After a series your assistant coach tells you what stands out. (poggerinho)
+- **Staff and loans:** three candidates to choose from, contracts, and experience that grows. First-team players can go on loan too. (poggerinho)
+- **RLCS History has the ranks of its time:** Prospect to Grand Champion in 2016, Supersonic Legend only since the game is free. (Will, Mr Figg)
+- **Edit the six attributes** of every player, in the World editor and in a running career. (poggerinho)
+- **The other clubs' transfer market is alive:** disappointing teams rebuild, clubs use their money, and new organisations come in. On in new careers; in a running one you switch it on. (mafe)
+- **Every player wears the clan tag of their team,** and a transfer changes it at once.
+- **Rank S in 6Mans** with a big club's contract.
+- **One button for the browser:** B on the keyboard, View on an Xbox controller, the touchpad on a PlayStation controller.
+- **Open replays:** a button on the Clips page opens the folder with your replays. (Will)
+
+**New switches, all off until you want them**
+- **Well-rehearsed teams:** strong 3v3 opponents who have been together for long play as one, with ChadGPT 3v3 by Cosmic Skye. You fetch it yourself (272 MB). (Mr Figg)
+- **Louder crowd at LAN events,** or a crowd only there. (jalon)
+- **Your own AI in the stream chat:** viewers answer what you write and know the score.
+- **Quick chat with "V1 to V3 as in the original" bots.** (jalon)
+- **Strong season reset:** nobody starts a 2v2 or 3v3 season above about 1660 MMR. (jalon)
+
+**Fixed**
+- **Bots that crash while starting,** often in the second game of a series: BoostHub starts them again by itself. The first kickoff waits up to 45 seconds for bots that load slowly.
+- **Crew members in one team** no longer swap names in Rocket League, and goals go to the right one.
+- **With friends:** the overtime clock runs for the guest too, and the scoreboard has no more pictures on top of the names. (Kill-You)
+- **Mixed Duos with your friend:** the friend you share a career with can always be your partner, also from your own club. (Kill-You)
+- **A try-out shows the club that invited you,** not "RLCS" and a random team name. (Kill-You)
+- **The D-pad works again in the plain RL Career Hub,** and nothing of BoostHub stays on its matches.
+- **Set result and Sim the rest** no longer give results that cannot be. (poggerinho)
+- **Clip sounds** no longer go on after you left the clip.
+- **Road to Pro:** prize money, bonuses and signing grants go into your wallet, and cups share out their prize by place. (slipz)
+
+**Good to know**
+- Part of this update is the plugin for Rocket League. Close Rocket League, start BoostHub once and then play.
+- **Lag at the start of a match with friends** is not fixed yet. The log measures it now: please send us the `core.log` of both PCs after such a match, best in a private message.
+- If you play together, everybody needs this version.
+
+Thanks to slipz for the ideas and the first version of many of these.
 
 ---
 

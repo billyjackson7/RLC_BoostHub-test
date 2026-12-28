@@ -250,7 +250,16 @@ module.exports = function activate(ctx) {
   } else ctx.log.warn("simulated games: the number of goals stays the game's (match model not found)");
 
   // what the window cannot work out itself: what players trained
-  ctx.ui.snapshot((/** @type {any} */ state) => ({ grown: grownOf(state) }));
+  /** players whose team is played by one bot for all three (Bots plugin): none of the six values acts there */
+  const asOne = () => {
+    try {
+      const b = ctx.services.has("bot-ranks") ? ctx.services.get("bot-ranks") : null;
+      return b && typeof b.asOne === "function" ? b.asOne() : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  ctx.ui.snapshot((/** @type {any} */ state) => ({ grown: grownOf(state), asOne: asOne() }));
 
   return { deactivate: () => undo() };
 };

@@ -14,7 +14,7 @@
  * people: Map of pid -> { pid, online }, the host's own user under `me`.
  */
 
-const { byId, lineOf, seriesOf } = require("./world");
+const { byId, lineOf, seriesOf, draftSide } = require("./world");
 
 /** matches of nations and duels have other sides than clubs: they stay with the game */
 const ours = (/** @type {any} */ f) => !!f && f.duelId == null && f.wcId == null && !f.kickoff;
@@ -29,17 +29,26 @@ function ownDuel(/** @type {any} */ s) {
   return mine.size > 0 && (s.fixtures || []).some((/** @type {any} */ f) => f && !f.played && f.duelId != null && f.date === s.currentDate && (mine.has(Number(f.homeId)) || mine.has(Number(f.awayId))));
 }
 
-/** the people who are here and play in it: of one of the two clubs, or entered for the event @returns {{ pid: number, team: number }[]} */
+/** the club (of the two) somebody plays for in it; null: they are not in it @returns {number | null} */
+function sideOf(/** @type {any} */ state, /** @type {any} */ f, /** @type {number} */ pid) {
+  const list = entered(f);
+  if (list && f.rlcEvent.mixed) return draftSide(f, pid);
+  const team = Number((byId(state.players, pid) || {}).teamId);
+  if (team !== f.homeId && team !== f.awayId) return null;
+  return !list || (list[team] || []).map(Number).includes(Number(pid)) ? team : null;
+}
+/** a drafted team is carried by a club: only somebody of that club has the match in their game and can start it */
+const carries = (/** @type {any} */ state, /** @type {{ pid: number, team: number }} */ x) => Number((byId(state.players, x.pid) || {}).teamId) === x.team;
+
+/** the people who are here and play in it: of one of the two clubs, or entered for the event (with nobody who could start it: none) @returns {{ pid: number, team: number }[]} */
 function sides(/** @type {any} */ state, /** @type {any} */ f, /** @type {Map<number, any>} */ people) {
   const out = [];
   for (const h of people.values()) {
     if (!h.online) continue;
-    const team = Number((byId(state.players, h.pid) || {}).teamId);
-    if (team !== f.homeId && team !== f.awayId) continue;
-    const list = entered(f);
-    if (!list || (list[team] || []).map(Number).includes(Number(h.pid))) out.push({ pid: Number(h.pid), team });
+    const team = sideOf(state, f, h.pid);
+    if (team != null) out.push({ pid: Number(h.pid), team });
   }
-  return out;
+  return out.some((x) => carries(state, x)) ? out : [];
 }
 
 /** @param {any} state @param {any} f @param {Map<number, any>} people @param {number} me the host's own player: their match is held by the game itself */
@@ -56,12 +65,13 @@ const openOf = (/** @type {any} */ state, /** @type {Map<number, any>} */ people
 
 /**
  * Whose Rocket League the match runs in. The host of the career when it is their club's; else the
- * one who is longest in this career (the lowest player id). Everybody works it out the same way.
+ * one who is longest in this career (the lowest player id). In a drafted team somebody from another club comes along,
+ * they never start it. Everybody works it out the same way.
  */
 function leadOf(/** @type {any} */ state, /** @type {any} */ f, /** @type {Map<number, any>} */ people, /** @type {number} */ host) {
   const all = sides(state, f, people);
   if (!all.length) return null;
-  const rank = (/** @type {any} */ x) => (x.pid === Number(host) ? 0 : 1);
+  const rank = (/** @type {any} */ x) => (!carries(state, x) ? 2 : x.pid === Number(host) ? 0 : 1);
   all.sort((a, b) => rank(a) - rank(b) || a.pid - b.pid);
   return { pid: all[0].pid, with: all.slice(1).map((x) => x.pid) };
 }
@@ -128,7 +138,9 @@ function put(state, r, o) {
   if (state.pendingMatch != null && Number(state.pendingMatch) === Number(f.id)) return { ok: false, why: "running" };
   const by = byId(state.players, o.by);
   if (!by || !sides(state, f, new Map([[by.id, { pid: by.id, online: true }]])).length) return { ok: false, why: "club" };
-  const squads = new Set([...((byId(state.teams, f.homeId) || {}).playerIds || []), ...((byId(state.teams, f.awayId) || {}).playerIds || [])].map(Number));
+  // who can stand in it for a club: its squad, in a drafted match its line-up too
+  const squad = (/** @type {number} */ id) => [...((byId(state.teams, id) || {}).playerIds || []), ...((f.rlcEvent && f.rlcEvent.mixed && (entered(f) || {})[id]) || [])].map(Number);
+  const squads = new Set([...squad(f.homeId), ...squad(f.awayId)]);
   const who = (/** @type {any} */ v) => (Array.isArray(v) ? v.slice(0, 99).map(Number).map((x) => (squads.has(x) ? x : -1)) : []);
   const best = int(f.bestOf || r.bestOf || 5, 9) || 5;
   const games = (Array.isArray(r.games) ? r.games : []).slice(0, best).filter((/** @type {any} */ g) => g && int(g.homeGoals, 99) !== int(g.awayGoals, 99));
@@ -138,7 +150,7 @@ function put(state, r, o) {
 
   // every line belongs to a player of its club, with numbers a game can have
   const clean = (/** @type {any[]} */ lines, /** @type {number} */ team) => {
-    const ids = new Set((byId(state.teams, team) || {}).playerIds || []);
+    const ids = new Set(squad(team));
     return (Array.isArray(lines) ? lines : []).filter((l) => l && ids.has(Number(l.id))).slice(0, 4).map((l) => ({ id: Number(l.id), name: String((byId(state.players, l.id) || {}).name || ""), points: int(l.points, 9999), ...(l.demos != null ? { demos: int(l.demos, 99) } : {}), goals: int(l.goals, 60), assists: int(l.assists, 60), saves: int(l.saves, 60), shots: int(l.shots, 99) }));
   };
   f.bestOf = best;
@@ -149,8 +161,7 @@ function put(state, r, o) {
   f.homeGoals = f.games.reduce((/** @type {number} */ n, /** @type {any} */ g) => n + g.homeGoals, 0);
   f.awayGoals = f.games.reduce((/** @type {number} */ n, /** @type {any} */ g) => n + g.awayGoals, 0);
   f.overtime = f.games.some((/** @type {any} */ g) => g.overtime);
-  const known = new Set([...((byId(state.teams, f.homeId) || {}).playerIds || []), ...((byId(state.teams, f.awayId) || {}).playerIds || [])]);
-  const ids = (/** @type {any} */ v) => (Array.isArray(v) ? v.map(Number).map((x) => (known.has(x) ? x : -1)).slice(0, 200) : []);
+  const ids = (/** @type {any} */ v) => (Array.isArray(v) ? v.map(Number).map((x) => (squads.has(x) ? x : -1)).slice(0, 200) : []);
   f.scorerIds = ids(r.scorerIds);
   f.assistIds = ids(r.assistIds);
 
@@ -177,7 +188,7 @@ function put(state, r, o) {
   const won = home > away;
   if (counts) run("applySeriesResult", lines.home, won);
   if (counts) run("applySeriesResult", lines.away, !won);
-  f.mvpId = known.has(Number(r.mvpId)) ? Number(r.mvpId) : -1;
+  f.mvpId = squads.has(Number(r.mvpId)) ? Number(r.mvpId) : -1;
   const mvp = byId(state.players, f.mvpId);
   if (counts && mvp && mvp.season) mvp.season.mvps = (mvp.season.mvps || 0) + 1;
   f.played = true;
@@ -192,4 +203,4 @@ function put(state, r, o) {
   return { ok: true, fixture: f };
 }
 
-module.exports = { lastOf, ownDuel, ours, ofClubs, sides, held, openOf, leadOf, lineup, resultOf, put, seriesOf };
+module.exports = { lastOf, ownDuel, ours, ofClubs, sideOf, sides, held, openOf, leadOf, lineup, resultOf, put, seriesOf };

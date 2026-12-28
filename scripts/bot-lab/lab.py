@@ -11,8 +11,10 @@ Not deterministic, even with a seed: compare totals over many minutes.
     car: {"person": true}            a person: nothing of ours on it (the network plays it, "idle": stands still)
          "delay", "skip", "commit", "beta"   as the game's strengths ("beta" 1 = the best action, see tuning.js tag())
          "rules": {...}              the relay's rules (bots_relay.py spec "rules"); missing: none
+         "hive": true                the whole side is ChadGPT 3v3 (hive.py), "delay" as the hub's relay shows it the play
          "rank", "attrs"             the relay's shaping (human.py) and the player's attributes (attrs.py)
          "tag"                       a name to add cars up by
+    "kickoff": true                  the network's cars drive their kickoffs from a script, as Nexto really does (its bot.py)
     "chat": "normal"                 the blue bots' quick chat is counted too (needs a person on blue)
 
 Prints one JSON line: per tag the minutes and what the cars did.
@@ -39,6 +41,10 @@ import human as H  # noqa: E402
 import rules as R  # noqa: E402
 from agent import make_lookup_table  # noqa: E402
 from nexto_obs import BOOST_LOCATIONS  # noqa: E402
+if O.get("hive"):
+    sys.path.insert(0, HERE)
+    import hive as HV
+    HV.load(O["hive"])
 try:
     import attrs as AT
 except ImportError:
@@ -58,6 +64,10 @@ NORM = np.array([1.0] * 5 + [2300] * 6 + [1] * 6 + [5.5] * 3 + [1] * 4)
 N, STEP = O.get("size", 3), 4
 CARS = O["cars"]
 assert len(CARS) == 2 * N
+# Nexto's own kickoff (bot.py KICKOFF_CONTROLS), a row a tick, in FIELDS' order; without it the network drives kickoffs
+KICKOFF = tuple(row for n, row in ((44, (1, 0, 0, 0, 0, 0, 1, 0)), (16, (1, -1, 0, 0, 0, 0, 1, 0)), (8, (1, 0, 0, 0, 0, 1, 1, 0)),
+                                   (4, (1, 0, 0, 0, 0, 0, 1, 0)), (4, (1, 0, -0.7, 0.8, 0, 1, 1, 0)), (52, (1, 0, 1, 0, 0, 0, 1, 0)),
+                                   (40, (1, 0, 0.5, 0, 1, 0, 0, 0))) for _ in range(n)) if O.get("kickoff") else ()
 FIELDS = ("throttle", "steer", "pitch", "yaw", "roll", "jump", "boost", "handbrake")
 STATS = ("goals", "assists", "saves", "shots", "demos")
 
@@ -105,7 +115,10 @@ class Match:
         self.left = []                      # who left the ball to a team-mate and when: who touches it next?
         self.yielding = [False] * (2 * N)
         self.s = [dict.fromkeys(("touch", "cover", "demo_rule", "dist", "chal", "still", "slow", "up", "air", "boost", "pass", "lost", "yield", "bump",
-                                 "touch_own", "touch_opp", "won_own", "won_opp", "goalside", "left", "left_ours", "left_theirs", "first", "speed", "high", "won"), 0.0) for _ in CARS]
+                                 "touch_own", "touch_opp", "won_own", "won_opp", "goalside", "left", "left_ours", "left_theirs", "first", "speed", "high", "won",
+                                 "crowd", "back", "mate_bump", "apart"), 0.0) for _ in CARS]
+        self.hives = [HV.Team(t, self.cars, pads, CARS[t * N].get("delay", 0), CARS[t * N].get("lag", 2), CARS[t * N].get("jitter", 2), CARS[t * N].get("ahead", 0)) for t in (0, 1) if CARS[t * N].get("hive")]
+        self.goal = 0.0
         self.kick()
 
     def kick(self):
@@ -114,6 +127,19 @@ class Match:
         self.hist.clear()
         self.moves = [[(0, int(self.act[i]))] for i in range(2 * N)]
         self.next = [self.tick] * (2 * N)
+        # never quite the same start: else both sides play a kickoff the same way every time, and one kind of kickoff
+        # decides dozens of goals (21:0 and 23:21 in the same quarter of an hour)
+        self.began = self.tick + int(np.random.randint(4))
+        self.takers = set()
+        if KICKOFF:                         # of each side the nearest one; of two as near the left one goes
+            at = [c.get_state().pos.as_tuple() for c in self.cars]
+            near = min(math.hypot(p[0], p[1]) for p in at)
+            for team in (0, 1):
+                first = [i for i in range(team * N, team * N + N) if math.hypot(at[i][0], at[i][1]) - near <= 10.0]
+                if first and not CARS[team * N].get("hive"):
+                    self.takers.add((max if team == 0 else min)(first, key=lambda i: at[i][0]))
+        for t in self.hives:
+            t.kick()
 
     def look(self):
         e = np.zeros((2 * N + 35, 24))
@@ -193,7 +219,7 @@ class Match:
         return e / NORM
 
     def steer(self, i, c, move, ov, w, live, bx, by, bz):
-        v = dict.fromkeys(FIELDS, 0.0) if CARS[i].get("idle") else dict(zip(FIELDS, TABLE[move]))
+        v = dict.fromkeys(FIELDS, 0.0) if CARS[i].get("idle") else dict(zip(FIELDS, move if isinstance(move, tuple) else TABLE[move]))
         v = R.apply(v, ov)
         if self.shape[i] is not None:
             v = self.shape[i].controls(v, (c.x, c.y, c.z, c.vx, c.vy, c.vz, c.grounded), (bx, by, bz), w.time, not live)
@@ -218,8 +244,20 @@ class Match:
             ov = self.rules[i].decide(w, i, path) if self.rules[i] is not None else None
             if self.rules[i] is not None:
                 self.rules[i].take_events()
-            lag = CARS[i].get("lag", 0.0)       # ticks, everywhere: to measure what being late costs
+            lag = 0.0 if CARS[i].get("hive") else CARS[i].get("lag", 0.0)       # ticks, everywhere: to measure what being late costs
             plan.append((ov, lag if live else 0.0))
+        if live:
+            # how a side plays together: two and more of it on the ball, nobody behind it, how far apart they are
+            for side in (range(N), range(N, 2 * N)):
+                up = [i for i in side if not w.cars[i].demolished]
+                crowd = sum(gap[i] < 900.0 for i in up) > 1
+                back = any(R.ahead(w.cars[i].team, w.cars[i].y) < R.ahead(w.cars[i].team, by) - 1000.0 for i in up)
+                near = [math.dist((w.cars[i].x, w.cars[i].y, w.cars[i].z), (w.cars[j].x, w.cars[j].y, w.cars[j].z)) for i in up for j in up if j > i]
+                for i in side:
+                    self.s[i]["crowd"] += dt * crowd
+                    self.s[i]["back"] += dt * back
+                    self.s[i]["mate_bump"] += dt * any(d < 200.0 for d in near)
+                    self.s[i]["apart"] += dt * (sum(near) / len(near) if near else 0.0)
         for i, c in enumerate(w.cars):
             if live:
                 s = self.s[i]
@@ -261,10 +299,12 @@ class Match:
                     else:
                         break
                 move = next((m for from_, m in reversed(q) if from_ <= at), q[0][1])
+                if i in self.takers and 0 <= self.tick - self.began < len(KICKOFF):
+                    move = KICKOFF[self.tick - self.began]
                 if move != now[i]:
                     now[i] = move
                     self.steer(i, c, move, ov, w, live, bx, by, bz)
-            if all(len(q) == 1 for q in self.moves):
+            if all(len(q) == 1 for q in self.moves) and not (self.takers and self.tick - self.began < len(KICKOFF)):
                 n = rest                        # nothing changes any more in this step
             self.a.step(n)
             self.tick += n
@@ -272,6 +312,7 @@ class Match:
         y = self.a.ball.get_state().pos.y
         if abs(y) > 5215.0:
             self.score[0 if y > 0 else 1] += 1
+            self.goal = 1.0 if y > 0 else -1.0
             self.kick()
 
 
@@ -284,7 +325,13 @@ def controls_of(v):
 
 def think(matches):
     """The network's answers for every car whose turn it is, in one batch."""
-    due = [(m, i) for m in matches for i in range(2 * N) if m.tick >= m.next[i]]
+    asked = [(t, t.ask(m.a, m.cars, m.tick, m.kickoff, STEP / 120.0, m.goal), m) for m in matches for t in m.hives]
+    for (t, moves), (_, _, m) in zip(HV.think([x[:2] for x in asked]) if asked else (), asked):
+        m.goal = 0.0
+        late = t.lag + int(np.random.randint(t.jitter + 1))     # an answer takes its time, never the same (jitter)
+        for i, v in moves.items():
+            m.moves[i].append((m.tick + late, v))
+    due = [(m, i) for m in matches for i in range(2 * N) if m.tick >= m.next[i] and not CARS[i].get("hive")]
     if not due:
         return
     kv = np.stack([m.obs(i) for m, i in due])
@@ -344,6 +391,7 @@ def main():
         for k, v in m.said.items():
             said[k] = said.get(k, 0) + v
     print(json.dumps({"said": said, "label": O.get("label", ""), "score": [sum(m.score[k] for m in matches) for k in (0, 1)],
+                      "scores": [m.score for m in matches],
                       "live": sum(m.live for m in matches) / 60.0, "tags": out, "wall": round(time.time() - wall, 1)}))
 
 

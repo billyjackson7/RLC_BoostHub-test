@@ -76,7 +76,8 @@ function treeOf(matches) {
   const won = new Map();
   cols.forEach((c, i) => {
     c.key = keyOf(c, i, cols.length);
-    for (const m of c.list) m.from = [won.get(m.a), won.get(m.b)].filter(Boolean);
+    // (two losers meet for third place: no line leads there)
+    for (const m of c.list) m.from = m.side === "third" ? [] : [won.get(m.a), won.get(m.b)].filter(Boolean);
     for (const m of c.list) if (m.winner != null) won.set(m.winner, m.id);
   });
   return cols;

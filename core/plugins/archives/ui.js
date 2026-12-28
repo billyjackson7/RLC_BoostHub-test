@@ -723,7 +723,7 @@ module.exports = function activate(ctx) {
     const c = career();
     const titles = lib.allTitles(c, shaped);
     const list = Object.values(d.teams)
-      .filter((tm) => A.region === "all" || tm.region === A.region)
+      .filter((tm) => (A.region === "all" || tm.region === A.region) && (!tm.over || titles[tm.id]))
       .sort((a, b) => (titles[b.id] || 0) - (titles[a.id] || 0) || a.name.localeCompare(b.name));
     if (!list.length) {
       root.append(h("div", { class: "rlc-empty inline arc-empty" }, t(L("Keine Teams in dieser Region.", "No teams in this region."))));

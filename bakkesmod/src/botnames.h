@@ -20,8 +20,23 @@ namespace botnames {
  *  characters that are not ASCII go, spaces are tidied; can be empty */
 std::string plain(const std::string& utf8);
 
+/** the name without what BoostHub puts around it: a clan tag in front ("[ONL] ") and a crew role behind (" | Tester") */
+std::string bare(const std::string& name);
+
 /** how the game reads a name back that was set byte by byte (each byte above 0x7F one broken character) */
 std::string asGameReads(const std::string& utf8);
+
+/** the first n characters of a UTF-8 name (never half a letter) */
+std::string firstChars(const std::string& utf8, size_t n);
+
+/** the user's own name as we set it in the game: plain ASCII as it is, else plain(); "" when nothing readable is left
+ *  (then Rocket League's own name stays) */
+std::string gameName(const std::string& utf8);
+
+/** the user's own line on the scoreboard of a match they are the guest of: Rocket League's name there can have letters its
+ *  scoreboard has no picture for (issue 153). Without the accents, or with other letters in it the career's name; "" when
+ *  the line is to stay as it is */
+std::string guestLine(const std::string& current, const std::string& career);
 
 /** does a player already carry the name we set? As it is, as the game reads it back (asGameReads), or cut at its 32
  *  characters: written again five times a second otherwise */
@@ -54,7 +69,8 @@ struct Rename {
 
 /**
  * What to rename: every bot whose name does not belong to its side takes the next free name of its side; a bot with
- * the broken form of a wanted name keeps it, written plain. mine: the user's team-mates (the team myTeam), theirs:
+ * the broken form of a wanted name keeps it, written plain, and so does one that carries it with a crew role or a clan
+ * tag (bare). mine: the user's team-mates (the team myTeam), theirs:
  * the other team. In an order in which two bots never carry the same name (a swap goes over a passing name).
  */
 std::vector<Rename> plan(const std::vector<Bot>& bots, int myTeam, const std::vector<std::string>& mine, const std::vector<std::string>& theirs);

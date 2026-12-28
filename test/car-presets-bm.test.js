@@ -64,6 +64,19 @@ test("bm link: events are read oldest first and deleted, broken or foreign ones 
   assert.deepEqual(link.takeEvents(link.paths(path.join(dir, "nothing"))), []);
 });
 
+test("bm link: a report left over from an earlier session counts for no match, everything else is still read", () => {
+  const p = link.paths(tmp("old-events"));
+  fs.mkdirSync(p.outbox, { recursive: true });
+  const put = (/** @type {number} */ n, /** @type {string} */ event, /** @type {number} */ minutes) => {
+    const f = path.join(p.outbox, `000000000000${n}-0000.json`);
+    fs.writeFileSync(f, JSON.stringify({ v: 1, kind: "rlcareercore-event", at: 1, event }));
+    fs.utimesSync(f, new Date(Date.now() - minutes * 60000), new Date(Date.now() - minutes * 60000));
+  };
+  put(1, "match-report", 180), put(2, "frames", 180), put(3, "saved", 180), put(4, "match-report", 1), put(5, "frames", 0);
+  assert.deepEqual(link.takeEvents(p).map((e) => e.event), ["saved", "match-report", "frames"]);
+  assert.deepEqual(fs.readdirSync(p.outbox), []);
+});
+
 test("bm link: the plugin is alive only with a fresh status", () => {
   const dir = tmp("status");
   const p = link.paths(dir);

@@ -341,14 +341,15 @@ module.exports = function activate(ctx) {
     return h ? Number(h.pid) : 0;
   };
 
-  /** my match of today (or my next one): who plays along, and in whose Rocket League */
+  /** my match of today (or my next one): who plays along, and in whose Rocket League; guest: a drafted team that another club carries */
   function mine() {
     const s = state();
     const team = Number(s.userTeamId);
     const today = (s.fixtures || []).filter((/** @type {any} */ x) => M.ours(x) && !x.played && x.date === s.currentDate && (x.homeId === team || x.awayId === team));
-    if (!today.length) return null;
-    const all = folk();
     const me = Number(s.userPlayerId);
+    const guest = (s.fixtures || []).filter((/** @type {any} */ x) => x && !x.played && x.date === s.currentDate && !today.includes(x) && W.draftSide(x, me) != null);
+    if (!today.length && !guest.length) return null;
+    const all = folk();
     // the one I am in first; a cup match of a club-mate is theirs
     /** the people who really play in it: with more than three at a club some sit out, and nobody starts it from the bench */
     const lead = (/** @type {any} */ f) => {
@@ -360,6 +361,11 @@ module.exports = function activate(ctx) {
       const l = lead(f);
       if (l && (l.pid === me || l.with.includes(me))) return { fixture: f, lead: l.pid, with: l.with, mine: l.pid === me, theirs: false };
     }
+    for (const f of guest) {
+      const l = lead(f);
+      if (l && l.with.includes(me)) return { fixture: f, lead: l.pid, with: l.with, mine: false, theirs: false, guest: true };
+    }
+    if (!today.length) return null;
     const f = today[0];
     const l = lead(f);
     return l ? { fixture: f, lead: l.pid, with: l.with, mine: false, theirs: true } : null;
@@ -389,6 +395,7 @@ module.exports = function activate(ctx) {
     const s = state();
     const all = [...host.people.values()].filter((p) => p.online && p.pid);
     const until = String(ctx.game.get("league", "addDays")(s.currentDate, 5));
+    const drafts = (s.fixtures || []).filter((/** @type {any} */ f) => f && !f.played && f.rlcEvent && f.rlcEvent.mixed && f.date >= s.currentDate && f.date <= until);
     const near = (s.fixtures || []).filter((/** @type {any} */ f) => M.ofClubs(f) && !f.played && f.date >= s.currentDate && f.date <= until);
     for (let i = 0; i < all.length; i++)
       for (let j = i + 1; j < all.length; j++) {
@@ -397,7 +404,7 @@ module.exports = function activate(ctx) {
         if (introduced.has(key)) continue;
         const ta = teamOfPlayer(a.pid);
         const tb = teamOfPlayer(b.pid);
-        if (ta !== tb && !near.some((/** @type {any} */ f) => (f.homeId === ta && f.awayId === tb) || (f.homeId === tb && f.awayId === ta))) continue;
+        if (ta !== tb && !near.some((/** @type {any} */ f) => (f.homeId === ta && f.awayId === tb) || (f.homeId === tb && f.awayId === ta)) && !drafts.some((/** @type {any} */ f) => W.draftSide(f, a.pid) != null && W.draftSide(f, b.pid) != null)) continue;
         introduced.add(key);
         // the same secret as the last time: two friends have one pairing, however often this career opens
         const d = ctx.data ? ctx.data.get() : {};
@@ -703,11 +710,18 @@ module.exports = function activate(ctx) {
   };
   const teamOfPlayer = (/** @type {number} */ pid) => Number((W.byId((state() || {}).players, pid) || {}).teamId);
 
+  /** the locker room somebody sits in: their club's, or the one of the drafted team they just played in */
+  function roomOf(/** @type {number} */ pid) {
+    const asked = (/** @type {any} */ k) => !!k && k.asked.map(Number).includes(Number(pid));
+    const own = rooms.get(teamOfPlayer(pid)) || null;
+    return asked(own) ? own : [...rooms.values()].find(asked) || own;
+  }
+
   /** the club's part of what somebody sees */
   function clubOf(/** @type {number} */ pid) {
     const team = teamOfPlayer(pid);
     const t = sessions.get(team) || null;
-    const k = rooms.get(team) || null;
+    const k = roomOf(pid);
     const now = Date.now();
     return { plans: safe("the club's plans", () => plansOf(pid), null), training: t ? { ...t, left: t.phase === "call" ? Math.max(0, t.until - now) : null, sum: C.total(t) } : null, locker: k ? { ...k, left: Math.max(0, k.until - now) } : null, trained: (bookOf(state()).trained || {})[team] || null };
   }
@@ -720,7 +734,7 @@ module.exports = function activate(ctx) {
     const team = teamOfPlayer(pid);
     const bk = bookOf(s);
     const t = sessions.get(team);
-    const k = rooms.get(team);
+    const k = roomOf(pid);
     let ok = true;
     if (b.what === "call") {
       if ((bk.trained || {})[team] === s.currentDate || (t && t.date === s.currentDate)) return { ok: false, why: "today" };
@@ -739,11 +753,11 @@ module.exports = function activate(ctx) {
     } else if (b.what === "pitch" && t) return pitch(t, pid, team);
     else if (b.what === "end" && t && t.phase === "on" && (t.by === pid || t.in.length === 1)) endTraining(team);
     else if (b.what === "vote" && k) {
-      if (C.vote(k, pid, Number(b.pid))) emptyRoom(team);
+      if (C.vote(k, pid, Number(b.pid))) emptyRoom(k.team);
     } else if (b.what === "cheer" && k) ok = C.cheer(k, pid, Number(b.pid), String(b.kind || ""));
     else if (b.what === "leave" && k) {
       k.gone = [...new Set([...(k.gone || []), pid])];
-      if (k.asked.every((/** @type {number} */ id) => k.gone.includes(id) || k.votes[id] != null)) emptyRoom(team);
+      if (k.asked.every((/** @type {number} */ id) => k.gone.includes(id) || k.votes[id] != null)) emptyRoom(k.team);
     } else if (PLANNING.has(b.what)) return planning(pid, team, b);
     else return { ok: false };
     host.share();
@@ -1216,7 +1230,8 @@ module.exports = function activate(ctx) {
       }
       // my own match of today comes first: the game says so itself
       const today = member || host ? safe("my match today", () => mine(), null) : null;
-      if (today && !today.theirs) return next(...args);
+      // (a guest's is not in their game's own calendar: somebody else starts it, the day waits for it)
+      if (today && !today.theirs && !today.guest) return next(...args);
       if (member) {
         tellPlayed(); // before the "done": the day waits for the result
         member.done(true);
@@ -1562,10 +1577,12 @@ module.exports = function activate(ctx) {
   function matchOf(/** @type {any} */ s) {
     const m = safe("today's match", () => mine(), null);
     if (!m) return null;
-    const line = safe("line-up", () => league.sideLineup(s, m.fixture), []) || [];
+    const me = Number(s.userPlayerId);
+    const sideOf = (/** @type {number} */ pid) => W.draftSide(m.fixture, pid) ?? teamOfPlayer(pid);
+    const line = (W.draftSide(m.fixture, me) != null ? m.fixture.rlcEvent.lineups[sideOf(me)] : safe("line-up", () => league.sideLineup(s, m.fixture), [])) || [];
     const all = folk();
-    const who = [m.lead, ...m.with].map((pid) => ({ pid, name: (all.get(pid) || {}).name || nameOf(pid), club: teamOfPlayer(pid), ready: readyFor.get(pid) === m.fixture.id, me: pid === Number(s.userPlayerId), direct: direct(pid, m.lead) }));
-    return { id: m.fixture.id, lead: m.lead, leadName: who[0].name, mine: m.mine, theirs: m.theirs, cup: !M.ofClubs(m.fixture), who, starts: line.map(Number), bench: !line.map(Number).includes(Number(s.userPlayerId)) };
+    const who = [m.lead, ...m.with].map((pid) => ({ pid, name: (all.get(pid) || {}).name || nameOf(pid), club: teamOfPlayer(pid), foe: sideOf(pid) !== sideOf(me), ready: readyFor.get(pid) === m.fixture.id, me: pid === Number(s.userPlayerId), direct: direct(pid, m.lead) }));
+    return { id: m.fixture.id, lead: m.lead, leadName: who[0].name, mine: m.mine, theirs: m.theirs, guest: !!m.guest, cup: !M.ofClubs(m.fixture), who, starts: line.map(Number), bench: !line.map(Number).includes(Number(s.userPlayerId)) };
   }
 
   /**

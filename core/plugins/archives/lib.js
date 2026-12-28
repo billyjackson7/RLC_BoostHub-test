@@ -57,6 +57,20 @@ function seasons(state) {
 }
 
 /** one season's raw data, the same shape for the season being played and for a finished one */
+/**
+ * The clubs of a season. One that has ended since has no region any more, but it played its last season in one (the
+ * archive is written after a summer's ends): it stands there. Of a season that began after its end it is no part (over).
+ */
+function clubsOf(state, teams, start) {
+  const shut = new Map(list(state.teams).filter((t) => t && t.rlcClosed && t.rlcClosed.region).map((t) => [t.id, t.rlcClosed]));
+  if (!shut.size) return teams;
+  return teams.map((t) => {
+    const x = t && !t.region ? shut.get(t.id) : null;
+    if (!x) return t;
+    return x.on && start && cmp(String(x.on), start) < 0 ? { ...t, over: true } : { ...t, region: x.region };
+  });
+}
+
 function source(state, n) {
   if (!state) return null;
   if (n == null || n === state.season) {
@@ -77,7 +91,7 @@ function source(state, n) {
       today: state.currentDate,
       userTeamId: state.userTeamId,
       userPlayerId: state.userPlayerId,
-      teams: list(state.teams),
+      teams: clubsOf(state, list(state.teams), start),
       sides: duels ? list(duels.sides) : [],
       players: list(state.players),
       fixtures: list(state.fixtures),
@@ -90,7 +104,7 @@ function source(state, n) {
   const h = list(state.seasonHistory).find((x) => x && x.season === n);
   if (!h) return null;
   const all = list(h.events);
-  const teams = list(h.teams);
+  const teams = clubsOf(state, list(h.teams), h.startDate || "");
   return {
     season: h.season,
     current: false,
@@ -361,7 +375,7 @@ function season(state, n, tours) {
   const teams = {};
   for (const t of src.teams) {
     if (!t || t.id == null || t.national) continue;
-    teams[t.id] = { id: t.id, name: t.name || "?", abbrev: t.abbrev || "", logo: t.logo || null, colors: t.colors || null, region: t.region || null };
+    teams[t.id] = { id: t.id, name: t.name || "?", abbrev: t.abbrev || "", logo: t.logo || null, colors: t.colors || null, region: t.region || null, ...(t.over ? { over: true } : {}) };
   }
   const players = new Map(src.players.filter((p) => p && p.id != null).map((p) => [p.id, p]));
   const sides = {};
@@ -402,7 +416,7 @@ function season(state, n, tours) {
 
 /** RLCS points of every club, best first, with the rank in its region and in the world */
 function rankingOf(src, teams, titles) {
-  const rows = Object.values(teams).map((t) => ({ teamId: t.id, region: t.region, points: num(src.ranking[t.id]), titles: titles[t.id] || 0 }));
+  const rows = Object.values(teams).filter((t) => !t.over).map((t) => ({ teamId: t.id, region: t.region, points: num(src.ranking[t.id]), titles: titles[t.id] || 0 }));
   rows.sort((a, b) => b.points - a.points || a.teamId - b.teamId);
   const perRegion = {};
   rows.forEach((r, i) => {
@@ -444,7 +458,7 @@ function team(state, teamId, get) {
   const rows = [];
   for (const s of seasons(state)) {
     const d = shaped(s.season);
-    if (!d || !d.teams[id]) continue;
+    if (!d || !d.teams[id] || d.teams[id].over) continue;
     const t = d.teams[id];
     const rank = d.ranking.find((r) => r.teamId === id) || {};
     const results = [];

@@ -53,6 +53,12 @@ void putUtf8(std::string& out, unsigned cp) {
 		out += static_cast<char>(0x80 | (cp & 0x3F));
 	}
 }
+
+bool isAscii(const std::string& s) {
+	for (char c : s)
+		if (static_cast<unsigned char>(c) >= 0x80) return false;
+	return true;
+}
 }  // namespace
 
 std::string plain(const std::string& utf8) {
@@ -71,6 +77,39 @@ std::string plain(const std::string& utf8) {
 	}
 	while (!out.empty() && out.back() == ' ') out.pop_back();
 	return out;
+}
+
+std::string firstChars(const std::string& utf8, size_t n) {
+	size_t i = 0;
+	while (n-- && i < utf8.size()) nextCp(utf8, i);
+	return utf8.substr(0, i);
+}
+
+std::string gameName(const std::string& utf8) {
+	if (isAscii(utf8)) return utf8;
+	return plain(bare(utf8)).empty() ? std::string() : plain(utf8);
+}
+
+std::string guestLine(const std::string& current, const std::string& career) {
+	if (isAscii(current)) return "";
+	const std::string own = gameName(current), name = gameName(career);
+	bool lost = false;  // a character that has no plain letter
+	for (size_t i = 0; i < current.size();) {
+		const size_t from = i;
+		const unsigned cp = nextCp(current, i);
+		const bool accent = cp >= 0x300 && cp <= 0x36F;  // on its own behind its letter
+		if (cp >= 0x80 && cp != 0xA0 && !accent && plain(current.substr(from, i - from)).empty()) lost = true;
+	}
+	return lost && !name.empty() ? name : own;
+}
+
+std::string bare(const std::string& name) {
+	std::string s = name;
+	const size_t tag = s.empty() || s[0] != '[' ? std::string::npos : s.find("] ");
+	if (tag != std::string::npos && tag + 2 < s.size()) s = s.substr(tag + 2);
+	const size_t role = s.rfind(" | ");
+	if (role != std::string::npos && role > 0) s = s.substr(0, role);
+	return s;
 }
 
 std::string asGameReads(const std::string& utf8) {
@@ -121,6 +160,20 @@ std::vector<Rename> plan(const std::vector<Bot>& bots, int myTeam, const std::ve
 			if (settled[i]) continue;
 			for (size_t k = 0; k < names.size(); k++)
 				if (!taken[k] && (bots[i].name == broken[k] || plain(bots[i].name) == names[k])) {
+					taken[k] = true;
+					settled[i] = true;
+					want.push_back({i, names[k]});
+					break;
+				}
+		}
+		// the right name with a crew role behind it or a clan tag in front ("X | Tester"): with two of them in a team the next
+		// free name would be the other one's, and with it their goals, title and decal
+		for (size_t i : ours) {
+			if (settled[i]) continue;
+			const std::string have = plain(bare(bots[i].name));
+			if (have.empty()) continue;
+			for (size_t k = 0; k < names.size(); k++)
+				if (!taken[k] && (have == bare(names[k]) || bare(bots[i].name) == bare(broken[k]))) {
 					taken[k] = true;
 					settled[i] = true;
 					want.push_back({i, names[k]});

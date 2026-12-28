@@ -241,3 +241,29 @@ test("one text for both graphics languages, and the same noise in the plugin (ba
   assert.equal(crypto.createHash("sha1").update(Buffer.from(fx.noiseBox().buffer)).digest("hex"), "2d5e9b8f67165b27ba1e4c0a7004422bdc097476");
   for (const [v, h] of [[0, 0], [1, 0x3c00], [0.5, 0x3800], [0.25, 0x3400], [2, 0x4000], [0.333, 0x3554]]) assert.equal(fx.half(v), h);
 });
+
+test("free decals: Apex comes with BoostHub for everybody, whole, and goes when the plugin is off", (t) => {
+  const dir = tempDir("rlcc-anim-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const home = path.join(__dirname, "../core/plugins/free-decals/designs");
+  const [apex] = designs.shipped(home, { warn: (m) => assert.fail(m) });
+  assert.deepEqual([apex.id, apex.name, apex.body, apex.anim], ["a9b25f86fcb73823", "Apex", 23, true]);
+  assert.equal(designs.shipped(home).length, fs.readdirSync(home).length, "none is left out");
+  assert.ok(apex.thumb() && apex.share(), "the lists and a friend without it have a picture");
+  assert.ok(wraps.isWebp(apex.share()));
+
+  // the plugin tells the garage, on a player's PC, and takes it back
+  const folders = new Set();
+  const lib = wraps.create({ dir, log: quiet, gifts: () => [...folders].flatMap((d) => designs.shipped(d)) });
+  assert.deepEqual(lib.list(), []);
+  const decals = { designs: (f) => (folders.add(f), lib.again(), () => void (folders.delete(f), lib.again())) };
+  const off = require("../core/plugins/free-decals/main.js")({ services: { has: (n) => n === "car-decals", get: () => decals }, log: quiet });
+  const [d] = lib.list();
+  assert.deepEqual([d.name, d.from, d.anim, lib.made(d.id)], ["Apex", "design", true, false]);
+  assert.equal(fs.readFileSync(lib.designed(d.hash)).toString("latin1", 0, 4), "RLD1");
+  assert.ok(lib.unpacked(d.hash) && lib.forFriend(d.hash).length > 1000);
+  off.deactivate();
+  assert.deepEqual(lib.list(), []);
+  // without the garage it does nothing
+  assert.equal(require("../core/plugins/free-decals/main.js")({ services: { has: () => false }, log: quiet }), undefined);
+});

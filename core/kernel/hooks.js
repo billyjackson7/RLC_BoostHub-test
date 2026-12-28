@@ -196,6 +196,8 @@ class HookRegistry {
         below = { error: e };
         throw e;
       }
+      // a promise of the game that fails later is the game's error too, not the plugin's
+      if (nextResult && typeof nextResult.then === "function") nextResult.then(undefined, (/** @type {any} */ e) => void (below = { error: e }));
       return nextResult;
     };
     const fail = (/** @type {any} */ e) => {

@@ -308,8 +308,10 @@ void RLCareerCore::onUnload() {
 	ingameUnload();  // Rocket League's own interface: back
 	clearForfeit("plugin unloaded");
 	clearKickoffHold("plugin unloaded");  // a held kickoff: the game runs again
+	crowdGiveBack();                      // the crowd as loud as the player set it
 	endMatchBinds("plugin unloaded");     // the keys we changed for a match: back
 	if (scorebugHidden_) hubScorebug(false);  // the hub's score line: back
+	hubPhotosLeave();                         // its pictures on the scoreboard too
 	{
 		Lock lk(mx_);
 		notice_.on = false;
@@ -444,7 +446,10 @@ void RLCareerCore::tick() {
 	step("kickoffTick"), kickoffTick();
 	step("bindsTick"), bindsTick();
 	step("matchLengthTick"), matchLengthTick();
+	step("crowdTick"), crowdTick(now);
+	step("rumbleTick"), rumbleTick(now);
 	step("careerNameTick"), careerNameTick(now);
+	step("overtimeTick"), overtimeTick(now);
 	step("boardTick"), boardTick();
 	step("streamTick"), streamTick();
 	step("casterTick"), casterTick(now);
@@ -455,6 +460,7 @@ void RLCareerCore::tick() {
 	step("reportTick"), reportTick(now);
 	step("nextMatchTick"), nextMatchTick(now);
 	step("hubPicturesTick"), hubPicturesTick(now);
+	step("hubPhotosTick"), hubPhotosTick(now);
 	step("workshopTick"), workshopTick(now);
 	step("picturesTick"), picturesTick(now);
 	perfTick(now);
@@ -642,6 +648,10 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBoard(c);
 	} else if (cmd == "match-length") {
 		handleMatchLength(c);
+	} else if (cmd == "crowd") {
+		handleCrowd(c);
+	} else if (cmd == "rumble-items") {
+		handleRumbleItems(c);
 	} else if (cmd == "mutators") {
 		handleMutators(c);
 	} else if (cmd == "next-match") {

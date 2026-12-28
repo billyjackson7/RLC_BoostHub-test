@@ -1,0 +1,52 @@
+{
+  "id": "transfer-market",
+  "name": "Transfermarkt",
+  "title": { "de": "Transfermarkt", "en": "Transfer market" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Die anderen Clubs handeln wie die echte Szene: Wer enttäuscht, baut um, wer gewinnt, bleibt zusammen. Geld wird benutzt, Wechsel in eine andere Region brauchen einen Grund, und jeden Sommer kommen neue Organisationen dazu.",
+    "en": "The other clubs act like the real scene: a team that disappoints rebuilds, one that wins stays together. Money is used, a move to another region needs a reason, and new organisations come in every summer."
+  },
+  "features": [
+    { "de": "Erfolgreiche Teams bleiben zusammen, enttäuschende wechseln Spieler", "en": "Successful teams stay together, disappointing ones change players" },
+    { "de": "Wechsel in eine andere Region nur mit Grund: mehr Gehalt, stärkerer Club, Platz im Team", "en": "Moves to another region only with a reason: more wage, a stronger club, a place in the team" },
+    { "de": "Clubs mit Geld kaufen, zahlen bessere Gehälter und bauen", "en": "Clubs with money buy, pay better wages and build" },
+    { "de": "Neue Organisationen kaufen aufstrebende Teams oder ersetzen Clubs, die aufhören", "en": "New organisations buy up-and-coming teams or replace clubs that stop" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "mode",
+      "type": "select",
+      "default": "lively",
+      "scope": "save",
+      "label": { "de": "Transfermarkt der anderen Clubs", "en": "Transfer market of the other clubs" },
+      "description": {
+        "de": "Lebendig: Clubs bauen um, nutzen ihr Geld und holen Spieler mit Grund aus anderen Regionen; ab dem nächsten Transferfenster. Wie bisher: nur der Markt des Grundspiels. Deinen eigenen Club betrifft beides gleich.",
+        "en": "Lively: clubs rebuild, use their money and sign players from other regions for a reason; from the next transfer window on. As before: only the base game's market. Your own club is treated the same either way."
+      },
+      "options": [
+        { "value": "lively", "label": { "de": "Lebendig", "en": "Lively" } },
+        { "value": "before", "label": { "de": "Wie bisher", "en": "As before" } }
+      ]
+    },
+    {
+      "key": "orgs",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "showIf": { "key": "mode", "is": "lively" },
+      "label": { "de": "Neue Organisationen", "en": "New organisations" },
+      "description": {
+        "de": "Im Sommer kaufen neue Organisationen aufstrebende Teams oder kommen für Clubs, die aufhören. Nur mit dem lebendigen Transfermarkt.",
+        "en": "In the summer new organisations buy up-and-coming teams or come in for clubs that stop. Only with the lively transfer market."
+      }
+    }
+  ]
+}

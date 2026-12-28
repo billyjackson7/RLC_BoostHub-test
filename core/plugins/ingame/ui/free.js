@@ -11,14 +11,14 @@ module.exports = function activate(ctx) {
   if (!ig) return;
   const { h, L, t } = ig;
 
-  /** the search on the screen; free: told when the player goes to free play and back @type {{ mode: number, t0: number, el: any, gone: number, free?: (yes: boolean) => void } | null} */ let on = null;
+  /** the search on the screen; free: told when the player goes to free play and back @type {{ mode: number, name: string, t0: number, el: any, gone: number, free?: (yes: boolean) => void } | null} */ let on = null;
   let free = false;
   let asking = false;
 
-  /** a page shows a search; null: it is over (found, called off) @param {{ mode: number, t0: number, el: any, free?: (yes: boolean) => void } | null} x */
+  /** a page shows a search; null: it is over (found, called off) @param {{ mode: number, name?: string, t0: number, el: any, free?: (yes: boolean) => void } | null} x */
   ig.search = (x) => {
     if (!x) return end();
-    on = { mode: Number(x.mode) || 2, t0: Number(x.t0) || Date.now(), el: x.el, gone: 0, free: x.free };
+    on = { mode: Number(x.mode) || 2, name: x.name || "", t0: Number(x.t0) || Date.now(), el: x.el, gone: 0, free: x.free };
     ig.searching(!free);
   };
   function end() {
@@ -44,7 +44,7 @@ module.exports = function activate(ctx) {
     asking = true;
     const s = on;
     const ok = await ctx
-      .invoke("free", { on: true, title: `RANKED ${s.mode}V${s.mode}`, sub: t(L("Du fährst, wir suchen", "You drive, we search")), back: ig.freeBack(), mode: s.mode, since: Date.now() - s.t0 })
+      .invoke("free", { on: true, title: `RANKED ${s.name ? s.name.toUpperCase() : `${s.mode}V${s.mode}`}`, sub: t(L("Du fährst, wir suchen", "You drive, we search")), back: ig.freeBack(), mode: s.mode, since: Date.now() - s.t0 })
       .catch(() => false);
     asking = false;
     // in its own window the menu does not step aside: Rocket League comes to the front, the search stays here

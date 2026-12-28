@@ -13,6 +13,7 @@
 
 const K = require("./ranks");
 const E = require("./eras");
+const PL = require("./playlists");
 
 const MODES = [1, 2, 3];
 const MODE_KEYS = { 1: "1v1", 2: "2v2", 3: "3v3" };
@@ -43,7 +44,9 @@ function useSystem(top) {
 }
 
 /** the limits of today's ranks, whatever system is in use (an old one: eras.js rankIn, or lo and hi of rankOf) */
-const bounds = (mode) => (Number(mode) === 1 ? BOUNDS.solo : BOUNDS.team);
+const bounds = (mode) => (Number(mode) === 1 ? BOUNDS.solo : (PL.get(mode) || { bounds: BOUNDS.team }).bounds);
+/** the extra modes ("rumble", ...: playlists.js) have limits of their own and only today's ranks */
+const isExtra = (mode) => !!PL.get(mode);
 /** how much an MMR gap means: Elo scale per mode (1v1 is compressed) */
 const scaleOf = (mode) => (Number(mode) === 1 ? 320 : 400);
 
@@ -70,7 +73,7 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** the rank of an MMR: { i, t, n, div (1-4, 0 for SSL), lo, hi }; in an old system also `at`, its place in it from 0 */
 function rankOf(mmr, mode) {
-  if (system) return E.rankIn(system, num(mmr, 0), Number(mode));
+  if (system && !isExtra(mode)) return E.rankIn(system, num(mmr, 0), Number(mode));
   const b = bounds(mode);
   const m = num(mmr, 0);
   let i = 0;
@@ -92,7 +95,7 @@ function rankOf(mmr, mode) {
 
 /** the MMR at the start of a rank (for the start-rank choice); in an old system a rank of today that it does not have is the same strength */
 function mmrOfTier(i, mode) {
-  if (system) {
+  if (system && !isExtra(mode)) {
     const at = system.ranks.indexOf(Math.round(num(i, 0)));
     if (at >= 0) return E.startIn(system, at, Number(mode));
     return Math.round(mapAlong(system.map[Number(mode)], todayStart(i, mode), 0, 1));
@@ -516,6 +519,7 @@ module.exports = {
   perPoint,
   botRatingFor,
   dropBelowTop,
+  mapAlong,
   TOP_CURVE,
   topAir,
   TOP_AIR,

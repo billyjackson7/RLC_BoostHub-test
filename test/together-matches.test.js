@@ -43,6 +43,58 @@ test("everybody agrees on whose Rocket League a match runs in", () => {
   assert.equal(M.leadOf(s, s.fixtures[2], folk(1), 1), null);
 });
 
+/** Mixed Duos: the host (1, club 10) with 21 of club 30; the other team is club 40's, with 12 of club 20 in it */
+function duo(s) {
+  s.fixtures.push({ ...s.fixtures[0], id: 9, homeId: 10, awayId: 40, rlcEvent: { owner: "tournaments", mixed: true, teamSize: 2, lineups: { 10: [1, 21], 40: [31, 12] } } });
+  return s.fixtures[s.fixtures.length - 1];
+}
+
+test("a drafted team: who plays stands in its line-up, whatever club they are at; its club's own player starts it", () => {
+  const s = career();
+  const f = duo(s);
+  assert.deepEqual([1, 21, 12, 11, 2].map((id) => M.sideOf(s, f, id)), [10, 10, 40, null, null]);
+  const all = new Map([1, 11, 12, 21].map((pid) => [pid, { pid, online: true }]));
+  assert.deepEqual(M.leadOf(s, f, all, 1), { pid: 1, with: [12, 21] });
+  assert.deepEqual(M.sides(s, f, folk(12, 21)), [], "nobody here could start it: the world plays it");
+  assert.equal(M.held(s, f, folk(1, 21), 1), false, "the host's own is held by the game");
+  // a friend's club carries a team with another friend in it
+  f.homeId = 30;
+  f.rlcEvent.lineups = { 30: [21, 11], 40: [31, 32] };
+  assert.equal(M.held(s, f, all, 1), true);
+  assert.deepEqual(M.leadOf(s, f, all, 1), { pid: 21, with: [11] }, "not the lowest id: 11 has the match not in their game");
+  // the same event without drafted teams: only who is at the club
+  delete f.rlcEvent.mixed;
+  assert.deepEqual(M.sides(s, f, all), [{ pid: 21, team: 30 }]);
+});
+
+test("a drafted team's result from a friend's hub: the partner of another club keeps their line", () => {
+  const s = career();
+  const f = duo(s);
+  Object.assign(f, { homeId: 30, rlcEvent: { ...f.rlcEvent, lineups: { 30: [21, 11], 40: [31, 32] } } });
+  const r = M.resultOf({ ...structuredClone(f), mvpId: 11, scorerIds: [11, 1], games: [1, 2].map(() => ({ homeGoals: 3, awayGoals: 1, homeScorers: [11, 21, 1], homeLines: line([11, 21, 1], 3), awayLines: line([31, 32], 1) })) });
+  const o = { league: {}, rand: Math.random };
+  assert.equal(M.put(s, r, { ...o, by: 11 }).why, "club", "the club's own player reports it");
+  const x = M.put(s, r, { ...o, by: 21 });
+  assert.equal(x.ok, true);
+  assert.deepEqual(x.fixture.games[0].homeLines.map((l) => l.id), [11, 21], "somebody who is not in it is not");
+  assert.deepEqual([x.fixture.games[0].homeScorers, x.fixture.scorerIds, x.fixture.mvpId], [[11, 21, -1], [11, -1], 11]);
+});
+
+test("a drafted match in the life of a member from another club: their numbers, their side's result", () => {
+  const host = career();
+  const f = duo(host);
+  Object.assign(f, { played: true, homeWins: 2, awayWins: 0, mvpId: 21, games: [1, 2].map(() => ({ homeGoals: 3, awayGoals: 1, homeLines: line([21, 1], 2), awayLines: line([31, 12], 1) })) });
+  const live = (pid, team) => {
+    const mine = career();
+    Object.assign(mine, { userPlayerId: pid, userTeamId: team });
+    const r = W.live(mine, structuredClone(W.worldOf(host)), { pid, engine: {}, league: {}, rand: Math.random });
+    return r.matches.map((m) => [m.fixture.id, m.us, m.them, m.you && m.you.goals, m.won]);
+  };
+  assert.deepEqual(live(21, 30), [[9, 2, 0, 4, true]]);
+  assert.deepEqual(live(12, 20), [[9, 0, 2, 0, false]], "drafted by the other captain");
+  assert.deepEqual(live(11, 20), [], "not in it, not their club's");
+});
+
 test("who is here starts; more people than places take turns", () => {
   const rating = (id) => 100 - id;
   assert.deepEqual(M.lineup([5, 6, 7], { people: [9], recent: [], team: 20, rating }).sort(), [5, 6, 9], "the weakest makes room");

@@ -49,6 +49,9 @@
 #include "keys.h"
 #include "board.h"
 #include "match_length.h"
+#include "crowd.h"
+#include "rumble.h"
+#include "overtime.h"
 #include "stage.h"
 #include "stream.h"
 #include "caster.h"
@@ -59,6 +62,7 @@
 #include "still.h"
 #include "still_rule.h"
 #include "coop.h"
+#include "photos.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -487,8 +491,11 @@ private:
 	std::vector<std::pair<std::string, std::string>> hubSettings_;
 	void handleHubPictures();
 	void hubPicturesTick(int64_t now);
+	photos::Switch hubPhotos_;                // rlcareer_photos: off while we are the guest of a co-op match
+	void hubPhotosTick(int64_t now);
+	void hubPhotosLeave();
 	/** does an open scoreboard show other names than the game has? */
-	bool boardNamed() const { return !boardNames_.empty() || (!clanNames_.empty() && !clanScored_); }
+	bool boardNamed() const { return !boardNames_.empty() || (!clanNames_.empty() && !clanScored_) || coopGuestServer_; }
 	std::string careerAvatar_;
 	bool scoreboardOpen_ = false;
 	std::unique_ptr<ImageWrapper> careerPortrait_;
@@ -603,6 +610,10 @@ private:
 
 	// ------------------------------------------------------------ board_game.cpp: the scoreboard at the top of the match
 	void handleBoard(const Json& c);           // the core's "board" command (game thread)
+	void overtimeTick(int64_t now);           // from tick(), before boardTick: how long overtime has run (game thread)
+	float overtimePlayed(ServerWrapper& sw);  // for the goal times (game thread)
+	overtime::Clock otClock_;                 // game thread
+	float otSecs_ = 0.f;                      // game thread: what it said at the last tick
 	void boardTick();                         // from tick(): score, clock, whether it shows (game thread)
 	void endBoard(const std::string& why);    // the profile goes (game thread)
 	void renderBoard();                       // render thread, under mx_
@@ -619,7 +630,6 @@ private:
 		std::string names[2];
 		uint32_t gameCol[2] = {0x2f6fe0, 0xf08a24};
 		int64_t seenAt = 0;
-		float otBase = -1.f;      // the game time played when overtime began (the overtime clock counts from it)
 		int opens = 0;            // how often our window was opened for this profile (a few times at most)
 		uintptr_t countdownOn = 0;  // the match (server) whose first kickoff countdown began: the board shows from then
 		bool ivory = false;
@@ -917,6 +927,27 @@ private:
 	matchlen::Want ml_;                       // game thread
 	uintptr_t mlDone_ = 0;                    // the game (server) whose clock was set
 	int64_t mlGoneSince_ = 0;                 // no match since (the want goes after a while)
+
+	// ------------------------------------------------------------ rumble_game.cpp: the power-ups of Rumble, for the bots
+	void handleRumbleItems(const Json& c);    // a bot relay's "rumble-items" command (game thread)
+	void rumbleTick(int64_t now);             // from tick()
+	rumble::Watch rumble_;                    // game thread, like all of it: the one match whose bots asked
+	std::string rumbleHeld_;                  // what the file says (rumble::held)
+	int64_t rumbleAt_ = 0;
+
+	// ------------------------------------------------------------ crowd_game.cpp: how loud Rocket League's crowd is
+	void handleCrowd(const Json& c);          // the core's "crowd" command (game thread)
+	void crowdTick(int64_t now);              // from tick()
+	void crowdGiveBack();                     // the volume the player set in Rocket League, at once
+	bool crowdManager(ServerWrapper sw, int64_t now);
+	float crowdOwn();
+	crowd::Want crowd_;                       // game thread, like all of it
+	void* crowdManager_ = nullptr;            // the game's sound manager, once found
+	bool crowdSet_ = false;                   // the volume is ours right now
+	float crowdNow_ = 0.f, crowdOwn_ = 0.f;   // what it is, and what the player set
+	int crowdSeeks_ = 0, crowdScore_ = -1;    // looks for the manager; the goals of the match so far
+	int64_t crowdAt_ = 0, crowdSeekAt_ = 0, crowdAskedAt_ = 0, crowdToldAt_ = 0, crowdLoudUntil_ = 0;
+	int64_t crowdGoneSince_ = 0;              // no match since (the want goes after a while)
 
 	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)
 	void handleHoldKickoff(const Json& c);

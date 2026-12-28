@@ -248,7 +248,10 @@ module.exports = function activate(ctx) {
     return (
       `<div class="ev-sechead">${esc(t(TITLE))}</div><div class="at-grid">` +
       M.KEYS.map((/** @type {string} */ k) => `<div class="at-cell" title="${esc(title(k, v[k]))}"><span>${esc(t(LABEL[k].name))}</span><b>${v[k]}</b><i><u style="width:${v[k]}%"></u></i></div>`).join("") +
-      `</div>`
+      `</div>` +
+      (((ctx.snapshot() || {}).asOne || []).includes(pid)
+        ? `<p class="at-note">${esc(t(L("Sein Team ist eingespielt und wird im Match von einem einzigen Bot gespielt (ChadGPT 3v3): die Attribute wirken dort nicht, in simulierten Spielen schon.", "His team is well-rehearsed and is played by one single bot in a match (ChadGPT 3v3): the attributes do nothing there, in simulated games they do.")))}</p>`
+        : "")
     );
   }
   // inside the profiles' own hook, so the values stand above the history

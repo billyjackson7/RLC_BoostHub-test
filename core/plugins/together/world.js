@@ -29,7 +29,7 @@ const OWN = ["rating", "ratingExact", "strengthProgress", "potential", "follower
 /** what they decide themselves about their own player (a new contract, asking for a move); the host carries it out */
 const SELF = ["wage", "contractSeasons", "asking", "wantsOut", "refusing", "signedDate"];
 /** BoostHub's own data in a save that is about the world, not about one person */
-const WORLD_PLUGINS = ["records", "awards", "tournaments", "nations", "ewc", "profiles"];
+const WORLD_PLUGINS = ["records", "awards", "tournaments", "nations", "ewc", "profiles", "event-formats"];
 
 const Prizes = require("./prizes");
 const copy = (/** @type {any} */ v) => (v === undefined ? undefined : structuredClone(v));
@@ -150,6 +150,19 @@ function lineOf(f, teamId) {
   return [...ids];
 }
 
+/**
+ * The club somebody plays for in a match of drafted teams (Mixed Duos, the Captains Draft ...): its line-ups say who
+ * plays, whatever club they are at; the two clubs only carry the teams. null: not in it, or a match of clubs
+ * @param {any} f @param {number} pid
+ */
+function draftSide(f, pid) {
+  const e = f && f.rlcEvent;
+  if (!e || !e.mixed || !e.lineups) return null;
+  return [f.homeId, f.awayId].find((id) => (e.lineups[id] || []).map(Number).includes(Number(pid))) ?? null;
+}
+/** the club whose match it is for a player: the draft's team, else their own; null: neither @param {any} f @param {any} p */
+const sideFor = (f, p) => (p ? draftSide(f, p.id) ?? (f.homeId === p.teamId || f.awayId === p.teamId ? p.teamId : null) : null);
+
 /** a match as the member sees it: the game keeps "you" with every game of the user's matches @param {any} f @param {number} pid @param {number} teamId */
 function asYours(f, pid, teamId) {
   const key = f.homeId === teamId ? "homeLines" : "awayLines";
@@ -173,11 +186,12 @@ function asYours(f, pid, teamId) {
 function afterSeries(state, f, o) {
   const { league, rand, pid } = o;
   const me = byId(state.players, pid);
-  if (!me || (f.homeId !== me.teamId && f.awayId !== me.teamId)) return null;
+  const team = sideFor(f, me);
+  if (team == null) return null;
   const side = !!(f.rlcEvent && f.rlcEvent.owner) || !!f.friendly;
-  const line = lineOf(f, me.teamId);
-  const played = asYours(f, pid, me.teamId);
-  const { won } = seriesOf(f, me.teamId);
+  const line = lineOf(f, team);
+  const played = asYours(f, pid, team);
+  const { won } = seriesOf(f, team);
   const sum = { goals: 0, assists: 0 };
   for (const g of f.games || []) if (g.you) (sum.goals += g.you.goals), (sum.assists += g.you.assists);
   const mvp = Number(f.mvpId) === Number(pid);
@@ -197,7 +211,8 @@ function afterSeries(state, f, o) {
       run("careerChatAfterSeries", f, won, line);
     }
   }
-  run("openUserPostPrompt", rand, f, { goals: sum.goals, assists: sum.assists, won, gained: 0, played });
+  // (the game words it from the member's own club: a match another club carried has no such post)
+  if (team === me.teamId) run("openUserPostPrompt", rand, f, { goals: sum.goals, assists: sum.assists, won, gained: 0, played });
   if (!side) run("settleObjectives");
   return { won, played, mvp, ...sum };
 }
@@ -217,7 +232,7 @@ function live(state, world, o) {
   // what I know the result of already; a match can be drawn and played on one day, so it need not have been open here
   const known = new Set((state.fixtures || []).filter((/** @type {any} */ f) => f && f.played).map((/** @type {any} */ f) => f.id));
   const me0 = byId(state.players, pid);
-  const club = me0 ? me0.teamId : null;
+  const who = me0 ? { id: me0.id, teamId: me0.teamId } : null;
   const over = Number(world.season) > Number(state.season);
   if (over) {
     // the summer: their own review, contract and promises; the new season's world comes from the host
@@ -234,9 +249,9 @@ function live(state, world, o) {
   const all = /** @type {any} */ (new Proxy({}, { get: (_t, k) => (typeof k === "string" ? (o.league && o.league[k]) || engine[k] : undefined) }));
   const mvp = all.awardEventMvp;
   const matches = (state.fixtures || [])
-    .filter((/** @type {any} */ f) => f && f.played && !known.has(f.id) && (f.homeId === club || f.awayId === club))
+    .filter((/** @type {any} */ f) => f && f.played && !known.has(f.id) && sideFor(f, who) != null)
     .sort((/** @type {any} */ a, /** @type {any} */ b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
-  const told = matches.map((/** @type {any} */ f) => ({ fixture: f, ...seriesOf(f, /** @type {number} */ (club)), you: afterSeries(state, f, { pid, league: all, rand, log: o.log }) }));
+  const told = matches.map((/** @type {any} */ f) => ({ fixture: f, ...seriesOf(f, /** @type {number} */ (sideFor(f, who))), you: afterSeries(state, f, { pid, league: all, rand, log: o.log }) }));
   // MVP of an event that ended on the host's hub: the bonus is in the member's own contract, so the game works it out
   // here. The award and the news of it came with the world already: those are put back
   if (typeof mvp === "function")
@@ -335,4 +350,4 @@ function lifeOf(state) {
   return l;
 }
 
-module.exports = { sound, SELF, lineOf, asYours, afterSeries, WORLD, OWN, WORLD_PLUGINS, worldOf, lifeOf, settle, live, mine, accept, seriesOf, byId };
+module.exports = { sound, SELF, lineOf, draftSide, asYours, afterSeries, WORLD, OWN, WORLD_PLUGINS, worldOf, lifeOf, settle, live, mine, accept, seriesOf, byId };

@@ -210,7 +210,7 @@ function career(date, historical = { version: 2 }, mode = "player") {
 function boot(t, g) {
   const base = tempDir("rlc-eras-");
   fs.mkdirSync(path.join(base, "builtin", "ranked"), { recursive: true });
-  for (const f of fs.readdirSync(DIR)) fs.copyFileSync(path.join(DIR, f), path.join(base, "builtin", "ranked", f));
+  fs.cpSync(DIR, path.join(base, "builtin", "ranked"), { recursive: true });
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.3.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: g.run, league: g.run }, engine: {}, logger: logger.child("game") }).attach();

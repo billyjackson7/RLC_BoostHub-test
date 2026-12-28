@@ -44,6 +44,7 @@ add_library(rlcc_core STATIC
   src/panels.cpp
   src/caster.cpp
   src/match_length.cpp
+  src/overtime.cpp
   src/coop.cpp
   src/botnames.cpp
   src/report.cpp
@@ -118,6 +119,8 @@ if(RLCC_PLUGIN)
     src/depth.cpp
     src/ingame_game.cpp
     src/matchlen_game.cpp
+    src/crowd_game.cpp
+    src/rumble_game.cpp
     src/botchat_game.cpp
     src/report_game.cpp
     src/nextmatch_game.cpp
