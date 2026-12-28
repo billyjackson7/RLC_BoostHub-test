@@ -16,6 +16,7 @@ const map = require("./decal-map");
 const model = require("./model");
 const gifts = require("./gifts");
 const giftNet = require("./gift-net");
+const giftCodes = require("./gift-codes");
 const { devInstall } = require("../../boot/apply-update");
 
 const PNG_URL = /^data:image\/png;base64,/;
@@ -171,8 +172,8 @@ module.exports = function wrapsMain(ctx, api) {
   ctx.actions.register("giftClip", (p) => {
     const board = require("electron").clipboard;
     if (p && p.word) return board.writeText(special.words().join("\r\n")), { ok: true };
-    const m = /\b(?:BHD(?:[\s-]*[A-Z0-9]{4}){5}|BHR(?:[\s-]*[A-Z0-9]{4}){7})\b/i.exec(String(board.readText() || "").slice(0, 2000));
-    return { ok: !!m, text: m ? m[0] : "" };
+    const text = giftCodes.inText(board.readText());
+    return { ok: !!text, text };
   }, both);
 
   // ---- friends (the coop plugin carries it): what they wear, and the pictures that are not here yet

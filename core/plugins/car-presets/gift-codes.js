@@ -46,6 +46,11 @@ function readText(v) {
   }
   return { kind: "none" };
 }
+/** the code or word in a longer text (a message somebody copied whole); "" when there is none */
+function inText(v) {
+  const m = /\b(?:BHD(?:[\s-]*[A-Z0-9]{4}){5}|BHR(?:[\s-]*[A-Z0-9]{4}){7})\b/i.exec(String(v || "").slice(0, 2000));
+  return m ? m[0] : "";
+}
 /** what the server keeps of a code */
 const hashOf = (code) => sha256("boosthub-gift-code-1:" + bare(code)).toString("hex");
 
@@ -105,4 +110,4 @@ function boxFor(pub, data) {
   return Buffer.concat([eph.getPublicKey(), iv, out, c.getAuthTag()]).toString("base64url");
 }
 
-module.exports = { newCode, readText, hashOf, wordOf, secretOf, account, boxFor };
+module.exports = { newCode, readText, inText, hashOf, wordOf, secretOf, account, boxFor };

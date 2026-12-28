@@ -67,6 +67,10 @@ test("a code: random, readable, a mistake is seen before anybody is asked; an ac
   assert.equal(codes.readText(c.slice(0, -1)).kind, "typo");
   for (const none of ["", null, "hello", access.create("VIP"), "BH-AAAA-BBBB"]) assert.equal(codes.readText(none).kind, "none");
 
+  assert.equal(codes.inText(`Thank you! Your code: ${c}, have fun`), c);
+  assert.equal(codes.inText(codes.wordOf(Buffer.alloc(16, 9)) + "\r\n"), codes.wordOf(Buffer.alloc(16, 9)));
+  for (const none of ["my secret password", "BH-VIP-AAAA-BBBB-CCCC-DDDD", "BHD-AAAA", null]) assert.equal(codes.inText(none), "");
+
   for (const secret of [Buffer.alloc(16), Buffer.alloc(16, 255), crypto.randomBytes(16)]) {
     const word = codes.wordOf(secret);
     assert.match(word, /^BHR(-[2-9A-HJKMNP-Z]{4}){7}$/);
