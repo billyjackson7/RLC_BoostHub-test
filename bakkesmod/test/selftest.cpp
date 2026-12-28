@@ -24,6 +24,7 @@
 #include "match_length.h"
 #include "crowd.h"
 #include "rumble.h"
+#include "overtime.h"
 #include "coop.h"
 #include "report.h"
 #include "next_match.h"
@@ -841,6 +842,74 @@ static void testMatchLength() {
 	CHECK(!shouldApply(120, 300, 300, true, false));       // overtime
 	CHECK(!shouldApply(120, 300, 300, false, true));       // over
 	CHECK(!shouldApply(0, 300, 300, false, false));        // off
+}
+
+static void testOvertime() {
+	using namespace overtime;
+	Clock c;
+	Look l;
+	auto at = [&](int ms, int secs, bool inPlay) {
+		l.now += ms, l.secs = secs, l.inPlay = inPlay;
+		return seconds(c, l);
+	};
+	auto play = [&](int ms, int secs) {
+		float v = 0.f;
+		for (int i = 0; i < ms; i += 200) v = at(200, secs, true);
+		return v;
+	};
+	auto near2 = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+	l.now = 1000;
+
+	// the host: the game time played since overtime was first seen, whatever the game clock says
+	l.played = 312.4f;
+	CHECK(at(200, 0, false) == 0.f && c.source == Source::None);
+	l.overtime = true;
+	CHECK(at(200, 0, false) == 0.f && c.source == Source::Host);
+	l.played = 375.9f;
+	CHECK(near2(at(200, 99, false), 63.5f));
+	l.played = 300.f;
+	CHECK(at(200, 99, true) == 0.f);  // never negative
+
+	// a guest: the played time stands still, the game clock counts up from 1 at the first touch
+	c = Clock{}, l = Look{}, l.now = 1000, l.guest = true;
+	CHECK(at(200, 1, true) == 0.f);
+	l.overtime = true;
+	CHECK(at(200, 1, false) == 0.f);   // what was left of normal time
+	CHECK(at(4000, 0, false) == 0.f && c.source == Source::None);  // the countdown
+	CHECK(at(200, 1, true) == 0.f && c.source == Source::Game);
+	CHECK(at(1000, 2, true) == 1.f && at(1000, 3, true) == 2.f);
+	CHECK(play(10000, 3) == 2.f);      // paused or a replay: the host's clock stands, so does ours
+	CHECK(at(9000, 0, false) == 2.f && at(200, 9, true) == 8.f);  // out and in again: held until the clock is there
+	l.ended = true;
+	CHECK(at(200, 9, false) == 8.f);
+	// the second overtime in a series: from 0 again, also when the time between them was not seen
+	l.ended = false;
+	CHECK(at(200, 0, false) == 0.f && c.source == Source::None && !c.said);
+	CHECK(at(200, 1, true) == 0.f && at(1000, 2, true) == 1.f);
+	l.overtime = false;
+	CHECK(at(200, 300, true) == 0.f && c.source == Source::None && c.secs == -1);
+	l.overtime = true;
+	CHECK(at(200, 0, false) == 0.f && at(200, 1, true) == 0.f);
+
+	// joined during overtime: the right time at once, no jump at the next second
+	c = Clock{};
+	CHECK(at(200, 38, true) == 37.f && c.source == Source::None);
+	CHECK(static_cast<int>(play(800, 38)) == 37);
+	CHECK(at(200, 39, true) == 38.f && c.source == Source::Game);
+
+	// a guest whose game clock never moves: counted here, only while the ball is in play
+	c = Clock{};
+	CHECK(at(200, 0, false) == 0.f && at(3000, 0, false) == 0.f);  // the countdown
+	CHECK(near2(play(4000, 0), 4.f) && c.source == Source::None);
+	CHECK(near2(play(2000, 0), 6.f) && c.source == Source::Local);
+	for (int i = 0; i < 100; i++) at(200, 0, false);               // a pause or a replay of 20 s
+	CHECK(near2(at(200, 0, false), 6.f) && near2(play(1000, 0), 7.f));
+	CHECK(near2(at(30000, 0, true), 8.f));                          // away for 30 s: no jump
+	CHECK(near2(at(-5000, 0, true), 8.f));                          // the PC's clock set back
+	l.ended = true;
+	CHECK(near2(at(200, 0, true), 8.f));                            // over
+	l.ended = false;
+	CHECK(at(200, 0, false) == 0.f && near2(play(1000, 0), 1.f));   // the next one from 0
 }
 
 static void testPanels() {
@@ -2383,6 +2452,7 @@ int main(int argc, char** argv) {
 	testMatchLength();
 	testCrowd();
 	testRumble();
+	testOvertime();
 	testBotNames();
 	testWraps();
 	testMovingDecals();

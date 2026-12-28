@@ -597,7 +597,7 @@ void RLCareerCore::gameMenuStat(void* params) {
 	UnrealStringWrapper n = pri.GetPlayerName();
 	m.who = n.IsNull() ? "" : n.ToString();
 	// the seconds played (GetGameTime is the match's length, the same for every mark)
-	m.t = gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, sw.GetOvertimeTimePlayed());
+	m.t = gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, overtimePlayed(sw));
 	gamemenu::addMark(gmMarks_, m);
 	if (++gmStatsSeen_ <= 3) logLine(std::string("game menu: the game's stat \"") + reflect_->name(p.stat) + "\" of " + m.who);
 }
@@ -888,7 +888,7 @@ void RLCareerCore::gameMenuFrame() {
 			goals.push_back(g);
 		}
 		const size_t before = gmMarks_.size();
-		const float played = gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, sw.GetOvertimeTimePlayed());
+		const float played = gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, overtimePlayed(sw));
         gamemenu::scoreGoals(gmMarks_, gmGoalSeen_, goals, played);
         gamemenu::scoreDetails(gmMarks_, gmCounts_, goals, played, gmLastSpeed_);
         BallWrapper ball = sw.GetBall();
