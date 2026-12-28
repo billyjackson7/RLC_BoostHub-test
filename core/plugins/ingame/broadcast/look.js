@@ -36,7 +36,7 @@ function shift(c, prop, { toHsl, toRgb, clamp }) {
 function own(c, prop, { toHsl, toRgb, clamp }) {
   const [r, g, b, a] = c;
   const [h, s, l] = toHsl(r, g, b);
-  if (h >= 5 && h <= 21 && s > 0.5) {
+  if (h >= 1.5 && h <= 21 && s > 0.5) {
     // a filled one has light writing on it: dark enough for that. Dark writing on coral stays dark
     if (l < 0.2) return [...toRgb(41, 0.6, l), a];
     if (/background/.test(prop) && a > 0.55) return [...toRgb(40, 0.58, clamp(l * 0.55, 0.22, 0.36)), a];

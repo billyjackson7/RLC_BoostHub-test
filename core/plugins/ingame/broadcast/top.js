@@ -36,7 +36,7 @@ module.exports = function activate(ctx) {
     const front = ig.state.front;
     if (front === "home/root" || front === "home/system") return "home";
     if (front.startsWith("home/")) return front.slice(5);
-    if (/^over\.(club|training|locker|begin)/.test(front)) return "club";
+    if (/^(tab\/)?over\.(club|training|locker|begin)/.test(front)) return "club";
     return ig.pageNow().group || "";
   }
   const menus = () => [{ id: "home", title: L("Start", "Home"), badge: 0, run: () => ig.home("root") }, ...ig.rootItems()];

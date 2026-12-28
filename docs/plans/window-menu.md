@@ -181,3 +181,15 @@ The check was stopped before its end: Rocket League was needed. The career ran i
 
 **Tests**: the main suite and the save tests ran without a failure on 5247baf7. Since then beta.30 was merged in (ffcba75b) and
 the controller guard was written: only `test/menu-places.test.js` ran on that. The long co-op files did not run at all.
+
+## 2026-12-28: on today's state, and two designs
+
+Brought onto beta.30 plus the work after it, as one commit. The menu drawn for Rocket League is the same to the pixel as before
+on 38 of 40 pages; the other two differ by the texts of the place (Settings, game menu).
+
+The menu has two designs now, "Standard" and "Broadcast" (made by slipz), in both places. How they are loaded:
+core/kernel/designs.js, how a page is written for both: core/plugins/ingame/PAGES.md, the switch: core/plugins/ingame/design.js.
+
+Seen since, with the real engine in a browser, in the window's look and drawn for Rocket League, in both designs: the main menu,
+load, new career up to its last step, Kick Off up to the preview, the clubhouse, backups, My world, World plus, the browser, and
+every page of a player, a manager, a Road to Pro and an RLCS History career. While a match runs the menu shows "match running".
