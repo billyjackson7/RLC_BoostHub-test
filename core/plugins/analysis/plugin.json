@@ -1,0 +1,38 @@
+{
+  "id": "analysis",
+  "name": "Analyse",
+  "title": { "de": "Analyse", "en": "Analysis" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Die Matches deines Clubs in Zahlen: die letzten fünf auf einen Blick, der Club gegen den Schnitt der Region, Angriff und Abwehr, jeder Spieler, Abschluss und Formkurve. Dazu das Gespräch mit deinem Co-Trainer.",
+    "en": "Your club's matches in numbers: the last five at a glance, the club against the region's average, attack and defence, every player, finishing and trend. And the talk with your assistant coach."
+  },
+  "features": [
+    { "de": "Die letzten fünf Matches: Schüsse, Tore, gehalten, verfehlt, dazu deine Heatmap aus Rocket League", "en": "The last five matches: shots, goals, saved, missed, with your heatmap from Rocket League" },
+    { "de": "Dein Club gegen den Schnitt der Region", "en": "Your club against the region's average" },
+    { "de": "Jeder Spieler: Platz in der Region, Formkurve, in Siegen und Niederlagen", "en": "Every player: place in the region, trend, in wins and losses" },
+    { "de": "Vergleiche als Bild: Angriff und Abwehr, Abschluss, Paraden, Rating und Punkte, Anteile", "en": "Comparisons as a picture: attack and defence, finishing, saves, rating and points, shares" },
+    { "de": "Gespräch mit dem Co-Trainer: was auffällt und was ihr tun könnt, mit einem Druck umgesetzt", "en": "Talk with the assistant coach: what stands out and what to do about it, done with one press" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "auto",
+      "type": "boolean",
+      "default": false,
+      "scope": "save",
+      "label": { "de": "Co-Trainer setzt seinen Vorschlag selbst um", "en": "Assistant coach does his suggestion himself" },
+      "description": {
+        "de": "Nach jeder Serie macht er seinen ersten Vorschlag gleich selbst: mehr Training für einen Spieler oder ein Wechsel in der Aufstellung. Nur in Manager-Karrieren mit Co-Trainer.",
+        "en": "After every series he does his first suggestion himself: more training for a player or a change in the line-up. Only in manager careers with an assistant coach."
+      }
+    }
+  ]
+}

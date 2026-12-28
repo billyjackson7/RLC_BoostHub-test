@@ -283,7 +283,9 @@ module.exports = function activate(ctx) {
   const letter = (gr) => String(gr.prefix || "").slice(-1);
   const groupTable = (e, gr, from, count, short) => {
     const rows = groupRows(e, gr);
-    const zone = (i) => call("groupZone", e, i);
+    // (another format: as many as go through)
+    const st = e.fmt ? (e.stages || [])[e.at] || {} : null;
+    const zone = (i) => (st ? (st.each && i < st.each ? "up" : null) : call("groupZone", e, i));
     return ig.table(
       short ? [{ label: "#", w: "34px" }, { label: L("Team", "Team"), left: true, w: "1fr" }, { label: L("Serien", "Series"), w: "80px" }, { label: L("Pkt", "Pts"), w: "56px" }] : [{ label: "#", w: "34px" }, { label: L("Team", "Team"), left: true, w: "1fr" }, { label: L("Serien", "Series"), w: "84px" }, { label: L("Spiele", "Games"), w: "84px" }, { label: L("Tore", "Goals"), w: "84px" }, { label: L("Pkt", "Pts"), w: "56px" }],
       rows.slice(from || 0, (from || 0) + (count || 99)).map((r, k) => {
@@ -347,7 +349,7 @@ module.exports = function activate(ctx) {
     const top = x.stage === "done" ? (x.standings && x.standings.length ? x.standings.map((r) => ({ id: r.teamId, p: r.placement, prize: r.prize })) : (x.placings || []).map((r) => ({ id: r.teamId, p: r.place, prize: r.prize }))).slice(0, 4) : [];
     const group = x.stage === "groups" ? (x.groups || []).find((gr) => (gr.seeds || []).some((id) => mineIn(x, id))) || (x.groups || [])[0] : null;
     const semis = x.stage === "playoffs" ? slotsOf(x).filter((s) => s.teamA != null && s.teamB != null).slice(-4) : [];
-    const past = ig.history && ig.history.is(x);
+    const past = x.key && ig.history && ig.history.is(x);
     const w = !e.duel && x.stage === "pending" && !past ? wayTo() : null;
     return [
       ig.panel(
@@ -360,7 +362,7 @@ module.exports = function activate(ctx) {
         share && share.win ? ig.kv([[L("Dein Anteil beim Sieg", "Your share for winning"), cash(share.win)], share.top4 ? [L("Dein Anteil in den Top 4", "Your share in the top 4"), cash(share.top4)] : null]) : null,
         e.duel ? ig.kv([[L("Meldung", "Entry"), e.m.entryName || t(L("Nicht gemeldet", "Not entered"))], x.pool ? [L("Preisgeld", "Prize money"), cash(x.pool)] : (e.m[x.kind] || {}).pool ? [L("Preisgeld", "Prize money"), cash(e.m[x.kind].pool)] : null]) : null
       ),
-      group ? ig.panel(t(L("Gruppe {g}", "Group {g}"), { g: letter(group) }), groupTable(x, group, 0, 8, true)) : null,
+      group ? ig.panel(x.fmt && x.stages[x.at].t === "swiss" ? "Swiss" : t(L("Gruppe {g}", "Group {g}"), { g: letter(group) }), groupTable(x, group, 0, 8, true)) : null,
       semis.length ? ig.panel(L("Playoffs", "Playoffs"), h("div", { class: "c-mini" }, semis.map((s) => miniMatch(x, s)))) : null,
       w ? wayPanel(w) : null,
       past ? ig.history.about(x, { team: club, season: C().season, events: events() }).slice(x.championId != null ? 1 : 0) : null,
@@ -388,7 +390,8 @@ module.exports = function activate(ctx) {
         const fin = both.find((x) => x !== ev);
         return [
           (ev.groups || []).length ? { id: "groups", title: L("Gruppen", "Groups") } : null,
-          { id: "tree", title: L("Playoffs", "Playoffs") },
+          // (another format's bracket is drawn by p-history.js; with RLCS History switched off the tables are what is left)
+          ev.fmt ? null : { id: "tree", title: L("Playoffs", "Playoffs") },
           (ev.standings || []).length || (ev.placings || []).length || (ev.field || []).length ? { id: "table", title: ev.stage === "done" ? L("Endstand", "Final standings") : L("Teilnehmer", "Field") } : null,
           fin ? { id: "fin", title: L("Finals", "Finals") } : null,
           e.duel && e.m.winners && e.m.winners.length ? { id: "champs", title: L("Regionalsieger", "Regional champions") } : null,
@@ -471,7 +474,11 @@ module.exports = function activate(ctx) {
     return [ig.panel(L("Sieger", "Champion"), h("div", { class: "c-champ" }, mark(club(id)), h("b", null, nameOf(club(id))), mvp ? h("small", null, "MVP · " + mvp.name) : null))];
   };
 
-  ig.comp = { bracket, match, mark, nameOf, day, days, place, standing, showClub, matchPage: (/** @type {any} */ f) => matchPage(f) };
+  ig.comp = {
+    bracket, match, mark, nameOf, day, days, place, standing, showClub, seasonCup, tag, btns, matchPage: (/** @type {any} */ f) => matchPage(f),
+    // hosting's controls, for the fixed events of the season (p-formats.js)
+    form: { edit: (/** @type {any} */ page, /** @type {any} */ m) => formatEdit(page, m), step: (/** @type {any[]} */ ...a) => stepRow(...a), opts: (/** @type {any[]} */ ...a) => optRow(...a), sw: (/** @type {any[]} */ ...a) => swRow(...a) },
+  };
 
   // ------------------------------------------------------------------ one match
 
@@ -1215,7 +1222,7 @@ module.exports = function activate(ctx) {
       head: (e) => e.head,
       row: (e) => (e.sea ? seaRow(e.sea) : eventRow(e)),
       run: (e) => (e.sea ? seaOpen(page, e.sea, e.sea.turn ? "teams" : "") : page.open(eventPage(page, e))),
-      detail: (e) => (e.sea ? seaDetail(page, e.sea) : [...eventDetail(e).filter(Boolean), btns(ig.btn2("comp/ev/open", "bracket", L("Tableau ansehen", "View bracket"), () => page.open(eventPage(page, e))), e.duel && e.m.canChange && !S().duels.playerCareer ? ig.btn2("comp/ev/entry", "edit", e.m.entry ? L("Meldung ändern", "Change entry") : L("Melden", "Enter"), () => page.open(entryPage(page, e))) : null)]),
+      detail: (e) => (e.sea ? seaDetail(page, e.sea) : [...eventDetail(e).filter(Boolean), btns(ig.btn2("comp/ev/open", "bracket", L("Tableau ansehen", "View bracket"), () => page.open(eventPage(page, e))), !e.duel && ig.formats && ig.formats.on(e.kind) ? ig.btn2("comp/ev/format", "edit", L("Format ändern", "Change format"), () => ig.formats.open(page, e)) : null, e.duel && e.m.canChange && !S().duels.playerCareer ? ig.btn2("comp/ev/entry", "edit", e.m.entry ? L("Meldung ändern", "Change entry") : L("Melden", "Enter"), () => page.open(entryPage(page, e))) : null)]),
     });
     const rowOf = (key) => [...ld.list.querySelectorAll("[data-focus-key]")].find((b) => b.dataset.focusKey === `${l.id}/${key}`);
     // the event that runs or comes next is where the page opens
@@ -1283,12 +1290,13 @@ module.exports = function activate(ctx) {
     action: (a, page) => {
       const n = a === "aux" ? -1 : a === "aux2" ? 1 : 0;
       if (!n) return false;
-      if (page.part === "events") return n < 0 && seaHasMid() ? (page.open(midweekPage()), true) : false;
+      if (page.part === "events" && n > 0) return ig.formats && ig.formats.on() ? (ig.formats.open(page), true) : false;
+      if (page.part === "events") return seaHasMid() ? (page.open(midweekPage()), true) : false;
       if (page.part === "cal") return (cal.month += n), (cal.day = ""), page.draw(), true;
       if (page.part === "rank") return turnRegion(page, n), true;
       return false;
     },
-    hints: (v, part) => (part === "events" ? (seaHasMid() ? [["aux", L("Midweek Series", "Midweek Series")]] : []) : part === "cal" ? [["aux", L("Monat zurück", "Previous month")], ["aux2", L("Monat vor", "Next month")]] : part === "rank" ? [["aux", L("Region zurück", "Previous region")], ["aux2", L("Region vor", "Next region")]] : []),
+    hints: (v, part) => (part === "events" ? [...(seaHasMid() ? [["aux", L("Midweek Series", "Midweek Series")]] : []), ...(ig.formats && ig.formats.on() ? [["aux2", L("Formate", "Formats")]] : [])] : part === "cal" ? [["aux", L("Monat zurück", "Previous month")], ["aux2", L("Monat vor", "Next month")]] : part === "rank" ? [["aux", L("Region zurück", "Previous region")], ["aux2", L("Region vor", "Next region")]] : []),
     back: (page) => {
       // from a day's buttons back to the day
       const c = ctx.focus.current;
@@ -1795,6 +1803,8 @@ module.exports = function activate(ctx) {
       return { title: t(L("Gruppe {g}", "Group {g}"), { g: gr.letter }), sub: ev.name, full: [bracket({ id: "comp/ewcg", cols: [col(L("Runde 1", "Round 1"), ["open1", "open2", "open3", "open4"]), col(L("Runde 2", "Round 2"), ["win1", "win2", "elim1", "elim2"]), col(L("Entscheidung", "Deciders"), ["dec1", "dec2"])] })] };
     },
   });
+  /** an EWC with a format of its own, as its stages (p-history.js); null when it has none or is not drawn */
+  const ewcOwn = (page, ev) => (ev && ev.fmt && ig.history ? ig.history.eventPage(page, { ...ev, slots: ev.matches, groups: ev.parts, standings: [], fmt: 1 }, { fixtures: () => C().fixtures || [], team: club, me: me(), season: C().season, events: [] }) : null);
   own("ewc.view", {
     place: "cups",
     mid: true,
@@ -1807,6 +1817,8 @@ module.exports = function activate(ctx) {
     parts: () => {
       const v = E().view();
       const lcq = v && v.events.find((e) => e.key === "lcq");
+      const own = v && ewcOwn(null, v.events.find((e) => e.key === "ewc"));
+      if (own) return [{ id: "field", title: L("Teilnehmer", "Field") }, lcq && lcq.stage !== "skipped" ? { id: "lcq", title: "LCQ" } : null, ...own.parts().filter((x) => x.id !== "table"), { id: "prizes", title: L("Preisgeld", "Prize money") }].filter(Boolean);
       return [{ id: "field", title: L("Teilnehmer", "Field") }, lcq && lcq.stage !== "skipped" ? { id: "lcq", title: "LCQ" } : null, { id: "groups", title: L("Gruppen", "Groups") }, { id: "playoffs", title: L("Playoffs", "Playoffs") }, { id: "prizes", title: L("Preisgeld", "Prize money") }].filter(Boolean);
     },
     view: (x, part, page) => {
@@ -1817,8 +1829,9 @@ module.exports = function activate(ctx) {
       // it opens where the event stands
       if (!page.started) {
         page.started = true;
-        page.part = part = E().defaultSub(v);
+        page.part = part = ewc.fmt ? (ewcOwn(page, ewc) || { part: "field" }).part : E().defaultSub(v);
       }
+      if (ewc.fmt && !["field", "lcq", "prizes"].includes(part)) return { ...ewcOwn(page, ewc).view(null, part), title: undefined, sub: undefined };
       const my = v.me || {};
       const said = my.status === "done" ? (my.place === 1 ? t(L("Weltmeister!", "World champions!")) : t(L("Platz {p}", "Finished {p}"), { p: place(my.place) })) : t((E().MY[my.status] || E().MY.later)[0]);
       const facts = ig.panel(null, h("div", { class: "c-evhead" }, cup("EWC"), h("div", null, h("b", null, ewc.name || "EWC"), h("small", null, E().dateRange(ewc)))), ig.kv([[L("Termin", "Dates"), E().dateRange(ewc)], [L("Preisgeld", "Prize pool"), cash(ewc.pool)], [L("Sieger", "Winner"), cash((ewc.prizes[0] || {}).money)], [L("Vorstand", "Board"), t(L("Bonusziel: Titel", "Bonus target: title"))], lcq && lcq.stage !== "skipped" ? ["LCQ", E().dateRange(lcq)] : null]), lcq && lcq.stage === "skipped" ? ig.line(L("Diese Saison ohne LCQ: der nächste Club nach RLCS-Punkten bekommt den letzten Platz.", "No LCQ this season: the next club by RLCS points gets the last place."), "dim") : null);
@@ -2186,17 +2199,25 @@ module.exports = function activate(ctx) {
     },
   });
   const stagesPanel = () => (W.pv && W.pv.stages ? ig.panel(L("Ablauf", "Stages"), h("div", { class: "c-top" }, W.pv.stages.map((s) => h("div", null, h("b", null, word(X().STAGE_KEY, s.key), h("i", null, TR().stageText(s))), h("small", null, t(s.days === 1 ? L("1 Tag", "1 day") : L("{n} Tage", "{n} days"), { n: s.days }))))), W.pv.warnings.length ? W.pv.warnings.map((w) => ig.line(w.text, "c-gold")) : null) : null);
-  const formatEdit = (page) => ({
+  /**
+   * Format and series lengths. Hosting uses it, and the fixed events of the season (p-formats.js) with an `m` of their own:
+   * cfg(), set(page, fn), name(), stages() the panel, then() "as in the RLCS" { title, sub, on, run } on top of the list,
+   * rlcs: the RLCS bracket as a playoff, keys: the series lengths there are, bo: a line above them
+   */
+  const hostForm = { cfg: () => W.cfg, set, name: theName, stages: () => stagesPanel(), seeding: true };
+  const formatEdit = (page, m = hostForm) => ({
     title: L("Format", "Format"),
     parts: [{ id: "type", title: L("Format", "Format") }, { id: "bo", title: L("Serien", "Series") }],
     view: (v, part) => {
-      const c = W.cfg;
+      const c = m.cfg();
       const f = c.format;
-      const F = (fn) => set(page, (x) => fn(x.format));
-      const base = { title: L("Format", "Format"), sub: theName() };
+      const F = (fn) => m.set(page, (x) => fn(x.format));
+      const base = { title: L("Format", "Format"), sub: m.name() };
+      const top = m.then ? m.then() : null;
       if (part === "bo") {
-        const rows = [f.type === "open" ? ["qualifier", L("Qualifikation", "Qualifier")] : null, f.type === "groups" || f.type === "league" ? ["groups", L("Gruppen", "Groups")] : null, f.type === "swiss" || f.type === "open" ? ["swiss", "Swiss"] : null, ...(f.type !== "league" ? [["playoffs", L("Playoff-Runden", "Playoff rounds")], ["semi", L("Halbfinals", "Semi-finals")], ["final", L("Final", "Final")]] : [])].filter(Boolean);
-        return { ...base, left: { nodes: [ig.panel(null, rows.map(([k, label]) => h("div", { class: "c-boline" }, h("span", null, text(label)), optRow("comp/w/bo/" + k, [1, 3, 5, 7].map((n) => ({ id: n, title: "Bo" + n })), c.bo[k], (n) => set(page, (x) => (x.bo[k] = n))))))] }, right: { nodes: [stagesPanel()] } };
+        const all = { qualifier: L("Qualifikation", "Qualifier"), groups: L("Gruppen", "Groups"), swiss: "Swiss", playoffs: L("Playoff-Runden", "Playoff rounds"), semi: L("Halbfinals", "Semi-finals"), final: L("Final", "Final") };
+        const rows = m.keys && m.keys() ? m.keys().map((k) => [k, all[k]]) : [f.type === "open" ? ["qualifier", L("Qualifikation", "Qualifier")] : null, f.type === "groups" || f.type === "league" ? ["groups", L("Gruppen", "Groups")] : null, f.type === "swiss" || f.type === "open" ? ["swiss", "Swiss"] : null, ...(f.type !== "league" ? [["playoffs", L("Playoff-Runden", "Playoff rounds")], ["semi", L("Halbfinals", "Semi-finals")], ["final", L("Final", "Final")]] : [])].filter(Boolean);
+        return { ...base, left: { nodes: [m.bo ? m.bo() : null, ig.panel(null, rows.map(([k, label]) => h("div", { class: "c-boline" }, h("span", null, text(label)), optRow("comp/w/bo/" + k, [1, 3, 5, 7].map((n) => ({ id: n, title: "Bo" + n })), c.bo[k], (n) => m.set(page, (x) => (x.bo[k] = n))))))] }, right: { nodes: [m.stages()] } };
       }
       const off = (k) => (k === "swiss" && c.size < 8) || (k === "open" && c.size < 32) || (k === "league" && c.size > 10);
       const po = f.type === "groups" || f.type === "swiss" || f.type === "open";
@@ -2205,17 +2226,17 @@ module.exports = function activate(ctx) {
       const adv = Math.max(1, Math.ceil(c.size / f.groups) - 1);
       return {
         ...base,
-        left: { nodes: [h("div", { class: "g-cards g-rows" }, ["se", "de", "groups", "swiss", "open", "league"].map((k, i) => ig.row({ key: "comp/w/f/" + k, i, first: f.type === k, cls: f.type === k ? "c-chosen" : "", off: off(k), title: X().FORMAT[k], sub: X().FORMAT_SHORT[k], side: f.type === k ? ctx.icon("check", 24) : null, run: () => F((x) => (x.type = k)) })))] },
+        left: { nodes: [h("div", { class: "g-cards g-rows" }, top ? ig.row({ key: "comp/w/f/then", i: 0, first: top.on, cls: top.on ? "c-chosen" : "", title: top.title, sub: top.sub, side: top.on ? ctx.icon("check", 24) : null, run: top.run }) : null, m.whole === false ? null : ["se", "de", "groups", "swiss", "open", "league"].map((k, i) => { const on = f.type === k && !(top && top.on); return ig.row({ key: "comp/w/f/" + k, i, first: on, cls: on ? "c-chosen" : "", off: off(k), title: X().FORMAT[k], sub: X().FORMAT_SHORT[k], side: on ? ctx.icon("check", 24) : null, run: () => F((x) => (x.type = k)) }); }))] },
         right: {
-          nodes: [ig.scroll("comp/w/fo",
+          nodes: top && top.on && top.alone ? [m.stages()] : [ig.scroll("comp/w/fo",
             ig.panel(null, ig.line(X().FORMAT_HINT[f.type], "dim"),
               f.type === "groups" ? [optRow("comp/w/gk", [{ id: "rr", title: L("Jeder gegen jeden", "Round robin") }, { id: "gsl", title: "GSL" }], f.groupKind, (k) => F((x) => (x.groupKind = k))), stepRow("comp/w/gn", L("Gruppen", "Groups"), f.groups, () => F((x) => (x.groups = clampTo(x.groups - 1, 1, Math.max(1, Math.floor(c.size / 3))))), () => F((x) => (x.groups = clampTo(x.groups + 1, 1, Math.max(1, Math.floor(c.size / 3)))))), f.groupKind === "rr" ? stepRow("comp/w/ga", L("Weiter pro Gruppe", "Through per group"), f.advance, () => F((x) => (x.advance = clampTo(x.advance - 1, 1, adv))), () => F((x) => (x.advance = clampTo(x.advance + 1, 1, adv)))) : null] : null,
               f.type === "swiss" || f.type === "open" ? [stepRow("comp/w/sw", L("Siege bis weiter", "Wins to go through"), f.wins, () => F((x) => (x.wins = clampTo(x.wins - 1, 2, 4))), () => F((x) => (x.wins = clampTo(x.wins + 1, 2, 4)))), stepRow("comp/w/sl", L("Niederlagen bis raus", "Losses to go out"), f.losses, () => F((x) => (x.losses = clampTo(x.losses - 1, 2, 4))), () => F((x) => (x.losses = clampTo(x.losses + 1, 2, 4))))] : null,
               f.type === "open" ? optRow("comp/w/cut", [8, 16, 32].filter((n) => n < c.size).map((n) => ({ id: n, title: t(L("Quali auf {n}", "Qualifier to {n}"), { n }) })), f.cutTo, (n) => F((x) => (x.cutTo = n))) : null,
-              po ? [h("span", { class: "g-k" }, t(L("Playoffs", "Playoffs"))), optRow("comp/w/po", [{ id: "se", title: L("K.-o.", "Knockout") }, { id: "de", title: L("Upper + Lower", "Upper + lower") }], f.playoff, (k) => F((x) => (x.playoff = k)))] : null,
-              h("span", { class: "g-k" }, t(L("Setzliste", "Seeding"))), optRow("comp/w/seed", Object.keys(X().SEEDING).map((k) => ({ id: k, title: X().SEEDING[k] })), c.seeding, (k) => set(page, (x) => (x.seeding = k), false))),
+              po ? [h("span", { class: "g-k" }, t(L("Playoffs", "Playoffs"))), optRow("comp/w/po", [m.rlcs ? { id: "rlcs", title: "RLCS", off: !m.rlcs() } : null, { id: "se", title: L("K.-o.", "Knockout") }, { id: "de", title: L("Upper + Lower", "Upper + lower") }].filter(Boolean), f.playoff, (k) => F((x) => (x.playoff = k)))] : null,
+              !m.seeding ? null : [h("span", { class: "g-k" }, t(L("Setzliste", "Seeding"))), optRow("comp/w/seed", Object.keys(X().SEEDING).map((k) => ({ id: k, title: X().SEEDING[k] })), c.seeding, (k) => set(page, (x) => (x.seeding = k), false))]),
             (po && f.playoff === "se") || f.type === "se" ? three() : (po && f.playoff === "de") || f.type === "de" ? again() : null,
-            stagesPanel())],
+            m.stages())],
         },
       };
     },

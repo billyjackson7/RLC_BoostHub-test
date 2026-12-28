@@ -1,0 +1,51 @@
+{
+  "id": "crowd",
+  "name": "Publikum",
+  "title": { "de": "Publikum bei LAN-Events", "en": "Crowd at LAN events" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Bei Majors, der WM, dem EWC und anderen LAN-Turnieren ist das Publikum von Rocket League lauter zu hören. Aus: Es bleibt, wie du es in Rocket League eingestellt hast.",
+    "en": "At Majors, the World Championship, the EWC and other LAN tournaments you hear Rocket League's crowd louder. Off: it stays as you set it in Rocket League."
+  },
+  "features": [
+    { "de": "Das echte Publikum von Rocket League: es raunt, wird bei Chancen lauter und jubelt bei Toren und am Ende", "en": "Rocket League's real crowd: it murmurs, gets louder at chances and cheers at goals and at the end" },
+    { "de": "Auf Wunsch nur bei LAN-Events: in Online-Cups und Ranked ist es dann still", "en": "Only at LAN events if you like: online cups and ranked are silent then" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "mode",
+      "type": "select",
+      "default": "off",
+      "label": { "de": "Publikum bei LAN-Events", "en": "Crowd at LAN events" },
+      "description": {
+        "de": "Majors, WM, EWC und andere LAN-Turniere. Braucht BakkesMod. Deine Einstellung in Rocket League bleibt, wie sie ist.",
+        "en": "Majors, the World Championship, the EWC and other LAN tournaments. Needs BakkesMod. Your setting in Rocket League stays as it is."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "louder", "label": { "de": "Lauter", "en": "Louder" } },
+        { "value": "only", "label": { "de": "Nur dort, sonst still", "en": "Only there, silent elsewhere" } }
+      ]
+    },
+    {
+      "key": "volume",
+      "type": "number",
+      "min": 25,
+      "max": 200,
+      "step": 25,
+      "default": 125,
+      "label": { "de": "Lautstärke des Publikums (%)", "en": "Crowd volume (%)" },
+      "description": {
+        "de": "100 ist so laut, wie es in Rocket League höchstens geht. Der Jubel bei Toren wird nie lauter als das.",
+        "en": "100 is as loud as Rocket League itself can go. The cheers at goals never get louder than that."
+      }
+    }
+  ]
+}

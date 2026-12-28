@@ -60,7 +60,7 @@ function makeEvent(state, plan, id, index) {
   if (isQualifier(ev)) ev.qualifier = 1;
   if (world) ev.international = true;
   if (plan.lan) Object.assign(ev, { lan: true, city: plan.city || null });
-  if (plan.slots) ev.regionSlots = Object.fromEntries(Object.entries(plan.slots).filter(([r]) => r !== "*").map(([r, s]) => [r, s.take]));
+  if (plan.slots) ev.regionSlots = placesOf(plan);
   // where its clubs come from, for the pages ("Top 8 go to ...")
   const refs = [...list(plan.field), ...Object.values(plan.slots || {}).flatMap((s) => [s, s.and])].filter(Boolean);
   const entries = refs.filter((r) => r.from).map((r) => ({ from: r.from, take: r.take, ...(r.skip ? { skip: r.skip } : {}) }));
@@ -69,6 +69,9 @@ function makeEvent(state, plan, id, index) {
   if (points.length) ev.pointsFrom = points;
   return ev;
 }
+
+/** the places of an international event as the pages know them: { region: places } */
+const placesOf = (plan) => Object.fromEntries(Object.entries(plan.slots).filter(([r]) => r !== "*").map(([r, s]) => [r, s.take]));
 
 /** begin the season the career has reached: people, clubs, calendar */
 function begin(state, id, game) {
@@ -342,7 +345,7 @@ function play(state, ev, game) {
     dateOf: (day) => later(addDays(ev.startDate, day), state.currentDate),
     fixture: (id) => byId().get(id) || null,
     create(m, date) {
-      if (preset && !m.sets) m.bestOf = game.ev.bestOfFor(ev.kind, m.stage, state.seriesLength) || m.bestOf;
+      if (preset && !m.sets && !ev.ownLengths) m.bestOf = game.ev.bestOfFor(ev.kind, m.stage, state.seriesLength) || m.bestOf;
       const f = E.makeFixture(state, ev, m, { eventId: ev.id, date, round: m.round || 0, ...(quiet(m.k) ? { qualifier: 1 } : {}), ...(m.allGames && !preset ? { historicalGames: m.bestOf } : {}) });
       byId().set(f.id, f);
       return f;
@@ -416,8 +419,16 @@ function progress(state, game) {
     for (const ev of state.events) {
       if (ev.stage === "done" || (ev.phase || 0) > (h.phase || 0)) continue;
       if (ev.stage === "pending") {
-        const plan = planOf(state, ev);
+        let plan = planOf(state, ev);
         if (!plan || state.currentDate < addDays(ev.startDate, -DRAW) || !ready(state, plan)) continue;
+        // (the player changed how it is played: plugin event-formats)
+        const own = game.edited ? game.edited(state, ev, plan) : null;
+        if (own) {
+          plan = own.plan;
+          ev.stages = plan.stages.map((s) => ({ ...s }));
+          if (plan.slots) ev.regionSlots = placesOf(plan);
+          if (own.lengths) ev.ownLengths = 1;
+        }
         ev.field = fieldOf(state, plan);
         // (the first stage drawn has the letter A: stages.js)
         if (!ev.qualifier && opensWide(ev, ev.field.length)) ev.qualifierStage = "A";

@@ -1,0 +1,24 @@
+{
+  "id": "event-formats",
+  "name": "Event-Formate",
+  "title": { "de": "Event-Formate", "en": "Event formats" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Opens, Majors, Last Chance Qualifier, Weltmeisterschaft und Esports World Cup selbst einstellen: Format, Playoffs, Serienlängen, Anzahl Teams und die Startplätze jeder Region, von Hand oder nach Stärke.",
+    "en": "Set up the Opens, Majors, Last Chance Qualifier, World Championship and Esports World Cup yourself: format, playoffs, series lengths, number of teams and the places of every region, by hand or by strength."
+  },
+  "features": [
+    { "de": "Dieselben Formate wie beim Ausrichten eines Turniers, dazu das RLCS-Bracket", "en": "The same formats as when you host a tournament, and the RLCS bracket" },
+    { "de": "Startplätze pro Region, von Hand oder nach den Ergebnissen der letzten Saison", "en": "Places per region, by hand or by the results of the last season" },
+    { "de": "Gilt ab der nächsten Saison oder für Events, die noch nicht ausgelost sind", "en": "Counts from the next season on, or for events that are not drawn yet" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["event-formats"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true
+}

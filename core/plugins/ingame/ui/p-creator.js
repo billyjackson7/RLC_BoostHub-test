@@ -134,10 +134,11 @@ module.exports = function activate(ctx) {
   });
 
   const recordRow = (v, page) => ig.row({ key: "cl/on", first: !v.clips.length, art: ctx.icon("pulse", 30), title: L("Matches aufnehmen", "Record matches"), sub: v.problem || (v.on ? L("Nur Rocket League, nur Matches des Hubs", "Only Rocket League, only the hub's matches") : L("Tore und Paraden werden zu Clips", "Goals and saves become clips")), side: h("i", { class: ["c-switch", v.on && "on"] }), off: !v.available, run: () => act(page, "record", { on: !v.on }) });
+  const replayRow = (page) => ig.row({ key: "cl/replays", art: ctx.icon("forward", 30), title: L("Replays öffnen", "Open replays"), sub: L("Der Ordner mit den Replays deiner Matches", "The folder with the replays of your matches"), run: () => act(page, "replays") });
   const film = (parts) => h("div", { class: "g-panel g-glass cc-film" }, X().player(parts));
 
   function clips(v, page) {
-    if (!v.clips.length) return { left: { nodes: h("div", { class: "g-cards g-rows" }, recordRow(v, page)) }, right: { nodes: ig.empty("play", L("Noch keine Clips", "No clips yet"), v.on ? L("Spiel ein Match: Deine Tore und Paraden landen hier.", "Play a match: your goals and saves land here.") : L("Schalte die Aufnahme ein und spiel ein Match.", "Switch the recording on and play a match.")) } };
+    if (!v.clips.length) return { left: { nodes: h("div", { class: "g-cards g-rows" }, recordRow(v, page), replayRow(page)) }, right: { nodes: ig.empty("play", L("Noch keine Clips", "No clips yet"), v.on ? L("Spiel ein Match: Deine Tore und Paraden landen hier.", "Play a match: your goals and saves land here.") : L("Schalte die Aufnahme ein und spiel ein Match.", "Switch the recording on and play a match.")) } };
     const take = (c) => ((list = list.includes(c.id) ? list.filter((x) => x !== c.id) : list.length < v.limits.max ? list.concat(c.id) : list), page.draw());
     const del = async (c) => (await ask(L("Clip löschen?", "Delete the clip?"), L("Er ist dann weg.", "It is gone then."), L("Löschen", "Delete"), "danger")) && act(page, "delete", { id: c.id }, L("Gelöscht", "Deleted"));
     const ld = ig.listDetail({
@@ -147,7 +148,7 @@ module.exports = function activate(ctx) {
       run: take,
     });
     return {
-      left: { nodes: [h("div", { class: "g-cards g-rows" }, recordRow(v, page)), ig.scroll("cl/clips", ld.list)] },
+      left: { nodes: [h("div", { class: "g-cards g-rows" }, recordRow(v, page), replayRow(page)), ig.scroll("cl/clips", ld.list)] },
       right: { nodes: ld.detail },
       bar: { say: [list.length ? t(L("{n} für die Montage gewählt", "{n} chosen for the montage"), { n: list.length }) : t(L("Clips wählen", "Choose clips"))], cta: { key: "cl/next", icon: "forward", title: L("Zur Montage", "To the montage"), off: list.length < v.limits.min, run: () => page.go("make") }, more: [ig.btn2("cl/best", "star", L("Beste wählen", "Choose the best"), () => ((list = v.best.slice()), page.draw()))] },
     };

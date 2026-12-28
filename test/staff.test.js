@@ -643,3 +643,90 @@ test("small start: a new manager career gets one scout from the game, not three"
 });
 
 module.exports = { makeState, makeLeague, boot, day, between };
+
+// ------------------------------------------------------------------ people: experience, contracts, candidates (issue 149)
+
+const PEOPLE = require("../core/plugins/staff/people");
+/** the season that was set begins (the fake game does not count them): the staff's hook on the game's own function */
+const turn = (g) => g.engine.startNextSeason(g.state, () => 0);
+
+test("people: experience comes with the work, makes a role stronger and stops at five", () => {
+  const m = { exp: 0 };
+  let n = 0;
+  while (PEOPLE.expOf(m) < PEOPLE.MAX && n < 1000) (n++, PEOPLE.work(m, 1, PEOPLE.XP.series));
+  assert.equal(n, 100, "a tier I member needs a hundred series for all five");
+  assert.equal(PEOPLE.work(m, 1, 500), false);
+  assert.ok(Math.abs(PEOPLE.factor(5) - 1.2) < 1e-9 && PEOPLE.factor(0) === 1 && PEOPLE.factor(undefined) === 1);
+  for (const role of R.ROLES) for (const tier of [1, 2]) for (const k of role.scaled || []) assert.ok(R.effectOf(role.key, tier, PEOPLE.factor(5))[k] < R.effectOf(role.key, tier + 1)[k] + 1e-9, `${role.key} ${k}: a higher tier is worth more than all experience`);
+});
+
+test("people: a running career's staff stays as it is: same effect, same wage, no end, nothing to pay", async () => {
+  const g = boot();
+  g.state.staff.push({ id: 7, role: "physio", name: "Old Friend", wage: 300, tier: 2 });
+  const before = JSON.stringify(g.state.staff);
+  const v = await g.call("staff", "view");
+  const old = v.roles.find((r) => r.key === "physio").hired[0];
+  assert.deepEqual([old.left, old.severance, old.exp, old.wage], [null, 0, 0, 300]);
+  assert.equal(JSON.stringify(old.effect), JSON.stringify(v.roles.find((r) => r.key === "physio").tiers[1].effect));
+  for (let s = 2; s < 9; s++) (g.state.season = s), turn(g);
+  assert.equal(JSON.stringify(g.state.staff), before, "seven seasons later still here at the same wage");
+  const money = g.state.teams[0].budget;
+  assert.equal((await g.call("staff", "fire", { id: 7 })).ok, true);
+  assert.equal(g.state.teams[0].budget, money);
+});
+
+test("people: three candidates a month, and who is hired is who was chosen", async () => {
+  const g = boot();
+  const of = async () => (await g.call("staff", "view")).roles.find((r) => r.key === "engineer").tiers[0];
+  const x = await of();
+  assert.equal(x.people.length, 3);
+  assert.equal(new Set(x.people.map((c) => c.name)).size, 3);
+  assert.deepEqual((await of()).people, x.people, "the same all month");
+  for (const c of x.people) assert.ok(c.wage >= x.wage * 0.9 && c.wage <= x.wage * 1.25, "his price goes with his experience");
+  assert.equal((await g.call("staff", "hire", { role: "engineer", tier: 1, candidate: 1, name: "Somebody Else" })).ok, false);
+  const c = x.people[1];
+  assert.equal((await g.call("staff", "hire", { role: "engineer", tier: 1, candidate: c.i, name: c.name, seasons: 4 })).ok, true);
+  const m = g.state.staff.find((y) => y.role === "engineer");
+  assert.deepEqual([m.name, m.wage, m.exp || 0, m.ends], [c.name, c.wage, c.exp, (g.state.season || 1) + 3]);
+  g.state.currentDate = "2026-02-02";
+  assert.notDeepEqual((await g.call("staff", "view")).roles.find((r) => r.key === "physio").tiers[0].people.length, 0);
+});
+
+test("people: a contract that ends goes on by itself; without that the manager renews or he leaves", async () => {
+  const g = boot();
+  g.state.season = 1;
+  await g.call("staff", "hire", { role: "physio", tier: 1, seasons: 1 });
+  const m = g.state.staff.find((x) => x.role === "physio");
+  m.exp = 5;
+  g.state.season = 2;
+  turn(g);
+  assert.deepEqual([m.ends, m.wage], [3, 360], "two more seasons, a fifth dearer");
+  g.state.teams[0].wageBudget = 0;
+  m.wage = 300;
+  g.state.season = 4;
+  turn(g);
+  assert.deepEqual([m.ends, m.wage, g.state.staff.includes(m)], [4, 300, true], "no room for more: a season at the old wage, he is not lost");
+
+  await g.call("staff", "autoRenew", { on: false });
+  g.state.teams[0].wageBudget = 100000;
+  assert.equal((await g.call("staff", "renew", { id: m.id, seasons: 3 })).ok, true);
+  assert.equal(m.ends, 7);
+  assert.equal((await g.call("staff", "renew", { id: m.id })).ok, false, "only in the last season");
+  g.state.season = 8;
+  turn(g);
+  assert.ok(!g.state.staff.includes(m));
+});
+
+test("people: letting somebody go early costs weeks of wage, the last season nothing", async () => {
+  assert.deepEqual([null, 1, 2, 3, 5].map((n) => PEOPLE.severanceWeeks(n == null ? {} : { ends: 9 + n }, 10)), [0, 0, 4, 8, 12]);
+  const g = boot();
+  g.state.season = 1;
+  await g.call("staff", "hire", { role: "physio", tier: 1, seasons: 3 });
+  const m = g.state.staff.find((x) => x.role === "physio");
+  const money = g.state.teams[0].budget;
+  g.state.teams[0].budget = 100;
+  assert.equal((await g.call("staff", "fire", { id: m.id })).ok, false, "the club cannot pay it");
+  g.state.teams[0].budget = money;
+  assert.equal((await g.call("staff", "fire", { id: m.id })).ok, true);
+  assert.equal(g.state.teams[0].budget, money - 8 * m.wage);
+});

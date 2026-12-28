@@ -12,7 +12,9 @@ const P = require("./prodigies");
  *   the club's region in the four weeks before an intake day; the found prospects come as a report on that day.
  * - Prospects in the academy are not game players yet: they live in this plugin's career data and grow weekly
  *   (level, youth coach, setting). Signing one makes a real game player with the game's own makePlayer.
- * - Graduates can be loaned out while a loan manager is hired. A loan is a game absence ("on loan at X"):
+ * - The squad can be loaned out while a loan manager is hired: graduates, and first-team players, who learn less there
+ *   (SQUAD_GAIN) but whose wage the host pays a share of. Both share his places. Whoever played comes back content.
+ *   A loan is a game absence ("on loan at X"):
  *   the player stays registered with the club, cannot be picked, and develops every week (playing time)
  *   and with the host club's results, faster than in the academy.
  *
@@ -528,13 +530,27 @@ module.exports = function activate(ctx) {
     return list.length ? list : [];
   }
 
-  /** this week's offers for a graduate */
+  /** what the hosts pay of our players' wages a week */
+  function hostShares(state) {
+    const loans = store.get(state).loans;
+    let sum = 0;
+    for (const l of Array.isArray(loans) ? loans : []) {
+      const p = l && l.share > 0 ? playerOf(state, l.playerId) : null;
+      if (p && !p.retired && p.teamId === state.userTeamId) sum += Math.round((Number(p.wage) || 0) * l.share);
+    }
+    return sum;
+  }
+  const isGraduate = (d, playerId) => d.graduates.some((g) => String(g.playerId) === String(playerId));
+  /** this week's offers for a player */
   function offers(state, playerId) {
     const d = data(state);
     const p = playerOf(state, playerId);
     if (!p) return [];
     const week = Math.floor(Math.max(0, daysBetween(state.startDate || state.currentDate, state.currentDate)) / 7);
-    return M.loanOffers(M.rng(`${d.seed}:offers:${playerId}:${week}`), hostClubs(state, p), Number(p.rating) || 0);
+    const rand = M.rng(`${d.seed}:offers:${playerId}:${week}`);
+    const list = M.loanOffers(rand, hostClubs(state, p), Number(p.rating) || 0);
+    // (a graduate's offers stay as they always were)
+    return isGraduate(d, playerId) ? list : list.map((o) => ({ ...o, share: M.SHARES[Math.floor(rand() * M.SHARES.length)] }));
   }
 
   /** games of a club on the schedule after `from`, up to `to` */
@@ -544,19 +560,19 @@ module.exports = function activate(ctx) {
     return n;
   }
   /** what a loan should bring: weekly rolls plus the host's scheduled games */
-  function loanExpectation(state, hostId, weeks, playtime) {
+  function loanExpectation(state, hostId, weeks, playtime, part = 1) {
     const lm = staff() && staff().loanManager(state);
     const games = hostGames(state, hostId, state.currentDate, addDays(state.currentDate, weeks * 7));
-    return { games, gain: Math.round(M.expectedLoan({ weeks, games, playtime, lm, mult: growth(state) }) * 100) / 100 };
+    return { games, gain: Math.round(M.expectedLoan({ weeks, games, playtime, lm, mult: growth(state) * part }) * 100) / 100 };
   }
 
   function canLoan(state, d, playerId) {
     const lm = staff() && staff().loanManager(state);
     if (!lm) return fail("Stelle einen Leihmanager ein (Team → Staff).", "Hire a loan manager (Team → Staff).");
     if (d.loans.length >= lm.capacity) return fail(`Dein Leihmanager betreut schon ${lm.capacity} ${lm.capacity === 1 ? "Leihe" : "Leihen"}.`, `Your loan manager already handles ${lm.capacity} loan${lm.capacity === 1 ? "" : "s"}.`);
-    if (!d.graduates.some((g) => String(g.playerId) === String(playerId))) return fail("Nur Absolventen der Akademie können verliehen werden.", "Only academy graduates can be loaned.");
     const p = playerOf(state, playerId);
     const team = teamOf(state);
+    if (p && p.isUser) return fail("Dich selbst kannst du nicht verleihen.", "You cannot loan yourself out.");
     if (!p || p.retired || !team || !team.playerIds.includes(p.id)) return fail("Der Spieler ist nicht mehr in deinem Kader.", "The player is no longer in your squad.");
     if (loanOf(d, p.id)) return fail("Der Spieler ist schon verliehen.", "The player is already on loan.");
     if (absentToday(state, p)) return fail("Der Spieler fällt gerade aus.", "The player is out at the moment.");
@@ -590,6 +606,8 @@ module.exports = function activate(ctx) {
       hostId: offer.hostId,
       hostName: offer.hostName,
       playtime: offer.playtime,
+      // from the first team: he learns less, and the host pays its share
+      ...(offer.share == null ? {} : { squad: true, share: offer.share }),
       startDate: state.currentDate,
       endDate: end,
       startRating: exact(player),
@@ -602,11 +620,21 @@ module.exports = function activate(ctx) {
     return { ok: true, loan: { ...loan, seen: undefined } };
   }
 
+  /** three weeks and more with matches: the time on the bench is forgotten and he is content again (never less than he is) */
+  function content(p, loan) {
+    if (!p || p.retired || loan.playtime === "bench" || (Number(loan.weeks) || 0) < 3) return;
+    if (p.benchedRun) p.benchedRun = 0;
+    const f = fn("moraleOf");
+    const now = Number(f ? f(p) : p.morale);
+    if (Number.isFinite(now) && now < M.HAPPY) p.morale = M.HAPPY;
+  }
+
   function endLoan(state, d, loan, reason) {
     d.loans = d.loans.filter((l) => l !== loan);
     const p = playerOf(state, loan.playerId);
     if (p && p.absence && p.absence.cat === "loan") p.absence = null;
     const end = p ? exact(p) : loan.startRating;
+    content(p, loan);
     d.history.unshift({
       name: loan.name,
       hostName: loan.hostName,
@@ -661,6 +689,12 @@ module.exports = function activate(ctx) {
         endLoan(state, d, loan, "gone");
         continue;
       }
+      // his host has closed or changed hands: he is back at once
+      const host = (state.teams || []).find((t) => t && t.id === loan.hostId);
+      if (!host || host.rlcClosed) {
+        endLoan(state, d, loan, "done");
+        continue;
+      }
       const seen = new Set(loan.seen);
       for (const f of state.fixtures || []) {
         if (!f || !f.played || seen.has(f.id) || (f.homeId !== loan.hostId && f.awayId !== loan.hostId)) continue;
@@ -671,10 +705,11 @@ module.exports = function activate(ctx) {
         loan.games++;
         if (won) loan.wins++;
         const c = M.loanGameChance(chance, loan.playtime, won);
+        const part = loan.squad ? M.SQUAD_GAIN : 1;
         if (rand() < c) {
           const now = exact(p);
           const cap = Math.min(99, Math.max(now, Number(p.potential == null ? p.rating : p.potential)));
-          const g = Math.max(0, Math.min(gain, cap - now));
+          const g = Math.max(0, Math.min(gain * part, cap - now));
           if (g > 0) {
             p.ratingExact = now + g;
             p.rating = Math.floor(p.ratingExact + 1e-9);
@@ -716,7 +751,7 @@ module.exports = function activate(ctx) {
       const now = exact(p);
       const cap = Math.min(99, Math.max(now, Number(p.potential == null ? p.rating : p.potential)));
       const box = { rating: now, potential: cap };
-      const g = M.loanWeek(box, loan.playtime, mult, random);
+      const g = M.loanWeek(box, loan.playtime, mult * (loan.squad ? M.SQUAD_GAIN : 1), random);
       if (g > 0) {
         p.ratingExact = box.rating;
         p.rating = Math.floor(p.ratingExact + 1e-9);
@@ -788,6 +823,18 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:day-advanced", ({ state }) => {
     if (!daily) tick(state);
   });
+  // the host's share of a wage: the club's wage bill is that much smaller while he is away. (Not money in the bank: the game
+  // never takes the weekly wages from the budget, it only holds them against the wage budget.)
+  hook("after", "league:wageBill", (bill, args) => {
+    const state = args[0];
+    if (!bill || typeof bill !== "object" || !isManager(state) || !ctx.store.has(state)) return;
+    const paid = hostShares(state);
+    if (!(paid > 0)) return;
+    const out = { ...bill };
+    if (Number.isFinite(out.players)) out.players = Math.max(0, out.players - paid);
+    if (Number.isFinite(out.total)) out.total = Math.max(0, out.total - paid);
+    return out;
+  });
   hook("around", "engine:startNextSeason", (next, state, ...rest) => {
     if (isManager(state) && ctx.store.has(state)) {
       const d = data(state);
@@ -816,11 +863,31 @@ module.exports = function activate(ctx) {
     const scouts = s
       ? s.scouts(state).map((sc) => ({ ...sc, search: searching.get(String(sc.id)) || null }))
       : [];
+    /** what the page says about a loan of this player: on it, possible, or why not */
+    const loanView = (p, part) => {
+      const loan = loanOf(d, p.id);
+      const check = loan ? null : canLoan(state, d, p.id);
+      return {
+        loan: loan ? { ...loan, seen: undefined } : null,
+        canLoan: check ? check.ok : false,
+        loanBlock: check && !check.ok ? check.error : null,
+        offers: check && check.ok
+          ? offers(state, p.id).map((o) => {
+              const exp = loanExpectation(state, o.hostId, o.weeks, o.playtime, part);
+              return { ...o, playtimeName: (M.PLAYTIME[o.playtime] || M.PLAYTIME.rotation).name, games: exp.games, expected: exp.gain };
+            })
+          : [],
+      };
+    };
+    const moraleOf = fn("moraleOf");
+    const squadLoans = !lm && !d.loans.length ? [] : (team ? team.playerIds : [])
+      .map((id) => playerOf(state, id))
+      .filter((p) => p && !p.retired && !p.isUser && !isGraduate(d, p.id))
+      .sort((a, b) => (Number(b.benchedRun) || 0) - (Number(a.benchedRun) || 0) || exact(a) - exact(b))
+      .map((p) => ({ playerId: p.id, name: p.name, here: true, age: p.age, rating: exact(p), wage: p.wage, contract: p.contractSeasons, morale: moraleOf ? moraleOf(p) : p.morale, bench: Number(p.benchedRun) || 0, ...loanView(p, M.SQUAD_GAIN) }));
     const graduates = d.graduates.map((g) => {
       const p = playerOf(state, g.playerId);
       const here = !!(p && !p.retired && team && team.playerIds.includes(p.id));
-      const loan = loanOf(d, g.playerId);
-      const check = here && !loan ? canLoan(state, d, g.playerId) : null;
       return {
         playerId: g.playerId,
         name: p ? p.name : g.name,
@@ -833,15 +900,7 @@ module.exports = function activate(ctx) {
         wage: p ? p.wage : null,
         contract: p ? p.contractSeasons : null,
         absent: p ? absentToday(state, p) : false,
-        loan: loan ? { ...loan, seen: undefined } : null,
-        canLoan: check ? check.ok : false,
-        loanBlock: check && !check.ok ? check.error : null,
-        offers: check && check.ok
-          ? offers(state, g.playerId).map((o) => {
-              const exp = loanExpectation(state, o.hostId, o.weeks, o.playtime);
-              return { ...o, playtimeName: (M.PLAYTIME[o.playtime] || M.PLAYTIME.rotation).name, games: exp.games, expected: exp.gain };
-            })
-          : [],
+        ...(here ? loanView(p, 1) : { loan: null, canLoan: false, loanBlock: null, offers: [] }),
       };
     });
     const mult = growth(state);
@@ -909,6 +968,8 @@ module.exports = function activate(ctx) {
         return out;
       }),
       graduates,
+      /** the rest of the squad, whoever sits on the bench the longest first (only with a loan manager) */
+      squadLoans,
       loans: d.loans.map((l) => ({ ...l, seen: undefined, playtimeName: (M.PLAYTIME[l.playtime] || M.PLAYTIME.rotation).name })),
       loanManager: lm,
       history: d.history,

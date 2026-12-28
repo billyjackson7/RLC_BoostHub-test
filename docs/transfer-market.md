@@ -107,28 +107,28 @@ his own matches and never buys or sells. Averages; "before" is the untouched mar
 
 | | Seasons 1-2: before | lively | Seasons 5-6: before | lively | Seasons 9-10: before | lively |
 |---|---|---|---|---|---|---|
-| Moves from club to club a season | 20 | 51 | 23 | 102 | 23 | 113 |
+| Moves from club to club a season | 20 | 51 | 23 | 102 | 23 | 109 |
 | Clubs that buy somebody in a season | 18 % | 36 % | 18 % | 57 % | 19 % | 60 % |
-| The same three a season later | 55 % | 32 % | 41 % | 21 % | 41 % | 17 % |
-| Best 24 clubs: the same three | 67 % | 43 % | 59 % | 40 % | 50 % | 35 % |
+| The same three a season later | 55 % | 32 % | 41 % | 21 % | 41 % | 19 % |
+| Best 24 clubs: the same three | 67 % | 43 % | 59 % | 40 % | 50 % | 33 % |
 | Starters kept | 83 % | 67 % | 76 % | 58 % | 76 % | 54 % |
 | Balance of the middle club | 133k | 135k | 312k | 232k | 581k | 301k |
-| Balance, nine of ten clubs are below | 1.03M | 1.03M | 1.81M | 1.15M | 2.38M | 1.36M |
-| The richest club | 5.9M | 5.8M | 11.7M | 7.0M | 15.8M | 4.8M |
-| All balances together | 46M | 46M | 94M | 63M | 141M | 63M |
-| Wages a year, all clubs | 22M | 24M | 34M | 34M | 30M | 29M |
+| Balance, nine of ten clubs are below | 1.03M | 1.03M | 1.81M | 1.15M | 2.38M | 1.40M |
+| The richest club | 5.9M | 5.8M | 11.7M | 7.0M | 15.8M | 4.7M |
+| All balances together | 46M | 46M | 94M | 64M | 141M | 63M |
+| Wages a year, all clubs | 22M | 24M | 34M | 34M | 30M | 30M |
 | Clubs over 600k with a line-up under 76 | 1 | 1 | 10 | 7 | 30 | 10 |
-| Free agents | 1186 | 1177 | 756 | 767 | 183 | 219 |
+| Free agents | 1186 | 1177 | 756 | 767 | 183 | 218 |
 
 **298 clubs (World plus)**
 
 | | Seasons 1-2: before | lively | Seasons 4-5: before | lively |
 |---|---|---|---|---|
-| Moves from club to club a season | 19 | 121 | 24 | 266 |
-| Clubs that buy somebody in a season | 6 % | 34 % | 8 % | 55 % |
-| The same three a season later | 56 % | 30 % | 44 % | 26 % |
+| Moves from club to club a season | 19 | 121 | 24 | 260 |
+| Clubs that buy somebody in a season | 6 % | 34 % | 8 % | 54 % |
+| The same three a season later | 56 % | 30 % | 44 % | 25 % |
 | Starters kept | 83 % | 66 % | 78 % | 60 % |
-| Balance of the middle club | 61k | 63k | 131k | 101k |
+| Balance of the middle club | 61k | 63k | 131k | 100k |
 | All balances together | 61M | 61M | 109M | 81M |
 | Clubs over 600k with a line-up under 76 | 1 | 1 | 9 | 5 |
 
@@ -136,34 +136,47 @@ his own matches and never buys or sells. Averages; "before" is the untouched mar
 
 | | 112 clubs, 10 seasons: before | lively | 298 clubs, 5 seasons: before | lively |
 |---|---|---|---|---|
-| To smaller regions | 42, rated 75.6 on average | 40, rated 70.2 | 21, rated 69.8 | 19, rated 64.1 |
+| To smaller regions | 42, rated 75.6 on average | 38, rated 70.2 | 21, rated 69.8 | 19, rated 63.7 |
 | of these rated 80 and more | 11 | 0 | 0 | 0 |
 | of these rated 75 and more | 29 | 2 | 1 | 0 |
-| From smaller regions to EU, NA, MENA | 17, rated 77.0 | 29, rated 78.0 | 48, rated 73.5 | 66, rated 72.4 |
-| Clubs that never buy in the whole career | 12 to 17 % | none | 66 to 72 % | 3 to 4 % |
+| From smaller regions to EU, NA, MENA | 17, rated 77.0 | 28, rated 78.0 | 48, rated 73.5 | 70, rated 72.6 |
+| Clubs that never buy in the whole career | 12 to 17 % | 0 to 1 % | 66 to 72 % | 3 to 4 % |
 | Clubs that ended and began | 0 | 27 | 0 | 40 |
 
 **Strength of the regions** (average of a region's best eight line-ups, last seasons measured): 112 clubs, seasons 9-10,
-before / lively: EU 82.9 / 82.0, NA 81.3 / 83.3, MENA 82.7 / 83.1, SAM 78.7 / 77.2, OCE 76.2 / 76.4, APAC 75.7 / 75.7,
-SSA 76.3 / 75.3. 298 clubs, seasons 4-5: EU 85.7 / 86.2, NA 83.6 / 85.9, MENA 82.9 / 85.0, SAM 79.3 / 80.0, OCE 75.7 / 76.2,
-APAC 74.8 / 73.7, SSA 76.1 / 75.2. No region runs away or empties.
+before / lively: EU 82.9 / 81.6, NA 81.3 / 82.9, MENA 82.7 / 83.1, SAM 78.7 / 77.4, OCE 76.2 / 76.2, APAC 75.7 / 75.9,
+SSA 76.3 / 75.4. 298 clubs, seasons 4-5: EU 85.7 / 86.9, NA 83.6 / 85.9, MENA 82.9 / 84.9, SAM 79.3 / 79.0, OCE 75.7 / 76.5,
+APAC 74.8 / 74.0, SSA 76.1 / 75.4. No region runs away or empties; the smaller ones lose about a point at the top, because
+their talents are signed.
 
-**Safe:** in no season was there a club with fewer than three players, with more than seven, with a balance below zero,
-or a player on two lists. Clubs with too many imports, which World plus brings into the world, get fewer sooner. Not one
+**Safe:** at no start or end of a season was there a club with fewer than three players, with more than seven, with a
+balance below zero (before: 8 and 18 clubs at a season's end in these careers), or a player on two lists. Clubs with too many imports, which World plus brings into the world, get fewer sooner. Not one
 warning or error in the log, with all plugins on as well, in a manager's and a player's career.
 
-**The user:** a manager's club never lost a player. In a player career his club loses about as many as before (4 and 6
-against 7 and 7 in six seasons), all of them by the base game's own rules. A manager gets about a tenth fewer bids for
+**The user:** a manager's club never lost a player he did not sell. In a player career his club
+loses about as many as before (4 and 6 against 7 and 7 in six seasons), all of them by the base game's own rules. A manager gets about a tenth fewer bids for
 his players, because the others are no longer all rich (178 against 210 in three careers of ten seasons).
 
 **"As before"** gives the same career as without the plugin, move for move and to the last dollar.
 
-**An old career** (four seasons before, then lively): all balances 88M, 90M and 85M in the three seasons after it, no jump.
+**An old career** (four seasons before, then lively): all balances 76M at the switch, then 88M, 90M and 85M, no jump.
 
 **Time:** two seasons with 298 clubs take 30 to 31 s with and without it. The market itself costs 4 to 8 ms on a day of an
 open window and nothing on others; the one day in a year on which clubs change hands about 0.15 s. That is paid for by
 keeping the list of players in order (`order`): the base game walks it from the front for every lookup, and free agents
 who are signed stood at its end. The plugin's own data in a save: 3 to 7 KB.
+
+### Together with loans, analysis and event formats
+
+Ten lively seasons (112 and 298 clubs) and six with the market as before, with every plugin on, players of the user on
+loan all the time (62 and 42 loans), Majors as Swiss with places by strength, Opens with groups; looked at on every day:
+
+- A player on loan stays on the user's squad list, on no other, out of the line-up, and came back every time. No club ever
+  had fewer than three players.
+- Clubs that end or are bought in the summer still count for their region when its places are worked out, and a host that
+  closes sends the player on loan back the same day. Both needed a line in `event-formats` and `youth-academy`.
+- Balances as measured without them: 55M for all 112 clubs after three seasons (64M as before), 73M for 298 (84M).
+- A day takes 55.6 ms against 57.9 as before with 112 clubs, 95.7 against 92.9 with 298 (all plugins, a busy PC).
 
 ### What of the report is true
 
