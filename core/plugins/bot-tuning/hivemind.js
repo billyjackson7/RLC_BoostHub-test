@@ -51,7 +51,7 @@ const DONE = "boosthub-source.json"; // written last: with it the bot is there
  */
 const BY_MS = [
   [8, 2.2],
-  [17, 1.2],
+  [17, 1.3],
   [25, 0.5],
   [33, -1.6],
 ];
@@ -274,12 +274,11 @@ async function check(dir, threads, o = {}) {
 }
 
 /**
- * What it needs on this PC: one thread where that is fast enough (it costs the game the least by far: 0.6 of a core for
- * the whole team instead of 1.5 with two), else two.
+ * What it needs on this PC: one thread or two, whichever answers sooner. Two cost 0.6 of a core for the whole team
+ * instead of 0.5, and how soon it answers is how well it plays (BY_MS).
  */
 async function measure(dir, o = {}) {
   const one = await check(dir, 1, o);
-  if (one <= TOO_SLOW_MS) return { ms: one, threads: 1 };
   const two = await check(dir, 2, o);
   return two < one ? { ms: two, threads: 2 } : { ms: one, threads: 1 };
 }

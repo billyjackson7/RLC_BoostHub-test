@@ -140,7 +140,7 @@ const spawner = (play) => (exe, args) => {
 };
 const answer = (ms) => `ChadGPT check: bundled checkpoint 1, 6 files match SHA256SUMS; cpu bf16 (fp32 weights, timed {'bf16': ${ms + 5}, 'fp32': ${ms}}), 1 thread(s); one team decision 38.5 ms, actions [1, 2, 3]; ready in 3.1 s. OK`;
 
-test("installing: all or nothing, tried once, one thread where that is fast enough; removing leaves nothing", async () => {
+test("installing: all or nothing, tried once, one thread or two, whichever is faster; removing leaves nothing", async () => {
   const root = tempDir("hm-");
   const dir = path.join(root, "bots", "chadgpt");
   const real = { bytes: HM.BOT.bytes, sha256: HM.BOT.sha256 };
@@ -162,12 +162,12 @@ test("installing: all or nothing, tried once, one thread where that is fast enou
   try {
     const stages = [];
     assert.ok(!HM.ready(dir));
-    assert.deepEqual(await HM.install({ dir, python: "python", get, spawn: spawner(play(14, 9)), stage: (s) => stages.push(s) }), { ms: 14, threads: 1 });
+    assert.deepEqual(await HM.install({ dir, python: "python", get, spawn: spawner(play(14, 9)), stage: (s) => stages.push(s) }), { ms: 9, threads: 2 });
     assert.deepEqual([...new Set(stages)], ["files", "unpack", "test"]);
     assert.ok(HM.ready(dir));
     assert.equal(HM.noted(dir).license, "AGPL-3.0");
     assert.deepEqual(fs.readdirSync(path.dirname(dir)), ["chadgpt"], "no archive, no half folder left");
-    // a slower PC: two threads; and one on which two do not help
+    // a PC on which two threads do not help
     assert.deepEqual(await HM.recheck(dir, { spawn: spawner(play(31, 17)) }), { ms: 17, threads: 2 });
     assert.deepEqual(await HM.recheck(dir, { spawn: spawner(play(40, 44)) }), { ms: 40, threads: 1 });
     assert.ok(HM.noted(dir).ms > HM.TOO_SLOW_MS);
