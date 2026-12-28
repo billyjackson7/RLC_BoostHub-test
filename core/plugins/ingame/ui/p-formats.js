@@ -14,14 +14,20 @@ module.exports = function activate(ctx) {
   const copy = (/** @type {any} */ x) => JSON.parse(JSON.stringify(x));
 
   /** @type {any} */ let V = null; // what the plugin says: every kind of event with its rule
-  const load = async (/** @type {any} */ page) => {
+  const load = async (/** @type {any} */ page, /** @type {string} */ kind) => {
     V = await E().view().catch(() => null);
+    if (V && kind) ig.pick("comp/fm/" + V.season, kind);
     page.draw();
+    // (the page was on screen before its data: the selection goes to the row it was opened for)
+    const row = V && kind && !ctx.input.pointer && [...ig.$$("#ig .ig-screen:not(.out) [data-focus-key]")].find((b) => b.dataset.focusKey === `comp/fm/${V.season}/${kind}`);
+    if (row) ctx.focus.mark(row, true, true);
   };
   const kindOf = (/** @type {string} */ k) => V && V.kinds.find((/** @type {any} */ x) => x.kind === k);
   /** a kind's name: in a recorded season the one of its time */
   const nameOf = (/** @type {any} */ x) => (V.past ? (x.events.length === 1 ? x.events[0].name : RLC.historical ? t(RLC.historical.text.TYPE[x.kind] || {}) || x.events[0].name : x.events[0].name) : E().name(x.kind));
   const asThen = (/** @type {string} */ kind) => (V.past ? L("Wie damals", "As it was") : kind === "ewc" ? L("Wie bei der EWC", "As in the EWC") : L("Wie in der RLCS", "As in the RLCS"));
+  /** a region in the menu's language (the career has the English names) @param {any} r */
+  const regionOf = (r) => { const x = RLC.historical && RLC.historical.text.REGION[r.id]; return x ? t(x) : r.name; };
   const names = (/** @type {string[]} */ list) => (list.length < 3 ? list.join(t(L(" und ", " and "))) : list.slice(0, -1).join(", ") + t(L(" und ", " and ")) + list[list.length - 1]);
 
   /** the stages of a format under each other, with their days */
@@ -88,7 +94,7 @@ module.exports = function activate(ctx) {
       title: x ? nameOf(x) : t(L("Alle Events", "All events")),
       text: [
         open.length ? t(L("Noch nicht ausgelost: {list}.", "Not drawn yet: {list}."), { list: names(open) }) : t(L("Diese Saison ist schon alles ausgelost oder vergeben.", "Everything of this season is drawn or decided already.")),
-        open.length && fixed.length ? t(L("Es bleibt dabei: {list}.", "These stay as they are: {list}."), { list: names(fixed) }) : null,
+        open.length && fixed.length ? t(L("Unverändert bleiben: {list}.", "These stay as they are: {list}."), { list: names(fixed) }) : null,
       ].filter(Boolean).join(" "),
       options: [
         open.length ? { label: L("Ab sofort", "From now on"), hint: L("Für die Events, die noch nicht ausgelost sind, und für alle weiteren Saisons", "For the events that are not drawn yet, and for every season after this one"), value: "now", primary: true } : null,
@@ -180,8 +186,8 @@ module.exports = function activate(ctx) {
           mode === "rlcs" && !p.slots
             ? ig.line(t(L("Die besten {n} der Weltrangliste sind dabei, dazu {m} aus dem Last Chance Qualifier.", "The best {n} of the world ranking are in, and {m} from the Last Chance Qualifier."), { n: p.total, m: p.lcq }), "dim")
             : mode === "hand"
-              ? p.regions.map((/** @type {any} */ r) => step("comp/fm/r/" + r.id, r.name, p.slots[r.id], move(r.id, -1), move(r.id, 1)))
-              : ig.kv(p.regions.map((/** @type {any} */ r) => [r.name, p.slots[r.id]])),
+              ? p.regions.map((/** @type {any} */ r) => step("comp/fm/r/" + r.id, regionOf(r), p.slots[r.id], move(r.id, -1), move(r.id, 1)))
+              : ig.kv(p.regions.map((/** @type {any} */ r) => [regionOf(r), p.slots[r.id]])),
           p.lcq && mode !== "rlcs" ? step("comp/fm/lcq", "Last Chance Qualifier", p.lcq, () => change((r) => (r.places.lcq = Math.max(1, p.lcq - 1))), () => change((r) => (r.places.lcq = Math.min(8, p.lcq + 1)))) : null),
       ];
       const about = !p
@@ -210,12 +216,11 @@ module.exports = function activate(ctx) {
     });
   }
 
-  /** the page, on one kind when it is asked for @param {any} page the season's page @param {any} [e] an event @param {string} [kind] */
-  function open(page, e, kind) {
-    const k = kind || (e ? (e.key && RLC.historical ? RLC.historical.typeOf(e) : e.kind) : "");
-    if (k && V) ig.pick("comp/fm/" + V.season, k);
+  /** the page, on one kind when it is opened from an event @param {any} page the season's page @param {any} [e] */
+  function open(page, e) {
+    V = null;
     page.open(list());
-    load(page).then(() => k && V && (ig.pick("comp/fm/" + V.season, k), page.draw()));
+    load(page, e ? (e.key && RLC.historical ? RLC.historical.typeOf(e) : e.kind) : "");
   }
   ig.formats = {
     /** is there something to change: in a career with events (of this kind) */

@@ -358,3 +358,32 @@ test("event formats: places by strength move after the season, with a word about
   assert.ok(/MENA/.test(state.news[0].body) && /NA/.test(state.news[0].body));
   assert.equal(state.inbox.length, 1);
 });
+
+test("event formats: in a career together the host decides, a friend only sees it", async () => {
+  const state = career2();
+  const { main } = plugin(state);
+  const { has, get } = main.ctx.services;
+  Object.assign(main.ctx.services, { has: (id) => id === "together" || has(id), get: (id) => (id === "together" ? { role: () => "member" } : get(id)) });
+  const before = JSON.stringify(state);
+  const r = await main.invoke("save", { kind: "major", rule: { size: 24 }, now: true });
+  assert.deepEqual([r.ok, r.why], [false, "host"]);
+  assert.equal((await main.invoke("view")).member, true);
+  assert.equal(JSON.stringify(state), before);
+  assert.ok(require("../core/plugins/together/world").WORLD_PLUGINS.includes("event-formats"), "the rules travel with the world");
+});
+
+test("event formats: with the plugin off an event of its own format is drawn again, the career goes on", () => {
+  const { guardFormats } = require("../core/game/own-formats");
+  let before = null;
+  let on = true;
+  const k = { ensureHook: () => true, services: { has: () => on }, hooks: { before: (id, owner, fn) => (before = fn) } };
+  assert.equal(guardFormats(k, { info() {} }), true);
+  const state = { pendingMatch: null, fixtures: [{ id: 1, eventId: 3, played: true }, { id: 2, eventId: 3 }, { id: 3, eventId: 4 }], events: [{ id: 3, name: "Major", stage: "groups", fmt: {}, stages: [{}], at: 0, field: [1], slots: [{}], groups: [{}] }, { id: 4, name: "Open", stage: "groups", slots: [{}] }, { id: 5, name: "Old", stage: "done", fmt: {}, slots: [{}] }] };
+  before(state);
+  assert.equal(state.events[0].stage, "groups", "nothing happens while the plugin is there");
+  on = false;
+  before(state);
+  assert.deepEqual(state.events[0], { id: 3, name: "Major", stage: "pending", slots: [], groups: [] });
+  assert.deepEqual(state.fixtures.map((f) => f.id), [1, 3]);
+  assert.equal(state.events[1].slots.length + state.events[2].slots.length, 2);
+});
