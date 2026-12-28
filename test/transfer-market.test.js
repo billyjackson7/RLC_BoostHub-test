@@ -374,8 +374,9 @@ test("transfer market: the list of organisations is sound", () => {
 // ------------------------------------------------------------------ hung into the game
 
 /** a kernel with the plugin and a stand-in for the game's league.js */
-function hub(state) {
+function hub(state, o = {}) {
   const calls = [];
+  const mails = [];
   const box = {
     state,
     transferWindow: () => ({ open: true, kind: "off-season", closesOn: null }),
@@ -402,6 +403,9 @@ function hub(state) {
     pushNews: () => null,
     newsTransfer: () => null,
     advance: () => null,
+    pushInbox: (s, m) => (mails.push(m), (s.inbox = s.inbox || []).push(m)),
+    isPlayerCareer: (s) => s.mode === "player",
+    generateLeague: () => world(),
   };
   const scope = (code, value) => {
     const set = /^(\w+) = __v$/.exec(code);
@@ -409,17 +413,32 @@ function hub(state) {
     const get = /: (\w+)$/.exec(code);
     return get ? box[get[1]] : undefined;
   };
-  const kernel = new Kernel({ coreVersion: "0.3.0", gameVersion: "0.2.0-beta.61", dataDir: tempDir("rlc-market-"), logger: new Logger({ console: false }), pluginDirs: [{ path: PLUGINS, source: "builtin" }] });
-  kernel.plugins.state.load().enabled = Object.fromEntries(require("fs").readdirSync(PLUGINS).map((id) => [id, id === "transfer-market"]));
-  new GameAdapter({ kernel, scopes: { league: scope, main: (code) => (/state/.test(code) ? box.state : undefined) }, engine: null, logger: new Logger({ console: false }).child("game") }).attach();
+  const kernel = new Kernel({ coreVersion: "0.3.0", gameVersion: "0.2.0-beta.61", dataDir: o.dataDir || tempDir("rlc-market-"), logger: new Logger({ console: false }), pluginDirs: [{ path: PLUGINS, source: "builtin" }] });
+  kernel.plugins.state.load().enabled = Object.fromEntries(require("fs").readdirSync(PLUGINS).map((id) => [id, id === "transfer-market" && !o.without]));
+  new GameAdapter({ kernel, scopes: { league: scope, main: (code) => (/state/.test(code) ? box.state : undefined) }, engine: { generateLeague: box.generateLeague, advance: box.advance }, logger: new Logger({ console: false }).child("game") }).attach();
   kernel.start();
+  if (o.together) kernel.services.provide("together", "test", { role: () => o.together, people: () => new Set() });
+  const open = (s) => ((box.state = s), kernel.events.emit("game:career-loaded", { state: s }), s);
+  if (o.without) return { kernel, box, calls, mails, open };
   assert.equal(kernel.plugins.records.get("transfer-market").status, "active", JSON.stringify(kernel.plugins.records.get("transfer-market").problems));
-  return { kernel, box, calls };
+  return { kernel, box, calls, mails, open };
+}
+/** a career somebody begins now */
+const begin = (h) => h.open(h.box.generateLeague({}));
+const reload = (s) => JSON.parse(JSON.stringify(s));
+/** how many moves the lively market makes in twenty days */
+function lively(h, seed = 9) {
+  h.box.state.season++; // a window of its own
+  const n = h.calls.length;
+  const rand = rng(seed);
+  for (let i = 0; i < 20; i++, next(h.box.state)) h.box.maybeAiTransfer(h.box.state, rand);
+  return h.calls.length - n - 20;
 }
 
 test("transfer market: in the game, lively and as before", () => {
-  const { kernel, box, calls } = hub(world());
-  const s = box.state;
+  const h = hub(null);
+  const { kernel, box, calls } = h;
+  const s = begin(h);
   const rand = rng(9);
   for (let i = 0; i < 20; i++, next(s)) box.maybeAiTransfer(s, rand);
   assert.equal(calls.filter((c) => c === "own").length, 20, "the game's own market goes on");
@@ -452,6 +471,112 @@ test("transfer market: in the game, lively and as before", () => {
   assert.equal(calls.length, n + 20, "as before: the game's own market and nothing else");
   assert.equal(box.resolveTransferRequests(s), null);
   kernel.stop();
+});
+
+test("transfer market: a new career is lively, without a mail", () => {
+  const h = hub(null);
+  const s = begin(h);
+  assert.equal(h.kernel.settings.get("transfer-market", "mode", s), "lively");
+  assert.equal(h.kernel.settings.get("transfer-market", "orgs", s), true);
+  assert.ok(lively(h) > 5);
+  const again = h.open(reload(s));
+  assert.ok(lively(h) > 5, "loaded again");
+  assert.equal(h.kernel.settings.get("transfer-market", "mode", again), "lively");
+  assert.deepEqual(h.mails, []);
+  h.kernel.stop();
+});
+
+test("transfer market: a running career stays as it was and hears of it once, however often it loads", () => {
+  const dataDir = tempDir("rlc-market-");
+  let h = hub(null, { dataDir });
+  const s = h.open(world());
+  const before = JSON.stringify([s.teams, s.players]);
+  assert.equal(h.mails.length, 1);
+  assert.ok(/Transfer market of the other clubs/.test(h.mails[0].body) && h.mails[0].body.length < 300);
+  assert.equal(h.kernel.settings.get("transfer-market", "mode", s), "before", "the page shows what counts");
+  assert.equal(lively(h), 0);
+  assert.equal(h.box.startNextSeason(s, rng(2)), "line");
+  assert.equal(JSON.stringify([s.teams, s.players]), before, "nobody and nothing was touched");
+  // twice the same save without playing on, then saved and loaded, in this start of the hub and in the next one
+  h.open(s);
+  h.open(reload(s));
+  h.kernel.stop();
+  h = hub(null, { dataDir });
+  const later = h.open(reload(s));
+  assert.equal(h.mails.length, 0);
+  assert.equal(later.inbox.length, 1, "one mail in the save");
+  assert.equal(lively(h), 0);
+  // the player wants it: from now on, also after loading
+  h.kernel.settings.set("transfer-market", "mode", "lively", later);
+  h.kernel.settings.set("transfer-market", "orgs", false, later);
+  assert.ok(lively(h) > 5);
+  const chosen = h.open(reload(later));
+  assert.equal(h.kernel.settings.get("transfer-market", "mode", chosen), "lively");
+  assert.equal(h.kernel.settings.get("transfer-market", "orgs", chosen), false);
+  assert.ok(lively(h) > 5);
+  assert.equal(h.mails.length, 0);
+  h.kernel.stop();
+});
+
+test("transfer market: a choice made before the plugin saw the career counts, and one in a new career too", () => {
+  const h = hub(null);
+  for (const mode of ["lively", "before"]) {
+    const s = h.open({ ...world(), rlcCore: { v: 1, settings: { "transfer-market": { mode } }, plugins: {} } });
+    assert.equal(h.kernel.settings.get("transfer-market", "mode", s), mode);
+    assert.equal(lively(h) > 0, mode === "lively");
+  }
+  assert.deepEqual(h.mails, [], "who has chosen needs no mail");
+  const s = begin(h);
+  h.kernel.settings.set("transfer-market", "mode", "before", s);
+  const again = h.open(reload(s));
+  assert.equal(lively(h), 0);
+  assert.equal(h.kernel.settings.get("transfer-market", "mode", again), "before");
+  assert.deepEqual(h.mails, []);
+  h.kernel.stop();
+});
+
+test("transfer market: a BoostHub without the plugin reads the save, and back again nothing is asked twice", () => {
+  const now = hub(null);
+  const fresh = reload(begin(now));
+  const running = reload(now.open(world()));
+  now.kernel.stop();
+  const old = hub(null, { without: true });
+  const seen = [fresh, running].map((s) => {
+    const x = old.open(reload(s));
+    for (let i = 0; i < 5; i++, next(x)) old.box.maybeAiTransfer(x, rng(1));
+    return reload(x);
+  });
+  assert.deepEqual(seen.map((s) => s.rlcCore), [fresh.rlcCore, running.rlcCore], "it keeps what it does not know");
+  assert.deepEqual(old.mails, []);
+  old.kernel.stop();
+  const back = hub(null);
+  back.open(seen[0]);
+  assert.ok(lively(back) > 5, "the new career is still lively");
+  back.open(seen[1]);
+  assert.equal(lively(back), 0, "the running one still as before");
+  assert.deepEqual(back.mails, []);
+  back.kernel.stop();
+});
+
+test("transfer market: in a career together the host's career decides, a friend's hub asks nobody", () => {
+  const friend = hub(null, { together: "member" });
+  const s = friend.open(world({ mode: "player" }));
+  assert.equal(lively(friend), 0);
+  assert.ok(!(s.rlcCore && s.rlcCore.plugins && s.rlcCore.plugins["transfer-market"]));
+  assert.deepEqual(friend.mails, []);
+  friend.kernel.stop();
+  // its save says so before the link is up
+  const early = hub(null, { together: null });
+  early.kernel.services.provide("together", "test", { role: () => null, people: () => new Set() });
+  early.open(world({ mode: "player", rlcCore: { v: 1, settings: {}, plugins: { together: { v: 1, data: { role: "member" } } } } }));
+  assert.deepEqual([lively(early), early.mails.length], [0, 0]);
+  early.kernel.stop();
+  const host = hub(null, { together: "host" });
+  host.open(world({ mode: "player" }));
+  assert.deepEqual([lively(host), host.mails.length], [0, 1], "a running career of the host");
+  begin(host);
+  assert.ok(lively(host) > 5, "a new one");
+  host.kernel.stop();
 });
 
 test("transfer market: RLCS History keeps its recorded rosters", () => {

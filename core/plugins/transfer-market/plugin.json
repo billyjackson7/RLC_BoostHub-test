@@ -41,6 +41,7 @@
       "type": "boolean",
       "default": true,
       "scope": "save",
+      "showIf": { "key": "mode", "is": "lively" },
       "label": { "de": "Neue Organisationen", "en": "New organisations" },
       "description": {
         "de": "Im Sommer kaufen neue Organisationen aufstrebende Teams oder kommen für Clubs, die aufhören. Nur mit dem lebendigen Transfermarkt.",
