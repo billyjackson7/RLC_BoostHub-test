@@ -21,6 +21,7 @@
 
 const { seeded, addDays, daysBetween } = require("./logic");
 const Bracket = require("./bracket");
+const { capsOf } = require("./ranks");
 
 const regions = ["EU", "NA", "SAM", "MENA", "APAC", "OCE", "SSA"];
 const SLOTS = { EU: 5, NA: 4, SAM: 2, MENA: 2, OCE: 1, APAC: 1, SSA: 1 };
@@ -333,14 +334,14 @@ function field(r, e, region, size, first = [], members = null) {
   const mode = Number(e.mode) || 3;
   const regLow = String(region || "EU").toLowerCase();
   const isD1C1 = e.filter === "D1–C1";
-  const isCap = e.filter === "C2–GC2";
-  const capLo = isD1C1 ? (mode === 1 ? 810 : 835) : isCap ? (mode === 1 ? 1050 : 1195) : 0;
-  const capHi = isD1C1 ? (mode === 1 ? 1049 : 1194) : isCap ? (mode === 1 ? 1289 : 1714) : 9999;
+  const caps = capsOf(e.filter, mode), { lo: capLo, hi: capHi } = caps || { lo: 0, hi: 9999 };
+  // a cup for some ranks only: the field is of its level as far as they go
+  const within = (n) => (caps ? Math.max(capLo + 60, Math.min(capHi - 40, n)) : n);
   const rand = seeded(e.id + region);
 
   // 1v1 tournaments draw individual players on the 1v1 MMR scale (never 3v3 clubs at 1450+ MMR!)
   if (mode === 1) {
-    const target = isD1C1 ? 930 : ({ G: 1150, D: 1250, C: 1350, B: 1460, A: 1640, S: 1740 }[e.tier] || 1150);
+    const target = isD1C1 ? 930 : within({ G: 1150, D: 1250, C: 1350, B: 1460, A: 1640, S: 1740 }[e.tier] || 1150);
     const pool = [], seen = new Set([String(r.name || "").toLowerCase()]);
     const addSolo = (p) => {
       if (!p || !p.name) return;
@@ -352,10 +353,10 @@ function field(r, e, region, size, first = [], members = null) {
     const regMembers = Array.isArray(members)
       ? members.filter((m) => m && m.name && String(m.region || "").toLowerCase() === regLow && (Number(m.mmr1) || 0) > 0)
       : [];
-    // Respect D1-C1 / C2-GC2 caps and keep Community 1v1 free of top SSL pros
+    // only the ranks the cup is for, and Community 1v1 free of top SSL pros
     let cand = regMembers;
-    if (isD1C1 || isCap) {
-      const capped = cand.filter((m) => m.mmr1 >= capLo && m.mmr1 <= capHi);
+    if (caps) {
+      const capped = cand.filter((m) => m.mmr1 >= capLo && m.mmr1 <= capHi && !(m.pro && e.tier === "G" && capHi === 9999));
       if (capped.length >= size) cand = capped;
     } else if (e.tier === "G") {
       const grass = cand.filter((m) => !m.pro && m.mmr1 >= 1020 && m.mmr1 <= 1320);
@@ -363,7 +364,7 @@ function field(r, e, region, size, first = [], members = null) {
     }
     for (const m of cand) {
       const raw1 = Math.round(Number(m.mmr1) || target);
-      const mmr1 = isD1C1 || isCap ? Math.max(capLo, Math.min(capHi, raw1)) : raw1;
+      const mmr1 = caps ? Math.max(capLo, Math.min(capHi, raw1)) : raw1;
       const peak1 = Math.round(Number(m.peak1) || Math.max(mmr1, mmr1 + 45));
       const isClubPro = Boolean(m.club && m.clubId != null && e.tier !== "G");
       addSolo({
@@ -382,7 +383,7 @@ function field(r, e, region, size, first = [], members = null) {
         if (t.region !== regLow) continue;
         for (const p of t.players || []) {
           const raw = soloFromTeamMmr(p.mmr || t.mmr || 1450);
-          const mmr1 = isD1C1 || isCap ? Math.max(capLo + 5, Math.min(capHi - 5, raw)) : e.tier === "G" ? Math.min(1300, raw) : raw;
+          const mmr1 = caps ? Math.max(capLo + 5, Math.min(capHi - 5, raw)) : e.tier === "G" ? Math.min(1300, raw) : raw;
           const peak1 = mmr1 + 45;
           addSolo({
             key: `${region}:ep:${p.name}`,
@@ -399,7 +400,7 @@ function field(r, e, region, size, first = [], members = null) {
     }
     for (let i = 0; pool.length < size; i++) {
       const raw = Math.round((isRlcs(e) ? 1320 : target) + (rand() - 0.5) * 140);
-      const mmr1 = isD1C1 || isCap ? Math.max(capLo + 5, Math.min(capHi - 5, raw)) : raw;
+      const mmr1 = caps ? Math.max(capLo + 5, Math.min(capHi - 5, raw)) : raw;
       const nm = `${regLow}_duel_${i + 1}`;
       addSolo({
         key: `${region}:solo:${i}`,
@@ -414,7 +415,7 @@ function field(r, e, region, size, first = [], members = null) {
     }
     const rank = isRlcs(e)
       ? (t) => (first.includes(t.key) ? -1e6 + first.indexOf(t.key) : -(t.mmr + rand() * 110))
-      : (t) => Math.abs(target - t.mmr) + rand() * 120 + ((isD1C1 || isCap) && (t.mmr < capLo || t.mmr > capHi) ? 900 : 0);
+      : (t) => Math.abs(target - t.mmr) + rand() * 120 + (caps && (t.mmr < capLo || t.mmr > capHi) ? 900 : 0);
     return pool.map((t) => [rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
   }
 
@@ -487,14 +488,14 @@ function field(r, e, region, size, first = [], members = null) {
         : null;
       add({ key: region + ":ext:" + t.name, name: t.signedOrg || t.name, tag: t.tag || null, mmr: t.mmr || 1600, org: !t.orgless, ...(extRoster ? { roster: extRoster } : {}) });
     }
-  const target = isD1C1 ? 1020 : { G: 1450, D: 1640, C: 1820, B: 1960, A: 2250, S: 2300 }[e.tier];
+  const target = isD1C1 ? 1020 : within({ G: 1450, D: 1640, C: 1820, B: 1960, A: 2250, S: 2300 }[e.tier]);
   for (let i = 0; pool.length < size; i++) add({ name: region + " Reserve " + i, key: region + ":reserve:" + i, mmr: isRlcs(e) ? 1500 : target });
   // a community cup draws teams of its level; an Open is won by whoever is strong: the best of the region get this far
   const rank = isRlcs(e)
     ? (t) => (first.includes(t.key) ? -1e6 + first.indexOf(t.key) : -(t.mmr + rand() * 160))
-    : (t) => Math.abs(target - t.mmr) + rand() * 220 + ((isD1C1 || isCap) && (t.mmr < capLo || t.mmr > capHi) ? 900 : 0);
+    : (t) => Math.abs(target - t.mmr) + rand() * 220 + (caps && (t.mmr < capLo || t.mmr > capHi) ? 900 : 0);
   const chosen = pool.map((t) => [rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
-  if (isD1C1 || isCap) {
+  if (caps) {
     for (const t of chosen) {
       t.mmr = Math.max(capLo, Math.min(capHi, Math.round(t.mmr || target)));
       if (Array.isArray(t.roster)) {

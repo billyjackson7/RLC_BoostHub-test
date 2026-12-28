@@ -42,6 +42,8 @@ const LINES = [
   [/^Orgless stacks only$/, "Nur für Teams ohne Organisation"],
   [/^C2–GC2 MMR cap only$/, "Nur von C2 bis GC2"],
   [/^D1–C1 MMR cap only$/, "Nur von D1 bis C1"],
+  [/^≤ (.+) MMR cap only$/, "Nur bis $1"],
+  [/^≥ (.+) MMR cap only$/, "Nur ab $1"],
   [/^U(\d+) age limit$/, "Nur unter $1 Jahren"],
   [/^Collegiate players only$/, "Nur für Studierende"],
   [/^(.+) sub-region only$/, "Nur für die Region $1"],
