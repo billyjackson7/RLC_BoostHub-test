@@ -103,6 +103,7 @@ const LINES = [
   [/^Passed on (.+) after the tryout$/, "$1 nach dem Tryout abgesagt"],
   [/^Open and D-Tier cups are behind your team\.$/, "Offene Cups und Stufe D spielt dein Team nicht mehr."],
   [/^Your teammates do not want to play this C-Tier cup\.$/, "Deine Mitspieler wollen diesen Cup der Stufe C nicht spielen."],
+  [/^6Mans Rank S · contract with (.+)$/, "6Mans Rang S · Vertrag bei $1"],
   [/^Road to Pro complete · (.+)$/, "Road to Pro abgeschlossen · $1"],
   [/^Already in the team\.$/, "Er ist schon im Team."],
   [/^Form a 3-man stack or join a team before posting in #scrims\.$/, "Für #scrims brauchst du ein Team zu dritt oder einen Verein."],

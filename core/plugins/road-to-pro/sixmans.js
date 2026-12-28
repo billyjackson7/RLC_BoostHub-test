@@ -380,6 +380,7 @@ function score(six, won, multiplier = 1) {
     six.rank = SIX_RANKS[idx + 1].id;
     six.points = 1000;
     promoted = six.rank;
+    delete six.given; // from here on it is won (pro.js clubRank)
     if (RANK_INDEX[six.rank] > (RANK_INDEX[six.peakRank] ?? 0)) six.peakRank = six.rank;
   } else if (six.points <= 850 && idx > (RANK_INDEX[six.floor] ?? 0)) {
     six.rank = SIX_RANKS[idx - 1].id;
@@ -477,6 +478,14 @@ function linkPlayer(six,name,id){
   for(const p of [...(six.lobby?.blue||[]),...(six.lobby?.orange||[])])
     if(!p.isUser && p.name===name && p.playerId==null) p.playerId=id;
 }
+/** a player of the save (his id) moves up to a rank; never down. His row in the old rank's table goes */
+function raise(six,playerId,rank) {
+  const id=key({playerId}), was=six.ranks?.[id];
+  if(was && RANK_INDEX[was]>=RANK_INDEX[rank]) return false;
+  (six.ranks ||= {})[id]=rank;
+  if(was) delete six.table?.[was]?.[id];
+  return true;
+}
 function memberRank(six,p) {
   return six.ranks?.[key(p)] ?? (p.sixRank===undefined?sixRankForMember(p):p.sixRank?.id||p.sixRank);
 }
@@ -546,7 +555,7 @@ function dailyBotTick(six,pool,date) {
 }
 
 module.exports = {
-  memberRank,draft,linkPlayer,leave,
+  memberRank,draft,linkPlayer,leave,raise,
   SIX_RANKS,
   RANK_INDEX,
   DAILY_CAP_REALISTIC,
