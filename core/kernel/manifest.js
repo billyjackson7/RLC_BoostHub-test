@@ -2,6 +2,7 @@
 "use strict";
 
 const { normalise } = require("./settings");
+const designs = require("./designs");
 
 /**
  * plugin.json — the one file every plugin has.
@@ -19,6 +20,7 @@ const { normalise } = require("./settings");
  *   "renderer": ["ui.js"],                   screens (game window), run in this order
  *   "styles": ["style.css"],                 CSS for the game window
  *   "drillStyles": ["drill.css"],            CSS for the game's training loading window (drill-loading.html)
+ *   "designs": { ... },                      another look of the window part, one of them is loaded (kernel/designs.js)
  *   "dependsOn": { "other-plugin": "^1.0.0" },
  *   "conflicts": ["some-plugin"],
  *   "provides": ["ratings"],                 capabilities it owns (only one plugin per capability)
@@ -93,6 +95,8 @@ function validateManifest(raw) {
   for (const f of [m.main, ...m.renderer, ...m.styles, ...m.drillStyles].filter(Boolean)) {
     if (/(^|[\\/])\.\.([\\/]|$)/.test(f) || /^[a-zA-Z]:|^[\\/]/.test(f)) errors.push(`"${f}": files must be inside the plugin folder`);
   }
+
+  errors.push(...designs.problems(m));
 
   // features: a list of short lines, each a string or { de, en, ... }; { de: [...], en: [...] } works too
   m.features = features(m.features, warnings);

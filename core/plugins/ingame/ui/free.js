@@ -4,7 +4,7 @@
  * While a match is searched: a calm sound, and free play on the side. The pages that show a search say so (ig.search);
  * when their screen goes, or a match is there, both end by themselves. In free play the menu steps aside in its own
  * arena (main.js "free", bakkesmod/src/ingame_game.cpp ingameFree): the search shows in a notice, a key held brings the
- * menu back, and so does the match that was found.
+ * menu back, and so does the match that was found. The menu in its own window brings Rocket League to the front instead.
  */
 module.exports = function activate(ctx) {
   const ig = ctx.ig;
@@ -47,6 +47,8 @@ module.exports = function activate(ctx) {
       .invoke("free", { on: true, title: `RANKED ${s.mode}V${s.mode}`, sub: t(L("Du fährst, wir suchen", "You drive, we search")), back: ig.freeBack(), mode: s.mode, since: Date.now() - s.t0 })
       .catch(() => false);
     asking = false;
+    // in its own window the menu does not step aside: Rocket League comes to the front, the search stays here
+    if (ig.place === "window") return void ig.rocketLeagueSaid(ok);
     if (!ok) return ctx.ui.toast(t(L("Rocket League ist gerade nicht bereit dafür", "Rocket League is not ready for that right now")), "error");
     // found or called off in the meantime: straight back
     if (!on) return void ctx.invoke("free", { on: false }).catch(() => {});

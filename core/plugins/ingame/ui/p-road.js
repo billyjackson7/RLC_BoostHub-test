@@ -756,6 +756,14 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ Cups & RLCS
 
   const TIER = { G: L("Community", "Community"), D: L("Stufe D", "D-Tier"), C: L("Stufe C", "C-Tier"), B: L("Stufe B", "B-Tier"), A: "RLCS", S: L("Stufe S", "S-Tier") };
+  /** how big a cup is, S to G: its class for the styles */
+  const rank = (/** @type {any} */ e) => (e.tier === "S" ? "S" : e.official || e.kind ? "A" : String(e.tier || "G"));
+  /** when, how many, how big; another design may have the last one stand out (split up, the letters move by a hair) */
+  const tierLine = (/** @type {any} */ e) => {
+    const line = `${starts(e)}  ·  ${e.mode}v${e.mode}  ·  `;
+    const tier = X(e.official || e.kind ? "RLCS" : TIER[/** @type {keyof typeof TIER} */ (e.tier)] || e.tier);
+    return ctx.info.design ? [line, h("span", { class: `rd-tier t-${rank(e).toLowerCase()}` }, tier)] : line + tier;
+  };
   const STAKE = { open: L("Punkte für Major und Weltmeisterschaft", "Points for the Major and Worlds"), duel: L("Der Platz deiner Region bei der Weltmeisterschaft", "Your region's place at Worlds"), lcq: L("Der letzte Platz bei der Weltmeisterschaft", "The last place at Worlds"), major: L("Punkte für die Weltmeisterschaft", "Points for Worlds"), qualifier: L("Ein Platz im EWC-Finale", "A place in the EWC finals"), worlds: L("Der Weltmeistertitel", "The world title"), ewc: L("Der EWC-Titel", "The EWC title") };
   const MODES = [0, 1, 2, 3];
   const table = { id: "", season: 0, region: "", mode: 0 };
@@ -925,7 +933,7 @@ module.exports = function activate(ctx) {
       const id = "road/cups" + (want.cup ? "/" + want.cup : "");
       // a link of another page points at one cup: it is the selected one
       const items = want.cup ? [...rows].sort((x, y) => Number(y.id === want.cup) - Number(x.id === want.cup)) : rows;
-      const ld = ig.listDetail({ id, items, key: (e) => String(e.id), row: (e) => ({ art: logo(e), title: e.title, sub: `${starts(e)}  ·  ${e.mode}v${e.mode}  ·  ${X(e.official || e.kind ? "RLCS" : TIER[/** @type {keyof typeof TIER} */ (e.tier)] || e.tier)}`, side: stateOf(e, mine.get(e.id)) }), detail: (e) => cupNodes(e, page, sc), run: () => toRight(["road/cup/play", "road/cup/enter", "road/cup/server"]) });
+      const ld = ig.listDetail({ id, items, key: (e) => String(e.id), row: (e) => ({ cls: rank(e) < "B" || rank(e) === "S" ? "rd-cup-gold" : "", art: logo(e), title: e.title, sub: tierLine(e), side: stateOf(e, mine.get(e.id)) }), detail: (e) => cupNodes(e, page, sc), run: () => toRight(["road/cup/play", "road/cup/enter", "road/cup/server"]) });
       return { tools, left: { nodes: ig.scroll("road/cups", ld.list) }, right: { nodes: ig.scroll("road/cups/r", ld.detail) } };
     },
   });
@@ -1510,13 +1518,28 @@ module.exports = function activate(ctx) {
    * at the top stay those of one's own career. Many took the party for the career together (PaLeRider), so it is said.
    */
   const canLive = (x) => !!safe(() => !RLC.together.v.role || RLC.together.v.role === "host", false) && !!safe(() => RLC.together.v.careers.find((/** @type {any} */ c) => c.id === x.id && c.online && c.open && !c.old), null);
-  async function howToLive(f) {
+  async function howToLive(f, id) {
     const go = await ctx.ui.choice({
       title: T("Karriere mit {name}", "Career with {name}", { name: f.host }),
       text: T("Du bist in deiner eigenen Karriere und nur in der Party von {name}: Verein, Stärke, Geld und Kalender oben sind deine eigenen. In der Karriere von {name} hast du ein eigenes Leben mit Verein, Kalender und Geld dort. Du findest sie im Hauptmenü ganz oben.", "You are in your own career and only in {name}'s party: the club, overall, money and calendar you see are your own. In {name}'s career you have a life of your own, with a club, a calendar and money there. You find it at the top of the main menu.", { name: f.host }),
-      options: [{ label: L("Zum Hauptmenü", "To the main menu"), value: true, kind: "primary" }, { label: L("Hier bleiben", "Stay here"), value: false }],
+      options: [{ label: L("Wechseln", "Switch"), value: true, kind: "primary" }, { label: L("Hier bleiben", "Stay here"), value: false }],
     });
-    if (go) ig.home("system");
+    if (go) goThere(id);
+  }
+  /** out of one's own career (it is saved) and into the friend's, by the entry the main menu has for it @param {string} id */
+  function goThere(id) {
+    const out = RLC.shell.menuItems.get("career-ui.main");
+    if (!out) return ig.home("system");
+    Promise.resolve(out.run()).catch(() => {});
+    const t0 = Date.now();
+    const wait = setInterval(() => {
+      if (Date.now() - t0 > 20000) return clearInterval(wait);
+      if (ig.career() || !ig.friendCareers) return;
+      const theirs = ig.friendCareers().find((/** @type {any} */ c) => c.id === "with/" + id);
+      if (!theirs) return;
+      clearInterval(wait);
+      theirs.run();
+    }, 250);
   }
   ig.visiting = () => {
     const x = visited();
@@ -1525,7 +1548,7 @@ module.exports = function activate(ctx) {
     if (!x.road && canLive(x))
       return h(
         "button",
-        { class: "tg-strip g-glass rlc-no-focus", tabindex: "-1", onclick: () => howToLive(f) },
+        { class: "tg-strip g-glass rlc-no-focus", tabindex: "-1", onclick: () => howToLive(f, x.id) },
         ctx.icon("users", 30),
         h("span", null, h("b", null, T("In der Party von {name}", "In {name}'s party", { name: f.host })), " " + T("Du bist in deiner eigenen Karriere", "You are in your own career"))
       );

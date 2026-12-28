@@ -14,6 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 const { validateManifest } = require("./manifest");
+const designs = require("./designs");
 const semver = require("./semver");
 const { again } = require("./storage");
 
@@ -137,7 +138,7 @@ function openPlugin(buf, o = {}) {
   }
   const { manifest, errors, warnings } = validateManifest(raw);
   if (errors.length || !manifest || !ID.test(String(manifest.id)) || RESERVED.test(manifest.id)) throw problem("manifest", `plugin.json: ${errors.join("; ") || "no valid id"}`);
-  for (const f of [manifest.main, ...manifest.renderer, ...manifest.styles, ...manifest.drillStyles, ...manifest.languages.map((/** @type {any} */ l) => l.file)].filter(Boolean)) {
+  for (const f of [manifest.main, ...manifest.renderer, ...manifest.styles, ...manifest.drillStyles, ...designs.names(manifest).flatMap((n) => designs.filesOf(manifest.designs[n])), ...manifest.languages.map((/** @type {any} */ l) => l.file)].filter(Boolean)) {
     if (!files.has(path.posix.normalize(String(f).replace(/\\/g, "/")))) throw problem("manifest", `"${f}" is named in plugin.json but missing`);
   }
   if (o.coreVersion && !semver.satisfies(o.coreVersion, manifest.core)) throw problem("core", `needs BoostHub ${manifest.core}, this is ${o.coreVersion}`);

@@ -12,9 +12,10 @@ test("a match day of two people: the plan, the goal, the locker room, and the da
   const L = { addDays, lineupFor: (st, t) => t.lineup, sideLineup: () => [1, 2, 7], completeTransfer: (st, p, a, b) => { a.playerIds = a.playerIds.filter((x) => x !== p.id); b.playerIds.push(p.id); p.teamId = b.id; } };
   const peers = [{ id: "p1", mine: true, here: true, together: true, pid: 2, name: "ale", online: true, linked: true }];
   const coop = { peers: () => peers, fast: (id, type, body) => (sent.push([type, JSON.parse(JSON.stringify(body))]), true), send: async () => true, seat: () => true, introduction: () => "", me: () => ({ name: "x" }), startMatch: async () => ({ ok: true }) };
-  globalThis.__rlcIngameHost = {};
+  globalThis.__rlcIngameHost = {}; // the full menu is on (kernel/menu-place.js)
   const bad = [];
   const ctx = {
+    menu: require("../core/kernel/menu-place"),
     log: { info() {}, warn: (...a) => bad.push(a), error: (...a) => bad.push(a) },
     store: { define: (d) => ({ get: () => (box.v = box.v || d.defaults()), has: () => true }) },
     data: null, services: { has: (n) => n === "coop", get: () => coop, provide() {} }, settings: { get: () => 30 },

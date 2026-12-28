@@ -1,8 +1,9 @@
 "use strict";
 
 /**
- * The menu inside Rocket League, shared parts (ctx.ig): texts, the career's facts, the drawn button symbols, the key
- * hints, the camera and the list every menu is made of. Only there: in the hub's own window nothing of this runs.
+ * The menu, shared parts (ctx.ig): texts, the career's facts, the drawn button symbols, the key hints, the camera and the
+ * list every menu is made of. The same in both places, inside Rocket League and in its own window (ig.place); with the
+ * hidden old look nothing of this runs.
  */
 module.exports = function activate(ctx) {
   if (!document.documentElement.classList.contains("rlc-ingame")) return;
@@ -183,10 +184,10 @@ module.exports = function activate(ctx) {
     // "": forget where the camera is, the next screen flies again
     if (!name) return;
     const place = ctx.ig.ownPlace(name); // a plugin's own spot in the arena (plugins.js)
-    ctx.invoke("shot", { name, ...(extra || {}), ...(place ? { place } : {}) }).catch(() => {});
+    ctx.invoke("shot", { name, ...(extra || {}), ...(place ? { place } : {}) }).then((r) => r && ctx.ig.backdrop && ctx.ig.backdrop.show(name, r), () => {});
   }
   /** "go": the car drives off with its boost and drives in at the next shot; "boost": its boost burns while it stands (the garage) */
-  const car = (what) => ctx.invoke("car", { what }).catch(() => {});
+  const car = (what) => (ctx.ig.backdrop ? ctx.ig.backdrop.drive(what) : ctx.invoke("car", { what }).catch(() => {}));
 
   // ------------------------------------------------------------------ the list every menu is made of
 
@@ -264,7 +265,12 @@ module.exports = function activate(ctx) {
   const root = h("div", { id: "ig" });
   document.body.append(root);
   // pages of this plugin inside the core's frame (settings, Ranked) get the same styles as this layer
-  ctx.ig = { h, L, t, $, $$, safe, g, career, world, firstDay, team, logo, list, date, facts, when, rank, places, act, press, keys, hint, shot, car, menuList, crest, root, on: new Set() };
+  /**
+   * Where the menu stands: "game" (drawn inside Rocket League) or "window" (its own window). A page asks this only when
+   * Rocket League itself is part of what it does; everything that is in one place only is listed in ui/places.js.
+   */
+  const place = document.documentElement.classList.contains("rlc-window") ? "window" : "game";
+  ctx.ig = { place, h, L, t, $, $$, safe, g, career, world, firstDay, team, logo, list, date, facts, when, rank, places, act, press, keys, hint, shot, car, menuList, crest, root, on: new Set() };
   // what plugins build in (plugins.js, the last file of this menu): the first screens are drawn before it is there
   Object.assign(ctx.ig, { extrasOf: () => [], entriesOf: () => [], entriesSig: () => [], withEntries: (/** @type {string} */ _menu, /** @type {any[]} */ own) => own, decorated: () => {}, decoratedSig: () => [], ownPlace: () => null });
   /** "Season 3"; a career through the recorded RLCS says its season's own name ("2021/22") */

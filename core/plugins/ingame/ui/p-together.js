@@ -699,7 +699,7 @@ module.exports = function activate(ctx) {
     const one = list.filter((c, i) => can(c) || !c.who || list.findIndex((x) => x.who === c.who) === i);
     return one.slice(0, 2).map((c) => {
       const n = c.name || t(L("einem Freund", "a friend"));
-      const why = can(c) ? "" : !c.online ? L("{n} ist gerade nicht da", "{n} is not here right now") : c.old ? L("{n} braucht noch das Menü im Spiel", "{n} still needs the menu in the game") : shortWhy(c);
+      const why = can(c) ? "" : !c.online ? L("{n} ist gerade nicht da", "{n} is not here right now") : c.old ? L("{n} braucht noch die neueste Version", "{n} still needs the newest version") : shortWhy(c);
       return {
         id: "with/" + c.id, icon: "users", title: t(L("Karriere mit {n}", "Career with {n}"), { n }), short: t(L("Mit {n}", "With {n}"), { n }), quiet: !can(c), noted: true,
         sub: why ? t(why, { n }) : c.mine || (c.home && c.online) ? (c.open && c.home ? [c.home.club, ig.date(c.home.date)] : [(c.mine || c.home).club, ig.date((c.mine || c.home).date)]).filter(Boolean).join("  ·  ") : L("Gemeinsam in einer Welt", "Together in one world"),
@@ -714,7 +714,7 @@ module.exports = function activate(ctx) {
     const pick = await ctx.ui.choice({
       title: t(L("Karriere mit {n}", "Career with {n}"), { n }),
       text: t(why ? why[1] : c.old && c.online
-        ? L("Für eine gemeinsame Karriere braucht ihr beide die neueste Version mit dem Zugriffscode und das Menü in Rocket League. Bei {n} fehlt das noch. Bis dahin könnt ihr nur in den Matches des anderen aushelfen.", "For a career together you both need the newest version with the access code and the menu inside Rocket League. {n} does not have that yet. Until then you can only help out in each other's matches.")
+        ? L("Für eine gemeinsame Karriere braucht ihr beide die neueste Version von BoostHub. Bei {n} fehlt sie noch. Bis dahin könnt ihr nur in den Matches des anderen aushelfen.", "For a career together you both need the newest version of BoostHub. {n} does not have it yet. Until then you can only help out in each other's matches.")
         : L("{n} muss BoostHub offen haben und die Karriere geladen. Dann gehst du hier hinein und spielst dort dein eigenes Leben: eigener Verein, eigene Matches, ein gemeinsamer Kalender.", "{n} needs to have BoostHub open and the career loaded. Then you go in here and live your own life there: your own club, your own matches, one shared calendar."), { n }),
       options: why && c.why === "name" ? [{ label: L("Namen eingeben", "Enter a name"), value: 2, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 1 }] : [{ label: L("Alles klar", "Got it"), value: 1, kind: "primary" }],
     });

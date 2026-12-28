@@ -11,7 +11,7 @@ module.exports = function activate(ctx) {
 
   /** what matters (owner/key), and the features whose settings belong to the topic */
   const TOPICS = [
-    { id: "rl", title: L("Rocket League", "Rocket League"), top: ["ingame/menu", "ingame/arena", "ingame/titleScreen", "ingame/rumble", "ingame/sounds", "keep-rl-open/withHub", "keep-rl-open/enabled", "car-presets/inGame", "car-presets/gameMenu", "car-presets/noticePosition", "creator-hub/overlayPosition", "car-presets/scoreboard"], of: ["ingame", "keep-rl-open", "car-presets", "titles", "clan-tag", "match-report", "commentator", "clips", "walkout"] },
+    { id: "rl", title: L("Rocket League", "Rocket League"), top: ["ingame/menu", "ingame/design", "ingame/fullScreen", "ingame/arena", "ingame/titleScreen", "ingame/rumble", "ingame/sounds", "keep-rl-open/withHub", "keep-rl-open/enabled", "car-presets/inGame", "car-presets/gameMenu", "car-presets/noticePosition", "creator-hub/overlayPosition", "car-presets/scoreboard"], of: ["ingame", "keep-rl-open", "car-presets", "titles", "clan-tag", "match-report", "commentator", "clips", "walkout"] },
     { id: "keys", title: L("Steuerung", "Controls"), top: ["car-presets/keySearchPad", "car-presets/keySearchKb", "car-presets/keyForfeitPad", "car-presets/keyForfeitKb", "car-presets/matchBinds", "car-presets/bindTacticUp", "car-presets/bindTacticDown", "car-presets/bindKickoffLeft", "car-presets/bindKickoffRight"], core: /input|pad|control|hint|key|hold/i, chat: true, of: [] },
     { id: "match", title: L("Match & Bots", "Match & bots"), top: ["career-settings/difficulty", "career-settings/matchLength", "career-settings/seriesLength", "bot-tuning/presetAll", "bot-tuning/humanBots", "bot-tuning/chatAmount", "career-settings/forfeitBots", "career-settings/forfeitMine", "career-settings/botSystem"], of: ["career-settings", "mutators", "bot-tuning", "sim-rest"], links: ["bot-tuning.presets"] },
     { id: "career", title: L("Karriere", "Career"), top: ["career-ui/nextStop", "training/xp", "training/level", "wellbeing/strength", "lifestyle/strength", "road-to-pro/pace"], first: ["editor.main"], of: ["career-ui", "career-setup", "road-to-pro", "career-history", "play-as-pro", "training", "wellbeing", "lifestyle", "player-staff"] },
@@ -56,7 +56,8 @@ module.exports = function activate(ctx) {
   function put(page, x, value) {
     const s = x.s;
     if (!s.available || s.locked || value === s.value) return;
-    if (x.owner === "ingame" && s.key === "menu" && value === "window") return ig.toWindow(); // asks, stores it, restarts
+    if (x.owner === "ingame" && s.key === "menu") return ig.toPlace(value); // asks, stores it, restarts
+    if (x.owner === "ingame" && s.key === "design") return ig.toDesign(value); // asks, stores it, loads the page again
     s.value = value;
     page.draw();
     clearTimeout(timer);
@@ -166,7 +167,7 @@ module.exports = function activate(ctx) {
     }
     const out = [];
     if (topic.id === "rl") {
-      out.push({ kind: "go", id: "rl-menu", icon: "gear", title: L("Einstellungen von Rocket League", "Rocket League's own settings"), sub: L("Kamera, Steuerung, Grafik, Ton", "Camera, controls, video, audio"), about: L("Öffnet das Menü von Rocket League. Schliesst du es, bist du wieder hier. Nichts wird dafür beendet.", "Opens Rocket League's own menu. Close it and you are back here. Nothing is shut down for it."), run: () => ig.rocketLeague() });
+      out.push({ kind: "go", id: "rl-menu", icon: "gear", title: L("Einstellungen von Rocket League", "Rocket League's own settings"), sub: L("Kamera, Steuerung, Grafik, Ton", "Camera, controls, video, audio"), about: ig.place === "window" ? L("Holt Rocket League nach vorne. Dort findest du die Einstellungen im Menü.", "Brings Rocket League to the front. You find the settings in its menu.") : L("Öffnet das Menü von Rocket League. Schliesst du es, bist du wieder hier. Nichts wird dafür beendet.", "Opens Rocket League's own menu. Close it and you are back here. Nothing is shut down for it."), run: () => ig.rocketLeague() });
     }
     const link = (/** @type {string} */ id) => {
       const tab = RLC.shell.tabs.get(id);
@@ -192,7 +193,15 @@ module.exports = function activate(ctx) {
     title: L("Einstellungen", "Settings"),
     when: () => true,
     every: 60000,
-    load: () => RLC.settings.describe(),
+    load: async () => {
+      const all = await RLC.settings.describe();
+      // where it runs now: without BakkesMod it is the window, whatever was chosen
+      const at = (((all || []).find((g) => g.owner === "ingame") || {}).settings || []).find((s) => s.key === "menu");
+      if (at) at.value = ig.place === "window" ? "window" : "ingame";
+      // (here for every list of them: the topic, "Everything by feature" and the search)
+      for (const g of all || []) if (g.owner === "ingame") g.settings = g.settings.filter((s) => ig.only("setting:" + s.key));
+      return all;
+    },
     sig: (v, part) => (onTopic(part), [query, v.map((g) => g.settings.map((s) => s.value))]),
     parts: () => TOPICS.map(({ id, title }) => ({ id, title })),
     view(v, part, page) {
@@ -237,6 +246,10 @@ module.exports = function activate(ctx) {
   }
   RLC.events.on("settings:changed", () => ig.state.front === "tab/core.settings" && settings.load());
 
-  /** Rocket League's own menu over the arena; this menu waits until it is closed */
-  ig.rocketLeague = () => ctx.invoke("rocketLeague").then((ok) => ok || ctx.ui.toast(t(L("Rocket League antwortet gerade nicht", "Rocket League does not answer right now")), "error"), (e) => ctx.ui.toast(e.message, "error"));
+  /** Rocket League's own menu: over the arena, this menu waits until it is closed; from the window Rocket League comes to the front */
+  ig.rocketLeague = () =>
+    ctx.invoke("rocketLeague").then(
+      (r) => (ig.place === "window" ? ig.rocketLeagueSaid(r) : r || ctx.ui.toast(t(L("Rocket League antwortet gerade nicht", "Rocket League does not answer right now")), "error")),
+      (e) => ctx.ui.toast(e.message, "error")
+    );
 };

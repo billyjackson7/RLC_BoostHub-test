@@ -225,6 +225,8 @@ function loadMain(dir, opts = {}) {
     },
     career: fakeCareer(() => current, career, core, id),
     rl: null,
+    /** where the menu is: opts.menu "game" (default), "window" or "old" */
+    menu: { place: opts.menu || "game", full: opts.menu !== "old", inGame: (opts.menu || "game") === "game", inWindow: opts.menu === "window", host: null },
     plugins: shared.forPlugin(id),
   };
   // the core's real panels and moments, on a Rocket League that is only said to be there
@@ -394,8 +396,8 @@ function fakeCareer(/** @type {() => any} */ cur, /** @type {Record<string, any[
 /**
  * Run a plugin's window files (ui.js ...) with a fake window ctx and a fake DOM.
  * @param {string} dir the plugin folder
- * @param {{ core?: string, language?: "de"|"en", snapshot?: any, invoke?: (action: string, payload: any) => any, settings?: Record<string, any>, ingame?: boolean }} [opts]
- *   ingame: this window is the menu inside Rocket League: win.ingame draws its pages
+ * @param {{ core?: string, language?: "de"|"en", snapshot?: any, invoke?: (action: string, payload: any) => any, settings?: Record<string, any>, ingame?: boolean | "window" }} [opts]
+ *   ingame: this window is the menu (true: inside Rocket League, "window": in its own window): win.ingame draws its pages
  */
 function loadWindow(dir, opts = {}) {
   const core = coreParts(opts.core);
@@ -415,7 +417,7 @@ function loadWindow(dir, opts = {}) {
   /** the other plugins that are said to run: id → version */
   const others = new Map();
   const shared = new core.Shared({ info: (/** @type {string} */ x) => (others.has(x) ? { version: others.get(x), active: true } : null) });
-  const ingameApi = core.createIngameApi({ active: !!opts.ingame, log: console });
+  const ingameApi = core.createIngameApi({ active: !!opts.ingame, place: opts.ingame === "window" ? "window" : "game", log: console });
   const toasts = /** @type {{ message: string, kind?: string }[]} */ ([]);
   const overlays = /** @type {any[]} */ ([]);
   const notes = /** @type {any[]} */ ([]);

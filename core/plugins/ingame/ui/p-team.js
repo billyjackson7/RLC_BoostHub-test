@@ -985,6 +985,12 @@ module.exports = function activate(ctx) {
       if (driving) return;
       driving = true;
       page.draw();
+      // the menu in its own window does not stand in free play: Rocket League opens it (the training plugin), and comes to the front
+      if (ig.place === "window") {
+        if (await ig.rocketLeagueSaid(await ctx.invoke("drive").catch(() => null))) await RLC.training.run("freeplay-start", null, L("Freeplay startet: Rocket League kommt gleich", "Free play is starting: Rocket League is coming up"));
+        driving = false;
+        return page.load();
+      }
       const ok = await ctx.invoke("drive", { map: arenas.map, title: "FREEPLAY", sub: name, back: ig.freeBack ? ig.freeBack() : "" }).catch(() => false);
       driving = false;
       if (!ok) ctx.ui.toast(L("Rocket League ist gerade nicht bereit dafür", "Rocket League is not ready for that right now"), "error");

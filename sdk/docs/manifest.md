@@ -45,6 +45,7 @@ why. `node scripts/check-plugin.js <folder>` runs the same check (and more) befo
 | `renderer` | | Window files, run in this order (text or list). |
 | `styles` | | CSS files for the game window (see [design.md](design.md#your-own-css)). |
 | `drillStyles` | | CSS files for the game's training loading window (`drill-loading.html`, over the game while Rocket League starts). |
+| `designs` | | More than one look for the window part, one of them is loaded: `{ "setting": "design", "dark": { "instead": { "a.js": "dark/a.js" }, "after": { "a.css": ["dark/a.css"] } } }`. `setting` is a select of yours; `renderer` and `styles` are the value `standard`, a design says what differs. One that does not load gives way to the standard, with a line in the log. |
 | `dependsOn` | | Plugins that must run first, with version ranges. If one is missing, off or broken, yours does not start. |
 | `conflicts` | | Plugins that must not run together with yours. The one found later yields (built-in plugins win). |
 | `provides` | | Capabilities you own. Only one plugin per capability can run; `ctx.services.provide(name)` only works for names listed here. |

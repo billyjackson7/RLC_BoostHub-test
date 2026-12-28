@@ -229,6 +229,18 @@ The short way for two plugins that know each other. A **service** is for a job t
 transfers), whoever that is. Look things up when you need them: plugins start in any order (`dependsOn` starts the other
 one first). What you share is a promise to others: change it carefully.
 
+## Where the menu is: `ctx.menu`
+
+BoostHub's menu runs inside Rocket League or in a window of its own, and it is the same menu. Two different questions:
+
+| | |
+| --- | --- |
+| `ctx.menu.full` | the menu with its own pages is on, in either place (`false`: only with the hidden old look) |
+| `ctx.menu.inGame` | it is drawn inside Rocket League: Rocket League is open, nothing of yours may cover the game, and the player cannot close Rocket League without closing the menu |
+| `ctx.menu.place` | `"game"`, `"window"` or `"old"` |
+
+Most plugins never need it. In your window part it is [`ctx.ingame.place`](ingame.md).
+
 ## The game: `ctx.game`
 
 | | |
