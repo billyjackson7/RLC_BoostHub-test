@@ -6,7 +6,7 @@
  *
  * An event:  { id, startDate, endDate, field: [clubId], stages: [stage], at, slots: [match] }
  * A stage:   { t: "rr"|"swiss"|"gsl"|"de"|"se"|"page"|"hybrid", adv, bo, late?, final?, groups?, direct?, lower?,
- *              reset?, third?, all?, sets?, size?, days: [first, last] }      (scripts/rlcs-history/plan.js says what each is)
+ *              reset?, third?, all?, sets?, size?, wins?, losses? (Swiss, 3 and 3), days: [first, last] }      (scripts/rlcs-history/plan.js says what each is)
  *            while it runs also: key (its letter), parts: [{ letter, prefix, seeds }], waiting: [clubId], out: [clubId]
  * A match (the game's slot): { id, stage, bestOf, a, b, teamA, teamB, winner, fixtureId } with a, b = { seed } or
  *            { from, take: "winner"|"loser" }; ours: k (the stage's letter), round, day, score, seriesIds (sets), internal
@@ -18,6 +18,9 @@ const { BYE, nextPow2 } = E;
 const seed = (n) => ({ seed: n });
 const won = (id) => ({ from: id, take: "winner" });
 const lost = (id) => ({ from: id, take: "loser" });
+/** a Swiss group: so many wins to go through, so many defeats to go out */
+const winsOf = (st) => st.wins || 3;
+const lossesOf = (st) => st.losses || 3;
 const isTeam = (x) => x != null && x !== BYE && x >= 0;
 const LETTERS = "ABCDEFGHIJKLMNO";
 
@@ -186,7 +189,7 @@ function draw(ev, st, seeds) {
     const made = matches(st, p, each);
     const depth = depths(made);
     const rounds = Math.max(...depth.values(), 0) + 1;
-    for (const m of made) place(st, m, m.round != null ? m.round : depth.get(m.id), st.t === "rr" ? p.rounds : st.t === "swiss" ? 5 : rounds);
+    for (const m of made) place(st, m, m.round != null ? m.round : depth.get(m.id), st.t === "rr" ? p.rounds : st.t === "swiss" ? winsOf(st) + lossesOf(st) - 1 : rounds);
     ev.slots.push(...made);
   }
 }
@@ -282,11 +285,10 @@ function settle(ev, st) {
   return ready;
 }
 
-const LIVES = 3;
 /** a group's table, best first: rows { teamId, w, l, gw, gl } */
 function tableOf(ev, st, p) {
   const own = matchesOf(ev, st).filter((m) => m.id.startsWith(p.prefix));
-  return st.t === "swiss" ? E.swissTable(own, p.seeds, LIVES, LIVES) : E.rrTable(own, p.seeds, null);
+  return st.t === "swiss" ? E.swissTable(own, p.seeds, winsOf(st), lossesOf(st)) : E.rrTable(own, p.seeds, null);
 }
 
 /** the clubs of a group in the order they finished: those who go on, then tiers of clubs that went out together */
@@ -335,14 +337,14 @@ function close(ev, st) {
   st.gone = gone.filter((t) => t.length);
 }
 
-/** can a Swiss group stop: everybody has three wins or three losses, or no pairing is left */
+/** can a Swiss group stop: everybody is through or out, or no pairing is left */
 function swissNext(ev, st, p) {
   const own = matchesOf(ev, st).filter((m) => m.id.startsWith(p.prefix));
   if (own.some((m) => m.winner == null)) return null;
-  const rows = E.swissTable(own, p.seeds, LIVES, LIVES);
+  const rows = E.swissTable(own, p.seeds, winsOf(st), lossesOf(st));
   if (rows.filter((r) => !r.status).length < 2) return [];
   const round = Math.max(...own.map((m) => m.round)) + 1;
-  return round > 6 ? [] : swissRound(p, E.swissPairs(rows), round);
+  return round > winsOf(st) + lossesOf(st) ? [] : swissRound(p, E.swissPairs(rows), round);
 }
 
 // ------------------------------------------------------------------ an event
@@ -390,7 +392,7 @@ function run(ev, env) {
         for (const p of st.parts) {
           const next = swissNext(ev, st, p);
           if (!next || !next.length) continue;
-          for (const m of next) place(st, m, m.round, 5);
+          for (const m of next) place(st, m, m.round, winsOf(st) + lossesOf(st) - 1);
           ev.slots.push(...next);
           moved = true;
         }
