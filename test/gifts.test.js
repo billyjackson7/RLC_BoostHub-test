@@ -274,3 +274,68 @@ test("when something is missing: no internet, a server that sleeps, a line that 
   const same = await A.start().special.redeem(one);
   assert.deepEqual([same.ok, same.missing, A.start({ ask: down }).lib.list().length], [true, 0, 1]);
 });
+
+test("the window: paste, redeem, put it on; every answer has its words; the word stays covered", async (t) => {
+  const { install: fake, byKey, text } = require("../sdk/testing/fake-dom");
+  const DOM = require("../core/renderer/dom");
+  const dom = fake();
+  t.after(() => dom.restore());
+  const { lineOf, WHY } = require("../core/plugins/car-presets/gifts-ui.js");
+  for (const why of ["empty", "none", "typo", "wrong", "used", "off", "ended", "slow", "old", "net", "asleep", "nothing"]) assert.ok(WHY[why].de && WHY[why].en, why);
+  assert.deepEqual(lineOf({ ok: false, why: "slow", wait: 61 }).slice(1), [WHY.slow, { n: 2 }]);
+  assert.equal(lineOf({ ok: false, why: "something new" })[1], WHY.asleep);
+
+  const D = { id: ID, name: "Made up", body: 23, ours: true };
+  const calls = [];
+  const wins = [];
+  const toasts = [];
+  let state = { on: true, has: 0, missing: 0, away: 0 };
+  let answer = null;
+  const ctx = {
+    dom: { h: DOM.h },
+    t: (x, v) => String(x && x.en ? x.en : x).replace(/\{(\w+)\}/g, (_, k) => (v || {})[k]),
+    invoke: async (what, p) => {
+      calls.push([what, p]);
+      if (what === "gifts") return state;
+      if (what === "giftClip") return p.word ? { ok: true } : { ok: true, text: "bhd-aaaa" };
+      if (what === "giftRedeem") return answer;
+      if (what === "giftWords") return ["BHR-ABCD"];
+      if (what === "giftWordFile") return { ok: true, file: "word.txt" };
+    },
+    ui: {
+      addStyle() {},
+      toast: (x) => toasts.push(x),
+      overlay(def) {
+        const el = dom.document.createElement("div");
+        def.render(el);
+        const w = { el, close: (v) => def.onClose && def.onClose(v) };
+        wins.push(w);
+        return w;
+      },
+    },
+    ownDecals: { load: async () => [], pic: () => DOM.h("i") },
+  };
+  require("../core/plugins/car-presets/gifts-ui.js")(ctx);
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  const got = ctx.ownDecals.redeem();
+  await tick();
+  const [w] = wins;
+  const press = async (key) => (byKey(w.el, "gift/" + key)[0].click(), tick());
+  await press("paste");
+  assert.equal(byKey(w.el, "gift/code")[0].value, "BHD-AAAA");
+  answer = { ok: false, why: "used", decals: [], state };
+  await press("go");
+  assert.deepEqual(calls.at(-1), ["giftRedeem", { text: "BHD-AAAA" }]);
+  assert.match(text(w.el), /used already/);
+  assert.equal(byKey(w.el, "gift/word").length, 0, "nothing to bring back yet");
+  answer = { ok: true, kind: "code", fresh: true, missing: 0, decals: [D], state: { ...state, has: 1 } };
+  await press("go");
+  assert.match(text(w.el), /Made up is yours now/);
+  await press("word");
+  const word = wins[1].el;
+  assert.ok(!text(word).includes("ABCD"), "covered: somebody may be streaming");
+  byKey(word, "gift/show")[0].click();
+  assert.match(text(word), /BHR-ABCD/);
+  await press("wear");
+  assert.equal(await got, D);
+});
