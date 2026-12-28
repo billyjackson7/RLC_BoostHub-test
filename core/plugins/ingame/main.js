@@ -359,7 +359,8 @@ module.exports = function activate(ctx) {
       return host.electron.app.quit();
     }
     cover(s, now);
-    if (typeof host.setSlow === "function") host.setSlow(!!s.alive && s.still === true);
+    // a slow PC, or the player asked for less work themselves (core setting "lite", the performance mode)
+    if (typeof host.setSlow === "function") host.setSlow(!!s.alive && (s.still === true || (!!ctx.settings.core && ctx.settings.core("lite") === true)));
     noteSlow(s);
     if (typeof host.tell === "function") host.tell(!s.alive && now - quietSince > (closed ? CLOSED_MS : STUCK_MS));
     if (!link || typeof link.status !== "function") return;
