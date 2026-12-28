@@ -4634,7 +4634,7 @@ module.exports = function activate(ctx) {
       for (const mode of R.MODES) {
         const m = f.modes[mode];
         const r = m ? R.rankOf(m.mmr, mode) : null;
-        out.modes[mode] = m ? { mmr: m.mmr, tier: r.i, div: r.div, peak: m.peak, peakRank: peakRank(m.peak, mode), games: m.games, trend: 0, pos: R.position(m.mmr, W.ladder(w, mode).map((e) => e.mmr), mode, { dense: W.denseOf(w), top: w.top }) } : null;
+        out.modes[mode] = m ? { mmr: m.mmr, tier: r.i, div: r.div, peak: m.peak, peakRank: peakRank(m.peak, mode), games: m.games, trend: 0, pos: R.position(m.mmr, W.ladder(w, mode).map((e) => e.mmr), mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, mode) }) } : null;
       }
       return out;
     }
