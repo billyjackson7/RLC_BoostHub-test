@@ -184,7 +184,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Own ranked system** for 1v1, 2v2 and 3v3 with MMR and the real ranks.
   - At the start you choose where you begin (e.g. Champion 1) and work your way up.
   - Placement matches, streaks, top 100 leaderboards worldwide and per region; your co-op friends are on them with the MMR of their own career.
-  - 🛠️ **Ranked seasons like Rocket League** on the in-game calendar: 4 a year by default (1 to 12 a year, every X days, with the career season, or off); each new season brings a soft reset and new placement matches, a season summary by mail, and a button to reset all ranks now. In 2v2 and 3v3 a season starts at 1660 at most.
+  - 🛠️ **Ranked seasons like Rocket League** on the in-game calendar: 4 a year by default (1 to 12 a year, every X days, with the career season, or off); each new season brings a soft reset and new placement matches, a season summary by mail, and a button to reset all ranks now. As a choice, a strong reset lets nobody in 2v2 and 3v3 start above 1660.
   - 🛠️ **MMR like Rocket League** (switchable): Elo-like gains, a wider search at the top (a favourite wins little and loses more), MMR per even game (default 9), every mode's top shaped like the real ladder (2v2 #1 about 2,650, 3v3 #1 about 2,090, 1v1 #1 about 1,830), soft reset or none. "Thin air" and the compact top stay as options.
   - 🛠️ **Real players:** paste a real leaderboard from your browser; its players take over the places of unknown players, pros are recognised by name.
   - ✅ **Rocket League's rank emblems**, one for every step (Bronze I to Grand Champion III, Supersonic Legend); our own emblems as a setting.
