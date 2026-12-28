@@ -10,6 +10,8 @@
  *   items.json        game -> core   every product of the game (the exact thumbnail package of each item)
  *   status.json       game -> core   what the plugin does; "at" is renewed about once a second
  *   presets.json      core -> game   the presets of the loaded career, for the editor opened in the game
+ *   hub.json          core -> game   BoostHub runs: its process id, there from its start to its end
+ *   armed.json        core -> game   BoostHub arms the base game's plugin for a match right now; the plugin takes it
  *   to-game\*.json    core -> game   commands, one per file, done in name order and deleted
  *   to-core\*.json    game -> core   events (a preset saved in the game ...), read and deleted here
  *   thumbs\<pkg>.png  core -> game   item pictures for the in-game editor
@@ -31,6 +33,8 @@ const KIND = {
   status: "rlcareercore-status",
   items: "rlcareercore-items",
   presets: "rlcareercore-presets",
+  hub: "rlcareercore-hub",
+  armed: "rlcareercore-armed",
 };
 /** the commands the plugin knows (protocol 1) */
 const COMMANDS = ["hello", "dump", "preview", "match-look", "crew-look", "free-look", "stop", "edit", "close", "presets", "thumbs", "game-thumbs", "showroom", "forfeit-profile", "hold-kickoff", "match-binds", "notices", "board", "match-length", "mutators", "stream", "bot-chat", "team-names", "bot-names", "board-names", "hub-pictures", "training", "training-toast", "coop", "next-match", "game-menu", "match-result", "title-fx", "workshop", "keys", "caster", "ingame", "panels"];
@@ -45,6 +49,8 @@ function paths(bmDir) {
     items: path.join(dir, "items.json"),
     status: path.join(dir, "status.json"),
     presets: path.join(dir, "presets.json"),
+    hub: path.join(dir, "hub.json"),
+    armed: path.join(dir, "armed.json"),
     inbox: path.join(dir, "to-game"),
     outbox: path.join(dir, "to-core"),
     thumbs: path.join(dir, "thumbs"),
@@ -159,4 +165,35 @@ function writePresets(dir, { career, careerName, lang, active, presets, decals }
   });
 }
 
-module.exports = { PROTOCOL, FOLDER, KIND, COMMANDS, ALIVE_MS, paths, queueName, command, send, readEvent, takeEvents, readStatus, writePresets, writeJsonAtomic, readJson };
+/**
+ * Whose match is it? The plugin is loaded in every Rocket League, also when RL Career Hub runs without BoostHub, and
+ * changes the keys of a match only when BoostHub started it (bakkesmod/src/binds.h).
+ */
+
+/** BoostHub runs in this process. `marks`: it can say when it arms a match (writeArmed) */
+function writeHub(p, marks, now = Date.now()) {
+  writeJsonAtomic(p.hub, { v: PROTOCOL, kind: KIND.hub, at: now, pid: process.pid, marks: !!marks });
+}
+/** is hub.json there and this process's own */
+function ownHub(p) {
+  const j = readJson(p.hub);
+  return !!j && j.pid === process.pid;
+}
+/** BoostHub closes; another one that has started meanwhile (a restart) keeps its own */
+function removeHub(p) {
+  if (ownHub(p)) fs.rmSync(p.hub, { force: true });
+}
+/** does this list of BakkesMod commands arm the base game's plugin for a match */
+function arms(commands) {
+  return Array.isArray(commands) && commands.some((c) => /^\s*rlcareer_arm(\s|$)/.test(String(c)));
+}
+/** right before those commands go out: the plugin must find it when the keys change */
+function writeArmed(p, now = Date.now()) {
+  writeJsonAtomic(p.armed, { v: PROTOCOL, kind: KIND.armed, at: now });
+}
+/** the commands did not reach Rocket League: the next match may be another hub's */
+function removeArmed(p) {
+  fs.rmSync(p.armed, { force: true });
+}
+
+module.exports = { writeHub, ownHub, removeHub, arms, writeArmed, removeArmed, PROTOCOL, FOLDER, KIND, COMMANDS, ALIVE_MS, paths, queueName, command, send, readEvent, takeEvents, readStatus, writePresets, writeJsonAtomic, readJson };

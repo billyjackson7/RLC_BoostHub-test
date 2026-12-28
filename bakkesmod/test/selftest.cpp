@@ -628,6 +628,10 @@ static void testKickoff() {
 		stuck.start(9, 100500);
 		CHECK(!releaseAfterPress(stuck, 100000, 102000, 102000 + kBotWaitMs - 1));
 		CHECK(releaseAfterPress(stuck, 100000, 102000, 102000 + kBotWaitMs));  // never longer than that
+		CHECK(kBotWaitMs > 30000);                                       // SeerV6: about 30 s on a slow disk
+		CHECK(!startWithoutBots(0, 200000));                             // nothing pressed yet
+		CHECK(!startWithoutBots(102000, 102000 + kBotSkipMs - 1));       // a double press is not "without them"
+		CHECK(startWithoutBots(102000, 102000 + kBotSkipMs));
 		BotWait late;
 		late.reset(100000);
 		CHECK(late.ready(4, 103000) && late.started() == 1 && !late.pending());  // a ready without its start counts
@@ -1104,6 +1108,94 @@ static void testBinds() {
 	onPad.key[TacticUp] = "XboxTypeS_DPad_Up";
 	p = planMatch(onPad, user, hub);
 	CHECK(p.ours["XboxTypeS_DPad_Up"] == user["XboxTypeS_DPad_Up"] && !p.notes.empty());
+
+	// ---- whose match is it (issue 132): the plugin is there in RL Career Hub without BoostHub too
+	// the everyday state: the hub's commands beside your binds, a few seconds after its plugin is loaded, in any arena
+	Binds everyday = user;
+	for (auto& kv : hub) everyday[kv.first] += (everyday[kv.first].back() == ';' ? " " : "; ") + kv.second;
+	CHECK(armedLook(hub) && !armedLook(everyday) && !armedLook(user) && !armedLook({}));
+	{
+		Binds step = user;  // it comes in steps: tactics first
+		step["One"] = "default_down; rlcareer_tactic up";
+		CHECK(!armedLook(step) && hubHolds(step));
+		Binds seven = hub;
+		seven["Four"] = "";
+		CHECK(!armedLook(seven));
+	}
+	Sign none, alive, marked, coop, old;
+	alive.alive = true;
+	marked.alive = marked.marked = true;
+	coop.alive = coop.coop = true;
+	old.alive = true, old.marks = false;
+	// RL Career Hub on its own: never, neither its matches nor the everyday state
+	CHECK(!ours(hub, user, none, false, false) && !ours(everyday, user, none, false, false));
+	// a match BoostHub armed; also when it was closed or crashed right after, and when it is armed again
+	CHECK(ours(hub, user, marked, false, false) && ours(hub, user, marked, true, true) && ours(hub, user, marked, true, false));
+	Sign gone;
+	gone.marked = true;
+	CHECK(ours(hub, user, gone, false, false));
+	// the hub's plugin sets its keys again in a match of BoostHub
+	CHECK(ours(hub, user, alive, true, true) && ours(everyday, user, alive, true, true));
+	// BoostHub closed while its match runs: the keys stay as they are for it
+	CHECK(ours(everyday, user, none, true, true));
+	// both hubs are open and the other one armed the match: not ours, also with our keys on in the everyday state
+	CHECK(!ours(hub, user, alive, false, false) && !ours(hub, user, alive, true, false));
+	// BoostHub closed, RL Career Hub opened in the same Rocket League: its match is its own, whatever we still had on
+	CHECK(!ours(hub, user, none, true, false) && !ours(hub, user, none, true, true));
+	// the everyday state while BoostHub runs: the keys are kept yours, as always (a friend's match is never armed)
+	CHECK(ours(everyday, user, alive, false, false) && ours(hub, user, coop, false, false));
+	coop.alive = false;
+	CHECK(!ours(hub, user, coop, false, false));
+	// a RL Career Hub in which we cannot see the arming: as before, while BoostHub runs
+	CHECK(ours(hub, user, old, false, false));
+	old.alive = false;
+	CHECK(!ours(hub, user, old, false, false));
+	{
+		// nothing of yours on the 8 keys: the everyday state looks like an armed match, a running BoostHub decides
+		Binds bare;
+		for (const std::string& k : hubKeys()) bare[k] = "";
+		CHECK(ours(hub, bare, alive, false, false) && !ours(hub, bare, none, false, false));
+		CHECK(!ours(hub, {}, alive, false, false));  // not known is not the same as nothing
+	}
+
+	// what is yours is learned beside the hub's commands, and never forgotten while a match has the keys
+	CHECK(learn({}, user) == user);
+	{
+		Binds l = learn({}, everyday);
+		CHECK(l.size() == 8 && l["One"] == "default_down" && l["XboxTypeS_DPad_Up"] == "default_up" && !hubHolds(l));
+	}
+	CHECK(learn(user, hub) == user && learn({}, hub).empty());
+	{
+		Binds changed = user;
+		changed["One"] = "my_macro", changed["Two"] = "";
+		CHECK(learn(user, changed) == changed);
+	}
+	// after a match in which "One" was yours the plan gives it back, although the plugin never saw it free
+	p = planMatch(own, learn({}, everyday), hub);
+	CHECK(p.ours["One"] == "default_down" && p.restore["XboxTypeS_DPad_Up"] == "default_up");
+
+	// the mark of a match counts for a few minutes, a file from yesterday does not
+	const Json mark = Json::parse(R"({"v":1,"kind":"rlcareercore-armed","at":1000000})");
+	CHECK(freshMark(mark, 1000000) && freshMark(mark, 1000000 + kMarkMs) && !freshMark(mark, 1000001 + kMarkMs));
+	CHECK(freshMark(mark, 999000) && !freshMark(mark, 900000));
+	CHECK(!freshMark(Json(), 0) && !freshMark(Json::parse(R"({"kind":"rlcareercore-hub","at":1000000})"), 1000000));
+
+	// binds.cfg written while a match ran: its keys come back with every start
+	{
+		std::string cfg = "//Warning: rewritten\r\nbind F2 \"togglemenu settings\"\r\nbinding One \"x\"\n";
+		for (auto& kv : hub) cfg += "bind " + kv.first + " \"" + kv.second + "\"\r\n";
+		CHECK(fromCfg(cfg) == hub && armedLook(fromCfg(cfg)));
+		CHECK(fromCfg("bind One \"default_down; rlcareer_tactic up\"").size() == 1 && fromCfg("").empty() && fromCfg("bind One").empty());
+	}
+	// the record for a crash holds all 8 keys: with "hub" its buttons stay on 1..4 in the match, and go off them then
+	{
+		Plan hp = planMatch(hubMode, user, hub);
+		Binds rec = recordOf(hp.restore, user), crash = hub;
+		CHECK(rec == user && recordOf(hp.restore, {}) == hp.restore);
+		for (auto& kv : hp.set) crash[kv.first] = kv.second;
+		for (auto& kv : planRestore(rec, hp.ours, crash)) crash[kv.first] = kv.second;
+		CHECK(crash == user);
+	}
 }
 
 

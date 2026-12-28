@@ -7,6 +7,14 @@ const V = require("./videos");
 const S = require("./streams");
 const PR = require("./pr");
 const SPOT = require("./spot");
+/** the ranks by their number (ranked/ranks.js); without that plugin nobody has one */
+const RANKS = (() => {
+  try {
+    return require("../ranked/ranks");
+  } catch (e) {
+    return { rank: () => null, nameOf: () => "", iconOf: () => "" };
+  }
+})();
 
 /**
  * Creator hub (main part): the user's YouTube and Twitch channels next to the game's Y, and the numbers the
@@ -158,8 +166,6 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ YouTube: what really happened (the facts)
 
-  const FAMILY = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion", "Grand Champion"];
-  const ROMAN = ["I", "II", "III"];
   function recentLobby(tiers = []) {
     const counts = new Map();
     for (const tier of tiers) counts.set(tier, (counts.get(tier) || 0) + 1);
@@ -169,9 +175,8 @@ module.exports = function activate(ctx) {
   }
 
   function rankIcon(tier) {
-    if (!Number.isInteger(tier) || tier < 0 || tier > 21) return null;
-    if (tier === 21) return "supersonic-legend";
-    return FAMILY[Math.floor(tier / 3)].toLowerCase().replace(" ", "-") + "-" + (tier % 3 + 1);
+    // "champion-1"; a rank that is gone (RLCS History) comes with its folder: "old/challenger-2"
+    return RANKS.rank(tier) ? RANKS.iconOf(tier).replace(/^rl\//, "") : null;
   }
 
   function trioRanks(ids) {
@@ -188,9 +193,7 @@ module.exports = function activate(ctx) {
   }
 
   function rankName(tier) {
-    if (tier == null || tier < 0) return null;
-    if (tier >= 21) return "Supersonic Legend";
-    return `${FAMILY[Math.floor(tier / 3)] || "Bronze"} ${ROMAN[tier % 3]}`;
+    return RANKS.nameOf(tier) || null;
   }
 
   /** the rivals plugin's rivals of the user (read only), with names */
@@ -1124,7 +1127,7 @@ module.exports = function activate(ctx) {
           const group = full ? groupOf(state, [me.id, ...party], teamOf(state, me.teamId)) : null;
           // Preserve plate order: the party key is sorted for counting, not for rendering.
           if (group && e.mode === 3) group.rankIcons = trioRanks([me.id, ...party]);
-          if (Number.isInteger(e?.lobbyTier) && e.lobbyTier >= 0 && e.lobbyTier <= 21) {
+          if (Number.isInteger(e?.lobbyTier) && RANKS.rank(e.lobbyTier)) {
             yt.lobbies = [e.lobbyTier, ...(yt.lobbies || []).slice(0, 4)];
           }
           yt.games = [group, ...(yt.games || []).slice(0, 9)];

@@ -971,6 +971,9 @@ private:
 	void handleMatchBinds(const Json& c);
 	void bindsTick();                         // from tick(), every 200 ms
 	void endMatchBinds(const char* why);      // every key we changed gets back what it had
+	void leaveMatchBinds();                   // the match is RL Career Hub's own: its keys stay, the chosen ones go back
+	void cleanStaleBinds();                   // a match's keys that stayed in binds.cfg
+	binds::Sign bindsSign();                  // did BoostHub arm this match, does it run (hub.json, armed.json)
 	binds::Binds readBinds(const std::vector<std::string>& keys);
 	void applyBinds(const std::vector<std::pair<std::string, std::string>>& set);
 	void saveBindsRecord();
@@ -983,6 +986,12 @@ private:
 	int64_t bdSince_ = 0;
 	int bdAgain_ = 0;             // the hub set its keys again this many times
 	binds::Binds bdOurs_, bdRestore_;  // what we set, what goes back after the match
+	bool bdMarked_ = false;       // the match of our keys was armed by BoostHub (else: the everyday state)
+	double bdMarkAt_ = 0;         // the last armed.json we took
+	int64_t bdLookedAt_ = 0;
+	binds::Binds bdSeen_;         // the hub's keys as we left them: something else on them is new from the hub
+	binds::Binds bdLeft_;         // the hub's keys as they are not ours to change
+	binds::Binds bdStale_;        // a match's keys found in binds.cfg at the start
 
 	// showroom (game thread, unless atomic)
 	std::atomic<bool> showroom_{false};

@@ -85,6 +85,8 @@ bool releaseAfterPress(const BotWait& w, int64_t holdAt, int64_t pressAt, int64_
 	return !w.pending();
 }
 
+bool startWithoutBots(int64_t pressAt, int64_t now) { return pressAt > 0 && now - pressAt >= kBotSkipMs; }
+
 std::string botsLine(int ready, int started, bool german) {
 	char b[64];
 	std::snprintf(b, sizeof b, "%s %d/%d", german ? "Bots laden \xe2\x80\xa6" : "Bots loading \xe2\x80\xa6", ready, started);

@@ -57,10 +57,12 @@ private:
  * The bots: each bot's relay (BoostHub's, in front of every RLBot bot) writes "bot-start" when it starts and
  * "bot-ready" when its bot has loaded (RLBot's InitComplete). A press releases the held kickoff only once every
  * bot that started is ready, after kBotGraceMs (the relays may still be starting) and never later than kBotWaitMs
- * after the press. Bots without our relay (Psyonix bots) never start here: nothing to wait for.
+ * after the press (SeerV6 unpacks itself first and takes about 30 s on a slow disk). Another press kBotSkipMs after the
+ * first starts without them. Bots without our relay (Psyonix bots) never start here: nothing to wait for.
  */
 constexpr int kBotGraceMs = 1500;
-constexpr int kBotWaitMs = 20000;
+constexpr int kBotWaitMs = 45000;
+constexpr int kBotSkipMs = 10000;
 constexpr int kBotStaleMs = 5000;  // a relay's line from before the hold was armed (this much earlier): not this match
 
 class BotWait {
@@ -87,6 +89,8 @@ private:
 
 /** after the user's press: release the kickoff now? */
 bool releaseAfterPress(const BotWait& w, int64_t holdAt, int64_t pressAt, int64_t now);
+/** pressed again while the bots load: start without the ones still missing? */
+bool startWithoutBots(int64_t pressAt, int64_t now);
 /** "Bots laden … 1/3" / "Bots loading … 1/3" */
 std::string botsLine(int ready, int started, bool german);
 

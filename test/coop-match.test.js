@@ -546,7 +546,7 @@ test("host start: the bots behind our relay load behind the game, the others as 
 test("party state: each mate's rank as the host has it, bounded", () => {
   const st = P.clean("party:state", { mode: 2, phase: "idle", mates: [{ name: "champ", host: true, mmr: 1477, tier: 9, div: 2 }, { name: "x", mmr: 99999, tier: 99, div: 9 }, { name: "y" }] });
   assert.deepEqual([st.mates[0].mmr, st.mates[0].tier, st.mates[0].div], [1477, 9, 2]);
-  assert.deepEqual([st.mates[1].mmr, st.mates[1].tier, st.mates[1].div], [5000, 30, 4]);
+  assert.deepEqual([st.mates[1].mmr, st.mates[1].tier, st.mates[1].div], [5000, 63, 5]);
   assert.deepEqual([st.mates[2].mmr, st.mates[2].tier], [null, -1], "no rank known: none shown");
 });
 

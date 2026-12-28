@@ -364,6 +364,23 @@ function levelOf(state, ids) {
   return ps.length ? ps.reduce((a, p) => a + ratingOf(p), 0) / ps.length : 0;
 }
 
+/** an organizer looks at who somebody without a club is: an overall, a place on the region's ladder, a name in the scene */
+const PRO_READY = { rating: 70, regionRank: 15, level: 5 };
+/**
+ * May a pro event invite the user? Everybody in a club, and a free agent on the Road to Pro once they have shown
+ * something. Only for invitations and wild cards: signing up, qualifying and hosting are open to everybody.
+ */
+function invitable(state) {
+  if (state.mode !== "player") return true;
+  const team = (state.teams || []).find((t) => t && t.id === state.userTeamId);
+  if (!team || !team.rlcFreeAgent) return true;
+  const me = (state.players || []).find((p) => p && p.id === state.userPlayerId);
+  const box = state.rlcCore && state.rlcCore.plugins && state.rlcCore.plugins["road-to-pro"];
+  const road = (box && box.data && box.data.scene) || {};
+  const rank = Number(road.rankedRegionRank) || 0;
+  return Math.max(Number(me && me.rating) || 0, Number(road.officialOvr) || 0) >= PRO_READY.rating || (rank > 0 && rank <= PRO_READY.regionRank) || Number(road.standing && road.standing.level) >= PRO_READY.level;
+}
+
 /** clubs that can take part: no national or duel sides, a region, enough players */
 const candidates = (state, teamSize) => withPlayers(state, () => clubsFor(state, teamSize));
 function clubsFor(state, teamSize) {
@@ -2700,7 +2717,7 @@ function maybeAiEvent(state, data, ctx, env) {
   cfg.name = `${hostC.name} ${["Cup", "Clash", "Showdown", "Invitational"][Math.floor(rand() * 4)]}`;
   const inv = inviteList(cfg, pool.filter((c) => c.id !== hostC.id), null, rand);
   const userC = ctx.cands.find((c) => c.own);
-  const userInvited = !!userC && userC.region === region && (userC.rank <= size * 2 || rand() < 0.4);
+  const userInvited = !!userC && invitable(state) && userC.region === region && (userC.rank <= size * 2 || rand() < 0.4);
   const list = inv.list.slice(0, userInvited ? size - 1 : size);
   const t = {
     id,
@@ -2933,6 +2950,7 @@ function calendar(state, data) {
 const MIGRATIONS = {};
 
 module.exports = {
+  invitable,
   STORE_VERSION,
   clubBusy,
   clubGone,

@@ -9,6 +9,7 @@
 
 const { seeded, daysBetween } = require("./logic");
 const Circuit = require("./circuit");
+const SixMans = require("./sixmans");
 
 const GOALS = { club: 24, clubSmall: 12, ovr: 72, mmr: 1860, place: 16, level: 7 };
 const MODEST = { level: 6 }; // enough next to a top 8 of an Open or a Major
@@ -20,17 +21,28 @@ function bestPlace(r) {
   return Math.min(99, r.rlcsBest || 99, ...own, ...club);
 }
 
-/** where you stand on the last stretch: [{ id, have, need, met }] */
-function goals(r, power, ovr) {
+/** your club's place in its region, the place one of its strongest clubs has at least, its average rating */
+function clubPlace(r, power) {
   // the club may play in another region than the one the road began in
   const end = r.club ? ":" + r.club.toLowerCase() : null, of = power?.of || {};
   const key = end && (of[r.region + end] ? r.region + end : Object.keys(of).find((k) => k.endsWith(end)));
   const mine = key ? of[key] : null, region = key ? key.split(":")[0] : r.region;
   const need = ["EU", "NA"].includes(region) ? GOALS.club : GOALS.clubSmall;
+  return { have: mine ? mine[1] : null, need, met: Boolean(r.club && mine && mine[1] <= need), ovr: mine ? mine[4] : null };
+}
+/** a big club: one of the strongest of its region, whose best three are pros themselves (a thin region has few of them) */
+function bigClub(r, power) {
+  const c = clubPlace(r, power);
+  return c.met && c.ovr >= GOALS.ovr;
+}
+
+/** where you stand on the last stretch: [{ id, have, need, met }] */
+function goals(r, power, ovr) {
+  const { ovr: _, ...club } = clubPlace(r, power);
   const place = bestPlace(r), level = Number(r.standing?.level) || 1, tier = (r.archive || []).some((a) => a.won && a.tier === "B");
   const best = Math.max(Number(r.mmr2) || 0, Number(r.mmr3) || 0, Number(r.mmr) || 0);
   return [
-    { id: "club", have: mine ? mine[1] : null, need, met: Boolean(r.club && mine && mine[1] <= need) },
+    { id: "club", ...club },
     { id: "rating", have: Math.round(ovr || 0), need: GOALS.ovr, mmr: best, needMmr: GOALS.mmr, met: (ovr || 0) >= GOALS.ovr && best >= GOALS.mmr },
     { id: "result", have: place < 99 ? place : null, need: GOALS.place, met: place <= GOALS.place || tier },
     { id: "name", have: level, need: GOALS.level, met: level >= (place <= 8 ? MODEST.level : GOALS.level) },
@@ -60,10 +72,30 @@ function check(r, power, ovr) {
 /** the pro's career: signed and through. Without a club the scene is open again, the milestone stays */
 const active = (r) => Boolean(r?.proGraduated && r.club);
 
+/**
+ * A contract with one of the big clubs (bigClub: the measures of the road's last stretch) means Rank S in 6Mans: that is
+ * where their players queue. Once per contract, for you and for everybody who came with you (`people`: player ids), however
+ * the contract came about, and never down. It cannot be lost while you play there; after that it is a rank like any other.
+ * Returns true when it moved you up.
+ */
+function clubRank(r, power, people = []) {
+  if (!r.six || !r.club || r.six.contract === r.club || !bigClub(r, power)) return false;
+  // a series that is on is played in the rank it began in: the day after it
+  if (r.six.lobby?.fixtureId != null || r.six.lobby?.resume) return false;
+  r.six.contract = r.club;
+  floor(r);
+  for (const id of people) SixMans.raise(r.six, id, "S");
+  if (r.six.rank === "S") return false;
+  // `given`: not won in the lobbies (the scene does not take you for somebody who did, see main.js sceneDay)
+  Object.assign(r.six, { rank: "S", points: 1000, wins: 0, losses: 0, streak: 0, peakRank: "S", calibrated: true, given: true, lobby: null });
+  return true;
+}
+
 /** a pro queues with pros: nobody sends him back to the amateur lobbies. Called every day and after every series */
 function floor(r) {
   if (!r.six) return;
-  r.six.floor = active(r) ? "A" : null;
+  if (r.six.contract && r.six.contract !== r.club) r.six.contract = null; // that contract is over
+  r.six.floor = r.six.contract ? "S" : active(r) ? "A" : null;
   if (active(r) && !r.six.lobby && ["E", "D", "C", "B"].includes(r.six.rank)) Object.assign(r.six, { rank: "A", points: 1000, wins: 0, losses: 0, streak: 0, peakRank: ["A", "X", "S"].includes(r.six.peakRank) ? r.six.peakRank : "A", calibrated: true });
 }
 
@@ -80,4 +112,4 @@ function wouldPlay(r, e) {
   return { ok: false, message: "Your teammates do not want to play this C-Tier cup.", said: busy ? `nah man we have the rlcs that week, no way we grind a c-tier on top` : `ngl i'd rather scrim than play that one, let's save it for something bigger` };
 }
 
-module.exports = { GOALS, goals, check, active, floor, wouldPlay, bestPlace };
+module.exports = { GOALS, goals, bigClub, clubRank, check, active, floor, wouldPlay, bestPlace };

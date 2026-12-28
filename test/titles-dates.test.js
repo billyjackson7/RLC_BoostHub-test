@@ -20,6 +20,7 @@ const on = (id) => D.since(id, cat.byId.get(id)[1]);
 test("titles in time: the year or the season in a title says since when it exists", () => {
   for (const [id, from, to] of [
     ["XP_Veteran", "2015-01-01", "2015-12-31"],
+    ["XP_EliteChallenger", "2018-08-01", "2018-10-31"], // the levels past 75
     ["RLCS_01_World_Champion", "2016-08-01", "2016-08-31"],
     ["Season2GrandChampion", "2016-06-01", "2016-07-31"], // the reward at the end of the season
     ["RLCS_05_World_Champion", "2018-06-01", "2018-06-30"],

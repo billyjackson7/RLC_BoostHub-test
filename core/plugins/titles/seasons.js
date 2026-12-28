@@ -58,14 +58,17 @@ function format(map) {
   return runs.map((r) => `${r.from}${r.to > r.from ? "-" + r.to : ""}:${r.tail}`).concat(places).join(" ");
 }
 
-const titlesOf = (s, x) => R.seasonTitles(s, x.level, x.places).filter((t) => !(x.bare && t.color));
+const titlesOf = (s, x, then) => R.seasonTitles(s, x.level, x.places, then).filter((t) => !(x.bare && t.color));
 
-/** the titles and tracker colours of a stored text, oldest season first, one per code (as rewards.js gives them) */
-function expand(text) {
+/**
+ * the titles and tracker colours of a stored text, oldest season first, one per code (as rewards.js gives them).
+ * thenOf: RLCS History, what a season was called and which ranks it had (ranked's seasonThen), else nothing
+ */
+function expand(text, thenOf) {
   const out = [];
   const seen = new Set();
   for (const [s, x] of [...parse(text)].sort((a, b) => a[0] - b[0])) {
-    for (const t of titlesOf(s, x)) {
+    for (const t of titlesOf(s, x, thenOf ? thenOf(s) : null)) {
       if (seen.has(t.code)) continue;
       seen.add(t.code);
       out.push(t);

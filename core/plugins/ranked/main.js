@@ -3,6 +3,8 @@
 const R = require("./rating");
 /** the rank of a peak MMR for the views ({ tier, div }), null without one (slipz: "peak X MMR, GC1 Div 2") */
 const peakRank = (mmr, mode) => ((r) => (r ? { tier: r.i, div: r.div } : null))(R.mmrToRank(mmr, mode));
+const K = require("./ranks");
+const E = require("./eras");
 const W = require("./world");
 const RP = require("./real");
 const X = require("./texts");
@@ -261,10 +263,25 @@ module.exports = function activate(ctx) {
       d.me.party = Number.isFinite(Number(o.pid)) ? { since: o.since, mode: o.mode, g: o.g || 0, w: o.w || 0, l: o.l || 0, mates: [{ pid: Number(o.pid), joined: o.since, g: o.g || 0, w: o.w || 0, l: o.l || 0, run: o.run || 0, chem0: o.chem0 || 0, club: !!o.club, how: o.how || "invite" }] } : null;
     }
     if (d.me.party && !d.me.party.mates.length) d.me.party = null;
+    useRanksOf(d);
     return d;
   }
 
   const worlds = new WeakMap(); // store data -> the unpacked world
+  /** the ranks and limits everything answers in from here on: the ones the career's ranked world is in (eras.js) */
+  function useRanksOf(d) {
+    const w = worlds.get(d) || d.world;
+    R.useSystem(w ? w.top : null);
+  }
+  /**
+   * RLCS History: the ranks and the MMR of the time. The day of the ranked season's start decides, so a new system
+   * comes with a new season like in Rocket League; with the seasons off it comes on its day. null: today's.
+   */
+  function oldSystem(state, d) {
+    if (!state.historical) return null;
+    const s = d.season;
+    return E.systemOn(s && W.isDate(s.start) && cycleOf(state) !== "off" ? s.start : state.currentDate, state.currentDate);
+  }
   function prosOf(state) {
     return state.players.filter((p) => isPro(state, p)).map((p) => ({ id: p.id, rating: Number(p.rating) || 60, name: p.name }));
   }
@@ -272,14 +289,14 @@ module.exports = function activate(ctx) {
   function world(state, d) {
     let w = worlds.get(d);
     if (w) {
-      syncTop(state, d, w);
+      if (syncTop(state, d, w)) syncReal(state, d, w);
       syncOnly(state, w);
       return w;
     }
     if (d.world) w = W.unpack(d.world);
     if (!w || !w.seed) {
       const seed = `${state.userPlayerId == null ? "m" : state.userPlayerId}:${state.startDate || state.currentDate}:${(state.players || []).length}`;
-      w = W.seedWorld({ seed, size: worldSize(state), today: state.currentDate, season: d.season && d.season.n ? d.season.n : 1, pros: prosOf(state), top: worldTop(state), solo: W.soloFromCareer(state) });
+      w = W.seedWorld({ seed, size: worldSize(state), today: state.currentDate, season: d.season && d.season.n ? d.season.n : firstSeason(state), pros: prosOf(state), top: worldTop(state, d), solo: W.soloFromCareer(state) });
       d.world = W.pack(w);
       ctx.log.info(`ranked world seeded: ${Object.keys(w.pros).length} pros, ${w.rnd.length} unknown players`);
     }
@@ -350,18 +367,25 @@ module.exports = function activate(ctx) {
     const names = new Set(prosOf(state).map((p) => RP.nameKey(p.name)));
     return { ok: true, mode, count: list.length, pros: list.filter((e) => names.has(RP.nameKey(e.name))).length, on: setting("realPlayers", state) !== false, top: w.top };
   }
-  /** the setting "Top of the world": "real" (like Rocket League) or "compact" (as before) */
-  const worldTop = (state) => (setting("worldTop", state) === "compact" ? "compact" : "real");
-  /** the world's top follows the setting: every MMR of 2v2 and 3v3 moves to the same rank on the new scale */
+  /** the setting "Top of the world": "real" (like Rocket League) or "compact" (as before); in RLCS History the rank system of the time */
+  const worldTop = (state, d) => (oldSystem(state, d) || {}).id || (setting("worldTop", state) === "compact" ? "compact" : "real");
+  /** the world's top follows the setting (and the date in RLCS History): every MMR moves to the same place on the new scale */
   function syncTop(state, d, w) {
-    const want = worldTop(state);
-    if (w.top === want) return false;
+    const want = worldTop(state, d);
+    if (w.top === want) {
+      R.useSystem(w.top);
+      return false;
+    }
     const was = w.top;
+    const levels = E.levelsOf(was);
     const move = W.setTop(w, want);
     if (!move) return false;
+    R.useSystem(w.top);
+    // the season reward of a running season: the highest level of the new ranks that is not above the old one
+    if (d.me && d.me.reward && d.me.reward.level >= 0) d.me.reward = { ...d.me.reward, level: E.levelLike(levels[d.me.reward.level], w.top) };
     for (const [mode, m] of Object.entries((d.me && d.me.modes) || {})) {
       if (!m) continue;
-      for (const k of ["mmr", "peak", "seasonPeak"]) if (m[k] != null) m[k] = move(Number(mode), m[k]);
+      for (const k of ["mmr", "peak", "seasonPeak", "was"]) if (m[k] != null) m[k] = move(Number(mode), m[k]);
     }
     if (d.me && d.me.start) for (const mode of Object.keys(d.me.start)) if (d.me.start[mode] != null) d.me.start[mode] = move(Number(mode), d.me.start[mode]);
     if (d.pending && !d.pending.started) {
@@ -398,6 +422,14 @@ module.exports = function activate(ctx) {
    * third season, a second on a slow PC). Kept until the world changes (commit) and never longer than this one round.
    */
   let placeLists = /** @type {any} */ (null);
+  /**
+   * An MMR for Road to Pro's scene: its teams, cups and scouts have numbers of their own that no season resets, so they
+   * get what a player is worth (usualFor). Outside of the weeks after a reset it is the MMR itself.
+   */
+  const roadMmr = (w, mode, mmr) => {
+    const f = usualFor(w, mode);
+    return Math.round(f ? f(Number(mmr)) : Number(mmr));
+  };
   function placeList(w, mode) {
     if (!placeLists || placeLists.w !== w || placeLists.only !== w.only) {
       const mine = (placeLists = { w, only: w.only, by: new Map() });
@@ -406,6 +438,14 @@ module.exports = function activate(ctx) {
     }
     if (!placeLists.by.has(mode)) placeLists.by.set(mode, W.mmrs(w, mode));
     return placeLists.by.get(mode);
+  }
+  /** after a season's reset: what an MMR of today is worth once the ladder has climbed back (world.js usualOf), else undefined */
+  function usualFor(w, mode) {
+    if (!w.usual || !w.usual[mode]) return undefined;
+    placeList(w, mode); // kept as long as the lists are
+    const by = placeLists.usual || (placeLists.usual = new Map());
+    if (!by.has(mode)) by.set(mode, W.usualOf(w, mode) || undefined);
+    return by.get(mode);
   }
   const commit = (d, w) => {
     placeLists = null;
@@ -499,7 +539,7 @@ module.exports = function activate(ctx) {
     };
     return (e, region) => {
       const { mmrs, at } = listOf(region || null);
-      const pos = R.position(e.mmr, mmrs, mode, { dense: W.denseOf(w), top: w.top, share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
+      const pos = R.position(e.mmr, mmrs, mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, mode), share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
       // (two with the same MMR stand one behind the other)
       return Math.max(pos, (e.key && at.get(e.key)) || 1);
     };
@@ -508,7 +548,7 @@ module.exports = function activate(ctx) {
   function userPosition(state, d, w, mode, region) {
     const e = userLadderEntry(state, d, mode);
     if (!e) return null;
-    return R.position(e.mmr, sortedMmrs(state, w, mode, region), mode, { dense: W.denseOf(w), top: w.top, share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
+    return R.position(e.mmr, sortedMmrs(state, w, mode, region), mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, mode), share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
   }
 
   /** the user's place in their region as the match shows it ("#14 EU"), "" while they have none */
@@ -625,7 +665,10 @@ module.exports = function activate(ctx) {
       resize(state, d, w);
       syncWorldPros(state, w);
       // the season first: at its end the ladders get their soft reset
-      if (seasonDue(state, seasonOf(state, d, w))) seasonChange(state, d, w);
+      if (seasonDue(state, seasonOf(state, d, w))) {
+        seasonChange(state, d, w);
+        world(state, d); // RLCS History: a new season can bring other ranks (syncTop)
+      }
       // the days since the last look (capped: a long jump plays the last two weeks)
       const behind = w.day && W.isDate(w.day) ? W.daysBetween(w.day, today) : 1;
       const days = R.clamp(behind, 0, 14);
@@ -656,6 +699,14 @@ module.exports = function activate(ctx) {
 
   /** the season cycle of the settings (world.js seasonCycle) */
   const cycleOf = (state) => W.seasonCycle(setting("seasonCycle", state), setting("seasonDays", state));
+  /** RLCS History with the usual cycle: the ranked seasons begin on the days they began in Rocket League (eras.js) */
+  const realSeasons = (state) => !!state.historical && cycleOf(state) === 4;
+  /** the number a career's first ranked season has: 1, in RLCS History the one Rocket League was in */
+  const firstSeason = (state) => (realSeasons(state) ? E.seasonOn(state.currentDate).n : 1);
+  /** a season's number as the pages show it: Rocket League began to count at 1 again when it became free (season 15 here) */
+  const seasonNo = (d, n) => (d.season && d.season.real ? E.shownNumber(n) : n);
+  /** finished seasons and rewards ({ s: number }) with the number the pages show (no), where that is another one */
+  const numbered = (d, list) => (d.season && d.season.real ? list.map((x) => ({ ...x, no: E.shownNumber(x.s) })) : list);
   /**
    * The ranked season: { n, start, career }. Saves from before ranked had seasons of their own ran with the career's
    * season (the world's season was the career's): that number goes on, the new calendar counts from today.
@@ -666,13 +717,16 @@ module.exports = function activate(ctx) {
       const old = Number(w.season);
       s = d.season = { n: Number.isFinite(old) && old >= 1 ? Math.round(old) : 1, start: state.currentDate, career: state.season == null ? null : state.season };
     }
+    // RLCS History: Rocket League's own numbers from the first season on; a save that has finished seasons of its own
+    // count already goes on with that
+    if (!s.real && realSeasons(state) && !d.me.seasons.length && !Object.keys(w.hall || {}).length) Object.assign(s, { n: E.seasonOn(s.start).n, real: true });
     w.season = s.n;
     // while the cycle does not follow the career's season, its number only marks where it stands
     if (cycleOf(state) !== "career") s.career = state.season == null ? null : state.season;
     return s;
   }
   /** the day the current season ends (the next one starts that day), or null */
-  const seasonEnd = (state, s) => W.seasonEndAfter(s.start, cycleOf(state));
+  const seasonEnd = (state, s) => (realSeasons(state) && E.seasonEndAfter(s.start)) || W.seasonEndAfter(s.start, cycleOf(state));
   function seasonDue(state, s) {
     const c = cycleOf(state);
     if (c === "off") return false;
@@ -701,8 +755,8 @@ module.exports = function activate(ctx) {
       list.forEach((e, i) => {
         if (e.kind !== "p" || !(Number(e.games) > 0)) return;
         const x = byPid.get(e.id) || { level: -1, positions: {} };
-        const t = R.rankOf(e.mmr, mode).t;
-        const level = t === "ssl" ? 7 : t === "gc" ? 6 : t === "champion" ? 5 : -1;
+        const like = R.likeToday(R.rankOf(e.mmr, mode).i);
+        const level = like >= R.SSL ? 7 : like >= R.GC1 ? 6 : like >= R.CHAMP1 ? 5 : -1;
         x.level = Math.max(x.level, level);
         const place = module.exports.placeWithUser(i, up);
         if (place <= 100) x.positions[mode] = place;
@@ -726,11 +780,12 @@ module.exports = function activate(ctx) {
     const r = W.rewardOf(d.me, rewardWins(state));
     return {
       n: s.n,
+      no: seasonNo(d, s.n),
       start: s.start,
       end,
       left: end ? Math.max(0, W.daysBetween(state.currentDate, end)) : null,
       cycle: typeof c === "object" ? "days" : c,
-      reward: { level: r.level, wins: r.wins, of: rewardWins(state), tier: r.level >= 0 ? W.rewardTier(r.level) : null, next: r.level < W.REWARD.groups.length - 1 ? W.rewardTier(r.level + 1) : null },
+      reward: { level: r.level, wins: r.wins, of: rewardWins(state), tier: r.level >= 0 ? W.rewardTier(r.level) : null, next: r.level < W.rewardTop() ? W.rewardTier(r.level + 1) : null },
       // the titles this season gives (titles plugin), what is reached already marked: the reward level and the
       // places as they stand now
       titles: safe(
@@ -740,7 +795,7 @@ module.exports = function activate(ctx) {
           if (!ts || typeof ts.seasonPreview !== "function") return [];
           const pos = {};
           if (isPlayer(state)) for (const mode of R.MODES) pos[mode] = R.placement((d.me.modes[mode] || {}).placed, placements(state)).done ? userPosition(state, d, w, mode, null) : null;
-          return ts.seasonPreview(s.n, r.level, pos);
+          return ts.seasonPreview(s.n, E.titleLevel(w.top, r.level), pos);
         },
         []
       ),
@@ -752,18 +807,22 @@ module.exports = function activate(ctx) {
           if (!ts || typeof ts.seasonRewards !== "function") return null;
           const pos = {};
           if (isPlayer(state)) for (const mode of R.MODES) pos[mode] = R.placement((d.me.modes[mode] || {}).placed, placements(state)).done ? userPosition(state, d, w, mode, null) : null;
-          return ts.seasonRewards(s.n, r.level, pos);
+          const card = ts.seasonRewards(s.n, E.titleLevel(w.top, r.level), pos);
+          return card && E.rewardCard(w.top, card);
         },
         null
       ),
     };
   }
 
+  /** the name of a season reward level ("Gold", "Challenger"), without the step */
+  const levelName = (level) => R.rankName({ ...K.rank(W.rewardTier(level)), n: 0 }, lang());
+
   /** the season ends (its end date, the career's season, or the settings button "start a new season now") */
   function seasonChange(state, d, w) {
     const cur = seasonOf(state, d, w);
     const old = cur.n;
-    const next = old + 1;
+    const next = cur.real && realSeasons(state) ? Math.max(old + 1, E.seasonOn(state.currentDate).n) : old + 1;
     const positions = {};
     const extra = {};
     if (isPlayer(state)) {
@@ -776,29 +835,30 @@ module.exports = function activate(ctx) {
     // the season's titles for the pros (and co-op friends): from their final ranks and places (the user's counted),
     // before the reset
     safe("season titles", () => proSeasonTitles(state, w, old, isPlayer(state) ? positions : null));
-    W.seasonReset(w, next, extra, { reset });
-    d.season = { n: next, start: state.currentDate, career: state.season == null ? null : state.season };
+    const worth = W.seasonReset(w, next, extra, { reset, people: new Set(state.players.filter(isCoop).map((p) => p.id)) });
+    d.season = { n: next, start: state.currentDate, career: state.season == null ? null : state.season, ...(cur.real ? { real: true } : {}) };
     if (!isPlayer(state)) {
       ctx.log.info(`ranked season ${old} over, ${reset ? "soft reset" : "no reset"} for season ${next}`);
       return;
     }
-    const entry = W.userSeasonEnd(d.me, old, positions, placements(state), w.top, reset);
+    const entry = W.userSeasonEnd(d.me, old, positions, placements(state), worth, reset, w.top);
     // the user's titles: the season reward level reached and the final places (titles plugin)
     safe("season titles", () => {
       const ts = titlesSvc();
       const u = userOf(state);
       if (!ts || !u) return;
-      giveSeason(ts, state, u.id, old, entry.level, positions);
+      giveSeason(ts, state, u.id, old, E.titleLevel(w.top, entry.level), positions);
     });
-    const lines = Object.entries(entry.m).map(([mode, v]) => `${R.MODE_KEYS[mode]}: ${v[2] >= 0 ? R.rankName(R.TIERS[v[2]], lang()) : tx(X.T.unplaced)}${v[3] ? ` (#${v[3].toLocaleString("en-US")})` : ""}`);
+    const lines = Object.entries(entry.m).map(([mode, v]) => `${R.MODE_KEYS[mode]}: ${v[2] >= 0 ? K.nameOf(v[2], lang()) : tx(X.T.unplaced)}${v[3] ? ` (#${v[3].toLocaleString("en-US")})` : ""}`);
     if (lines.length) {
-      const level = entry.level >= 0 ? tx(X.T.rewardLevelLine, { rank: R.rankName({ t: W.REWARD.groups[entry.level], n: 0 }, lang()) }) : tx(X.T.rewardLevelNone);
-      ctx.career.mail({ title: tx(X.T.seasonMailTitle, { s: old }), body: tx(reset ? X.T.seasonMailBody : X.T.seasonMailBodyKeep, { s: old, next, lines: lines.join("\n"), level, n: entry.rewards.length }) }, state);
+      const level = entry.level >= 0 ? tx(X.T.rewardLevelLine, { rank: levelName(entry.level) }) : tx(X.T.rewardLevelNone);
+      ctx.career.mail({ title: tx(X.T.seasonMailTitle, { s: seasonNo(d, old) }), body: tx(reset ? X.T.seasonMailBody : X.T.seasonMailBodyKeep, { s: seasonNo(d, old), next: seasonNo(d, next), lines: lines.join("\n"), level, n: entry.rewards.length }) }, state);
       const u = userOf(state);
       ctx.career.remember({ type: "ranked:season", text: `${u ? u.name : "?"}: ranked season ${old} over`, players: u ? [u.id] : [], data: { season: old, modes: entry.m, rewards: entry.rewards } });
-      note(state, d, "season", { s: old, next, rewards: entry.rewards.length, level: entry.level });
+      note(state, d, "season", { s: seasonNo(d, old), next: seasonNo(d, next), rewards: entry.rewards.length, level: entry.level });
     }
-    ctx.log.info(`ranked season ${old} over, ${reset ? "soft reset" : "no reset"} for season ${next}`);
+    const moved = R.MODES.map((mode) => (entry.m[mode] ? `${R.MODE_KEYS[mode]} ${entry.m[mode][0]} -> ${d.me.modes[mode].mmr}` : "")).filter(Boolean).join(", ");
+    ctx.log.info(`ranked season ${old} over, ${reset ? "soft reset" : "no reset"} for season ${next}${moved ? ` (${moved})` : ""}`);
   }
 
   /**
@@ -1373,7 +1433,7 @@ module.exports = function activate(ctx) {
       if (mmrVal == null || !Number.isFinite(Number(mmrVal))) return null;
       const key = reg || "*";
       if (!mmrCache.has(key)) mmrCache.set(key, sortedMmrs(state, w, p.mode, reg || null));
-      const res = R.position(Number(mmrVal), mmrCache.get(key), p.mode, { dense: W.denseOf(w), top: w.top, share: reg ? W.REGION_SHARE[reg] || 0.1 : 1 });
+      const res = R.position(Number(mmrVal), mmrCache.get(key), p.mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, p.mode), share: reg ? W.REGION_SHARE[reg] || 0.1 : 1 });
       const n = typeof res === "number" ? res : res && typeof res.pos === "number" ? res.pos : NaN;
       return Number.isFinite(n) ? Math.round(n) : null;
     };
@@ -1635,8 +1695,8 @@ module.exports = function activate(ctx) {
     }
     safe("ranked post", () => rankedPost(state, d, p, res, out, placed && !placedNow, u));
     if (out.rewardLevel != null) {
-      ctx.career.remember({ type: "ranked:reward", text: `${u.name}: season reward level ${W.REWARD.groups[out.rewardLevel]}`, players: [u.id], data: { level: out.rewardLevel, season: seasonOf(state, d, w).n } });
-      note(state, d, "reward", { level: out.rewardLevel, tier: W.rewardTier(out.rewardLevel), s: seasonOf(state, d, w).n });
+      ctx.career.remember({ type: "ranked:reward", text: `${u.name}: season reward level ${K.rank(W.rewardTier(out.rewardLevel)).t}`, players: [u.id], data: { level: out.rewardLevel, season: seasonOf(state, d, w).n } });
+      note(state, d, "reward", { level: out.rewardLevel, tier: W.rewardTier(out.rewardLevel), s: seasonNo(d, seasonOf(state, d, w).n) });
     }
     W.pruneUser(m);
     d.pending = null;
@@ -2611,7 +2671,7 @@ module.exports = function activate(ctx) {
       return true;
     };
     for (const [tier, key] of [[R.CHAMP1, "champion"], [R.GC1, "gc"], [R.SSL, "ssl"]]) {
-      if (out.rankAfter.i >= tier && flag(`tier:${key}:${mode}`)) got.push({ kind: "tier", tier: key, mode });
+      if (R.likeToday(out.rankAfter.i) >= tier && flag(`tier:${key}:${mode}`)) got.push({ kind: "tier", tier: key, mode });
     }
     const ft = W.fameTier(posAfter);
     const fb = W.fameTier(posBefore);
@@ -2623,7 +2683,7 @@ module.exports = function activate(ctx) {
     }
     if (!got.length) return got;
     const top = got.reduce((a, b) => ((b.tier || 0) > (a.tier || 0) && b.kind !== "tier" ? b : a), got[0]);
-    const vars = { name: u.name, mode: R.MODE_KEYS[mode], pos: posAfter ? posAfter.toLocaleString("en-US") : "?", rank: R.rankName(R.TIERS[out.rankAfter.i], lang()) };
+    const vars = { name: u.name, mode: R.MODE_KEYS[mode], pos: posAfter ? posAfter.toLocaleString("en-US") : "?", rank: K.nameOf(out.rankAfter.i, lang()) };
     for (const g of got) {
       ctx.career.remember({ type: `ranked:${g.kind}`, text: `${u.name}: ${g.kind === "tier" ? g.tier.toUpperCase() : g.kind} in ${R.MODE_KEYS[mode]}`, players: [u.id], data: { mode, pos: posAfter, tier: g.tier, season } });
     }
@@ -2715,7 +2775,7 @@ module.exports = function activate(ctx) {
     const mate = pal && !pal.retired ? pal : proOf(p.mates);
     const mm = W.userMode(d.me, p.mode);
     const rankUp = !!counted && out.rankAfter.i > out.rankBefore.i;
-    const rank = rankUp ? { en: R.rankName(R.TIERS[out.rankAfter.i], "en"), de: R.rankName(R.TIERS[out.rankAfter.i], "de") } : null;
+    const rank = rankUp ? { en: K.nameOf(out.rankAfter.i, "en"), de: K.nameOf(out.rankAfter.i, "de") } : null;
     const o = {
       mode: p.mode,
       won: !!res.won,
@@ -2934,15 +2994,13 @@ module.exports = function activate(ctx) {
   /** what the in-game score line shows for our fixture: the names of both sides and the user's rank (live.js) */
   /** the picture of a rank as the setting "Rank emblems" wants it: "rl/champion-1" (the game's), "champion" (ours) */
   function rankIcon(r) {
-    const fam = { gc: "grand-champion", ssl: "supersonic-legend" }[r ? r.t : ""] || (r ? r.t : "unranked");
     let own = false;
     try {
       own = ctx.settings.get("rankIcons") === "own";
     } catch (e) {
       own = false;
     }
-    if (own) return fam;
-    return r && r.n ? `rl/${fam}-${r.n}` : `rl/${fam}`;
+    return K.iconOf(r, own);
   }
   /** a rank for the scoreboard: its name with the division in both languages and its picture */
   const rankPart = (r) => (r ? { i: r.i, div: r.div, de: R.rankName(r, "de", true), en: R.rankName(r, "en", true), icon: rankIcon(r) } : null);
@@ -3041,7 +3099,7 @@ module.exports = function activate(ctx) {
       .map((p) => effRating(p))
       .sort((a, b) => b - a)
       .slice(0, 5);
-    return { mmr: at ? at.mmr : W.toWorld(w, mode, R.skillOfRating(92, mode)), rating: best.length ? Math.round(R.avg(best) * 10) / 10 : 90 };
+    return { mmr: at ? at.mmr : W.toWorld(w, mode, R.skillOfRating(92, mode)), rating: best.length ? Math.round(R.avg(best) * 10) / 10 : 90, usual: usualFor(w, mode) };
   }
 
   /** a queued match with a co-op friend in it (queued together, whether or not they are still there) */
@@ -3118,7 +3176,9 @@ module.exports = function activate(ctx) {
     const top = topAnchor(state, w, p.mode);
     const gs = [];
     const bots = {};
-    // every player's rank (ranked tier index) + MMR/Peak meta: the titles plugin dresses the lobby by it
+    // every player's rank (as the closest one of today) + MMR/Peak meta: the titles plugin dresses the lobby by it (an
+    // old rank system has an MMR of its own, there the rank says enough)
+    const old = !!E.systemOf(w.top);
     const tiers = {};
     const meta = {};
     const idOf = (e, k) => {
@@ -3126,14 +3186,14 @@ module.exports = function activate(ctx) {
       const peakEst = Math.round(Number(e.peakMmr || e.mmr) + (e.kind === "p" ? 90 : (W.hash(`pk:${e.name}`) % 160)));
       if (e.kind === "p" && playerOf(state, e.id)) {
         bots[e.id] = Math.round(want * 10) / 10;
-        tiers[e.id] = R.rankOf(e.mmr, p.mode).i;
-        meta[e.id] = { mmr: Math.round(e.mmr), peakMmr: peakEst };
+        tiers[e.id] = R.likeToday(R.rankOf(e.mmr, p.mode).i);
+        if (!old) meta[e.id] = { mmr: Math.round(e.mmr), peakMmr: peakEst };
         return e.id;
       }
       const id = e.kind === "r" ? e.id : 2000000 + (W.hash(`${p.id}:${k}`) % 900000);
       bots[id] = Math.round(want * 10) / 10;
-      tiers[id] = R.rankOf(e.mmr, p.mode).i;
-      meta[id] = { mmr: Math.round(e.mmr), peakMmr: peakEst };
+      tiers[id] = R.likeToday(R.rankOf(e.mmr, p.mode).i);
+      if (!old) meta[id] = { mmr: Math.round(e.mmr), peakMmr: peakEst };
       const row = e.kind === "r" ? W.findRandom(w, e.id) : null;
       gs.push({ id, name: String(e.name || "Player").slice(0, 20), rating: Math.round(R.clamp(want, 40, 99)), age: row ? Math.floor(W.ageOf(row[3], state.currentDate)) : 19 });
       return id;
@@ -4329,6 +4389,7 @@ module.exports = function activate(ctx) {
       tier: r.i,
       div: r.div,
       next: r.hi,
+      nextTier: r.hi == null ? null : r.up == null ? r.i + 1 : r.up,
       lo: r.lo,
       peak: m.peak,
       peakRank: pl.done ? peakRank(m.peak, mode) : null,
@@ -4363,6 +4424,7 @@ module.exports = function activate(ctx) {
       ranked: seasonView(state, d, w),
       career: player ? "player" : "manager",
       started: !!d.me.start,
+      startRanks: player && E.systemOf(w.top) ? { skill: R.rankOf(suggestedStart(state, 2), 2).i, picks: E.systemOf(w.top).picks } : null,
       starts: player ? R.MODES.reduce((o, mode) => ((o[mode] = suggestedStart(state, mode)), o), {}) : null,
       modes,
       rl,
@@ -4401,8 +4463,8 @@ module.exports = function activate(ctx) {
           })()
         : { on: false, offers: [], next: null, log: [] },
       asks: { left: Math.max(0, asksPerDay(state) - (d.me.asked && d.me.asked.date === state.currentDate ? d.me.asked.n : 0)), of: asksPerDay(state) },
-      seasons: d.me.seasons.slice(0, 6),
-      rewards: d.me.rewards.slice(0, 12),
+      seasons: numbered(d, d.me.seasons.slice(0, 6)),
+      rewards: numbered(d, d.me.rewards.slice(0, 12)),
       signings: d.orgs.log.slice(0, 5),
       placements: placements(state),
       effects: effects(state),
@@ -4453,7 +4515,7 @@ module.exports = function activate(ctx) {
     const sorted = list.map((e) => e.mmr);
     const posOf = (mmr, own) => {
       const all = own ? sorted.filter((x, i) => i !== sorted.indexOf(mmr)) : sorted;
-      return R.position(mmr, all, mode, { dense: W.denseOf(w), top: w.top, share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
+      return R.position(mmr, all, mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, mode), share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
     };
     const placesOf = (e, r) => ({ world: place(e), region: r ? place(e, r) : null });
     const here = list.filter((e) => e.kind === "p" && CO().isCoopId(state, e.id)).map((e) => rowOf(state, w, e, posOf(e.mmr, true), reg, placesOf(e, reg(e))));
@@ -4509,7 +4571,7 @@ module.exports = function activate(ctx) {
     let mine = null;
     if (userE) {
       const sorted = list.filter((e) => e.kind !== "u").map((e) => e.mmr);
-      const pos = R.position(userE.mmr, sorted, mode, { dense: W.denseOf(w), top: w.top, share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
+      const pos = R.position(userE.mmr, sorted, mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, mode), share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
       const r = R.rankOf(userE.mmr, mode);
       const mineReg = reg(userE);
       // their places by the same rule as on the Ranked page (the ladder is thinner than the real one)
@@ -4561,7 +4623,7 @@ module.exports = function activate(ctx) {
         const s = modeSummary(state, d, w, mode);
         out.modes[mode] = s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, peak: s.peak, peakRank: s.peakRank, games: s.w + s.l, trend: 0, pos: s.pos, regionPos: s.regionPos, placement: s.placement };
       }
-      out.seasons = d.me.seasons.slice(0, 8);
+      out.seasons = numbered(d, d.me.seasons.slice(0, 8));
       return out;
     }
     if (kind === "f") {
@@ -4572,7 +4634,7 @@ module.exports = function activate(ctx) {
       for (const mode of R.MODES) {
         const m = f.modes[mode];
         const r = m ? R.rankOf(m.mmr, mode) : null;
-        out.modes[mode] = m ? { mmr: m.mmr, tier: r.i, div: r.div, peak: m.peak, peakRank: peakRank(m.peak, mode), games: m.games, trend: 0, pos: R.position(m.mmr, W.ladder(w, mode).map((e) => e.mmr), mode, { dense: W.denseOf(w), top: w.top }) } : null;
+        out.modes[mode] = m ? { mmr: m.mmr, tier: r.i, div: r.div, peak: m.peak, peakRank: peakRank(m.peak, mode), games: m.games, trend: 0, pos: R.position(m.mmr, W.ladder(w, mode).map((e) => e.mmr), mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, mode) }) } : null;
       }
       return out;
     }
@@ -4653,7 +4715,7 @@ module.exports = function activate(ctx) {
         const i = list.findIndex((x) => x[0] === key);
         if (i >= 0) row.m[mode] = [i + 1, list[i][1]];
       }
-      out.hall.push(row);
+      out.hall.push(d.season && d.season.real ? { ...row, no: E.shownNumber(row.s) } : row);
     }
     return out;
   }
@@ -5082,7 +5144,7 @@ module.exports = function activate(ctx) {
     commit(d, w);
     saved({ ok: true });
     const n = seasonOf(state, d, w).n;
-    return { ok: true, season: n, toast: both({ de: "Saison {old} beendet: Saison {n} beginnt mit neuen Platzierungsspielen.", en: "Season {old} ended: season {n} starts with new placement matches." }, { old, n }) };
+    return { ok: true, season: n, toast: both({ de: "Saison {old} beendet: Saison {n} beginnt mit neuen Platzierungsspielen.", en: "Season {old} ended: season {n} starts with new placement matches." }, { old: seasonNo(d, old), n: seasonNo(d, n) }) };
   });
   /**
    * Is Rocket League still running? The match screen's way out after a crash: a match in Rocket League can be
@@ -5188,7 +5250,7 @@ module.exports = function activate(ctx) {
             .filter((p) => p && p.id !== state.userPlayerId && p.teamId >= 0 && !p.retired && Number(p.rating) >= 58)
             .map((p) => {
               const s2 = W.statsOf(w, "p" + p.id, 2);
-              return s2 && Number.isFinite(s2.mmr) ? { id: p.id, rating: Number(p.rating), mmr: Math.round(s2.mmr) } : null;
+              return s2 && Number.isFinite(s2.mmr) ? { id: p.id, rating: Number(p.rating), mmr: roadMmr(w, 2, s2.mmr) } : null;
             })
             .filter(Boolean);
         },
@@ -5202,7 +5264,7 @@ module.exports = function activate(ctx) {
       const existing=w.rnd.find(row=>String(row[1]).toLowerCase()===p.name.toLowerCase());
       if(existing) W.promoteRandom(w,existing[0],p.id);
       else w.pros[p.id]=[1,2,3].flatMap(mode=>{
-        const mmr=m["mmr"+mode]||m.mmr||1450;
+        const mmr=W.todayOf(w,mode,m["mmr"+mode]||m.mmr||1450);
         return [mmr,100,mode===2?Math.max(m.peakMmr||0,mmr):mmr,mmr,0];
       });
       commit(d,w);
@@ -5214,7 +5276,10 @@ module.exports = function activate(ctx) {
       const d = data(state), w = world(state, d);
       if (!w.pros[p.id]) W.syncPros(w, state.players.filter((x) => isPro(state, x)).map((x) => ({ id: x.id, rating: Number(x.rating) || 60, name: x.name })));
       if (!w.pros[p.id]) return false;
-      for (const m of R.MODES) if (Number(mmrs?.[m]) > 0) W.setMode(w.pros[p.id], 0, m, { mmr: mmrs[m], u: 0.35, peak: mmrs[m], prev: mmrs[m], games: 0 });
+      for (const m of R.MODES) if (Number(mmrs?.[m]) > 0) {
+        const mmr = W.todayOf(w, m, Number(mmrs[m]));
+        W.setMode(w.pros[p.id], 0, m, { mmr, u: 0.35, peak: mmr, prev: mmr, games: 0 });
+      }
       commit(d, w);
       return true;
     }, false),
@@ -5231,7 +5296,7 @@ module.exports = function activate(ctx) {
     /** a player's rating in a mode, or null */
     ratingOf: (state, pid, mode) => safe("service ratingOf", () => {
       const x = W.statsOf(world(state, data(state)), "p" + pid, Number(mode) || 2);
-      return x && Number.isFinite(x.mmr) ? Math.round(x.mmr) : null;
+      return x && Number.isFinite(x.mmr) ? roadMmr(world(state, data(state)), Number(mode) || 2, x.mmr) : null;
     }, null),
     roadSessions: (s,id) => {
       const d=data(s);
@@ -5247,7 +5312,8 @@ module.exports = function activate(ctx) {
           const d = data(state);
           const w = world(state, d);
           const m = R.MODES.includes(Number(mode)) ? Number(mode) : 2;
-          return { ...topAnchor(state, w, m), top: w.top };
+          const { usual, ...at } = topAnchor(state, w, m);
+          return { ...at, mmr: usual ? usual(at.mmr) : at.mmr, top: w.top };
         },
         null
       ),
@@ -5291,16 +5357,18 @@ module.exports = function activate(ctx) {
               const e = list[i];
               const er = regFn(e);
               const rPos = (seenReg[er] = (seenReg[er] || 0) + 1);
-              sw.push(e.mmr);
-              (sr[er] ||= []).push(e.mmr);
+              // the scene's numbers are the usual ones (roadMmr), so its places are looked up in the usual ladder
+              const worth = roadMmr(w, mode, e.mmr);
+              sw.push(worth);
+              (sr[er] ||= []).push(worth);
               if (e.kind === "u") {
                 const wPos = i + 1 <= dense ? i + 1 : userPosition(state, d, w, mode, null);
                 const regExact = rPos <= Math.max(30, Math.round(dense * (W.REGION_SHARE[er] || 0.1))) ? rPos : userPosition(state, d, w, mode, er);
                 user[mode] = [wPos || i + 1, regExact || rPos];
               }
               // Only SSL entries display #World · #Region under their rank badge
-              if (e.mmr >= sslMin) {
-                rankMaps[mode].set(e.key, [i + 1, rPos, er, e.mmr]);
+              if (worth >= sslMin) {
+                rankMaps[mode].set(e.key, [i + 1, rPos, er, worth]);
               }
             }
             // Refine any SSL entries that sit past `dense` using the exact population curve
@@ -5360,13 +5428,13 @@ module.exports = function activate(ctx) {
             const s1 = W.statsOf(w, "p" + p.id, 1);
             const s2 = W.statsOf(w, "p" + p.id, 2);
             const s3 = W.statsOf(w, "p" + p.id, 3);
-            const mmr2 = s2 && Number.isFinite(s2.mmr) ? Math.round(s2.mmr) : Math.round(1100 + Math.max(0, (p.rating || 60) - 45) * 30);
-            const mmr3 = s3 && Number.isFinite(s3.mmr) ? Math.round(s3.mmr) : Math.round(mmr2 - 60);
+            const mmr2 = s2 && Number.isFinite(s2.mmr) ? roadMmr(w, 2, s2.mmr) : Math.round(1100 + Math.max(0, (p.rating || 60) - 45) * 30);
+            const mmr3 = s3 && Number.isFinite(s3.mmr) ? roadMmr(w, 3, s3.mmr) : Math.round(mmr2 - 60);
             const mmr1 = s1 && Number.isFinite(s1.mmr) ? Math.round(s1.mmr) : Math.round(Math.max(850, mmr2 * 0.64));
             const mmr = Math.max(mmr2, mmr3);
             const p1 = s1 && Number.isFinite(s1.peak) ? Math.round(s1.peak) : mmr1 + 25;
-            const p2 = s2 && Number.isFinite(s2.peak) ? Math.round(s2.peak) : mmr2 + 30;
-            const p3 = s3 && Number.isFinite(s3.peak) ? Math.round(s3.peak) : mmr3 + 25;
+            const p2 = s2 && Number.isFinite(s2.peak) ? Math.max(mmr2, Math.round(s2.peak)) : mmr2 + 30;
+            const p3 = s3 && Number.isFinite(s3.peak) ? Math.max(mmr3, Math.round(s3.peak)) : mmr3 + 25;
             const peakMmr = Math.max(mmr, p2, p3);
             const peakMode = p3 > p2 ? "3v3" : "2v2";
             const pk = "p" + p.id;
@@ -5401,16 +5469,16 @@ module.exports = function activate(ctx) {
             if (!row) continue;
             const rowReg = typeof row[2] === "number" ? W.REGIONS[row[2]] || "eu" : String(row[2] || "eu").toLowerCase();
             const raw1 = Number(row[10]);
-            const raw2 = Number(row[15]);
-            const raw3 = Number(row[20]);
+            const raw2 = Number(row[15]) > 0 ? roadMmr(w, 2, row[15]) : Number(row[15]);
+            const raw3 = Number(row[20]) > 0 ? roadMmr(w, 3, row[20]) : Number(row[20]);
             const best = Math.max(Number.isFinite(raw2) ? raw2 : -1, Number.isFinite(raw3) ? raw3 : -1, Number.isFinite(raw1) ? raw1 : -1);
             if (best < 835) continue; // Diamond I+ only
             const mmr2 = Number.isFinite(raw2) && raw2 > 0 ? Math.round(raw2) : 0;
             const mmr3 = Number.isFinite(raw3) && raw3 > 0 ? Math.round(raw3) : 0;
             const mmr1 = Number.isFinite(raw1) && raw1 > 0 ? Math.round(raw1) : 0;
             const peak1 = Number(row[12]);
-            const peak2 = Number(row[17]);
-            const peak3 = Number(row[22]);
+            const peak2 = Math.max(mmr2, Number(row[17]) || 0);
+            const peak3 = Math.max(mmr3, Number(row[22]) || 0);
             const peakMmr = Math.round(Math.max(best, Number.isFinite(peak2) ? peak2 : 0, Number.isFinite(peak3) ? peak3 : 0));
             const rk = "r" + row[0];
             out.push({
@@ -5521,15 +5589,16 @@ module.exports = function activate(ctx) {
           if (!w.pros[p.id]) {
             w.pros[p.id] = [
               mmr1, 100, Math.max(mmr1, mmr1 + 40), mmr1, 10,
-              mmr2, 100, peak2, mmr2, 24,
-              mmr3, 100, Math.max(mmr3, mmr3 + 45), mmr3, 18,
+              ...((x) => [x, 100, Math.max(x, peak2), x, 24])(W.todayOf(w, 2, mmr2)),
+              ...((x) => [x, 100, Math.max(x, mmr3 + 45), x, 18])(W.todayOf(w, 3, mmr3)),
             ];
             commit(d, w);
           }
           // whoever plays only one mode has no rating in the others yet, and could not be queued with
           for (const [m, mmr, peak] of [[2, mmr2, peak2], [3, mmr3, mmr3]])
             if (!Number.isFinite(W.statsOf(w, "p" + p.id, m)?.mmr)) {
-              W.setMode(w.pros[p.id], 0, m, { mmr, u: 100, peak, prev: mmr, games: 0 });
+              const at = W.todayOf(w, m, mmr);
+              W.setMode(w.pros[p.id], 0, m, { mmr: at, u: 100, peak, prev: at, games: 0 });
               commit(d, w);
             }
           const curTo = score(p.id, u.id);
@@ -5602,12 +5671,28 @@ module.exports = function activate(ctx) {
           if (!on(state) || !isPlayer(state)) return null;
           const d = data(state);
           const w = world(state, d);
-          return [1, 2, 3].map((mode) => modeSummary(state, d, w, mode));
+          return [1, 2, 3].map((mode) => {
+            const s = modeSummary(state, d, w, mode);
+            if (s.mmr == null) return s;
+            // what it is worth in the scene (see roadMmr); before the placement matches are done, as last season
+            const was = s.placement.done ? 0 : Number((d.me.modes[mode] || {}).was) || 0;
+            const usual = w.usual && w.usual[mode] ? Math.max(roadMmr(w, mode, s.mmr), was) : s.mmr;
+            return usual === s.mmr ? s : { ...s, usual };
+          });
         },
         null
       ),
     /** the setting "First kickoff waits for you" (the rivals' showmatches hold their first kickoff by it too) */
     holdKickoff: () => safe("service holdKickoff", () => setting("holdKickoff", ctx.game.state()) !== false, true),
+    /**
+     * RLCS History: how a ranked season of this career was called and whether it had the ranks of today, for the titles
+     * it gives: (season) => { no, tag, ssl }. "SEASON 3" and no Supersonic Legend before September 2020, "S1" after it.
+     */
+    seasonThen: (state) => {
+      if (!state || !state.historical) return null;
+      const s = safe("service seasonThen", () => store.get(state).season, null);
+      return (n) => E.seasonThen(n, !!(s && s.real), state.currentDate);
+    },
     /** a player's ranked numbers over every game (the user's; pros keep none here): the titles' trackers */
     statsOf: (pid) =>
       safe(
@@ -5763,7 +5848,7 @@ module.exports = function activate(ctx) {
             tier: r.i,
             div: r.div,
             rank: { de: R.rankName(r, "de"), en: R.rankName(r, "en") },
-            pos: !W.isIn(w, "p" + Number(pid)) ? null : R.position(s.mmr, placeList(w, m).filter((x) => x !== s.mmr), m, { dense: W.denseOf(w), top: w.top }),
+            pos: !W.isIn(w, "p" + Number(pid)) ? null : R.position(s.mmr, placeList(w, m).filter((x) => x !== s.mmr), m, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, m) }),
           };
         },
         null

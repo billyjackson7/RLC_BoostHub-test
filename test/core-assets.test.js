@@ -58,4 +58,7 @@ test("core assets: Rocket League's rank emblems, one per step", () => {
   for (const f of files) assert.ok(has(`ranks/rl/${f}.png`), `ranks/rl/${f}.png`);
   // our own emblems stay for the setting "BoostHub (our own)"
   for (const f of ["unranked", "bronze", "grand-champion", "supersonic-legend"]) assert.ok(has(`ranks/${f}.png`), `ranks/${f}.png`);
+  // every rank there ever was has its picture, in both settings (RLCS History shows the ones of its time)
+  const { RANKS, iconOf } = require("../core/plugins/ranked/ranks");
+  for (const r of RANKS) for (const own of [false, true]) assert.ok(has(`ranks/${iconOf(r.i, own)}.png`), `${r.i}: ${iconOf(r.i, own)}`);
 });

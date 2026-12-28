@@ -164,6 +164,35 @@ test("ingame: the hub ends with Rocket League, not in a match, and says it when 
   }
 });
 
+test("ingame: the performance mode calms the menu in Rocket League like a slow PC does, at once and back again", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: 1e6 });
+  const status = { alive: true, where: "menu", pid: 5, ingame: true, still: false };
+  let lite = false;
+  const services = { "bm-plugin": { status: () => status, send: () => true }, "rl-window": { closed: () => false, open() {}, toGame() {} } };
+  const ctx = {
+    actions: { register() {} }, log: { info() {}, warn: (m, e) => assert.fail(m + e) },
+    services: { has: (n) => n in services, get: (n) => services[n] },
+    events: { emit() {}, on() {} }, settings: { get: () => "Paname_Dusk_P", core: (k) => k === "lite" && lite, set() {}, onChange: () => () => {} },
+    game: { state: () => ({ pendingMatch: null }), get: () => null },
+  };
+  const slow = [];
+  globalThis.__rlcIngameHost = { on: {}, electron: { app: { quit() {} } }, setSlow: (x) => slow.at(-1) !== x && slow.push(x) };
+  try {
+    const stop = activate(ctx);
+    t.mock.timers.tick(2000);
+    lite = true;
+    t.mock.timers.tick(1000);
+    lite = false;
+    t.mock.timers.tick(1000);
+    status.still = true;
+    t.mock.timers.tick(1000);
+    assert.deepEqual(slow, [false, true, false, true]);
+    stop();
+  } finally {
+    delete globalThis.__rlcIngameHost;
+  }
+});
+
 test("ingame: after a drill the menu comes back by itself, once, and never into the player's own free play", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: 1e6 });
   const scenes = [];

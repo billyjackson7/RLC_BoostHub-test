@@ -481,6 +481,52 @@ test("keep-rl-open: a match of another team size after a series restarts the ope
   }
 });
 
+test("keep-rl-open: bots that Windows did not let start (0xC0000142) get one more start, nothing else does", async () => {
+  const game = fakeGame();
+  const log = path.join(tempDir("rlc-again-"), "rlbot-last-run.log");
+  game.sandbox.fs = fs;
+  game.sandbox.LOG = log;
+  // like the hub's: "append" adds to the log, without it the start empties it
+  game.run(`var plan = [];
+            function rlbotLogPath() { return LOG; }
+            function sendStatus(phase, msg, step) { calls.push("status " + step); }
+            function shutDownMatchProcesses() { calls.push("server ended"); }
+            async function launchBotMatch(file, append, epic, onLaunch, timeout) {
+              const p = plan.shift();
+              calls.push("launch " + append + " " + timeout);
+              fs[append ? "appendFileSync" : "writeFileSync"](LOG, p.log || "");
+              if (p.after) p.after();
+              return p.ok ? { ok: true, error: null } : { ok: false, error: "A community bot crashed while starting." };
+            }
+            function play(append) { return launchBotMatch("match.json", append, null, null, 60000); }`);
+  const line = (name, code) => `\x1b[38;20m02:20:46\x1b[0m \x1b[94;20m INFO\x1b[0m\x1b[32;20m RLBotServer\x1b[0m\x1b[38;20m      LaunchManager:\x1b[0m \x1b[94;20mBot ${name} exited with error code ${code}\x1b[0m\r\n`;
+  const five = ["zen", "Vatira", "Atow.", "ExoTiiK", "dralii"].map((n) => line(n, -1073741502)).join("");
+  const kernel = start(game);
+  const run = async (append, ...plan) => {
+    game.run("calls.length = 0; state.pendingMatch = 7");
+    game.run("plan = __v", plan);
+    const r = await game.run(`play(${append})`);
+    return { ok: r.ok, calls: [...game.sandbox.calls] };
+  };
+  try {
+    assert.deepEqual(await run(true, { log: five }, { ok: true }), { ok: true, calls: ["launch true 60000", "status bots", "server ended", "launch true 120000"] }, "a series' next game");
+    assert.deepEqual(await run(false, { log: five }, { ok: true }), { ok: true, calls: ["launch false 60000", "status bots", "server ended", "launch true 120000"] }, "a first game: the log keeps what happened");
+    assert.match(fs.readFileSync(log, "utf8"), /-1073741502/);
+    const twice = await run(false, { log: five }, { log: five }, { ok: true });
+    assert.equal(twice.ok, false);
+    assert.equal(twice.calls.filter((c) => c.startsWith("launch")).length, 2, "once more, not again and again");
+    // the lines of the game before are still in the log: not this start's
+    fs.writeFileSync(log, five);
+    assert.deepEqual(await run(true, { log: line("zen", 1) }), { ok: false, calls: ["launch true 60000"] }, "another error stays the game's own");
+    assert.deepEqual(await run(false, { ok: true, log: five }), { ok: true, calls: ["launch false 60000"] }, "a start that worked is left alone");
+    assert.deepEqual(await run(false, { log: five, after: () => game.run("state.pendingMatch = null") }), { ok: false, calls: ["launch false 60000"] }, "called off meanwhile");
+  } finally {
+    kernel.stop();
+  }
+  const { notStarted } = require("../core/plugins/keep-rl-open/again");
+  assert.deepEqual(notStarted("LaunchManager: Bot El Bot exited with error code 3221225794\nLaunchManager: Bot B exited with error code -1073741819"), ["El Bot"]);
+});
+
 test("keep-rl-open: a match with Rocket League's own bots opens the game through Epic first (signed in: your row on the scoreboard)", async () => {
   const game = fakeGame();
   game.run(`var bots = false; var platform = "epic";

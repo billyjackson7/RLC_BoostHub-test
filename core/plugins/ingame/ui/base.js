@@ -48,6 +48,28 @@ module.exports = function activate(ctx) {
     if (s !== stateWas) (stateWas = s), states++;
     return `${states}/${RLC.news || 0}`;
   }
+  let nextOf = { key: "", next: /** @type {any} */ (null) };
+  /**
+   * The next match of the player's own sides. Asked for several times a second and a season has thousands of matches, so
+   * it is looked for once and kept as long as nothing about the career changed.
+   * @param {any} c
+   */
+  function nextMatch(c) {
+    const key = [world(), c.currentDate, c.userPlayerId, c.userTeamId, ctx.i18n.language(), !!ctx.ig.theirs].join("|");
+    if (nextOf.key === key) return nextOf.next;
+    // the player's own 1v1 or 2v2 has a side of its own next to the club
+    const sides = new Set([c.userTeamId, ...list(c.duels && c.duels.sides).filter((x) => x && x.entry).map((x) => x.id)]);
+    // (the earliest one without sorting a whole season)
+    let next = /** @type {any} */ (null);
+    for (const f of list(c.fixtures)) {
+      if (!f || f.played || (next && !(f.date < next.date)) || !(sides.has(f.homeId) || sides.has(f.awayId))) continue;
+      if (!(ctx.ig.theirs && ctx.ig.theirs(f, c))) next = f;
+    }
+    const other = next ? team(c, sides.has(next.homeId) ? next.awayId : next.homeId) : null;
+    const days = next ? Math.max(0, Math.round((Date.parse(next.date) - Date.parse(c.currentDate)) / 864e5)) : null;
+    nextOf = { key, next: next ? { date: date(next.date), days, event: eventOf(next), name: other.name || "", tag: other.tag || other.abbrev || other.short || other.name || "", logo: logo(other) } : null };
+    return nextOf.next;
+  }
   /** who the player is, their club, date, money and next match */
   function facts() {
     const c = career();
@@ -57,16 +79,6 @@ module.exports = function activate(ctx) {
     const id = safe(() => RLC.career.ident(), null) || (known && known.who === who ? known.id : {});
     if (id.name) known = { who, id };
     const mine = team(c, c.userTeamId);
-    // the player's own 1v1 or 2v2 has a side of its own next to the club
-    const sides = new Set([c.userTeamId, ...list(c.duels && c.duels.sides).filter((x) => x && x.entry).map((x) => x.id)]);
-    // (looked for several times a second: the earliest one without sorting a whole season)
-    let next = /** @type {any} */ (null);
-    for (const f of list(c.fixtures)) {
-      if (!f || f.played || (next && !(f.date < next.date)) || !(sides.has(f.homeId) || sides.has(f.awayId))) continue;
-      if (!(ctx.ig.theirs && ctx.ig.theirs(f, c))) next = f;
-    }
-    const other = next ? team(c, sides.has(next.homeId) ? next.awayId : next.homeId) : null;
-    const days = next ? Math.max(0, Math.round((Date.parse(next.date) - Date.parse(c.currentDate)) / 864e5)) : null;
     return {
       name: id.name || "",
       ovr: id.ovr || "",
@@ -78,7 +90,7 @@ module.exports = function activate(ctx) {
       date: date(c.currentDate),
       season: c.season || 1,
       money: c.mode === "player" ? c.wallet && c.wallet.balance : mine.budget,
-      next: next ? { date: date(next.date), days, event: eventOf(next), name: other.name || "", tag: other.tag || other.abbrev || other.short || other.name || "", logo: logo(other) } : null,
+      next: nextMatch(c),
     };
   }
   /** "today", "tomorrow", "in 4 days" */
@@ -207,11 +219,15 @@ module.exports = function activate(ctx) {
     );
     el.append(...rows);
     let at = -1;
+    /** where every row is: measured when one of them changes its size, not with every step through the list (each would make the page work out its whole layout at once) */
+    let spots = /** @type {{ top: number, height: number }[]} */ ([]);
+    const measure = () => (spots = rows.map((r) => ({ top: r.offsetTop, height: r.offsetHeight })));
     function place() {
       const r = rows[at];
       if (!r || !r.isConnected) return;
-      light.style.transform = `translateY(${r.offsetTop}px)`;
-      light.style.height = r.offsetHeight + "px";
+      if (!spots[at] || !spots[at].height) measure();
+      light.style.transform = `translateY(${spots[at].top}px)`;
+      light.style.height = spots[at].height + "px";
     }
     function pick(i) {
       if (i === at) return;
@@ -225,7 +241,11 @@ module.exports = function activate(ctx) {
       if (i >= 0) pick(i);
     });
     // the rows grow while their line opens: the light goes along
-    const ro = new ResizeObserver(place);
+    const ro = new ResizeObserver(() => {
+      if (!el.isConnected) return;
+      measure();
+      place();
+    });
     rows.forEach((r) => ro.observe(r));
     const start = Math.max(0, items.findIndex((x) => x.on));
     requestAnimationFrame(() => {

@@ -11,20 +11,14 @@
  *    and the population curve that turns an MMR into a position among "all Rocket League players".
  */
 
+const K = require("./ranks");
+const E = require("./eras");
+
 const MODES = [1, 2, 3];
 const MODE_KEYS = { 1: "1v1", 2: "2v2", 3: "3v3" };
 
-/** the ranks, lowest first; `t` = tier family (for the emblem), `n` = I/II/III */
-const TIERS = [
-  ["bronze", 1], ["bronze", 2], ["bronze", 3],
-  ["silver", 1], ["silver", 2], ["silver", 3],
-  ["gold", 1], ["gold", 2], ["gold", 3],
-  ["platinum", 1], ["platinum", 2], ["platinum", 3],
-  ["diamond", 1], ["diamond", 2], ["diamond", 3],
-  ["champion", 1], ["champion", 2], ["champion", 3],
-  ["gc", 1], ["gc", 2], ["gc", 3],
-  ["ssl", 0],
-].map(([t, n], i) => ({ i, t, n }));
+/** the ranks of today, lowest first; `t` = tier family (for the emblem), `n` = I/II/III. Every rank there ever was: RANKS */
+const TIERS = K.RANKS.slice(0, 22).map(({ i, t, n }) => ({ i, t, n }));
 
 /** lower MMR bound of every rank (same order as TIERS) */
 const BOUNDS = {
@@ -35,6 +29,20 @@ const SSL = TIERS.length - 1;
 const GC1 = 18;
 const CHAMP1 = 15;
 
+/**
+ * The rank system everything here answers in: null is today's, else one of eras.js (RLCS History, a career in the
+ * past). It belongs to the ranked world (world.top) and main.js sets it whenever it takes a career's ranked data, so
+ * nobody who asks for a rank has to know the date.
+ * @type {any}
+ */
+let system = null;
+/** the world's top ("real", "compact" or a system of eras.js) @param {any} top */
+function useSystem(top) {
+  system = E.systemOf(top);
+  return system;
+}
+
+/** the limits of today's ranks, whatever system is in use (an old one: eras.js rankIn, or lo and hi of rankOf) */
 const bounds = (mode) => (Number(mode) === 1 ? BOUNDS.solo : BOUNDS.team);
 /** how much an MMR gap means: Elo scale per mode (1v1 is compressed) */
 const scaleOf = (mode) => (Number(mode) === 1 ? 320 : 400);
@@ -50,6 +58,7 @@ const RULES = {
   placements: 10,
   resetKeep: 0.8, // above the anchor, 80 % of the distance stays
   resetAnchor: { team: 1435, solo: 1110 },
+  resetAt: 0.607, // how far into Grand Champion II the highest start of a season is (2v2 and 3v3: 1660)
   minMmr: 0,
   maxMmr: 3600,
 };
@@ -59,8 +68,9 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 // ------------------------------------------------------------------ ranks
 
-/** the rank of an MMR: { i, t, n, div (1-4, 0 for SSL), lo, hi } */
+/** the rank of an MMR: { i, t, n, div (1-4, 0 for SSL), lo, hi }; in an old system also `at`, its place in it from 0 */
 function rankOf(mmr, mode) {
+  if (system) return E.rankIn(system, num(mmr, 0), Number(mode));
   const b = bounds(mode);
   const m = num(mmr, 0);
   let i = 0;
@@ -80,35 +90,32 @@ function rankOf(mmr, mode) {
   return { ...TIERS[i], div, lo, hi };
 }
 
-/** the MMR at the start of a rank (for the start-rank choice) */
+/** the MMR at the start of a rank (for the start-rank choice); in an old system a rank of today that it does not have is the same strength */
 function mmrOfTier(i, mode) {
+  if (system) {
+    const at = system.ranks.indexOf(Math.round(num(i, 0)));
+    if (at >= 0) return E.startIn(system, at, Number(mode));
+    return Math.round(mapAlong(system.map[Number(mode)], todayStart(i, mode), 0, 1));
+  }
+  return todayStart(i, mode);
+}
+function todayStart(i, mode) {
   const b = bounds(mode);
   const k = clamp(Math.round(num(i, 0)), 0, SSL);
   return k < SSL ? Math.round(b[k] + (b[k + 1] - b[k]) * 0.3) : b[k] + 20;
 }
 
-const ROMAN = ["", "I", "II", "III", "IV"];
-const TIER_NAMES = {
-  bronze: { de: "Bronze", en: "Bronze" },
-  silver: { de: "Silber", en: "Silver" },
-  gold: { de: "Gold", en: "Gold" },
-  platinum: { de: "Platin", en: "Platinum" },
-  diamond: { de: "Diamant", en: "Diamond" },
-  champion: { de: "Champion", en: "Champion" },
-  gc: { de: "Grand Champion", en: "Grand Champion" },
-  ssl: { de: "Supersonic Legend", en: "Supersonic Legend" },
-};
+const ROMAN = ["", "I", "II", "III", "IV", "V"];
 /** "Grand Champion II", "Supersonic Legend"; with the division: "Diamond III · Div IV" */
 function rankName(r, lang = "en", withDiv = false) {
   if (!r) return "";
-  const base = (TIER_NAMES[r.t] || TIER_NAMES.bronze)[lang === "de" ? "de" : "en"];
-  const name = r.n ? `${base} ${ROMAN[r.n]}` : base;
+  const base = K.familyName(r.t, lang);
+  const name = r.n ? `${base} ${K.STEPS[r.n]}` : base;
   return withDiv && r.div ? `${name} · Div ${ROMAN[r.div]}` : name;
 }
 
-const SHORT = { bronze: "B", silver: "S", gold: "G", platinum: "P", diamond: "D", champion: "C", gc: "GC", ssl: "SSL" };
 /** "GC3 DIV3", "SSL" */
-const rankShort = (r) => (r ? `${SHORT[r.t] || "B"}${r.n || ""}${r.div ? ` DIV${r.div}` : ""}` : "");
+const rankShort = (r) => (r ? `${K.shortOf(r)}${r.div ? ` DIV${r.div}` : ""}` : "");
 /** the rank of an MMR in one playlist (1v1 has bounds of its own), null without a number */
 const mmrToRank = (mmr, mode) => (mmr == null || mmr === "" || !Number.isFinite(Number(mmr)) ? null : rankOf(mmr, mode));
 /**
@@ -189,7 +196,7 @@ function teamGame(a, b, aWon, mode, opts = {}) {
  * With the setting "Top of the world: like Rocket League" a mode's top goes along its map (compact MMR -> the real
  * game's MMR at the same rank); below the first point nothing changes.
  * The stored skills (ceilings, the pros' ratings) and everything that measures strength or counts players (the
- * bots' rating, the population curve, the soft reset) stay on the compact scale: stretch and unstretch convert.
+ * bots' rating, the population curve) stay on the compact scale: stretch and unstretch convert.
  */
 const STRETCH = {
   2: [
@@ -230,26 +237,67 @@ function mapAlong(pts, x, from, to) {
   const b = pts[pts.length - 1];
   return b[to] + ((v - b[from]) * (b[to] - a[to])) / (b[from] - a[from]);
 }
-const stretches = (mode, top) => top === "real" && !!STRETCH[Number(mode)];
+/** the map of a mode for a world's top: today's real one, or the one of an old rank system (eras.js), else none */
+const mapOf = (mode, top) => (top === "real" ? STRETCH[Number(mode)] : (E.systemOf(top) || { map: {} }).map[Number(mode)]);
+const stretches = (mode, top) => !!mapOf(mode, top);
 /** compact MMR -> the world's MMR (top "real": the mode's map, 2v2 higher, 3v3 narrower; else as it is) */
 function stretch(mmr, mode, top = "real") {
-  return stretches(mode, top) ? Math.round(mapAlong(STRETCH[Number(mode)], mmr, 0, 1)) : num(mmr, 0);
+  return stretches(mode, top) ? Math.round(mapAlong(mapOf(mode, top), mmr, 0, 1)) : num(mmr, 0);
 }
 /** the world's MMR -> compact MMR (the other way round) */
 function unstretch(mmr, mode, top = "real") {
-  return stretches(mode, top) ? Math.round(mapAlong(STRETCH[Number(mode)], mmr, 1, 0)) : num(mmr, 0);
+  return stretches(mode, top) ? Math.round(mapAlong(mapOf(mode, top), mmr, 1, 0)) : num(mmr, 0);
 }
 
 // ------------------------------------------------------------------ seasons
 
-/** the soft reset at a season start: above the anchor the distance shrinks, below nothing changes (`top`: the
- *  world's top, see stretch: the reset is done on the compact scale) */
+/**
+ * Where a new season starts at most in 2v2 and 3v3: in Grand Champion II, about 1660. Read from the rank table, so it
+ * moves with it. 1v1 has none: nobody has a number for it (docs/ranked-season-reset.md: what is known and what is not).
+ * Only for today's ladder (`top` "real" or "compact"): the number says nothing about the rank systems of earlier years.
+ */
+const todays = (top) => top == null || top === "real" || top === "compact";
+function resetCap(mode, top) {
+  if (Number(mode) === 1 || !todays(top)) return Infinity;
+  const b = bounds(mode);
+  return Math.round(b[GC1 + 1] + (b[GC1 + 2] - b[GC1 + 1]) * RULES.resetAt);
+}
+/**
+ * The reset at a season start, on the MMR as it is shown: above the anchor the distance shrinks, below nothing changes,
+ * and in 2v2 and 3v3 nobody starts above resetCap: whoever was well above 1800 is back at about 1660. A world with
+ * another `top` (an earlier rank system) goes over the compact scale, without the cap.
+ */
 function softReset(mmr, mode, top) {
-  if (stretches(mode, top)) return stretch(softReset(unstretch(mmr, mode, top), mode), mode, top);
+  if (!todays(top)) return Math.round(stretch(shrink(unstretch(mmr, mode, top), mode), mode, top));
+  return Math.round(Math.min(resetCap(mode, top), shrink(mmr, mode)));
+}
+/** above the anchor resetKeep of the distance stays, below it everything */
+function shrink(mmr, mode) {
   const a = Number(mode) === 1 ? RULES.resetAnchor.solo : RULES.resetAnchor.team;
   const m = num(mmr, 0);
-  if (m <= a) return Math.round(m);
-  return Math.round(a + (m - a) * RULES.resetKeep);
+  return m <= a ? Math.round(m) : a + (m - a) * RULES.resetKeep;
+}
+/** the lowest MMR that lands on the cap: whoever was above it is "reset", everybody else keeps his place below */
+const resetFrom = (mode, top) => {
+  const a = RULES.resetAnchor.team;
+  return Math.round(a + (resetCap(mode, top) - a) / RULES.resetKeep);
+};
+/**
+ * What the placement matches of a new season bring on average to a player of this level, who meets the others at the
+ * cap in them: the MMR of ten games, each with the K of its game. 0 for whoever is no better than they are, and where
+ * there is no cap (1v1, the rank systems of earlier years).
+ */
+function placementGain(level, mode, top) {
+  if (!Number.isFinite(resetCap(mode, top))) return 0;
+  const edge = expected(level, resetFrom(mode, top), mode) - 0.5;
+  if (!(edge > 0)) return 0;
+  let u = RULES.uSeason;
+  let k = 0;
+  for (let i = 0; i < RULES.placements; i++) {
+    k += kOf(u);
+    u = afterGame(u);
+  }
+  return k * edge;
 }
 
 /** placement state: { done, played, of } */
@@ -317,11 +365,13 @@ function dropBelowTop(gap) {
  * user's difficulty (engine.botRating: the difficulty's bot shift), so on "Professional" the best of ranked play
  * like the best pros do there, and on an easier difficulty the user still meets "the best in the world", at his
  * level. No clamp below: the game's own bot scale has a floor, and points below 40 still make a bot weaker there.
+ * `top.usual` (after a season's reset, world.js usualOf): what an MMR is worth once the ladder has climbed back.
  */
 function botRatingFor(mmr, mode, top, worldTop = "compact") {
   const t = top && Number.isFinite(top.mmr) && Number.isFinite(top.rating) ? top : { mmr: stretch(skillOfRating(92, mode), mode, worldTop), rating: 92 };
+  const usual = typeof t.usual === "function" ? t.usual : num;
   // measured on the compact scale: a stretched top plays exactly as strong as before
-  const gap = ((unstretch(t.mmr, mode, worldTop) - unstretch(num(mmr, t.mmr), mode, worldTop)) * 18) / perPoint(mode);
+  const gap = ((unstretch(usual(t.mmr), mode, worldTop) - unstretch(usual(num(mmr, t.mmr)), mode, worldTop)) * 18) / perPoint(mode);
   const r = gap >= 0 ? t.rating - dropBelowTop(gap) : t.rating + Math.min(ABOVE_CAP, -gap / ABOVE_TOP);
   return Math.round(r * 10) / 10;
 }
@@ -422,8 +472,10 @@ function popAbove(mmr, mode) {
  * `share` scales the curve for a region (the world list is already the region's).
  */
 function position(mmr, sorted, mode, opts = {}) {
-  // the population curve is on the compact scale (opts.top: the world's top, see stretch)
-  const curve = (x) => popAbove(unstretch(x, mode, opts.top), mode);
+  // the population curve is on the compact scale (opts.top: the world's top, see stretch), and it knows the ladder of a
+  // running season (opts.usual: after a reset, world.js usualOf)
+  const usual = typeof opts.usual === "function" ? opts.usual : num;
+  const curve = (x) => popAbove(unstretch(usual(x), mode, opts.top), mode);
   const dense = Math.max(1, Math.round(num(opts.dense, 300)));
   const share = clamp(num(opts.share, 1), 0.01, 1);
   const m = num(mmr, 0);
@@ -447,7 +499,16 @@ function position(mmr, sorted, mode, opts = {}) {
   return Math.max(rank, est);
 }
 
+/** the first rank of every season reward level in an old rank system, null today (world.js REWARD) */
+const rewardLevels = () => (system ? system.rewards : null);
+/** a rank as the closest one of today (0 to 21), for everything that only wants to know how high somebody stands */
+const likeToday = (i) => (K.rank(i) ? K.rank(i).like : -1);
+
 module.exports = {
+  RANKS: K.RANKS,
+  useSystem,
+  rewardLevels,
+  likeToday,
   STRETCH,
   stretch,
   unstretch,
@@ -482,6 +543,9 @@ module.exports = {
   afterIdle,
   teamGame,
   softReset,
+  resetCap,
+  resetFrom,
+  placementGain,
   placement,
   skillOfRating,
   ratingOfSkill,

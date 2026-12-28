@@ -25,6 +25,7 @@
 
 const R = require("./rating");
 const RP = require("./real");
+const { topOf, sameScale } = require("./eras");
 
 const REGIONS = ["eu", "na", "sam", "mena", "oce", "apac", "ssa"];
 const REGION_SHARE = { eu: 0.3, na: 0.24, sam: 0.12, mena: 0.1, oce: 0.06, apac: 0.12, ssa: 0.06 };
@@ -309,15 +310,17 @@ const toWorld = (world, mode, v) => R.stretch(v, mode, world && world.top);
 const fromWorld = (world, mode, v) => R.unstretch(v, mode, world && world.top);
 
 /**
- * Switch the world's top ("real": stretched above SSL like the real game, "compact": as it grew before). Every
- * MMR of the team modes is moved to the same rank on the new scale (peak and last week's value too). Returns
+ * Switch the world's top ("real": stretched above SSL like the real game, "compact": as it grew before, or an old
+ * rank system of eras.js with an MMR of its own). Every MMR is moved to the same place on the new scale (peak and last
+ * week's value too), so nobody passes anybody by it. Returns
  * a function that moves any other MMR of a mode the same way (the user's), or null when nothing changed.
  */
 function setTop(world, top) {
-  const want = top === "real" ? "real" : "compact";
+  const want = topOf(top);
   if (!world || world.top === want) return null;
   const from = world.top;
-  const move = (mode, v) => (v == null || v < 0 ? v : R.stretch(R.unstretch(v, mode, from), mode, want));
+  const same = sameScale(from, want);
+  const move = (mode, v) => (same || v == null || v < 0 ? v : R.stretch(R.unstretch(v, mode, from), mode, want));
   const each = (row, off) => {
     for (const mode of R.MODES) {
       const b = off + base(mode);
@@ -329,6 +332,7 @@ function setTop(world, top) {
   };
   for (const row of Object.values(world.pros)) each(row, 0);
   for (const row of world.rnd) each(row, RND_HEAD);
+  for (const mode of Object.keys(world.usual || {})) world.usual[mode] = world.usual[mode].map((v) => move(Number(mode), v));
   world.top = want;
   return move;
 }
@@ -418,14 +422,15 @@ function pack(world) {
       enc(r[9], 1) +
       packModes(r, RND_HEAD)
   );
-  return { v: world.v, seed: world.seed, size: world.size, top: world.top === "real" ? "real" : "compact", real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
+  return { v: world.v, seed: world.seed, size: world.size, top: topOf(world.top), real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.usual ? { usual: world.usual } : {}), ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
 }
 
 /** the stored world back into rows */
 function unpack(stored) {
   if (!stored || typeof stored !== "object") return null;
   const world = emptyWorld(stored.seed, stored.size);
-  Object.assign(world, { v: stored.v || STORE_VERSION, top: stored.top === "real" ? "real" : "compact", real: stored.real && typeof stored.real === "object" ? stored.real : {}, realSig: typeof stored.realSig === "string" ? stored.realSig : "", solo: stored.solo && typeof stored.solo === "object" ? stored.solo : {}, soloList: stored.soloList && typeof stored.soloList === "object" ? stored.soloList : {}, day: stored.day || null, season: stored.season == null ? null : stored.season, next: Number(stored.next) || 1000000, week: stored.week == null ? null : stored.week, hall: stored.hall && typeof stored.hall === "object" ? stored.hall : {}, signed: Array.isArray(stored.signed) ? stored.signed : [], hand: stored.hand && typeof stored.hand === "object" && !Array.isArray(stored.hand) ? stored.hand : {} });
+  Object.assign(world, { v: stored.v || STORE_VERSION, top: topOf(stored.top), real: stored.real && typeof stored.real === "object" ? stored.real : {}, realSig: typeof stored.realSig === "string" ? stored.realSig : "", solo: stored.solo && typeof stored.solo === "object" ? stored.solo : {}, soloList: stored.soloList && typeof stored.soloList === "object" ? stored.soloList : {}, day: stored.day || null, season: stored.season == null ? null : stored.season, next: Number(stored.next) || 1000000, week: stored.week == null ? null : stored.week, hall: stored.hall && typeof stored.hall === "object" ? stored.hall : {}, signed: Array.isArray(stored.signed) ? stored.signed : [], hand: stored.hand && typeof stored.hand === "object" && !Array.isArray(stored.hand) ? stored.hand : {} });
+  if (stored.usual && typeof stored.usual === "object") world.usual = JSON.parse(JSON.stringify(stored.usual));
   for (const [id, s] of Object.entries(stored.P || {})) if (typeof s === "string") world.pros[id] = unpackModes(s, []);
   for (const s of stored.R || []) {
     if (typeof s !== "string") continue;
@@ -457,7 +462,7 @@ function emptyWorld(seed, size) {
 function seedProMode(world, pro, row, mode, rand) {
   const act = proActivity(world.seed, pro.id, mode);
   const skill = pro.skill && Number.isFinite(pro.skill[mode]) ? pro.skill[mode] : R.skillOfRating(pro.rating, mode) + proModeOffset(world, pro.id, mode);
-  const mmr = toWorld(world, mode, skill + gauss(rand) * 60 - (1 - act) * 40);
+  const mmr = todayOf(world, mode, toWorld(world, mode, skill + gauss(rand) * 60 - (1 - act) * 40));
   setMode(row, 0, mode, { mmr, u: 0.15 + (1 - act) * 0.3, peak: mmr + Math.abs(gauss(rand)) * 35, prev: mmr, games: 0 });
 }
 
@@ -548,7 +553,7 @@ function makeRandom(world, today, rand, taken, young) {
       continue;
     }
     const skill = mode === 1 ? soloOf(now) + soloOff : now;
-    const mmr = Math.round(R.clamp(toWorld(world, mode, skill + gauss(rand) * 50), 0, R.RULES.maxMmr));
+    const mmr = Math.round(todayOf(world, mode, R.clamp(toWorld(world, mode, skill + gauss(rand) * 50), 0, R.RULES.maxMmr)));
     row.push(mmr, Math.round((0.2 + rand() * 0.3) * 100), Math.round(mmr + Math.abs(gauss(rand)) * 30), mmr, 0);
   }
   return row;
@@ -560,7 +565,7 @@ function makeRandom(world, today, rand, taken, young) {
  */
 function seedWorld({ seed, size, today, season, pros, top, solo }) {
   const world = emptyWorld(seed, size);
-  world.top = top === "real" ? "real" : "compact";
+  world.top = topOf(top);
   if (solo) setSolo(world, solo);
   world.day = today;
   world.season = season;
@@ -759,6 +764,7 @@ function simulateDay(world, opts) {
     snapshotTrend(world);
   }
   lifeOfRandoms(world, today, rand);
+  settleUsual(world);
   world.day = today;
   return { games, players };
 }
@@ -866,14 +872,19 @@ function seasonEndAfter(start, cycle) {
  * came at. Wins in every mode count together. level: -1 (none yet) to 7 (Supersonic Legend).
  */
 const REWARD = { wins: 10, groups: ["bronze", "silver", "gold", "platinum", "diamond", "champion", "gc", "ssl"] };
-const rewardGroup = (tier) => Math.min(REWARD.groups.length - 1, Math.floor(Math.max(0, Number(tier) || 0) / 3));
+/** the first rank of every reward level: today's, or the ones of the old rank system the world is in (eras.js) */
+const TODAY_LEVELS = REWARD.groups.map((g, i) => i * 3);
+const rewardLevels = () => R.rewardLevels() || TODAY_LEVELS;
+/** the highest reward level there is (7 today: Supersonic Legend) */
+const rewardTop = () => rewardLevels().length - 1;
+const rewardGroup = (tier) => Math.max(0, rewardLevels().filter((first) => first <= (Number(tier) || 0)).length - 1);
 /** the first rank of a reward level (for its emblem) */
-const rewardTier = (level) => (level >= REWARD.groups.length - 1 ? R.SSL : Math.max(0, level) * 3);
+const rewardTier = (level) => rewardLevels()[R.clamp(Number(level) || 0, 0, rewardTop())];
 /** the wins a reward level takes: Rocket League's 10, or what the setting "rewardWins" says (1 to 10) */
 const winsNeed = (need) => R.clamp(Math.round(Number(need) || REWARD.wins), 1, REWARD.wins);
 function rewardOf(u, need) {
   const r = u && u.reward && typeof u.reward === "object" ? u.reward : null;
-  const level = r && Number.isFinite(Number(r.level)) ? R.clamp(Math.round(Number(r.level)), -1, REWARD.groups.length - 1) : -1;
+  const level = r && Number.isFinite(Number(r.level)) ? R.clamp(Math.round(Number(r.level)), -1, rewardTop()) : -1;
   const wins = r && Number.isFinite(Number(r.wins)) ? R.clamp(Math.round(Number(r.wins)), 0, winsNeed(need) - 1) : 0;
   return { level, wins };
 }
@@ -888,20 +899,107 @@ function rewardWin(u, tier, need) {
   return r.level;
 }
 
-/** the soft reset for every world player; `keepHall` (top 100 per mode) is written first */
+/**
+ * The reset for every world player; the hall (top 100 per mode) is written first. In 2v2 and 3v3 everybody above
+ * R.resetFrom lands on the same MMR (R.softReset); they play their placement matches at once, so the new ladder has
+ * an order from its first day on (R.placementGain and some luck). The user plays his own, and so do the people in
+ * opts.people (ids: the co-op friends). Returns what an MMR of the old ladder was worth ({ [mode]: function }, only
+ * after a season too short for the ladder to climb back).
+ */
 function seasonReset(world, season, names, opts = {}) {
   writeHall(world, world.season, names);
-  const each = (row, off) => {
+  const reset = opts.reset !== false;
+  const rand = rng(`${world.seed}:season:${season}`);
+  // what everybody is worth: his MMR, or after a short season that has not climbed back yet what it stands for
+  if (reset) settleUsual(world, 150);
+  const worth = reset ? { 2: usualOf(world, 2), 3: usualOf(world, 3) } : {};
+  const before = reset ? { 2: ladderPlaces(world, 2, worth[2]), 3: ladderPlaces(world, 3, worth[3]) } : null;
+  const each = (row, off, person) => {
     for (const mode of R.MODES) {
       const m = modeOf(row, off, mode);
       if (!m) continue;
-      const mmr = opts.reset === false ? m.mmr : R.softReset(m.mmr, mode, world.top);
-      setMode(row, off, mode, { mmr, u: Math.max(m.u, R.RULES.uSeason), peak: mmr, prev: mmr, games: 0 });
+      let mmr = m.mmr;
+      let u = Math.max(m.u, R.RULES.uSeason);
+      let games = 0;
+      if (reset) {
+        const was = worth[mode] ? worth[mode](m.mmr) : m.mmr;
+        mmr = R.softReset(was, mode, world.top);
+        const gain = person ? 0 : R.placementGain(was, mode, world.top);
+        if (gain > 0) {
+          games = R.RULES.placements;
+          mmr = Math.round(mmr + gain + R.clamp(gauss(rand), -2, 2) * PLACED_LUCK);
+          for (let k = 0; k < games; k++) u = R.afterGame(u);
+        }
+      }
+      setMode(row, off, mode, { mmr, u, peak: mmr, prev: mmr, games });
     }
   };
-  for (const row of Object.values(world.pros)) each(row, 0);
-  for (const row of world.rnd) each(row, RND_HEAD);
+  for (const [id, row] of Object.entries(world.pros)) each(row, 0, !!opts.people && opts.people.has(Number(id)));
+  for (const row of world.rnd) each(row, RND_HEAD, false);
+  if (reset) world.usual = before;
   world.season = season;
+  return worth;
+}
+
+/** the luck in the placement matches of a world player (MMR, one standard deviation) */
+const PLACED_LUCK = 4;
+/** the places of a ladder that are kept over a reset, highest first */
+const USUAL_AT = [1, 2, 3, 5, 10, 20, 35, 50, 75, 100, 150, 200, 300, 400, 600, 800, 1100, 1500, 2000, 3000];
+/** the MMR at these places, everybody counted (as far as the ladder goes) */
+function ladderPlaces(world, mode, level) {
+  const list = mmrs(world, mode, undefined, true);
+  return USUAL_AT.filter((n) => n <= list.length).map((n) => Math.round(level ? level(list[n - 1]) : list[n - 1]));
+}
+/**
+ * After a reset the whole top of the ladder is within a few points and climbs back over the season, as in the real
+ * game. What measures strength or counts all players of the game (the bots, the places below the ladder's best, Road to
+ * Pro's scene) means the usual ladder: this gives the function "MMR now -> the MMR of the same place before the reset".
+ * null: no reset lies behind this world, or it has climbed back (settleUsual): every MMR is what it says.
+ * @param {any} world @param {number} mode @returns {null | ((mmr: any) => number)}
+ */
+function usualOf(world, mode) {
+  const pts = usualPoints(world, mode);
+  return pts ? (mmr) => Math.max(R.num(mmr, 0), along(pts, R.num(mmr, 0), 0, 1)) : null;
+}
+/** the other way round: where somebody of this usual MMR stands on the ladder of today (a newcomer, a pro with a new rank) */
+function todayOf(world, mode, mmr) {
+  const pts = usualPoints(world, mode);
+  return pts ? Math.min(R.num(mmr, 0), Math.round(along(pts, R.num(mmr, 0), 1, 0))) : mmr;
+}
+function usualPoints(world, mode) {
+  const was = world && world.usual && world.usual[mode];
+  if (!Array.isArray(was) || !was.length) return null;
+  const base = Math.round(toWorld(world, mode, R.RULES.resetAnchor.team)); // up to here a reset moves nobody
+  const pts = [[base, base]];
+  const now = ladderPlaces(world, mode);
+  for (let i = Math.min(was.length, now.length) - 1; i >= 0; i--) {
+    const last = pts[pts.length - 1];
+    if (now[i] > last[0]) pts.push([now[i], Math.max(was[i], last[1], now[i])]);
+    else if (now[i] === last[0] && now[i] > base) last[1] = Math.max(last[1], was[i]);
+  }
+  return pts;
+}
+/** along the points [now, usual], lowest first; outside of them by the same distance */
+function along(pts, v, from, to) {
+  if (v <= pts[0][from]) return v;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    if (v <= b[from]) return b[from] === a[from] ? b[to] : a[to] + ((v - a[from]) / (b[from] - a[from])) * (b[to] - a[to]);
+  }
+  const end = pts[pts.length - 1];
+  return end[to] + (v - end[from]);
+}
+/** a mode's ladder has climbed back when its best 10, 50 and 200 are as high as before (`near`: a few points are luck) */
+function settleUsual(world, near = 40) {
+  if (!world.usual) return;
+  for (const mode of [2, 3]) {
+    const was = world.usual[mode];
+    if (!was) continue;
+    const now = ladderPlaces(world, mode);
+    if ([10, 50, 200].every((n) => !(was[USUAL_AT.indexOf(n)] - now[USUAL_AT.indexOf(n)] > near))) delete world.usual[mode];
+  }
+  if (!Object.keys(world.usual).length) delete world.usual;
 }
 
 /** the final top 100 of a season per mode: [[key, mmr]]; key "p<id>" / "r<id>" / "u" */
@@ -957,11 +1055,12 @@ function ladder(world, mode, opts = {}) {
  * Only the MMRs of ladder(), highest first: what a position is counted from. It runs with every refresh of the window,
  * for every playlist, so nothing is built for it that is thrown away again.
  * @param {any} world @param {number} mode @param {(e: { kind: string, id: number, region?: string }) => boolean} [keep] who counts (a region)
+ * @param {boolean} [all] everybody, also who is out of ranked (see ladder)
  * @returns {number[]}
  */
-function mmrs(world, mode, keep) {
+function mmrs(world, mode, keep, all) {
   const out = [];
-  const only = world.only;
+  const only = all ? null : world.only;
   for (const id in world.pros) {
     if (only && !only.has(Number(id))) continue;
     const m = modeOf(world.pros[id], 0, mode);
@@ -1048,8 +1147,8 @@ function applyReal(world, lists, pros) {
     for (const e of (lists && lists[mode]) || []) {
       const k = RP.nameKey(e.name);
       if (!k || !Number.isFinite(Number(e.mmr))) continue;
-      // the list is the real game's MMR: on a compact world the same rank is lower
-      const mmr = Math.round(R.clamp(world.top === "real" ? Number(e.mmr) : R.unstretch(Number(e.mmr), mode, "real"), R.RULES.minMmr, R.RULES.maxMmr));
+      // the list is the real game's MMR: on a compact world (or in an old rank system) the same place has another number
+      const mmr = Math.round(R.clamp(world.top === "real" ? Number(e.mmr) : toWorld(world, mode, R.unstretch(Number(e.mmr), mode, "real")), R.RULES.minMmr, R.RULES.maxMmr));
       if (proBy.has(k) && world.pros[proBy.get(k)]) {
         const pid = proBy.get(k);
         place(world.pros[pid], 0, mode, mmr);
@@ -1294,7 +1393,8 @@ function creatorMmr(c, mode, season, mmrOfTier) {
   const at = mmrOfTier(c.tier, mode);
   if (c.tier >= 21) return Math.round(at + h * 150);
   // inside the rank: from just above its start to just below the next one
-  const width = mmrOfTier(c.tier + 1, mode) - at;
+  // (an old rank system has fewer ranks: two of today can start at the same MMR there)
+  const width = Math.max(0, mmrOfTier(c.tier + 1, mode) - at);
   return Math.round(at + (h - 0.25) * width * 0.9);
 }
 
@@ -1568,7 +1668,10 @@ function partyMmr(list, champ) {
  */
 const sideMmr = (own, team) => (Number(own) + Number(team)) / 2;
 /** how many ranks apart two MMRs are in a mode */
-const rankGap = (a, b, mode) => Math.abs(R.rankOf(a, mode).i - R.rankOf(b, mode).i);
+const rankGap = (a, b, mode) => {
+  const [x, y] = [R.rankOf(a, mode), R.rankOf(b, mode)];
+  return Math.abs((x.at ?? x.i) - (y.at ?? y.i));
+};
 /**
  * A team's MMR in a match: the party's members count at the party MMR, random mates at their own.
  * userMmr: the user's; mates: [{ id, mmr }]; party: the ids of the user's party mates (or null).
@@ -1749,9 +1852,9 @@ function userEntry(u, mode, placements) {
 /**
  * The season end for the user: history entry, rewards, soft reset with new placements. Like Rocket League the
  * season reward is the reward level reached (one for all modes); the final ranks go into the history, a final
- * place in the top 100 of a mode is a reward of its own.
+ * place in the top 100 of a mode is a reward of its own. `worth`: what seasonReset gave back.
  */
-function userSeasonEnd(u, season, positions, placements, top, reset = true) {
+function userSeasonEnd(u, season, positions, placements, worth, reset = true, top = "real") {
   const entry = { s: season, m: {}, rewards: [] };
   const lvl = rewardOf(u);
   if (lvl.level >= 0) entry.rewards.push({ s: season, kind: "level", level: lvl.level, tier: rewardTier(lvl.level) });
@@ -1763,7 +1866,9 @@ function userSeasonEnd(u, season, positions, placements, top, reset = true) {
     const pos = positions && positions[mode] ? positions[mode] : null;
     entry.m[mode] = [m.mmr, m.seasonPeak == null ? m.mmr : m.seasonPeak, placed ? r.i : -1, placed ? pos : null, m.w, m.l];
     if (placed && pos && pos <= 100) entry.rewards.push({ s: season, kind: pos === 1 ? "no1" : pos <= 10 ? "top10" : "top100", mode, pos });
-    if (reset !== false) m.mmr = R.softReset(m.mmr, mode, top);
+    // what he was worth, until his placement matches are done (Road to Pro reads it, main.js standing)
+    m.was = m.mmr;
+    if (reset !== false) m.mmr = R.softReset(worth && worth[mode] ? worth[mode](m.mmr) : m.mmr, mode, top);
     m.u = Math.max(m.u, R.RULES.uSeason);
     m.placed = 0;
     m.w = 0;
@@ -1833,10 +1938,13 @@ module.exports = {
   simulateDay,
   snapshotTrend,
   seasonReset,
+  usualOf,
+  todayOf,
   seasonCycle,
   seasonEndAfter,
   SEASON_DAYS,
   REWARD,
+  rewardTop,
   rewardGroup,
   rewardTier,
   rewardOf,
