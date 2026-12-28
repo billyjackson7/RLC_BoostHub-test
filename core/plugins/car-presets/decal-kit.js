@@ -11,11 +11,15 @@
  *   { t: "text", x, y, w, h, r, text, font, fill, line, lw }   as big as its box
  *   { t: "stroke", pts: [x, y, x, y ...], line, lw, off }       off: rubs out what is under it
  * and { o } (0..1, how solid) on each. `base`: a colour under everything, or null: the car's own paint.
+ * A layer that moves has { anim }: a recipe (decal-fx.js); the drawing's own `anim` moves the base colour. Up to three
+ * different ones in a drawing. A drawing where nothing moves is version 1, as before, and the same byte for byte.
  *
  * In the game window this file hands its functions to the others as ctx.decalKit; Node loads it directly (tests).
  */
 
 const SIDE = 2048;
+/** the effects (decal-fx.js), handed over by whoever loads this file: ctx in the game window, use() in Node */
+/** @type {any} */ let FX = null;
 const MAX_LAYERS = 400;
 const MAX_POINTS = 6000; // numbers of one stroke
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -35,6 +39,11 @@ const colour = (v, d) => (typeof v === "string" && HEX.test(v) ? v.toLowerCase()
 
 /** one layer, checked; null when there is nothing to paint */
 function cleanLayer(x) {
+  const y = cleanStill(x);
+  const anim = FX && y && !y.off && x.anim ? FX.clean(x.anim) : null;
+  return anim ? { ...y, anim } : y;
+}
+function cleanStill(x) {
   if (!x || typeof x !== "object") return null;
   const o = num(x.o === undefined ? 100 : Number(x.o) * 100, 0, 100, 100) / 100; // solid unless it says otherwise
   if (x.t === "stroke") {
@@ -55,7 +64,24 @@ function cleanLayer(x) {
 }
 function clean(doc) {
   const d = doc && typeof doc === "object" ? doc : {};
-  return { v: 1, base: colour(d.base, null), layers: (Array.isArray(d.layers) ? d.layers : []).slice(0, MAX_LAYERS).map(cleanLayer).filter(Boolean) };
+  const base = colour(d.base, null);
+  let layers = (Array.isArray(d.layers) ? d.layers : []).slice(0, MAX_LAYERS).map(cleanLayer).filter(Boolean);
+  const anim = FX && base && d.anim ? FX.clean(d.anim) : null;
+  if (!anim && !layers.some((x) => x.anim)) return { v: 1, base, layers };
+  // more than three different ones: what is above them stays still
+  const kinds = tracks({ anim, layers });
+  layers = layers.map((x) => (x.anim && !kinds.some((k) => FX.same(k, x.anim)) ? still(x) : x));
+  return { v: 2, base, ...(anim ? { anim } : {}), layers };
+}
+const still = (x) => {
+  const { anim, ...rest } = x;
+  return rest;
+};
+/** the different recipes in a drawing, the lowest first; layers with the same one move as one */
+function tracks(doc) {
+  const out = [];
+  for (const a of [doc.base === null ? null : doc.anim, ...doc.layers.map((x) => x.anim)]) if (a && out.length < FX.MAX_TRACKS && !out.some((b) => FX.same(a, b))) out.push(a);
+  return out;
 }
 /** a drawing out of an uploaded picture: the picture, as big as the whole car, however it was shaped */
 const fromPicture = (src) => clean({ base: null, layers: [{ t: "image", src, x: 0, y: 0, w: SIDE, h: SIDE }] });
@@ -148,6 +174,37 @@ function paint(g, doc, picture) {
     g.fillRect(0, 0, SIDE, SIDE);
   }
   for (const x of doc.layers) paintLayer(g, x, picture);
+}
+
+/**
+ * Where each recipe of a drawing shows, as one picture: red, green and blue are the first, second and third one
+ * (tracks()), 255 where it is all there. What lies over a moving layer covers it, also in here.
+ * makeCanvas(w, h) -> a canvas. Returns one of FX.MASK_SIDE a side, or null when nothing moves.
+ */
+function paintMasks(doc, picture, makeCanvas) {
+  const kinds = tracks(doc);
+  if (!kinds.length) return null;
+  const n = FX.MASK_SIDE;
+  const into = makeCanvas(n, n).getContext("2d");
+  const all = into.createImageData(n, n);
+  for (let i = 3; i < all.data.length; i += 4) all.data[i] = 255;
+  const g = makeCanvas(n, n).getContext("2d", { willReadFrequently: true });
+  kinds.forEach((kind, k) => {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, n, n);
+    g.setTransform(n / SIDE, 0, 0, n / SIDE, 0, 0);
+    if (doc.base && doc.anim && FX.same(doc.anim, kind)) g.fillRect(0, 0, SIDE, SIDE);
+    for (const x of doc.layers) {
+      // (paintLayer keeps what it finds here: a layer that is not of this kind takes its place away)
+      g.globalCompositeOperation = x.anim && FX.same(x.anim, kind) ? "source-over" : "destination-out";
+      paintLayer(g, x, picture);
+    }
+    g.globalCompositeOperation = "source-over";
+    const px = g.getImageData(0, 0, n, n).data;
+    for (let i = 0; i < px.length; i += 4) all.data[i + k] = px[i + 3];
+  });
+  into.putImageData(all, 0, 0);
+  return into.canvas;
 }
 
 /**
@@ -471,6 +528,19 @@ function pieces(skin) {
     })
     .sort((a, b) => b.area - a.area);
 }
+/**
+ * How a place on the car becomes one of the effects' (decal-fx.js): tail 0 .. nose 1, height and distance from the middle
+ * in the same measure. { x, y: where they begin, long } from the points of the car's skin.
+ */
+function carFrame(position) {
+  let [x0, x1, y0] = [Infinity, -Infinity, Infinity];
+  for (let i = 0; i < position.length; i += 3) {
+    x0 = Math.min(x0, position[i]);
+    x1 = Math.max(x1, position[i]);
+    y0 = Math.min(y0, position[i + 1]);
+  }
+  return { x: x0, y: y0, long: Math.max(1, x1 - x0) };
+}
 /** names of the parts, [de, en] */
 const PART = {
   hood: ["HAUBE", "HOOD"],
@@ -643,10 +713,11 @@ function brief(car, lang, wish) {
   ].join("\r\n");
 }
 
-const KIT = { SIDE, MAX_POINTS, FONTS, PART, clean, cleanLayer, fromPicture, paint, paintLayer, painter, union, reach, boxOf, hits, at, moved, fitted, pieces, outline, drawTemplate, brief };
+const KIT = { use: (fx) => (FX = fx), SIDE, MAX_POINTS, FONTS, PART, clean, cleanLayer, tracks, still, paintMasks, carFrame, fromPicture, paint, paintLayer, painter, union, reach, boxOf, hits, at, moved, fitted, pieces, outline, drawTemplate, brief };
 
 /** game window: share the functions with the plugin's other files */
 module.exports = function activate(ctx) {
+  FX = ctx.decalFx;
   ctx.decalKit = KIT;
 };
 Object.assign(module.exports, KIT);

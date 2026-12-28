@@ -1,6 +1,7 @@
-// LAB: animated decals beside the game (anim_gpu.cpp), on every graphics card of this PC: what one picture costs, that
-// the context is left as it was found, that a loop ends where it began, and pictures to look at.
-//   rlcc_anim_bench <octane.map> <folder for the pictures>
+// Moving decals beside the game (anim_gpu.cpp), on every graphics card of this PC: what a picture costs, that the
+// context is left as it was found, that a loop ends where it began, that the still picture comes back, and pictures to
+// look at or to hold against the editor's.
+//   rlcc_anim_bench <car.rlm> <decal.rla> <folder for the pictures>
 #include "anim_gpu.h"
 
 #include <cmath>
@@ -45,11 +46,10 @@ static std::vector<uint8_t> back(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11
 }
 
 int main(int argc, char** argv) {
-	if (argc < 3) return printf("rlcc_anim_bench <map> <folder>\n"), 1;
-	anim::CarMap car;
-	if (!car.read(file(argv[1]))) return printf("no map\n"), 1;
-	std::vector<uint8_t> cover(static_cast<size_t>(car.side) * car.side);
-	for (size_t i = 0; i < cover.size(); i++) cover[i] = car.half[i * 4 + 3] ? 255 : 0;
+	if (argc < 4) return printf("rlcc_anim_bench <car.rlm> <decal.rla> <folder>\n"), 1;
+	auto moves = std::make_shared<anim::Moves>(anim::read(file(argv[2])));
+	anim::withMap(*moves, anim::readMap(file(argv[1])));
+	if (!moves->any()) return printf("nothing moves: %s\n", moves->why.c_str()), 1;
 	IDXGIFactory1* fac = nullptr;
 	CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&fac));
 	IDXGIAdapter1* ad = nullptr;
@@ -57,74 +57,74 @@ int main(int argc, char** argv) {
 	for (UINT i = 0; fac->EnumAdapters1(i, &ad) == S_OK; i++) {
 		DXGI_ADAPTER_DESC1 ds;
 		ad->GetDesc1(&ds);
-		if (ds.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) { ad->Release(); continue; }
+		const bool slow = ds.Flags & DXGI_ADAPTER_FLAG_SOFTWARE;  // Windows' own, without a card: is the picture the same there?
 		printf("\n== %ls\n", ds.Description);
 		ID3D11Device* dev = nullptr;
 		ID3D11DeviceContext* ctx = nullptr;
 		const D3D_FEATURE_LEVEL want = D3D_FEATURE_LEVEL_11_0;
-		if (FAILED(D3D11CreateDevice(ad, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, &want, 1, D3D11_SDK_VERSION, &dev, nullptr, &ctx))) { printf("no device\n"); ad->Release(); continue; }
-		for (UINT side : {2048u, 1024u, 512u})
-			for (int way = 0; way < 4; way++) {  // command list / swapped state, copied / straight
-				if (side != 2048 && way != 0 && way != 1) continue;
-				for (int copies : {1, 6}) {
-					anim::Setup how;
-					how.keep = way & 2 ? anim::Keep::Swap : anim::Keep::List;
-					how.straight = way & 1;
-					how.copies = copies;
-					ID3D11Texture2D* t = textureLikeTheGames(dev, side, how.straight);
-					// something of a game's: bound before, and still after
-					ID3D11Texture2D* scene = textureLikeTheGames(dev, 256, true);
-					D3D11_RENDER_TARGET_VIEW_DESC rd{DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, D3D11_RTV_DIMENSION_TEXTURE2D};
-					D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
-					sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D, sd.Texture2D.MipLevels = 1;
-					ID3D11RenderTargetView* rt = nullptr;
-					ID3D11ShaderResourceView* sr = nullptr;
-					dev->CreateRenderTargetView(scene, &rd, &rt), dev->CreateShaderResourceView(t, &sd, &sr);
-					ctx->OMSetRenderTargets(1, &rt, nullptr), ctx->PSSetShaderResources(3, 1, &sr), ctx->VSSetShaderResources(1, 1, &sr);
-					const D3D11_VIEWPORT vp{3, 4, 200, 100, 0, .5f};
-					const D3D11_RECT rc{1, 2, 30, 40};
-					ctx->RSSetViewports(1, &vp), ctx->RSSetScissorRects(1, &rc), ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-					anim::Painter p;
-					const bool ok = p.begin(ctx, t, car, cover, car.side, how);
-					const std::string log = p.takeLog();
-					if (!ok) { printf("%s\n", log.c_str()); return 1; }
-					const std::string was = anim::stateOf(ctx);
-					p.draw(1.0);
-					const bool kept = anim::stateOf(ctx) == was;
-					bad += !kept;
-					for (int f = 0; f < (copies == 1 ? 500 : 150); f++) {
-						p.draw(f / 240.0);
-						if (f % 4 == 3) ctx->Flush();
-					}
-					back(dev, ctx, t);  // the card is done
-					p.draw(0);
-					const auto first = back(dev, ctx, t);
-					p.draw(static_cast<double>(how.loop) * 1000);
-					const auto again = back(dev, ctx, t);
-					const bool loops = first == again;
-					bad += !loops;
-					p.draw(0);
-					const anim::Times ti = p.takeTimes();
-					printf("%4u  %-4s %-8s x%d  graphics card %.3f ms (worst %.3f)  processor %.3f ms (worst %.3f)  state %s  loop %s\n", side, way & 2 ? "swap" : "list", way & 1 ? "straight" : "copied", copies, ti.gpuMs, ti.gpuWorst, ti.cpuMs, ti.cpuWorst,
-					       kept ? "kept" : "CHANGED", loops ? "closes" : "JUMPS");
-					if (side == 2048 && way == 0 && copies == 1 && i == 0)
-						for (int f = 0; f < 3; f++) {
-							p.draw(f * .25);
-							const auto px = back(dev, ctx, t);
-							char name[600];
-							snprintf(name, sizeof name, "%s\\bench%d.bgra", argv[2], f);
-							std::ofstream(name, std::ios::binary).write(reinterpret_cast<const char*>(px.data()), static_cast<std::streamsize>(px.size()));
-						}
-					p.end();
-					const auto end = back(dev, ctx, t);
-					if (*reinterpret_cast<const uint32_t*>(end.data()) != 0xFF14101Eu) bad++, printf("the still picture did not come back\n");
-					ctx->ClearState();
-					rt->Release(), sr->Release(), scene->Release(), t->Release();
-				}
+		// as the game makes its own: for one thread
+		if (FAILED(D3D11CreateDevice(ad, D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_SINGLETHREADED, &want, 1, D3D11_SDK_VERSION, &dev, nullptr, &ctx))) { printf("no device\n"); ad->Release(); continue; }
+		for (int decals : {1, 6}) {
+			std::vector<anim::Want> wants;
+			for (int k = 0; k < decals; k++) wants.push_back({"decal" + std::to_string(k), textureLikeTheGames(dev, 2048, true), moves, true, 0.f});
+			// something of a game's: bound before, and still after
+			ID3D11Texture2D* scene = textureLikeTheGames(dev, 256, true);
+			D3D11_RENDER_TARGET_VIEW_DESC rd{DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, D3D11_RTV_DIMENSION_TEXTURE2D};
+			D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+			sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D, sd.Texture2D.MipLevels = 1;
+			ID3D11RenderTargetView* rt = nullptr;
+			ID3D11ShaderResourceView* sr = nullptr;
+			dev->CreateRenderTargetView(scene, &rd, &rt), dev->CreateShaderResourceView(wants[0].texture, &sd, &sr);
+			ctx->OMSetRenderTargets(1, &rt, nullptr), ctx->PSSetShaderResources(3, 1, &sr), ctx->VSSetShaderResources(1, 1, &sr);
+			const D3D11_VIEWPORT vp{3, 4, 200, 100, 0, .5f};
+			const D3D11_RECT rc{1, 2, 30, 40};
+			ctx->RSSetViewports(1, &vp), ctx->RSSetScissorRects(1, &rc), ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+			anim::Painter p;
+			std::vector<std::string> failed;
+			const std::string was = anim::stateOf(ctx);
+			p.draw(ctx, wants, 1.0, &failed);
+			const bool kept = anim::stateOf(ctx) == was;
+			const std::string log = p.takeLog();
+			if (!failed.empty()) { printf("%s", log.c_str()); return 1; }
+			for (int f = 0; f < (slow ? 3 : decals == 1 ? 600 : 200); f++) {
+				p.draw(ctx, wants, f / 240.0, &failed);
+				if (f % 4 == 3) ctx->Flush();
 			}
+			back(dev, ctx, wants[0].texture);  // the card is done
+			p.draw(ctx, wants, 0, &failed);
+			const auto first = back(dev, ctx, wants[0].texture);
+			p.draw(ctx, wants, 6 * 28 * 5, &failed);  // whole loops of every effect at speed 100
+			const bool loops = first == back(dev, ctx, wants[0].texture);
+			p.draw(ctx, wants, 0, &failed);
+			const anim::Times t = p.takeTimes();
+			printf("%d decal(s)  graphics card %.3f ms (longest %.3f)  processor %.3f ms (longest %.3f)  state %s  loop %s\n", decals, t.gpuMs, t.gpuWorst, t.cpuMs, t.cpuWorst, kept ? "kept" : "CHANGED", loops ? "closes" : "JUMPS");
+			if (decals == 1)
+				for (int f = 0; f < 3; f++) {
+					p.draw(ctx, wants, f * .5, &failed);
+					const auto px = back(dev, ctx, wants[0].texture);
+					char name[600];
+					snprintf(name, sizeof name, "%s\\card%u-%d.bgra", argv[3], i, f);
+					std::ofstream(name, std::ios::binary).write(reinterpret_cast<const char*>(px.data()), static_cast<std::streamsize>(px.size()));
+				}
+			// nobody wears the first any more; the others go with the end
+			auto less = wants;
+			less.erase(less.begin());
+			p.draw(ctx, less, 1.0, &failed);
+			bool still = *reinterpret_cast<const uint32_t*>(&back(dev, ctx, wants[0].texture)[1024 * 2048 * 4 + 4096]) == 0xFF14101Eu;
+			p.release();
+			for (auto& w : wants) {
+				const auto px = back(dev, ctx, w.texture);
+				for (size_t k = 0; k < px.size() && still; k += 4) still = *reinterpret_cast<const uint32_t*>(&px[k]) == 0xFF14101Eu;
+			}
+			if (!still) printf("THE STILL PICTURE DID NOT COME BACK\n");
+			bad += !kept + !loops + !still + static_cast<int>(failed.size());
+			ctx->ClearState();
+			rt->Release(), sr->Release(), scene->Release();
+			for (auto& w : wants) w.texture->Release();
+		}
 		ctx->Release();
 		const ULONG left = dev->Release();
-		printf("device references left: %lu\n", left);
+		if (left) printf("device references left: %lu\n", left);
 		bad += left != 0;
 		ad->Release();
 	}

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "anim.h"
 #include "json.h"
 
 namespace rlcc {
@@ -18,6 +19,7 @@ namespace wraps {
 
 struct Ref {
 	std::string hash, file;  // file: UTF-8
+	std::string anim, map;   // one that moves: its recipe and the car's map (anim.h); "" none
 	int body = 0;
 	bool all = false;        // over the windows and black parts too
 	bool operator==(const Ref& o) const { return hash == o.hash && body == o.body && all == o.all; }
@@ -60,6 +62,7 @@ const Look* find(const std::vector<Look>& list, const std::string& name);
 /** a decal's two textures as the game takes them */
 struct Pixels {
 	std::vector<uint8_t> colour, mask;
+	std::shared_ptr<anim::Moves> moves;  // what moves on it, nullptr for a still one
 	bool ok = false;
 };
 
@@ -88,6 +91,8 @@ std::vector<uint8_t> unpack(const Raw& t);
  * Without a skin (it could not be read) everything see-through is painted.
  */
 Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all);
+/** where the car is paint, 1024 x 1024, by the same rule: only there anything moves; empty: everywhere */
+std::vector<uint8_t> paintOf(const Skin* skin, bool all);
 
 }  // namespace wraps
 }  // namespace rlcc

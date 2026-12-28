@@ -157,7 +157,9 @@ void RLCareerCore::onLoad() {
 		if (khHolding_) kickoffFrame();
 		perf::Scope each(perf::Frame);
 		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
-		wrapsFrame(nowMs());  // decals of the player's own on every fresh car (wraps_game.cpp)
+		const int64_t wrapsAt = nowMs();
+		wrapsFrame(wrapsAt);  // decals of the player's own on every fresh car (wraps_game.cpp)
+		animFrame(wrapsAt);   // and what moves on them (anim_game.cpp)
 		labFrame();  // LAB
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		chatFrame(now);
@@ -316,7 +318,7 @@ void RLCareerCore::onUnload() {
 	stopLive("plugin unloaded", true);
 	lockerGiveBack();
 	setShowroom(false);
-	labStop();  // LAB
+	animStop();
 	picturesStop();
 	wrapsForget(nowMs(), true);  // (waits for a picture that is being read)
 	blockInputNow_ = false;
@@ -788,6 +790,7 @@ void RLCareerCore::loadPresetsFile() {
 	for (auto& d : j["decals"].items()) {
 		OwnDecal x;
 		x.id = d["id"].str(), x.name = d["name"].str().substr(0, 80), x.hash = d["hash"].str(), x.file = d["file"].str();
+		x.anim = d["anim"].str(), x.map = d["map"].str();
 		x.fold = foldForSearch(x.name);
 		x.thumb = fromUtf8(d["thumb"].str());
 		x.body = d["body"].asInt();

@@ -56,6 +56,7 @@
   "renderer": [
     "look.js",
     "stage.js",
+    "decal-fx.js",
     "decal-kit.js",
     "studio.js",
     "decals-ui.js",

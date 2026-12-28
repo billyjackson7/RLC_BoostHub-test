@@ -68,7 +68,6 @@ struct Table {
 };
 Table g_tables[8];
 std::atomic<int> g_tableCount{0};
-std::atomic<uint32_t> g_putBack{0};  // LAB: how often it had to go in again
 SetViewports wasIn(void** table) {
 	const int n = g_tableCount.load(std::memory_order_acquire);
 	for (int i = 0; i < n; i++)
@@ -78,7 +77,7 @@ SetViewports wasIn(void** table) {
 ID3D11DeviceContext* g_ctx = nullptr;  // the game's own context (holds a reference)
 ULONGLONG g_lastRead = 0;
 bool g_hooked = false;
-std::atomic<void (*)(void*)> g_each{nullptr};  // LAB
+std::atomic<void (*)(void*)> g_each{nullptr};  // called with every call of the game's (anim_game.cpp)
 
 uint32_t kindOf(DXGI_FORMAT f) {
 	switch (f) {
@@ -144,7 +143,7 @@ Done readBack(ID3D11DeviceContext* c, const Shot& s) {
 
 void STDMETHODCALLTYPE onViewports(ID3D11DeviceContext* c, UINT n, const D3D11_VIEWPORT* v) {
 	if (const SetViewports was = wasIn(*reinterpret_cast<void***>(c))) was(c, n, v);
-	if (auto* fn = g_each.load(std::memory_order_acquire); fn && c == g_ctx) fn(c);  // LAB
+	if (auto* fn = g_each.load(std::memory_order_acquire); fn && c == g_ctx) fn(c);
 	if (g_waiting.load(std::memory_order_relaxed) <= 0 || c != g_ctx) return;
 	// reading back waits for the graphics card: one at a time, not more often than the game draws
 	const ULONGLONG now = GetTickCount64();
@@ -182,7 +181,6 @@ bool look(ID3D11DeviceContext* c) {
 	if (i == static_cast<int>(std::size(g_tables))) return false;
 	g_tables[i].was = reinterpret_cast<SetViewports>(table[kViewports]);
 	if (i == n) g_tables[i].at = table, g_tableCount.store(n + 1, std::memory_order_release);
-	g_putBack.fetch_add(1);
 	return setEntry(table, reinterpret_cast<void*>(&onViewports));
 }
 void lookAway() {
@@ -320,11 +318,10 @@ static bool picturesHook(ID3D11Texture2D* tex) {
 	return g_ctx && look(g_ctx);
 }
 
-/** LAB */
+/** ours stays among the game's calls for as long as somebody wants them (anim_game.cpp) */
 void picturesKeep() {
 	if (g_ctx && g_each.load()) look(g_ctx);
 }
-std::string picturesHow() { return std::to_string(g_putBack.exchange(0)) + " times put in again, " + std::to_string(g_tableCount.load()) + " table(s)"; }
 void picturesEach(void (*fn)(void*)) { g_each.store(fn, std::memory_order_release); }
 void* RLCareerCore::d3dOf(void* texture) {
 	const int so = reflect_->property(texture, "Resource"), wo = reflect_->property(texture, "SizeX");

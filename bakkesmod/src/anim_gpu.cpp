@@ -1,6 +1,7 @@
 // The graphics card's side of anim_gpu.h.
 #include "anim_gpu.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -14,51 +15,47 @@ namespace anim {
 
 namespace {
 
-const char kShader[] = R"(
+// Direct3D's words for the shared text (decal-fx.js), which the build puts between these two
+const char kBefore[] = R"(
+#define vec2 float2
+#define vec3 float3
+#define vec4 float4
+#define mix lerp
+#define fract frac
 Texture2D<float4> still : register(t0);
-Texture2D<float>  cover : register(t1);   // where the car is paint
-Texture2D<float4> car   : register(t2);   // tail 0 .. nose 1, height, |side| (all in car lengths), known
-Texture3D<float>  box   : register(t3);
+Texture2D<float4> masks : register(t1);   // where each of the three recipes shows
+Texture2D<float>  cover : register(t2);   // where the car is paint
+Texture2D<float4> car   : register(t3);   // the place on the car, halved
+Texture3D<float>  noise : register(t4);
 SamplerState lin : register(s0);
 SamplerState rep : register(s1);
-cbuffer Now : register(b0) { float at; float side; float2 pad; };
-
+cbuffer Now : register(b0) { float4 all; float4 how[3]; float4 colA[3]; float4 colB[3]; float4 colC[3]; };
+float fxNoise(float3 cell) { return noise.SampleLevel(rep, cell / 8.0, 0); }
+)";
+const char kEffectsText[] =
+#include "decal_fx.inc"
+    ;
+const char kAfter[] = R"(
 float4 vsMain(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? -3 : 1, 0, 1); }
-
-// noise ready made (noiseBox): it repeats itself after 8 cells. Moved along the car by whole boxes in one loop, the end
-// is the beginning
-float noise(float3 cell) { return box.SampleLevel(rep, cell / 8, 0); }
-// a bright line where the noise crosses its middle, as wide as asked for but never finer than the picture
-float vein(float n, float wide, float aa) {
-  float d = abs(n - .5);
-  return 1 - smoothstep(wide * .35, wide + aa, d);
-}
 float4 psMain(float4 pos : SV_Position) : SV_Target {
-  float2 uv = pos.xy / side;
+  float2 uv = pos.xy / all.x;
+  float3 p = car.SampleLevel(lin, uv, 0).xyz * 2;
+  // how big this point is on the car; over the edge between two of its parts it would be nonsense
+  float soft = max(min(max(length(ddx(p)), length(ddy(p))), 5.0 / all.x), all.y);
+  float3 m = masks.SampleLevel(lin, uv, 0).rgb * cover.SampleLevel(lin, uv, 0);
+  clip(max(m.r, max(m.g, m.b)) - .004);   // nothing moves here: what lies there stays
   float4 under = still.Load(int3(pos.xy, 0));
-  float paint = cover.SampleLevel(lin, uv, 0);
-  float3 p = car.SampleLevel(lin, uv, 0).xyz;
-  float3 col = 0;
-  [branch] if (paint > .004) {  // half of the picture is no car at all
-  float soft = 2.2 / side;  // a point of the picture in car lengths, and how steep the noise gets
-  // from the nose to the tail: three layers, the near one faster
-  float bend = noise(float3(p.x * 3 + at * 8, p.y * 5, p.z * 5)) - .5;
-  float3 q = p + float3(0, bend * .10, bend * .12);
-  float deep = noise(float3(q.x * 4 + at * 8, q.y * 7, q.z * 7));
-  float mid = noise(float3(q.x * 5 + at * 16, q.y * 13 + 7, q.z * 13));
-  float near = noise(float3(q.x * 7 + at * 32, q.y * 22 + 3, q.z * 22 + 5));
-  float a = vein(mid, .035, soft * 13), b = vein(near, .022, soft * 22), halo = 1 - smoothstep(0, .16, abs(mid - .5));
-  col = lerp(float3(.03, .02, .10), float3(.16, .05, .42), smoothstep(.25, .8, deep));
-  col += float3(.05, .35, .85) * halo * halo * (.35 + .65 * deep);
-  col = lerp(col, float3(.35, .95, 1), a * (.4 + .6 * deep));
-  col = lerp(col, float3(1, .55, .95), b * .75 * smoothstep(.35, .7, deep));
-  }
-  return float4(lerp(under.rgb, saturate(col), paint), under.a);
+  float3 c = under.rgb;
+  [branch] if (m.r > .004) c = lerp(c, decalFx(colA[0].w, c, p, soft, how[0], colA[0].rgb, colB[0].rgb, colC[0].rgb), m.r);
+  [branch] if (m.g > .004) c = lerp(c, decalFx(colA[1].w, c, p, soft, how[1], colA[1].rgb, colB[1].rgb, colC[1].rgb), m.g);
+  [branch] if (m.b > .004) c = lerp(c, decalFx(colA[2].w, c, p, soft, how[2], colA[2].rgb, colB[2].rgb, colC[2].rgb), m.b);
+  return float4(c, under.a);
 }
 )";
-struct Now {
-	float at, side, pad[2];
+struct Numbers {
+	float all[4], how[3][4], a[3][4], b[3][4], c[3][4];
 };
+constexpr DXGI_FORMAT kPlace = DXGI_FORMAT_R16G16B16A16_UNORM;  // 0..1 for 0..2
 
 template <class T>
 void drop(void*& p) {
@@ -70,37 +67,11 @@ void drop(T*& p) {
 	if (p) p->Release();
 	p = nullptr;
 }
-bool blue(DXGI_FORMAT f) { return f == DXGI_FORMAT_B8G8R8A8_TYPELESS || f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB; }
+bool blueFirst(DXGI_FORMAT f) { return f == DXGI_FORMAT_B8G8R8A8_TYPELESS || f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB; }
+bool redFirst(DXGI_FORMAT f) { return f == DXGI_FORMAT_R8G8B8A8_TYPELESS || f == DXGI_FORMAT_R8G8B8A8_UNORM || f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; }
 // as numbers, whatever the game reads them as: a picture is made in the colours a canvas has
-DXGI_FORMAT plain(DXGI_FORMAT f) { return blue(f) ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM; }
-/** smooth noise of 8 x 8 x 8 cells that goes on at its end: 64 a side */
-std::vector<uint16_t> noiseBox() {
-	constexpr int kSide = 64, kCells = 8;
-	const auto hash = [](int x, int y, int z) {
-		uint32_t h = static_cast<uint32_t>(x & 7) * 374761393u + static_cast<uint32_t>(y & 7) * 668265263u + static_cast<uint32_t>(z & 7) * 2246822519u + 99u;
-		h = (h ^ (h >> 13)) * 1274126177u;
-		h = (h ^ (h >> 15)) * 2246822519u;
-		return static_cast<float>((h ^ (h >> 16)) & 0xFFFFu) / 65535.f;
-	};
-	const auto mix = [](float a, float b, float k) { return a + (b - a) * k; };
-	std::vector<uint16_t> out(kSide * kSide * kSide);
-	int cell[kSide];
-	float in[kSide];
-	for (int i = 0; i < kSide; i++) {
-		const float p = (i + .5f) * kCells / kSide, f = p - std::floor(p);
-		cell[i] = static_cast<int>(p), in[i] = f * f * f * (f * (f * 6 - 15) + 10);
-	}
-	for (int z = 0; z < kSide; z++)
-		for (int y = 0; y < kSide; y++)
-			for (int x = 0; x < kSide; x++) {
-				float v[2];
-				for (int k = 0; k < 2; k++)
-					v[k] = mix(mix(hash(cell[x], cell[y], cell[z] + k), hash(cell[x] + 1, cell[y], cell[z] + k), in[x]), mix(hash(cell[x], cell[y] + 1, cell[z] + k), hash(cell[x] + 1, cell[y] + 1, cell[z] + k), in[x]), in[y]);
-				out[static_cast<size_t>((z * kSide + y) * kSide + x)] = static_cast<uint16_t>(mix(v[0], v[1], in[z]) * 65535.f + .5f);
-			}
-	return out;
-}
-double qpcMs() {
+DXGI_FORMAT plain(DXGI_FORMAT f) { return blueFirst(f) ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM; }
+double nowMs() {
 	static const double k = [] {
 		LARGE_INTEGER f;
 		QueryPerformanceFrequency(&f);
@@ -110,104 +81,59 @@ double qpcMs() {
 	QueryPerformanceCounter(&v);
 	return static_cast<double>(v.QuadPart) * k;
 }
+/** a picture the shader reads, with its pixels */
+bool table(ID3D11Device* dev, uint32_t side, DXGI_FORMAT f, const void* px, UINT pitch, void** texture, void** view) {
+	D3D11_TEXTURE2D_DESC m{};
+	m.Width = m.Height = side, m.MipLevels = m.ArraySize = 1, m.Format = f, m.SampleDesc.Count = 1, m.Usage = D3D11_USAGE_IMMUTABLE, m.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	D3D11_SUBRESOURCE_DATA s{px, pitch, 0};
+	ID3D11Texture2D* x = nullptr;
+	if (FAILED(dev->CreateTexture2D(&m, &s, &x))) return false;
+	*texture = x;
+	return SUCCEEDED(dev->CreateShaderResourceView(x, nullptr, reinterpret_cast<ID3D11ShaderResourceView**>(view)));
+}
 }  // namespace
 
-bool CarMap::read(const std::vector<uint8_t>& f) {
-	uint32_t w = 0, h = 0;
-	if (f.size() < 12 || std::memcmp(f.data(), "RLM1", 4) != 0) return false;
-	std::memcpy(&w, f.data() + 4, 4), std::memcpy(&h, f.data() + 8, 4);
-	if (w != h || w < 64 || w > 4096 || f.size() != 12 + static_cast<size_t>(w) * h * 8) return false;
-	half.resize(static_cast<size_t>(w) * h * 4);
-	std::memcpy(half.data(), f.data() + 12, f.size() - 12);
-	side = w;
-	return true;
+std::shared_ptr<const Program> program() {
+	static const std::shared_ptr<const Program> made = [] {
+		auto p = std::make_shared<Program>();
+		HMODULE lib = LoadLibraryExW(L"d3dcompiler_47.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);  // part of Windows since 8.1
+		using Compile = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
+		auto compile = lib ? reinterpret_cast<Compile>(GetProcAddress(lib, "D3DCompile")) : nullptr;
+		if (!compile) return p->why = "this Windows has no shader compiler", p;
+		const std::string text = std::string(kBefore) + kEffectsText + kAfter;
+		for (int k = 0; k < 2; k++) {
+			ID3DBlob *code = nullptr, *err = nullptr;
+			const HRESULT hr = compile(text.data(), text.size(), nullptr, nullptr, nullptr, k ? "psMain" : "vsMain", k ? "ps_4_0" : "vs_4_0", 1 << 15 /* as fast as it gets */, 0, &code, &err);
+			if (FAILED(hr) || !code) p->why = "the shader does not compile" + (err ? ": " + std::string(static_cast<const char*>(err->GetBufferPointer())) : std::string());
+			else (k ? p->ps : p->vs).assign(static_cast<const uint8_t*>(code->GetBufferPointer()), static_cast<const uint8_t*>(code->GetBufferPointer()) + code->GetBufferSize());
+			if (code) code->Release();
+			if (err) err->Release();
+		}
+		return p;
+	}();
+	return made;
 }
 
-bool Painter::shaders() {
-	HMODULE lib = LoadLibraryExW(L"d3dcompiler_47.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);  // part of Windows since 8.1
-	using Compile = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
-	auto compile = lib ? reinterpret_cast<Compile>(GetProcAddress(lib, "D3DCompile")) : nullptr;
-	if (!compile) return log_ += "anim: no shader compiler\n", false;
-	const double t0 = qpcMs();
-	for (int k = 0; k < 2; k++) {
-		ID3DBlob *code = nullptr, *err = nullptr;
-		const HRESULT hr = compile(kShader, sizeof kShader - 1, nullptr, nullptr, nullptr, k ? "psMain" : "vsMain", k ? "ps_4_0" : "vs_4_0", 1 << 15 /* O3 */, 0, &code, &err);
-		if (FAILED(hr) || !code) log_ += "anim: the shader does not compile: " + std::string(err ? static_cast<const char*>(err->GetBufferPointer()) : "") + "\n";
-		else if (k) dev_->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, reinterpret_cast<ID3D11PixelShader**>(&ps_));
-		else dev_->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, reinterpret_cast<ID3D11VertexShader**>(&vs_));
-		if (code) code->Release();
-		if (err) err->Release();
-	}
-	char b[80];
-	std::snprintf(b, sizeof b, "anim: shaders made in %.0f ms\n", qpcMs() - t0);
-	log_ += b;
-	return vs_ && ps_;
-}
-
-bool Painter::begin(ID3D11DeviceContext* ctx, ID3D11Texture2D* target, const CarMap& car, const std::vector<uint8_t>& cover, uint32_t coverSide, const Setup& how) {
+/** what all decals share; once a device */
+bool Painter::ready(ID3D11DeviceContext* ctx) {
+	if (ctx == ctx_) return !broken_;
 	release();
-	how_ = how;
-	target->GetDevice(&dev_);
-	if (!dev_) return false;
 	ctx->AddRef(), ctx_ = ctx;
-	D3D11_TEXTURE2D_DESC is{};
-	target->GetDesc(&is);
-	char b[260];
-	std::snprintf(b, sizeof b, "anim: the texture is %ux%u, format %d, mips %u, usage %d, bind 0x%x, cpu 0x%x, misc 0x%x; device flags 0x%x, level 0x%x\n", is.Width, is.Height, static_cast<int>(is.Format), is.MipLevels,
-	              static_cast<int>(is.Usage), is.BindFlags, is.CPUAccessFlags, is.MiscFlags, dev_->GetCreationFlags(), static_cast<unsigned>(dev_->GetFeatureLevel()));
-	log_ += b;
-	const bool known = blue(is.Format) || is.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || is.Format == DXGI_FORMAT_R8G8B8A8_UNORM || is.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
-	if (!known || is.SampleDesc.Count != 1 || is.Usage == D3D11_USAGE_IMMUTABLE || is.Usage == D3D11_USAGE_STAGING) return log_ += "anim: not a texture that can move\n", release(), false;
-	w_ = is.Width, h_ = is.Height;
-	if (how_.straight && !(is.BindFlags & D3D11_BIND_RENDER_TARGET)) how_.straight = false, log_ += "anim: cannot be drawn into: copied\n";
-	how_.side = static_cast<int>(w_);
-	if (!shaders()) return release(), false;
-
-	bool ok = true;
-	D3D11_TEXTURE2D_DESC d = is;
-	d.MipLevels = 1, d.ArraySize = 1, d.Usage = D3D11_USAGE_DEFAULT, d.CPUAccessFlags = 0, d.MiscFlags = 0;
-	const DXGI_FORMAT open = blue(is.Format) ? DXGI_FORMAT_B8G8R8A8_TYPELESS : DXGI_FORMAT_R8G8B8A8_TYPELESS;
-	d.Format = open, d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	ID3D11Texture2D* t = nullptr;
-	ok = SUCCEEDED(dev_->CreateTexture2D(&d, nullptr, &t));
-	still_ = t;
-	D3D11_SHADER_RESOURCE_VIEW_DESC v{};
-	v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D, v.Texture2D.MipLevels = 1, v.Format = plain(is.Format);
-	ok = ok && SUCCEEDED(dev_->CreateShaderResourceView(t, &v, reinterpret_cast<ID3D11ShaderResourceView**>(&stillV_)));
-	if (ok) ctx->CopySubresourceRegion(t, 0, 0, 0, 0, target, 0, nullptr);  // what it is now: no second way over the bus
-
-	D3D11_RENDER_TARGET_VIEW_DESC r{};
-	r.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D, r.Format = plain(is.Format);
-	if (!how_.straight) {
-		d.BindFlags = D3D11_BIND_RENDER_TARGET;
-		ok = ok && SUCCEEDED(dev_->CreateTexture2D(&d, nullptr, &made_));
-	}
-	ok = ok && SUCCEEDED(dev_->CreateRenderTargetView(how_.straight ? target : made_, &r, reinterpret_cast<ID3D11RenderTargetView**>(&view_)));
-
-	const auto table = [&](uint32_t side, DXGI_FORMAT f, const void* px, UINT pitch, void** tex, void** view) {
-		D3D11_TEXTURE2D_DESC m{};
-		m.Width = m.Height = side, m.MipLevels = m.ArraySize = 1, m.Format = f, m.SampleDesc.Count = 1, m.Usage = D3D11_USAGE_IMMUTABLE, m.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-		D3D11_SUBRESOURCE_DATA s{px, pitch, 0};
-		ID3D11Texture2D* x = nullptr;
-		if (FAILED(dev_->CreateTexture2D(&m, &s, &x))) return false;
-		*tex = x;
-		return SUCCEEDED(dev_->CreateShaderResourceView(x, nullptr, reinterpret_cast<ID3D11ShaderResourceView**>(view)));
-	};
-	ok = ok && car.side && cover.size() == static_cast<size_t>(coverSide) * coverSide;
-	ok = ok && table(car.side, DXGI_FORMAT_R16G16B16A16_FLOAT, car.half.data(), car.side * 8, &car_, &carV_) && table(coverSide, DXGI_FORMAT_R8_UNORM, cover.data(), coverSide, &cover_, &coverV_);
-
+	ctx->GetDevice(&dev_);
+	broken_ = true;
+	const auto p = program();
+	if (!dev_ || !p->ok()) return log_ += "decals stand still: " + (p->why.empty() ? std::string("no device") : p->why) + "\n", false;
+	bool ok = SUCCEEDED(dev_->CreateVertexShader(p->vs.data(), p->vs.size(), nullptr, reinterpret_cast<ID3D11VertexShader**>(&vs_))) &&
+	          SUCCEEDED(dev_->CreatePixelShader(p->ps.data(), p->ps.size(), nullptr, reinterpret_cast<ID3D11PixelShader**>(&ps_)));
 	{
 		const std::vector<uint16_t> px = noiseBox();
 		D3D11_TEXTURE3D_DESC m{64, 64, 64, 1, DXGI_FORMAT_R16_UNORM, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
-		D3D11_SUBRESOURCE_DATA sd{px.data(), 128, 128 * 64};
+		D3D11_SUBRESOURCE_DATA s{px.data(), 128, 128 * 64};
 		ID3D11Texture3D* x = nullptr;
-		ok = ok && SUCCEEDED(dev_->CreateTexture3D(&m, &sd, &x));
+		ok = ok && SUCCEEDED(dev_->CreateTexture3D(&m, &s, &x));
 		box_ = x;
 		ok = ok && SUCCEEDED(dev_->CreateShaderResourceView(x, nullptr, reinterpret_cast<ID3D11ShaderResourceView**>(&boxV_)));
 	}
-	D3D11_BUFFER_DESC c{};
-	c.ByteWidth = sizeof(Now), c.Usage = D3D11_USAGE_DEFAULT, c.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-	ok = ok && SUCCEEDED(dev_->CreateBuffer(&c, nullptr, reinterpret_cast<ID3D11Buffer**>(&cb_)));
 	D3D11_SAMPLER_DESC s{};
 	s.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR, s.AddressU = s.AddressV = s.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP, s.MaxLOD = D3D11_FLOAT32_MAX, s.ComparisonFunc = D3D11_COMPARISON_NEVER;
 	ok = ok && SUCCEEDED(dev_->CreateSamplerState(&s, reinterpret_cast<ID3D11SamplerState**>(&lin_)));
@@ -217,86 +143,178 @@ bool Painter::begin(ID3D11DeviceContext* ctx, ID3D11Texture2D* target, const Car
 	bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
 	ok = ok && SUCCEEDED(dev_->CreateBlendState(&bl, reinterpret_cast<ID3D11BlendState**>(&blend_)));
 	D3D11_RASTERIZER_DESC ra{};
-	ra.FillMode = D3D11_FILL_SOLID, ra.CullMode = D3D11_CULL_NONE, ra.DepthClipEnable = TRUE;
+	ra.FillMode = D3D11_FILL_SOLID, ra.CullMode = D3D11_CULL_NONE, ra.DepthClipEnable = TRUE, ra.ScissorEnable = TRUE;
 	ok = ok && SUCCEEDED(dev_->CreateRasterizerState(&ra, reinterpret_cast<ID3D11RasterizerState**>(&raster_)));
 	D3D11_DEPTH_STENCIL_DESC ds{};
 	ds.DepthFunc = D3D11_COMPARISON_ALWAYS;
 	ok = ok && SUCCEEDED(dev_->CreateDepthStencilState(&ds, reinterpret_cast<ID3D11DepthStencilState**>(&depth_)));
-
-	if (ok && how_.keep == Keep::List && FAILED(dev_->CreateDeferredContext(0, &own_))) how_.keep = Keep::Swap, log_ += "anim: this device makes no command lists: states are swapped\n";
-	if (ok && how_.keep == Keep::Swap) {
-		ID3D11Device1* d1 = nullptr;
-		ok = SUCCEEDED(ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), &ctx1_)) && SUCCEEDED(dev_->QueryInterface(__uuidof(ID3D11Device1), reinterpret_cast<void**>(&d1)));
-		const D3D_FEATURE_LEVEL level = dev_->GetFeatureLevel();
-		const UINT flags = dev_->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED ? D3D11_1_CREATE_DEVICE_CONTEXT_STATE_SINGLETHREADED : 0;
-		ok = ok && SUCCEEDED(d1->CreateDeviceContextState(flags, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr, reinterpret_cast<ID3DDeviceContextState**>(&state_)));
-		if (d1) d1->Release();
-	}
+	ID3D11Device1* d1 = nullptr;
+	ok = ok && SUCCEEDED(ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), &ctx1_)) && SUCCEEDED(dev_->QueryInterface(__uuidof(ID3D11Device1), reinterpret_cast<void**>(&d1)));
+	const D3D_FEATURE_LEVEL level = dev_->GetFeatureLevel();
+	const UINT flags = dev_->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED ? D3D11_1_CREATE_DEVICE_CONTEXT_STATE_SINGLETHREADED : 0;
+	ok = ok && SUCCEEDED(d1->CreateDeviceContextState(flags, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr, reinterpret_cast<ID3DDeviceContextState**>(&state_)));
+	if (d1) d1->Release();
 	for (Query& q : q_) {
 		D3D11_QUERY_DESC qd{D3D11_QUERY_TIMESTAMP_DISJOINT, 0}, qt{D3D11_QUERY_TIMESTAMP, 0};
 		dev_->CreateQuery(&qd, reinterpret_cast<ID3D11Query**>(&q.span));
 		dev_->CreateQuery(&qt, reinterpret_cast<ID3D11Query**>(&q.from));
 		dev_->CreateQuery(&qt, reinterpret_cast<ID3D11Query**>(&q.to));
 	}
-	if (!ok) return log_ += "anim: something could not be made\n", release(), false;
-	target->AddRef(), target_ = target;
+	if (!ok) return log_ += "decals stand still: this graphics card does not take what they need\n", false;
+	broken_ = false;
 	return true;
 }
 
-void Painter::commands(ID3D11DeviceContext* c, float at) {
-	const Now n{at, static_cast<float>(how_.side), {0.f, 0.f}};
-	c->UpdateSubresource(static_cast<ID3D11Buffer*>(cb_), 0, nullptr, &n, 0, 0);
-	auto* rt = static_cast<ID3D11RenderTargetView*>(view_);
-	ID3D11ShaderResourceView* in[4] = {static_cast<ID3D11ShaderResourceView*>(stillV_), static_cast<ID3D11ShaderResourceView*>(coverV_), static_cast<ID3D11ShaderResourceView*>(carV_), static_cast<ID3D11ShaderResourceView*>(boxV_)};
-	auto* cb = static_cast<ID3D11Buffer*>(cb_);
-	ID3D11SamplerState* s[2] = {static_cast<ID3D11SamplerState*>(lin_), static_cast<ID3D11SamplerState*>(rep_)};
-	const float none[4] = {1, 1, 1, 1};
-	const D3D11_VIEWPORT v{0, 0, static_cast<float>(how_.side), static_cast<float>(how_.side), 0, 1};
-	c->OMSetRenderTargets(1, &rt, nullptr);
-	c->OMSetBlendState(static_cast<ID3D11BlendState*>(blend_), none, 0xffffffff);
-	c->OMSetDepthStencilState(static_cast<ID3D11DepthStencilState*>(depth_), 0);
-	c->RSSetState(static_cast<ID3D11RasterizerState*>(raster_));
-	c->RSSetViewports(1, &v);
-	c->IASetInputLayout(nullptr);
-	c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-	c->VSSetShader(static_cast<ID3D11VertexShader*>(vs_), nullptr, 0);
-	c->PSSetShader(static_cast<ID3D11PixelShader*>(ps_), nullptr, 0);
-	c->PSSetShaderResources(0, 4, in);
-	c->PSSetConstantBuffers(0, 1, &cb);
-	c->PSSetSamplers(0, 2, s);
-	for (int i = 0; i < how_.copies; i++) {
-		c->Draw(3, 0);
-		if (!how_.straight) c->CopySubresourceRegion(target_, 0, 0, 0, 0, made_, 0, nullptr);
-	}
+/** one texture for all decals of a car */
+void* Painter::mapView(const std::shared_ptr<const Map>& m) {
+	for (MapTexture& t : maps_)
+		if (t.of == m) return t.view;
+	static const uint16_t kNone[4] = {};
+	MapTexture t;
+	t.of = m;
+	const bool ok = m ? table(dev_, m->side, kPlace, m->place.data(), m->side * 8, &t.texture, &t.view) : table(dev_, 1, kPlace, kNone, 8, &t.texture, &t.view);
+	if (!ok) return drop<ID3D11Texture2D>(t.texture), nullptr;
+	maps_.push_back(t);
+	return t.view;
 }
 
-bool Painter::draw(double seconds) {
-	if (!target_) return false;
-	const double t0 = qpcMs();
-	const float at = static_cast<float>(std::fmod(seconds, static_cast<double>(how_.loop)) / how_.loop);  // wrapped before it is made small
+bool Painter::begin(Picture& p, const Want& w) {
+	D3D11_TEXTURE2D_DESC is{};
+	w.texture->GetDesc(&is);
+	char b[160];
+	std::snprintf(b, sizeof b, "(%ux%u, format %d, usage %d, bind 0x%x)", is.Width, is.Height, static_cast<int>(is.Format), static_cast<int>(is.Usage), is.BindFlags);
+	if ((!blueFirst(is.Format) && !redFirst(is.Format)) || is.SampleDesc.Count != 1 || is.Usage != D3D11_USAGE_DEFAULT || !(is.BindFlags & D3D11_BIND_RENDER_TARGET))
+		return log_ += "a decal stands still: its texture cannot be drawn into " + std::string(b) + "\n", false;
+	p.moves = w.moves, p.w = is.Width, p.h = is.Height;
+	D3D11_TEXTURE2D_DESC d = is;
+	d.MipLevels = d.ArraySize = 1, d.Usage = D3D11_USAGE_DEFAULT, d.CPUAccessFlags = d.MiscFlags = 0, d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	d.Format = blueFirst(is.Format) ? DXGI_FORMAT_B8G8R8A8_TYPELESS : DXGI_FORMAT_R8G8B8A8_TYPELESS;
+	ID3D11Texture2D* t = nullptr;
+	bool ok = SUCCEEDED(dev_->CreateTexture2D(&d, nullptr, &t));
+	p.still = t;
+	D3D11_SHADER_RESOURCE_VIEW_DESC v{};
+	v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D, v.Texture2D.MipLevels = 1, v.Format = plain(is.Format);
+	ok = ok && SUCCEEDED(dev_->CreateShaderResourceView(t, &v, reinterpret_cast<ID3D11ShaderResourceView**>(&p.stillV)));
+	D3D11_RENDER_TARGET_VIEW_DESC r{};
+	r.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D, r.Format = plain(is.Format);
+	ok = ok && SUCCEEDED(dev_->CreateRenderTargetView(w.texture, &r, reinterpret_cast<ID3D11RenderTargetView**>(&p.view)));
+	const Moves& m = *w.moves;
+	ok = ok && table(dev_, m.side, DXGI_FORMAT_B8G8R8A8_UNORM, m.masks.data(), m.side * 4, &p.masks, &p.masksV);
+	static const uint8_t kAll = 255;
+	const bool covered = m.coverSide && m.cover.size() == static_cast<size_t>(m.coverSide) * m.coverSide;
+	ok = ok && table(dev_, covered ? m.coverSide : 1, DXGI_FORMAT_R8_UNORM, covered ? m.cover.data() : &kAll, covered ? m.coverSide : 1, &p.cover, &p.coverV);
+	D3D11_BUFFER_DESC c{};
+	c.ByteWidth = sizeof(Numbers), c.Usage = D3D11_USAGE_DEFAULT, c.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	ok = ok && SUCCEEDED(dev_->CreateBuffer(&c, nullptr, reinterpret_cast<ID3D11Buffer**>(&p.cb)));
+	ok = ok && (p.mapV = mapView(m.map)) != nullptr;
+	if (!ok) return log_ += "a decal stands still: no room for it on the graphics card " + std::string(b) + "\n", false;
+	ctx_->CopySubresourceRegion(t, 0, 0, 0, 0, w.texture, 0, nullptr);  // as it is now: no second way over the bus
+	w.texture->AddRef(), p.target = w.texture;
+	log_ += "a decal moves " + std::string(b) + "\n";
+	return true;
+}
+
+void Painter::end(Picture& p, bool stillBack) {
+	if (stillBack && p.target && p.still) ctx_->CopySubresourceRegion(p.target, 0, 0, 0, 0, static_cast<ID3D11Texture2D*>(p.still), 0, nullptr);
+	drop<ID3D11Buffer>(p.cb);
+	drop<ID3D11ShaderResourceView>(p.coverV), drop<ID3D11Texture2D>(p.cover), drop<ID3D11ShaderResourceView>(p.masksV), drop<ID3D11Texture2D>(p.masks);
+	drop<ID3D11ShaderResourceView>(p.stillV), drop<ID3D11Texture2D>(p.still), drop<ID3D11RenderTargetView>(p.view);
+	drop(p.target);
+	p.moves.reset();
+}
+
+void Painter::draw(ID3D11DeviceContext* ctx, const std::vector<Want>& wants, double seconds, std::vector<std::string>* failed) {
+	if (wants.empty() && pictures_.empty()) return;
+	if (!ready(ctx)) {
+		for (const Want& w : wants) failed->push_back(w.key);
+		return;
+	}
+	const double t0 = nowMs();
+	for (auto it = pictures_.begin(); it != pictures_.end();) {
+		const auto w = std::find_if(wants.begin(), wants.end(), [&](const Want& x) { return x.key == it->first; });
+		const bool stays = w != wants.end() && w->texture == it->second.target && w->moves == it->second.moves;
+		if (stays) ++it;
+		else end(it->second, w == wants.end()), it = pictures_.erase(it);
+	}
+	bool any = false;
+	for (const Want& w : wants) {
+		if (!w.texture || !w.moves || !w.moves->any()) continue;
+		if (!pictures_.count(w.key)) {
+			Picture p;
+			if (!begin(p, w)) {
+				end(p, false);
+				failed->push_back(w.key);
+				continue;
+			}
+			pictures_[w.key] = p;
+		}
+		any = any || w.draw;
+	}
+	// maps of cars nobody has here any more
+	for (auto it = maps_.begin(); it != maps_.end();) {
+		const bool used = std::any_of(pictures_.begin(), pictures_.end(), [&](const auto& p) { return p.second.mapV == it->view; });
+		if (used) ++it;
+		else drop<ID3D11ShaderResourceView>(it->view), drop<ID3D11Texture2D>(it->texture), it = maps_.erase(it);
+	}
+	if (!any) return;
+
 	queriesRead();
 	Query& q = q_[qAt_];
 	const bool ask = q.span && q.from && q.to && !q.asked;
 	if (ask) ctx_->Begin(static_cast<ID3D11Query*>(q.span)), ctx_->End(static_cast<ID3D11Query*>(q.from));
-	bool ok = true;
-	if (how_.keep == Keep::List) {
-		commands(own_, at);
-		ID3D11CommandList* list = nullptr;
-		ok = SUCCEEDED(own_->FinishCommandList(FALSE, &list)) && list;
-		if (list) ctx_->ExecuteCommandList(list, TRUE), list->Release();
-	} else {
-		auto* c1 = static_cast<ID3D11DeviceContext1*>(ctx1_);
-		ID3DDeviceContextState* theirs = nullptr;
-		c1->SwapDeviceContextState(static_cast<ID3DDeviceContextState*>(state_), &theirs);
-		commands(ctx_, at);
-		ctx_->ClearState();
-		c1->SwapDeviceContextState(theirs, nullptr);
-		if (theirs) theirs->Release();
+	auto* c1 = static_cast<ID3D11DeviceContext1*>(ctx1_);
+	ID3DDeviceContextState* theirs = nullptr;
+	c1->SwapDeviceContextState(static_cast<ID3DDeviceContextState*>(state_), &theirs);
+	{
+		ID3D11DeviceContext* c = ctx_;
+		ID3D11SamplerState* s[2] = {static_cast<ID3D11SamplerState*>(lin_), static_cast<ID3D11SamplerState*>(rep_)};
+		const float ones[4] = {1, 1, 1, 1};
+		c->OMSetBlendState(static_cast<ID3D11BlendState*>(blend_), ones, 0xffffffff);
+		c->OMSetDepthStencilState(static_cast<ID3D11DepthStencilState*>(depth_), 0);
+		c->RSSetState(static_cast<ID3D11RasterizerState*>(raster_));
+		c->IASetInputLayout(nullptr);
+		c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		c->VSSetShader(static_cast<ID3D11VertexShader*>(vs_), nullptr, 0);
+		c->PSSetShader(static_cast<ID3D11PixelShader*>(ps_), nullptr, 0);
+		c->PSSetSamplers(0, 2, s);
+		for (const Want& w : wants) {
+			const auto it = pictures_.find(w.key);
+			if (it == pictures_.end() || !w.draw) continue;
+			const Picture& p = it->second;
+			const Moves& m = *p.moves;
+			Numbers n{};
+			n.all[0] = static_cast<float>(p.w), n.all[1] = w.soft;
+			for (size_t k = 0; k < m.tracks.size() && k < static_cast<size_t>(kTracks); k++) {
+				const Track& t = m.tracks[k];
+				const float how[4] = {t.at(seconds), 1.f / t.scale, t.strength, t.dir};
+				std::memcpy(n.how[k], how, sizeof how);
+				std::memcpy(n.a[k], t.colours[0], 12), std::memcpy(n.b[k], t.colours[1], 12), std::memcpy(n.c[k], t.colours[2], 12);
+				n.a[k][3] = static_cast<float>(t.fx);
+			}
+			c->UpdateSubresource(static_cast<ID3D11Buffer*>(p.cb), 0, nullptr, &n, 0, 0);
+			auto* rt = static_cast<ID3D11RenderTargetView*>(p.view);
+			auto* cb = static_cast<ID3D11Buffer*>(p.cb);
+			ID3D11ShaderResourceView* in[5] = {static_cast<ID3D11ShaderResourceView*>(p.stillV), static_cast<ID3D11ShaderResourceView*>(p.masksV), static_cast<ID3D11ShaderResourceView*>(p.coverV), static_cast<ID3D11ShaderResourceView*>(p.mapV),
+			                                   static_cast<ID3D11ShaderResourceView*>(boxV_)};
+			const D3D11_VIEWPORT v{0, 0, static_cast<float>(p.w), static_cast<float>(p.h), 0, 1};
+			// only the piece of the picture where anything moves
+			const auto edge = [&](int x, uint32_t size, int more) { return std::max<LONG>(0, std::min<LONG>(static_cast<LONG>(size), static_cast<LONG>(static_cast<int64_t>(x) * size / m.side) + more)); };
+			const D3D11_RECT piece{edge(m.box[0], p.w, -2), edge(m.box[1], p.h, -2), edge(m.box[2], p.w, 2), edge(m.box[3], p.h, 2)};
+			c->OMSetRenderTargets(1, &rt, nullptr);
+			c->RSSetViewports(1, &v);
+			c->RSSetScissorRects(1, &piece);
+			c->PSSetShaderResources(0, 5, in);
+			c->PSSetConstantBuffers(0, 1, &cb);
+			c->Draw(3, 0);
+			t_.decals++;
+		}
+		c->ClearState();
 	}
+	c1->SwapDeviceContextState(theirs, nullptr);
+	if (theirs) theirs->Release();
 	if (ask) ctx_->End(static_cast<ID3D11Query*>(q.to)), ctx_->End(static_cast<ID3D11Query*>(q.span)), q.asked = true, qAt_ = (qAt_ + 1) % 8;
-	const double ms = qpcMs() - t0;
-	t_.drawn++, t_.cpuMs += ms, t_.cpuWorst = ms > t_.cpuWorst ? ms : t_.cpuWorst;
-	return ok;
+	const double ms = nowMs() - t0;
+	t_.drawn++, t_.cpuMs += ms, t_.cpuWorst = std::max(t_.cpuWorst, ms);
 }
 
 /** what the card took, some pictures later: never waited for */
@@ -310,13 +328,13 @@ void Painter::queriesRead() {
 		q.asked = false;
 		if (d.Disjoint || !d.Frequency || b < a) continue;
 		const double ms = static_cast<double>(b - a) * 1000.0 / static_cast<double>(d.Frequency);
-		t_.gpuMs += ms, t_.gpuWorst = ms > t_.gpuWorst ? ms : t_.gpuWorst, t_.n++;
+		t_.gpuMs += ms, t_.gpuWorst = std::max(t_.gpuWorst, ms), t_.measured++;
 	}
 }
 
 Times Painter::takeTimes() {
 	Times t = t_;
-	if (t.n) t.gpuMs /= t.n;
+	if (t.measured) t.gpuMs /= t.measured;
 	if (t.drawn) t.cpuMs /= t.drawn;
 	t_ = Times{};
 	return t;
@@ -324,27 +342,22 @@ Times Painter::takeTimes() {
 std::string Painter::takeLog() {
 	std::string out;
 	out.swap(log_);
-	while (!out.empty() && out.back() == '\n') out.pop_back();
 	return out;
 }
 
-void Painter::end() {
-	if (target_ && still_) ctx_->CopySubresourceRegion(target_, 0, 0, 0, 0, static_cast<ID3D11Texture2D*>(still_), 0, nullptr);
-	release();
-}
-
 void Painter::release() {
+	for (auto& p : pictures_) end(p.second, true);
+	pictures_.clear();
+	for (MapTexture& t : maps_) drop<ID3D11ShaderResourceView>(t.view), drop<ID3D11Texture2D>(t.texture);
+	maps_.clear();
 	for (Query& q : q_) drop<ID3D11Query>(q.span), drop<ID3D11Query>(q.from), drop<ID3D11Query>(q.to), q.asked = false;
 	qAt_ = 0;
-	drop<ID3DDeviceContextState>(state_);
-	drop<ID3D11DeviceContext1>(ctx1_);
-	drop<ID3D11DepthStencilState>(depth_), drop<ID3D11RasterizerState>(raster_), drop<ID3D11BlendState>(blend_), drop<ID3D11SamplerState>(lin_), drop<ID3D11Buffer>(cb_);
+	drop<ID3DDeviceContextState>(state_), drop<ID3D11DeviceContext1>(ctx1_);
+	drop<ID3D11ShaderResourceView>(boxV_), drop<ID3D11Texture3D>(box_);
+	drop<ID3D11DepthStencilState>(depth_), drop<ID3D11RasterizerState>(raster_), drop<ID3D11BlendState>(blend_), drop<ID3D11SamplerState>(rep_), drop<ID3D11SamplerState>(lin_);
 	drop<ID3D11PixelShader>(ps_), drop<ID3D11VertexShader>(vs_);
-	drop<ID3D11SamplerState>(rep_), drop<ID3D11ShaderResourceView>(boxV_), drop<ID3D11Texture3D>(box_);
-	drop<ID3D11ShaderResourceView>(coverV_), drop<ID3D11Texture2D>(cover_), drop<ID3D11ShaderResourceView>(carV_), drop<ID3D11Texture2D>(car_);
-	drop<ID3D11ShaderResourceView>(stillV_), drop<ID3D11Texture2D>(still_), drop<ID3D11RenderTargetView>(view_);
-	drop(made_), drop(target_), drop(own_), drop(ctx_), drop(dev_);
-	t_ = Times{};
+	drop(ctx_), drop(dev_);
+	broken_ = false;
 }
 
 std::string stateOf(ID3D11DeviceContext* c) {

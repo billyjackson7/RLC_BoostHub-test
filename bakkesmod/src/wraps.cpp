@@ -22,6 +22,8 @@ Ref readRef(const Json& j) {
 	r.file = file;
 	r.body = body;
 	r.all = j["all"].asBool();
+	r.anim = j["anim"].str(), r.map = j["map"].str();
+	if (r.anim.size() > 1000 || r.map.size() > 1000) r.anim.clear(), r.map.clear();
 	return r;
 }
 std::string keyOf(const std::string& name) { return titlefx::keyOf(botnames::plain(name)); }
@@ -182,6 +184,24 @@ std::vector<uint8_t> unpack(const Raw& t) {
 	return out;
 }
 
+/** how much of a place is paint on the car: the mask's red is 255 there, and little on glass and black parts */
+static uint32_t paintAt(uint32_t red) { return red < 96 ? 0 : red > 160 ? 255 : (red - 96) * 255 / 64; }
+
+std::vector<uint8_t> paintOf(const Skin* skin, bool all) {
+	std::vector<uint8_t> out;
+	const std::vector<uint8_t> mask = skin && !all ? unpack(skin->mask) : std::vector<uint8_t>();
+	if (mask.empty()) return out;
+	constexpr size_t half = kSide / 2;
+	out.resize(half * half);
+	for (size_t y = 0; y < half; y++)
+		for (size_t x = 0; x < half; x++) {
+			uint32_t sum = 0;
+			for (size_t k = 0; k < 4; k++) sum += paintAt(mask[((y * 2 + k / 2) * kSide + x * 2 + (k & 1)) * 4 + 2]);
+			out[y * half + x] = static_cast<uint8_t>(sum / 4);
+		}
+	return out;
+}
+
 Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all) {
 	Pixels out;
 	if (!whole(file)) return out;
@@ -199,11 +219,7 @@ Pixels compose(const std::vector<uint8_t>& file, const Skin* skin, bool all) {
 			out.mask[i + 2] = static_cast<uint8_t>(255 - a);
 			continue;
 		}
-		// how much of this place is paint on the car: the mask's red is 255 there, and little on glass and black parts
-		if (!all) {
-			const uint32_t red = mask[i + 2];
-			a = a * (red < 96 ? 0 : red > 160 ? 255 : (red - 96) * 255 / 64) / 255;
-		}
+		if (!all) a = a * paintAt(mask[i + 2]) / 255;
 		for (size_t c = 0; c < 4; c++) {
 			out.colour[i + c] = static_cast<uint8_t>(((c == 3 ? 255 : ink[i + c]) * a + colour[i + c] * (255 - a)) / 255);
 			out.mask[i + c] = static_cast<uint8_t>(mask[i + c] * (255 - a) / 255);
