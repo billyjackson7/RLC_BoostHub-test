@@ -137,7 +137,6 @@ test("Ollama: never while a match runs, a running request is called off and the 
   main.instance.beat();
   await soon();
   assert.equal(s.asked.length, 1);
-  state.pendingMatch = 1;
   main.ctx.events.emit("game:match-starting", { state, args: [1] });
   await soon();
   assert.ok(aborted && s.freed.length === 1 && s.freed[0].keep_alive === 0);
@@ -147,6 +146,19 @@ test("Ollama: never while a match runs, a running request is called off and the 
   await soon();
   assert.equal(s.asked.length, 1, "nothing during the match");
   assert.ok(log().length >= n + 2, "a fixed line answers");
+  // and as long as the match goes on, not only while it starts
+  const real = Date.now;
+  Date.now = () => real() + 60000;
+  try {
+    main.ctx.game.matchRunning = () => true;
+    main.instance.beat();
+    assert.equal(s.asked.length, 1);
+    main.ctx.game.matchRunning = () => false;
+    main.instance.beat();
+    assert.equal(s.asked.length, 2, "over: asked again");
+  } finally {
+    Date.now = real;
+  }
   main.instance.deactivate();
 });
 

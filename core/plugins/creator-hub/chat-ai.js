@@ -99,7 +99,7 @@ function linesOf(/** @type {any[] | null} */ list, /** @type {any} */ o, /** @ty
  *   busy: a match is being played on this PC; ask: the context; make: linesOf; fallback: a fixed line
  */
 function createChatAi(o) {
-  const now = o.now || Date.now;
+  const now = o.now || (() => Date.now());
   /** @type {any[]} */ let ready = [];
   /** @type {any[]} */ let answers = [];
   /** @type {any} */ let job = null;
