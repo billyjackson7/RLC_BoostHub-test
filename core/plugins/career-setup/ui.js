@@ -95,6 +95,7 @@ module.exports = function activate(ctx) {
     rosterLock: false,
     matchLength: 5,
     humanBots: true,
+    items: "all",
     roadToPro: false,
     rtpPacing: "realistic",
     rtpSubRegion: "UK",
@@ -436,6 +437,7 @@ module.exports = function activate(ctx) {
       `<div class="rlc-setup-grid"><div class="pre-col">` +
       select("money", tx("Geld", "Money"), [["normal", tx("Normal", "Normal")], ["easy", tx("Locker (-15 % Kosten, +15 % Einnahmen)", "Easy (-15% costs, +15% income)")]]) +
       select("startMoney", tx("Finanzspritze zum Start", "Start money"), [0, 25000, 100000, 250000].map((n) => [n, money(n)])) +
+      select("items", tx("Items in der Garage", "Items in the garage"), [["all", tx("Alles gehört dir", "Everything is yours")], ["own", tx("Eigenes Inventar: neue Items kaufst du im Shop", "An inventory of your own: buy new items in the shop")]]) +
       `</div><div class="pre-col">` +
       select("rosterLock", tx("Kader-Sperre in der ersten Saison", "Roster lock in the first season"), [["false", tx("Aus", "Off")], ["true", tx("An: keine Wechsel vor dem ersten Split", "On: no transfers before the first split")]]) +
       select("matchLength", tx("Spiellänge", "Match length"), [3, 4, 5, 10].map((n) => [n, `${n} ${tx("Minuten", "minutes")}`])) +

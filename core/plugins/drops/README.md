@@ -36,11 +36,23 @@ Nothing expires, and a missed week costs nothing but its own drops.
 
 A drop never holds less than its own grade (`CHANCES` in `model.js`, in tenths of a per cent). `odds()` makes the list
 the page shows, and `draw()` uses the same list. A grade without any item is left out and the others share its part, on
-the page too. Within a grade every item is equally likely. Only items of the inventory's `pool()` can come out, so decals
-by code and self-made ones cannot, as long as `pool()` leaves them out.
+the page too. Within a grade every item is equally likely. Only items of the inventory's `pool()` can come out, and
+it leaves out decals by code and self-made ones.
 
 An item somebody owns already turns into 30 % of its worth. A drop in the shop costs 25 % more than its content is worth
 on average, so buying drops earns nothing. Money is career money: the player's wallet, or the club's budget for a manager.
+
+With the inventory's prices and a list with every grade in every slot evenly (made up, the real list moves it a little):
+
+| A drop in the shop | Uncommon | Rare | Very Rare |
+| --- | --- | --- | --- |
+| player, real economy | $235 | $545 | $1,200 |
+| in weeks of a beginner's wage ($550) | 0.4 | 1 | 2.2 |
+| manager, real economy | $1,200 | $2,750 | $5,850 |
+| in weeks of a wage budget ($9,100) | 0.1 | 0.3 | 0.6 |
+
+The prospect economy has ten times that for a player and about thirty times for a club, as the inventory does. Items cannot
+be sold: even who owns everything gets less than a third of a drop's price back.
 
 The dice are the career's (`ctx.career.rand`), from the drop's number and grade and a seed the save keeps from its first
 drop on. An old save opened again gives the same item while the pool is the same; another career gives others.
@@ -68,10 +80,11 @@ is back.
 
 ## With friends
 
-The host's career decides matches and tournaments. The drops, the switch and the inventory are each player's own, in
-their own save.
+The host's career decides matches and tournaments. The drops, their switch and the items are each player's own,
+in their own save.
 
 - A friend who lives in the host's career (plugin `together`) gets drops for the series they played along and won, and for
   the tournament's place if only one tournament was on that day. Matches they missed or that were simulated give nothing.
+- In a career together the host chooses whether there is an inventory of one's own at all (plugin `together`).
 - A guest with a separate career gets nothing for the host's series and cups, Road to Pro included. Ranked with a friend
   counts for the guest's own season reward.

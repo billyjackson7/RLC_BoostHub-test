@@ -16,10 +16,10 @@ module.exports = function activate(ctx) {
   const GRADE = {
     uncommon: L("Ungewöhnlich", "Uncommon"),
     rare: L("Selten", "Rare"),
-    "very-rare": L("Sehr selten", "Very Rare"),
+    "very-rare": L("Sehr selten", "Very rare"),
     import: L("Import", "Import"),
     exotic: L("Exotisch", "Exotic"),
-    "black-market": L("Schwarzmarkt", "Black Market"),
+    "black-market": L("Schwarzmarkt", "Black market"),
   };
   const DROP = {
     uncommon: L("Ungewöhnlicher Drop", "Uncommon Drop"),
