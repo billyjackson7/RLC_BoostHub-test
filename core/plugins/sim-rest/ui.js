@@ -252,6 +252,31 @@ module.exports = function activate(ctx) {
     });
   }
 
+  /** the same for the menu's own match screen (ingame/ui/match.js): the score is read, the player is asked, the rest is played */
+  async function ask() {
+    if (ui.busy || ui.reading) return;
+    const f = liveFixture(S());
+    if (!f) return;
+    ui.reading = true;
+    let live = null;
+    try {
+      ctx.ui.toast(t(T.reading));
+      live = await ctx.invoke("peek");
+    } catch (e) {
+      ctx.ui.toast(errorText(t, e), "error");
+    }
+    ui.reading = false;
+    if (!live) return;
+    const n = names(f);
+    const yes = await ctx.ui.choice({
+      title: T.title,
+      text: `${n.mine} ${live.us}–${live.them} ${n.opp}, ${live.overtime ? t(T.overtime) : t(T.left, { t: clock(live.secondsLeft) })}. ${t(T.warn)}`,
+      options: [{ label: T.go, value: true, kind: "danger" }, { label: T.back, value: false }],
+    });
+    if (yes) await go();
+  }
+  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).simRest = { label: T.open, can: () => on() && !!liveFixture(S()) && !ctx.game.get("matchCancelling"), ask };
+
   ctx.hooks.after("hub:matchExitHtml", (html) => {
     try {
       if (!on() || typeof html !== "string") return html;

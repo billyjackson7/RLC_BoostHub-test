@@ -1,14 +1,14 @@
 {
   "id": "ingame",
-  "name": "Menü im Spiel",
+  "name": "Menü",
   "title": {
-    "de": "Menü im Spiel",
-    "en": "Menu in the game"
+    "de": "Menü",
+    "en": "Menu"
   },
-  "version": "0.3.6",
+  "version": "0.4.1",
   "description": {
-    "de": "Der Hub direkt in Rocket League: dein Auto in der Arena als Hintergrund, das Menü darüber. Mit Controller, Tastatur und Maus. Braucht BakkesMod.",
-    "en": "The hub right inside Rocket League: your car in the arena as the background, the menu over it. With controller, keyboard and mouse. Needs BakkesMod."
+    "de": "Das Menü von BoostHub, direkt in Rocket League oder in einem eigenen Fenster. Mit Controller, Tastatur und Maus. In Rocket League braucht es BakkesMod.",
+    "en": "BoostHub's menu, right inside Rocket League or in a window of its own. With controller, keyboard and mouse. Inside Rocket League it needs BakkesMod."
   },
   "author": "BoostHub",
   "license": "BoostHub License",
@@ -18,6 +18,8 @@
   "renderer": [
     "ui/switch.js",
     "ui/base.js",
+    "ui/places.js",
+    "ui/backdrop.js",
     "ui/page.js",
     "ui/frame.js",
     "ui/home.js",
@@ -57,6 +59,7 @@
     "ui/fields.js",
     "ui/free.js",
     "ui/notes.js",
+    "ui/own-window.js",
     "ui/plugins.js"
   ],
   "styles": [
@@ -90,7 +93,8 @@
     "css/pages.css",
     "css/select.css",
     "css/y.css",
-    "css/slow.css"
+    "css/slow.css",
+    "css/window.css"
   ],
   "defaultEnabled": true,
   "settings": [
@@ -99,12 +103,12 @@
       "type": "select",
       "default": "ingame",
       "label": {
-        "de": "Menü",
-        "en": "Menu"
+        "de": "Wo das Menü läuft",
+        "en": "Where the menu runs"
       },
       "description": {
-        "de": "Direkt in Rocket League (braucht BakkesMod) oder das alte Menü in einem eigenen Fenster. Deine Wahl bleibt gespeichert.",
-        "en": "Right inside Rocket League (needs BakkesMod), or the old menu in a window of its own. Your choice is kept."
+        "de": "Direkt in Rocket League (braucht BakkesMod) oder in einem eigenen Fenster. Es ist an beiden Orten dasselbe Menü.",
+        "en": "Right inside Rocket League (needs BakkesMod), or in a window of its own. It is the same menu in both places."
       },
       "options": [
         {
@@ -117,12 +121,25 @@
         {
           "value": "window",
           "label": {
-            "de": "Eigenes Fenster (alt)",
-            "en": "Own window (old)"
+            "de": "Eigenes Fenster",
+            "en": "Own window"
           }
         }
       ],
       "requiresRestart": true
+    },
+    {
+      "key": "fullScreen",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Vollbild",
+        "en": "Full screen"
+      },
+      "description": {
+        "de": "Für das Menü im eigenen Fenster. F11 wechselt auch. Aus: Das Fenster hat die Grösse und den Platz, die du ihm gibst.",
+        "en": "For the menu in its own window. F11 switches too. Off: the window has the size and the place you give it."
+      }
     },
     {
       "key": "titleScreen",

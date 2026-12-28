@@ -1,11 +1,11 @@
 "use strict";
 
 /**
- * The look of the hub inside Rocket League (html.rlc-ingame): navy glass over the arena, one coral accent. Every
+ * The look of the menu, inside Rocket League and in its own window (html.rlc-ingame): navy glass over the arena, one coral accent. Every
  * style sheet of the core and of the plugins goes through `recolour`, so all pages wear it without a second set of
  * styles: gold becomes coral, graphite becomes navy glass, grey text gets a cool tint. Medals, trophies, ranks and
- * coins keep their own gold, and the apps in the game (Y, Road to Pro's Discord) keep their whole look. The normal
- * window never uses any of this.
+ * coins keep their own gold, and the apps in the game (Y, Road to Pro's Discord) keep their whole look. The old
+ * look never uses any of this.
  */
 
 /** rules about things that are really made of gold (or have a colour of their own) stay as they are */
@@ -135,8 +135,10 @@ function repaint(doc) {
   for (const at of [doc.head, doc.body]) if (at) new MutationObserver((list) => list.some((m) => [...m.addedNodes].some((n) => /^(STYLE|LINK)$/.test(n.nodeName))) && setTimeout(run, 30)).observe(at, { childList: true });
 }
 
-/** is this page the one drawn inside Rocket League? (boot/ingame.js sets the class before our script runs) */
+/** is this page the full menu? (boot/ingame.js and boot/menu-window.js set the class before our script runs) */
 const active = () => typeof document !== "undefined" && document.documentElement.classList.contains("rlc-ingame");
+/** where it stands: drawn inside Rocket League, or in its own window @returns {"game" | "window"} */
+const place = () => (typeof document !== "undefined" && document.documentElement.classList.contains("rlc-window") ? "window" : "game");
 
 /** the core's own frame and pages in this look (after the recoloured theme) */
 const CSS = `
@@ -212,4 +214,4 @@ h1, h2, h3, .rlc-subhead-title { font-stretch: 84%; letter-spacing: 0; }
 :host(.lite) .rlc-host > *, :host(.lite) .rlc-side-panel.in { animation: none !important; }
 `;
 
-module.exports = { recolour, repaint, active, CSS, shift, read, KEEP, APP };
+module.exports = { recolour, repaint, active, place, CSS, shift, read, KEEP, APP };

@@ -233,31 +233,46 @@ module.exports = function activate(ctx) {
         if (it.id === "career-ui.settings" || (it.visible && !safe(() => it.visible(), false))) continue;
         items.push({ id: it.id, icon: it.icon, title: it.title, quiet: !!it.danger, run: () => (it.id === "career-ui.quit" ? ig.quit() : safe(() => it.run(), null)) });
       }
-      items.splice(items.length - 2, 0, { id: "window", icon: "globe", title: L("Zum Hub-Fenster wechseln", "Switch to the hub window"), sub: L("Das Menü läuft dann wieder in einem eigenen Fenster", "The menu then runs in a window of its own again"), run: () => ig.toWindow() });
+      items.splice(items.length - 2, 0, ig.place === "window"
+        ? { id: "window", icon: "globe", title: L("Menü in Rocket League", "Menu in Rocket League"), sub: L("Dasselbe Menü, direkt im Spiel", "The same menu, right in the game"), run: () => ig.toPlace("ingame") }
+        : { id: "window", icon: "globe", title: L("Menü im eigenen Fenster", "Menu in its own window"), sub: L("Dasselbe Menü, in einem eigenen Fenster", "The same menu, in a window of its own"), run: () => ig.toPlace("window") });
       items = ig.withEntries("system", items, (x) => ({ id: x.id, icon: x.icon, title: x.title, sub: x.sub, badge: x.badge, run: x.run }));
       el.append(ig.levelHead(L("Spielmenü", "Game menu"), () => up("root")), menuList(items, { id: "system", cls: items.length > 11 ? "long" : "" }));
     },
     back: () => up("root"),
     hints: menuHints(L("Zurück", "Back")),
   });
-  /** the end, as in every game: Rocket League closes, and the hub with it (the hub's own button is only in its window) */
+  /** the end, as in every game: inside Rocket League the game closes and the hub with it; the window closes only itself */
   ig.quit = async () => {
     const ok = await ctx.ui.choice({
       title: L("Spiel beenden?", "Quit the game?"),
-      text: L("Rocket League und BoostHub werden geschlossen.", "Rocket League and BoostHub close."),
+      text: ig.place === "window" ? L("BoostHub wird geschlossen. Rocket League bleibt offen.", "BoostHub closes. Rocket League stays open.") : L("Rocket League und BoostHub werden geschlossen.", "Rocket League and BoostHub close."),
       options: [{ label: L("Beenden", "Quit"), value: true, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: false }],
     });
     if (ok) ctx.invoke("quit").catch((e) => ctx.ui.toast(e.message, "error"));
   };
 
-  /** out of Rocket League, back into the hub's own window (asks first: the hub restarts for it) */
-  ig.toWindow = async () => {
+  const NEEDS = {
+    plugin: L("Dafür muss das Plugin «Auto-Presets» an sein: Es bringt BoostHubs Teil in BakkesMod.", "This needs the \"Car presets\" plugin: it puts BoostHub's part into BakkesMod."),
+    bakkesmod: L("Dafür brauchst du BakkesMod. Unter Einstellungen → Einrichtung siehst du, wie du es bekommst.", "This needs BakkesMod. Settings → Setup shows how to get it."),
+    match: L("Nicht während eines Matches", "Not during a match"),
+  };
+  /** the same menu in its other place (asks first: the hub restarts for it, the career and the page come along) @param {"ingame" | "window"} to */
+  ig.toPlace = async (to) => {
+    if ((to === "window") === (ig.place === "window")) return;
+    const s = await ctx.invoke("state").catch(() => null);
+    if (to === "ingame" && s && s.needs) return ctx.ui.toast(NEEDS[/** @type {keyof typeof NEEDS} */ (s.needs)], "error");
     const ok = await ctx.ui.choice({
-      title: L("Zum Hub-Fenster wechseln?", "Switch to the hub window?"),
-      text: L("Der Hub startet kurz neu und zeigt sich dann in seinem eigenen Fenster. Zurück geht es dort jederzeit über das Menü.", "The hub restarts for a moment and then shows in its own window. You can come back from its menu at any time."),
+      title: to === "window" ? L("Menü im eigenen Fenster öffnen?", "Open the menu in its own window?") : L("Menü in Rocket League öffnen?", "Open the menu in Rocket League?"),
+      text: to === "window" ? L("Der Hub startet kurz neu und zeigt dasselbe Menü in einem eigenen Fenster.", "The hub restarts for a moment and shows the same menu in a window of its own.") : L("Der Hub startet kurz neu, öffnet Rocket League und zeigt dasselbe Menü dort.", "The hub restarts for a moment, opens Rocket League and shows the same menu there."),
       options: [{ label: L("Wechseln", "Switch"), value: true, kind: "primary" }, { label: L("Hier bleiben", "Stay here"), value: false }],
     });
-    if (ok) ctx.invoke("window").catch((e) => ctx.ui.toast(e.message, "error"));
+    if (!ok) return;
+    const tab = RLC.shell.activeTab();
+    const front = ig.state.front;
+    const page = (ig.screens.get(front) || {}).page;
+    const r = await ctx.invoke("place", { to, tab: tab && tab.section !== "home" ? tab.id : "", part: (page && page.part) || "", level: front.startsWith("home/") ? front.slice(5) : "" }).catch((e) => ({ ok: false, why: e.message }));
+    if (r && r.ok === false) ctx.ui.toast(NEEDS[/** @type {keyof typeof NEEDS} */ (r.why)] || r.why, "error");
   };
 
   /** which front screen a career shows: the menu, unless a page or a window of the game is up */

@@ -52,7 +52,7 @@ function start(boot, globals, plugins) {
   const log = makeLogger(bridge, "core");
   const events = new EventBus({ logger: log });
   const hooks = new HookRegistry({ logger: log });
-  // inside Rocket League every style sheet goes through the in-game look (ingame-skin.js)
+  // in the menu, wherever it stands, every style sheet goes through its look (ingame-skin.js)
   const ingame = skin.active();
   /** @type {(css: string) => string} */
   const dress = ingame ? skin.recolour : (css) => css;
@@ -163,8 +163,8 @@ function start(boot, globals, plugins) {
     /** what each plugin's window part added: id → { tabs, cards, sections } (the plugins page shows it) */
     contrib: new Map(),
     shell,
-    /** what plugins build into the menu inside Rocket League (ctx.ingame); that menu takes it from here */
-    ingameApi: createIngameApi({ active: ingame, log }),
+    /** what plugins build into the menu (ctx.ingame); that menu takes it from here */
+    ingameApi: createIngameApi({ active: ingame, place: skin.place(), log }),
     /** what the window parts of plugins offer each other (ctx.plugins) */
     shared: new Shared({
       info: (id) => {
@@ -859,7 +859,7 @@ function runPlugin(RLC, p, inner) {
     },
   };
 
-  // the menu inside Rocket League is only drawn there. In the hub's own window its style sheets would only hit the
+  // the menu's style sheets only with the menu. With the old look they would only hit the
   // game's pages: its `.r` (a result screen) painted a dark layer over everything the game itself calls "r"
   const styles = p.id === "ingame" && !skin.active() ? [] : p.styles || [];
   for (const css of styles) {

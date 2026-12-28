@@ -2,7 +2,8 @@
 
 /**
  * A file, picked in the menu (../files.js): for what the game's own pages ask Windows for (a logo, a world, a profile
- * picture) and for every file field of a page. Windows' own window would open behind Rocket League.
+ * picture) and for every file field of a page. Windows' own window would open behind Rocket League, and
+ * a controller cannot use it. The menu in its own window leaves it to Windows while mouse and keyboard are used.
  */
 module.exports = function activate(ctx) {
   const ig = ctx.ig;
@@ -28,7 +29,7 @@ module.exports = function activate(ctx) {
                 : h("div", { class: "g-cards g-rows tl-files" }, list.map((p, i) => ig.row({ key: "tl/file/" + p.id, i, first: i === 0, title: p.name, sub: `${p.folder} · ${when(p.at)}`, run: () => o.close(p.id) })))
           ),
         buttons: [
-          { label: L("Anderer Ordner (Windows)", "Another folder (Windows)"), value: "windows", onClick: () => void ctx.ui.toast(t(L("Das Fenster von Windows liegt hinter Rocket League: Alt+Tab bringt dich hin.", "The Windows window is behind Rocket League: Alt+Tab takes you there."))) },
+          { label: L("Anderer Ordner (Windows)", "Another folder (Windows)"), value: "windows", onClick: () => ig.place === "game" && void ctx.ui.toast(t(L("Das Fenster von Windows liegt hinter Rocket League: Alt+Tab bringt dich hin.", "The Windows window is behind Rocket League: Alt+Tab takes you there."))) },
           { label: L("Abbrechen", "Cancel") },
         ],
         // (0 is a file too)
@@ -60,7 +61,7 @@ module.exports = function activate(ctx) {
   }
   const click = HTMLInputElement.prototype.click;
   HTMLInputElement.prototype.click = function () {
-    if (this.type !== "file" || this.disabled) return click.call(this);
+    if (this.type !== "file" || this.disabled || (ig.place === "window" && RLC.shell.mode === "keyboard")) return click.call(this);
     field(this).catch((/** @type {any} */ e) => ctx.log.warn("file: " + e.message));
   };
 };

@@ -1,14 +1,14 @@
 "use strict";
 
 /**
- * In the hub's own window: the way to the menu inside Rocket League (the same as its setting, but it asks and restarts
+ * With the hidden old look (boot/menu.js): the way to the menu inside Rocket League (the same as its setting, but it asks and restarts
  * the hub at once). It is a button in the game's main menu (the window opens there), an entry in the menu behind the
  * picture, and a button on the access card (RLC.ingameMenu): whoever had gone back to the window did not find the way
  * again (Super Shad, 2026-12-24). No button in the top bar: the game's own sound button lies over that place. The way
- * back to the window is in that menu: its settings and its game menu (ui/home.js, toWindow).
+ * back to the window is in that menu: its settings and its game menu (ui/home.js, toPlace).
  */
 module.exports = function activate(ctx) {
-  if (document.documentElement.classList.contains("rlc-ingame")) return;
+  if (document.documentElement.classList.contains("rlc-ingame")) return; // the menu, in both of its places
   const L = (de, en) => ({ de, en });
 
   const NEEDS = {
@@ -29,9 +29,9 @@ module.exports = function activate(ctx) {
       options: [{ label: L("Wechseln", "Switch"), value: true, kind: "primary" }, { label: L("Hier bleiben", "Stay here"), value: false }],
     });
     if (!ok) return false;
-    await RLC.settings.set("ingame", "menu", "ingame");
-    await RLC.invoke("core", "app.restart");
-    return true;
+    const r = await ctx.invoke("place", { to: "ingame" });
+    if (r && r.ok === false) ctx.ui.toast(NEEDS[/** @type {keyof typeof NEEDS} */ (r.why)] || L("Nicht während eines Matches", "Not during a match"), "error");
+    return !!(r && r.ok);
   }
 
   const go = () => void toGame().catch((e) => ctx.ui.toast(e.message, "error"));

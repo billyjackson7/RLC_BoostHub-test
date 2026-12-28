@@ -714,7 +714,7 @@ test("bot-tuning: the team-mates' quick chat follows the setting in tournaments 
 });
 
 test("bot-tuning: a player's attributes go to his bot and leave his strength alone (issue 119)", () => {
-  const dir = tempDir("rlc-bt-attrs-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-attrs-"));
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   const kernel = start(game, { chemistry: false, rival: false, dayForm: "off", strengthOpponents: 0, humanBots: false });
   const spec = (i, slot) => JSON.parse(fs.readFileSync(game.main.run(`calls.length = 0; botTomlFor(state.players[${i}], 0, {}, "${slot}")`).replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
@@ -734,7 +734,7 @@ test("bot-tuning: a player's attributes go to his bot and leave his strength alo
 });
 
 test("bot-tuning: two Nextos of the same strength keep their own spec: the game gives them one file and one id", () => {
-  const dir = tempDir("rlc-bt-own-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-own-"));
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   // as the game's nextoTomlFor: the name and the id come from the strength alone
   game.main.run(`writeToml = (function (w) { return function () { return w("SHARED"); }; })(writeToml)`);

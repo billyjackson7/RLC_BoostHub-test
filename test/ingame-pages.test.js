@@ -193,6 +193,7 @@ test("ingame: another topic of the settings starts without the search of the one
     own: (_, d) => (def = d),
     listDetail: (o) => ((shown = o), { list: null, detail: null }),
     scroll: () => null,
+    only: () => true,
   };
   const RLC = { events: { on() {} }, state: {}, shell: { tabs: new Map() }, settings: {} };
   // the menu's files find the hub in the window

@@ -457,7 +457,8 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ top right: who, when, how much; friends, settings
 
-  /** things in the window's header that have another place here: the home screen, and Rocket League itself */
+  /** things in the old look's header that have another place here: the home screen, and Rocket League itself (with the
+   *  menu in its own window it has a button here, own-window.js) */
   const HEADER_OF_THE_WINDOW = /^(career-ui\.|keep-rl-open\.|road-to-pro\.|coop\.)/;
   let rightSig = "";
   function drawRight(c) {
@@ -470,7 +471,8 @@ module.exports = function activate(ctx) {
     const mail = shell.tabs.has("hub.inbox") ? safe(() => shell.tabBadge(shell.tabs.get("hub.inbox")), 0) : 0;
     const extra = [...shell.headerItems.values()].filter((x) => !HEADER_OF_THE_WINDOW.test(x.id)).sort((a, b) => a.order - b.order);
     const nodes = extra.map((x) => safe(() => x.render(), null)).filter(Boolean);
-    const sig = JSON.stringify([f && [f.name, f.ovr, f.avatar.slice(-40), f.date, f.money, f.crest], there && [there.club, there.moneyIs], !!c, side, mail, shell.mode, state.front, nodes.map((n) => n.outerHTML)]);
+    const rl = ig.only("header:rocket-league") && ig.rocketLeagueNow ? ig.rocketLeagueNow() : null;
+    const sig = JSON.stringify([rl, f && [f.name, f.ovr, f.avatar.slice(-40), f.date, f.money, f.crest], there && [there.club, there.moneyIs], !!c, side, mail, shell.mode, state.front, nodes.map((n) => n.outerHTML)]);
     if (sig === rightSig) return;
     rightSig = sig;
     right.replaceChildren();
@@ -487,6 +489,7 @@ module.exports = function activate(ctx) {
         "div",
         { class: "end" },
         ...nodes,
+        rl ? h("button", { class: "ig-ib rlc-no-focus", tabindex: "-1", title: t(rl.say), "aria-label": t(rl.say), onclick: rl.run }, ctx.icon("car", 22), rl.open ? null : h("em", null, "")) : "",
         shell.sideAvailable ? h("button", { class: "ig-ib rlc-no-focus", tabindex: "-1", onclick: () => side2() }, "+ " + t(L("Einladen", "Invite"))) : "",
         shell.sideAvailable ? btn("users", "menuR", t(L("Freunde und Nachrichten", "Friends and messages")), () => side2(), side) : "",
         shell.tabs.has("hub.inbox") ? h("button", { class: "ig-ib rlc-no-focus", tabindex: "-1", onclick: () => openPage("hub.inbox") }, ctx.icon("inbox", 22), mail ? h("em", null, mail === "dot" ? "" : String(mail)) : null) : "",
@@ -767,6 +770,7 @@ module.exports = function activate(ctx) {
     // something covers everything and wants the buttons for itself (joining a friend's career: back gives up)
     if (ig.grab) return ig.grab(action) !== false;
     if (!covers()) return false;
+    if (action === "scroll" && ig.backdrop && e && ig.backdrop.turn(e.dx || 0, e.dy || 0)) return true;
     if (action === "scroll") return ig.scrollBy && e && ig.scrollBy(e.dx || 0, e.dy || 0) ? true : "stop";
     if (handle(action, source)) return true;
     if (state.front.startsWith("home/") && !state.drawer) return false; // the home shows the hub's own hints: they work

@@ -66,7 +66,8 @@ module.exports = function activate(ctx) {
   const rand = Math.random;
   const nameOf = (/** @type {number} */ id) => ((W.byId((state() || {}).players, id) || {}).name || "");
 
-  const active = () => !!(/** @type {any} */ (globalThis).__rlcIngameHost);
+  /** its pages belong to the full menu, wherever that is: in Rocket League or in its own window */
+  const active = () => !!ctx.menu?.full;
 
   /** @type {Host | null} */ let host = null;
   /** @type {Member | null} */ let member = null;
@@ -1642,11 +1643,12 @@ module.exports = function activate(ctx) {
     return { ok: true, name };
   });
   /**
-   * The clipboard, for the career's code: the page inside Rocket League never has the focus a browser asks for.
+   * The clipboard, for the career's code: the page inside Rocket League never has the focus a browser asks for, and in
+   * the window it is the same way, so there is only one.
    * With a text: put there. Without: the code that lies there, and nothing else of what does.
    */
   ctx.actions.register("clip", (/** @type {any} */ q) => {
-    const e = /** @type {any} */ (globalThis).__rlcIngameHost;
+    const e = ctx.menu?.host;
     const c = e && e.electron && e.electron.clipboard;
     if (!c) return { ok: false };
     if (q && typeof q.text === "string") return c.writeText(q.text.slice(0, 200)), { ok: true };

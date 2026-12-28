@@ -19,8 +19,8 @@ module.exports = function activate(ctx) {
   function knock(kind) {
     const k = KNOCK[/** @type {keyof typeof KNOCK} */ (kind)];
     if (!k || input.mode === "keyboard" || !on("rumble")) return;
-    // an Xbox controller is read by the plugin inside Rocket League: only that one can shake it
-    if (input.mode === "xbox") return void ctx.invoke("rumble", { big: k[0], small: k[1], ms: k[2] }).catch(() => {});
+    // inside Rocket League an Xbox controller is read by the plugin: only that one can shake it
+    if (input.mode === "xbox" && ig.place === "game") return void ctx.invoke("rumble", { big: k[0], small: k[1], ms: k[2] }).catch(() => {});
     for (const p of input.pads()) {
       const m = /** @type {any} */ (p).vibrationActuator;
       if (m && m.playEffect) m.playEffect("dual-rumble", { duration: k[2], strongMagnitude: k[0], weakMagnitude: k[1] }).catch(() => {});

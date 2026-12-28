@@ -884,8 +884,9 @@ module.exports = function bakkes(ctx, api) {
       clanScored: clans?.clanScored,
       clanChat: clans?.clanChat,
       playerAvatar: playerAvatar || undefined,
-      // the menu inside Rocket League shows the result itself (plugin "ingame"): no end screen after the last game
-      endMenu: /** @type {any} */ (globalThis).__rlcIngameHost && (ranked || (Number(fx?.homeWins) || 0) + (Number(fx?.awayWins) || 0) >= roadBestOf - 1) ? false : undefined,
+      // the menu inside Rocket League shows the result itself (plugin "ingame"): no end screen after the last game. With
+      // the menu in its own window both come: this one in the game, the result there
+      endMenu: ctx.menu?.inGame && (ranked || (Number(fx?.homeWins) || 0) + (Number(fx?.awayWins) || 0) >= roadBestOf - 1) ? false : undefined,
       canSearch: ranked && !!(rk && typeof rk.nextOn === "function" && rk.nextOn()),
       canSetResult: offers?.set || undefined,
       canSimRest: offers?.sim || undefined,

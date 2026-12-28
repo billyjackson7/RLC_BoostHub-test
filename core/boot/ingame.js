@@ -2,7 +2,8 @@
 "use strict";
 
 /**
- * The hub inside Rocket League, the hub's side: the window is drawn without being shown ("off-screen"), every
+ * The menu inside Rocket League, the hub's side (the same menu in a window of its own: boot/menu-window.js; which one:
+ * boot/menu.js). The window is drawn without being shown ("off-screen"), every
  * change of the page goes to our BakkesMod plugin, which draws it over the game (bakkesmod/src/ingame.h), and the
  * plugin sends the mouse, the keys and the controller back.
  *
@@ -119,8 +120,8 @@ const PAGE = `(() => {
 
 /**
  * Is the menu in Rocket League the one to use? It is for everybody, unless the player chose the window, or it could not
- * be seen on this PC: BakkesMod is not there, or the plugin that puts BoostHub's part into it is off. Then the window,
- * whose main menu leads here (plugins/ingame/ui/switch.js). Read before the kernel is up; BOOSTHUB_INGAME=1/0 decides
+ * be seen on this PC: BakkesMod is not there, or the plugin that puts BoostHub's part into it is off. Then the same menu
+ * comes in its own window (boot/menu.js place()). Read before the kernel is up; BOOSTHUB_INGAME=1/0 decides
  * for a test.
  * @param {string} dataDir @param {string} [bakkes] BakkesMod's folder
  */
@@ -158,8 +159,8 @@ function pageSize(w, h) {
 function panelPage(lang, kind) {
   const de = lang === "de";
   const T = de
-    ? { h: "Rocket League fehlt noch", s: "Rocket League antwortet nicht. Vielleicht läuft es ohne BakkesMod, oder BakkesMod wartet nach einem Update von Rocket League noch auf seine neue Version. Dieses Fenster geht von selbst zu, sobald das Menü im Spiel da ist.", a: "Rocket League öffnen", b: "Altes Menü im eigenen Fenster", c: "Dieses Fenster zu schliessen beendet den Hub." }
-    : { h: "Rocket League is still missing", s: "Rocket League does not answer. It may run without BakkesMod, or BakkesMod is waiting for its new version after a Rocket League update. This window closes by itself as soon as the menu is there in the game.", a: "Open Rocket League", b: "Old menu in its own window", c: "Closing this window quits the hub." };
+    ? { h: "Rocket League fehlt noch", s: "Rocket League antwortet nicht. Vielleicht läuft es ohne BakkesMod, oder BakkesMod wartet nach einem Update von Rocket League noch auf seine neue Version. Dieses Fenster geht von selbst zu, sobald das Menü im Spiel da ist.", a: "Rocket League öffnen", b: "Menü im eigenen Fenster", c: "Dieses Fenster zu schliessen beendet den Hub." }
+    : { h: "Rocket League is still missing", s: "Rocket League does not answer. It may run without BakkesMod, or BakkesMod is waiting for its new version after a Rocket League update. This window closes by itself as soon as the menu is there in the game.", a: "Open Rocket League", b: "Menu in its own window", c: "Closing this window quits the hub." };
   // it runs, but with the plugin of an older BoostHub, or without BakkesMod: this menu cannot be seen in it
   if (kind === "restart")
     Object.assign(

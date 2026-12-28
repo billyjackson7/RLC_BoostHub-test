@@ -2,7 +2,6 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { tempDir } = require("./fixtures/temp");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -118,7 +117,7 @@ function boot(settings = {}) {
   };
   const player = (id) => ({ id, name: `p${id}`, teamId: id < 4 ? 10 : 20, rating: 80, season: { games: 0, goals: 0, assists: 0, saves: 0, shots: 0 } });
   run("var state = __v", { mode: "manager", currentDate: "2027-01-10", players: [1, 2, 3, 4, 5, 6].map(player), teams: [] });
-  const base = tempDir("rlc-at-");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-at-"));
   folders.push(base);
   fs.cpSync(DIR, path.join(base, "builtin", "attributes"), { recursive: true });
   const logger = new Logger({ console: false });

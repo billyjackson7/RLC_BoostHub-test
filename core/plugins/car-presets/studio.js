@@ -134,8 +134,8 @@ module.exports = function activate(ctx) {
     return mesh;
   }
 
-  /** a small stage of its own: { el, texture(), turn(dx, dy), colours(a, b), stop() } @param {any} mesh @param {HTMLCanvasElement} skin */
-  function stage(mesh, skin, primary, secondary) {
+  /** a small stage of its own: { el, texture(), turn(dx, dy), own(colour), stop() } @param {any} mesh @param {HTMLCanvasElement} skin @param {string} primary @param {string} secondary @param {{ yaw?: number, pitch?: number, far?: number }} [eye] where it is looked at from */
+  function stage(mesh, skin, primary, secondary, eye = {}) {
     const T = window.THREE;
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -200,8 +200,8 @@ module.exports = function activate(ctx) {
     car.position.set(-mid.x, -mid.y, -mid.z);
     scene.add(car);
     const camera = new T.PerspectiveCamera(26, 1.6, 1, 2000);
-    const far = box.getSize(new T.Vector3()).length() * 1.32;
-    let yaw = 0.75, pitch = 0.38, raf = 0, stopped = false;
+    const far = box.getSize(new T.Vector3()).length() * (eye.far || 1.32);
+    let yaw = eye.yaw != null ? eye.yaw : 0.75, pitch = eye.pitch != null ? eye.pitch : 0.38, raf = 0, stopped = false;
     const draw = () => {
       raf = 0;
       if (stopped) return;
@@ -231,6 +231,8 @@ module.exports = function activate(ctx) {
     return {
       el,
       turn,
+      /** another colour of its own paint */
+      own: (/** @type {string} */ colour) => (own.value.set(colour), soon()),
       watch: (host) => ro.observe(host),
       texture(drawing) {
         if (drawing) {
@@ -1024,7 +1026,7 @@ module.exports = function activate(ctx) {
     ctx.invoke("decalFriend", { hash: m.hash, picture: url }).catch(() => null);
   });
 
-  ctx.decalStudio = { isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf };
+  ctx.decalStudio = { isOpen: () => openNow, open, fileUrl, pickFile, files, meshOf, stage };
   ctx.ui.addStyle(CSS);
 };
 

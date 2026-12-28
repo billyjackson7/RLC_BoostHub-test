@@ -1,7 +1,12 @@
-# Pages of the menu inside Rocket League
+# Pages of the menu
 
-The hub drawn inside Rocket League does not show the hub's pages. It has pages of its own: built for a TV-size picture,
-few things at once, the player's car and the lit arena in the open middle. This file is how to write one.
+The menu does not show the hub's old pages. It has pages of its own: built for a TV-size picture, few things at once, the
+player's car and the lit arena in the open middle. This file is how to write one.
+
+**One menu, two places.** It runs inside Rocket League and in its own window (`ig.place`: "game" or "window"), from the
+same files. A page you write is in both, without extra work, and it must work in both: in the window Rocket League may be
+closed or not installed. What only exists in one place is on the list in `ui/places.js` with its reason
+(`ig.only("setting:arena")`); test/menu-places.test.js fails for anything else.
 
 **Not a recolour.** Read the hub page for its data and its functions, then forget its layout. Ask: what does the player
 want here first? That is the left column. What explains the selected thing? That is the right panel. What do they do

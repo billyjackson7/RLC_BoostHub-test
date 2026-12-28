@@ -3005,7 +3005,7 @@ module.exports = function activate(ctx) {
   /** a rank for the scoreboard: its name with the division in both languages and its picture */
   const rankPart = (r) => (r ? { i: r.i, div: r.div, de: R.rankName(r, "de", true), en: R.rankName(r, "en", true), icon: rankIcon(r) } : null);
   /** the hub's menu runs inside Rocket League (plugin "ingame") */
-  const gameMenuOn = () => !!(/** @type {any} */ (globalThis).__rlcIngameHost);
+  const gameMenuOn = () => !!ctx.menu?.inGame;
   // The game reads only the board folder. Keep career images and paths out of command files.
   function menuReport(state, r) {
     if (gameMenuOn()) return null; // that menu has a result screen of its own (ingame/ui/result.js)
