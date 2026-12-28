@@ -125,6 +125,13 @@ module.exports = function activate(ctx) {
     });
   }
 
+  /** the six attributes (plugin "attributes"), and the way back to normal once they are changed */
+  function attrRows(p) {
+    const A = typeof RLC !== "undefined" ? RLC.attributes : null;
+    if (!A || !p.attrs) return [];
+    return A.rows({ shape: p.attrs.shape, edited: p.attrs.edited, rating: p.rating, user: p.isUser, key: `ed/player/${p.id}/attr`, set: (shape) => set("player", p.id, "attrs", shape) });
+  }
+
   /** a big number: steps down and up, and the exact value in a field */
   function amount(kind, id, field, label, value, steps, money) {
     const show = (v) => (money ? ctx.ui.money(v, { full: true }) : fmt(v));
@@ -337,6 +344,7 @@ module.exports = function activate(ctx) {
         ...moreRows(p),
         slide("player", p, "rating", t("Rating", "Rating"), 40, top, t("Die Stärke im Spiel und in Rocket League", "The strength in the game and in Rocket League")),
         slide("player", p, "potential", t("Potenzial", "Potential"), 40, top, t("Bis wohin er sich entwickeln kann", "How far he can develop")),
+        ...attrRows(p),
         slide("player", p, "age", t("Alter", "Age"), 16, 40),
         slide("player", p, "form", t("Form", "Form"), -5, 5),
         slide("player", p, "morale", t("Moral", "Morale"), 0, 100),

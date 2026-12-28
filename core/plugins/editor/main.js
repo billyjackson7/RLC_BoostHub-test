@@ -58,7 +58,10 @@ module.exports = function activate(ctx) {
     career: E.statsOf(p.career),
     // his ranked MMR per mode, when ranked runs in this career (never the user's: that one is the "ranked" action)
     ranked: p.isUser ? null : mmrsOf(p.id),
+    // his six attributes: { shape: how far each is from his overall, edited } (plugin "attributes", null when it is off)
+    attrs: attributes() ? attributes().view(p) : null,
   });
+  const attributes = () => (ctx.services.has("attributes") ? ctx.services.get("attributes") : null);
   /** another player's ranked MMR: { [mode]: { mmr, tier, div } } or null */
   const mmrsOf = (id) => {
     const r = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
@@ -362,6 +365,14 @@ module.exports = function activate(ctx) {
       const r = rankedSvc();
       const out = p && !p.isUser && r && typeof r.setPlayerMmr === "function" ? r.setPlayerMmr(p.id, mode, Number(q.value)) : null;
       if (!out) return { ok: false, error: "ranked" };
+      return saved({ ok: true, player: playerOut(p) });
+    }
+    // the six attributes at once ({ off, def, ... }), or null: back to normal. The plugin "attributes" keeps them
+    if (kind === "player" && field === "attrs") {
+      const p = state.players.find((x) => x && x.id === Number(q.id));
+      const a = attributes();
+      if (!p || !a || !a.edit(p, q.value)) return { ok: false, error: "attributes" };
+      ctx.log.info(`editor: ${p.name} attributes ${q.value == null ? "back to normal" : JSON.stringify(a.view(p).shape)}`);
       return saved({ ok: true, player: playerOut(p) });
     }
     const v = E.valueFor(kind, field, q && q.value, { manager: isManager(state) });

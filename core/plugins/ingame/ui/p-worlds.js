@@ -128,6 +128,37 @@ module.exports = function activate(ctx) {
   const lineOf = (/** @type {any} */ p) => [p.rating != null ? p.rating : null, p.age ? t(L("{n} Jahre", "{n} years old"), { n: p.age }) : null, p.nation ? nation(p.nation) : null].filter((x) => x != null).join(" · ");
   const rename = () => T.write({ id: "world", type: "text", max: 40, label: L("Name der Welt", "World name"), value: W().world.name, set: (/** @type {string} */ v) => v && ((W().world.name = v), changed()) });
   const isPlayer = () => page.part === "players";
+  /** a player's six attributes in this world (plugin "attributes"), read as his page opens @type {{ ref: string, v: any } | null} */
+  let attrs = null;
+  const AT = () => (typeof RLC !== "undefined" && RLC.attributes && RLC.attributes.world) || null;
+  /** what is known of them; asks for them again when somebody else is shown or `bot` (his playstyle) changed */
+  function attrsOf(/** @type {string} */ ref, bot = "") {
+    if (!AT()) return null;
+    const id = `${ref}|${bot}`;
+    if (!attrs || attrs.ref !== id) {
+      attrs = { ref: id, v: attrs && attrs.ref.startsWith(ref + "|") ? attrs.v : null };
+      const mine = attrs;
+      AT().view(ref).then((/** @type {any} */ v) => {
+        if (attrs !== mine) return;
+        mine.v = v;
+        draw();
+      });
+    }
+    return attrs.v;
+  }
+  /** the values of a player's page @param {string} ref @param {string} [bot] */
+  function attrRows(ref, bot) {
+    const v = attrsOf(ref, bot);
+    return v
+      ? T.attrValues(v, v.rating, false, (/** @type {any} */ shape) => {
+          AT().set(ref, shape);
+          v.edited = !!shape;
+          if (shape) v.shape = shape;
+          else attrs = { ref: ref + "|~", v }; // worked out again; until then the rows stay (and the selection with them)
+          draw();
+        })
+      : [];
+  }
 
   async function findClub() {
     const items = W().base.flatMap((/** @type {any} */ r) => r.teams.map((/** @type {any} */ b) => ((v) => ({ id: b.name, title: v.name || b.name, find: `${b.name} ${v.abbrev} ${b.players.map((/** @type {any} */ p) => p.name).join(" ")}`, sub: r.name, group: r.id, art: () => crest(v), side: v.custom ? tag(L("Eigener", "Yours")) : null }))(viewOf(b.name))));
@@ -242,12 +273,12 @@ module.exports = function activate(ctx) {
       ...roster.map((/** @type {string} */ ref, /** @type {number} */ i) => {
         const p = call("wPlayerView", ref) || { name: "?" };
         return {
-          id: "s" + i, type: "go", art: face(p), label: p.name, sub: lineOf(p), side: p.made ? tag(L("Eigener", "Yours")) : undefined,
+          id: "s" + i, type: "go", art: face(p), label: p.name, sub: lineOf(p), side: p.made ? tag(L("Eigener", "Yours")) : AT() && AT().edited(ref) ? tag(L("Geändert", "Changed")) : undefined,
           more: () => ig.panel(null, show(face(p), p.name, lineOf(p))),
           run: async () => {
-            const k = await ctx.ui.choice({ title: p.name, text: lineOf(p), options: [{ label: L("Ersetzen", "Replace"), value: 1 }, p.made ? { label: L("Bearbeiten", "Edit"), value: 2 } : null, roster.length > min ? { label: L("Aus dem Kader nehmen", "Take out of the squad"), value: 3 } : null].filter(Boolean) });
+            const k = await ctx.ui.choice({ title: p.name, text: lineOf(p), options: [{ label: L("Ersetzen", "Replace"), value: 1 }, p.made || AT() ? { label: L("Bearbeiten", "Edit"), value: 2 } : null, roster.length > min ? { label: L("Aus dem Kader nehmen", "Take out of the squad"), value: 3 } : null].filter(Boolean) });
             if (k === 1) return choosePlayer(name, i);
-            if (k === 2) return page.open({ kind: "player", id: ref.slice(2), from: { kind: "club", name } });
+            if (k === 2) return page.open({ ...(p.made ? { kind: "player", id: ref.slice(2) } : { kind: "attrs", ref }), from: { kind: "club", name } });
             if (k === 3 && call("wDrop", name, i)) changed();
           },
         };
@@ -273,6 +304,13 @@ module.exports = function activate(ctx) {
     return { title: v.name || t(L("Club ohne Namen", "Unnamed club")), sub: [r.name, own ? t(L("Statt {club}", "In place of {club}"), { club: name }) : ""].filter(Boolean).join(" · "), ...T.values("we/club", items, null, ig.panel(null, h("div", { class: "wd-club" }, h("span", null, crest(v, true)), h("div", null, h("b", null, v.name || "–"), stars(base.stars))))) };
   }
 
+  /** the attributes of somebody who was not made here: the rest of him is the game's */
+  function attrsView(/** @type {string} */ ref) {
+    const p = call("wPlayerView", ref);
+    if (!p) return null;
+    return { title: p.name, sub: lineOf(p), ...T.values("we/attrs", attrRows(ref), null, ig.panel(null, show(face(p), p.name, lineOf(p)))) };
+  }
+
   function playerView(/** @type {string} */ id) {
     const w = W();
     const p = call("wMade", id);
@@ -295,6 +333,8 @@ module.exports = function activate(ctx) {
       { id: "rating", type: "num", min: 40, max: 99, step: 1, jump: 5, label: L("Rating", "Rating"), value: p.rating, fmt: String, set: (/** @type {number} */ n) => ((p.rating = n), p.potential != null && p.potential < n && (p.potential = n), changed()) },
       { id: "pot", type: "num", min: p.rating, max: 99, step: 1, jump: 5, label: L("Potenzial", "Potential"), value: p.potential == null ? p.rating : p.potential, sub: p.potential == null ? L("Automatisch: das Spiel schätzt es", "Automatic: the game estimates it") : "", fmt: (/** @type {number} */ n) => (p.potential == null ? "–" : String(n)), set: put("potential") },
       bots.length ? { id: "bot", type: "pick", label: L("Spielstil", "Playstyle"), about: L("Wie er im Match spielt.", "How he plays in a match."), value: p.bot || "", options: [{ value: "", label: t(L("Zufällig: {style}", "Random: {style}"), { style: auto ? call("wStyleText", auto.style) : "–" }) }, ...bots.map((/** @type {any} */ b) => ({ value: b.id, label: `${call("wStyleText", b.style)} · ${b.name}` }))], set: (/** @type {string} */ x) => (x ? (p.bot = x) : delete p.bot, changed()) } : null,
+      ...attrRows("c:" + id, `${p.bot || ""}|${p.name}|${p.rating}`),
+      AT() ? { id: "hm", head: L("Mehr", "More") } : null,
       {
         id: "photo", type: "go", art: face(v), label: L("Bild", "Picture"), sub: p.photo ? "" : L("Kein Bild", "No picture"),
         run: async () => {
@@ -371,7 +411,7 @@ module.exports = function activate(ctx) {
     parts: () => (!W() || sub ? [] : [...groups(), { id: "players", title: L("Eigene Spieler", "Your players"), badge: W().world.players.length || null }]),
     view(_, part) {
       if (!W()) return null;
-      const out = sub && sub.kind === "club" ? clubView(sub.name) : sub && sub.kind === "player" ? playerView(sub.id) : null;
+      const out = sub && sub.kind === "club" ? clubView(sub.name) : sub && sub.kind === "attrs" ? attrsView(sub.ref) : sub && sub.kind === "player" ? playerView(sub.id) : null;
       if (out) return out;
       if (part === "players") return madeView();
       return clubsView(W().base.find((/** @type {any} */ r) => r.id === part) || W().base[0]);
@@ -388,5 +428,5 @@ module.exports = function activate(ctx) {
   });
   /** a player opened from a club leads back to it */
   /** @type {any} */ let sub = null;
-  Object.defineProperty(page, "sub", { get: () => sub, set: (v) => (sub = v || (sub && sub.from) || null) });
+  Object.defineProperty(page, "sub", { get: () => sub, set: (v) => ((attrs = null), (sub = v || (sub && sub.from) || null)) });
 };

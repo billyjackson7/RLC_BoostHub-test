@@ -14,6 +14,11 @@
  *   - what he trained (the main side stores only that: "grown"),
  *   - for the user, who is no bot: how he really plays, from his goals, assists and saves against the league.
  * Nothing is stored for a player who never trained: the same player has the same shape in every career, old or new.
+ *
+ * Changed by hand (the career's editor, the World editor): the player carries his six offsets himself (p[EDITED]), and
+ * they stand in place of all of the above. They add up to zero like every shape, so an edit moves the balance and never
+ * the overall. On the player and not in the plugin's own data: so they are there in Kick Off, travel with a career
+ * played together, and go when he goes. A world file keeps them by name (WORLD, worldOf).
  */
 
 const KEYS = ["off", "def", "pas", "com", "dem", "mec"];
@@ -37,6 +42,11 @@ const HI = 99;
 const PLAYED = 8;
 const FULL_GAMES = 10;
 const POOL_GAMES = 5;
+
+/** the field of a player with values set by hand, and the one of a world file */
+const EDITED = "rlcAttrs";
+const WORLD = "attributes";
+const WORLD_MAX = 5000;
 
 const num = (/** @type {any} */ v) => typeof v === "number" && isFinite(v);
 const clamp = (/** @type {number} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => Math.max(lo, Math.min(hi, v));
@@ -65,6 +75,70 @@ function level(/** @type {number[]} */ v) {
     out = out.map((x) => clamp(x - mean, -MAX, MAX));
   }
   return out;
+}
+
+/** six offsets from anywhere (a save, a world somebody sent, the window), leveled, or null: not six numbers */
+function clean(/** @type {any} */ raw) {
+  if (!raw || typeof raw !== "object" || !KEYS.every((k) => num(raw[k]))) return null;
+  return round(level(KEYS.map((k) => clamp(raw[k], -MAX, MAX))));
+}
+const round = (/** @type {number[]} */ v) => /** @type {Record<string, number>} */ (Object.fromEntries(KEYS.map((k, i) => [k, Math.round(v[i] * 100) / 100 || 0]))); // (|| 0: no -0, a save has none)
+
+/** the lowest and the highest one value of a player can be set to */
+const range = (/** @type {number} */ rating) => [clamp(Math.round(rating) - MAX, LO, HI), clamp(Math.round(rating) + MAX, LO, HI)];
+
+/**
+ * One value set by hand: the other five give or take the difference in equal parts, so the overall stays.
+ * @param {Record<string, number>} shape @param {number} rating @param {string} key @param {number} value as shown (1..99)
+ */
+function shift(shape, rating, key, value) {
+  const at = KEYS.indexOf(key);
+  const v = KEYS.map((k) => (num(shape && shape[k]) ? shape[k] : 0));
+  if (at < 0 || !num(value)) return round(v);
+  const [lo, hi] = range(rating);
+  v[at] = clamp(Math.round(value), lo, hi) - Math.round(rating);
+  for (let left = -v.reduce((a, b) => a + b, 0), i = 0; Math.abs(left) > 1e-9 && i < 10; i++) {
+    const room = v.map((x, j) => (j !== at && (left > 0 ? x < MAX : x > -MAX) ? j : -1)).filter((j) => j >= 0);
+    if (!room.length) break;
+    const each = left / room.length;
+    for (const j of room) {
+      const x = clamp(v[j] + each, -MAX, MAX);
+      left -= x - v[j];
+      v[j] = x;
+    }
+  }
+  const out = round(v);
+  // what the rounding to hundredths left over goes to one of the five
+  const rest = Math.round(-KEYS.reduce((a, k) => a + out[k], 0) * 100) / 100;
+  const j = KEYS.find((k) => k !== key && Math.abs(out[k] + rest) <= MAX);
+  if (rest && j) out[j] = Math.round((out[j] + rest) * 100) / 100 || 0;
+  return out;
+}
+
+/** the name a world file keeps a player's values under: wherever he plays, however the name is written */
+function nameKey(/** @type {any} */ name) {
+  const s = String(name || "").trim().toLowerCase();
+  // (a name with no letter of ours in it keeps its own signs)
+  return s.normalize("NFD").replace(/[^a-z0-9]/g, "").slice(0, 40) || (s ? "~" + s.slice(0, 40) : "");
+}
+/** ... and one the world's owner made ("c:c12"): his name still changes while he is made */
+const MADE = /^c:c\d{1,6}$/;
+const refKey = (/** @type {any} */ ref, /** @type {any} */ name) => (MADE.test(String(ref)) ? String(ref) : nameKey(name));
+
+/**
+ * The values set by hand in a world, checked: they come from a file somebody may have sent. `made`: the ids of the
+ * players made for that world. null when there are none.
+ * @param {any} raw @param {Set<string>} made
+ */
+function worldOf(raw, made) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = [];
+  for (const [k, v] of Object.entries(raw).slice(0, WORLD_MAX)) {
+    if (MADE.test(k) ? !made.has(k.slice(2)) : !/^([a-z0-9]{1,40}|~[^\u0000-\u001f<>"]{1,40})$/.test(k)) continue;
+    const shape = clean(v);
+    if (shape) out.push([k, shape]);
+  }
+  return out.length ? Object.fromEntries(out) : null;
 }
 
 /** a player's numbers over his whole career: past seasons (career) and this one (season) */
@@ -120,6 +194,8 @@ function playedShape(/** @type {any} */ p, /** @type {ReturnType<typeof leagueTa
  * @returns {Record<string, number>}
  */
 function shapeOf(p, o = {}) {
+  const byHand = clean(p && p[EDITED]);
+  if (byHand) return byHand;
   const name = String((p && (p.name || p.id)) || "").trim().toLowerCase();
   let v = draw(name).map((x) => (x * OWN) / 1.2);
   if (o.user) v = playedShape(p, o.table || null);
@@ -130,7 +206,7 @@ function shapeOf(p, o = {}) {
   }
   const g = o.grown || {};
   v = level(v.map((x, i) => x + (num(g[KEYS[i]]) ? clamp(g[KEYS[i]], -GROWN_MAX, GROWN_MAX) : 0)));
-  return Object.fromEntries(KEYS.map((k, i) => [k, Math.round(v[i] * 100) / 100]));
+  return round(v);
 }
 
 /**
@@ -168,7 +244,7 @@ function mainOf(/** @type {string} */ style) {
 /** a share for a simulated game: who of a line-up gets a goal, an assist, a save (1 = as the game has it) */
 const weight = (/** @type {number} */ offset, /** @type {number} */ per) => Math.max(0.2, Math.exp((offset || 0) * per));
 
-const api = { KEYS, SHAPES, MAX, GROWN_MAX, hash, totalsOf, leagueTable, percentile, playedShape, shapeOf, valuesOf, grow, mainOf, weight };
+const api = { KEYS, SHAPES, MAX, GROWN_MAX, EDITED, WORLD, clean, range, shift, nameKey, refKey, worldOf, hash, totalsOf, leagueTable, percentile, playedShape, shapeOf, valuesOf, grow, mainOf, weight };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.attributesModel = api;
