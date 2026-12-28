@@ -164,6 +164,35 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual(held.of("Nico", 0, 0, 0), "tornado")
         self.assertIsNone(held.of("Paski | Tester", 0, 1500, 0), "another name is not his")
 
+    def test_cars_are_told_apart_by_where_they_are_not_by_name(self):
+        """in the game a team's crew bots carried each other's names: every relay pressed for another car"""
+        with tempfile.TemporaryDirectory() as box:
+            now = [1000.0]
+            held = I.Held(box, clock=lambda: now[0])
+            held.ask()
+            car = lambda name, x, kind: {"name": name, "team": 1, "x": x, "y": 0, "kind": kind, "own": "", "used": False}  # noqa: E731
+            cars = [R.Car(3, 1, x=0, name="A | Tester"), R.Car(4, 1, x=2500, name="B | Tester"), R.Car(0, 0, x=2500, name="C")]
+            self.plugin(box, 1000000.0, car("B", 20, "SpecialPickup_Swapper_TA"), car("A", 2600, "SpecialPickup_Tornado_TA"))
+            self.assertTrue(held.look())
+            held.pair(cars)
+            self.assertEqual(held.of("A | Tester", 1, 0, 0, 3), "swapper")
+            self.assertEqual(held.of("B | Tester", 1, 2500, 0, 4), "tornado")
+            # later, the cars side by side: that says nothing, what is known stays
+            now[0] += 5
+            self.plugin(box, 1005000.0, car("B", 20, ""), car("A", 100, "SpecialPickup_Tornado_TA"))
+            os.utime(os.path.join(box, "rumble.json"), ns=(1, 2))
+            self.assertTrue(held.look())
+            held.pair([R.Car(3, 1, x=90), R.Car(4, 1, x=30)])
+            self.assertEqual(held.of("A | Tester", 1, 0, 0, 3), "")
+            self.assertEqual(held.of("B | Tester", 1, 0, 0, 4), "tornado")
+            # an old file is not measured against where the cars are now
+            now[0] += 5
+            os.utime(os.path.join(box, "rumble.json"), ns=(1, 3))
+            held.look()
+            held.whose.clear()
+            held.pair(cars)
+            self.assertEqual(held.whose, {})
+
     def test_without_the_plugin_nothing_is_pressed(self):
         """no folder, an empty one (an older plugin), a file of an earlier match, half a file: no press, no error"""
         shot, car = (0, 3000, 100, 0, 0, 0), me(0, 2000)

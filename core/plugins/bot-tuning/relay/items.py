@@ -229,6 +229,8 @@ class Held:
         self.box, self.clock = box, clock
         self.asked = None
         self.looked, self.stamp, self.cars = -1.0, None, None
+        self.at = 0.0              # when the plugin wrote (ms)
+        self.whose = {}            # car index -> (its name in the file, how sure)
 
     def ask(self):
         """once, when the relay has its car: from then on the plugin writes"""
@@ -237,25 +239,52 @@ class Held:
             write_command(self.box, "rumble-items", {}, self.clock)
 
     def look(self):
+        """reads the file when it is new; True then"""
         now = self.clock()
         if not self.file or self.asked is None or 0.0 <= now - self.looked < self.EVERY:
-            return
+            return False
         self.looked = now
         try:
             stamp = os.stat(self.file).st_mtime_ns
             if stamp == self.stamp:
-                return
+                return False
             with open(self.file, encoding="utf-8") as f:
                 said = json.load(f)
             # (what an earlier match left behind says nothing about this one)
             self.cars = said.get("cars") if float(said.get("at", 0)) >= self.asked else None
+            self.at = float(said.get("at", 0))
             self.stamp = stamp
+            return bool(self.cars)
         except (OSError, ValueError, TypeError, AttributeError):
-            pass                                   # written this very moment: the next look
+            return False                           # written this very moment: the next look
 
-    def of(self, name, team, x, y):
+    def pair(self, cars):
+        """Which car is which in the file, by where they are: called when it has just been written. The names do not say it:
+        a team's crew bots can carry each other's in the game (seen 2026-12-28, one relay pressed for another car)."""
+        if self.clock() * 1000.0 - self.at > 400.0:
+            return
+        for team in (0, 1):
+            mine = [c for c in cars if c.team == team and not c.demolished]
+            for c in self.cars or ():
+                if c.get("team") != team or not c.get("name"):
+                    continue
+                near = sorted((math.hypot(m.x - c.get("x", 0), m.y - c.get("y", 0)), m.index) for m in mine)
+                if not near or near[0][0] > 700.0 or (len(near) > 1 and near[1][0] < 2.0 * near[0][0] + 300.0):
+                    continue                       # two cars close together say nothing
+                index = near[0][1]
+                name, sure = self.whose.get(index, ("", 0))
+                if name == c["name"]:
+                    self.whose[index] = (name, min(5, sure + 1))
+                else:
+                    self.whose[index] = (c["name"], 1) if sure <= 1 else (name, sure - 1)
+
+    def of(self, name, team, x, y, index=None):
         """the power-up of this car, "" for none, None when the plugin does not know it"""
         ours = [c for c in self.cars or () if c.get("team") == team]
+        known = [c for c in ours if index in self.whose and c.get("name") == self.whose[index][0]]
+        if len(known) == 1:
+            return "" if known[0].get("used") else kind_of(known[0].get("kind"), known[0].get("own", ""))
+        # not seen apart from the others yet: by the name
         # (a crew member's bot is "ikwy | Developer" for RLBot and "ikwy" in the game)
         same = [c for c in ours if fold(c.get("name", "")) == fold(name)] \
             or [c for c in ours if bare(c.get("name", "")) == bare(name) != ""]
@@ -278,22 +307,23 @@ class Hands:
     def update(self, world, own, players):
         pressed = {}
         self.held.ask()
-        self.held.look()
+        if self.held.look():
+            self.held.pair(world.cars)
         for index in own:
             if index >= len(players):
                 continue
             hand = self.hands.get(index)
             if hand is None:
                 hand = self.hands[index] = Hand(self.skill, self.seed * 31 + index)
-            pressed[index] = hand.press(self.item_of(players[index]), world, world.car(index))
+            pressed[index] = hand.press(self.item_of(players[index], index), world, world.car(index))
         self.pressed = pressed
 
-    def item_of(self, p):
+    def item_of(self, p, index=None):
         """what this car holds: by RLBot, should it ever say so, else by the plugin; "" when nobody says"""
         if p.rumble_item is not None:
             return p.rumble_item
         at = p.physics.location
-        return self.held.of(p.name, p.team, at.x, at.y) or ""
+        return self.held.of(p.name, p.team, at.x, at.y, index) or ""
 
     def down(self, index):
         return bool(self.pressed.get(index))
