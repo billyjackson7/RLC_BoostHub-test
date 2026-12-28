@@ -632,7 +632,7 @@ class Link:
                 if kind == "bye":
                     self.over = True
                 ours = framed(self.for_bot(body, kind))
-                if self.timed and kind == "packet":
+                if self.timed and kind == "packet" and self.brain.live:     # after the last whistle it answers at once
                     self.brain.rate.asked(L.clock())
                 if self.gate is None:
                     self.bot.sendall(ours)

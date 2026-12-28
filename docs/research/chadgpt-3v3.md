@@ -32,6 +32,18 @@ As it comes, its threads spin while they wait: `KMP_BLOCKTIME=0` and two threads
 processors it costs the same (0.41 to 0.54 cores). Every decision reads 160 to 320 MB of weights, so with several matches
 side by side it slowed to 17 to 25 ms. 602 MB on the disk.
 
+**In Rocket League** (same PC, RTX 5070 Laptop, 1920x1080, 28 December 2026, career match 3v3). At full power 359 fps with
+three Nextos, a cap outside the game, so nothing to compare there. With the game, the hub and all bots held to 4 logical
+processors, two runs each in turn:
+
+| opponents | fps | slowest 1 % |
+|---|---|---|
+| ChadGPT | 298 (1 min), 300 (1:45 min) | 171, 167 |
+| three Nextos | 324 (1 min), 301 (2 min) | 179, 166 |
+
+About 3 % less with ChadGPT, hardly more than the runs differ by themselves. A decision (the slowest tenth) took 14 to 16 ms
+at full power and 22 to 26 ms on the 4 processors. Not measured: without the RTX, a PC that is slow by itself.
+
 ## How strong it is
 
 On the hub's scale stock Nexto is 1.70; the numbers are log goal rates, so 0.7 more is twice the goals.
@@ -71,6 +83,20 @@ Same runs, share of the time with the ball in play:
 | Nexto with BoostHub's team rules | 2.9 % | 0.4 % | 3770 uu | 0.48 |
 
 It spreads better than bots left alone. BoostHub's team rules, which every usual bot has, already do most of that.
+
+## Seen in Rocket League
+
+A Bo3 of the career against All Gamers Global from the first kickoff to the last whistle: 3:7 and 2:14, with the player's
+car standing still, so two against three; it played with no delay, because its first match is judged by a guess. One
+program for the three cars in both games, game 2 started by itself, in another arena; no car of theirs stood still for
+longer than 0.3 s; names, kit, score line and quick chat as with every bot; their goals, assists, saves and shots are in the
+career. Found and fixed on the way:
+
+- RLBotServer groups the cars of a hivemind by name too, so three players started the program three times. Only the first
+  car's bot.toml has the command now.
+- After a series the program goes on running in the finished match and answers at once: only time in play is measured now.
+
+Not seen: the stand-ins in a real match (tested over sockets only), the scoreboard, a series against a person who plays.
 
 ## When it plays
 

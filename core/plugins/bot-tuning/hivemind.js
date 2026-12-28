@@ -77,6 +77,8 @@ const ENV = { KMP_BLOCKTIME: "0", OMP_WAIT_POLICY: "PASSIVE" };
 const TOO_SLOW_MS = 20;
 /** in a match: past this it is no top team any more, a little later it falls apart */
 const LATE_MS = 23;
+/** what a decision took in the first matches */
+const MATCH_MS = 15;
 /** answers a second (one car's) below which it missed decisions */
 const ANSWERS_MIN = 40;
 
@@ -152,9 +154,10 @@ function along(points, x) {
 }
 /**
  * What a decision will take in a match, before there was one, from its own test: with Rocket League beside it the slowest
- * tenth took 16 ms where the test on the idle PC had said 6 (28 December 2026). The match's own number replaces it.
+ * tenth took 14 to 16 ms, whether the test before had said 6, 9 or 16 (28 December 2026). The match's own number
+ * replaces it.
  */
-const expected = (ms) => (num(ms) && ms > 0 ? Math.min(TOO_SLOW_MS, ms * 2.5) : TOO_SLOW_MS);
+const expected = (ms) => (num(ms) && ms > 0 ? Math.min(TOO_SLOW_MS, Math.max(MATCH_MS, ms)) : TOO_SLOW_MS);
 /** the strongest it plays where a decision takes `ms` in a match */
 const nativeAt = (ms) => along(BY_MS, num(ms) && ms > 0 ? ms : TOO_SLOW_MS);
 

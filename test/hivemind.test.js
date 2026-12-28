@@ -55,8 +55,9 @@ test("strength: a weaker team sees the play later, never earlier; too weak or to
 });
 
 test("strength: before its first match a decision is expected to take longer than in its test", () => {
-  assert.equal(HM.expected(6), 15);
-  for (const ms of [12, 19, 30, null, undefined, 0]) assert.equal(HM.expected(ms), HM.TOO_SLOW_MS);
+  for (const ms of [6, 9, 15]) assert.equal(HM.expected(ms), 15);
+  assert.equal(HM.expected(17), 17);
+  for (const ms of [20, 30, null, undefined, 0]) assert.equal(HM.expected(ms), HM.TOO_SLOW_MS);
 });
 
 test("strength: a slower PC makes it weaker, so it is delayed less there, and past a point it does not play", () => {

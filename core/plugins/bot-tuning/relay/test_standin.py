@@ -199,6 +199,22 @@ class Team(unittest.TestCase):
         self.assertIn("ms", self.told)
         self.assertFalse([x for x in said if "instead" in x], said)
 
+    def test_only_time_in_play_is_measured(self):
+        spec = {"rules": {}, "team": {"load": 5}}
+        brain = B.Brain(spec, flat)
+        self.assertFalse(brain.live)
+        brain.own = {3, 4, 5}
+        moving = packet(5)
+        moving.balls[0].physics.velocity.x = 900.0
+        brain.server_message(flat.CorePacket(moving).pack())
+        self.assertTrue(brain.live)
+        over = packet(20)
+        over.match_info = flat.MatchInfo(seconds_elapsed=1.0, match_phase=flat.MatchPhase.Ended, frame_num=20)
+        brain.server_message(flat.CorePacket(over).pack())
+        for i in range(8):
+            brain.server_message(flat.CorePacket(over).pack())
+        self.assertFalse(brain.live, "after the last whistle nothing counts")
+
     def test_a_program_that_does_not_start_leaves_the_cars_to_the_usual_bots(self):
         s, inputs, said = self.run_team("crash", self.usual)
         self.assertEqual(inputs, {3: (0.5, 0.3, 0.1), 4: (0.5, 0.4, 0.1), 5: (0.5, 0.5, 0.1)}, "each knows only its own car")
