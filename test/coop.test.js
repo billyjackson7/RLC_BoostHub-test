@@ -1371,7 +1371,7 @@ test("coop link: the first 90 seconds from the kickoff on, piece by piece, for b
   const { Link } = require("../core/plugins/coop/link");
   let now = 1e12;
   const said = [];
-  const link = new Link({ port: 0, now: () => now, goAhead() {}, log: { info: (m) => said.push(m), warn() {}, debug() {} } });
+  const link = new Link({ port: 0, now: () => now, goAhead() {}, log: { info: (m) => /from the kickoff on, every/.test(m) && said.push(m), warn() {}, debug() {} } });
   assert.equal(link.kickoff("aabbccddeeff"), false, "nobody there");
   const from = { ip: "192.0.2.1", port: 7790 };
   link.peers.set("aabbccddeeff", { id: "aabbccddeeff", role: "friend", punch: [], until: 0, addr: from, heard: now, pingAt: now + 1e6, q: null });
@@ -1404,4 +1404,52 @@ test("coop link: the first 90 seconds from the kickoff on, piece by piece, for b
   now = again + 90000;
   link.tick();
   assert.match(said[1], /our own game 0\/12000 0\/12000 0\/12000 0\/0 /);
+});
+
+test("coop link: what ran in each piece of the first 90 seconds (issue 103): size, round trip, messages, this PC, lost packets", () => {
+  const { Link, T } = require("../core/plugins/coop/link");
+  let now = 1e12;
+  const said = [];
+  const link = new Link({ port: 0, now: () => now, goAhead() {}, log: { info: (m) => said.push(m), warn() {}, debug() {} } });
+  link.out = () => {};
+  link.sock = /** @type {any} */ ({});
+  const id = "aabbccddeeff";
+  const from = { ip: "192.0.2.1", port: 7790 };
+  const key = Buffer.alloc(32, 7);
+  link.peers.set(id, { id, id6: Buffer.from(id, "hex"), key, role: "friend", punch: [], until: 0, addr: from, heard: now, pingAt: now + 1e6, q: null });
+  const p = link.peers.get(id);
+  const at = now;
+  link.tick();
+  link.kickoff(id, "joining");
+  const data = Buffer.concat([Buffer.from("BH"), Buffer.from([T.DATA]), p.id6, Buffer.alloc(200)]);
+  const pong = (ping) => link.onPacket(link.sealed(p, T.PONG, { at: now, ping: now - ping }), { address: from.ip, port: from.port });
+  for (let ms = 100; ms < 90000; ms += 100) {
+    now = at + ms;
+    // our own game answers from 5 s on: what comes before that reaches no game
+    if (ms === 5000) (p.game = { send() {}, close() {} }), (p.gameFrom = { ip: "127.0.0.1", port: 1 });
+    link.onPacket(data, { address: from.ip, port: from.port });
+    link.ownPacket(p, 50);
+    if (ms === 6000) pong(70), pong(310);
+    if (ms === 11000) for (let i = 0; i < 50; i++) link.sendMsg(id, "car:p", { d: "x".repeat(900) });
+    // an address nobody proved: dropped, and until now without a word
+    if (ms === 21000) link.onPacket(data, { address: "192.0.2.9", port: 1 });
+    // this thread did not get the CPU for 2 s
+    if (ms % 300 === 0 && !(ms > 30000 && ms < 32000)) link.tick();
+  }
+  now = at + 90000;
+  link.tick();
+  const lines = said.filter((m) => /joining/.test(m));
+  assert.equal(lines.length, 2, "its own line, once");
+  const line = lines[1];
+  const list = (name) => line.split(name + " ")[1].split(";")[0].trim().split(" ");
+  assert.equal(list("the friend's game KB/s").length, 18);
+  assert.equal(list("the friend's game KB/s")[2], "2.0");
+  assert.equal(list("our own game KB/s")[2], "0.5");
+  assert.deepEqual(list("worst round trip ms").slice(0, 3), ["?", "310", "?"]);
+  const msgs = list("hub messages KB/s").map(Number);
+  assert.ok(msgs[2] > 8 && msgs[1] === 0 && msgs[3] === 0, msgs.join(" "));
+  const late = list("this link late by ms").map(Number);
+  assert.ok(late[6] >= 1500 && late[3] < 100, late.join(" "));
+  assert.deepEqual(list("game packets not passed on").slice(0, 6), ["49", "0", "0", "0", "1", "0"]);
+  assert.ok(!line.includes("192.0.2."), "no address in it");
 });

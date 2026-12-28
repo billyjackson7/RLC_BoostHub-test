@@ -1062,7 +1062,10 @@ module.exports = function activate(ctx) {
         report("stage", { stage: st });
         if (friend.q && friend.q.host === hostId) friend.q.phase = st === "playing" ? "playing" : "starting";
         pushView();
-        if (st === "kickoff") toFront("game", cup ? "own cup kickoff" : "own ranked kickoff");
+        if (st === "kickoff") {
+          toFront("game", cup ? "own cup kickoff" : "own ranked kickoff");
+          if (link) for (const f of friends) safe("kickoff", () => link.kickoff(f.link));
+        }
       },
       cancelled: () => run.cancelled || friend.qRun !== run,
       log,
@@ -1152,6 +1155,8 @@ module.exports = function activate(ctx) {
       pushView();
       return;
     }
+    // (the kickoff of this match is never said to us: the host is not the one we are paired with)
+    if (link) safe("kickoff", () => link.kickoff(j.link, "joining"));
     if (friend.q) friend.q.phase = "playing";
     tell(hostId, "q:run", { match: j.match, kind: "joined", name: r.name || "" });
     toFront("game", "friends' match");
