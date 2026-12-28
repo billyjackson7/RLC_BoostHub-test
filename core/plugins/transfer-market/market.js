@@ -236,7 +236,7 @@ function change(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */
   const where = abroad ? Object.keys(TIER).filter((k) => k !== club.region) : [club.region];
   for (const p of where.flatMap((k) => w.around(k, home))) {
     const r = num(p.rating);
-    if (r < lo || r > hi || p.teamId === club.id || p.teamId < -1 || x.off(p)) continue;
+    if (r < (abroad ? lo - 3 : lo) || r > hi || p.teamId === club.id || p.teamId < -1 || x.off(p)) continue;
     const seller = p.teamId >= 0 ? w.byId.get(p.teamId) : null;
     if (p.teamId >= 0 && (!seller || seller.id === s.userTeamId || !x.manages(seller))) continue;
     if (abroad && num(p.age) > 21) continue;
@@ -245,10 +245,12 @@ function change(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */
       const has = w.info(seller);
       const starts = has.line.includes(p);
       const wants = num(data.wants[seller.id]);
-      // a club lets a starter go when it wants to change anyway, he wants out, or the buyer is a step up
-      if (starts && !p.wantsOut && !wants && (x.how.get(seller.id) === "good" || me.strength < has.strength + 2)) continue;
+      // a club lets a starter go when it wants to change anyway, he wants out, or the buyer is a step up; a much stronger
+      // club from abroad gets a talent of any club, for more money
+      const far = abroad && me.strength >= has.strength + 4;
+      if (starts && !p.wantsOut && !wants && !far && (x.how.get(seller.id) === "good" || me.strength < has.strength + 2)) continue;
       if (has.squad.length <= 3) continue; // three have to be left, today too
-      price = !starts || wants || p.wantsOut ? 0.9 : 1.25;
+      price = !starts || wants || p.wantsOut ? 0.9 : far ? 1.5 : 1.25;
       if (num(p.contractSeasons) <= 1) price *= 0.7;
     }
     list.push({ p, seller, price, v: r + Math.max(0, 21 - num(p.age)) * 0.6 - (seller ? 1.5 - 2 * aim : 0) + x.rand() * 5 });
