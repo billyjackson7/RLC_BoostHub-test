@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Ranks of the time, clan tags for every team, sturdier bots and more** *(built, not released; tests and the plugin's self test pass; not seen in Rocket League yet)*
+**Ranks of the time, clan tags for every team, sturdier bots and more** *(released in v0.3.0-beta.31; tests and the plugin's self test pass; most of it seen in Rocket League. Not seen there yet: a match of an event with a changed format, the heatmap of the analysis, the lively transfer market, moving decals in co-op)*
 - **Two menu designs, your choice.** "Standard" is the menu as you know it and stays the default. "Broadcast" is made by slipz: all menus along the top, tiles on the first screen and the week at a glance. At the first start of this version you are asked once, later you change it in the settings. Only the menu loads again for it, and only the chosen one is loaded.
 - **The menu runs in a window too** (issue 100): without the menu inside Rocket League, the hub shows the same menu in a window of its own, with everything it can do, the career together included. The old window is still there as a choice.
 - **One button for the browser:** B on the keyboard, View on an Xbox controller, the touchpad or Create on a PlayStation controller. It opens and closes it, and its hint looks like all the others now. Alt+B did nothing inside Rocket League before.
@@ -25,6 +25,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **The first kickoff waits up to 45 seconds** for bots that take long to load. Press again after 10 seconds to start without them.
 - **An empty message no longer switches off** how a bot plays in the team for the rest of the match, and logs/bots-relay.log says who closed a bot's connection.
 - **Edit the six attributes of a player** (poggerinho, issue 135), with a slider for each, in the World editor and in the editor of a running career. Whoever you do not touch stays as he is.
+- **Rumble in ranked** (issue 130): 3v3 with its own MMR and ranks on the new page "Extra modes". The bots hold and use their power-ups; in a test match they used 74 % of what they got.
 - **Change the format of the big events** (issue 146): Opens, Majors, Last Chance Qualifier, World Championship and Esports World Cup can have groups, Swiss, a knockout or an upper and lower bracket, with your own playoffs, series lengths and number of teams (Season, "Formats"). Places per region at the Majors, Worlds and the EWC are set by hand or go by strength. From now on or from the next season on; events already drawn never change, and one press brings the RLCS format back. In RLCS History too.
 - **Analysis** (Stats, issue 149): the last five matches with shots, goals, saved and missed, the club against its region, every player and five comparisons as charts. In a manager career your data analyst opens it.
 - **Talk it through with your assistant coach:** after a series he says what stands out, and one suggestion is done with one press.
@@ -36,6 +37,8 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **The other clubs' transfer market is alive** (mafe, issue 147): disappointing teams rebuild, successful ones stay together, clubs use their money, and a move to another region needs a reason: more wage, a stronger club or a place in the team.
 - **New organisations** (issue 148) buy up-and-coming teams or come in for clubs that stop. Clubs you made or changed by hand never close.
 - Both are on in new careers. A career that is already running keeps the market it had until you switch, a mail tells you where (Settings, Tournaments & world).
+- A mail sums up which organisations came and went in the summer.
+- **Fix:** a club that ended keeps its last season, region and points in its profile and in the archive.
 - **Fix:** a club closed in the editor no longer gets a new budget every summer or bids for your players.
 - **Quick chat with "V1 to V3 as in the original"** (jalon, issue 127): a switch of its own under that setting, off by default. The bots play exactly as RL Career Hub makes them and still write in the chat, and they answer yours.
 - **No more results that cannot be** (poggerinho, issue 134): with "Set result" and "Sim the rest" nobody assists their own goal, a team has no more assists than goals, and saves count as shots of the other side. Your own numbers stay as you entered them.
@@ -1762,6 +1765,47 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game.
+
+---
+
+## [0.3.0-beta.31] – Two menus, moving decals, your own event formats, Rumble and more (2026-12-29)
+
+**New**
+- **Two menus to choose from:** "Standard" is the menu you know and stays the default. "Broadcast" is made by slipz. You are asked once, later you change it in the settings.
+- **The menu in a window too,** with everything it can do, for everybody who plays without the menu inside Rocket League.
+- **Decals can move:** nine effects on the new page "Animation" in the decal editor, with templates. Team mates and friends with this version see them too.
+- **Change the format of the big events:** Opens, Majors, LCQ, Worlds and EWC with your own groups, bracket, playoffs, series lengths, number of teams and places per region.
+- **Rumble in ranked:** 3v3 with its own MMR and ranks, on the new page "Extra modes". The bots know how to use their power-ups.
+- **Analysis for your club** (Stats): your last matches in numbers and charts. After a series your assistant coach tells you what stands out. (poggerinho)
+- **Staff and loans:** three candidates to choose from, contracts, and experience that grows. First-team players can go on loan too. (poggerinho)
+- **RLCS History has the ranks of its time:** Prospect to Grand Champion in 2016, Supersonic Legend only since the game is free. (Will, Mr Figg)
+- **Edit the six attributes** of every player, in the World editor and in a running career. (poggerinho)
+- **The other clubs' transfer market is alive:** disappointing teams rebuild, clubs use their money, and new organisations come in. On in new careers; in a running one you switch it on. (mafe)
+- **Every player wears the clan tag of their team,** and a transfer changes it at once.
+- **Rank S in 6Mans** with a big club's contract.
+- **One button for the browser:** B on the keyboard, View on an Xbox controller, the touchpad on a PlayStation controller.
+- **Open replays:** a button on the Clips page opens the folder with your replays. (Will)
+
+**New switches, all off until you want them**
+- **Well-rehearsed teams:** strong 3v3 opponents who have been together for long play as one, with ChadGPT 3v3 by Cosmic Skye. You fetch it yourself (272 MB). (Mr Figg)
+- **Louder crowd at LAN events,** or a crowd only there. (jalon)
+- **Your own AI in the stream chat:** viewers answer what you write and know the score.
+- **Quick chat with "V1 to V3 as in the original" bots.** (jalon)
+- **Strong season reset:** nobody starts a 2v2 or 3v3 season above about 1660 MMR. (jalon)
+
+**Fixed**
+- **Bots that crash while starting,** often in the second game of a series: BoostHub starts them again by itself. The first kickoff waits up to 45 seconds for bots that load slowly.
+- **Crew members in one team** no longer swap names in Rocket League, and goals go to the right one.
+- **The D-pad works again in the plain RL Career Hub,** and nothing of BoostHub stays on its matches.
+- **Set result and Sim the rest** no longer give results that cannot be. (poggerinho)
+- **Clip sounds** no longer go on after you left the clip.
+- **Road to Pro:** prize money, bonuses and signing grants go into your wallet, and cups share out their prize by place. (slipz)
+
+**Good to know**
+- Part of this update is the plugin for Rocket League. Close Rocket League, start BoostHub once and then play.
+- If you play together, everybody needs this version.
+
+Thanks to slipz for the ideas and the first version of many of these.
 
 ---
 

@@ -2,7 +2,7 @@
   "id": "clips",
   "name": "Clips & Montagen",
   "title": { "de": "Clips & Montagen", "en": "Clips & montages" },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": {
     "de": "Nimmt auf Wunsch deine Matches in Rocket League im Hintergrund auf, behält Tore, Paraden und Zerstörungen als kurze Clips und schneidet daraus Montagen als Videodatei. Alles bleibt auf deinem PC.",
     "en": "Records your matches in Rocket League in the background if you want, keeps goals, saves and demolitions as short clips and cuts them into montages as a video file. Everything stays on your PC."
