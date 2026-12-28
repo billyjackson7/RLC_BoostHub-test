@@ -251,6 +251,11 @@ test("free decals: Apex comes with BoostHub for everybody, whole, and goes when 
   assert.equal(designs.shipped(home).length, fs.readdirSync(home).length, "none is left out");
   assert.ok(apex.thumb() && apex.share(), "the lists and a friend without it have a picture");
   assert.ok(wraps.isWebp(apex.share()));
+  // every free one is whole, and nobody has it twice who also redeemed a code for it
+  const free = designs.shipped(home);
+  assert.deepEqual(free.map((d) => d.name), ["Apex", "Yozakura"]);
+  for (const d of free) assert.ok(d.anim && d.thumb() && wraps.isWebp(d.share()) && d.rld().toString("latin1", 0, 4) === "RLD1", d.name);
+  assert.equal(wraps.create({ dir, log: quiet, gifts: () => [...free, ...free] }).list().length, free.length);
 
   // the plugin tells the garage, on a player's PC, and takes it back
   const folders = new Set();
