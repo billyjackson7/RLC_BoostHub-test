@@ -51,6 +51,8 @@
 #include "depth.h"
 #include "util.h"
 #include "freeze.h"
+#include "anim.h"
+#include "anim_gpu.h"
 
 #include <process.h>
 
@@ -2036,6 +2038,120 @@ static void testWraps() {
 	CHECK(!wraps::compose(f, &skin, false).ok);
 }
 
+/** decals that move: the recipe file, its limits, the car's map (core side: test/car-presets-decal-anim.test.js) */
+static void testMovingDecals() {
+	const auto file = [](const std::string& json, uint32_t side, std::vector<uint8_t> masks) {
+		std::vector<uint8_t> f(12);
+		const uint32_t n = static_cast<uint32_t>(json.size());
+		memcpy(f.data(), "RLA1", 4), memcpy(f.data() + 4, &side, 4), memcpy(f.data() + 8, &n, 4);
+		f.insert(f.end(), json.begin(), json.end());
+		f.insert(f.end(), masks.begin(), masks.end());
+		return f;
+	};
+	std::vector<uint8_t> masks(64 * 64 * 4);
+	for (size_t i = 3; i < masks.size(); i += 4) masks[i] = 255;
+	masks[(10 * 64 + 20) * 4 + 2] = 255, masks[(30 * 64 + 5) * 4 + 1] = 9;  // the first track at 20, 10, the second at 5, 30
+	const std::string two = R"({"v":1,"tracks":[{"fx":"flow","speed":50,"dir":"up","scale":200,"strength":40,"phase":0.25,"colours":["#ff0000","#00ff00","#0000ff"],"loop":6},{"fx":"pulse"}]})";
+	anim::Moves m = anim::read(file(two, 64, masks));
+	CHECK(m.any() && m.why.empty() && m.tracks.size() == 2);
+	CHECK(m.box[0] == 5 && m.box[1] == 10 && m.box[2] == 21 && m.box[3] == 31);
+	const anim::Track& a = m.tracks[0];
+	CHECK(a.fx == 1 && a.shape && a.scale == 2.f && a.strength == .4f && a.dir == 2.f && a.colours[1][1] == 1.f && a.colours[2][2] == 1.f);
+	CHECK(a.at(0) == .25f && std::fabs(a.at(3) - .5f) < 1e-6f && std::fabs(a.at(12.0 * 1e6 + 3) - .5f) < 1e-5f && a.at(-1) >= 0.f && a.at(-1) < 1.f);
+	CHECK(m.tracks[1].fx == 2 && !m.tracks[1].shape && m.tracks[1].loop == 2.8f && std::fabs(m.tracks[1].strength - .7f) < 1e-6f);
+
+	// whatever it says: within the limits, and nothing flashes more than three times a second
+	const anim::Moves wild = anim::read(file(R"({"tracks":[{"fx":"pulse","speed":1e30,"loop":0,"strength":-4,"phase":"x","colours":[5]},{"fx":"rm -rf"},{"fx":"flow","dir":"down","scale":0},{"fx":"flow"}]})", 64, masks));
+	CHECK(wild.tracks.size() == 3 && wild.tracks[1].fx == 0 && wild.tracks[2].dir == 3.f && wild.tracks[2].scale == .25f);
+	CHECK(2 * wild.tracks[0].speed / 100 / wild.tracks[0].loop <= 3.f && wild.tracks[0].strength == 0.f && wild.tracks[0].colours[0][0] == 1.f);
+
+	// no shape of the car: only what needs none moves
+	anim::Moves flat = m;
+	anim::withMap(flat, nullptr);
+	CHECK(flat.any() && flat.tracks[0].fx == 0 && flat.tracks[1].fx == 2);
+	anim::Moves none = anim::read(file(R"({"tracks":[{"fx":"flow"}]})", 64, masks));
+	anim::withMap(none, nullptr);
+	CHECK(!none.any() && !none.why.empty());
+
+	for (const auto& bad : {std::vector<uint8_t>(), std::vector<uint8_t>(12), file("{", 64, masks), file("[]", 64, masks), file(R"({"tracks":[]})", 64, masks), file(R"({"tracks":[{"fx":"new"}]})", 64, masks), file(two, 65, masks), file(two, 0xFFFFFFFF, masks)}) {
+		const anim::Moves x = anim::read(bad);
+		CHECK(!x.any() && !x.why.empty());
+	}
+	CHECK(!anim::read(file(two, 64, std::vector<uint8_t>(64 * 64 * 4))).any());
+
+	std::vector<uint8_t> map(12 + 64 * 64 * 8);
+	const uint32_t side = 64;
+	memcpy(map.data(), "RLM1", 4), memcpy(map.data() + 4, &side, 4), memcpy(map.data() + 8, &side, 4);
+	CHECK(anim::readMap(map) && anim::readMap(map)->side == 64);
+	map.pop_back();
+	CHECK(!anim::readMap(map) && !anim::readMap({}));
+
+	// the same noise as the editor's (decal-fx.js): FNV-1a over its bytes
+	uint32_t h = 2166136261u;
+	for (uint16_t v : anim::noiseBox())
+		for (uint32_t b : {v & 255u, static_cast<uint32_t>(v >> 8)}) h = (h ^ b) * 16777619u;
+	CHECK(h == 946281788u);
+
+	// the shader both sides share, with the words of this one; and a design's own text
+	const auto shader = anim::program();
+	CHECK(shader->ok());
+	if (!shader->ok()) std::printf("%s\n", shader->why.c_str());
+	anim::Design d;
+	d.text = "vec3 design(vec2 uv, float at, float soft) { float v = 0.0; for (int i = 0; i < 3; i++) v += fxNoise(vec3(uv * float(i + 1) * 8.0, at)); return mix(fxMap0(uv).rgb, fxPoint4(uv).rgb + fxWrap2(uv * 3.0).rgb, v / 3.0 + 0.0 * fxAngle(uv.y, uv.x) * soft); }";
+	CHECK(anim::program(d)->ok());
+	d.text = "vec3 design(vec2 uv, float at, float soft) { return nothing; }";
+	CHECK(!anim::program(d)->ok() && anim::program(d)->why.find("nothing") != std::string::npos);
+
+	// a design's file: its head, its text, its pictures, nothing missing and nothing behind
+	const auto design = [](const std::string& head, const std::string& text, size_t bytes) {
+		std::vector<uint8_t> f{'R', 'L', 'D', '1'};
+		for (const std::string* s : {&head, &text}) {
+			const uint32_t n = static_cast<uint32_t>(s->size());
+			f.insert(f.end(), reinterpret_cast<const uint8_t*>(&n), reinterpret_cast<const uint8_t*>(&n) + 4);
+			f.insert(f.end(), s->begin(), s->end());
+		}
+		f.resize(f.size() + bytes);
+		return f;
+	};
+	const std::string head = R"({"v":1,"side":1024,"loop":5,"maps":[{"side":512,"kind":"rgba16"},{"side":512,"kind":"rgba8"}]})";
+	const size_t both = 512 * 512 * 12;
+	anim::Moves own = anim::readDesign(design(head, "x", both));
+	CHECK(own.any() && own.design->side == 1024 && own.design->images.size() == 2 && own.design->images[0].bytes1 == 8 && own.design->images[1].bytes1 == 4 && std::fabs(own.design->at(12.5) - .5f) < 1e-6f);
+	anim::withMap(own, nullptr);
+	CHECK(own.any());
+	for (const auto& bad : {design(head, "x", both - 1), design(head, "x", both + 1), design(head, "", both), design("{}", "x", 0), std::vector<uint8_t>{'R', 'L', 'D', '1', 255, 255, 255, 255, 0, 0, 0, 0, 0}}) CHECK(!anim::readDesign(bad).any());
+
+	// the player's own picture as a tile stands behind the masks
+	std::vector<uint8_t> more = masks;
+	more.resize(masks.size() + 256 * 256 * 4, 7);
+	const anim::Moves tiled = anim::read(file(R"({"tile":256,"tracks":[{"fx":"pattern","tile":"picture","dir":"grow"}]})", 64, more));
+	CHECK(tiled.any() && tiled.tileSide == 256 && tiled.tile.size() == 256 * 256 * 4 && tiled.tracks[0].tile == 5 && tiled.tracks[0].dir == 5.f);
+	CHECK(!anim::read(file(R"({"tile":512,"tracks":[{"fx":"pattern"}]})", 64, more)).any());
+	// the colours that wander do so everywhere at once on a car without a shape
+	anim::Moves wander = anim::read(file(R"({"tracks":[{"fx":"shift"}]})", 64, masks));
+	anim::withMap(wander, nullptr);
+	CHECK(wander.any() && wander.tracks[0].whole);
+
+	// what a PC can bear: twice in a row too much is one step down, one bad moment is none
+	anim::Budget b;
+	CHECK(!b.hear(9, 100) && !b.hear(9, 300) && !b.hear(1, 300) && !b.hear(9, 300) && b.level() == 0);
+	CHECK(b.hear(9, 300) && b.level() == 1 && !b.hear(9, 300) && b.hear(9, 300) && b.level() == 2);
+	b.hear(9, 300), b.hear(9, 300), b.hear(9, 300), b.hear(9, 300);
+	CHECK(b.level() == 3);
+
+	const std::vector<uint8_t> four{0, 0, 0, 0, 4, 8, 12, 255, 4, 8, 12, 255, 8, 16, 24, 255};
+	CHECK(wraps::halved(four, 2).size() == 4 && wraps::halved(four, 2)[1] == 8 && wraps::halved(four, 3) == four);
+
+	// a look names the two files; without them the decal stands still, as before
+	const wraps::Pair p = wraps::read(Json::parse(R"({"blue":{"hash":"0123456789abcdef0123","file":"a","body":23,"anim":"b","map":"c"},"orange":{"hash":"0123456789abcdef0123","file":"a","body":23}})"));
+	CHECK(p.side[0].anim == "b" && p.side[0].map == "c" && p.side[1].anim.empty() && p.side[0].key() != p.side[1].key() && !(p.side[0] == p.side[1]) && p.key() == "0123456789abcdef0123|0123456789abcdef0123");
+	wraps::Skin skin;
+	skin.mask.w = skin.mask.h = 4, skin.mask.bytes.assign(4 * 4 * 4, 0);
+	CHECK(wraps::paintOf(&skin, false).size() == 1024 * 1024 && wraps::paintOf(&skin, false)[5000] == 0 && wraps::paintOf(&skin, true).empty() && wraps::paintOf(nullptr, false).empty());
+	skin.mask.bytes.assign(4 * 4 * 4, 255);
+	CHECK(wraps::paintOf(&skin, false)[5000] == 255);
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -2065,6 +2181,7 @@ int main(int argc, char** argv) {
 	testMatchLength();
 	testBotNames();
 	testWraps();
+	testMovingDecals();
 	{
 		for (auto code : {"int","rus","deu","fra","esn","ita","ptb","pol","jpn","kor","trk"})
 			CHECK(quickWords(code).size() == 25);

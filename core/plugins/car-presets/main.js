@@ -28,6 +28,7 @@ const bakkes = require("./bm");
 const wrapsMain = require("./wraps-main");
 const matesMain = require("./mates");
 const bodyMesh = require("./body-mesh");
+const decalMap = require("./decal-map");
 
 module.exports = function activate(ctx) {
   const log = ctx.log;
@@ -252,7 +253,7 @@ module.exports = function activate(ctx) {
       }
     }
     if (!preset && !kit) return NOTHING;
-    const sig = JSON.stringify([preset, kit, ctx.settings.get("body") !== false]);
+    const sig = JSON.stringify([preset, kit, ctx.settings.get("body") !== false, ctx.settings.get("decalMotion")]);
     if (sig !== free.sig || Date.now() - free.at > 30000) free = { sig, look: encodeLook(preset, kit), at: Date.now() };
     return free.look;
   }
@@ -260,6 +261,7 @@ module.exports = function activate(ctx) {
   // ---------------------------------------------------------------- decals of your own, and what the team drives
 
   const ownDecals = wrapsMain(ctx, {
+    mapOf: (body) => mapOf(body),
     // a decal was painted on or renamed: the cars that wear it get the new picture with the next look
     changed: () => {
       free = { sig: "", look: NOTHING, at: 0 };
@@ -292,7 +294,7 @@ module.exports = function activate(ctx) {
     const theirs = preset && preset.colors && livery && Array.isArray(livery.primary) ? { primary: livery.primary, secondary: Array.isArray(livery.secondary) ? livery.secondary : null } : null;
     const own = theirs ? { blue: { items: {}, colors: theirs, wheelTeam: 0 } } : null;
     const lo = model.loadoutFor(preset, { cat: c, own, kit, drivenBody: Number(body) || 0, wrapFits: ownDecals.fits });
-    return lo ? { code: lk.encode(lo), wrap: ownDecals.refs(lo.wraps), bare: lo.bare || null } : NOTHING;
+    return lo ? { code: lk.encode(lo), wrap: ownDecals.refs(lo.wraps, false), bare: lo.bare || null } : NOTHING;
   }
   const mates = matesMain(ctx, {
     isCareer,
@@ -308,7 +310,42 @@ module.exports = function activate(ctx) {
     const crew = d.crew || { all: null, players: {} };
     return { all: crew.all, squad: mates.squad(state).map((p) => ({ ...p, set: crew.players[p.id] || null, preset: (model.crewPreset(d, p.id) || {}).id || null })) };
   };
-  // the shape of a car for the decal editor, read from the player's own Rocket League when it is asked for
+  /** the shape of a car (body-mesh.js) out of the player's own Rocket League, or null: { mesh, file } */
+  function shapeOf(body) {
+    const req = game("require");
+    const reader = typeof req === "function" ? req("./boards/rlpkg") : null;
+    const dir = cookedDir();
+    const name = (bm && bm.thumbOf(body)) || (body === 23 ? "Body_Octane_T" : body === 4284 ? "Body_Grain_T" : body === 403 ? "Body_MuscleCar_T" : "");
+    const file = reader && dir && name ? bodyMesh.fileOf(fs.readdirSync(dir), name) : null;
+    return file ? { file: path.join(dir, file), read: () => bodyMesh.read(reader, path.join(dir, file)) } : null;
+  }
+  /** the car's map for decals that move (decal-map.js), as a file; "" when Rocket League keeps the shape to itself */
+  const maps = new Map();
+  function mapOf(body) {
+    if (maps.has(body)) return maps.get(body);
+    let out = "";
+    try {
+      const s = shapeOf(body);
+      if (!s) return ""; // asked again: Rocket League's folder or the item list may come later
+      const at = fs.statSync(s.file);
+      const box = path.join(ctx.filesDir, "decals", "game");
+      const to = path.join(box, `car-${body}-${at.size.toString(36)}-${Math.round(at.mtimeMs).toString(36)}.rlm`);
+      if (!fs.existsSync(to)) {
+        const m = s.read();
+        if (m) {
+          fs.mkdirSync(box, { recursive: true });
+          fs.writeFileSync(to + ".tmp", decalMap.carMap(m.skin));
+          fs.renameSync(to + ".tmp", to);
+        }
+      }
+      out = fs.existsSync(to) ? to : "";
+    } catch (e) {
+      log.info(`the map of car ${body} is not to be had: ${(e && e.message) || e}`);
+    }
+    maps.set(body, out);
+    return out;
+  }
+  // the shape of a car for the decal editor, read when it is asked for
   let shape = { body: 0, data: null };
   ctx.actions.register(
     "bodyMesh",
@@ -318,12 +355,8 @@ module.exports = function activate(ctx) {
       if (shape.body === body) return shape.data;
       let data = null;
       try {
-        const req = game("require");
-        const reader = typeof req === "function" ? req("./boards/rlpkg") : null;
-        const dir = cookedDir();
-        const name = (bm && bm.thumbOf(body)) || (body === 23 ? "Body_Octane_T" : body === 4284 ? "Body_Grain_T" : body === 403 ? "Body_MuscleCar_T" : "");
-        const file = reader && dir && name ? bodyMesh.fileOf(fs.readdirSync(dir), name) : null;
-        if (file) data = bodyMesh.forWindow(bodyMesh.read(reader, path.join(dir, file)));
+        const s = shapeOf(body);
+        if (s) data = bodyMesh.forWindow(s.read());
       } catch (e) {
         log.info(`the shape of car ${body} is not to be had: ${(e && e.message) || e}`);
       }

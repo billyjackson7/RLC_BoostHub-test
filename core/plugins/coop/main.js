@@ -856,6 +856,10 @@ module.exports = function activate(ctx) {
     mine: lookOf,
     small: (hash) => (decalsSvc() ? safe("decal", () => decalsSvc().small(hash), null) : null),
     have: (hash) => (decalsSvc() ? safe("decal", () => decalsSvc().fileOf(hash), null) : null),
+    motion: (hash, body, mine) => {
+      const s = decalsSvc();
+      return s && typeof s.motion === "function" ? safe("decal", () => s.motion(hash, body, mine), {}) : {};
+    },
     take: (hash, data) => (decalsSvc() ? Promise.resolve(safe("decal", () => decalsSvc().take(hash, data), null)) : Promise.resolve(null)),
     show: (list, o) => {
       const bm = bmSvc();

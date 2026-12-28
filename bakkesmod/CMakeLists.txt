@@ -54,13 +54,32 @@ add_library(rlcc_core STATIC
   src/depth_fit.cpp
   src/gamemenu.cpp
   src/titlefx.cpp
-  src/wraps.cpp)
+  src/wraps.cpp
+  src/anim.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
-add_executable(rlcc_selftest test/selftest.cpp src/freeze.cpp)
-target_link_libraries(rlcc_selftest PRIVATE rlcc_core)
+add_executable(rlcc_selftest test/selftest.cpp src/freeze.cpp src/anim_gpu.cpp)
+target_include_directories(rlcc_selftest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(rlcc_selftest PRIVATE rlcc_core d3d11)
 
 # ---------------------------------------------------------------- the plugin
+# the effects of moving decals: the text the editor's shader is made of, too, stands once, in decal-fx.js. A compiler
+# takes no string longer than 16 KB: every function is one of its own
+set(DECAL_FX "${CMAKE_CURRENT_SOURCE_DIR}/../core/plugins/car-presets/decal-fx.js")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DECAL_FX}")
+file(READ "${DECAL_FX}" FX_TEXT)
+string(REPLACE "\r\n" "\n" FX_TEXT "${FX_TEXT}")
+string(FIND "${FX_TEXT}" "/*FX-BEGIN*/ `" FX_FROM)
+string(FIND "${FX_TEXT}" "` /*FX-END*/" FX_TO)
+if(FX_FROM LESS 0 OR FX_TO LESS FX_FROM)
+  message(FATAL_ERROR "The effects were not found in ${DECAL_FX}.")
+endif()
+math(EXPR FX_FROM "${FX_FROM} + 14")
+math(EXPR FX_LENGTH "${FX_TO} - ${FX_FROM}")
+string(SUBSTRING "${FX_TEXT}" ${FX_FROM} ${FX_LENGTH} FX_TEXT)
+string(REPLACE "\n\n" "\n)FX\"\nR\"FX(\n" FX_TEXT "${FX_TEXT}")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/decal_fx.inc" CONTENT "R\"FX(\n${FX_TEXT})FX\"\n" @ONLY)
+
 option(RLCC_PLUGIN "Build the BakkesMod plugin (needs the BakkesMod SDK)" ON)
 if(RLCC_PLUGIN)
   if(NOT EXISTS "${BAKKESMOD_SDK}/include/bakkesmod/plugin/bakkesmodplugin.h")
@@ -79,6 +98,8 @@ if(RLCC_PLUGIN)
     src/dump.cpp
     src/live.cpp
     src/wraps_game.cpp
+    src/anim_gpu.cpp
+    src/anim_game.cpp
     src/pictures_game.cpp
     src/showroom.cpp
     src/showroom_ui.cpp
@@ -114,7 +135,7 @@ if(RLCC_PLUGIN)
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_widgets.cpp)
-  target_include_directories(RLCareerCore PRIVATE src "${IMGUI_DIR}" "${BAKKESMOD_SDK}/include")
+  target_include_directories(RLCareerCore PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated" "${IMGUI_DIR}" "${BAKKESMOD_SDK}/include")
   target_link_libraries(RLCareerCore PRIVATE rlcc_core "${BAKKESMOD_SDK}/lib/pluginsdk.lib" Xinput d3d11)
   set_target_properties(RLCareerCore PROPERTIES OUTPUT_NAME "RLCareerCore")
   # symbols to read a user's freeze.dmp with (build\RLCareerCore.pdb, kept with the release, never shipped); the DLL
@@ -127,6 +148,10 @@ if(RLCC_PLUGIN)
   target_include_directories(rlcc_menu_preview PRIVATE src "${IMGUI_DIR}")
   target_link_libraries(rlcc_menu_preview PRIVATE rlcc_core d3d11 d3dcompiler windowscodecs ole32)
   set_source_files_properties(${IMGUI_DIR}/imgui_impl_dx11.cpp PROPERTIES COMPILE_OPTIONS "/W0")
+  # moving decals beside the game, on every graphics card of this PC (tools/anim_bench.cpp)
+  add_executable(rlcc_anim_bench tools/anim_bench.cpp src/anim_gpu.cpp)
+  target_include_directories(rlcc_anim_bench PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  target_link_libraries(rlcc_anim_bench PRIVATE rlcc_core d3d11 dxgi)
   # ImGui's own warnings are not ours to fix
   set_source_files_properties(${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_widgets.cpp PROPERTIES COMPILE_OPTIONS "/W0")
 endif()
