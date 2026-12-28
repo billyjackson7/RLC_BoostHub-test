@@ -295,6 +295,16 @@ function change(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */
   return false;
 }
 
+/** what stays the same for a whole window, by the career's data (not saved) @type {WeakMap<any, { win: string, how: any, aim: any }>} */
+const known = new WeakMap();
+function knownOf(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */ data, /** @type {string} */ win) {
+  let k = known.get(data);
+  if (!k || k.win !== win) known.set(data, (k = { win, how: moods(w), aim: aims(w, g, data) }));
+  return k;
+}
+/** nothing left to do in this window: the day needs no look at the world */
+const quiet = (/** @type {any} */ data, /** @type {any} */ key) => !key || (data.win === key && !Object.keys(data.wants || {}).length);
+
 /**
  * One day of an open window. g: { window(state) -> { kind, closesOn }, key(state), size, home, value, wage, round, block, settling, manages,
  * transfer(state, p, from, to, fee, seasons, wage) }. Returns the moves [{ p, from, to, fee, wage }].
@@ -321,8 +331,7 @@ function day(/** @type {World} */ w, /** @type {any} */ data, /** @type {any} */
   const x = {
     rand,
     off: hands(s, g.people(s)),
-    how: moods(w),
-    aim: aims(w, g, data),
+    ...knownOf(w, g, data, key),
     manages: (/** @type {any} */ t) => {
       if (!manages.has(t.id)) manages.set(t.id, !!g.manages(s, t));
       return manages.get(t.id);
@@ -347,6 +356,21 @@ function day(/** @type {World} */ w, /** @type {any} */ data, /** @type {any} */
   return done;
 }
 
+/**
+ * The game finds a player by walking the list of all of them from the front, thousands of times a day, and free agents
+ * stand at its end: every one a club signs made each day slower (a fifth, after two lively seasons). So the list is put
+ * in order now and then: the user's club, the starters, the other club players, free agents, who has retired. In place;
+ * everybody looks players up by id, nobody by position.
+ */
+function order(/** @type {World} */ w) {
+  const s = w.state;
+  const rank = new Map();
+  for (const t of w.clubs) for (const p of w.info(t).line) rank.set(p, t.id === s.userTeamId ? 0 : 1);
+  const of = (/** @type {any} */ p) => (!p || p.retired ? 4 : p.isUser || p.teamId === s.userTeamId ? 0 : rank.has(p) ? 1 : p.teamId >= 0 ? 2 : 3);
+  const list = s.players.map((/** @type {any} */ p) => ({ p, r: of(p) })).sort((/** @type {any} */ a, /** @type {any} */ b) => a.r - b.r);
+  for (let i = 0; i < list.length; i++) s.players[i] = list[i].p;
+}
+
 /** the free agent a club of its level would take (the base game gives the very best one to whoever asks first) */
 function freeAgentFor(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} */ club, /** @type {number|null} */ top) {
   const s = w.state;
@@ -360,4 +384,4 @@ function freeAgentFor(/** @type {World} */ w, /** @type {any} */ g, /** @type {a
   return null;
 }
 
-module.exports = { World, isClub, wouldGo, moods, aims, plan, day, freeAgentFor, hands, affords, luck, median, clamp, num, TIER, SUMMER, MIDSEASON };
+module.exports = { World, isClub, wouldGo, moods, aims, plan, day, quiet, order, freeAgentFor, hands, affords, luck, median, clamp, num, TIER, SUMMER, MIDSEASON };

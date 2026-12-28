@@ -251,7 +251,9 @@ test("transfer market: one summer is one decision, and the first window of a car
   M.day(new M.World(s), data, g, rng(3));
   assert.equal(data.summer, 3);
   data.wants = {};
+  assert.ok(M.quiet(data, g.key(s)), "nothing left: the day costs nothing");
   s.season = 4;
+  assert.ok(!M.quiet(data, g.key(s)), "a new window");
   g.win = { open: true, kind: "pre-season", closesOn: "2028-11-05" };
   M.day(new M.World(s), data, g, rng(3));
   assert.deepEqual(data.wants, {}, "decided in the off-season already");
@@ -342,6 +344,20 @@ test("transfer market: a big organisation gets no weak team, a small one no star
       if (c.kind === "closed" && c.size === 1) assert.ok(best <= mid + 1);
     }
   }
+});
+
+test("transfer market: the players' list in order, nobody lost, the array itself stays", () => {
+  const s = world();
+  s.players[3].retired = true;
+  const list = s.players;
+  const ids = list.map((p) => p.id).sort((a, b) => a - b);
+  M.order(new M.World(s));
+  assert.equal(s.players, list);
+  assert.deepEqual(list.map((p) => p.id).sort((a, b) => a - b), ids);
+  assert.ok(list.slice(0, 4).every((p) => p.teamId === s.userTeamId), "the user's club first");
+  const at = (f) => list.map((p, i) => (f(p) ? i : -1)).filter((i) => i >= 0);
+  assert.ok(Math.max(...at((p) => p.teamId >= 0 && !p.retired)) < Math.min(...at((p) => p.teamId === -1)), "free agents behind the clubs' players");
+  assert.equal(list.at(-1).retired, true);
 });
 
 test("transfer market: the list of organisations is sound", () => {

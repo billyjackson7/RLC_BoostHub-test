@@ -188,9 +188,11 @@ module.exports = function activate(ctx) {
   }
 
   function marketDay(state, rand) {
+    const data = store.get(state);
+    if (Number(String(state.currentDate).slice(8)) % 7 === 0) world = null, M.order(worldOf(state));
+    if (M.quiet(data, league("windowKey")(state))) return;
     dayRand = rand;
     try {
-      const data = store.get(state);
       const g = parts();
       world = null; // the day's matches and training are in it
       const w = worldOf(state);
@@ -262,6 +264,7 @@ module.exports = function activate(ctx) {
       const own = state.teams.find((t) => t && t.id === state.userTeamId);
       for (const b of books.summer(worldOf(state), store.get(state), parts())) if (own && b.team.region === own.region && b.level >= 2) news(state, { teamId: b.team.id, data: { kind: "building" }, headline: ctx.t(TEXTS.built, { club: b.team.name }), body: ctx.t(TEXTS.builtBody, { club: b.team.name }) });
     });
+    safe("the players' list", () => M.order(worldOf(state)));
     dayRand = null;
     return out;
   });
