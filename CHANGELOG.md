@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Free decals: Apex for the Octane** *(released in v0.3.0-beta.32; tests pass)*
+- **A whole animated design of ours, for everybody,** first in the garage among your own decals as soon as you drive the Octane. No code and no download of its own. It can be given to team mates; painting on it is not possible.
+- A plugin of its own (free-decals 0.1.0, new; car-presets 0.5.7), so an update of the garage does not fetch it again.
+
 **Ranks of the time, clan tags for every team, sturdier bots and more** *(released in v0.3.0-beta.31; tests and the plugin's self test pass; most of it seen in Rocket League. Not seen there yet: a match of an event with a changed format, the heatmap of the analysis, the lively transfer market, moving decals in co-op)*
 - **Two menu designs, your choice.** "Standard" is the menu as you know it and stays the default. "Broadcast" is made by slipz: all menus along the top, tiles on the first screen and the week at a glance. At the first start of this version you are asked once, later you change it in the settings. Only the menu loads again for it, and only the chosen one is loaded.
 - **The menu runs in a window too** (issue 100): without the menu inside Rocket League, the hub shows the same menu in a window of its own, with everything it can do, the career together included. The old window is still there as a choice.
@@ -1771,6 +1775,17 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game.
+
+---
+
+## [0.3.0-beta.32] – A free animated decal for everybody (2026-12-28)
+
+**New**
+- **Apex, a free animated decal for the Octane.** Red, black and white, with an animation drawn just for it. It comes with this version: Garage, Car, pick the Octane, Decal, "Your own decals". Your team mates can wear it too, and friends with this version see it move.
+
+**Good to know**
+- Your own moving decals: Garage, Car, Decal, "New decal", then "Animated template", or paint one and open "Animation" on a layer.
+- If you play together, everybody needs this version.
 
 ---
 
