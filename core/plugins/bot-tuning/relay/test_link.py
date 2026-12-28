@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -130,6 +131,21 @@ class LinkTest(unittest.TestCase):
 
 
 NOTE = B.note
+
+class LogTest(unittest.TestCase):
+    def test_relays_writing_at_once_keep_all_their_lines(self):
+        tmp = tempfile.mkdtemp(prefix="bots-log-test-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        log = os.path.join(tmp, "bots-relay.log")
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import bots_relay as B; B.LOG_FILE = sys.argv[2]; sys.stdout = None\n"
+                "for i in range(200): B.append(B.LOG_FILE, f'{sys.argv[3]} line {i} \u00f6\\n'.encode('utf-8'))")
+        here = os.path.dirname(os.path.abspath(__file__))
+        procs = [subprocess.Popen([sys.executable, "-B", "-c", code, here, log, f"relay{n}"]) for n in range(5)]
+        self.assertEqual([p.wait(30) for p in procs], [0] * 5)
+        with open(log, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        self.assertEqual(sorted(lines), sorted(f"relay{n} line {i} \u00f6" for n in range(5) for i in range(200)))
+
 
 @unittest.skipIf(flat is None or os.name != "nt", "needs the rlbot package (run with the hub's bundled Python)")
 class EndTest(unittest.TestCase):

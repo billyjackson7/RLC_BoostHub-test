@@ -67,6 +67,31 @@ DECIDE_EVERY = 4           # ticks between decisions (30 a second): rules change
 MAX_MESSAGE = 65535
 
 
+def append(path, data):
+    """Adds `data` to a file several relays write at once. Python's "a" on Windows looks for the end and then writes, so
+    two of them at the same moment wrote over each other's lines; a file opened only for appending has no such gap."""
+    if os.name != "nt":
+        with open(path, "ab", buffering=0) as out:
+            out.write(data)
+        return
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    k32.WriteFile.argtypes = (wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    append_only, share_all, open_always, normal = 0x4, 0x7, 4, 0x80
+    handle = k32.CreateFileW(str(path), append_only, share_all, None, open_always, normal, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not k32.WriteFile(handle, data, len(data), ctypes.byref(wintypes.DWORD()), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        k32.CloseHandle(handle)
+
+
 def note(msg):
     line = f"[bots relay {os.getpid()}] {msg}"
     try:
@@ -75,8 +100,7 @@ def note(msg):
         pass
     if LOG_FILE:
         try:
-            with open(LOG_FILE, "a", encoding="utf-8") as out:
-                out.write(time.strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
+            append(LOG_FILE, (time.strftime("%Y-%m-%d %H:%M:%S ") + line + "\n").encode("utf-8", "replace"))
         except OSError:
             pass
 
