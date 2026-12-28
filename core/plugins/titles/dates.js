@@ -30,8 +30,10 @@ const num = (m) => (m ? Number(m[1]) : null);
 function since(id, text) {
   const words = String(text || "").replace(/[{}]/g, "");
   let n;
-  // the levels of the first days, and the people who make the game
-  if (/^XP_|^(Developer|Moderator)$/.test(id)) return OLD[0];
+  // the levels of the first days, and the people who make the game; the level titles beyond them (Elite Challenger,
+  // Supreme Rival, Superstar ...) came when the level cap of 75 fell, with the first Rocket Pass
+  if (/^XP_(Veteran|Expert|Master|Legend|Rocketeer)$|^(Developer|Moderator)$/.test(id)) return OLD[0];
+  if (/^XP_/.test(id)) return PASS[0];
   // RLCS and Rival Series by season
   if ((n = num(/^RL[CR]S_0?(\d)_/.exec(id))) != null) return RLCS[n - 1] || TODAY;
   if (/^RLCS_X_/.test(id)) return "2021-06-20";

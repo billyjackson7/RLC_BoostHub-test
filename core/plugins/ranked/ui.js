@@ -17,17 +17,11 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ ranks and emblems (our own drawing)
 
-  const FAMILY = ["bronze", "bronze", "bronze", "silver", "silver", "silver", "gold", "gold", "gold", "platinum", "platinum", "platinum", "diamond", "diamond", "diamond", "champion", "champion", "champion", "gc", "gc", "gc", "ssl"];
-  const FAMILY_NAME = {
-    bronze: L("Bronze", "Bronze"),
-    silver: L("Silber", "Silver"),
-    gold: L("Gold", "Gold"),
-    platinum: L("Platin", "Platinum"),
-    diamond: L("Diamant", "Diamond"),
-    champion: L("Champion", "Champion"),
-    gc: L("Grand Champion", "Grand Champion"),
-    ssl: L("Supersonic Legend", "Supersonic Legend"),
-  };
+  // every rank there ever was, by its number (ranks.js): today's are 0 to 21, RLCS History shows the ones of its time
+  const RK = ctx.rankedRanks || (typeof require === "function" ? require("./ranks") : null);
+  const familyOf = (tier) => (RK.rank(tier) || { t: "bronze" }).t;
+  const stepOf = (tier) => (RK.rank(tier) || { n: 0 }).n; // 1 to 3: I to III, 4: Elite, 0: the family has one rank
+  const familyName = (fam) => ((f) => f.name || t(f))(RK.FAMILIES[fam] || RK.FAMILIES.bronze);
   const COLORS = {
     bronze: ["#c98b5a", "#7a4a2a"],
     silver: ["#d9e0e7", "#7d8893"],
@@ -39,20 +33,18 @@ module.exports = function activate(ctx) {
     ssl: ["#ffffff", "#9aa6b8"],
     none: ["#5b616c", "#2b2f36"],
   };
-  const ROMAN = ["I", "II", "III", "IV"];
+  for (const [fam, f] of Object.entries(RK.FAMILIES)) if (f.colors) COLORS[fam] = f.colors;
+  const ROMAN = ["I", "II", "III", "IV", "V"];
   /** a peak with its rank: "1,550 · Grand Champion I · Div II" (slipz: the peak as a rank too) */
   const peakText = (mmr, pr) => (mmr == null ? "–" : pr ? `${fmt(mmr)} · ${rankLabel(pr.tier, pr.div)}` : fmt(mmr));
   /** the short form for tight places: "GC3 DIV3", "SSL" (rating.js rankShort) */
-  const SHORT = { bronze: "B", silver: "S", gold: "G", platinum: "P", diamond: "D", champion: "C", gc: "GC", ssl: "SSL" };
-  const rankShort = (tier, div) => (tier == null || tier < 0 ? "" : FAMILY[tier] === "ssl" ? SHORT.ssl : `${SHORT[FAMILY[tier]]}${(tier % 3) + 1}${div ? ` DIV${div}` : ""}`);
+  const rankShort = (tier, div) => (tier == null || tier < 0 ? "" : `${RK.shortOf(tier)}${div ? ` DIV${div}` : ""}`);
   /** a peak in a tight place: "1,795 · GC3 DIV3" */
   const peakShort = (mmr, pr) => (mmr == null ? "–" : pr ? `${fmt(mmr)} · ${rankShort(pr.tier, pr.div)}` : fmt(mmr));
   const rankLabel = (tier, div, withDiv = true) => {
     if (tier == null || tier < 0) return t(L("Nicht platziert", "Unranked"));
-    const fam = FAMILY[tier];
-    if (fam === "ssl") return t(FAMILY_NAME.ssl);
-    const step = tier % 3;
-    const name = `${t(FAMILY_NAME[fam])} ${ROMAN[step]}`;
+    const step = stepOf(tier);
+    const name = familyName(familyOf(tier)) + (step ? ` ${RK.STEPS[step]}` : "");
     return withDiv && div ? `${name} · Div ${ROMAN[div - 1]}` : name;
   };
   // ------------------------------------------------------------------ our pictures (core/assets)
@@ -71,10 +63,9 @@ module.exports = function activate(ctx) {
     return u ? { backgroundImage: `${shade}, ${cssUrl(u)}` } : null;
   };
   // the rank families and their pictures (ranks/*.png, 256 px): the steps I-III are drawn under them
-  const RANK_ART = { none: "unranked", bronze: "bronze", silver: "silver", gold: "gold", platinum: "platinum", diamond: "diamond", champion: "champion", gc: "grand-champion", ssl: "supersonic-legend" };
   /** the step I-III of a rank as small chevrons under the picture (dots when the emblem is small) */
   function stepMarks(fam, step, px) {
-    const n = step + 1;
+    const n = step;
     const hi = COLORS[fam][0];
     const el = h("span", { class: "rk-emb-step", "aria-hidden": "true" });
     if (px >= 48) {
@@ -91,7 +82,7 @@ module.exports = function activate(ctx) {
     return el;
   }
   /** Rocket League's own emblem of a rank (ranks/rl/*.png, one per step), "" when switched off or missing */
-  function rlArt(tier, fam) {
+  function rlArt(tier) {
     let pick = "rl";
     try {
       pick = ctx.settings.get("rankIcons") || "rl";
@@ -99,13 +90,12 @@ module.exports = function activate(ctx) {
       pick = "rl";
     }
     if (pick === "own") return "";
-    const name = fam === "none" || fam === "ssl" ? RANK_ART[fam] : `${RANK_ART[fam]}-${(tier % 3) + 1}`;
-    return art(`ranks/rl/${name}.png`);
+    return art(`ranks/${RK.iconOf(tier)}.png`);
   }
   /** a rank emblem: the game's own (default), else our picture of the family and the step; the drawn crest last */
   function emblem(tier, size = 40, extra) {
-    const fam = tier == null || tier < 0 ? "none" : FAMILY[tier];
-    const real = rlArt(tier, fam);
+    const fam = tier == null || tier < 0 ? "none" : familyOf(tier);
+    const real = rlArt(tier);
     if (real) {
       const px = Math.min(128, Math.round(size));
       const el = h(
@@ -131,10 +121,11 @@ module.exports = function activate(ctx) {
   }
   /** our picture of the rank family with the step I-III under it; the drawn crest without the picture */
   function ownEmblem(tier, size, extra, fam) {
-    const url = art(`ranks/${RANK_ART[fam]}.png`);
+    const url = art(`ranks/${RK.iconOf(tier, true)}.png`);
     if (!url) return drawnEmblem(tier, size, extra);
     const px = Math.min(128, Math.round(size));
-    const step = fam === "none" || fam === "ssl" ? -1 : tier % 3;
+    // (the ranks that are gone have their step in the picture)
+    const step = fam === "none" || (RK.FAMILIES[fam] || {}).old ? 0 : stepOf(tier);
     const el = h(
       "span",
       { class: ["rk-emb", "art", fam, extra] },
@@ -153,18 +144,18 @@ module.exports = function activate(ctx) {
         },
       }),
       // the step under the picture; tiny emblems inside a line of text have the rank name beside them
-      step >= 0 && px >= 24 ? stepMarks(fam, step, px) : null
+      step > 0 && px >= 24 ? stepMarks(fam, step, px) : null
     );
     return el;
   }
   let gid = 0;
   /** the drawn rank emblem: a faceted crest in the family's colours, one to three chevrons for the step, a star for SSL */
   function drawnEmblem(tier, size = 40, extra) {
-    const fam = tier == null || tier < 0 ? "none" : FAMILY[tier];
+    const fam = tier == null || tier < 0 ? "none" : familyOf(tier);
     const [hi, lo] = COLORS[fam];
-    const step = tier == null || tier < 0 ? -1 : fam === "ssl" ? 3 : tier % 3;
+    const step = tier == null || tier < 0 ? -1 : fam === "ssl" ? 3 : stepOf(tier) - 1;
     const id = `rk-g${++gid}`;
-    const top = fam === "gc" || fam === "ssl" || fam === "champion";
+    const top = /^(gc|ssl|champion|superchampion)/.test(fam);
     let marks = "";
     if (fam === "ssl") marks = `<path d="M32 17l4.2 8.6 9.4 1.3-6.8 6.6 1.6 9.4L32 38.5l-8.4 4.4 1.6-9.4-6.8-6.6 9.4-1.3z" fill="#fff" stroke="${lo}" stroke-width="1.2"/>`;
     else
@@ -173,7 +164,7 @@ module.exports = function activate(ctx) {
         marks += `<path d="M21 ${y}l11-7 11 7" fill="none" stroke="rgba(255,255,255,.92)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`;
       }
     const wings = top ? `<path d="M8 22l-5 6 7 2-3 7 9-4M56 22l5 6-7 2 3 7-9-4" fill="${hi}" opacity=".75"/>` : "";
-    const crown = fam === "gc" || fam === "ssl" ? `<path d="M22 9l4 5 6-7 6 7 4-5-1 8H23z" fill="${hi}" stroke="${lo}" stroke-width="1"/>` : "";
+    const crown = /^(gc|ssl)/.test(fam) ? `<path d="M22 9l4 5 6-7 6 7 4-5-1 8H23z" fill="${hi}" stroke="${lo}" stroke-width="1"/>` : "";
     const svg = `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hi}"/><stop offset="1" stop-color="${lo}"/></linearGradient></defs>${wings}<path d="M32 6l20 9v17c0 12-9 21-20 26C21 53 12 44 12 32V15z" fill="url(#${id})" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/><path d="M32 10l16 7v15c0 9.5-7 17-16 21.5" fill="rgba(255,255,255,.12)"/>${crown}${marks}</svg>`;
     const el = h("span", { class: ["rk-emb", fam, extra] });
     el.innerHTML = svg;
@@ -333,7 +324,10 @@ module.exports = function activate(ctx) {
     return rankedHome(v);
   }
 
+  /** the ranks one can start at: by the user's skill, and three to pick (in RLCS History the ones of the time) */
+  const startPicks = (v) => v.startRanks || { skill: rankOfMmr(v.starts[2], 2), picks: [12, 15, 18] };
   function startPage(v) {
+    const at = startPicks(v);
     const pick = async (tier) => {
       const r = await call("start", { tier });
       if (r) refresh();
@@ -352,10 +346,10 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "rk-start-opts" },
-          opt("skill", t(L("Nach meinem Können", "By my skill")), t(L("Etwa {r} in 2v2, aus deinem Rating.", "About {r} in 2v2, from your rating."), { r: rankLabel(rankOfMmr(v.starts[2], 2), 0, false) }), "skill"),
-          opt(12, rankLabel(12, 0, false), t(L("Ruhiger Einstieg", "A gentle start")), "d1"),
-          opt(15, rankLabel(15, 0, false), t(L("Wie viele Profis privat", "Like many pros in private")), "c1"),
-          opt(18, rankLabel(18, 0, false), t(L("Direkt oben mitspielen", "Straight into the top")), "gc1")
+          opt("skill", t(L("Nach meinem Können", "By my skill")), t(L("Etwa {r} in 2v2, aus deinem Rating.", "About {r} in 2v2, from your rating."), { r: rankLabel(at.skill, 0, false) }), "skill"),
+          opt(at.picks[0], rankLabel(at.picks[0], 0, false), t(L("Ruhiger Einstieg", "A gentle start")), "d1"),
+          opt(at.picks[1], rankLabel(at.picks[1], 0, false), t(L("Wie viele Profis privat", "Like many pros in private")), "c1"),
+          opt(at.picks[2], rankLabel(at.picks[2], 0, false), t(L("Direkt oben mitspielen", "Straight into the top")), "gc1")
         )
       )
     );
@@ -378,7 +372,9 @@ module.exports = function activate(ctx) {
     return t(L("{d}. {m} {y}", "{m} {d}, {y}"), { d: Number(m[3]), m: t(MONTH[Number(m[2]) - 1]), y: m[1] });
   };
   /** the reward level's name: "Gold", "Supersonic Legend" */
-  const levelName = (tier) => t(FAMILY_NAME[FAMILY[tier]] || FAMILY_NAME.bronze);
+  const levelName = (tier) => familyName(familyOf(tier));
+  /** a ranked season's number as Rocket League counts it (main.js seasonNo) */
+  const noOf = (s) => (s.no == null ? (s.s == null ? s.n : s.s) : s.no);
 
   /**
    * The ranked season like in Rocket League: its number, when it ends (the in-game calendar) and the season reward
@@ -419,7 +415,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "rlc-card rk-season-bar" },
-      h("div", { class: "rk-sb-head" }, h("small", null, t(L("Ranked-Saison", "Ranked season"))), h("b", null, `${t(L("Saison", "Season"))} ${s.n}`), h("span", { class: "rk-faint" }, ends)),
+      h("div", { class: "rk-sb-head" }, h("small", null, t(L("Ranked-Saison", "Ranked season"))), h("b", null, `${t(L("Saison", "Season"))} ${noOf(s)}`), h("span", { class: "rk-faint" }, ends)),
       reward
     );
   }
@@ -565,7 +561,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "rk-side" },
-      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("calendar", 18) : null, h("b", null, s ? `${t(L("Saison", "Season"))} ${s.n}` : t(L("Saison", "Season"))), s && s.rewards ? h("button", { type: "button", class: "rk-side-tag rk-rw-btn", "data-focus-key": "ranked/rewards", onclick: () => openRewards(s) }, ctx.icon ? ctx.icon("medal", 16) : null, t(L("Belohnungen", "Rewards"))) : s && s.end ? h("small", { class: "rk-side-tag" }, t(L("Soft Reset danach", "Soft reset after"))) : null),
+      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("calendar", 18) : null, h("b", null, s ? `${t(L("Saison", "Season"))} ${noOf(s)}` : t(L("Saison", "Season"))), s && s.rewards ? h("button", { type: "button", class: "rk-side-tag rk-rw-btn", "data-focus-key": "ranked/rewards", onclick: () => openRewards(s) }, ctx.icon ? ctx.icon("medal", 16) : null, t(L("Belohnungen", "Rewards"))) : s && s.end ? h("small", { class: "rk-side-tag" }, t(L("Soft Reset danach", "Soft reset after"))) : null),
       count,
       h(
         "div",
@@ -607,14 +603,14 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: ["rk-rw-row", r.got ? "got" : ""] },
-        r.level != null ? emblem(TIER_OF[r.id], 44) : h("span", { class: "rk-rw-top" }, r.id === "top1" ? "#1" : r.id === "top10" ? "10" : "100"),
+        r.level != null ? emblem(r.tier != null ? r.tier : TIER_OF[r.id], 44) : h("span", { class: "rk-rw-top" }, r.id === "top1" ? "#1" : r.id === "top10" ? "10" : "100"),
         h(
           "div",
           { class: "rk-rw-what" },
           h(
             "b",
             null,
-            r.level != null ? levelName(TIER_OF[r.id]) : t(r.id === "top1" ? L("Nummer 1", "Number 1") : r.id === "top10" ? L("Top 10", "Top 10") : L("Top 100", "Top 100"))
+            r.level != null ? levelName(r.tier != null ? r.tier : TIER_OF[r.id]) : t(r.id === "top1" ? L("Nummer 1", "Number 1") : r.id === "top10" ? L("Top 10", "Top 10") : L("Top 100", "Top 100"))
           ),
           h("small", { class: "rk-faint" }, t(r.need))
         ),
@@ -629,7 +625,7 @@ module.exports = function activate(ctx) {
     ctx.ui.overlay({
       kind: "wide",
       kicker: L("Ranked", "Ranked"),
-      title: { de: `Saison ${s.n} · Belohnungen`, en: `Season ${s.n} · Rewards` },
+      title: { de: `Saison ${noOf(s)} · Belohnungen`, en: `Season ${noOf(s)} · Rewards` },
       dismiss: true,
       render: (body) =>
         body.append(
@@ -2280,7 +2276,7 @@ module.exports = function activate(ctx) {
                 "span",
                 { class: ["rk-badge", r.kind] },
                 r.kind === "rank" || r.kind === "level" ? emblem(r.tier, 20) : ctx.icon ? ctx.icon("medal", 14) : null,
-                r.kind === "level" ? `S${r.s} ` : `S${r.s} ${MODE[r.mode]} `,
+                r.kind === "level" ? `S${noOf(r)} ` : `S${noOf(r)} ${MODE[r.mode]} `,
                 r.kind === "level" ? levelName(r.tier) : r.kind === "rank" ? rankLabel(r.tier, 0, false) : r.kind === "no1" ? "#1" : r.kind === "top10" ? "Top 10" : "Top 100"
               )
             )
@@ -2291,7 +2287,7 @@ module.exports = function activate(ctx) {
             h(
               "div",
               { class: "rk-season" },
-              h("b", null, `${t(L("Saison", "Season"))} ${s.s}`),
+              h("b", null, `${t(L("Saison", "Season"))} ${noOf(s)}`),
               Object.entries(s.m).map(([mode, x]) => h("span", null, emblem(x[2], 18), `${MODE[mode]} ${x[2] >= 0 ? rankLabel(x[2], 0, false) : "–"}${x[3] ? ` ${pos(x[3])}` : ""}`))
             )
           )
@@ -2417,7 +2413,7 @@ module.exports = function activate(ctx) {
         "div",
         { class: "rk-rs-prog" },
         h("div", { class: "rk-rs-track" }, barFill, h("s", { style: { left: "25%" } }), h("s", { style: { left: "50%" } }), h("s", { style: { left: "75%" } })),
-        h("div", { class: "rk-rs-prow" }, h("span", null, ra.hi == null ? t(L("Höchster Rang", "Top rank")) : `Div ${["I", "II", "III", "IV"][Math.max(0, (ra.div || 1) - 1)]}`), ra.hi != null ? h("span", { class: "rk-faint" }, t(L("{n} MMR bis zum nächsten Rang", "{n} MMR to the next rank"), { n: fmt(Math.max(0, ra.hi - r.mmr)) })) : null)
+        h("div", { class: "rk-rs-prow" }, h("span", null, ra.hi == null ? t(L("Höchster Rang", "Top rank")) : ra.div ? `Div ${ROMAN[ra.div - 1]}` : ""), ra.hi != null ? h("span", { class: "rk-faint" }, t(L("{n} MMR bis zum nächsten Rang", "{n} MMR to the next rank"), { n: fmt(Math.max(0, ra.hi - r.mmr)) })) : null)
       );
     } else if (r.placement) {
       const pl = r.placement;
@@ -2873,9 +2869,9 @@ module.exports = function activate(ctx) {
                 )
               : null,
             (p.hall || []).length
-              ? h("div", { class: "rk-prof-hall" }, h("b", null, t(L("Saisons in den Top 100", "Seasons in the top 100"))), p.hall.filter((x) => Object.keys(x.m).length).map((x) => h("span", null, `S${x.s}: ${Object.entries(x.m).map(([m, v]) => `${MODE[m]} #${v[0]}`).join(", ")}`)))
+              ? h("div", { class: "rk-prof-hall" }, h("b", null, t(L("Saisons in den Top 100", "Seasons in the top 100"))), p.hall.filter((x) => Object.keys(x.m).length).map((x) => h("span", null, `S${noOf(x)}: ${Object.entries(x.m).map(([m, v]) => `${MODE[m]} #${v[0]}`).join(", ")}`)))
               : null,
-            (p.seasons || []).length ? h("div", { class: "rk-prof-hall" }, p.seasons.map((s) => h("span", null, `S${s.s}: ${Object.entries(s.m).map(([m, v]) => `${MODE[m]} ${v[2] >= 0 ? rankLabel(v[2], 0, false) : "–"}`).join(", ")}`))) : null,
+            (p.seasons || []).length ? h("div", { class: "rk-prof-hall" }, p.seasons.map((s) => h("span", null, `S${noOf(s)}: ${Object.entries(s.m).map(([m, v]) => `${MODE[m]} ${v[2] >= 0 ? rankLabel(v[2], 0, false) : "–"}`).join(", ")}`))) : null,
             profileActions(p, () => o.close(null))
           )
         );
@@ -3257,7 +3253,7 @@ module.exports = function activate(ctx) {
   if (typeof RLC !== "undefined") RLC.ranked = {
     view: () => ctx.invoke("view"),
     start: async (/** @type {any} */ tier) => (await call("start", { tier })) && refresh(),
-    queue, leaveQueue, startNow, openRewards, showHistory, openInvite, errText, emblem, rankLabel, levelName, rankOfMmr, seasonEnds, coopReady,
+    queue, leaveQueue, startNow, openRewards, showHistory, openInvite, errText, emblem, rankLabel, levelName, rankOfMmr, startPicks, noOf, seasonEnds, coopReady,
     bounds: (/** @type {number} */ mode) => (mode === 1 ? BOUNDS_SOLO : BOUNDS_TEAM),
     bits: { mileLabel, partyLine, forfeitText },
     invoke: (/** @type {string} */ action, /** @type {any} */ q) => ctx.invoke(action, q),

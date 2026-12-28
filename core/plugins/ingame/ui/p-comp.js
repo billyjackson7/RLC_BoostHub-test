@@ -1568,8 +1568,8 @@ module.exports = function activate(ctx) {
       p.chem != null && (p.pal || Math.abs(p.chem) >= 5) ? [L("Chemie", "Chemistry"), String(p.chem)] : null,
       p.follows ? [L("Folgt dir auf Y", "Follows you on Y"), t(L("Ja", "Yes"))] : null,
       p.fromRanked ? [L("Kam über Ranked in die Szene", "Came up through ranked"), ""] : null,
-      ...(p.hall || []).filter((x) => Object.keys(x.m).length).slice(-3).map((x) => [ig.seasonName(x.s), Object.entries(x.m).map(([m, y]) => `${MODE[m]} #${y[0]}`).join("  ")]),
-      ...(p.seasons || []).slice(-3).map((s) => [ig.seasonName(s.s), Object.entries(s.m).map(([m, y]) => `${MODE[m]} ${y[2] >= 0 ? R().rankLabel(y[2], 0, false) : "–"}`).join("  ")]),
+      ...(p.hall || []).filter((x) => Object.keys(x.m).length).slice(-3).map((x) => [`${t(L("Saison", "Season"))} ${R().noOf(x)}`, Object.entries(x.m).map(([m, y]) => `${MODE[m]} #${y[0]}`).join("  ")]),
+      ...(p.seasons || []).slice(-3).map((s) => [`${t(L("Saison", "Season"))} ${R().noOf(s)}`, Object.entries(s.m).map(([m, y]) => `${MODE[m]} ${y[2] >= 0 ? R().rankLabel(y[2], 0, false) : "–"}`).join("  ")]),
     ].filter(Boolean);
     return [
       ig.panel(

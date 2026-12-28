@@ -11,20 +11,14 @@
  *    and the population curve that turns an MMR into a position among "all Rocket League players".
  */
 
+const K = require("./ranks");
+const E = require("./eras");
+
 const MODES = [1, 2, 3];
 const MODE_KEYS = { 1: "1v1", 2: "2v2", 3: "3v3" };
 
-/** the ranks, lowest first; `t` = tier family (for the emblem), `n` = I/II/III */
-const TIERS = [
-  ["bronze", 1], ["bronze", 2], ["bronze", 3],
-  ["silver", 1], ["silver", 2], ["silver", 3],
-  ["gold", 1], ["gold", 2], ["gold", 3],
-  ["platinum", 1], ["platinum", 2], ["platinum", 3],
-  ["diamond", 1], ["diamond", 2], ["diamond", 3],
-  ["champion", 1], ["champion", 2], ["champion", 3],
-  ["gc", 1], ["gc", 2], ["gc", 3],
-  ["ssl", 0],
-].map(([t, n], i) => ({ i, t, n }));
+/** the ranks of today, lowest first; `t` = tier family (for the emblem), `n` = I/II/III. Every rank there ever was: RANKS */
+const TIERS = K.RANKS.slice(0, 22).map(({ i, t, n }) => ({ i, t, n }));
 
 /** lower MMR bound of every rank (same order as TIERS) */
 const BOUNDS = {
@@ -35,7 +29,21 @@ const SSL = TIERS.length - 1;
 const GC1 = 18;
 const CHAMP1 = 15;
 
-const bounds = (mode) => (Number(mode) === 1 ? BOUNDS.solo : BOUNDS.team);
+/**
+ * The rank system everything here answers in: null is today's, else one of eras.js (RLCS History, a career in the
+ * past). It belongs to the ranked world (world.top) and main.js sets it whenever it takes a career's ranked data, so
+ * nobody who asks for a rank has to know the date.
+ * @type {any}
+ */
+let system = null;
+/** the world's top ("real", "compact" or a system of eras.js) @param {any} top */
+function useSystem(top) {
+  system = E.systemOf(top);
+  return system;
+}
+
+const todayBounds = (mode) => (Number(mode) === 1 ? BOUNDS.solo : BOUNDS.team);
+const bounds = (mode) => (system ? system.limits[Number(mode)] : todayBounds(mode));
 /** how much an MMR gap means: Elo scale per mode (1v1 is compressed) */
 const scaleOf = (mode) => (Number(mode) === 1 ? 320 : 400);
 
@@ -59,9 +67,10 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 // ------------------------------------------------------------------ ranks
 
-/** the rank of an MMR: { i, t, n, div (1-4, 0 for SSL), lo, hi } */
+/** the rank of an MMR: { i, t, n, div (1-4, 0 for SSL), lo, hi }; in an old system also `at`, its place in it from 0 */
 function rankOf(mmr, mode) {
-  const b = bounds(mode);
+  if (system) return E.rankIn(system, num(mmr, 0), Number(mode));
+  const b = todayBounds(mode);
   const m = num(mmr, 0);
   let i = 0;
   for (let k = b.length - 1; k >= 0; k--) {
@@ -80,35 +89,32 @@ function rankOf(mmr, mode) {
   return { ...TIERS[i], div, lo, hi };
 }
 
-/** the MMR at the start of a rank (for the start-rank choice) */
+/** the MMR at the start of a rank (for the start-rank choice); in an old system a rank of today that it does not have is the same strength */
 function mmrOfTier(i, mode) {
-  const b = bounds(mode);
+  if (system) {
+    const at = system.ranks.indexOf(Math.round(num(i, 0)));
+    if (at >= 0) return E.startIn(system, at, Number(mode));
+    return Math.round(mapAlong(system.map[Number(mode)], todayStart(i, mode), 0, 1));
+  }
+  return todayStart(i, mode);
+}
+function todayStart(i, mode) {
+  const b = todayBounds(mode);
   const k = clamp(Math.round(num(i, 0)), 0, SSL);
   return k < SSL ? Math.round(b[k] + (b[k + 1] - b[k]) * 0.3) : b[k] + 20;
 }
 
-const ROMAN = ["", "I", "II", "III", "IV"];
-const TIER_NAMES = {
-  bronze: { de: "Bronze", en: "Bronze" },
-  silver: { de: "Silber", en: "Silver" },
-  gold: { de: "Gold", en: "Gold" },
-  platinum: { de: "Platin", en: "Platinum" },
-  diamond: { de: "Diamant", en: "Diamond" },
-  champion: { de: "Champion", en: "Champion" },
-  gc: { de: "Grand Champion", en: "Grand Champion" },
-  ssl: { de: "Supersonic Legend", en: "Supersonic Legend" },
-};
+const ROMAN = ["", "I", "II", "III", "IV", "V"];
 /** "Grand Champion II", "Supersonic Legend"; with the division: "Diamond III · Div IV" */
 function rankName(r, lang = "en", withDiv = false) {
   if (!r) return "";
-  const base = (TIER_NAMES[r.t] || TIER_NAMES.bronze)[lang === "de" ? "de" : "en"];
-  const name = r.n ? `${base} ${ROMAN[r.n]}` : base;
+  const base = K.familyName(r.t, lang);
+  const name = r.n ? `${base} ${K.STEPS[r.n]}` : base;
   return withDiv && r.div ? `${name} · Div ${ROMAN[r.div]}` : name;
 }
 
-const SHORT = { bronze: "B", silver: "S", gold: "G", platinum: "P", diamond: "D", champion: "C", gc: "GC", ssl: "SSL" };
 /** "GC3 DIV3", "SSL" */
-const rankShort = (r) => (r ? `${SHORT[r.t] || "B"}${r.n || ""}${r.div ? ` DIV${r.div}` : ""}` : "");
+const rankShort = (r) => (r ? `${K.shortOf(r)}${r.div ? ` DIV${r.div}` : ""}` : "");
 /** the rank of an MMR in one playlist (1v1 has bounds of its own), null without a number */
 const mmrToRank = (mmr, mode) => (mmr == null || mmr === "" || !Number.isFinite(Number(mmr)) ? null : rankOf(mmr, mode));
 /**
@@ -230,14 +236,16 @@ function mapAlong(pts, x, from, to) {
   const b = pts[pts.length - 1];
   return b[to] + ((v - b[from]) * (b[to] - a[to])) / (b[from] - a[from]);
 }
-const stretches = (mode, top) => top === "real" && !!STRETCH[Number(mode)];
+/** the map of a mode for a world's top: today's real one, or the one of an old rank system (eras.js), else none */
+const mapOf = (mode, top) => (top === "real" ? STRETCH[Number(mode)] : (E.systemOf(top) || { map: {} }).map[Number(mode)]);
+const stretches = (mode, top) => !!mapOf(mode, top);
 /** compact MMR -> the world's MMR (top "real": the mode's map, 2v2 higher, 3v3 narrower; else as it is) */
 function stretch(mmr, mode, top = "real") {
-  return stretches(mode, top) ? Math.round(mapAlong(STRETCH[Number(mode)], mmr, 0, 1)) : num(mmr, 0);
+  return stretches(mode, top) ? Math.round(mapAlong(mapOf(mode, top), mmr, 0, 1)) : num(mmr, 0);
 }
 /** the world's MMR -> compact MMR (the other way round) */
 function unstretch(mmr, mode, top = "real") {
-  return stretches(mode, top) ? Math.round(mapAlong(STRETCH[Number(mode)], mmr, 1, 0)) : num(mmr, 0);
+  return stretches(mode, top) ? Math.round(mapAlong(mapOf(mode, top), mmr, 1, 0)) : num(mmr, 0);
 }
 
 // ------------------------------------------------------------------ seasons
@@ -447,7 +455,16 @@ function position(mmr, sorted, mode, opts = {}) {
   return Math.max(rank, est);
 }
 
+/** the first rank of every season reward level in an old rank system, null today (world.js REWARD) */
+const rewardLevels = () => (system ? system.rewards : null);
+/** a rank as the closest one of today (0 to 21), for everything that only wants to know how high somebody stands */
+const likeToday = (i) => (K.rank(i) ? K.rank(i).like : -1);
+
 module.exports = {
+  RANKS: K.RANKS,
+  useSystem,
+  rewardLevels,
+  likeToday,
   STRETCH,
   stretch,
   unstretch,

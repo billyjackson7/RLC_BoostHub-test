@@ -68,7 +68,8 @@ SOFTWARE.
 The 23 rank emblems (Unranked, Bronze I to Grand Champion III, Supersonic Legend) are Rocket League's own artwork,
 © Psyonix LLC / Epic Games, Inc. They are used as fan content to show ranks the way the game does, resized to
 256 pixels. BoostHub is not affiliated with, endorsed or sponsored by Psyonix or Epic Games. BoostHub's own emblems
-(`core/assets/ranks/*.png`) can be chosen instead in the Ranked settings.
+(`core/assets/ranks/*.png`) can be chosen instead in the Ranked settings. The emblems of the ranks that no longer exist
+(`core/assets/ranks/old/`, shown in RLCS History) are BoostHub's own drawings, not the game's old artwork.
 
 ### Rocket League arena artwork (in `core/assets/ranked/postmatch/arena.jpg`)
 

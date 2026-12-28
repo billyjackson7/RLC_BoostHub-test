@@ -398,6 +398,8 @@ module.exports = function activate(ctx) {
     }
   }
 
+  /** a cover keeps "champion-1"; a rank that is gone comes with its folder ("old/challenger-2") */
+  const rankFile = (icon) => "ranks/" + (icon.includes("/") ? icon : "rl/" + icon) + ".png";
   function artwork(cover, title) {
     const art = h("div", { class: "shb-art" }, ctx.ui.picture("socials/" + cover.image + ".jpg"));
     const names = cover.names || [];
@@ -408,7 +410,7 @@ module.exports = function activate(ctx) {
     const crest = src ? h("img", { class: "shb-emblem", alt: "", onerror: () => (cup ? crest.replaceWith(cup) : (crest.remove(), headline.classList.remove("with-logo"))) }) : cup;
     if (crest) art.append(crest);
     if (cover.rankIcon) {
-      const badge = ctx.ui.picture("ranks/rl/" + cover.rankIcon + ".png", { className: "shb-lobby-badge rank-" + names.length });
+      const badge = ctx.ui.picture(rankFile(cover.rankIcon), { className: "shb-lobby-badge rank-" + names.length });
       if (badge) art.append(names.length === 2 ? h("div", { class: "shb-duo-layer" }, badge) : badge);
     }
     const headline = h("div", { class: "shb-headline" + (crest || cover.rankIcons || (cover.rankIcon && names.length === 3) ? " with-logo" : "") });
@@ -421,7 +423,7 @@ module.exports = function activate(ctx) {
       const name = nickname.toUpperCase();
       const [top, width, ...centres] = plates[names.length];
       if (cover.rankIcons?.[i]) {
-        const badge = ctx.ui.picture("ranks/rl/" + cover.rankIcons[i] + ".png", { className: "shb-lobby-badge shb-personal-rank" });
+        const badge = ctx.ui.picture(rankFile(cover.rankIcons[i]), { className: "shb-lobby-badge shb-personal-rank" });
         if (badge) {
           badge.style.left = centres[i] + "%";
           art.append(badge);

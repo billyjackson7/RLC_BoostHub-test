@@ -25,6 +25,7 @@
 
 const R = require("./rating");
 const RP = require("./real");
+const { topOf, sameScale } = require("./eras");
 
 const REGIONS = ["eu", "na", "sam", "mena", "oce", "apac", "ssa"];
 const REGION_SHARE = { eu: 0.3, na: 0.24, sam: 0.12, mena: 0.1, oce: 0.06, apac: 0.12, ssa: 0.06 };
@@ -309,15 +310,17 @@ const toWorld = (world, mode, v) => R.stretch(v, mode, world && world.top);
 const fromWorld = (world, mode, v) => R.unstretch(v, mode, world && world.top);
 
 /**
- * Switch the world's top ("real": stretched above SSL like the real game, "compact": as it grew before). Every
- * MMR of the team modes is moved to the same rank on the new scale (peak and last week's value too). Returns
+ * Switch the world's top ("real": stretched above SSL like the real game, "compact": as it grew before, or an old
+ * rank system of eras.js with an MMR of its own). Every MMR is moved to the same place on the new scale (peak and last
+ * week's value too), so nobody passes anybody by it. Returns
  * a function that moves any other MMR of a mode the same way (the user's), or null when nothing changed.
  */
 function setTop(world, top) {
-  const want = top === "real" ? "real" : "compact";
+  const want = topOf(top);
   if (!world || world.top === want) return null;
   const from = world.top;
-  const move = (mode, v) => (v == null || v < 0 ? v : R.stretch(R.unstretch(v, mode, from), mode, want));
+  const same = sameScale(from, want);
+  const move = (mode, v) => (same || v == null || v < 0 ? v : R.stretch(R.unstretch(v, mode, from), mode, want));
   const each = (row, off) => {
     for (const mode of R.MODES) {
       const b = off + base(mode);
@@ -418,14 +421,14 @@ function pack(world) {
       enc(r[9], 1) +
       packModes(r, RND_HEAD)
   );
-  return { v: world.v, seed: world.seed, size: world.size, top: world.top === "real" ? "real" : "compact", real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
+  return { v: world.v, seed: world.seed, size: world.size, top: topOf(world.top), real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
 }
 
 /** the stored world back into rows */
 function unpack(stored) {
   if (!stored || typeof stored !== "object") return null;
   const world = emptyWorld(stored.seed, stored.size);
-  Object.assign(world, { v: stored.v || STORE_VERSION, top: stored.top === "real" ? "real" : "compact", real: stored.real && typeof stored.real === "object" ? stored.real : {}, realSig: typeof stored.realSig === "string" ? stored.realSig : "", solo: stored.solo && typeof stored.solo === "object" ? stored.solo : {}, soloList: stored.soloList && typeof stored.soloList === "object" ? stored.soloList : {}, day: stored.day || null, season: stored.season == null ? null : stored.season, next: Number(stored.next) || 1000000, week: stored.week == null ? null : stored.week, hall: stored.hall && typeof stored.hall === "object" ? stored.hall : {}, signed: Array.isArray(stored.signed) ? stored.signed : [], hand: stored.hand && typeof stored.hand === "object" && !Array.isArray(stored.hand) ? stored.hand : {} });
+  Object.assign(world, { v: stored.v || STORE_VERSION, top: topOf(stored.top), real: stored.real && typeof stored.real === "object" ? stored.real : {}, realSig: typeof stored.realSig === "string" ? stored.realSig : "", solo: stored.solo && typeof stored.solo === "object" ? stored.solo : {}, soloList: stored.soloList && typeof stored.soloList === "object" ? stored.soloList : {}, day: stored.day || null, season: stored.season == null ? null : stored.season, next: Number(stored.next) || 1000000, week: stored.week == null ? null : stored.week, hall: stored.hall && typeof stored.hall === "object" ? stored.hall : {}, signed: Array.isArray(stored.signed) ? stored.signed : [], hand: stored.hand && typeof stored.hand === "object" && !Array.isArray(stored.hand) ? stored.hand : {} });
   for (const [id, s] of Object.entries(stored.P || {})) if (typeof s === "string") world.pros[id] = unpackModes(s, []);
   for (const s of stored.R || []) {
     if (typeof s !== "string") continue;
@@ -560,7 +563,7 @@ function makeRandom(world, today, rand, taken, young) {
  */
 function seedWorld({ seed, size, today, season, pros, top, solo }) {
   const world = emptyWorld(seed, size);
-  world.top = top === "real" ? "real" : "compact";
+  world.top = topOf(top);
   if (solo) setSolo(world, solo);
   world.day = today;
   world.season = season;
@@ -866,14 +869,19 @@ function seasonEndAfter(start, cycle) {
  * came at. Wins in every mode count together. level: -1 (none yet) to 7 (Supersonic Legend).
  */
 const REWARD = { wins: 10, groups: ["bronze", "silver", "gold", "platinum", "diamond", "champion", "gc", "ssl"] };
-const rewardGroup = (tier) => Math.min(REWARD.groups.length - 1, Math.floor(Math.max(0, Number(tier) || 0) / 3));
+/** the first rank of every reward level: today's, or the ones of the old rank system the world is in (eras.js) */
+const TODAY_LEVELS = REWARD.groups.map((g, i) => i * 3);
+const rewardLevels = () => R.rewardLevels() || TODAY_LEVELS;
+/** the highest reward level there is (7 today: Supersonic Legend) */
+const rewardTop = () => rewardLevels().length - 1;
+const rewardGroup = (tier) => Math.max(0, rewardLevels().filter((first) => first <= (Number(tier) || 0)).length - 1);
 /** the first rank of a reward level (for its emblem) */
-const rewardTier = (level) => (level >= REWARD.groups.length - 1 ? R.SSL : Math.max(0, level) * 3);
+const rewardTier = (level) => rewardLevels()[R.clamp(Number(level) || 0, 0, rewardTop())];
 /** the wins a reward level takes: Rocket League's 10, or what the setting "rewardWins" says (1 to 10) */
 const winsNeed = (need) => R.clamp(Math.round(Number(need) || REWARD.wins), 1, REWARD.wins);
 function rewardOf(u, need) {
   const r = u && u.reward && typeof u.reward === "object" ? u.reward : null;
-  const level = r && Number.isFinite(Number(r.level)) ? R.clamp(Math.round(Number(r.level)), -1, REWARD.groups.length - 1) : -1;
+  const level = r && Number.isFinite(Number(r.level)) ? R.clamp(Math.round(Number(r.level)), -1, rewardTop()) : -1;
   const wins = r && Number.isFinite(Number(r.wins)) ? R.clamp(Math.round(Number(r.wins)), 0, winsNeed(need) - 1) : 0;
   return { level, wins };
 }
@@ -1048,8 +1056,8 @@ function applyReal(world, lists, pros) {
     for (const e of (lists && lists[mode]) || []) {
       const k = RP.nameKey(e.name);
       if (!k || !Number.isFinite(Number(e.mmr))) continue;
-      // the list is the real game's MMR: on a compact world the same rank is lower
-      const mmr = Math.round(R.clamp(world.top === "real" ? Number(e.mmr) : R.unstretch(Number(e.mmr), mode, "real"), R.RULES.minMmr, R.RULES.maxMmr));
+      // the list is the real game's MMR: on a compact world (or in an old rank system) the same place has another number
+      const mmr = Math.round(R.clamp(world.top === "real" ? Number(e.mmr) : toWorld(world, mode, R.unstretch(Number(e.mmr), mode, "real")), R.RULES.minMmr, R.RULES.maxMmr));
       if (proBy.has(k) && world.pros[proBy.get(k)]) {
         const pid = proBy.get(k);
         place(world.pros[pid], 0, mode, mmr);
@@ -1294,7 +1302,8 @@ function creatorMmr(c, mode, season, mmrOfTier) {
   const at = mmrOfTier(c.tier, mode);
   if (c.tier >= 21) return Math.round(at + h * 150);
   // inside the rank: from just above its start to just below the next one
-  const width = mmrOfTier(c.tier + 1, mode) - at;
+  // (an old rank system has fewer ranks: two of today can start at the same MMR there)
+  const width = Math.max(0, mmrOfTier(c.tier + 1, mode) - at);
   return Math.round(at + (h - 0.25) * width * 0.9);
 }
 
@@ -1568,7 +1577,10 @@ function partyMmr(list, champ) {
  */
 const sideMmr = (own, team) => (Number(own) + Number(team)) / 2;
 /** how many ranks apart two MMRs are in a mode */
-const rankGap = (a, b, mode) => Math.abs(R.rankOf(a, mode).i - R.rankOf(b, mode).i);
+const rankGap = (a, b, mode) => {
+  const [x, y] = [R.rankOf(a, mode), R.rankOf(b, mode)];
+  return Math.abs((x.at ?? x.i) - (y.at ?? y.i));
+};
 /**
  * A team's MMR in a match: the party's members count at the party MMR, random mates at their own.
  * userMmr: the user's; mates: [{ id, mmr }]; party: the ids of the user's party mates (or null).
@@ -1837,6 +1849,7 @@ module.exports = {
   seasonEndAfter,
   SEASON_DAYS,
   REWARD,
+  rewardTop,
   rewardGroup,
   rewardTier,
   rewardOf,

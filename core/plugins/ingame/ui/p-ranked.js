@@ -176,9 +176,9 @@ module.exports = function activate(ctx) {
       id: "rlog/p",
       items: v.seasons,
       key: (s) => String(s.s),
-      row: (s) => ({ art: emblem(Math.max(-1, ...Object.values(s.m).map((x) => x[2])), 50), title: `${t(L("Saison", "Season"))} ${s.s}`, sub: Object.entries(s.m).map(([m, x]) => `${vs(m)} ${x[2] >= 0 ? R().rankLabel(x[2], 0, false) : "–"}`).join("  ·  ") }),
+      row: (s) => ({ art: emblem(Math.max(-1, ...Object.values(s.m).map((x) => x[2])), 50), title: `${t(L("Saison", "Season"))} ${R().noOf(s)}`, sub: Object.entries(s.m).map(([m, x]) => `${vs(m)} ${x[2] >= 0 ? R().rankLabel(x[2], 0, false) : "–"}`).join("  ·  ") }),
       detail: (s) => [
-        ig.panel(`${t(L("Saison", "Season"))} ${s.s}`, Object.entries(s.m).map(([m, x]) => ig.row({ art: emblem(x[2], 44), title: ig.rankedName(Number(m)), sub: x[2] >= 0 ? R().rankLabel(x[2], 0, false) : L("Nicht platziert", "Unranked"), side: x[3] ? "#" + n0(x[3]) : "" }))),
+        ig.panel(`${t(L("Saison", "Season"))} ${R().noOf(s)}`, Object.entries(s.m).map(([m, x]) => ig.row({ art: emblem(x[2], 44), title: ig.rankedName(Number(m)), sub: x[2] >= 0 ? R().rankLabel(x[2], 0, false) : L("Nicht platziert", "Unranked"), side: x[3] ? "#" + n0(x[3]) : "" }))),
         won(s.s).length ? ig.panel(L("Belohnungen", "Rewards"), h("div", { class: "rx-won" }, won(s.s).map((r) => chip(label(r), "good")))) : null,
       ],
     });
@@ -193,15 +193,15 @@ module.exports = function activate(ctx) {
     over: true,
     place: "ranked",
     title: L("Belohnungen", "Rewards"),
-    sub: (v) => (v.ranked ? `${t(L("Saison", "Season"))} ${v.ranked.n}` : ""),
+    sub: (v) => (v.ranked ? `${t(L("Saison", "Season"))} ${R().noOf(v.ranked)}` : ""),
     every: 60000,
     load: () => R().view(),
     sig: (v) => v.ranked && v.ranked.rewards,
     view(v) {
       const rw = v.ranked && v.ranked.rewards;
       if (!rw) return { left: { nodes: ig.empty("medal", L("Diese Saison hat keine Belohnungen", "This season has no rewards")) } };
-      const nameOf = (r) => (r.level != null ? R().levelName(TIER[r.id]) : t(r.id === "top1" ? L("Nummer 1", "Number 1") : r.id === "top10" ? L("Top 10", "Top 10") : L("Top 100", "Top 100")));
-      const art = (r, size) => (r.level != null ? emblem(TIER[r.id], size) : h("b", { class: "rx-top" }, r.id === "top1" ? "#1" : r.id === "top10" ? "10" : "100"));
+      const nameOf = (r) => (r.level != null ? R().levelName(r.tier != null ? r.tier : TIER[r.id]) : t(r.id === "top1" ? L("Nummer 1", "Number 1") : r.id === "top10" ? L("Top 10", "Top 10") : L("Top 100", "Top 100")));
+      const art = (r, size) => (r.level != null ? emblem(r.tier != null ? r.tier : TIER[r.id], size) : h("b", { class: "rx-top" }, r.id === "top1" ? "#1" : r.id === "top10" ? "10" : "100"));
       // the title in the colour it has under your name in Rocket League
       const plate = (text, x) => h("b", { class: "rx-plate", style: { color: /^[0-9A-Fa-f]{6}$/.test(x.color || "") ? "#" + x.color : "", textShadow: /^[0-9A-Fa-f]{6}$/.test(x.glow || "") && x.glow !== "000000" ? `0 0 12px #${x.glow}` : "" } }, text);
       const ld = ig.listDetail({

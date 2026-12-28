@@ -89,8 +89,10 @@ module.exports = function activate(ctx) {
       { icon: "globe", label: L("Weltweit", "Worldwide"), value: x.pos ? "#" + n0(x.pos) : "–" },
       { art: R().emblem(top ? top.tier : -1, 38), label: L("Bestwert", "Peak rank"), value: top ? R().rankShort(top.tier, top.div) : "–" },
     ];
-    const lo = ok ? R().bounds(m)[x.tier] : 0;
-    const hi = ok ? R().bounds(m)[x.tier + 1] : 0;
+    // where the rank starts and the next one (the ranks of the time in RLCS History)
+    const lo = ok ? x.lo : 0;
+    const hi = ok ? x.next : 0;
+    const up = ok ? x.nextTier : -1;
     const s = v.ranked;
     const r = s && s.reward;
     return h(
@@ -99,7 +101,7 @@ module.exports = function activate(ctx) {
       h("span", { class: "g-k g-kk" }, t(L("Deine Saison · {m}", "Season stats · {m}"), { m: nameOf(m) }), mine.length ? h("small", null, t(L("{g} Tore · {a} Vorlagen", "{g} goals · {a} assists"), { g: n0(sum("goals")), a: n0(sum("assists")) })) : null),
       ig.stats(items),
       ok
-        ? h("div", { class: "g-prog" }, R().emblem(x.tier, 42), h("div", null, h("span", { class: "g-k" }, t(L("Fortschritt", "Rank progress"))), ig.track(hi ? (x.mmr - lo) / (hi - lo) : 1), h("span", { class: "g-ends" }, h("span", null, `${n0(x.mmr)} MMR`), hi ? h("span", null, `${R().rankLabel(x.tier + 1, 0, false)} · ${n0(hi)}`) : null)), hi ? R().emblem(x.tier + 1, 42) : h("i"))
+        ? h("div", { class: "g-prog" }, R().emblem(x.tier, 42), h("div", null, h("span", { class: "g-k" }, t(L("Fortschritt", "Rank progress"))), ig.track(hi ? (x.mmr - lo) / (hi - lo) : 1), h("span", { class: "g-ends" }, h("span", null, `${n0(x.mmr)} MMR`), hi ? h("span", null, `${R().rankLabel(up, 0, false)} · ${n0(hi)}`) : null)), hi ? R().emblem(up, 42) : h("i"))
         : h("div", { class: "g-prog" }, R().emblem(-1, 42), h("div", null, h("span", { class: "g-k" }, t(L("Platzierungsspiele", "Placement matches"))), ig.track(x.placement ? x.placement.played / x.placement.of : 0), h("span", { class: "g-ends" }, h("span", null, `${x.placement ? x.placement.played : 0} / ${x.placement ? x.placement.of : v.placements || 10}`), h("span", null, t(L("dann siehst du deinen Rang", "then your rank shows"))))), h("i")),
       r
         ? h(
@@ -154,7 +156,7 @@ module.exports = function activate(ctx) {
     const why = blocked(v, m);
     const region = (v.modes[m] || {}).region;
     el.classList.add("g-two");
-    el.append(ig.head("Ranked", s ? [`${t(L("Saison", "Season"))} ${s.n}`, R().seasonEnds(s)].join(" • ") : "", () => (live ? R().leaveQueue() : ig.goBack()), live ? L("Suche abbrechen", "Cancel search") : null));
+    el.append(ig.head("Ranked", s ? [`${t(L("Saison", "Season"))} ${R().noOf(s)}`, R().seasonEnds(s)].join(" • ") : "", () => (live ? R().leaveQueue() : ig.goBack()), live ? L("Suche abbrechen", "Cancel search") : null));
     el.append(party(v));
     el.append(h("div", { class: "g-left" }, ig.sec(L("Playlist wählen", "Choose playlist")), h("div", { class: "g-cards" }, MODES.map((x, i) => playlist(v, x, i, live)))));
     el.append(h("div", { class: "g-right" }, ig.sec(L("Deine Übersicht", "Competitive overview")), overview(v)));
@@ -187,10 +189,10 @@ module.exports = function activate(ctx) {
   /** the first time: where the climb starts */
   function begin(el, v) {
     const opt = (tier, title, line, i, art) => ig.card({ key: "ranked/start/" + tier, i, first: !i, art: R().emblem(art, 104), title, lines: [line], side: t(L("Wählen", "Select")), run: () => R().start(tier).then(load) });
-    const by = R().rankOfMmr(v.starts[2], 2);
+    const { skill: by, picks: at } = R().startPicks(v);
     el.append(ig.head("Ranked", t(L("{n} Platzierungsspiele je Playlist, dann steht dein Rang", "{n} placement matches per playlist, then your rank shows"), { n: v.placements }), () => ig.goBack()));
     el.append(
-      h("div", { class: "g-left" }, ig.sec(L("Wo fängst du an?", "Where do you start?")), h("div", { class: "g-cards g-tight" }, [opt("skill", L("Nach meinem Können", "By my skill"), t(L("Etwa {r}, aus deinem Rating", "About {r}, from your rating"), { r: R().rankLabel(by, 0, false) }), 0, by), opt(12, R().rankLabel(12, 0, false), L("Ruhiger Einstieg", "A gentle start"), 1, 12), opt(15, R().rankLabel(15, 0, false), L("Wie viele Profis privat", "Like many pros in private"), 2, 15), opt(18, R().rankLabel(18, 0, false), L("Direkt oben mitspielen", "Straight into the top"), 3, 18)]))
+      h("div", { class: "g-left" }, ig.sec(L("Wo fängst du an?", "Where do you start?")), h("div", { class: "g-cards g-tight" }, [opt("skill", L("Nach meinem Können", "By my skill"), t(L("Etwa {r}, aus deinem Rating", "About {r}, from your rating"), { r: R().rankLabel(by, 0, false) }), 0, by), ...[L("Ruhiger Einstieg", "A gentle start"), L("Wie viele Profis privat", "Like many pros in private"), L("Direkt oben mitspielen", "Straight into the top")].map((line, i) => opt(at[i], R().rankLabel(at[i], 0, false), line, i + 1, at[i]))]))
     );
   }
 

@@ -144,10 +144,17 @@ module.exports = function activate(ctx) {
     for (const k of ["earned", "seasons"]) if (!data[k] || typeof data[k] !== "object") data[k] = {};
     return data;
   }
+  /** RLCS History: a ranked season as Rocket League had it then (ranked's seasonThen: its name, its ranks); null today */
+  function thenOf(state) {
+    if (!state || !state.historical) return null;
+    const rk = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
+    return rk && typeof rk.seasonThen === "function" ? rk.seasonThen(state) : null;
+  }
+  const thenIn = (state, season) => ((f) => (f ? f(Number(season)) : null))(thenOf(state));
   /** every stored title and tracker colour of a player */
   function storedOf(state, pid) {
     const d = earnedStore(state);
-    return S.expand(d.seasons[pid]).concat((d.earned[pid] || []).filter(Boolean));
+    return S.expand(d.seasons[pid], thenOf(state)).concat((d.earned[pid] || []).filter(Boolean));
   }
   /** a player's numbers for the trackers: the career's matches (player.career) and ranked matches (ranked keeps them) */
   function statsOf(p) {
@@ -226,7 +233,7 @@ module.exports = function activate(ctx) {
     if (!state || pid == null || !on("earned")) return 0;
     const stored = storedOf(state, pid);
     const had = new Set(stored.map((x) => x.code));
-    const fresh = R.seasonTitles(season, level, positions).filter((t) => !had.has(t.code));
+    const fresh = R.seasonTitles(season, level, positions, thenIn(state, season)).filter((t) => !had.has(t.code));
     if (!fresh.length) return 0;
     const d = earnedStore(state);
     // a season that already gave something (never in a normal career): what is new is written out beside it
@@ -638,7 +645,7 @@ module.exports = function activate(ctx) {
   ctx.events.on("ranked:game", (ev) => {
     try {
       const R2 = rankRating();
-      const tier = R2 && ev && Number.isFinite(Number(ev.mmr)) ? R2.rankOf(Number(ev.mmr), Number(ev.mode) || 2).i : -1;
+      const tier = R2 && ev && Number.isFinite(Number(ev.mmr)) ? R2.likeToday(R2.rankOf(Number(ev.mmr), Number(ev.mode) || 2).i) : -1;
       const { rec } = fxData();
       fxUnlocked(FX.fromRanked(rec, { ...ev, tier }, R2 ? R2.GC1 : NaN, today()));
     } catch (e) {
@@ -903,7 +910,7 @@ module.exports = function activate(ctx) {
     /** a ranked season's end for a player, stored small: how many titles and tracker colours are new */
     awardSeason: (state, pid, season, level, positions) => awardSeason(state, pid, season, level, positions),
     /** the titles of a ranked season end (rewards.js seasonTitles) */
-    seasonTitles: (season, level, positions) => R.seasonTitles(season, level, positions),
+    seasonTitles: (season, level, positions) => R.seasonTitles(season, level, positions, thenIn(ctx.game.state(), season)),
     /** a won event's title (rewards.js eventTitle) */
     eventTitle: (source, id, name) => R.eventTitle(source, id, name),
     /**
@@ -921,13 +928,13 @@ module.exports = function activate(ctx) {
       };
       return {
         sample,
-        rows: R.seasonRewards(season, level, positions).map((r) => ({ id: r.id, level: r.level, title: r.title ? { text: r.title, ...paint(r.color) } : null, tracker: on("trackers") ? paint(r.color) : null, need: r.need, got: r.got })),
+        rows: R.seasonRewards(season, level, positions, thenIn(state, season)).map((r) => ({ id: r.id, level: r.level, title: r.title ? { text: r.title, ...paint(r.color) } : null, tracker: on("trackers") ? paint(r.color) : null, need: r.need, got: r.got })),
       };
     },
     /** what a ranked season gives, in the titles' colours, for the ranked screen */
     seasonPreview: (season, level, positions) =>
       on("earned")
-        ? R.seasonPreview(season, level, positions).map((x) => {
+        ? R.seasonPreview(season, level, positions, thenIn(ctx.game.state(), season)).map((x) => {
             const e = entryOf({ code: x.id, text: x.text, look: x.look });
             return { id: x.id, text: x.text, color: e.color, glow: e.glow, need: x.need, got: x.got };
           })

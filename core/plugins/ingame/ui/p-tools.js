@@ -689,10 +689,11 @@ module.exports = function activate(ctx) {
   const RANKS = ["bronze", "silver", "gold", "platinum", "diamond", "champion", "grand-champion"];
   function rankPic(m) {
     const tier = m && m.tier >= 0 ? m.tier : -1;
+    if (tier > 21 && RLC.ranked) return RLC.ranked.emblem(tier, 60); // a rank of the time (RLCS History)
     const src = ig.rank(tier < 0 ? "unranked" : tier >= 21 ? "supersonic-legend" : `${RANKS[Math.floor(tier / 3)]}-${(tier % 3) + 1}`);
     return src ? h("img", { src, alt: "" }) : ctx.icon("medal", 60);
   }
-  const rankText = (m) => (m && m.tier >= 0 ? ED().rankName(m.tier) + (m.tier < 21 && m.div ? ` · Div ${["I", "II", "III", "IV"][m.div - 1]}` : "") : t(L("Noch kein Rang", "No rank yet")));
+  const rankText = (m) => (m && m.tier >= 0 ? ED().rankName(m.tier) + (m.div ? ` · Div ${["I", "II", "III", "IV", "V"][m.div - 1]}` : "") : t(L("Noch kein Rang", "No rank yet")));
 
   /** pages inside the editor */
   const INSIDE = {
