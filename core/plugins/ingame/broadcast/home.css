@@ -421,3 +421,6 @@ html:is(.rlc-lite, .ig-slow) :is(.ig-week, .bos-cal-strip).run .today { animatio
 .ig-top.fit-2 .ig-top-date { display: none !important; }
 .ig-top.fit-3 .bos-nav-tab { padding: 0 6px !important; font-size: 12px !important; letter-spacing: .01em; } .ig-top.fit-3 .coin { display: none !important; }
 .ig-top.fit-4 .bos-nav-tab { padding: 0 4px !important; font-size: 11px !important; letter-spacing: 0; } .ig-top.fit-4 .ig-top-user > span:last-child { display: none; }
+
+/* the menu in its own window: the car of the picture (css/window.css) stands above the tiles, as it does in Rocket League */
+html.bos-root .ig-bd-car:not(.go) { bottom: 24%; transform: translateX(-50%) scale(calc(var(--s, 1) * .82)); }
