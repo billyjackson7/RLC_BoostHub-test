@@ -390,7 +390,8 @@ module.exports = function activate(ctx) {
         const fin = both.find((x) => x !== ev);
         return [
           (ev.groups || []).length ? { id: "groups", title: L("Gruppen", "Groups") } : null,
-          { id: "tree", title: L("Playoffs", "Playoffs") },
+          // (another format's bracket is drawn by p-history.js; with RLCS History switched off the tables are what is left)
+          ev.fmt ? null : { id: "tree", title: L("Playoffs", "Playoffs") },
           (ev.standings || []).length || (ev.placings || []).length || (ev.field || []).length ? { id: "table", title: ev.stage === "done" ? L("Endstand", "Final standings") : L("Teilnehmer", "Field") } : null,
           fin ? { id: "fin", title: L("Finals", "Finals") } : null,
           e.duel && e.m.winners && e.m.winners.length ? { id: "champs", title: L("Regionalsieger", "Regional champions") } : null,
