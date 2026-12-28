@@ -54,6 +54,8 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Fix:** a match report left over from hours before no longer counts for the next match, for example when BoostHub decides about light bots.
 - **Fix: a friend in your match sees the overtime clock run** (Kill-You, issue 152). It stood at +0:00 for them, and overtime goals were written down at 5:00.
 - **Fix: no more pictures on top of the names on a friend's scoreboard** (Kill-You, issue 153). In a friend's match RL Career Hub's pictures are off for the guest and come back afterwards, the scorer's picture in the goal replay included. Names with accents are readable ("Wârdên" shows as "Warden").
+- **Mixed Duos with your friend** (Kill-You, issue 156): the friend you share a career with can always be your partner, also from your own club and with any rating. Nobody drafts them before you have picked, and you play the matches together.
+- **Co-op: the log shows the first 90 seconds** of a match on both PCs, every 5 seconds, and when the first goal fell (PaLeRider, issue 103). This does not fix the lag at the start yet, it shows where it comes from.
 - **Fix: a try-out shows the club that invited you** (Kill-You, issues 151 and 154), headed "Try-out" and no longer "RLCS" with a random team name. The EWC, hosted tournaments, the World Cup and the 1v1 and 2v2 events show their own name there too.
 - **Fix: a co-op friend's place in their profile** does not jump after a season's reset.
 - **Fix: the sound of a clip no longer goes on** after you left it. Going through clips quickly, or leaving the page while one was still loading, let it play on unseen, several at once, until the hub was closed.
@@ -1801,6 +1803,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Bots that crash while starting,** often in the second game of a series: BoostHub starts them again by itself. The first kickoff waits up to 45 seconds for bots that load slowly.
 - **Crew members in one team** no longer swap names in Rocket League, and goals go to the right one.
 - **With friends:** the overtime clock runs for the guest too, and the scoreboard has no more pictures on top of the names. (Kill-You)
+- **Mixed Duos with your friend:** the friend you share a career with can always be your partner, also from your own club. (Kill-You)
 - **A try-out shows the club that invited you,** not "RLCS" and a random team name. (Kill-You)
 - **The D-pad works again in the plain RL Career Hub,** and nothing of BoostHub stays on its matches.
 - **Set result and Sim the rest** no longer give results that cannot be. (poggerinho)
@@ -1809,6 +1812,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 **Good to know**
 - Part of this update is the plugin for Rocket League. Close Rocket League, start BoostHub once and then play.
+- **Lag at the start of a match with friends** is not fixed yet. The log measures it now: please send us the `core.log` of both PCs after such a match, best in a private message.
 - If you play together, everybody needs this version.
 
 Thanks to slipz for the ideas and the first version of many of these.

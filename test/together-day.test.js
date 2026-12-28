@@ -86,6 +86,7 @@ test("a drafted team of two people from different clubs: seated, ready, one lock
   globalThis.__rlcIngameHost = {};
   const bad = [];
   const ctx = {
+    menu: require("../core/kernel/menu-place"),
     log: { info() {}, warn: (...a) => bad.push(a), error: (...a) => bad.push(a) },
     store: { define: (d) => ({ get: () => (box.v = box.v || d.defaults()), has: () => true }) },
     data: null, services: { has: (n) => n === "coop", get: () => coop, provide() {} }, settings: { get: () => 30 },
