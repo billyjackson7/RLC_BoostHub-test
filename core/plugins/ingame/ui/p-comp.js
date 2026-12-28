@@ -2015,7 +2015,7 @@ module.exports = function activate(ctx) {
         items,
         key: (p) => String(p.id),
         head: (p) => p.head,
-        row: (p) => ({ art: h("b", { class: "c-mode" }, String(p.rating)), title: p.name, sub: [p.clubName, p.nation ? call("nationText", p.nation) || p.nation : null, p.age ? t(L("{n} Jahre", "age {n}"), { n: p.age }) : null].filter(Boolean).join(" · "), off: dr.turn && !p.can }),
+        row: (p) => ({ art: h("b", { class: "c-mode" }, String(p.rating)), title: p.name, sub: [p.friend ? t(TR().season.text.FRIEND) : null, p.clubName, p.nation ? call("nationText", p.nation) || p.nation : null, p.age ? t(L("{n} Jahre", "age {n}"), { n: p.age }) : null].filter(Boolean).join(" · "), off: dr.turn && !p.can }),
         // a press on a player leads to the button that drafts him
         run: () => { const b = keyed("comp/dr/go") || keyed("comp/dr/yes"); if (b && !b.disabled) ctx.focus.mark(b, true); },
         onPick: (p) => { sel = p.id; name.textContent = p.name; },
@@ -2024,7 +2024,7 @@ module.exports = function activate(ctx) {
       const teams = ig.panel(L("Teams", "Teams"), h("div", { class: "c-top" }, m.teams.map((x) => h("div", { class: x.mine ? "me" : "" }, h("em", null, x.level ? String(Math.round(x.level)) : "–"), h("b", null, x.name, h("i", null, who(x) || "–")), x.clock ? h("small", null, t(L("wählt …", "picking …"))) : null))));
       return {
         left: { title: dr.turn ? L("Du bist dran", "You are on the clock") : L("Noch zu haben", "Still available"), nodes: [ig.scroll("comp/dr", ld.list)] },
-        right: { nodes: [ig.scroll("comp/drt", teams)] },
+        right: { nodes: [dr.pool.some((p) => p.friend) ? ig.line(t(TR().season.text.KEPT), "dim") : null, ig.scroll("comp/drt", teams)].filter(Boolean) },
         bar: {
           say: [t(L("Pick {a} von {b}", "Pick {a} of {b}"), { a: dr.pick, b: dr.of }), round(dr.round)],
           cta: !dr.turn && open ? { key: "comp/dr/yes", title: L("Zusagen und draften", "Accept and draft"), run: () => answer(true) } : { key: "comp/dr/go", title: L("Draften", "Draft"), sub: name, off: !dr.turn || busy, busy, run: pickNow },

@@ -244,6 +244,42 @@ test("co-op career: a match of the club with a friend of the party: played toget
   assert.equal(w.calls.started.length, 2, "the series is over: no third game");
 });
 
+test("co-op career: a drafted match (Mixed Duos): the friend plays by the draft's line-up, whatever club their player is at", async () => {
+  const duo = (o, zen, home, away) => {
+    const w = world(o);
+    w.s.players.find((p) => p.id === 7).teamId = zen;
+    w.fx.rlcEvent = { owner: "tournaments", mixed: true, teamSize: 2, lineups: { 10: home, 11: away } };
+    // the events' own line-ups (tournaments/main.js)
+    w.main.engine.sideLineup = () => w.run("league:sideLineup", () => home, w.s, w.fx);
+    w.main.engine.lineupFor = (s, team) => w.run("league:lineupFor", () => w.fx.rlcEvent.lineups[team.id], s, team, w.fx);
+    w.main.playMatchRlbot(500, w.fx);
+    return w;
+  };
+  for (const club of [10, 12]) {
+    const w = duo({}, club, [1, 7], [20, 21]);
+    await until(() => w.calls.started.length === 1);
+    const m = w.calls.started[0];
+    assert.equal(m.mode, 2);
+    assert.deepEqual(m.friends, [{ id: "f1", name: "Zen", team: 0 }], `their player at club ${club}`);
+    assert.deepEqual(m.cars.map((c) => [c.name, c.team]), [["Atow.", 1], ["Vatira", 1]], "no bot in the friend's place");
+    await playOne(w, 1);
+    assert.equal(w.calls.applied[0].players[1].name, "Zen");
+    await until(() => w.calls.started.length === 2);
+    assert.deepEqual(w.calls.elsewhere, []);
+    w.s.pendingMatch = null;
+  }
+  // another captain has them: against the host
+  const x = duo({}, 12, [1, 5], [20, 7]);
+  await until(() => x.calls.started.length === 1);
+  assert.deepEqual(x.calls.started[0].friends, [{ id: "f1", name: "Zen", team: 1 }]);
+  assert.deepEqual(x.calls.started[0].cars.map((c) => [c.name, c.team]), [["Mate", 0], ["Atow.", 1]]);
+  x.s.pendingMatch = null;
+  // in no line-up: the game's own match, and no word about clubs
+  const y = duo({}, 10, [1, 5], [20, 21]);
+  await tick(20);
+  assert.deepEqual([y.calls.started.length, y.calls.gameStart, y.calls.elsewhere.length], [0, 1, 0]);
+});
+
 /** one game together, won by the host; the series goes on (or is over) */
 async function playOne(w, n) {
   await until(() => w.calls.started.length === n && w.calls.status.filter(([ph]) => ph === "inmatch").length === n);

@@ -2403,7 +2403,7 @@ function summaryOf(t) {
     circuit: t.circuit ? { series: t.circuit.series, tier: t.circuit.tier, short: t.circuit.short, city: t.circuit.city || null, country: t.circuit.country || null } : undefined,
     camps: t.camps || undefined,
     names: t.mixed ? Object.fromEntries(t.mixed.teams.map((x) => [x.carrier, x.name])) : undefined,
-    mixed: t.mixed ? { kind: t.mixed.kind, me: t.mixed.me, limit: t.mixed.limit, ages: t.mixed.ages } : undefined,
+    mixed: t.mixed ? { kind: t.mixed.kind, me: t.mixed.me, limit: t.mixed.limit, ages: t.mixed.ages, players: MIX.playersOf(t.mixed) || undefined } : undefined,
     cfg: t.cfg,
     mutators: t.mutators || undefined,
     result: t.result ? { champion: t.result.champion, runnerUp: t.result.runnerUp, score: t.result.score, own: t.result.own, camp: t.result.camp, flop: t.result.flop, placings: (t.result.placings || []).slice(0, 16) } : null,

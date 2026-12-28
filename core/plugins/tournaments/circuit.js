@@ -147,7 +147,7 @@ const SERIES = {
  * the Club Championship has taken the first).
  */
 const SPECIALS = {
-  // the season opens with friends: two players of different clubs, two lives, no bracket
+  // the season opens with friends: two players of different clubs (a co-op friend from any), two lives, no bracket
   "mixed-duos": { name: "Mixed Duos", teamSize: 2, size: 16, lan: false, prize: 20000, formats: ["lives", "gsl"], windows: [["10-20", "11-02"], ["11-19", "12-03"]], startOn: [5, 6], prestige: 0.8, scope: "region", mixed: { kind: "draft", wild: true, lead: true } },
   // eight captains, one snake draft, sixteen pros on the board (the format of Twitch Rivals)
   "captains-draft": { name: "Captains Draft", teamSize: 3, size: 8, lan: true, venue: "hall", prize: 80000, formats: ["ladder", "lives"], windows: [["01-02", "01-14"], ["12-15", "12-19"]], startOn: [5, 6, 0], prestige: 1.0, mixed: { kind: "draft" } },
@@ -921,6 +921,7 @@ const TEXT = {
     "{name}: zwei Spieler aus zwei Clubs. Sag zu und hol im Draft den Partner für {player}. Modus: {format}, {where}, ab {date}, {prize} Preisgeld. Der Draft liegt im Saisonkalender (bis {until}).",
     "{name}: two players from two clubs. Accept and pick a partner for {player} in the draft. Format: {format}, {where}, from {date}, a {prize} prize pool. The draft is on the season calendar (until {until})."
   ),
+  duoFriend: L("Deinen Freund kannst du immer nehmen, auch aus deinem eigenen Club: {friend}.", "You can always pick your friend, even from your own club: {friend}."),
   calledTitle: L("Nominiert für {team}: {name}", "Called up for {team}: {name}"),
   calledBody: L(
     "{player} spielt für {team} bei {name}: {players}. Modus: {format}, {where}, ab {date}, {prize} Preisgeld. Zusagen oder absagen im Saisonkalender (bis {until}).",

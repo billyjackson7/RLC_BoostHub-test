@@ -527,7 +527,7 @@ module.exports = function activate(ctx) {
         ? { main: { title: L("Einen Moment", "One moment"), icon: "forward", busy: true, sub: t(L("Die Welt von {n} kommt", "{n}'s world is coming"), { n }), run: () => {} }, more: [], say: null }
         : { main: { title: L("Zum Match", "To the match"), icon: "forward", off: true, sub: t(L("Wartet auf {n}", "Waiting for {n}"), { n }), run: () => {} }, more: [], say: [[t(L("Weiter geht es, sobald {n} da ist", "It goes on when {n} is here"), { n })]] };
     }
-    const m = today || (v.match && v.match.theirs) ? v.match : null;
+    const m = today || (v.match && (v.match.theirs || v.match.guest)) ? v.match : null;
     if (m && !m.theirs && m.who.length > 1) {
       const ready = m.who.filter((p) => p.ready && p.pid !== m.lead).length;
       const lead = (m.who.find((p) => p.pid === m.lead) || {}).name || m.leadName;
@@ -563,10 +563,12 @@ module.exports = function activate(ctx) {
   /** who plays today's match with you, and who is ready */
   /** the club's match of today is a cup somebody else plays */
   ig.notMine = () => !!(V().on && V().match && V().match.theirs);
+  /** a drafted team another club carries: I play in it today */
+  ig.guest = () => !!(V().on && V().match && V().match.guest);
   ig.withYou = () => {
     const m = V().on && V().match;
     if (!m || m.theirs || m.who.length < 2) return null;
-    return h("div", { class: "g-right" }, ig.sec(L("Ihr spielt zusammen", "You play together")), ig.plans ? ig.plans.today() : null, h("div", { class: "tg-faces big" }, m.who.map((p, i) => h("div", { style: { "--i": i } }, face({ id: p.pid, name: p.name, me: p.me }, 104, p.direct === false ? "off" : p.pid === m.lead || p.ready ? "ready" : "here"), h("b", null, p.name), h("small", { class: p.direct === false ? "w bad" : "w" }, p.direct === false ? t(L("keine direkte Verbindung", "no direct connection")) : p.pid === m.lead ? t(L("startet", "starts")) : p.club !== V().team.id ? t(L("Gegner", "Opponent")) : p.ready ? t(L("bereit", "ready")) : "")))));
+    return h("div", { class: "g-right" }, ig.sec(L("Ihr spielt zusammen", "You play together")), ig.plans ? ig.plans.today() : null, h("div", { class: "tg-faces big" }, m.who.map((p, i) => h("div", { style: { "--i": i } }, face({ id: p.pid, name: p.name, me: p.me }, 104, p.direct === false ? "off" : p.pid === m.lead || p.ready ? "ready" : "here"), h("b", null, p.name), h("small", { class: p.direct === false ? "w bad" : "w" }, p.direct === false ? t(L("keine direkte Verbindung", "no direct connection")) : p.pid === m.lead ? t(L("startet", "starts")) : p.foe ? t(L("Gegner", "Opponent")) : p.ready ? t(L("bereit", "ready")) : "")))));
   };
 
   // ------------------------------------------------------------------ who is here, on the home

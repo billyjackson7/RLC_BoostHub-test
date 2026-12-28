@@ -29,6 +29,8 @@
  *   road      a Road to Pro series (a cup, 6Mans, a trial: road-to-pro's own fixtures) goes the same way. Its line-ups
  *             stand in the fixture (the friend is in them when road-to-pro put them there), nobody is swapped in. In a
  *             1v1 cup a friend can be the opponent: then they play orange
+ *   draft     a match of drafted teams (Mixed Duos, the Captains Draft ...): its line-ups are the draft's. A friend in one
+ *             of them plays, whatever club their player is at: with the host, or on orange when another captain has them
  *   failure   the start given up or the match gone without a result: the game's own "interrupted" path
  *             (pauseUnfinishedMatch: nothing recorded, play the match again)
  *
@@ -194,6 +196,9 @@ function makeCareerPlay(api) {
     const u = userOf(s);
     const club = teamId != null ? teamId : u && u.teamId;
     if (club == null) return [];
+    return partyIn(s, (p) => Number(p.teamId) === Number(club));
+  }
+  function partyIn(s, fits) {
     return api.partyFriends().filter((f) => {
       if (f.canCareer === false) {
         if (!warnedOld.has(f.id)) {
@@ -203,7 +208,7 @@ function makeCareerPlay(api) {
         return false;
       }
       const p = f.pid != null ? playerOf(s, f.pid) : null;
-      return p && !p.retired && Number(p.teamId) === Number(club);
+      return p && !p.retired && fits(p);
     });
   }
   /** the club the user's club plays in this fixture */
@@ -292,18 +297,18 @@ function makeCareerPlay(api) {
       return [...mine, ...against.map((f) => ({ ...f, team: 1 }))];
     }
     const lineup = typeof e.sideLineup === "function" ? safe("sideLineup", () => e.sideLineup(s, fx), []) || [] : [];
-    const mine = clubFriends(s).filter((f) => lineup.includes(f.pid)).map((f) => ({ ...f, team: 0 }));
+    const mine = (drafted(fx) ? partyIn(s, (p) => lineup.includes(p.id)) : clubFriends(s).filter((f) => lineup.includes(f.pid))).map((f) => ({ ...f, team: 0 }));
     const opp = oppOf(s, fx);
     const oppTeam = opp != null && typeof e.teamById === "function" ? e.teamById(s, opp) : null;
     const theirs = oppTeam && typeof e.lineupFor === "function" ? safe("lineupFor", () => e.lineupFor(s, oppTeam, fx), []) || [] : [];
-    const against = opp != null ? clubFriends(s, opp).filter((f) => theirs.includes(f.pid)).map((f) => ({ ...f, team: 1 })) : [];
+    const against = opp == null ? [] : (drafted(fx) ? partyIn(s, (p) => theirs.includes(p.id)) : clubFriends(s, opp).filter((f) => theirs.includes(f.pid))).map((f) => ({ ...f, team: 1 }));
     return [...mine, ...against];
   }
 
   /** the party's friends whose players are at a third club: this match goes without them. The host hears it once a
    *  match (it went on without a word, and nobody knew why: ale's report) */
   function tellElsewhere(s, fx) {
-    if (typeof api.elsewhere !== "function" || toldElsewhere === String(fx.id)) return;
+    if (typeof api.elsewhere !== "function" || toldElsewhere === String(fx.id) || drafted(fx)) return; // (a draft asks for no club)
     const u = userOf(s);
     const clubs = [u && u.teamId, oppOf(s, fx)].filter((x) => x != null).map(Number);
     const names = api
