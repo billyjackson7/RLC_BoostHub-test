@@ -1650,6 +1650,45 @@ static void testGameMenu() {
 			CHECK(!only.one(false, false, 1500));
 		}
 		{
+			// numbers that cannot be (issue 134): your own goals are not yours to assist, a team's assists are its goals
+			Snap full;
+			full.score[0] = 4, full.score[1] = 1, full.myTeam = 0;
+			full.players = {pl("tt", 0, 4, 0, 0, true), pl("Zekey", 0, 0, 2, 0, false), pl("mildpork", 0, 0, 2, 0, false), pl("Catalysm", 1, 1, 0, 0, false), pl("Kevin", 1, 0, 0, 0, false)};
+			ResultEdit x = editFrom(full);
+			x.line = 1, x.col = 1;
+			editSet(x, 5);
+			CHECK(x.rows[0].v[1] == 0 && x.score[0] == 4);  // all four are theirs
+			x.line = 0, x.col = 0, editSet(x, 6);
+			x.line = 1, x.col = 1, editSet(x, 5);
+			CHECK(x.rows[0].v[1] == 2 && x.rows[0].v[0] == 4 && x.score[0] == 6);
+			// one more for a mate: the other mate's give way, the user's stay
+			x.line = 2, editSet(x, 4);
+			CHECK(x.rows[1].v[1] == 4 && x.rows[2].v[1] == 0 && x.rows[0].v[1] == 2);
+			x.line = 3, editSet(x, 1);
+			CHECK(x.rows[2].v[1] == 1 && x.rows[1].v[1] == 3 && x.rows[0].v[1] == 2);
+			// another goal of the user: the score grows with it, their assists stay; the score cannot take them away
+			x.line = 1, x.col = 0, editStep(x, 1);
+			CHECK(x.rows[0].v[0] == 5 && x.rows[0].v[1] == 2 && x.score[0] == 7);
+			x.line = 0, x.col = 0, editSet(x, 1);
+			CHECK(x.score[0] == 7);
+			// twenty saves are twenty shots of the other side next to its goal, and none that were there are lost
+			x.line = 1, x.col = 2, editSet(x, 20);
+			auto shots = editShots(x);
+			CHECK(shots.size() == 5 && shots[0] == 5 && shots[3] + shots[4] == 21 && shots[3] == 11 && shots[4] == 10);
+			x.rows[4].shots = 30;
+			CHECK(editShots(x)[4] == 30 && editShots(x)[3] == 1);
+			// the other side's saves: shots of the user's mates, not of the user; alone they are all theirs
+			x.line = 4, x.col = 2, editSet(x, 5);
+			shots = editShots(x);
+			CHECK(shots[0] == 5 && shots[1] == 3 && shots[2] == 2);
+			Json sent = resultEvent(7, x, 0);
+			CHECK(sent["players"].items()[1]["shots"].asInt() == 3 && sent["players"].items()[0]["shots"].asInt() == 5);
+			Snap duel;
+			duel.players = {pl("me", 0, 1, 0, 0, true), pl("x", 1, 0, 0, 3, false)};
+			duel.score[0] = 1;
+			CHECK(editShots(editFrom(duel))[0] == 4);
+		}
+		{
 			ResultEdit more = e;
 			const int had = openGoals(more);
 			more.score[0] += 2;
