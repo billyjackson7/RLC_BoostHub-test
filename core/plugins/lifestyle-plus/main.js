@@ -13,6 +13,8 @@ const M = require("./model");
  * B1 Interactive Trophy Room (trophies, jersey wall, media showcase, Pick'Em coins)
  */
 module.exports = function activate(ctx) {
+  /** the user as a player; null for a manager, whose career has a hidden player "You" as well */
+  const me = (/** @type {any} */ s) => (ctx.career.isPlayer(s) ? ctx.career.player(s) : null);
   const store = ctx.store.define({
     version: 1,
     defaults: () => ({
@@ -69,7 +71,7 @@ module.exports = function activate(ctx) {
     const s = sync();
     if (s && typeof s.clubSquad === "function") return s.clubSquad(state, { excludeUser });
     if (!state || state.userTeamId == null || Number(state.userTeamId) < 0) return [];
-    const u = ctx.career.player(state);
+    const u = me(state);
     return (state.players || []).filter((/** @type {any} */ p) => p && !p.retired && p.teamId === state.userTeamId && (!excludeUser || !u || p.id !== u.id));
   };
 
@@ -106,7 +108,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ #1 Host Party / BBQ / Home Bootcamp / Watch Party + Mid-Night Dilemma!
   function hostEvent(/** @type {any} */ state, /** @type {{ style?: "party"|"bootcamp"|"watch_party", vibe?: "chill"|"standard"|"vip", guestIds?: any[] }} */ q = {}) {
     if (!setting("parties", state)) return { ok: false, error: "disabled", message: tr({ en: "Home events are disabled in settings.", ru: "Домашние ивенты отключены в настройках.", de: "Home-Events sind deaktiviert." }) };
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     const ls = lsData(state);
@@ -231,7 +233,7 @@ module.exports = function activate(ctx) {
   }
 
   function resolveEventDilemma(/** @type {any} */ state, /** @type {string} */ choiceId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!d || !d.pendingEventDilemma) return { ok: false, error: "none", message: tr({ en: "No active mid-night dilemma.", ru: "Нет активной дилеммы вечера.", de: "Keine aktive Entscheidung." }) };
     const def = M.EVENT_DILEMMAS[/** @type {keyof typeof M.EVENT_DILEMMAS} */ (d.pendingEventDilemma.id)];
@@ -281,7 +283,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ #2 Car Actions (Production Studio: Co-Star + Concept + Sponsor Plug!)
   function filmCarVlog(/** @type {any} */ state, /** @type {any} */ optsOrMateId) {
     const q = optsOrMateId && typeof optsOrMateId === "object" ? optsOrMateId : { mateId: optsOrMateId };
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     const ls = lsData(state);
     if (!u || !d) return { ok: false, error: "career", message: tr({ en: "Car vlogs are available in Player Career.", ru: "Влоги в тачке доступны в карьере игрока.", de: "Auto-Vlogs nur in der Spielerkarriere." }) };
@@ -357,7 +359,7 @@ module.exports = function activate(ctx) {
   }
 
   function scheduleHypercarArrival(/** @type {any} */ state) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     const ls = lsData(state);
     if (!u || !d) return { ok: false, error: "career", message: tr({ en: "Player career required.", ru: "Доступно в карьере игрока.", de: "Nur in Spielerkarriere." }) };
@@ -390,7 +392,7 @@ module.exports = function activate(ctx) {
   }
 
   function giftRookieCar(/** @type {any} */ state, /** @type {any} */ mateId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career", message: tr({ en: "Player career required.", ru: "Доступно в карьере игрока.", de: "Nur in Spielerkarriere." }) };
     const mate = squadOf(state, true).find((/** @type {any} */ p) => String(p.id) === String(mateId));
@@ -414,7 +416,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ #3 LAN Tunnel Fit
   function setTunnelFit(/** @type {any} */ state, /** @type {"luxury"|"merch"|"hoodie"} */ styleId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     const style = M.TUNNEL_STYLES[styleId];
@@ -444,7 +446,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ #5 Real Business Ventures (Player OR Manager Club Ventures!)
   function buyVenture(/** @type {any} */ state, /** @type {string} */ id, /** @type {any} */ targetOrgId) {
     if (!setting("businesses", state)) return { ok: false, error: "disabled", message: tr({ en: "Business ventures disabled.", ru: "Бизнес-проекты отключены.", de: "Geschäfte deaktiviert." }) };
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     const def = M.VENTURES[/** @type {keyof typeof M.VENTURES} */ (id)];
@@ -488,7 +490,7 @@ module.exports = function activate(ctx) {
 
   function resolveVentureDilemma(/** @type {any} */ state, /** @type {string} */ choiceId) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !d.pendingVentureDilemma) return { ok: false, error: "none" };
     const vid = d.pendingVentureDilemma.ventureId;
     const def = M.VENTURE_DILEMMAS[/** @type {keyof typeof M.VENTURE_DILEMMAS} */ (vid)];
@@ -557,7 +559,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ #6 Regional Youth Grants (Deep National Youth Program!)
   function spawnAcademyGraduates(/** @type {any} */ state, /** @type {number} */ count, /** @type {string} */ seedTag) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !Array.isArray(state?.players) || count <= 0) return [];
     const impact = M.grantImpact(d.grants.points);
     const nation = d.grants.nation || (u && u.nation) || "FR";
@@ -616,7 +618,7 @@ module.exports = function activate(ctx) {
 
   function fundGrant(/** @type {any} */ state, /** @type {string} */ tierId) {
     if (!setting("regionalGrants", state)) return { ok: false, error: "disabled", message: tr({ en: "Regional grants disabled.", ru: "Гранты отключены в настройках.", de: "Jugendförderung deaktiviert." }) };
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     const tier = M.GRANT_TIERS.find((x) => x.id === tierId);
@@ -673,7 +675,7 @@ module.exports = function activate(ctx) {
   /** Spawn/upgrade home-nation youth talents on new season based on #6 grant level */
   function applyRegionalTalentBoost(/** @type {any} */ state) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !d.grants?.points || d.grants.lastSeasonSpawned === state.season) return;
     const impact = M.grantImpact(d.grants.points);
     if (!impact.extraRegens) return;
@@ -706,7 +708,7 @@ module.exports = function activate(ctx) {
     const state = ev?.state || ctx.game.state();
     const d = data(state);
     if (!state || state.kickoff || !d) return;
-    const u = ctx.career.player(state);
+    const u = me(state);
     const myTeamId = u ? u.teamId : state.userTeamId;
 
     // Expire tunnel fit after 14 days
@@ -790,7 +792,7 @@ module.exports = function activate(ctx) {
     if (ev && ev.ok === false) return;
     const state = ev?.state || ctx.game.state();
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!state || state.kickoff || !d || !u || !(u.teamId >= 0)) return;
     const fx = (state.fixtures || [])
       .filter((/** @type {any} */ f) => f && f.played && !f.kickoff && !f.rlcRanked && !f.rlcSixMans && !f.rlcRoadCup && !f.rlcTrial && !f.rlcTourney && (f.homeId === u.teamId || f.awayId === u.teamId) && (!state.currentDate || f.date === state.currentDate))
@@ -842,7 +844,7 @@ module.exports = function activate(ctx) {
 
   // Build B1 Trophy Room snapshot (Player OR Manager Club Cabinet!)
   function trophyRoomView(/** @type {any} */ state) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     const trophies = [...(d?.trophies || [])];
     // Pull ONLY this player's / club's titles & awards from career memory
@@ -916,7 +918,7 @@ module.exports = function activate(ctx) {
       if (!d.trophies.some((/** @type {any} */ x) => x.id === t.id)) {
         d.trophies.unshift(t);
         if (d.trophies.length > 120) d.trophies.length = 120;
-        const myTeamId = ctx.career.player(s)?.teamId ?? s?.userTeamId;
+        const myTeamId = me(s)?.teamId ?? s?.userTeamId;
         if (myTeamId != null && myTeamId >= 0 && d.jerseys[String(myTeamId)]) {
           d.jerseys[String(myTeamId)].titles = (d.jerseys[String(myTeamId)].titles || 0) + 1;
         }
@@ -932,7 +934,7 @@ module.exports = function activate(ctx) {
     const d = data(s);
     const ls = lsData(s);
     if (!s || s.kickoff || !d) return { active: false };
-    const u = ctx.career.player(s);
+    const u = me(s);
     const isMgr = !u && s.userTeamId != null && Number(s.userTeamId) >= 0;
     if (!u && !isMgr) return { active: false };
     const homeId = isMgr ? "house" : ls?.home?.id || null;

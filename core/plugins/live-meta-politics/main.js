@@ -13,6 +13,8 @@ const M = require("./model");
  * B3 RLCS Players Association (Annual League Reform Voting)
  */
 module.exports = function activate(ctx) {
+  /** the user as a player; null for a manager, whose career has a hidden player "You" as well */
+  const me = (/** @type {any} */ s) => (ctx.career.isPlayer(s) ? ctx.career.player(s) : null);
   const store = ctx.store.define({
     version: 1,
     defaults: () => ({
@@ -37,7 +39,7 @@ module.exports = function activate(ctx) {
     const ch = state?.rlcCore?.plugins?.["creator-hub"]?.data?.ch;
     const tw = ch?.twitch;
     const liveObj = tw && tw.live && typeof tw.live === "object" ? tw.live : null;
-    const u = ctx.career.player(state);
+    const u = me(state);
     const twitchFollowers = Math.max(0, Number(tw?.followers) || 0);
     const viewers = liveObj ? Math.max(0, Number(liveObj.viewers) || 0) : 0;
     const uFollowers = Math.max(0, Number(u?.followers) || 0);
@@ -82,7 +84,7 @@ module.exports = function activate(ctx) {
     return dt.toISOString().slice(0, 10);
   };
   const pickScoutOrg = (/** @type {any} */ state) => {
-    const myTeamId = ctx.career.player(state)?.teamId ?? state?.userTeamId;
+    const myTeamId = me(state)?.teamId ?? state?.userTeamId;
     const clubs = (state?.teams || []).filter((/** @type {any} */ t) => t && t.id !== myTeamId && !t.national && !t.rlcFreeAgent).sort((a, b) => (Number(b.prestige) || 50) - (Number(a.prestige) || 50));
     return clubs.length ? clubs[0].name : "Top RLCS Org";
   };
@@ -114,7 +116,7 @@ module.exports = function activate(ctx) {
   }
 
   function callTacticalTimeout(/** @type {any} */ state) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     if ((!u && !isMgr) || !d) return { ok: false, error: "career", message: tr({ en: "Open an active career first.", ru: "Открой активную карьеру.", de: "Karriere erforderlich." }) };
@@ -143,7 +145,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ #53 All-Star 50/50 Voting & Snubbed Drama (Strict Superstar / Future-GOAT Gate!)
   function allStarEligibility(/** @type {any} */ state, /** @type {any} */ u) {
     if (!u) return { ok: false, reason: "career", ovr: 50, followers: 0, rank: 99, hasTitle: false };
-    const isPlayer = !!ctx.career.player(state);
+    const isPlayer = !!me(state);
     if (!isPlayer) return { ok: true, reason: "manager", ovr: Number(u.rating) || 80, followers: Number(u.followers) || 0, rank: 1, hasTitle: true };
     const ovr = Number(u.rating) || 50;
     const followers = Number(u.followers) || 0;
@@ -176,7 +178,7 @@ module.exports = function activate(ctx) {
   }
 
   function runAllStarCampaign(/** @type {any} */ state) {
-    const u = ctx.career.player(state) || (state?.userTeamId >= 0 ? (state.players || []).filter((p) => p && p.teamId === state.userTeamId && !p.retired).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))[0] : null);
+    const u = me(state) || (state?.userTeamId >= 0 ? (state.players || []).filter((p) => p && p.teamId === state.userTeamId && !p.retired).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))[0] : null);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career", message: tr({ en: "No active player found for All-Star campaign.", ru: "Нет игрока для кампании All-Star.", de: "Kein Spieler gefunden." }) };
     const elig = allStarEligibility(state, u);
@@ -196,7 +198,7 @@ module.exports = function activate(ctx) {
   }
 
   function finalizeAllStarVote(/** @type {any} */ state) {
-    const u = ctx.career.player(state) || (state?.userTeamId >= 0 ? (state.players || []).filter((p) => p && p.teamId === state.userTeamId && !p.retired).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))[0] : null);
+    const u = me(state) || (state?.userTeamId >= 0 ? (state.players || []).filter((p) => p && p.teamId === state.userTeamId && !p.retired).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))[0] : null);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career" };
     const elig = allStarEligibility(state, u);
@@ -444,7 +446,7 @@ module.exports = function activate(ctx) {
     const d = data(state);
     if (!d || !d.pickem.active) return { ok: false, error: "none", message: tr({ en: "No active Pick'Em bracket to grade.", ru: "Нет активного Pick'Em для подсчёта.", de: "Kein aktives Pick'Em." }) };
     const scored = M.scorePickEm(d.pickem.active, actual);
-    const u = ctx.career.player(state);
+    const u = me(state);
     const { prizeCash, fanGain } = M.computePickemRewards(scored.coin, Number(u?.followers) || 0);
     if (prizeCash > 0) {
       ctx.career.money(prizeCash, `${d.pickem.active.eventName} Pick'Em Fan Donations (${scored.coin})`, state);
@@ -556,7 +558,7 @@ module.exports = function activate(ctx) {
   }
 
   function pushBountySocialReaction(/** @type {any} */ state, /** @type {any} */ b, /** @type {"won"|"failed"} */ outcome) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!u || !b) return;
     const s = sync();
     const mates = s && typeof s.clubSquad === "function" ? s.clubSquad(state, { excludeUser: true }) : [];
@@ -617,7 +619,7 @@ module.exports = function activate(ctx) {
   function armLiveBounty(/** @type {any} */ state, /** @type {{ templateId?: string }} */ q = {}) {
     const d = data(state);
     if (!d || setting("liveBounties", state) === false) return { ok: false, error: "disabled", message: tr({ en: "Stream Bounties are disabled in settings.", ru: "Стрим-баунти отключены в настройках.", de: "Stream-Bounties deaktiviert." }) };
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!u) return { ok: false, error: "career", message: tr({ en: "Twitch Stream Bounties are available in Player Career.", ru: "Twitch-баунти доступны только в карьере игрока.", de: "Nur in der Spielerkarriere verfügbar." }) };
 
     // HARD GATE: Must be LIVE on Twitch in Creator Hub!
@@ -691,7 +693,7 @@ module.exports = function activate(ctx) {
 
   function applyBountyMatchResult(/** @type {any} */ state, /** @type {{ won: boolean, ourGoals: number, oppGoals: number, myGoals?: number, mySaves?: number, myDemos?: number }} */ m) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     const b = d?.activeBounty;
     if (!d || !u || !b || b.status !== "active") return null;
 
@@ -774,7 +776,7 @@ module.exports = function activate(ctx) {
 
   function claimBounty(/** @type {any} */ state) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     const b = d?.activeBounty;
     if (!d || !u || !b || b.status !== "claimable") {
       return { ok: false, error: "not-ready", message: tr({ en: "No completed bounty ready to cash out.", ru: "Нет выполненного баунти для получения награды.", de: "Kein abgeschlossenes Bounty bereit." }) };
@@ -821,7 +823,7 @@ module.exports = function activate(ctx) {
     const s = ctx.game.state();
     if (!s || s.kickoff) return;
     const d = data(s);
-    const u = ctx.career.player(s);
+    const u = me(s);
     if (kind === "kickoff") {
       playedLive = true;
       clearInMatchPanels();
@@ -914,7 +916,7 @@ module.exports = function activate(ctx) {
 
     // B3 Longer Off-Season PA law: extra recovery during off-season months!
     const month = Number(String(today).slice(5, 7)) || 1;
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (u && [8, 9, 12].includes(month) && d.pa.enactedLaws.includes("longer_offseason")) {
       ctx.career.nudge(u, { fatigue: -4, mind: 1 }, "pa-longer-offseason");
     }
@@ -926,7 +928,7 @@ module.exports = function activate(ctx) {
     const state = ev?.state || ctx.game.state();
     const d = data(state);
     if (!state || state.kickoff || !d) return;
-    const u = ctx.career.player(state);
+    const u = me(state);
     const myTeamId = u?.teamId ?? state.userTeamId;
     const fxAll = (state.fixtures || []).filter((/** @type {any} */ f) => f && f.played && (!state.currentDate || f.date === state.currentDate));
 
@@ -959,7 +961,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ B2 Media Org Co-Owner
   function foundMediaOrg(/** @type {any} */ state, /** @type {{ name: string, tag: string, color?: string, coopBonusFollowers?: number }} */ q) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career", message: tr({ en: "Media Org Co-Owner unlocks in Player Career.", ru: "Медийная орга-совладелец доступна в карьере игрока.", de: "Nur in Spielerkarriere verfügbar." }) };
     if (d.mediaOrg) return { ok: false, error: "already-owned", message: tr({ en: "You already own a Media Org.", ru: "У тебя уже есть своя медийная орга.", de: "Du besitzt bereits eine Media-Org." }) };
@@ -997,7 +999,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ B3 RLCS Players Association (Player + Manager!)
   function votePlayersAssociation(/** @type {any} */ state, /** @type {string} */ billId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     const bill = M.PA_BILLS.find((b) => b.id === billId);
@@ -1059,7 +1061,7 @@ module.exports = function activate(ctx) {
 
   ctx.actions.register("view", () => {
     const s = ctx.game.state();
-    const u = ctx.career.player(s);
+    const u = me(s);
     const isMgr = !u && s && s.userTeamId != null && Number(s.userTeamId) >= 0;
     const d = data(s);
     if (!s || s.kickoff || !d) return { active: false };
@@ -1150,7 +1152,7 @@ module.exports = function activate(ctx) {
     const s = ev && ev.state;
     if (!s || s.kickoff || !ev.core) return;
     const d = data(s);
-    const u = ctx.career.player(s);
+    const u = me(s);
     const isMgr = !u && s.userTeamId != null && Number(s.userTeamId) >= 0;
     const paEligible = !!(isMgr || (u && (Number(u.rating) >= 85 || Number(s.season) >= 3)));
     const paCanVote = paEligible && d?.pa?.lastVoteSeason !== (s.season || 1);

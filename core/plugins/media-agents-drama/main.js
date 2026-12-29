@@ -14,6 +14,8 @@ const M = require("./model");
  *  - Limited Merch & Controller Studio with configurable Batch Size (100/250/600) & Pricing Tier (Budget/Standard/Luxury).
  */
 module.exports = function activate(ctx) {
+  /** the user as a player; null for a manager, whose career has a hidden player "You" as well */
+  const me = (/** @type {any} */ s) => (ctx.career.isPlayer(s) ? ctx.career.player(s) : null);
   const store = ctx.store.define({
     version: 2,
     defaults: () => ({
@@ -52,7 +54,7 @@ module.exports = function activate(ctx) {
     const s = sync();
     if (s && typeof s.clubSquad === "function") return s.clubSquad(state, { excludeUser });
     if (!state || state.userTeamId == null || Number(state.userTeamId) < 0) return [];
-    const u = ctx.career.player(state);
+    const u = me(state);
     return (state.players || []).filter((/** @type {any} */ p) => p && !p.retired && p.teamId === state.userTeamId && (!excludeUser || !u || p.id !== u.id));
   };
   const cleanHandle = (/** @type {string} */ s) => String(s || "pro").toLowerCase().replace(/^@+/, "").replace(/[^a-z0-9_]/g, "") || "pro";
@@ -71,7 +73,7 @@ module.exports = function activate(ctx) {
 
   /** Player / Manager standing profile used consistently by EVERY eligibility gate! */
   function profileOf(/** @type {any} */ state) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const tid = u ? u.teamId : state?.userTeamId;
     const club = tid != null && Number(tid) >= 0 ? (state?.teams || []).find((/** @type {any} */ t) => t && t.id === Number(tid) && !t.rlcFreeAgent) : null;
@@ -223,7 +225,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Package Deal Pact & Betrayal
   function formPackageDeal(/** @type {any} */ state, /** @type {any} */ partnerId, /** @type {boolean} */ isCoop = false) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career", message: tr({ en: "Player career required.", ru: "Доступно в карьере игрока.", de: "Spielerkarriere erforderlich." }) };
     const partner = (state.players || []).find((/** @type {any} */ p) => p && String(p.id) === String(partnerId));
@@ -238,7 +240,7 @@ module.exports = function activate(ctx) {
   }
 
   function breakPackageDealSolo(/** @type {any} */ state) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d || !d.packageDeal || !d.packageDeal.active) return { ok: false, error: "none", message: tr({ en: "No active Package Deal to break.", ru: "Нет активной Пакетной сделки.", de: "Kein aktiver Pakt." }) };
     const { partnerId, partnerName } = d.packageDeal;

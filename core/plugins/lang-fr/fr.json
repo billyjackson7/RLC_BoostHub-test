@@ -1,6 +1,8 @@
 {
  "game": {},
  "core": {
+  "Off: pages and buttons are there at once, the look stays the same. Helps on slow PCs. The performance mode under BoostHub makes it lighter still.": "Désactivé : les pages et les boutons apparaissent tout de suite, l'apparence reste la même. Utile sur les PC lents. Le mode performance sous BoostHub allège encore plus.",
+  "Animations in the menu": "Animations dans le menu",
   "{1} OVR (becomes your official OVR on signing)": "{1} OVR (devient ton OVR officiel à la signature)",
   "100% riding together into the next window. Told my agent we're a package deal.": "À 100 % ensemble pour le prochain mercato. J'ai dit à mon agent qu'on venait à deux.",
   "1v1, 2v2, 3v3 or Tourneys": "1v1, 2v2, 3v3 ou tournois",

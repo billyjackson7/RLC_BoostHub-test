@@ -131,7 +131,7 @@ class Career {
     if (!state || !item || !item.text) return false;
     const out = { ...item };
     if (out.mine) {
-      const u = this.player(state);
+      const u = this.isPlayer(state) ? this.player(state) : null; // (a manager's career has a hidden player too)
       // Respect user's Auto-Post Control setting from career-sync ("all" | "major" | "manual")
       const mode = state?.rlcCore?.settings?.["career-sync"]?.autoPostMode || "all";
       if (mode === "manual" && !out.explicit) return false;

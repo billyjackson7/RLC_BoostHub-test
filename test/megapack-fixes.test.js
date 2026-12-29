@@ -163,3 +163,19 @@ test("a loan ends at the parent club, unless the player has moved on", () => {
     assert.equal(d.loan, null);
   }
 });
+
+test("a manager is a manager in every part, although the game keeps a hidden player for him", () => {
+  const ids = ["career-sync", "lifestyle-plus", "pro-circuit-ops", "legacy-pro-arc", "media-agents-drama", "live-meta-politics", "ranked-tournaments"];
+  const state = career({ mode: "manager", wallet: undefined });
+  const kernel = boot(state, [...ids, "ranked", "titles"]);
+  return (async () => {
+    for (const id of ids.slice(1)) {
+      const v = await kernel.invoke(id, "view");
+      assert.equal(v.active, true, id);
+      assert.equal(v.careerMode, "manager", id);
+    }
+    const life = await kernel.invoke("lifestyle-plus", "view");
+    assert.equal(life.balance, 150000, "the club's money, not a wallet nobody has");
+    assert.equal(life.homeId, "house");
+  })();
+});

@@ -6161,6 +6161,8 @@
   "✍️ {player} is one of us. Welcome to {club}.": "✍️ {player} — один из нас. Добро пожаловать в {club}."
  },
  "core": {
+  "Off: pages and buttons are there at once, the look stays the same. Helps on slow PCs. The performance mode under BoostHub makes it lighter still.": "Выкл.: страницы и кнопки появляются сразу, внешний вид не меняется. Помогает на слабых ПК. Режим производительности в разделе BoostHub облегчает ещё больше.",
+  "Animations in the menu": "Анимации в меню",
   "{1} OVR (becomes your official OVR on signing)": "{1} OVR (станет официальным OVR после подписания)",
   "100% riding together into the next window. Told my agent we're a package deal.": "На 100% вместе в следующее окно. Сказал агенту, что мы идём в комплекте.",
   "1v1, 2v2, 3v3 or Tourneys": "1v1, 2v2, 3v3 или турниры",

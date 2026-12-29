@@ -265,6 +265,19 @@
       }
     },
     {
+      "key": "motion",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Animationen im Menü",
+        "en": "Animations in the menu"
+      },
+      "description": {
+        "de": "Aus: Seiten und Knöpfe sind sofort da, das Aussehen bleibt gleich. Hilft auf langsamen PCs. Noch leichter macht es der Leistungsmodus unter BoostHub.",
+        "en": "Off: pages and buttons are there at once, the look stays the same. Helps on slow PCs. The performance mode under BoostHub makes it lighter still."
+      }
+    },
+    {
       "key": "rumble",
       "type": "boolean",
       "default": true,

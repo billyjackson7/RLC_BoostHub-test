@@ -1058,7 +1058,8 @@ module.exports = function activate(ctx) {
     "lifestyle.lux": luxPage,
   };
 
-  ctx.ui.addSection({ id: SECTION, title: L("Vermögen", "Wealth"), icon: "coin", order: 15, visible: shown });
+  // (as long as one page in it shows: Life+ and the trophy room are there for a manager too)
+  ctx.ui.addSection({ id: SECTION, title: L("Vermögen", "Wealth"), icon: "coin", order: 15 });
   const TABS = [
     ["lifestyle.overview", L("Übersicht", "Overview"), 0],
     ["lifestyle.home", L("Zuhause", "Home"), 10],

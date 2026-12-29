@@ -1854,11 +1854,13 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Away colours:** with club colours on, your car no longer looks like the other team.
 - **Career together:** your own social life keeps up with matches played on your friend's PC.
 - A switch for the legendary teams.
+- **A switch for the menu's animations** (Settings → Rocket League), for slow PCs: everything is there at once and looks the same.
 
 **Fixed**
 - Peaks stay after a season reset.
 - The original bots write in the quick chat.
 - Black logos are easy to see in the menu.
+- In the Broadcast menu the tabs at the top work from every page.
 - In a friend's world your club and overall are up to date.
 - Rocket League is left alone when you are in it already. This should end the tabbing out at the countdown: tell us if it still happens.
 

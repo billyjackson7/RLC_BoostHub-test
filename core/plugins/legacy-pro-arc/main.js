@@ -15,6 +15,8 @@ const HEATSEEKER_SCRIPT = path.join(__dirname, "..", "ranked-tournaments", "rlbo
  * #42 The Last Dance & Post-Career, #43 Unretirement (1-tournament or full comeback).
  */
 module.exports = function activate(ctx) {
+  /** the user as a player; null for a manager, whose career has a hidden player "You" as well */
+  const me = (/** @type {any} */ s) => (ctx.career.isPlayer(s) ? ctx.career.player(s) : null);
   const store = ctx.store.define({
     version: 1,
     defaults: () => ({
@@ -119,7 +121,7 @@ module.exports = function activate(ctx) {
     const s = sync();
     if (s && typeof s.clubSquad === "function") return s.clubSquad(state, { excludeUser });
     if (!state || state.userTeamId == null || Number(state.userTeamId) < 0) return [];
-    const u = ctx.career.player(state);
+    const u = me(state);
     return (state.players || []).filter((/** @type {any} */ p) => p && !p.retired && p.teamId === state.userTeamId && (!excludeUser || !u || p.id !== u.id));
   };
   const VANILLA_STYLE_MAP = {
@@ -184,11 +186,11 @@ module.exports = function activate(ctx) {
   }
 
   function advanceHypeStep(/** @type {any} */ state, /** @type {"cold_killer"|"cocky_trash"|"respectful"} */ styleId, /** @type {{ oppId?: any, oppName?: string, channel?: "y_post"|"press_conf"|"twitch_clip" }} */ opts = {}) {
-    const u = ctx.career.player(state) || squadOf(state, false)[0];
+    const u = me(state) || squadOf(state, false)[0];
     const d = data(state);
     const st = M.HYPE_STYLES[styleId];
     if (!u || !d || !st) return { ok: false, error: "invalid", message: tr({ en: "Invalid hype style.", ru: "Неверный стиль хайпа.", de: "Ungültiger Hype-Stil." }) };
-    const isPlayer = !!ctx.career.player(state);
+    const isPlayer = !!me(state);
     if (isPlayer && !(u.teamId >= 0) && (Number(u.rating) || 50) < 72 && (Number(u.followers) || 0) < 5000) {
       return { ok: false, error: "not-eligible", message: tr({ en: "Nobody tunes in for trash talk from an unknown rookie — reach 72+ OVR, 5,000+ fans, or join a Pro Club.", ru: "Никому не интересен трэшток неизвестного новичка — подними 72+ OVR, 5 000+ фанов или вступи в про-клуб.", de: "Hype-Zyklus ab 72+ OVR, 5.000+ Fans oder Pro-Club." }) };
     }
@@ -297,7 +299,7 @@ module.exports = function activate(ctx) {
   }
 
   function resolveHypeMatch(/** @type {any} */ state, /** @type {boolean} */ won) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d || !d.hype || !d.hype.active) return { ok: false, error: "none" };
     const mults = M.hypeMultipliers(d.hype.meter);
@@ -340,7 +342,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Public Guarantee (Reach-Scaled Rewards & Realistic Rookie Tone!)
   function makeGuarantee(/** @type {any} */ state, /** @type {string} */ guaranteeId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     const def = M.GUARANTEES.find((g) => g.id === guaranteeId);
     if (!u || !d || !def) return { ok: false, error: "invalid" };
@@ -391,7 +393,7 @@ module.exports = function activate(ctx) {
   }
 
   function resolveGuarantee(/** @type {any} */ state, /** @type {boolean} */ fulfilled) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d || !d.guarantee || d.guarantee.status !== "active") return { ok: false, error: "none" };
     const def = M.GUARANTEES.find((g) => g.id === d.guarantee.id) || M.GUARANTEES[0];
@@ -483,7 +485,7 @@ module.exports = function activate(ctx) {
   }
 
   function computeGoatBoard(/** @type {any} */ state) {
-    const u = ctx.career.player(state) || squadOf(state, false).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))[0];
+    const u = me(state) || squadOf(state, false).sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))[0];
     const d = data(state);
     if (!u || !d) return { board: [], userEntry: null, nextLegend: null, rank: 0 };
 
@@ -590,7 +592,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ #36 Playstyle Retraining (Player + Manager star!)
   function startRetraining(/** @type {any} */ state, /** @type {string} */ targetStyle) {
-    const u = ctx.career.player(state) || squadOf(state, false)[0];
+    const u = me(state) || squadOf(state, false)[0];
     const d = data(state);
     if (!u || !d || !M.PLAYSTYLES.includes(targetStyle)) return { ok: false, error: "invalid", message: tr({ en: "Invalid playstyle.", ru: "Неверный плейстайл.", de: "Ungültiger Spielstil." }) };
     const start = state.currentDate || "2026-01-01";
@@ -647,7 +649,7 @@ module.exports = function activate(ctx) {
   }
 
   function festivalEligibility(/** @type {any} */ state, /** @type {any} */ fest) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!u) return { eligible: true, reason: "" };
     const signed = u.teamId != null && Number(u.teamId) >= 0;
     const ovr = Number(u.rating) || 50;
@@ -672,7 +674,7 @@ module.exports = function activate(ctx) {
   }
 
   function settleFestivalResult(/** @type {any} */ state, /** @type {any} */ fest, /** @type {{ won: boolean, userGoals: number, oppGoals: number, how: "rl"|"sim" }} */ res) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!d || !fest) return { ok: false, error: "invalid" };
     const today = state.currentDate || "2026-01-01";
@@ -725,7 +727,7 @@ module.exports = function activate(ctx) {
   }
 
   function playFestival(/** @type {any} */ state, /** @type {{ offerId?: string, decision?: "accept"|"decline", how?: "rl"|"sim" }} */ q = {}) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     if ((!u && !isMgr) || !d) return { ok: false, error: "career" };
@@ -862,7 +864,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ #38* Scene Influence & Ranked Bot Car Preset Copy (Format + Form-Aware!)
   function publishProSettings(/** @type {any} */ state, /** @type {{ format?: "thread"|"pack"|"debate" }} */ opts = {}) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career", message: tr({ en: "Player career required.", ru: "Доступно в карьере игрока.", de: "Spielerkarriere erforderlich." }) };
     if (!(u.teamId >= 0) && (Number(u.rating) || 50) < 76 && (Number(u.followers) || 0) < 5000) {
@@ -917,7 +919,7 @@ module.exports = function activate(ctx) {
   }
 
   function computeInfluence(/** @type {any} */ state) {
-    const u = ctx.career.player(state) || squadOf(state, false)[0];
+    const u = me(state) || squadOf(state, false)[0];
     const d = data(state);
     if (!u || !d) return { score: 0, botCopyRate: 0, tierLabel: { en: "Rising", ru: "Восходящий", de: "Aufsteiger" } };
     const tc = countRealTitles(state, u);
@@ -940,7 +942,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ #40* School / University vs Esports (Schedule & Chemistry, ZERO skill nerf!)
   function triggerExamWeek(/** @type {any} */ state) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d || !setting("schoolSystem", state)) return null;
     const age = Number(u.age) || 18;
@@ -952,7 +954,7 @@ module.exports = function activate(ctx) {
   }
 
   function resolveExamWeek(/** @type {any} */ state, /** @type {"study"|"skip_grind"|"negotiate_homeschool"} */ choice) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career" };
     const s = sync();
@@ -1016,7 +1018,7 @@ module.exports = function activate(ctx) {
   }
 
   function announceLastDance(/** @type {any} */ state) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career" };
     const gate = canAnnounceLastDance(state, u, d);
@@ -1038,7 +1040,7 @@ module.exports = function activate(ctx) {
   }
 
   function finishLastDance(/** @type {any} */ state, /** @type {"coach"|"co_owner"|"streamer"|"retired"} */ postCareer) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career" };
     d.lastDance.active = false;
@@ -1052,7 +1054,7 @@ module.exports = function activate(ctx) {
   }
 
   function triggerUnretirement(/** @type {any} */ state, /** @type {"one_tournament"|"full_comeback"} */ kind, /** @type {string} */ clubName) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { ok: false, error: "career" };
     const offer = d.unretirementOffer;
@@ -1093,7 +1095,7 @@ module.exports = function activate(ctx) {
     const state = ev?.state || ctx.game.state();
     const d = data(state);
     if (!state || state.kickoff || !d) return;
-    const u = ctx.career.player(state);
+    const u = me(state);
     const today = state.currentDate || "2026-01-01";
 
     // Sync Playstyle Synergy to bot-tuning (#36 — works in BOTH Player & Manager!)
@@ -1178,7 +1180,7 @@ module.exports = function activate(ctx) {
     const state = ev?.state || ctx.game.state();
     const d = data(state);
     if (!state || state.kickoff || !d) return;
-    const u = ctx.career.player(state);
+    const u = me(state);
     const myTeamId = u ? u.teamId : state.userTeamId;
     if (!(myTeamId >= 0)) return;
     const fx = (state.fixtures || [])
@@ -1228,7 +1230,7 @@ module.exports = function activate(ctx) {
     const s = ctx.game.state();
     const d = data(s);
     if (!s || s.kickoff || !d) return { active: false };
-    const u = ctx.career.player(s);
+    const u = me(s);
     const refPlayer = u || squadOf(s, false)[0];
     const hasClub = !!(u ? u.teamId != null && Number(u.teamId) >= 0 : s.userTeamId != null && Number(s.userTeamId) >= 0);
     const ovr = Number(refPlayer?.rating) || 55;

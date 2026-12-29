@@ -99,3 +99,6 @@ html.rlc-ingame .version-label, html.rlc-ingame .mm-float { display: none !impor
 html.rlc-lite .ig-screen *, html.rlc-lite .ig-screen::before { animation: none !important; }
 /* a club's crest on a card keeps its light edge: a black one (SK Gaming, Karmine Corp) was gone on the dark glass */
 .g-card .g-art .ig-crest img, .g-row .g-art .ig-crest img { filter: drop-shadow(0 0 .7px rgba(226, 236, 255, .95)) drop-shadow(0 0 1.6px rgba(214, 228, 255, .6)); }
+/* the setting "Animations in the menu" is off: everything stands where it ends up, the look stays (dialogs are in a root of their own) */
+html.ig-still :is(#ig, #ig-over, #ig-backdrop, #ig-scrim), html.ig-still :is(#ig, #ig-over, #ig-backdrop) :is(*, *::before, *::after) { animation: none !important; transition: none !important; }
+:host-context(html.ig-still) :is(*, *::before, *::after) { animation: none !important; transition: none !important; }

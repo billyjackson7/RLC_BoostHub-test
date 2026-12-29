@@ -101,7 +101,8 @@ module.exports = function activate(ctx) {
     return page.do(async () => {
       const r = await fn();
       if (r && r.ok === false) {
-        return { error: r.message || r.error || tr({ en: "Action unavailable right now.", ru: "Действие пока недоступно.", de: "Aktion derzeit nicht möglich." }) };
+        // (a bare code like "invalid" says nothing to a player)
+        return { error: r.message || tr({ en: "Action unavailable right now.", ru: "Действие пока недоступно.", de: "Aktion derzeit nicht möglich." }) };
       }
       await syncGame();
       if (typeof okMsg === "function") {

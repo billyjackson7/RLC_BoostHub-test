@@ -289,4 +289,8 @@ module.exports = function activate(ctx) {
   /** "Season 3"; a career through the recorded RLCS says its season's own name ("2021/22") */
   ctx.ig.seasonName = (/** @type {any} */ n) => (window.RLC && RLC.historical && RLC.historical.label(n)) || t(L("Saison {n}", "Season {n}"), { n });
   Object.defineProperty(ctx.ig, "lite", { get: () => document.documentElement.classList.contains("rlc-lite") });
+  // "Animations in the menu": off, everything stands where it ends up (css/look.css)
+  const still = () => document.documentElement.classList.toggle("ig-still", ctx.settings.get("motion") === false);
+  ctx.events.on("settings:changed", still);
+  still();
 };

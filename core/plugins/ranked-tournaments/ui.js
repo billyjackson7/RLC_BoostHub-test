@@ -227,16 +227,16 @@ module.exports = function activate(ctx) {
     .rt-ig-pip.on.pink { background:#ff8ddd; border-color:#ffc2ee; box-shadow:0 0 12px rgba(255,141,221,.9); }
     .rt-ig-pip.on.red { background:#ff2800; border-color:#ff7a63; box-shadow:0 0 12px rgba(255,40,0,.85); }
     .rt-ig-pip.on.lime { background:#9bff00; border-color:#ccff75; box-shadow:0 0 10px rgba(155,255,0,.75); }
-    #ig .ig-screen[data-screen="tab/ranked.play"] .g-left:has(.g-4pack) { top: 246px !important; }
-    #ig .ig-screen[data-screen="tab/ranked.play"] .g-left .g-sec { margin-bottom: 8px !important; font-size: 24px !important; }
+    .g-left:has(> .g-cards.g-4pack) { top: 246px !important; }
+    .g-left:has(> .g-cards.g-4pack) .g-sec { margin-bottom: 8px !important; font-size: 24px !important; }
     #ig .ig-screen[data-screen="tab/ranked.play"] .rk-extra { margin-top: 8px !important; }
-    #ig .g-cards.g-4pack { gap: 8px !important; }
-    #ig .g-cards.g-4pack .g-card { min-height: 92px !important; grid-template-columns: 98px 1fr auto !important; padding: 8px 14px !important; }
-    #ig .g-cards.g-4pack .g-card .g-art :is(img, svg) { width: 58px !important; height: 58px !important; }
-    #ig .g-cards.g-4pack .g-card .g-txt { padding: 4px 0 !important; }
-    #ig .g-cards.g-4pack .g-card .g-txt > b { font-size: 20px !important; line-height: 1.12 !important; margin-bottom: 2px !important; }
-    #ig .g-cards.g-4pack .g-card .g-txt > span { font-size: 14.5px !important; line-height: 1.22 !important; }
-    #ig .g-cards.g-4pack .g-side { height: 60px !important; width: 156px !important; }
+    .g-cards.g-4pack { gap: 8px !important; }
+    .g-cards.g-4pack .g-card { min-height: 92px !important; grid-template-columns: 98px 1fr auto !important; padding: 8px 14px !important; }
+    .g-cards.g-4pack .g-card .g-art :is(img, svg) { width: 58px !important; height: 58px !important; }
+    .g-cards.g-4pack .g-card .g-txt { padding: 4px 0 !important; }
+    .g-cards.g-4pack .g-card .g-txt > b { font-size: 20px !important; line-height: 1.12 !important; margin-bottom: 2px !important; }
+    .g-cards.g-4pack .g-card .g-txt > span { font-size: 14.5px !important; line-height: 1.22 !important; }
+    .g-cards.g-4pack .g-side { height: 60px !important; width: 156px !important; }
     .rt-ig-top3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:10px; }
     .rt-ig-t3 { display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:9px; background:rgba(255,255,255,.05); border:1.5px solid rgba(146,178,208,.22); }
     .rt-ig-t3.p1 { border-color:rgba(229,180,83,.72); background:rgba(229,180,83,.14); }

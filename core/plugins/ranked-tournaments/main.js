@@ -18,6 +18,8 @@ const SKIP_PRIORITY = 1e6;
  * rare Pro/Creator fame & collabs, and Dominant SSL Org Scouting Interest.
  */
 module.exports = function activate(ctx) {
+  /** the user as a player; null for a manager, whose career has a hidden player "You" as well */
+  const me = (/** @type {any} */ s) => (ctx.career.isPlayer(s) ? ctx.career.player(s) : null);
   const store = ctx.store.define({
     version: 1,
     defaults: () => ({
@@ -123,7 +125,7 @@ module.exports = function activate(ctx) {
   /** Record a Round-1 / active bracket forfeit (MMR deduction + Last Results entry) so quitting or missing the 30-min window always counts! */
   function forfeitActiveBracket(/** @type {any} */ state, /** @type {"leave"|"timeout"|"missed_slot"} */ reason = "leave", /** @type {any} */ missedReg = null) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !u) return { ok: false, error: "career" };
     ensureSeeded(state, d);
     const today = state.currentDate || "2026-10-01";
@@ -271,7 +273,7 @@ module.exports = function activate(ctx) {
     const rkData = state?.rlcCore?.plugins?.ranked?.data;
     const m2 = Number(rkData?.me?.modes?.[2]?.mmr);
     const m3 = Number(rkData?.me?.modes?.[3]?.mmr);
-    const u = ctx.career.player(state);
+    const u = me(state);
     let initial = 1200;
     if (Number.isFinite(m2) && m2 > 0) initial = m2;
     else if (Number.isFinite(m3) && m3 > 0) initial = m3;
@@ -392,7 +394,7 @@ module.exports = function activate(ctx) {
     const slotId = d.registration?.slotId || getSchedule(state).current.slotId;
     const regsMap = peerRegs.get(slotId);
     const slotRegs = regsMap ? [...regsMap.values()] : [];
-    const u = ctx.career.player(state);
+    const u = me(state);
     const payload = {
       hostNowMs: Date.now(),
       hostName: u?.name || "Host",
@@ -466,7 +468,7 @@ module.exports = function activate(ctx) {
 
     if (ev.type === "rtour:reward" && ev.body) {
       // Credit winning Co-op Guest's OWN career with MMR, real colored Title, Trophy Room & history!
-      const u = ctx.career.player(state);
+      const u = me(state);
       if (!u) return;
       ensureSeeded(state, d);
       const b = ev.body;
@@ -509,7 +511,7 @@ module.exports = function activate(ctx) {
       // Map pairing ev.id to Host career's actual co-op player ID (prevents Guest's local u.id === 1 collision!)
       const cs = coopSvc();
       const peerEntry = cs && typeof cs.peers === "function" ? (safe("peers", () => cs.peers(), []) || []).find((p) => p && p.id === ev.id) : null;
-      const hostU = ctx.career.player(state);
+      const hostU = me(state);
       let mappedPid = peerEntry?.pid ?? null;
       if (mappedPid == null && ev.body.pid != null && (!hostU || ev.body.pid !== hostU.id)) mappedPid = ev.body.pid;
       peerRegs.get(slotId).set(ev.id, {
@@ -537,7 +539,7 @@ module.exports = function activate(ctx) {
   function registerForTournament(/** @type {any} */ state, /** @type {{ separateTeam?: boolean, nowMs?: number }} */ q = {}) {
     if (!enabled(state)) return { ok: false, error: "disabled", message: tr({ en: "Ranked Tournaments are disabled.", ru: "Ранкед-турниры отключены.", de: "Ranked-Turniere sind aus." }) };
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !u) return { ok: false, error: "career" };
     ensureSeeded(state, d);
     currentSeasonNum(state, d);
@@ -639,7 +641,7 @@ module.exports = function activate(ctx) {
 
   /** Build pool of real career pros, creators, and ranked world randoms for 32-team bracket seeding */
   function buildWorldPool(/** @type {any} */ state, /** @type {number} */ targetMmr) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const pool = [];
     const rk = rankedSvc();
     const rkData = state?.rlcCore?.plugins?.ranked?.data;
@@ -702,7 +704,7 @@ module.exports = function activate(ctx) {
 
   function startTournamentBracket(/** @type {any} */ state, /** @type {{ nowMs?: number, forceForTest?: boolean }} */ opts = {}) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !u || !d.registration) return { ok: false, error: "not-registered" };
     const clock = nowInfo(state, opts.nowMs);
     if (!opts.forceForTest && clock.nowMs < d.registration.startsAtMs) {
@@ -942,7 +944,7 @@ module.exports = function activate(ctx) {
   /** Play the current round's match (in Rocket League — Solo RLBot or Co-op Multiplayer!) */
   function playRoundMatch(/** @type {any} */ state, /** @type {{ how?: "rl"|"sim" }} */ q = {}) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !u || !d.activeBracket) return { ok: false, error: "no-bracket" };
     const b = d.activeBracket;
     const match = M.findUserMatch(b);
@@ -1199,7 +1201,7 @@ module.exports = function activate(ctx) {
 
   function resolveMatchGame(/** @type {any} */ state, /** @type {string} */ matchId, /** @type {{ userGoals: number, oppGoals: number, ot?: boolean, how?: string }} */ res) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !u || !d.activeBracket) return { ok: false, error: "no-bracket" };
     const b = d.activeBracket;
     const match = (b.rounds[b.round] || []).find((m) => m.id === matchId);
@@ -1396,7 +1398,7 @@ module.exports = function activate(ctx) {
 
   function respondCollab(/** @type {any} */ state, /** @type {"accept"|"decline"} */ decision) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !u || !d.pendingCollab) return { ok: false, error: "none" };
     const c = d.pendingCollab;
     d.pendingCollab = null;
@@ -1430,7 +1432,7 @@ module.exports = function activate(ctx) {
     if (!state || state.kickoff || !d || !state.currentDate || d.lastAiDay === state.currentDate) return;
     d.lastAiDay = state.currentDate;
     const seasonNum = currentSeasonNum(state, d);
-    const u = ctx.career.player(state);
+    const u = me(state);
     const pool = (state.players || []).filter((/** @type {any} */ p) => p && !p.retired && (!u || p.id !== u.id) && Number(p.rating) >= 72);
     if (pool.length < 3) return;
     const rand = ctx.career.rand(`ai-rtour:${state.currentDate}:${seasonNum}`);
@@ -1534,7 +1536,7 @@ module.exports = function activate(ctx) {
     if (!enabled(state)) return { active: false };
     const d = data(state);
     if (!d) return { active: false };
-    const u = ctx.career.player(state);
+    const u = me(state);
     const seasonNum = currentSeasonNum(state, d);
     const sched = getSchedule(state, overrideNowMs);
 
@@ -1660,7 +1662,7 @@ module.exports = function activate(ctx) {
     if (!s || s.kickoff || !ev.core || !enabled(s)) return;
     const d = data(s);
     if (!d) return;
-    const u = ctx.career.player(s);
+    const u = me(s);
     if (u) {
       ensureSeeded(s, d);
       pruneStaleRegistration(s);

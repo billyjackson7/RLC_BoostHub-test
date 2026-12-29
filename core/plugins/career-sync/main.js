@@ -14,6 +14,8 @@ const M = require("./model");
  *  - Ranked LAN region override (#23), Influence preset-copy (#38*), School daily ranked cap (#40*)
  */
 module.exports = function activate(ctx) {
+  /** the user as a player; null for a manager, whose career has a hidden player "You" as well */
+  const me = (/** @type {any} */ s) => (ctx.career.isPlayer(s) ? ctx.career.player(s) : null);
   const store = ctx.store.define({
     version: 1,
     defaults: () => ({
@@ -145,7 +147,7 @@ module.exports = function activate(ctx) {
   function clubSquad(/** @type {any} */ state, /** @type {{ excludeUser?: boolean }} */ opts = {}) {
     const s = state || ctx.game.state();
     if (!s || !Array.isArray(s.players)) return [];
-    const u = ctx.career.player(s);
+    const u = me(s);
     const excludeId = opts.excludeUser && u ? u.id : null;
     if (s.userTeamId != null && Number(s.userTeamId) >= 0) {
       return s.players.filter((/** @type {any} */ p) => p && !p.retired && p.teamId === s.userTeamId && p.id !== excludeId);
@@ -177,7 +179,7 @@ module.exports = function activate(ctx) {
   function mirrorRelationToRtp(/** @type {any} */ state, /** @type {any} */ fromId, /** @type {any} */ toId, /** @type {string} */ why, /** @type {number} */ explicitDelta) {
     if (syncingRelation || setting("syncDiscord", state) === false) return;
     const s = state || ctx.game.state();
-    const u = ctx.career.player(s);
+    const u = me(s);
     const r = rtpData(s);
     if (!u || !r) return;
     const otherId = String(fromId) === String(u.id) ? toId : String(toId) === String(u.id) ? fromId : null;
@@ -214,7 +216,7 @@ module.exports = function activate(ctx) {
   function syncFromRtp(/** @type {any} */ state, /** @type {string} */ targetName, /** @type {number} */ rtpDelta, /** @type {string} */ why) {
     if (syncingRelation || setting("syncDiscord", state) === false) return false;
     const s = state || ctx.game.state();
-    const u = ctx.career.player(s);
+    const u = me(s);
     if (!u || !targetName || !Number(rtpDelta)) return false;
     const p = playerByName(s, targetName);
     if (!p || p.id === u.id) return false;
@@ -264,7 +266,7 @@ module.exports = function activate(ctx) {
   function resolveTone(/** @type {any} */ state, /** @type {any} */ actorOrName, /** @type {string} */ channel = "boostcord", /** @type {string} */ forcedLang) {
     const s = state || ctx.game.state();
     if (!s) return { mood: "neutral", effectiveScore: 0, activeTags: [], overrideLine: null, rtpChemEquivalent: 50 };
-    const u = ctx.career.player(s);
+    const u = me(s);
     const p = typeof actorOrName === "object" && actorOrName
       ? actorOrName
       : /^\d+$/.test(String(actorOrName))
@@ -438,7 +440,7 @@ module.exports = function activate(ctx) {
   // Backfill existing `mine: true` posts on career load so Y Profile -> Posts immediately shows all past MegaPack posts!
   ctx.events.on("game:career-loaded", (/** @type {any} */ ev) => {
     const s = ev && ev.state ? ev.state : ctx.game.state();
-    const u = ctx.career.player(s);
+    const u = me(s);
     if (!s || !u || !Array.isArray(s.social?.posts)) return;
     const clubName = (s.teams || []).find((/** @type {any} */ t) => t && t.id === u.teamId)?.name || "";
     for (const p of s.social.posts) {

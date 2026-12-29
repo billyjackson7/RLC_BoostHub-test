@@ -12,6 +12,8 @@ const M = require("./model");
  * #28 Teamhouse vs Home Living (100% synced via career-sync).
  */
 module.exports = function activate(ctx) {
+  /** the user as a player; null for a manager, whose career has a hidden player "You" as well */
+  const me = (/** @type {any} */ s) => (ctx.career.isPlayer(s) ? ctx.career.player(s) : null);
   const store = ctx.store.define({
     version: 1,
     defaults: () => ({
@@ -56,7 +58,7 @@ module.exports = function activate(ctx) {
     const s = sync();
     if (s && typeof s.clubSquad === "function") return s.clubSquad(state, { excludeUser });
     if (!state || state.userTeamId == null || Number(state.userTeamId) < 0) return [];
-    const u = ctx.career.player(state);
+    const u = me(state);
     return (state.players || []).filter((/** @type {any} */ p) => p && !p.retired && p.teamId === state.userTeamId && (!excludeUser || !u || p.id !== u.id));
   };
   /** Map vanilla RL Career Hub playstyles (bruiser/relentless/tiki_taka/anticipate/technical/trickster) to canonical MegaPack keys */
@@ -188,7 +190,7 @@ module.exports = function activate(ctx) {
     d.dominoes.unshift(chain);
     if (d.dominoes.length > 8) d.dominoes.length = 8;
 
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (u && teams[0] && teams[0].id !== u.teamId) {
       const expires = addDays(state.currentDate || "2026-01-01", 3);
       d.urgentOffer = { id: `urg:${chain.id}`, clubId: teams[0].id, clubName: teams[0].name, expires, wage: Math.round((Number(u.wage) || 2000) * 1.25), status: "open" };
@@ -206,7 +208,7 @@ module.exports = function activate(ctx) {
 
   function respondUrgentOffer(/** @type {any} */ state, /** @type {"accept"|"decline"} */ decision) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !u || !d.urgentOffer || d.urgentOffer.status !== "open") return { ok: false, error: "none", message: tr({ en: "No active 72h Silly Season offer.", ru: "Нет активного срочного оффера.", de: "Kein dringendes Angebot aktiv." }) };
     if (decision === "accept") {
       const oldTeam = (state.teams || []).find((/** @type {any} */ t) => t && t.id === u.teamId);
@@ -224,7 +226,7 @@ module.exports = function activate(ctx) {
 
   function respondEmergencySub(/** @type {any} */ state, /** @type {"accept"|"decline"} */ decision) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     if (!d || !u || !d.emergencySub || d.emergencySub.status !== "offer") return { ok: false, error: "none", message: tr({ en: "No active Emergency Sub call.", ru: "Нет активного вызова стендином.", de: "Kein Notfall-Einsatz offen." }) };
     if (decision === "decline") {
       d.emergencySub.status = "declined";
@@ -262,7 +264,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ #13 Deep Contracts & Contract Jail (Player + Manager Club Star!)
   function ensureClauses(/** @type {any} */ state) {
     const d = data(state);
-    const u = ctx.career.player(state) || squadOf(state, false)[0];
+    const u = me(state) || squadOf(state, false)[0];
     if (!d || !u) return null;
     if (!d.clauses) d.clauses = M.defaultClauses({ wage: u.wage || 2000, rating: u.rating || 75, scale: scaleOf(state) });
     // Enforce RLCS Players Association Anti-Contract-Jail buyout cap (#B3) if enacted!
@@ -291,7 +293,7 @@ module.exports = function activate(ctx) {
   }
 
   function escapeContractJail(/** @type {any} */ state, /** @type {"insider"|"twitlonger"|"shark"|"self_buyout"} */ route) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     const c = ensureClauses(state);
     if (!u || !d || !c) return { ok: false, error: "career", message: tr({ en: "Player career required.", ru: "Доступно в карьере игрока.", de: "Nur in Spielerkarriere." }) };
@@ -328,7 +330,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ #14 Loans & Strictly-Gated Emergency Sub
   function requestLoan(/** @type {any} */ state, /** @type {any} */ targetTeamId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d || !(u.teamId >= 0)) return { ok: false, error: "no-club", message: tr({ en: "Sign with a pro club first before requesting a loan.", ru: "Сначала подпиши контракт с клубом, чтобы запрашивать аренду.", de: "Unterschreibe zuerst bei einem Club für eine Leihe." }) };
     if (d.loan) return { ok: false, error: "already-loaned", message: tr({ en: `Already on loan at ${d.loan.toTeamName} until ${d.loan.until}.`, ru: `Ты уже в аренде в ${d.loan.toTeamName} до ${d.loan.until}.`, de: `Bereits verliehen an ${d.loan.toTeamName}.` }) };
@@ -346,7 +348,7 @@ module.exports = function activate(ctx) {
   }
 
   function tryOfferEmergencySub(/** @type {any} */ state, /** @type {any} */ callingTeam, /** @type {{ officialSubUnavailable?: boolean }} */ opts = {}) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d || !callingTeam) return { ok: false, reason: "invalid" };
     const teamPlayers = (state.players || []).filter((/** @type {any} */ p) => p && p.teamId === callingTeam.id && !p.retired);
@@ -389,7 +391,7 @@ module.exports = function activate(ctx) {
   }
 
   function completeEmergencySub(/** @type {any} */ state, /** @type {{ wins: number, losses: number, avgScore: number }} */ perf) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d || !d.emergencySub) return { ok: false, error: "none" };
     const out = M.evaluateEmergencySubOutcome({ ...perf, callingTeamRank: d.emergencySub.callingTeamRank });
@@ -419,7 +421,7 @@ module.exports = function activate(ctx) {
   }
 
   function derbyHeatAgainst(/** @type {any} */ state, /** @type {any} */ oppTeamId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const d = data(state);
     if (!u || !d) return { heat: 0, tier: "none", mindMult: 1 };
     const rec = d.formerClubs[String(oppTeamId)];
@@ -434,7 +436,7 @@ module.exports = function activate(ctx) {
 
   const hasProClub = (/** @type {any} */ state) => {
     if (!state) return false;
-    const u = ctx.career.player(state);
+    const u = me(state);
     const tid = u ? u.teamId : state.userTeamId;
     if (tid == null || Number(tid) < 0) return false;
     const tm = (state.teams || []).find((/** @type {any} */ t) => t && t.id === Number(tid));
@@ -463,7 +465,7 @@ module.exports = function activate(ctx) {
 
   function listScrimTargets(/** @type {any} */ state, /** @type {number} */ limit = 8) {
     if (!state || !Array.isArray(state.teams)) return [];
-    const u = ctx.career.player(state);
+    const u = me(state);
     const myTeamId = u ? u.teamId : state.userTeamId;
     const mySquad = squadOf(state, false);
     const myAvg = mySquad.length
@@ -496,7 +498,7 @@ module.exports = function activate(ctx) {
   function setScrimFocus(/** @type {any} */ state, /** @type {string} */ focusId) {
     const d = data(state);
     const sf = M.SCRIM_FOCUSES[/** @type {keyof typeof M.SCRIM_FOCUSES} */ (focusId)];
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     if (!d || !sf || (!u && !isMgr)) return { ok: false, error: "invalid", message: tr({ en: "Cannot set scrim focus right now.", ru: "Сейчас нельзя задать фокус скримов.", de: "Scrim-Fokus nicht möglich." }) };
     if (!hasScrimSquad(state)) {
@@ -536,7 +538,7 @@ module.exports = function activate(ctx) {
 
   function inviteScrim(/** @type {any} */ state, /** @type {{ oppTeamId?: any, focus?: string }} */ q = {}) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     if (!d || (!u && !isMgr)) return { ok: false, error: "career" };
     if (!hasScrimSquad(state)) {
@@ -589,7 +591,7 @@ module.exports = function activate(ctx) {
 
   function settleScrimResult(/** @type {any} */ state, /** @type {{ won: boolean, ourWins: number, oppWins: number, how: "rl"|"sim" }} */ res) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     if (!d || !d.activeScrim) return { ok: false, error: "no-scrim" };
     const sc = d.activeScrim;
@@ -623,7 +625,7 @@ module.exports = function activate(ctx) {
 
   function playScrim(/** @type {any} */ state, /** @type {{ how?: "rl"|"sim" }} */ q = {}) {
     const d = data(state);
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     if (!d || (!u && !isMgr) || !d.activeScrim) {
       return { ok: false, error: "no-scrim", message: tr({ en: "Invite a team to scrim first.", ru: "Сначала пригласи команду на скрим.", de: "Lade zuerst ein Team zum Scrim ein." }) };
@@ -718,7 +720,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ LAN Bootcamp & Foreign Ranked Queue (Pro Club required!)
   function planLanBootcamp(/** @type {any} */ state, /** @type {{ lanName: string, hostRegion: string, copay?: boolean }} */ q) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     if ((!u && !isMgr) || !d) return { ok: false, error: "career", message: tr({ en: "Open an active career first.", ru: "Открой активную карьеру.", de: "Karriere erforderlich." }) };
@@ -776,7 +778,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ Secret Tryouts (Pro Club required!)
   function startUserSecretTryout(/** @type {any} */ state, /** @type {any} */ targetTeamId, /** @type {number} */ leakRiskOverride) {
     if (!setting("secretTryouts", state)) return { ok: false, error: "disabled", message: tr({ en: "Secret tryouts disabled in settings.", ru: "Тайные трайауты отключены в настройках.", de: "Geheime Tryouts deaktiviert." }) };
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     if ((!u && !isMgr) || !d) return { ok: false, error: "career", message: tr({ en: "Open an active career first.", ru: "Открой активную карьеру.", de: "Karriere erforderlich." }) };
@@ -831,7 +833,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ #27 Org Financial Crisis & Orgless Stack
   function resolveOrgCrisis(/** @type {any} */ state, /** @type {"endure"|"sue"|"orgless"} */ choice, /** @type {string} */ customStackName) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     if ((!u && !isMgr) || !d || !d.orgCrisis) return { ok: false, error: "none", message: tr({ en: "No active org crisis.", ru: "Сейчас нет финансового кризиса.", de: "Keine Org-Krise aktiv." }) };
@@ -882,7 +884,7 @@ module.exports = function activate(ctx) {
   }
 
   function triggerTeamhouseEvent(/** @type {any} */ state, /** @type {string} */ forcedEventId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     if ((!u && !isMgr) || !d || d.housingMode !== "teamhouse") return null;
@@ -906,7 +908,7 @@ module.exports = function activate(ctx) {
   }
 
   function resolveTeamhouseEvent(/** @type {any} */ state, /** @type {string} */ choiceId) {
-    const u = ctx.career.player(state);
+    const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     if ((!u && !isMgr) || !d || !d.activeHouseEvent) return { ok: false, error: "none", message: tr({ en: "No active teamhouse event.", ru: "Нет активного события в тимхаусе.", de: "Kein Teamhaus-Event aktiv." }) };
@@ -950,7 +952,7 @@ module.exports = function activate(ctx) {
     const state = ev?.state || ctx.game.state();
     const d = data(state);
     if (!state || state.kickoff || !d) return;
-    const u = ctx.career.player(state);
+    const u = me(state);
     const myTeamId = u ? u.teamId : state.userTeamId;
 
     currentEra(state);
@@ -1086,7 +1088,7 @@ module.exports = function activate(ctx) {
     const state = ev?.state || ctx.game.state();
     const d = data(state);
     if (!state || state.kickoff || !d) return;
-    const u = ctx.career.player(state);
+    const u = me(state);
     const myTeamId = u ? u.teamId : state.userTeamId;
     if (!(myTeamId >= 0)) return;
     const fx = (state.fixtures || [])
@@ -1150,7 +1152,7 @@ module.exports = function activate(ctx) {
   // Actions for UI
   ctx.actions.register("view", () => {
     const s = ctx.game.state();
-    const u = ctx.career.player(s);
+    const u = me(s);
     const d = data(s);
     if (!s || s.kickoff || !d) return { active: false };
     const era = currentEra(s);
