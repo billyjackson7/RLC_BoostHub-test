@@ -664,7 +664,7 @@ const TWITLONGER_THESES = [
   { id: "blame_coach", label: { en: "Call out coach's rigid decisions", ru: "Обвинить тренера в плохих решениях", de: "Trainer kritisieren" }, heat: 25, repRisk: 10 },
   { id: "org_mismanagement", label: { en: "Call out org management", ru: "Разнести менеджмент орги", de: "Org-Management kritisieren" }, heat: 32, repRisk: 12 },
   { id: "expose_mate", label: { en: "Expose teammate's lack of scrim hours", ru: "Раскрыть лень тиммейта на праках", de: "Fehlendes Training offenlegen" }, heat: 35, repRisk: 15 },
-  { id: "drop_receipts", label: { en: "Attach cropped Boostcord receipts", ru: "Приложить скрины переписки из Boostcord", de: "Chat-Screenshots anhängen" }, heat: 45, repRisk: 20 },
+  { id: "drop_receipts", label: { en: "Attach cropped Discord receipts", ru: "Приложить скрины переписки из Discord", de: "Chat-Screenshots anhängen" }, heat: 45, repRisk: 20 },
   { id: "thank_fans", label: { en: "Thank fans & stay classy", ru: "Поблагодарить фанатов без грязи", de: "Fans danken & seriös bleiben" }, heat: 5, repRisk: -15 },
 ];
 

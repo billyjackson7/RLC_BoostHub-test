@@ -32,6 +32,16 @@ module.exports = function activate(ctx) {
   const cp = () => (typeof RLC !== "undefined" && /** @type {any} */ (RLC).carPresets) || null;
   const slotName = (/** @type {string} */ slot) => (cp() ? cp().slotLabel(slot) : slot);
   const on = () => (ctx.snapshot() || {}).mode === "own";
+  const there = () => !!(ctx.game.snapshot() || {}).career && !!ctx.snapshot();
+  const WHAT = L("Mit eigenem Inventar fährst du nur, was dir gehört. Neue Items gibt es hier im Shop und in Drops, die du dir erspielst.", "With an inventory of your own you only drive what you own. New items come from this shop and from drops you earn by playing.");
+  const WHILE_OFF = L("Jetzt ist es aus: Alle Items gehören dir, Shop und Drops ruhen. Du kannst jederzeit zurück.", "It is off now: every item is yours, shop and drops rest. You can go back at any time.");
+  const switchOn = async () => {
+    await ctx.settings.set("mode", "own");
+    await load();
+    await ctx.game.refresh();
+    ctx.ui.refresh();
+    ctx.ingame.update();
+  };
 
   // ------------------------------------------------------------------ data
 
@@ -197,13 +207,17 @@ module.exports = function activate(ctx) {
     return {
       place: "garage",
       title: L("Item-Shop", "Item shop"),
-      when: on,
+      when: there,
       every: 8000,
       load: () => ready().then(() => ({ ready: true })),
       sig: () => [v && v.own && v.own.length, v && v.balance, v && v.picked, v && v.featured, v && v.daily, keep.size, query, !!cat],
       view(/** @type {any} */ _v, /** @type {string} */ _part, /** @type {any} */ p) {
         page = p;
-        if (!v || v.mode !== "own") return { left: { nodes: ui.empty("car", L("Alles gehört dir", "Everything is yours")) } };
+        if (!v || v.mode !== "own")
+          return {
+            left: { nodes: [ui.panel(L("Eigenes Inventar", "An inventory of your own"), ui.line(WHAT), ui.line(WHILE_OFF, "dim")), ui.buttons(ui.button("inv/on", L("Einschalten", "Switch on"), () => page.do(switchOn), "check"))] },
+            right: { nodes: [ui.empty("car", L("Im Moment gehört dir alles", "Everything is yours at the moment"))] },
+          };
         if (v.picked) return offers();
         return p.sub && cat ? chooseIn(p.sub) : choose();
       },
@@ -219,7 +233,7 @@ module.exports = function activate(ctx) {
     section: "garage",
     title: L("Item-Shop", "Item shop"),
     order: 15,
-    visible: on,
+    visible: there,
     ingame: { sub: L("Neue Items für dein Auto", "New items for your car") },
     render(/** @type {HTMLElement} */ el) {
       const kit = ctx.ui.kit;
@@ -244,6 +258,7 @@ module.exports = function activate(ctx) {
         });
       }
       const draw = () => {
+        if (!v || v.mode !== "own") return void box.replaceChildren(kit.card({ title: L("Eigenes Inventar", "An inventory of your own"), body: [h("p", null, t(WHAT)), h("p", null, t(WHILE_OFF))], actions: [kit.button(L("Einschalten", "Switch on"), { key: "inv/old/on", kind: "primary", onClick: () => switchOn().then(draw, (/** @type {any} */ e) => ctx.ui.toast(e.message, "error")) })] }));
         const nodes = !v || v.mode !== "own" ? [] : v.picked ? [offers(L("Highlights", "Featured"), v.featured), offers(L("Täglich", "Daily"), v.daily)] : cat ? [chooser()] : [];
         box.replaceChildren(...(nodes.some(Boolean) ? nodes.filter(Boolean) : [kit.empty({ size: "inline", text: L("Der Shop ist noch leer", "The shop is still empty") })]));
       };

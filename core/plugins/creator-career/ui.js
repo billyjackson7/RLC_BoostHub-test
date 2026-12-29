@@ -12,7 +12,7 @@ module.exports = function activate(ctx) {
   const nice = (n) => ctx.ui.number(Math.round(n || 0));
   const TAB = "creator-career.main";
 
-  const WHERE = { tiktok: "TikTok", shorts: "YouTube Shorts", y: "Y", montage: L("Montage", "Montage") };
+  const WHERE = { tiktok: "BoosTok", shorts: "YouTube Shorts", y: "Y", montage: L("Montage", "Montage") };
   const ICON = { title: "trophy", otGoal: "star", zeroGoal: "clock", lateGoal: "clock", hatTrick: "star", epicSave: "target", wall: "target", goal: "play", save: "target", demo: "pulse", funny: "chat" };
   const FATE = { viral: [L("Viral", "Viral"), "gold"], flop: [L("Kaum gesehen", "Hardly seen"), ""] };
 
@@ -86,7 +86,7 @@ module.exports = function activate(ctx) {
             h(
               "div",
               { class: "cc-act" },
-              kit.button("TikTok", { small: true, key: "cc/tiktok", kind: one ? "gold" : "", disabled: busy || !one, onClick: () => post("tiktok", one) }),
+              kit.button("BoosTok", { small: true, key: "cc/tiktok", kind: one ? "gold" : "", disabled: busy || !one, onClick: () => post("tiktok", one) }),
               kit.button("YouTube Shorts", { small: true, key: "cc/shorts", disabled: busy || !one, onClick: () => post("shorts", one) }),
               kit.button("Y", { small: true, key: "cc/y", disabled: busy || !one, onClick: () => post("y", one) }),
               kit.button(t(L("Montage auf YouTube ({n})", "Montage on YouTube ({n})"), { n: picked.length }), { small: true, key: "cc/montage", kind: many ? "gold" : "", disabled: busy || !many, onClick: () => post("montage", picked) })
@@ -172,7 +172,7 @@ module.exports = function activate(ctx) {
   }
 
   function draw(el, v, api) {
-    if (api && api.head) api.head({ sub: t(L("{n} Follower auf allen Kanälen · TikTok {t}", "{n} followers on all channels · TikTok {t}"), { n: nice(v.total), t: nice(v.reach.tiktok) }) });
+    if (api && api.head) api.head({ sub: t(L("{n} Follower auf allen Kanälen · BoosTok {t}", "{n} followers on all channels · BoosTok {t}"), { n: nice(v.total), t: nice(v.reach.tiktok) }) });
     el.append(h("div", { class: "cc-stage" }, scenes(v), online(v), side(v)));
   }
 

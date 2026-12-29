@@ -77,7 +77,9 @@ module.exports = function activate(ctx) {
       on: g.id === (ig.lastGroup || "play"),
       run: () => {
         ig.lastGroup = g.id;
-        if (g.id !== "play" && g.tabs.length === 1 && !ig.listed(g)) return ig.openPage(g.tabs[0].id);
+        // (as it is now: the button may be from before the career was there, when more pages stood in the group)
+        const now = ig.groups().find((x) => x.id === g.id) || g;
+        if (g.id !== "play" && now.tabs.length === 1 && !ig.listed(now)) return ig.openPage(now.tabs[0].id);
         if (g.id === "play") toPlay();
         else go(g.id);
       },

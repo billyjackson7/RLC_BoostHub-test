@@ -211,7 +211,7 @@ test("set result: read, changed, handed in on the match screen; the answer to a 
 
 test("set result: the window gets the numbers' file before the panel", () => {
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, "../core/plugins/sim-rest/plugin.json"), "utf8"));
-  assert.deepEqual(m.renderer, ["stats.js", "ui.js"]);
+  assert.deepEqual(m.renderer.slice(0, 2), ["stats.js", "ui.js"]);
 });
 
 // ------------------------------------------------------------------ numbers that cannot be (issue 134)

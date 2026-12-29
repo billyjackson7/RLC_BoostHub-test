@@ -153,7 +153,7 @@ module.exports = function activate(ctx) {
           ? h("div", null,
               h("b", null, tr(d.activeHouseEvent.title)),
               h("p", { class: "mp-sub" }, tr(d.activeHouseEvent.body, { mate: d.activeHouseEvent.mateName })),
-              h("div", { class: "mp-actions" }, ...d.activeHouseEvent.choices.map((c) => btn(c.label, () => run("houseChoice", { choiceId: c.id }, { en: "Decision synced across Boostcord, Discord & bots!", ru: "Решение синхронизировано в Boostcord, Discord и боты!", de: "Entscheidung überall synchronisiert!" }), { kind: c.conflict ? "danger" : "gold", key: `ops/th/${c.id}` })))
+              h("div", { class: "mp-actions" }, ...d.activeHouseEvent.choices.map((c) => btn(c.label, () => run("houseChoice", { choiceId: c.id }, { en: "Decision synced across Discord & bots!", ru: "Решение синхронизировано в Discord и боты!", de: "Entscheidung überall synchronisiert!" }), { kind: c.conflict ? "danger" : "gold", key: `ops/th/${c.id}` })))
             )
           : h("div", { class: "mp-actions" },
               btn({ en: "Move into Teamhouse", ru: "Переехать в Тимхаус", de: "Ins Teamhaus ziehen" }, () => run("housing", { mode: "teamhouse" }, { en: "Moved into Org Teamhouse!", ru: "Переезд в клубный Тимхаус оформлен!", de: "Teamhaus aktiv!" }), { kind: d.housingMode === "teamhouse" ? "gold" : "", key: "ops/mode-th" }),
@@ -193,7 +193,7 @@ module.exports = function activate(ctx) {
   ctx.ui.addTab({
     id: "pro-circuit-ops.hub",
     section: "team",
-    title: { en: "Pro Ops & Backstage", ru: "Про-сцена и Закулисье", de: "Pro-Ops & Backstage" },
+    title: { en: "Backstage", ru: "Закулисье", de: "Backstage" },
     visible: hasCareer,
     badge: () => Number(ctx.snapshot()?.alerts) || 0,
     ingame: { group: "team", sub: { en: "Meta Era, Team Scrims, Contracts, Bootcamps & Teamhouse", ru: "Эпохи, командные скримы, контракты, буткемп и тимхаус", de: "Meta-Ära, Scrims, Verträge, Bootcamps & Teamhaus" } },
@@ -202,7 +202,7 @@ module.exports = function activate(ctx) {
 
   // Full Multi-Part In-Game Rocket League Broadcast OS page (L1/R1)
   ctx.ingame.page("pro-circuit-ops.hub", (ui) => ({
-    title: { en: "Pro Ops & Backstage", ru: "Про-сцена и Закулисье", de: "Pro-Ops & Backstage" },
+    title: { en: "Backstage", ru: "Закулисье", de: "Backstage" },
     sub: (v) => (v && v.active ? `${tr(v.era.label)} · ${v.hasClub ? v.housingMode.toUpperCase() : "FREE AGENT"} · ${v.bootcamp ? `${v.bootcamp.hostRegion.toUpperCase()} RANKED` : "HOME SERVER"}` : ""),
     load: () => ctx.invoke("view"),
     parts: [
@@ -299,9 +299,9 @@ module.exports = function activate(ctx) {
                             key: `ig-ops/th/${c.id}`,
                             first: i === 0,
                             title: tr(c.label),
-                            sub: tr({ en: "Syncs to Boostcord, Discord & match bots", ru: "Синхронизируется в Boostcord, Discord и боты", de: "Synchronisiert mit Chats & Bots" }),
+                            sub: tr({ en: "Syncs to Discord & match bots", ru: "Синхронизируется в Discord и боты", de: "Synchronisiert mit Chats & Bots" }),
                             side: c.conflict ? "DRAMA" : "PICK",
-                            run: () => igAct(page, "houseChoice", { choiceId: c.id }, { en: "Decision synced across Boostcord & Discord!", ru: "Решение синхронизировано во все чаты и боты!", de: "Entscheidung synchronisiert!" }),
+                            run: () => igAct(page, "houseChoice", { choiceId: c.id }, { en: "Decision synced across Discord!", ru: "Решение синхронизировано во все чаты и боты!", de: "Entscheidung synchronisiert!" }),
                           })
                         ),
                       ]

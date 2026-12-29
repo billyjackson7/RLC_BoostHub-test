@@ -9,6 +9,28 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**One browser for everything social** (issues 142, 144) *(tests pass; looked at in all three menus outside the game; not seen in Rocket League yet)*
+- **Nothing stands in two places any more.** Y, YouTube, Twitch, BoosTok, Studio and Discord are the tabs of the browser (B), and the menus lead there. Scenes, clips and challenges are in Studio.
+- **They look and work like the real sites.** YouTube has a start page with highlights of the matches that were really played and videos of pros and creators, subscriptions, comments and likes; Twitch shows who is live, with a chat you can write in; Y is black with thin lines.
+- **BoosTok:** short clips of the scene from what really happened in its matches. Like, comment and follow, tag team mates or opponents, and use the two hashtags on trend.
+- **One Discord.** Messages, your own server and the servers of Road to Pro stand in one server bar on the left. "Boostcord" is gone as a name.
+- **A server of your own:** members come through your channels, team mates and pros are there and ask you for ranked, you hold community nights, open channels that do something and deal with trolls (own-server, new).
+
+**Rocket League today** (issue 165) *(tests pass; not seen in Rocket League yet)*
+- How many people play, every day. Now and then a made-up giant streamer discovers the game: for weeks all channels grow faster, a sponsor pays extra, and you can coach the streamer from Bronze up. How often is a setting (rl-boom, new).
+
+**Watched matches, days in the calendar, talents and a shorter game menu** (issues 191, 192, 193) *(tests pass; not seen in Rocket League yet)*
+- A match you only watch can be simulated, entered by hand or given up.
+- Pick a day in the calendar and "Simulate to here" gets there within seconds; "Today" brings the calendar back.
+- The youth academy searches by region, country and playstyle; the narrower, the dearer.
+- The game menu after loading a career has five entries, the rest is behind them. Pages have shorter names.
+- Escape in the menu no longer reaches Rocket League, where the car jumped to free play for a moment.
+
+**The item shop and the drops are always in the garage** *(tests pass; looked at outside the game)*
+- They were only there with an inventory of your own, so many never found them. Now both pages say what they do and switch the inventory on.
+
+**French, Polish, Portuguese and Russian** have every text of the parts above. Most of the career parts by slipz are still missing in French, Polish and Portuguese.
+
 **Black logos are easy to see in the menu** (mafe, issue 181) *(tests pass; checked with sample logos in a browser, not in the hub yet)*
 - A club logo of nearly nothing but black is shown in white on the menu's dark pages, as Liquipedia does. A dark logo with a colour of its own keeps it and gets a clear light edge. All others stay as they are. It is read from the picture, so it holds for your own logos too (ingame 0.4.5).
 

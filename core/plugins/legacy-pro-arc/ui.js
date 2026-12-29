@@ -159,7 +159,7 @@ module.exports = function activate(ctx) {
   ctx.ui.addTab({
     id: "legacy-pro-arc.hub",
     section: "career",
-    title: { en: "Legacy & GOAT", ru: "Наследие и GOAT", de: "Legacy & GOAT" },
+    title: { en: "Legacy", ru: "Наследие", de: "Vermächtnis" },
     visible: hasCareer,
     badge: () => 0,
     ingame: { group: "career", sub: { en: "All-Time GOAT Race, Pre-Match Hype & Public Guarantees", ru: "Зал Славы GOAT, раскрутка матчей и публичные гарантии", de: "GOAT-Index, Hype & Versprechen" } },
@@ -170,7 +170,7 @@ module.exports = function activate(ctx) {
   ctx.ui.addTab({
     id: "legacy-pro-arc.life",
     section: "career",
-    title: { en: "School & Off-Season", ru: "Учёба и Межсезонье", de: "Schule & Off-Season" },
+    title: { en: "School & breaks", ru: "Учёба и отдых", de: "Schule & Pausen" },
     visible: hasCareer,
     badge: () => Number(ctx.snapshot()?.lifeAlerts) || 0,
     ingame: { group: "career", sub: { en: "School / Uni Balance, Off-Season Festivals & The Last Dance", ru: "Учёба, межсезонные фестивали и «Последний танец»", de: "Schule, Off-Season Festivals & Last Dance" } },
@@ -181,7 +181,7 @@ module.exports = function activate(ctx) {
   ctx.ui.addTab({
     id: "legacy-pro-arc.synergy",
     section: "team",
-    title: { en: "Synergy & Influence", ru: "Синергия и Влияние", de: "Synergie & Einfluss" },
+    title: { en: "Synergy", ru: "Синергия", de: "Zusammenspiel" },
     visible: hasCareer,
     badge: () => 0,
     ingame: { group: "team", sub: { en: "Trio Playstyle Synergy, 3-Week Retraining & !camera Influence", ru: "Синергия плейстайлов состава, переобучение и влияние !camera", de: "Spielstil-Synergie, Umschulung & Einfluss" } },
@@ -190,7 +190,7 @@ module.exports = function activate(ctx) {
 
   // In-Game Page 1: Legacy & GOAT (GOAT Hall of Fame + Hype + Public Guarantees — fixed #NaN, anti-spam, scaled rewards!)
   ctx.ingame.page("legacy-pro-arc.hub", (ui) => ({
-    title: { en: "Legacy & GOAT", ru: "Наследие и GOAT", de: "Legacy & GOAT" },
+    title: { en: "Legacy", ru: "Наследие", de: "Vermächtnis" },
     sub: (v) => (v && v.active ? `GOAT #${v.goat.rank} (${v.goat.userEntry?.score || 0} PTS) · ${tr({ en: "Hype", ru: "Хайп", de: "Hype" })} ${v.hype?.meter || 0}%` : ""),
     load: () => ctx.invoke("view"),
     view: (v, _part, page) => {
@@ -255,7 +255,7 @@ module.exports = function activate(ctx) {
                     ui.row({
                       key: `ig-leg/h/${st.id}`,
                       title: `${tr(st.label)} → ${activeOpp.name}`,
-                      sub: `+${st.hypeAdd + chBonus}% Hype${st.backfire ? ` · ${tr({ en: "Meme risk if lost + teammate DM!", ru: "Риск мемов при лузе + реакция тиммейта в Boostcord!", de: "Meme-Risiko!" })}` : ""}`,
+                      sub: `+${st.hypeAdd + chBonus}% Hype${st.backfire ? ` · ${tr({ en: "Meme risk if lost + teammate DM!", ru: "Риск мемов при лузе + реакция тиммейта в Discord!", de: "Meme-Risiko!" })}` : ""}`,
                       side: v.hypeMaxed ? "MAX" : v.hypeLockedToday ? tr({ en: "DONE", ru: "ГОТОВО", de: "FERTIG" }) : `+${st.hypeAdd + chBonus}%`,
                       off: hypeDisabled,
                       run: () => igAct(page, "hypeStep", { style: st.id, oppId: activeOpp.id, oppName: activeOpp.name, channel: hypeChannel }, { en: `Hype raised (+${st.hypeAdd + chBonus}%) vs ${activeOpp.name}!`, ru: `Хайп поднят (+${st.hypeAdd + chBonus}%) против ${activeOpp.name}!`, de: `Hype erhöht!` }),
@@ -303,7 +303,7 @@ module.exports = function activate(ctx) {
 
   // In-Game Page 2: Career -> School & Off-Season (Split cleanly into 2 spacious parts — ZERO overflow!)
   ctx.ingame.page("legacy-pro-arc.life", (ui) => ({
-    title: { en: "School & Off-Season", ru: "Учёба и Межсезонье", de: "Schule & Off-Season" },
+    title: { en: "School & breaks", ru: "Учёба и отдых", de: "Schule & Pausen" },
     sub: (v) => (v && v.active ? `${tr({ en: "Age", ru: "Возраст", de: "Alter" })} ${v.age} · ${v.offSeason?.open ? tr({ en: "Off-Season Open", ru: "Межсезонье открыто", de: "Off-Season offen" }) : tr({ en: "Active Season", ru: "Идёт сезон", de: "Aktive Saison" })}` : ""),
     load: () => ctx.invoke("view"),
     parts: (v) => [
@@ -441,7 +441,7 @@ module.exports = function activate(ctx) {
 
   // In-Game Page 3: TEAM -> Synergy & Influence (Right inside the TEAM menu!)
   ctx.ingame.page("legacy-pro-arc.synergy", (ui) => ({
-    title: { en: "Synergy & Influence", ru: "Синергия и Влияние", de: "Synergie & Einfluss" },
+    title: { en: "Synergy", ru: "Синергия", de: "Zusammenspiel" },
     sub: (v) => (v && v.active ? `${tr(v.synergy.label)} (${v.synergy.ratingDelta >= 0 ? "+" : ""}${v.synergy.ratingDelta} OVR) · ${tr({ en: "Influence", ru: "Влияние", de: "Einfluss" })} ${v.influence.score}/100` : ""),
     load: () => ctx.invoke("view"),
     view: (v, _part, page) => {

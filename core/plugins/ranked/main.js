@@ -5350,6 +5350,19 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("ranked", {
+    /** somebody of the career asks the user to queue together (own-server): an open invite, as after a good quick chat */
+    offer: (/** @type {any} */ pid, /** @type {number} */ mode) =>
+      safe("offer", () => {
+        const s = ctx.game.state();
+        const u = on(s) && userOf(s);
+        const p = u && playerOf(s, pid);
+        if (!p || p.retired) return false;
+        const d = data(s);
+        if (setting("parties", s) === false || mateOf(d, pid)) return false;
+        d.me.invites = d.me.invites.filter((/** @type {any} */ x) => x.pid !== pid);
+        d.me.invites.unshift({ pid, mode: mode === 3 ? 3 : 2, why: "quick", at: s.currentDate, until: W.addDays(s.currentDate, 2) });
+        return true;
+      }, false),
     // [MEGAPACK-HOOK: ranked-tournaments] Read-only season & world pool snapshot for independent Tournament MMR seeding
     getSeasonInfo: (stateArg) =>
       safe("seasonInfo", () => {

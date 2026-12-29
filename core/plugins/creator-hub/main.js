@@ -4,6 +4,7 @@ const { randomUUID } = require("crypto");
 const M = require("./model");
 const X = require("./texts");
 const V = require("./videos");
+const W = require("./world");
 const S = require("./streams");
 const AI = require("./chat-ai");
 const PR = require("./pr");
@@ -1874,6 +1875,79 @@ module.exports = function activate(ctx) {
     };
   }
   ctx.actions.register("view", (p) => safe("view", () => view(p), { ok: false }));
+
+  // ------------------------------------------------------------------ what the others make (world.js)
+
+  const HELLO = 3; // comments and hellos a day that are noticed
+  const mineOf = (state) => {
+    const d = store.get(state);
+    if (!d.net) d.net = { yt: [], tw: [], liked: [], said: {}, day: "", left: HELLO };
+    if (d.net.day !== state.currentDate) (d.net.day = state.currentDate), (d.net.left = HELLO), (d.net.said = Object.fromEntries(Object.entries(d.net.said).slice(-60)));
+    return d.net;
+  };
+  const netKey = (by) => `${by.kind}:${by.id}`;
+  const starNow = (state) => (ctx.services.has("rl-boom") ? safe("rl-boom", () => ctx.services.get("rl-boom").star(state), null) : null);
+  const worldNow = (state, me) => {
+    const reach = reachOf(state);
+    return W.make(state, {
+      rand: (salt) => ctx.career.rand("creator-hub:" + salt),
+      creators: creatorsList(),
+      me: { id: me.id, kind: me.kind, name: me.name, teamId: me.teamId, size: M.total(reach) },
+      eventName: (f) => (f.rlcEvent && f.rlcEvent.name) || ((state.events || []).find((e) => e && e.id === f.eventId) || {}).name || "RLCS",
+      star: starNow(state),
+    });
+  };
+  /** somebody small who writes to somebody big: how far the relation goes, only for people of the career */
+  const warm = (state, me, by, n, why) => me.kind === "player" && by.kind === "player" && ctx.career.relate(by.id, me.id, n, `creator-hub: ${why}`, state);
+  ctx.actions.register("world", () =>
+    safe("world", () => {
+      const state = ctx.game.state();
+      const me = owner(state);
+      if (!me) return { ok: false };
+      const d = mineOf(state);
+      const w = worldNow(state, me);
+      const out = (x, side) => ({ ...x, title: ctx.t(x.title), follow: d[side].includes(netKey(x.by)), liked: d.liked.includes(x.id), said: d.said[x.id] || "" });
+      return { ok: true, left: d.left, videos: w.videos.map((x) => out(x, "yt")), live: w.live.map((x) => out(x, "tw")), talk: W.TALK.map((x) => ctx.t(x)), chat: W.CHAT.map((x) => ctx.t(x)) };
+    }, { ok: false })
+  );
+  /** { act: "follow" | "like" | "say", site: "yt" | "tw", id } on a video or a stream of somebody else */
+  ctx.actions.register("world.do", (p) => {
+    const state = ctx.game.state();
+    const me = owner(state);
+    if (!me || !p) return { ok: false };
+    const d = mineOf(state);
+    const w = worldNow(state, me);
+    const x = (p.site === "tw" ? w.live : w.videos).find((y) => y.id === p.id);
+    if (!x) return { ok: false, error: tr("Das ist nicht mehr da.", "That is gone.") };
+    const side = p.site === "tw" ? "tw" : "yt";
+    if (p.act === "follow") {
+      const k = netKey(x.by);
+      if (d[side].includes(k)) return (d[side] = d[side].filter((y) => y !== k)), { ok: true };
+      d[side] = [...d[side], k].slice(-200);
+      warm(state, me, x.by, 0.5, "follows the channel");
+      return { ok: true };
+    }
+    if (p.act === "like") {
+      if (d.liked.includes(x.id)) return { ok: true };
+      d.liked = [...d.liked, x.id].slice(-120);
+      warm(state, me, x.by, 0.2, "liked a video");
+      return { ok: true };
+    }
+    if (p.act !== "say" || d.said[x.id]) return { ok: false, error: tr("Du hast hier schon geschrieben.", "You have written here already.") };
+    d.said[x.id] = String(p.text || "").replace(/[\u0000-\u001f\u007f<>]+/g, " ").trim().slice(0, 140) || "GG";
+    if (d.left <= 0) return { ok: true, text: "" };
+    d.left--;
+    warm(state, me, x.by, 0.6, "wrote on the channel");
+    // noticed: a name the audience knows already is read out sooner
+    const known = Math.min(0.45, 0.12 + M.total(reachOf(state)) / 900000);
+    if (ctx.career.rand(`creator-hub:say:${x.id}`)() > known) return { ok: true, text: "" };
+    const more = Math.max(2, Math.min(600, Math.round((side === "tw" ? x.viewers : x.views) * 0.0015)));
+    const ch = channels(state);
+    if (side === "tw") ch.twitch.followers += more;
+    else ch.youtube.subs += more;
+    return { ok: true, text: side === "tw" ? tr("{name} grüsst dich im Stream: +{n} Follower", "{name} says hi to you on stream: +{n} followers", { name: x.by.name, n: more }) : tr("{name} hat deinen Kommentar angepinnt: +{n} Abos", "{name} pinned your comment: +{n} subscribers", { name: x.by.name, n: more }) };
+  }, { saves: true });
+
   /** you looked at a platform: its marker goes ({ platform: "youtube" | "twitch" }) */
   ctx.actions.register("seen", (p) =>
     safe(

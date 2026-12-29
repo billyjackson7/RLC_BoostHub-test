@@ -556,7 +556,7 @@ module.exports = function activate(ctx) {
   ctx.ui.addTab({
     id: "live-meta-politics.hub",
     section: "competitions",
-    title: { en: "Pick'Em, Bounties & Politics", ru: "Pick'Em, Баунти и Совет", de: "Pick'Em, Bounties & Politik" },
+    title: { en: "Pick'Em & bounties", ru: "Pick'Em и баунти", de: "Pick'Em & Bounties" },
     visible: hasCareer,
     badge: () => Number(ctx.snapshot()?.alerts) || 0,
     ingame: { group: "competitions", sub: { en: "Momentum, All-Star, Pick'Em/Fantasy, Live Bounties, Org & PA", ru: "Моментум, All-Star, Pick'Em, живые баунти, орга и Совет Игроков", de: "Momentum, All-Star, Pick'Em, Bounties & Politik" } },
@@ -565,7 +565,7 @@ module.exports = function activate(ctx) {
 
   // Full Multi-Part In-Game Rocket League Broadcast OS page (L1/R1)
   ctx.ingame.page("live-meta-politics.hub", (ui) => ({
-    title: { en: "Pick'Em, Bounties & Politics", ru: "Pick'Em, Баунти и Совет", de: "Pick'Em, Bounties & Politik" },
+    title: { en: "Pick'Em & bounties", ru: "Pick'Em и баунти", de: "Pick'Em & Bounties" },
     sub: (v) => (v && v.active ? `${tr({ en: "Momentum", ru: "Моментум", de: "Momentum" })} ${v.series.momentum >= 0 ? "+" : ""}${v.series.momentum} · ${v.activeBounty ? tr({ en: "Bounty LIVE", ru: "Баунти АКТИВНО", de: "Bounty LIVE" }) : tr({ en: "No Bounty", ru: "Нет баунти", de: "Kein Bounty" })}` : ""),
     load: () => ctx.invoke("view"),
     parts: (v) => [

@@ -48,6 +48,10 @@ module.exports = function activate(ctx) {
 
   const waiting = () => (ctx.snapshot() || {}).waiting || 0;
   const visible = () => !!ctx.snapshot();
+  /** a career without an inventory of its own: nothing drops there */
+  const off = () => !!(ctx.snapshot() || {}).off;
+  const OFF = L("Drops brauchen ein eigenes Inventar. Dann bekommst du sie fürs Spielen: nach Matches, Ranked-Saisons und Titeln.", "Drops need an inventory of your own. Then you get them for playing: after matches, ranked seasons and titles.");
+  const toShop = () => ctx.ui.select("inventory.shop");
   const ready = () => t(waiting() === 1 ? L("1 Drop zum Öffnen", "1 drop to open") : L("{n} Drops zum Öffnen", "{n} drops to open"), { n: waiting() });
   // (ui.lite keeps what it was at the start)
   const lite = () => document.documentElement.classList.contains("rlc-lite");
@@ -173,6 +177,7 @@ module.exports = function activate(ctx) {
   function classic(/** @type {any} */ el) {
     const kit = ctx.ui.kit;
     const root = h("div", { class: "dr-old" });
+    if (off()) return void el.append(kit.card({ title: L("Drops", "Drops"), body: [h("p", null, t(OFF))], actions: [kit.button(L("Zum Item-Shop", "To the item shop"), { key: "dr/shop", kind: "primary", onClick: toShop })] }));
     el.append(h("style", null, OLD_LOOK), root);
     let v = null;
     let busy = false;
@@ -375,13 +380,15 @@ module.exports = function activate(ctx) {
       place: "garage",
       when: visible,
       load: async () => {
+        if (off()) return { off: true };
         await loadNames();
         return ctx.invoke("view");
       },
-      parts: (v) => [{ id: "mine", title: L("Deine Drops", "Your drops"), badge: v.waiting.length || null }, { id: "shop", title: L("Shop", "Shop") }, { id: "log", title: L("Zuletzt", "Latest") }],
+      parts: (v) => v.off ? [] : [{ id: "mine", title: L("Deine Drops", "Your drops"), badge: v.waiting.length || null }, { id: "shop", title: L("Shop", "Shop") }, { id: "log", title: L("Zuletzt", "Latest") }],
       view(v, part, page) {
         inside = !!page.sub;
         at = null;
+        if (v.off) return { left: { nodes: [ui.panel(L("Drops", "Drops"), ui.line(OFF)), ui.buttons(ui.button("dr/shop", L("Zum Item-Shop", "To the item shop"), toShop, "car"))] } };
         if (page.sub && page.sub.got) return show(page);
         if (page.sub && page.sub.all) return all(page.sub);
         return part === "shop" ? shop(v, page) : part === "log" ? log(v) : mine(v, page);
@@ -393,7 +400,7 @@ module.exports = function activate(ctx) {
         openAll(page, at.grade);
         return true;
       },
-      hints: (v, part) => (inside || part === "log" || (part === "mine" && !v.waiting.length) ? [] : [["aux", L("Alle Items", "All items")]]),
+      hints: (v, part) => ((v && v.off) || inside || part === "log" || (part === "mine" && !v.waiting.length) ? [] : [["aux", L("Alle Items", "All items")]]),
     };
   });
 

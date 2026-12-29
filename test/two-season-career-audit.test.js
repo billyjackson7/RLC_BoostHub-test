@@ -3,7 +3,7 @@
 
 /**
  * Brutal 2-Full-Season Career Endurance, Multi-Mode (Player, Manager, Road to Pro FA, Kick Off),
- * Cross-System Integration (Boostcord `social`, `bot-tuning`, `ranked`, `titles`, `road-to-pro`),
+ * Cross-System Integration (Discord `social`, `bot-tuning`, `ranked`, `titles`, `road-to-pro`),
  * Fuzzing, and Full UI Rendering Audit (Desktop + In-Game across EN / RU / DE) for BoostHub MegaPack.
  */
 
@@ -271,7 +271,7 @@ function assertNoNaN(obj, label) {
 // ============================================================================================================
 // TEST 1: PRO PLAYER CAREER — 2 FULL SEASONS (730 DAYS) ENDURANCE + FULL CROSS-SYSTEM & BOT-TUNING AUDIT
 // ============================================================================================================
-test("Pro Player Career: 2 full seasons (730 days) exercise every MegaPack mechanic, Boostcord, bot-tuning & Ranked Tournaments with zero bugs", async () => {
+test("Pro Player Career: 2 full seasons (730 days) exercise every MegaPack mechanic, Discord, bot-tuning & Ranked Tournaments with zero bugs", async () => {
   const state = makeRichWorld({ mode: "player", userTeamId: 10, wallet: 350000 });
   const { kernel, bmSent, fakeMain } = bootFullEcosystem(state);
 
@@ -375,7 +375,7 @@ test("Pro Player Career: 2 full seasons (730 days) exercise every MegaPack mecha
       assert.equal(lpData.grants.points >= 4, true, "Reached Nation Ambassador threshold");
     }
 
-    // Day 12: Pro Circuit Ops (#10 Pitstop, #13 Clauses, #20 Scrim, #22/#23 Bootcamp, #28 Teamhouse fight -> Boostcord + RtP Discord!)
+    // Day 12: Pro Circuit Ops (#10 Pitstop, #13 Clauses, #20 Scrim, #22/#23 Bootcamp, #28 Teamhouse fight -> Discord + RtP Discord!)
     if (day === 12) {
       assert.equal((await kernel.invoke("pro-circuit-ops", "scrim", { focus: "kickoffs" })).ok, true);
       assert.equal((await kernel.invoke("pro-circuit-ops", "pitstop", { directive: "aggressive_demos" })).ok, true);
@@ -389,18 +389,18 @@ test("Pro Player Career: 2 full seasons (730 days) exercise every MegaPack mecha
       const conflictChoice = thEv.choices.find((c) => c.conflict);
       assert.equal((await kernel.invoke("pro-circuit-ops", "houseChoice", { choiceId: conflictChoice.id })).ok, true);
 
-      // Verify REAL Boostcord (`social` plugin) opens our thread & renders our pushed DM + cold conflict reply!
+      // Verify REAL Discord (`social` plugin) opens our thread & renders our pushed DM + cold conflict reply!
       const socView = await kernel.invoke("social", "view", {});
-      assert.equal(socView.ok, true, "Boostcord social view works after pushDirectMessage");
-      assert.ok(Array.isArray(socView.threads) && socView.threads.some((t) => t.pid === thEv.mateId && t.preview && t.preview.text.length > 5), "Boostcord thread list shows non-empty preview of pushed DM!");
+      assert.equal(socView.ok, true, "Discord social view works after pushDirectMessage");
+      assert.ok(Array.isArray(socView.threads) && socView.threads.some((t) => t.pid === thEv.mateId && t.preview && t.preview.text.length > 5), "Discord thread list shows non-empty preview of pushed DM!");
       const socThread = await kernel.invoke("social", "thread", { pid: thEv.mateId });
-      assert.ok(socThread && Array.isArray(socThread.messages) && socThread.messages.length >= 1 && socThread.messages[0].text.length > 5, "Boostcord thread renders pushed DM text!");
+      assert.ok(socThread && Array.isArray(socThread.messages) && socThread.messages.length >= 1 && socThread.messages[0].text.length > 5, "Discord thread renders pushed DM text!");
       const msgCountBefore = socThread.messages.length;
       const sendRes = await kernel.invoke("social", "send", { pid: thEv.mateId, key: "smalltalk" });
-      assert.equal(sendRes.ok, true, "Boostcord send works during Teamhouse conflict");
+      assert.equal(sendRes.ok, true, "Discord send works during Teamhouse conflict");
       const socAfter = await kernel.invoke("social", "thread", { pid: thEv.mateId });
-      assert.ok(socAfter.messages.length >= msgCountBefore + 2, "Teammate replied to smalltalk in Boostcord");
-      assert.ok(socAfter.messages[socAfter.messages.length - 1].text.length > 5, "Teammate conflict override reply in Boostcord is non-empty!");
+      assert.ok(socAfter.messages.length >= msgCountBefore + 2, "Teammate replied to smalltalk in Discord");
+      assert.ok(socAfter.messages[socAfter.messages.length - 1].text.length > 5, "Teammate conflict override reply in Discord is non-empty!");
 
       // Verify REAL RtP Discord respects conflict tone & shows capped chem!
       const rtpData = state.rlcCore.plugins["road-to-pro"].data;

@@ -499,15 +499,18 @@ test("the car in the arena: an item of the shop is on it while the shop is seen,
   }
 });
 
-test("the page: hidden by default; offers, a purchase, and choosing what to keep", async () => {
+test("the page: there from the start, with a way to switch it on; offers, a purchase, and choosing what to keep", async () => {
   const { main, state } = start({ career: { wallet: { balance: 1000000 } } });
   for (const mode of ["all", "own"]) {
     main.settings.set("mode", mode, state);
     if (mode === "own") await main.invoke("keep", { items: [] });
     const win = loadWindow(DIR, { ingame: true, language: "en", snapshot: main.snapshot(state), invoke: (a, p) => main.invoke(a, p) });
     try {
-      assert.equal(win.tabs.get("inventory.shop").visible(), mode === "own");
-      if (mode === "all") continue;
+      if (mode === "all") {
+        const off = await win.ingame.render("inventory.shop");
+        assert.ok(text(off).includes("Switch on"), text(off));
+        continue;
+      }
       const el = await win.ingame.render("inventory.shop");
       const v = await main.invoke("view");
       const said = text(el);

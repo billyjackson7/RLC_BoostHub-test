@@ -4,7 +4,7 @@
 /**
  * career-sync (window + in-game):
  * Exposes shared Broadcast OS UI helpers on RLC.megapack and renders the Live World Sync Monitor
- * (active conflict tags, Boostcord <-> RtP Discord chemistry mirror, NPC loyalty archetypes, active bot modifiers).
+ * (active conflict tags, Discord <-> RtP Discord chemistry mirror, NPC loyalty archetypes, active bot modifiers).
  */
 module.exports = function activate(ctx) {
   const { h } = ctx.dom;
@@ -203,7 +203,7 @@ module.exports = function activate(ctx) {
   ctx.ui.addTab({
     id: "career-sync.monitor",
     section: "career",
-    title: { en: "World Sync", ru: "Синхронизация мира", de: "Welt-Sync" },
+    title: { en: "World sync", ru: "Синхронизация мира", de: "Welt-Sync" },
     subtitle: {
       en: "Live chemistry bridge, active world conflicts, NPC loyalty archetypes, and tactical bot modifiers.",
       ru: "Единый мост химии, активные конфликты, архетипы лояльности NPC и тактические модификаторы ботов.",
@@ -275,9 +275,9 @@ module.exports = function activate(ctx) {
           "p",
           { class: "mp-sub", style: "line-height:1.5;color:#cbd5e1;" },
           tr({
-            en: "This monitor shows how your career systems talk to each other automatically. Teamhouse parties, arguments, scrim prep, exam weeks, podcasts, and public guarantees immediately sync your teammate mood across Boostcord, Road to Pro Discord, Y, and real bot OVR shifts in matches.",
-            ru: "Этот монитор показывает, как все системы карьеры автоматически связаны друг с другом. Вечеринки в тимхаусе, ссоры, скримы, экзамены, подкасты и громкие обещания мгновенно синхронизируют настроение тиммейтов в Boostcord, Road to Pro Discord, Y и реальные баффы/дебаффы ботов в матчах.",
-            de: "Dieser Monitor zeigt, wie alle Karrieresysteme automatisch zusammenarbeiten: Teamhaus-Events, Konflikte, Scrims, Podcasts und Garantien synchronisieren Stimmung in Boostcord, Discord, Y und echte Bot-OVR-Werte im Match.",
+            en: "This monitor shows how your career systems talk to each other automatically. Teamhouse parties, arguments, scrim prep, exam weeks, podcasts, and public guarantees immediately sync your teammate mood across Discord, Road to Pro Discord, Y, and real bot OVR shifts in matches.",
+            ru: "Этот монитор показывает, как все системы карьеры автоматически связаны друг с другом. Вечеринки в тимхаусе, ссоры, скримы, экзамены, подкасты и громкие обещания мгновенно синхронизируют настроение тиммейтов в Discord, Road to Pro Discord, Y и реальные баффы/дебаффы ботов в матчах.",
+            de: "Dieser Monitor zeigt, wie alle Karrieresysteme automatisch zusammenarbeiten: Teamhaus-Events, Konflikte, Scrims, Podcasts und Garantien synchronisieren Stimmung in Discord, Y und echte Bot-OVR-Werte im Match.",
           })
         )
       );
@@ -288,8 +288,8 @@ module.exports = function activate(ctx) {
 
   // In-Game Rocket League Broadcast OS page (multi-part L1/R1)
   ctx.ingame.page("career-sync.monitor", (ui) => ({
-    title: { en: "World Sync", ru: "Синхронизация мира", de: "Welt-Sync" },
-    sub: () => tr({ en: "Unified Boostcord <-> Discord chemistry bridge, conflicts & bot modifiers", ru: "Единый мост химии Boostcord <-> Discord, конфликты и модификаторы ботов", de: "Chemie-Brücke, Konflikte & Bot-Effekte" }),
+    title: { en: "World sync", ru: "Синхронизация мира", de: "Welt-Sync" },
+    sub: () => tr({ en: "Unified Discord chemistry bridge, conflicts & bot modifiers", ru: "Единый мост химии Discord, конфликты и модификаторы ботов", de: "Chemie-Brücke, Konflikte & Bot-Effekte" }),
     load: () => ctx.invoke("overview"),
     parts: [
       { id: "sync", title: { en: "Squad & Conflicts", ru: "Состав и Конфликты", de: "Kader & Konflikte" } },
@@ -347,15 +347,15 @@ module.exports = function activate(ctx) {
                 tr({ en: "How World Sync Works", ru: "Как работает Синхронизация мира", de: "So funktioniert Welt-Sync" }),
                 ui.line(
                   tr({
-                    en: "Read-only live monitor: arguments, parties, scrims, and guarantees automatically sync teammate mood across Boostcord, RtP Discord, Y, and match AI. No manual action needed.",
-                    ru: "Живой монитор (работает автоматически): ссоры, вечеринки, скримы и обещания сами синхронизируют настроение тиммейтов в Boostcord, RtP Discord, Y и силу ботов в матчах.",
-                    de: "Automatischer Live-Monitor: Konflikte, Partys, Scrims und Garantien synchronisieren Stimmung in Boostcord, Discord, Y und Bot-Stärke im Match.",
+                    en: "Read-only live monitor: arguments, parties, scrims, and guarantees automatically sync teammate mood across Discord, Y, and match AI. No manual action needed.",
+                    ru: "Живой монитор (работает автоматически): ссоры, вечеринки, скримы и обещания сами синхронизируют настроение тиммейтов в Discord, Y и силу ботов в матчах.",
+                    de: "Automatischer Live-Monitor: Konflikte, Partys, Scrims und Garantien synchronisieren Stimmung in Discord, Y und Bot-Stärke im Match.",
                   }),
                   "dim"
                 )
               ),
               ui.panel(
-                tr({ en: "Boostcord <-> RtP Discord Mirror", ru: "Зеркало Boostcord <-> RtP Discord", de: "Boostcord <-> Discord Sync" }),
+                tr({ en: "Discord Mirror", ru: "Зеркало Discord", de: "Discord Sync" }),
                 ...(v.squadSync.length
                   ? v.squadSync.map((/** @type {any} */ m, i) =>
                       ui.row({

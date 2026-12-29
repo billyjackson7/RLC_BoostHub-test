@@ -101,7 +101,7 @@ test("all, own, all, own: nothing is counted or shown in between, what waits and
   const x = setup({ mode: "all" });
   const empty = JSON.stringify(x.state);
   goal(x);
-  assert.equal(x.main.snapshot(x.state), null);
+  assert.ok(!(x.main.snapshot(x.state) || {}).waiting);
   assert.equal(JSON.stringify(x.state), empty);
   await assert.rejects(x.main.invoke("view"));
   x.mode("own");
@@ -110,7 +110,7 @@ test("all, own, all, own: nothing is counted or shown in between, what waits and
   goal(x);
   const got = await x.main.invoke("open", { id: 1 });
   x.mode("all");
-  assert.equal(x.main.snapshot(x.state), null);
+  assert.ok(!(x.main.snapshot(x.state) || {}).waiting);
   x.state.currentDate = "2026-02-16";
   goal(x);
   x.mode("own");

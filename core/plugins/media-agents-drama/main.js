@@ -570,7 +570,7 @@ module.exports = function activate(ctx) {
       text: tr(pickFresh(d, sp.shady ? "sp_shady" : "sp_clean", sp.shady ? shadySpLines : cleanSpLines)),
     }, state);
 
-    // Organic Y community skepticism & Boostcord teammate DM when signing a shady deal!
+    // Organic Y community skepticism & Discord teammate DM when signing a shady deal!
     if (sp.shady && p.u) {
       const postId = state?.social?.posts?.[0]?.id;
       if (postId != null) {

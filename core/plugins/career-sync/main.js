@@ -9,7 +9,7 @@ const M = require("./model");
  * Guarantees single source of truth across:
  *  - ctx.career.relations (-100..+100) <-> road-to-pro/discord.js (r.chem & friendMeta[name].chem 5..100)
  *  - Active world/conflict tags (teamhouse fights, missed school scrims, leaked tryouts, broken pacts, ...)
- *  - Contextual tone overrides read by Boostcord (social), RtP Discord, Y-social, and Commentator
+ *  - Contextual tone overrides read by Discord (social), RtP Discord, Y-social, and Commentator
  *  - Tactical / Momentum / Meta Era / Playstyle Synergy modifiers routed cleanly to bot-tuning
  *  - Ranked LAN region override (#23), Influence preset-copy (#38*), School daily ranked cap (#40*)
  */
@@ -244,7 +244,7 @@ module.exports = function activate(ctx) {
   }
 
   /**
-   * Atomic bidirectional relation update + optional conflict tag + Boostcord/Discord message broadcast.
+   * Atomic bidirectional relation update + optional conflict tag + Discord/Discord message broadcast.
    */
   function setRelationBoth(/** @type {any} */ state, /** @type {any} */ actorId, /** @type {any} */ userId, /** @type {number} */ delta, /** @type {string} */ why, /** @type {any} */ tagDef) {
     const s = state || ctx.game.state();
@@ -261,7 +261,7 @@ module.exports = function activate(ctx) {
   }
 
   /**
-   * Resolve contextual tone & conflict reply for any NPC in Boostcord, RtP Discord, or Y.
+   * Resolve contextual tone & conflict reply for any NPC in Discord, or Y.
    */
   function resolveTone(/** @type {any} */ state, /** @type {any} */ actorOrName, /** @type {string} */ channel = "boostcord", /** @type {string} */ forcedLang) {
     const s = state || ctx.game.state();
@@ -306,7 +306,7 @@ module.exports = function activate(ctx) {
   }
 
   /**
-   * Push a real contextual DM into BOTH Boostcord (social plugin thread store: `th.m`) and RtP Discord (`r.feed` `channel`/`date`).
+   * Push a real contextual DM into BOTH Discord (social plugin thread store: `th.m`) and RtP Discord (`r.feed` `channel`/`date`).
    */
   function pushDirectMessage(/** @type {any} */ state, /** @type {any} */ actorOrId, /** @type {any} */ textObj, /** @type {{ channel?: string, tag?: string }} */ opts = {}) {
     const s = state || ctx.game.state();
@@ -314,7 +314,7 @@ module.exports = function activate(ctx) {
     if (!s || !p) return false;
     const text = tr(textObj);
     const today = s.currentDate || "2026-01-01";
-    // 1) Inject into social (Boostcord) thread store using exact social/main.js schema (`th.m` & `th.last = YYYY-MM-DD:00000001`)
+    // 1) Inject into social (Discord) thread store using exact social/main.js schema (`th.m` & `th.last = YYYY-MM-DD:00000001`)
     if (ctx.career.isPlayer(s)) {
       s.rlcCore = s.rlcCore || { v: 1, plugins: {} };
       s.rlcCore.plugins = s.rlcCore.plugins || {};

@@ -189,6 +189,8 @@ module.exports = function activate(ctx) {
 
   const ySocial = () => typeof window !== "undefined" && !!(window.RLC && window.RLC.plugins && window.RLC.plugins.has("y-social"));
   function openY(compose) {
+    // (the browser is the one place for Y)
+    if (typeof RLC !== "undefined" && RLC.browser && !compose) return RLC.browser.open("y");
     if (ySocial()) ctx.events.emit("y-social:open", { where: !compose && yNews ? "notifications" : "home", compose: !!compose });
     else ctx.ui.select("hub.socials");
   }
@@ -1604,6 +1606,14 @@ module.exports = function activate(ctx) {
     stream: { title: L("Dein Stream", "Your stream"), render: (body) => bigStream(body) },
     video: { title: L("Video", "Video"), render: (body, params) => void bigVideo(body, params) },
   };
+  // the sites around these pages (sites.js), only in the browser
+  const SITES = ctx.hubSites || (typeof require === "function" ? require("./sites") : null);
+  const sites = SITES && SITES.create(ctx, {
+    nav: () => nav, view: () => cache, invoke: (name, data) => ctx.invoke(name, data), artwork, face, compact, live: () => liveNow(),
+    clock: (sec) => clock(sec), nameColor: (n) => nameColor(n),
+    ownTile: (v, x) => videoTile(v, x),
+  });
+  if (sites) ctx.ui.addStyle(sites.CSS);
   const hubNav = kit.subpages({
     tab: TAB,
     home: (el, n, api) => {
@@ -1619,8 +1629,11 @@ module.exports = function activate(ctx) {
    * The channel pages somewhere else (the browser's YouTube and Twitch tabs). onGo hears every page a button asks for
    * ({ page, params } or "back"); show() draws one. Only one place can be used at a time: use() says which.
    */
-  function mount(el, onGo) {
+  function mount(el, onGo, siteId) {
     let stop = null;
+    const site = sites && siteId ? sites.frame(siteId) : null;
+    const at = { id: siteId, mark: site ? site.mark : null };
+    let asked = 0;
     const clean = () => {
       if (typeof stop === "function") stop();
       stop = null;
@@ -1631,10 +1644,22 @@ module.exports = function activate(ctx) {
       async show(page, params) {
         clean();
         nav = mine;
-        const v = await load();
+        const n = ++asked;
+        const [v] = await Promise.all([load(), site ? sites.load() : null]);
+        if (n !== asked) return; // (another page was asked for meanwhile)
         if (v) setCache(v);
         const body = h("div", { class: "rlc-subpage shb-mounted" });
-        el.replaceChildren(body);
+        if (site) {
+          site.body.replaceChildren(body);
+          if (site.root.parentNode !== el) el.replaceChildren(site.root);
+          site.mark(page === "channel" ? "me" : page);
+        } else el.replaceChildren(body);
+        if (site && cache && (page === "" || page === "subs" || page === "watch")) {
+          const end = await (page === "watch" ? sites.watch(body, params || {}, 0, mine, at) : sites.home(body, params || {}, 0, mine, at, page === "subs"));
+          if (n !== asked) return void (typeof end === "function" && end());
+          stop = end;
+          return "";
+        }
         if (!cache || !PAGES[page]) return void body.append(kit.empty({ size: "inline", text: L("Gerade nicht verfügbar.", "Not available right now.") }));
         stop = PAGES[page].render(body, params || {}, mine, null);
         return PAGES[page].title;

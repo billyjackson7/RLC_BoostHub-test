@@ -1,5 +1,5 @@
 "use strict";
-// The browser's address bar, its way back and the groups of Boostcord (core/plugins/browser).
+// The browser's address bar, its way back and the groups of Discord (core/plugins/browser).
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -11,14 +11,20 @@ test("every page has an address, and the address leads back to the page", () => 
   const pages = [
     [{ tab: "y", page: "home" }, "y.boost/home"],
     [{ tab: "y", page: "notifications" }, "y.boost/notifications"],
-    [{ tab: "youtube", page: "" }, "yt.boost/@pawelk"],
+    [{ tab: "youtube", page: "" }, "yt.boost/"],
     [{ tab: "youtube", page: "video", params: { id: 12 } }, "yt.boost/watch?v=12"],
+    [{ tab: "youtube", page: "me" }, "yt.boost/@pawelk"],
+    [{ tab: "youtube", page: "subs" }, "yt.boost/feed/subscriptions"],
+    [{ tab: "youtube", page: "watch", params: { id: "cbob-2027-01-01" } }, "yt.boost/watch?v=cbob-2027-01-01"],
+    [{ tab: "twitch", page: "subs" }, "twitch.tv/following"],
+    [{ tab: "boostok", page: "" }, "boostok.app/foryou"],
+    [{ tab: "studio", page: "clips" }, "studio.boost/clips"],
     [{ tab: "youtube", page: "upload" }, "yt.boost/upload"],
     [{ tab: "youtube", page: "ranking" }, "yt.boost/channels"],
     [{ tab: "twitch", page: "stream" }, "twitch.tv/live"],
     [{ tab: "twitch", page: "golive" }, "twitch.tv/golive"],
-    [{ tab: "boostcord", page: "" }, "boostcord.app/channels"],
-    [{ tab: "boostcord", page: "rivals" }, "boostcord.app/channels/rivals"],
+    [{ tab: "boostcord", page: "" }, "discord.com/channels"],
+    [{ tab: "boostcord", page: "rivals" }, "discord.com/channels/rivals"],
   ];
   for (const [at, url] of pages) {
     assert.equal(A.urlOf(at, me), url);
@@ -37,7 +43,7 @@ test("what people type: a site by its name, with https, words are a search on th
   assert.equal(A.parse("   ", "y"), null);
   // a conversation's address finds the person again
   const dm = A.urlOf({ tab: "boostcord", page: "dm", params: { group: "team", key: "p/7", name: "M0nkey M00n" } });
-  assert.equal(dm, "boostcord.app/channels/team/m0nkey-m00n");
+  assert.equal(dm, "discord.com/channels/team/m0nkey-m00n");
   assert.deepEqual(A.parse(dm, "y"), { tab: "boostcord", page: "team", find: "m0nkey m00n" });
 });
 
@@ -61,7 +67,7 @@ test("back and forward: a new page cuts off what lay ahead, the same page is no 
   assert.equal(n, 39, "the list stays short");
 });
 
-test("Boostcord: unread first, then the newest; every group has its own people", () => {
+test("Discord: unread first, then the newest; every group has its own people", () => {
   const rows = [
     { key: "a", name: "Zed", group: "team", date: "2027-01-02", unread: 0 },
     { key: "b", name: "Ann", group: "rivals", date: "2027-01-05", unread: 0 },

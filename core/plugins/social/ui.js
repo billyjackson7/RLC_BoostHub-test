@@ -71,7 +71,7 @@ module.exports = function activate(ctx) {
     loading = request;
     return loading;
   }
-  /** is the place these chats are drawn in still on the screen? The side panel, or whoever shows them (Boostcord) */
+  /** is the place these chats are drawn in still on the screen? The side panel, or whoever shows them (Discord) */
   const onScreen = (api) => (api && typeof api.live === "function" ? api.live() : ui.sideOpen);
   /** draw with what is there, fetch, then draw again (once) */
   function withData(api, draw) {
@@ -1703,9 +1703,9 @@ module.exports = function activate(ctx) {
     render: drawInbox,
   });
 
-  // ------------------------------------------------------------------ the same chats somewhere else (the browser's Boostcord)
+  // ------------------------------------------------------------------ the same chats somewhere else (the browser's Discord)
 
-  /** which group of Boostcord somebody of the lists belongs to */
+  /** which group of Discord somebody of the lists belongs to */
   const DESK = { party: "friends", friends: "friends", team: "team", rivals: "rivals", known: "friends" };
   async function deskRows() {
     const v = await ctx.invoke("view");

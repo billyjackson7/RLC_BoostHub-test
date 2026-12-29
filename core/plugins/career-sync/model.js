@@ -102,7 +102,7 @@ function archetypeOf(/** @type {any} */ playerOrId, /** @type {string} */ nameFa
 }
 
 /**
- * Canonical Active World Tags — read across Boostcord, RtP Discord, Y, Commentator, Wellbeing & Bots.
+ * Canonical Active World Tags — read across Discord, RtP Discord, Y, Commentator, Wellbeing & Bots.
  */
 const TAG_DEFS = {
   teamhouse_fight: {
@@ -369,7 +369,7 @@ function trText(/** @type {any} */ entry, /** @type {string} */ lang, /** @type 
 }
 
 /**
- * Resolve effective NPC mood & contextual reply override for any chat channel (Boostcord, RtP Discord, Y).
+ * Resolve effective NPC mood & contextual reply override for any chat channel (Discord, RtP Discord, Y).
  * Combines base relation score [-100..100] with active conflict/bond tags targeting actorId (or team-wide).
  */
 function resolveTone(/** @type {{ score: number, tags: any[], actorId?: any, isTeammate?: boolean, lang?: string, seed?: string }} */ o) {

@@ -108,6 +108,7 @@
   "main": "main.js",
   "renderer": [
     "spot.js",
+    "sites.js",
     "ui.js"
   ],
   "provides": [

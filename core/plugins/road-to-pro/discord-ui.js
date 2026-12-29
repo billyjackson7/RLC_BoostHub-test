@@ -1730,5 +1730,21 @@ module.exports = function discordPage(ctx) {
     openDiscord({ server: "dm", dm: name });
   }
 
-  Object.assign(road, { renderDiscord, openDiscord, recruit });
+  /** the servers the career's scene has, for the server bar of the browser's Discord: that one leads to them */
+  function discordServers() {
+    const sc = road.view && road.view.scene;
+    if (!sc) return [];
+    const badges = computeBadges(sc);
+    const pings = sc.bracketPings || {};
+    const bh = coreAsset("boosthub.png");
+    const dms = (badges.dm || 0) + 0;
+    return [
+      { id: "dm", dm: true, title: T("Szene: Freunde und Teamchat", "Scene: friends and team chat"), badge: dms, face: () => svgSpan(ICO.users) },
+      { id: "hub", title: "BoostHub RL", badge: badges.hub || 0, face: () => (bh ? h("img", { src: bh, alt: "" }) : h("span", null, "BH")) },
+      { id: "rlcs", title: "RLCS Official", badge: badges.rlcs || 0, face: () => tournamentLogoEl({ kind: "rlcs" }, 38) },
+      ...(sc.servers || []).map((name) => ({ id: name, title: name, badge: badges.servers[name] || 0, ping: ((pings[name] || {}).count || 0) > 0, face: () => tournamentLogoEl(((sc.events || []).find((e) => e.name === name) || {}).logo || ctx.roadEmblems.specOf(name, "G"), 36) })),
+    ].map((x) => ({ ...x, on: () => activeServer === x.id, open: () => openDiscord({ server: x.id, channel: x.id !== "dm" && x.id !== "hub" && ((pings[x.id] || {}).count || 0) > 0 ? "brackets" : undefined }) }));
+  }
+
+  Object.assign(road, { renderDiscord, openDiscord, recruit, discordServers });
 };

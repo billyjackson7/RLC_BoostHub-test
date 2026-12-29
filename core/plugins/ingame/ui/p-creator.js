@@ -49,7 +49,7 @@ module.exports = function activate(ctx) {
     const many = set.length >= v.rules.montageMin;
     const pick = (m) => ((set = set.includes(m.id) ? set.filter((x) => x !== m.id) : set.length < v.rules.montageMax ? set.concat(m.id) : set), page.draw());
     const where = async (m) => {
-      const to = await ctx.ui.choice({ title: m.title, text: L("Wo postest du die Szene?", "Where do you post the scene?"), options: [{ label: "TikTok", value: "tiktok", kind: "primary" }, { label: "YouTube Shorts", value: "shorts" }, { label: "Y", value: "y" }, { label: L("Zurück", "Back"), value: null }] });
+      const to = await ctx.ui.choice({ title: m.title, text: L("Wo postest du die Szene?", "Where do you post the scene?"), options: [{ label: "BoosTok", value: "tiktok", kind: "primary" }, { label: "YouTube Shorts", value: "shorts" }, { label: "Y", value: "y" }, { label: L("Zurück", "Back"), value: null }] });
       if (to) await send(page, to, [m.id]);
     };
     const barOf = (m) =>

@@ -312,7 +312,7 @@ module.exports = function activate(ctx) {
   ctx.ui.addTab({
     id: "media-agents-drama.hub",
     section: "career",
-    title: { en: "Agents, Sponsors & Merch", ru: "Агенты, Спонсоры и Мерч", de: "Agenten, Sponsoren & Merch" },
+    title: { en: "Agents & merch", ru: "Агенты и мерч", de: "Agenten & Merch" },
     visible: hasCareer,
     badge: () => Number(ctx.snapshot()?.alerts) || 0,
     ingame: { group: "career", sub: { en: "Agents, 20 Sponsor Brands, Podcasts, Insiders & Merch Studio", ru: "Агенты, 20 брендов спонсоров, подкасты, инсайдеры и мерч", de: "Agenten, 20 Sponsoren, Podcasts & Merch-Studio" } },
@@ -321,7 +321,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Bespoke Agency-Grade In-Game Broadcast OS Page (4 Dedicated Parts!)
   ctx.ingame.page("media-agents-drama.hub", (ui) => ({
-    title: { en: "Agents, Sponsors & Merch", ru: "Агенты, Спонсоры и Мерч", de: "Agenten, Sponsoren & Merch" },
+    title: { en: "Agents & merch", ru: "Агенты и мерч", de: "Agenten & Merch" },
     sub: (v) => {
       if (!v || !v.active) return "";
       const agTxt = v.agentHired ? v.agent.name : tr({ en: "Self-Represented", ru: "Без агента", de: "Ohne Agent" });
@@ -804,7 +804,7 @@ module.exports = function activate(ctx) {
                 : ui.row({
                     key: "ig-mad/betray",
                     title: tr({ en: `Break Pact Solo (Betray ${v.packageDeal.partnerName}!)`, ru: `Кинуть ${v.packageDeal.partnerName} и уйти в соло!`, de: "Pakt allein brechen!" }),
-                    sub: tr({ en: "Instant Nemesis rivalry synced across Boostcord & Discord!", ru: "Мгновенный Немезис и жёсткие реакции во всех чатах!", de: "Sofortige Rivalität in allen Chats!" }),
+                    sub: tr({ en: "Instant Nemesis rivalry synced across Discord!", ru: "Мгновенный Немезис и жёсткие реакции во всех чатах!", de: "Sofortige Rivalität in allen Chats!" }),
                     side: "BETRAY",
                     run: () => igAct(page, "packageDeal", { breakSolo: true }, { en: "Pact betrayed — instant Nemesis born!", ru: "Пакт нарушен — родился Немезис!", de: "Pakt gebrochen!" }),
                   })

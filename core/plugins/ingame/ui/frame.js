@@ -72,13 +72,13 @@ module.exports = function activate(ctx) {
     { id: "garage", icon: "car", title: L("Garage", "Garage"), sub: L("Dein Auto, dein Titel", "Your car, your title") },
     { id: "competitions", icon: "bracket", title: L("Wettbewerbe", "Competitions"), sub: L("Saison, Majors, Turniere", "Season, Majors, tournaments") },
     { id: "wealth", icon: "coin", title: L("Vermögen & Sponsoren", "Wealth & sponsors"), sub: L("Geld, Sponsoren, Lebensstil", "Money, sponsors, lifestyle") },
-    { id: "social", icon: "chat", title: L("Socials", "Socials"), sub: L("Y, Stream, Nachrichten", "Y, stream, messages") },
+    { id: "social", icon: "globe", title: L("Browser", "Browser"), sub: L("Y, YouTube, Twitch, BoosTok, Discord", "Y, YouTube, Twitch, BoosTok, Discord") },
     { id: "stats", icon: "chart", title: L("Statistiken", "Stats"), sub: L("Rekorde, Preise, Archiv", "Records, awards, archive") },
   ];
   /** which group a section of the hub belongs to; an unknown one (a community plugin) is a group of its own */
   const HOME_OF = { ranked: "play", lifestyle: "wealth" };
   /** pages that belong somewhere else than the rest of their section */
-  const PAGE_OF = { "ranked.boards": "stats", "club-business.main": "wealth", "creator-hub.hub": "social", "browser.open": "social", "hub.inbox": "social" };
+  const PAGE_OF = { "ranked.boards": "stats", "club-business.main": "wealth", "creator-hub.hub": "social", "browser.open": "social", "media-agents-drama.hub": "wealth", "legacy-pro-arc.hub": "stats", "career-sync.monitor": "stats" };
   /** pages of the hub that are a part of another page here: never listed, and whatever opens one lands on that part */
   const INSTEAD = { "tournaments.season": ["hub.season", "events"], "historical.season": ["hub.season", "events"] };
   /** one line per page, where the page has none of its own */
@@ -87,7 +87,17 @@ module.exports = function activate(ctx) {
     "club-business.main": L("Sponsoren, Budget, Fans", "Sponsors, budget, fans"),
     "wellbeing.main": L("Form, Schlaf, Erholung", "Form, sleep, recovery"),
     "creator-hub.hub": L("Y, Videos und dein Stream", "Y, videos and your stream"),
-    "browser.open": L("Y, YouTube, Twitch und Boostcord", "Y, YouTube, Twitch and Boostcord"),
+    "legacy-pro-arc.hub": L("Wo du unter den Grössten stehst", "Where you stand among the greats"),
+    "legacy-pro-arc.life": L("Schule, freie Zeit, letzte Saison", "School, time off, last season"),
+    "legacy-pro-arc.synergy": L("Wie gut ihr zusammenpasst", "How well you fit together"),
+    "lifestyle-plus.hub": L("Partys, Autos, eigene Geschäfte", "Parties, cars, your own business"),
+    "lifestyle-plus.museum": L("Pokale und Trikots", "Trophies and jerseys"),
+    "live-meta-politics.hub": L("Tippspiel, All-Star, Kopfgelder", "Predictions, All-Star, bounties"),
+    "media-agents-drama.hub": L("Agent, Podcast, eigene Kollektion", "Agent, podcast, your own collection"),
+    "pro-circuit-ops.hub": L("Scrims, Bootcamps, Teamhaus", "Scrims, bootcamps, team house"),
+    "career-sync.monitor": L("Wie alles zusammenhängt", "How everything is connected"),
+    "career-events.main": L("Was passiert ist und was du daraus machst", "What happened and what you make of it"),
+    "browser.open": L("Y, YouTube, Twitch, BoosTok und Discord", "Y, YouTube, Twitch, BoosTok and Discord"),
     "creator-career.main": L("Szenen posten, Werbedeals", "Post scenes, brand deals"),
     "clips.main": L("Deine Tore als Video", "Your goals as videos"),
     "hub.inbox": L("Mails und Entscheidungen", "Mails and decisions"),

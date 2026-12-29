@@ -269,7 +269,7 @@ test("without an inventory, owning everything or switched off: nothing happens a
     x.main.emit("ranked:game", { how: "rl" });
     x.main.emit("ranked:season-over", { state: x.state, season: 1, level: 5 });
     x.main.emit("game:day-advanced", { state: x.state });
-    assert.equal(x.main.snapshot(x.state), null);
+    assert.ok(!(x.main.snapshot(x.state) || {}).waiting);
     assert.equal(x.main.ctx.store.has(x.state), false, "the save stays as it is");
     assert.deepEqual(x.main.logs.filter((l) => l.level === "error" || l.level === "warn"), []);
   }
@@ -279,7 +279,7 @@ test("switched off and on again: what waits is still there", () => {
   const x = setup();
   play(x);
   x.main.settings.set("on", false, x.state);
-  assert.equal(x.main.snapshot(x.state), null);
+  assert.ok(!(x.main.snapshot(x.state) || {}).waiting);
   x.main.settings.set("on", true, x.state);
   assert.deepEqual(x.main.snapshot(x.state), { waiting: 1 });
 });

@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * The browser: Y, YouTube, Twitch and Boostcord as four tabs of one window, over the menu inside Rocket League and
+ * The browser: Y, YouTube, Twitch and Discord as four tabs of one window, over the menu inside Rocket League and
  * over the hub's own window. A tab is made when it is first looked at and stays as it was left (its page, its place in
  * the list, what stands in a field), hidden with content-visibility so that it costs nothing meanwhile.
  *
@@ -58,7 +58,88 @@ module.exports = function activate(ctx) {
     return v === "notifications" || v === "profile" ? v : "home";
   };
 
+  /** pages of the career that live in here and nowhere else: the menus do not list them, whatever opens one lands on its site */
+  const MOVED = /** @type {Record<string, () => [string, string]>} */ ({
+    "creator-hub.hub": () => [hub() && hub().live && hub().live() ? "twitch" : ["y", "youtube", "twitch"].includes(last) ? last : "youtube", ""],
+    "creator-career.boostok": () => ["boostok", ""],
+    "creator-career.main": () => ["studio", ""],
+    "creator-challenges.main": () => ["studio", "challenges"],
+    "clips.main": () => ["studio", "clips"],
+    "own-server.main": () => ["boostcord", "server"],
+    "road-to-pro.discord": () => ["boostcord", "road"],
+  });
+  const tabThere = (id) => {
+    const x = RLC.shell.tabs.get(id);
+    return !!x && !!x.render && safe(() => (x.visible ? x.visible() : true), false);
+  };
+  /**
+   * A page of the hub inside a site: drawn by its own plugin's classic page. What it wants to say in the page head
+   * stands over it, and a redraw of the hub's page draws it again.
+   */
+  /** @type {Map<HTMLElement, { id: string, off: any, draw: () => void }>} */ const guests = new Map();
+  const guest = {
+    has: tabThere,
+    badge: (id) => Number(safe(() => RLC.shell.tabBadge(RLC.shell.tabs.get(id)), 0)) || 0,
+    leave(el) {
+      const x = guests.get(el);
+      if (x && typeof x.off === "function") safe(() => x.off(), null);
+      guests.delete(el);
+    },
+    draw(id, el) {
+      guest.leave(el);
+      const x = /** @type {any} */ ({ id, off: null });
+      const top = h("div", { class: "bb-gtop" });
+      const box = h("div", { class: "bb-guest" });
+      const api = { id, h, icon: ctx.icon, t, refresh: () => x.draw(), toast: (m, k) => ctx.ui.toast(m, k), close, select: (to) => ctx.ui.select(to), head: (def) => def && top.replaceChildren(...["title", "sub", "center", "action"].map((k) => (def[k] ? h("span", { class: "g-" + k }, def[k] && def[k].nodeType || Array.isArray(def[k]) ? def[k] : t(def[k])) : "")).filter(Boolean)) };
+      x.draw = () => {
+        if (typeof x.off === "function") safe(() => x.off(), null);
+        const at = el.scrollTop;
+        ctx.dom.keepFocus(box, () => {
+          box.textContent = "";
+          x.off = safe(() => RLC.shell.tabs.get(id).render(box, api), null);
+        });
+        el.scrollTop = at;
+      };
+      el.replaceChildren(top, box);
+      guests.set(el, x);
+      x.draw();
+    },
+    again() {
+      if (tabs.has("boostcord")) tabs.get("boostcord").tick();
+      for (const [el, x] of guests) if (win && el.isConnected && el.closest(".bb-view.on")) x.draw();
+    },
+  };
+  /** a site made of pages of the hub: { page: tab }; more than one get a row of buttons */
+  function guestSite(id, pages) {
+    const row = h("div", { class: "bb-sub" });
+    const body = h("div", { class: "bb-gbody" });
+    const el = h("div", { class: "bb-view " + id }, h("div", { class: "bb-page" }, row, body));
+    return {
+      el,
+      first: { page: "" },
+      show(at) {
+        const there = pages.filter((x) => tabThere(x.tab));
+        const now = there.find((x) => x.page === at.page) || there[0];
+        row.replaceChildren(...(there.length > 1 ? there.map((x) => h("button", { class: x === now ? "on" : "", "data-focus-key": "bb/s/" + x.page, onclick: () => go({ page: x.page }) }, t(x.title))) : []));
+        el.scrollTop = 0;
+        if (now) guest.draw(now.tab, body);
+        else body.replaceChildren(none("play", L("In dieser Karriere nicht da", "Not there in this career")));
+      },
+      leave: () => guest.leave(body),
+      unread: () => pages.reduce((n, x) => n + (tabThere(x.tab) ? guest.badge(x.tab) : 0), 0),
+    };
+  }
+  const STUDIO = [
+    { page: "", tab: "creator-career.main", title: L("Szenen & Deals", "Scenes & deals") },
+    { page: "clips", tab: "clips.main", title: L("Clips aus Rocket League", "Clips of Rocket League") },
+    { page: "challenges", tab: "creator-challenges.main", title: L("Challenges", "Challenges") },
+  ];
+  /** the sites there are: one without a plugin behind it is not in the row */
+  const sites = () => A.TABS.filter((x) => (x.id === "boostok" ? tabThere("creator-career.boostok") : x.id === "studio" ? STUDIO.some((y) => tabThere(y.tab)) : true));
+
   const MAKE = {
+    boostok: () => guestSite("boostok", [{ page: "", tab: "creator-career.boostok", title: "BoosTok" }]),
+    studio: () => guestSite("studio", STUDIO),
     y: () => {
       const el = h("div", { class: "bb-view y" });
       return {
@@ -74,17 +155,17 @@ module.exports = function activate(ctx) {
         unread: () => (hub() ? hub().newsCount("y") : 0),
       };
     },
-    youtube: () => channel("youtube", { page: "" }, (at) => (at.page ? [at.page, at.params] : ["channel", { id: "youtube" }])),
-    twitch: () => channel("twitch", { page: hub() && hub().live && hub().live() ? "stream" : "" }, (at) => (at.page ? [at.page, at.params] : ["channel", { id: "twitch" }])),
+    youtube: () => channel("youtube", { page: "" }, (at) => (at.page === "me" ? ["channel", { id: "youtube" }] : [at.page || "", at.params])),
+    twitch: () => channel("twitch", { page: hub() && hub().live && hub().live() ? "stream" : "" }, (at) => (at.page === "me" ? ["channel", { id: "twitch" }] : [at.page || "", at.params])),
     boostcord: () => {
-      const bc = B.createBoostcord(ctx, { onGo: (page, params) => go({ page, params }) });
+      const bc = B.createBoostcord(ctx, { onGo: (page, params) => go({ page, params }), guest });
       return { el: h("div", { class: "bb-view boostcord" }, bc.root), first: { page: "" }, show: (at) => bc.show(at.page, at.params), unread: () => (RLC.social ? RLC.social.unread() + RLC.social.open() : 0), find: bc.find, bc, tick: () => bc.load() };
     },
   };
   function channel(id, first, pageOf) {
     const body = h("div", { class: "bb-page" });
     const el = h("div", { class: "bb-view " + id }, body);
-    const m = hub() ? hub().mount(body, (page, params) => (page === "back" ? step(-1) : go({ page: page === "channel" && params && params.id === id ? "" : page, params }))) : null;
+    const m = hub() ? hub().mount(body, (page, params) => (page === "back" ? step(-1) : go({ page: page === "channel" ? "me" : page, params: page === "channel" ? {} : params })), id) : null;
     const words = id === "youtube" ? L("YouTube ist gerade nicht da", "YouTube is not there right now") : L("Twitch ist gerade nicht da", "Twitch is not there right now");
     return {
       el,
@@ -147,14 +228,14 @@ module.exports = function activate(ctx) {
     if (!win) return;
     const at = tabNow(win.tab).trail.now();
     const page = win.tab === "y" && yWindow() ? yPage() : at.page;
-    const sig = JSON.stringify([win.tab, A.TABS.map((x) => count(x.id)), RLC.shell.mode]);
+    const sig = JSON.stringify([win.tab, sites().map((x) => [x.id, count(x.id)]), RLC.shell.mode]);
     if (strip.dataset.sig !== sig) {
       strip.dataset.sig = sig;
       const [l, r] = keysOf("pages");
       ctx.dom.keepFocus(strip, () =>
         strip.replaceChildren(
           l || "",
-          ...A.TABS.map((x) => {
+          ...sites().map((x) => {
             const n = count(x.id);
             return h("button", { class: ["bb-tab", x.id === win.tab && "on"], role: "tab", "aria-selected": String(x.id === win.tab), "data-focus-key": "bb/tab/" + x.id, onclick: () => open(x.id) }, h("span", { class: "bb-fav " + x.id, "aria-hidden": "true" }), h("span", null, x.name), n ? h("em", { class: "bb-badge" }, n > 99 ? "99+" : String(n)) : null);
           }),
@@ -282,7 +363,7 @@ module.exports = function activate(ctx) {
     for (const ms of [0, 250]) setTimeout(() => followed(was), ms);
   }, true);
 
-  function open(id) {
+  function open(id, page) {
     if (!win && gameWindow()) return ctx.ui.toast(L("Schliesse zuerst das offene Fenster", "Close the open window first"), "info");
     if (!inCareer()) return ctx.ui.toast(L("Öffne zuerst eine Karriere", "Open a career first"), "info");
     const to = id || last;
@@ -296,7 +377,9 @@ module.exports = function activate(ctx) {
       win.timer = setInterval(pulse, 2500);
     }
     win.tab = last = to;
-    draw(false);
+    // (a page asked for by name: a step of its own, so Back leads to where the tab was)
+    if (page != null && to !== "y" && tabNow(to).trail.go({ page, params: {} })) draw(true);
+    else draw(false);
     if (typeof ctx.ui.update === "function") ctx.ui.update();
   }
   /** what is new meanwhile; Y closed by its own way out ends the browser too */
@@ -333,6 +416,8 @@ module.exports = function activate(ctx) {
   let seenY = false;
   try {
     ctx.hooks.after("hub:render", () => {
+      // Y opened by a card, a message or a post: in the browser too, never beside it
+      if (!win && yWindow() && inCareer()) return void setTimeout(() => !win && yWindow() && open("y"), 0);
       if (!win || win.tab !== "y") return void (seenY = false);
       const here = !!yWindow();
       if (seenY && !here) return setTimeout(() => win && win.tab === "y" && !yWindow() && close(), 0);
@@ -362,8 +447,9 @@ module.exports = function activate(ctx) {
       // the tabs: L1/R1, on the keyboard 1/3 and Q/E; while Y is open Q/E are its own (For you / Following)
       const turn = action === "prev" || action === "next" ? (win.parked && source === "keyboard" ? 0 : action === "next" ? 1 : -1) : source === "keyboard" ? (action === "nextTab" ? 1 : action === "prevTab" ? -1 : 0) : 0;
       if (turn) {
-        const i = A.TABS.findIndex((x) => x.id === win.tab);
-        open(A.TABS[(i + turn + A.TABS.length) % A.TABS.length].id);
+        const list = sites();
+        const i = list.findIndex((x) => x.id === win.tab);
+        open(list[(i + turn + list.length) % list.length].id);
         return true;
       }
       if (win.parked) return false; // Y hears the rest itself, its way out too
@@ -396,12 +482,35 @@ module.exports = function activate(ctx) {
   });
   ctx.events.on("core:language", () => (strip.dataset.sig = bar.dataset.sig = ""));
 
+  // ------------------------------------------------------------------ one place for all of it
+
+  const shell = RLC.shell;
+  const moved = (id) => inCareer() && Object.prototype.hasOwnProperty.call(MOVED, id) && tabThere(id);
+  const listed = shell.tabsOf;
+  shell.tabsOf = function (/** @type {any} */ s) {
+    const list = listed.call(this, s);
+    return list.some((/** @type {any} */ x) => moved(x.id)) ? list.filter((/** @type {any} */ x) => !moved(x.id)) : list;
+  };
+  const chosen = shell.select;
+  shell.select = function (/** @type {string} */ id) {
+    if (!moved(id)) return chosen.call(this, id);
+    const [tab, page] = MOVED[id]();
+    if (!win && gameWindow()) return void setTimeout(() => open(tab, page || null), 60);
+    open(tab, page || null);
+  };
+  const redrawn = shell.refresh;
+  if (typeof redrawn === "function") shell.refresh = function (/** @type {any[]} */ ...a) {
+    const r = redrawn.apply(this, a);
+    if (win && guests.size) guest.again();
+    return r;
+  };
+  ctx.events.on("creator-hub:open", (/** @type {any} */ e) => setTimeout(() => open("youtube", e && e.page === "pr" ? "pr" : null), 30));
+
   // ------------------------------------------------------------------ the ways in
 
   ctx.ui.addTab({
-    id: "browser.open", section: "career", order: 45, title: L("Browser", "Browser"), subtitle: L("Y, YouTube, Twitch und Boostcord", "Y, YouTube, Twitch and Boostcord"),
-    // (the news of Y, YouTube and Twitch are counted by the Social Hub beside it already)
-    action: true, badge: () => count("boostcord"), isActive: () => false, remember: false, visible: () => inCareer(), activate: () => open(),
+    id: "browser.open", section: "career", order: 45, title: L("Browser", "Browser"), subtitle: L("Y, YouTube, Twitch, BoosTok und Discord", "Y, YouTube, Twitch, BoosTok and Discord"),
+    action: true, badge: () => total(), isActive: () => false, remember: false, visible: () => inCareer(), activate: () => open(),
   });
   ctx.ui.addHeaderItem({
     id: "browser.open", order: 60,

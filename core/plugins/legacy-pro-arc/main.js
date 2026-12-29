@@ -233,7 +233,7 @@ module.exports = function activate(ctx) {
       mine: true,
       text: `${chTag}${tr(picked, { opp: d.hype.oppName })}`,
     }, state);
-    // Teammate Boostcord reaction on spicy trash talk!
+    // Teammate Discord reaction on spicy trash talk!
     const mate0 = squadOf(state, true)[0];
     if (mate0 && styleId === "cocky_trash" && sync()) {
       sync().pushDirectMessage(state, mate0, {

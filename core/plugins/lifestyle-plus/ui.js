@@ -260,7 +260,7 @@ module.exports = function activate(ctx) {
   ctx.ui.addTab({
     id: "lifestyle-plus.hub",
     section: "lifestyle",
-    title: { en: "Life+ & Ventures", ru: "Лайфстайл+ и Бизнес", de: "Life+ & Business" },
+    title: { en: "Ventures", ru: "Бизнес", de: "Geschäfte" },
     visible: isVisible,
     badge: () => Number(ctx.snapshot()?.conflicts) || 0,
     ingame: { group: "wealth", sub: { en: "Parties, cars, LAN fits, ventures & grants", ru: "Вечеринки, тачки, образы, бизнес и гранты", de: "Partys, Autos, Geschäfte & Förderung" } },
@@ -278,7 +278,7 @@ module.exports = function activate(ctx) {
 
   // In-Game Rocket League Broadcast OS pages (multi-part L1/R1 covering ALL Lifestyle+ features!)
   ctx.ingame.page("lifestyle-plus.hub", (ui) => ({
-    title: { en: "Life+ & Ventures", ru: "Лайфстайл+ и Бизнес", de: "Life+ & Business" },
+    title: { en: "Ventures", ru: "Бизнес", de: "Geschäfte" },
     sub: (v) => (v && v.active ? `${fmtMoney(v.balance)} · ${v.homeId ? v.homeId.toUpperCase() : tr({ en: "No Home", ru: "Нет жилья", de: "Kein Zuhause" })} · ${v.carId ? v.carId.toUpperCase() : tr({ en: "No Car", ru: "Нет авто", de: "Kein Auto" })}` : ""),
     load: () => ctx.invoke("view"),
     parts: [
@@ -563,7 +563,7 @@ module.exports = function activate(ctx) {
                     ? ui.row({
                         key: "ig-lp/gift",
                         title: tr({ en: `Gift Car to Rookie ${rookie.name}`, ru: `Подарить авто новичку ${rookie.name}`, de: `Auto an ${rookie.name}` }),
-                        sub: tr({ en: "+26 Loyalty, morale boost & wholesome Boostcord DM", ru: "+26 Лояльности, буст морали и сообщение в Boostcord", de: "+26 Loyalität" }),
+                        sub: tr({ en: "+26 Loyalty, morale boost & wholesome Discord DM", ru: "+26 Лояльности, буст морали и сообщение в Discord", de: "+26 Loyalität" }),
                         side: fmtMoney(18000 * v.scale),
                         run: () => igAct(page, "giftCar", { mateId: rookie.id }, { en: `Car gifted to ${rookie.name}!`, ru: `Ты подарил машину ${rookie.name}!`, de: "Auto geschenkt!" }),
                       })
@@ -594,7 +594,7 @@ module.exports = function activate(ctx) {
                 ui.row({
                   key: "ig-lp/vlog",
                   title: tr({ en: "Film & Publish Car Vlog", ru: "Снять и выложить авто-влог", de: "Auto-Vlog drehen" }),
-                  sub: tr((v.vlogConcepts || []).find((x) => x.id === vlogConcept)?.desc || { en: "+Views, +Fans, Y reply & Boostcord DM", ru: "+Просмотры, +Фаны, ответ в Y и Boostcord", de: "+Aufrufe & Fans" }),
+                  sub: tr((v.vlogConcepts || []).find((x) => x.id === vlogConcept)?.desc || { en: "+Views, +Fans, Y reply & Discord DM", ru: "+Просмотры, +Фаны, ответ в Y и Discord", de: "+Aufrufe & Fans" }),
                   side: "FILM",
                   run: () => igAct(page, "carVlog", { mateId: pickedMate?.id, concept: vlogConcept, plugSponsor: vlogPlugSponsor && !!activeSp, sponsorId: activeSp?.id }, (r) => `${r?.views?.toLocaleString("en-US") || 0} views · +$${Number(r?.revenue || 0).toLocaleString("en-US")}`),
                 })
@@ -613,7 +613,7 @@ module.exports = function activate(ctx) {
                   ? ui.row({
                       key: "ig-lp/gift",
                       title: tr({ en: `Gift Car to Rookie ${rookie.name}`, ru: `Подарить авто ${rookie.name}`, de: `Auto an ${rookie.name}` }),
-                      sub: tr({ en: "+26 Loyalty & wholesome Boostcord moment", ru: "+26 Лояльности и тёплое сообщение в Boostcord", de: "+26 Loyalität" }),
+                      sub: tr({ en: "+26 Loyalty & wholesome Discord moment", ru: "+26 Лояльности и тёплое сообщение в Discord", de: "+26 Loyalität" }),
                       side: "GIFT",
                       run: () => igAct(page, "giftCar", { mateId: rookie.id }, { en: `Car gifted to ${rookie.name}!`, ru: `Ты подарил машину ${rookie.name}!`, de: "Auto geschenkt!" }),
                     })

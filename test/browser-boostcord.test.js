@@ -1,5 +1,5 @@
 "use strict";
-// Boostcord with the real chats (core/plugins/browser/boostcord.js over core/plugins/social/ui.js), without the side
+// Discord with the real chats (core/plugins/browser/boostcord.js over core/plugins/social/ui.js), without the side
 // panel: what arrives shows, a conversation that is gone is asked for once, and nothing is drawn anew for nothing.
 
 const test = require("node:test");
@@ -43,11 +43,12 @@ function desk() {
   const bc = require("../core/plugins/browser/boostcord.js").createBoostcord(ctx, { onGo: (p, x) => bc.show(p, x) });
   const tab = dom.h("div", { class: "bb-view on" }, bc.root);
   document.body.append(tab);
-  const [rail, list, talk] = bc.root.childNodes;
+  const [, side, talk] = bc.root.childNodes;
+  const [rail, list] = side.childNodes;
   return { bc, calls, talkOf, v, rail, list, talk, tab };
 }
 
-test("Boostcord: a friend's messages and the invites show with the side panel closed; a new line comes by itself", async () => {
+test("Discord: a friend's messages and the invites show with the side panel closed; a new line comes by itself", async () => {
   const d = desk();
   d.bc.show("");
   await sleep(40);
@@ -66,7 +67,7 @@ test("Boostcord: a friend's messages and the invites show with the side panel cl
   d.tab.remove();
 });
 
-test("Boostcord: a conversation nobody can read any more is asked for once and says so", async () => {
+test("Discord: a conversation nobody can read any more is asked for once and says so", async () => {
   const d = desk();
   d.bc.show("");
   await sleep(40);
@@ -83,7 +84,7 @@ test("Boostcord: a conversation nobody can read any more is asked for once and s
   d.tab.remove();
 });
 
-test("Boostcord: the lists are drawn anew only when something in them changed", async () => {
+test("Discord: the lists are drawn anew only when something in them changed", async () => {
   const d = desk();
   d.bc.show("");
   await sleep(40);

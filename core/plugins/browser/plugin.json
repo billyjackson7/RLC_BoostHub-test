@@ -4,12 +4,12 @@
   "title": { "de": "Browser", "en": "Browser" },
   "version": "0.1.1",
   "description": {
-    "de": "Y, YouTube, Twitch und Boostcord in einem Fenster mit vier Tabs, über dem Menü in Rocket League und im Hub. B öffnet es, am Controller View oder das Touchpad, L1/R1 wechselt den Tab.",
-    "en": "Y, YouTube, Twitch and Boostcord in one window with four tabs, over the menu inside Rocket League and in the hub. B opens it, on a controller View or the touchpad, L1/R1 switches the tab."
+    "de": "Y, YouTube, Twitch und Discord in einem Fenster mit vier Tabs, über dem Menü in Rocket League und im Hub. B öffnet es, am Controller View oder das Touchpad, L1/R1 wechselt den Tab.",
+    "en": "Y, YouTube, Twitch and Discord in one window with four tabs, over the menu inside Rocket League and in the hub. B opens it, on a controller View or the touchpad, L1/R1 switches the tab."
   },
   "features": [
     { "de": "Vier Tabs, die offen bleiben, wie du sie verlassen hast", "en": "Four tabs that stay as you left them" },
-    { "de": "Boostcord: Coach, Agent, Staff, Mitspieler, Rivalen und Creator in einem Chat", "en": "Boostcord: coach, agent, staff, team-mates, rivals and creators in one chat" },
+    { "de": "Discord: Coach, Agent, Staff, Mitspieler, Rivalen und Creator in einem Chat", "en": "Discord: coach, agent, staff, team-mates, rivals and creators in one chat" },
     { "de": "Adresszeile, Zurück und Vor, mit Controller, Tastatur und Maus", "en": "Address bar, back and forward, with controller, keyboard and mouse" }
   ],
   "author": "BoostHub",

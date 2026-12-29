@@ -181,7 +181,9 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ for the window
 
-  ctx.ui.snapshot((state) => (on(state) ? { waiting: store.has(state) ? store.get(state).waiting.length : 0 } : null));
+  // (a career where everything is theirs sees the page too: it says what drops are and how to get them)
+  const rests = (state) => !!state && !state.kickoff && Array.isArray(state.teams) && !!inventory() && ctx.settings.get("on", state) !== false;
+  ctx.ui.snapshot((state) => (!on(state) ? (rests(state) ? { waiting: 0, off: true } : null) : { waiting: store.has(state) ? store.get(state).waiting.length : 0 }));
 
   const career = () => {
     const state = ctx.game.state();

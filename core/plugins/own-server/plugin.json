@@ -1,0 +1,44 @@
+{
+  "id": "own-server",
+  "name": "Own server",
+  "title": {
+    "de": "Mein Server",
+    "en": "My server"
+  },
+  "version": "1.0.0",
+  "description": {
+    "de": "Dein eigener Server in Discord: Mitglieder kommen durch deine Kanäle, Mitspieler und Pros sind dabei, fragen dich nach Ranked und kommen zum Community-Abend. Und ab und zu musst du für Ruhe sorgen.",
+    "en": "A server of your own in Discord: members come through your channels, team-mates and pros are there, ask you for ranked and come to the community night. And now and then you have to keep the peace."
+  },
+  "features": [
+    {
+      "de": "Pros auf deinem Server fragen dich nach Ranked: Ein Ja, und die Party steht",
+      "en": "Pros on your server ask you for ranked: say yes and the party stands"
+    },
+    {
+      "de": "Kanäle mit Wirkung: Fan-Clips bringen Follower, Unterstützer zahlen, #updates bringt Zuschauer",
+      "en": "Channels that do something: fan clips bring followers, supporters pay, #updates brings viewers"
+    },
+    {
+      "de": "Trolle sperren, verwarnen oder in Ruhe lassen: Dein Team merkt sich, wer sich vor sie stellt",
+      "en": "Ban trolls, warn them or leave them be: your team remembers who stood up for them"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "provides": [
+    "own-server"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": []
+}

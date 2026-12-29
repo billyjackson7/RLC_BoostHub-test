@@ -140,7 +140,7 @@ test("MegaPack manifests, kernel boot, window bundler & EN/RU/DE i18n all pass c
   kernel.stop();
 });
 
-test("G2 Unified World Sync: Teamhouse fight (#28) immediately syncs into RtP Discord, Boostcord tone & stack chemistry", () => {
+test("G2 Unified World Sync: Teamhouse fight (#28) immediately syncs into RtP Discord, Discord tone & stack chemistry", () => {
   const state = createTestCareer();
   const { kernel } = bootMegaKernel(state);
   const sync = kernel.services.get("career-sync");
@@ -181,9 +181,9 @@ test("G2 Unified World Sync: Teamhouse fight (#28) immediately syncs into RtP Di
   assert.equal(talk.conflict, true);
   assert.match(talk.reply, /teamhouse|house/i);
 
-  // 5) Boostcord thread received the synced conflict DM in real social/main.js `th.m` array!
+  // 5) Discord thread received the synced conflict DM in real social/main.js `th.m` array!
   const socThread = state.rlcCore.plugins.social.data.threads["2"];
-  assert.ok(socThread && Array.isArray(socThread.m) && socThread.m.length >= 1, "Boostcord DM pushed on teamhouse fight into th.m");
+  assert.ok(socThread && Array.isArray(socThread.m) && socThread.m.length >= 1, "Discord DM pushed on teamhouse fight into th.m");
   kernel.stop();
 });
 

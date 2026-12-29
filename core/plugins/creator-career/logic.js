@@ -5,10 +5,10 @@
  *
  *  - Moments: what happened in the user's matches that is worth a clip (a goal in overtime, a hat trick, a big save, a
  *    demolition, a title ...). They get old: after three weeks nobody wants to see them any more.
- *  - Posts: a moment as a short clip on TikTok, YouTube Shorts or Y; three and more of them as a montage on YouTube.
+ *  - Posts: a moment as a short clip on BoosTok, YouTube Shorts or Y; three and more of them as a montage on YouTube.
  *    How many people see it depends on the following there, on the moment, on how known the user is in the RLCS world,
  *    and on luck; now and then one goes viral. Views come over five days and bring likes, comments and followers.
- *  - TikTok is a channel of its own beside the creator hub's YouTube and Twitch.
+ *  - BoosTok is a channel of its own beside the creator hub's YouTube and Twitch.
  *  - Milestones: the partner programmes and the play buttons, each once.
  *  - The week: a few goals that fit the size of the channels. All of them reached is a push for every channel, more so
  *    week after week.
@@ -111,7 +111,7 @@ function keep(moments, today) {
 // ------------------------------------------------------------------ posts
 
 const PLATFORMS = {
-  tiktok: { name: "TikTok", base: 600, per: 0.32, follow: 0.006, viral: 0.05 },
+  tiktok: { name: "BoosTok", base: 600, per: 0.32, follow: 0.006, viral: 0.05 },
   shorts: { name: "YouTube Shorts", base: 350, per: 0.24, follow: 0.0025, viral: 0.035 },
   montage: { name: "YouTube", base: 500, per: 0.42, follow: 0.008, viral: 0.03 },
 };
@@ -240,11 +240,11 @@ const MILESTONES = [
   { id: "yt-partner", platform: "youtube", at: 1000, name: L("YouTube-Partner", "YouTube Partner"), money: 0 },
   { id: "yt-silver", platform: "youtube", at: 100000, name: L("Silberner Play Button", "Silver Play Button"), money: 5000, big: true },
   { id: "yt-gold", platform: "youtube", at: 1000000, name: L("Goldener Play Button", "Gold Play Button"), money: 25000, big: true },
-  { id: "tt-fund", platform: "tiktok", at: 10000, name: L("TikTok-Creator-Fonds", "TikTok Creator Fund"), money: 0 },
-  { id: "tt-100k", platform: "tiktok", at: 100000, name: L("100'000 auf TikTok", "100,000 on TikTok"), money: 2500, big: true },
-  { id: "tt-1m", platform: "tiktok", at: 1000000, name: L("Eine Million auf TikTok", "One million on TikTok"), money: 10000, big: true },
+  { id: "tt-fund", platform: "tiktok", at: 10000, name: L("BoosTok-Creator-Fonds", "BoosTok Creator Fund"), money: 0 },
+  { id: "tt-100k", platform: "tiktok", at: 100000, name: L("100'000 auf BoosTok", "100,000 on BoosTok"), money: 2500, big: true },
+  { id: "tt-1m", platform: "tiktok", at: 1000000, name: L("Eine Million auf BoosTok", "One million on BoosTok"), money: 10000, big: true },
 ];
-/** TikTok pays per 1000 views, from the creator fund on */
+/** BoosTok pays per 1000 views, from the creator fund on */
 const TIKTOK_RPM = 0.5;
 
 /** milestones reached now that were not before. A career that starts above some has them already (no mail for those) */

@@ -8,9 +8,9 @@
   },
   "version": "1.0.0",
   "description": {
-    "en": "Unified synchronization bus keeping chemistry, relationships, active conflicts, NPC loyalty archetypes, and tactical modifiers strictly consistent across Boostcord, Road to Pro Discord, Y, squad cards, commentators, and RLBot tuning.",
-    "ru": "Единая шина синхронизации: химия, отношения, конфликты, архетипы лояльности NPC и тактические модификаторы мгновенно синхронизируются между Boostcord, Road to Pro Discord, Y, карточками состава, комментаторами и ботами.",
-    "de": "Einheitlicher Sync-Bus für Chemie, Beziehungen, Konflikte, NPC-Loyalität und Bot-Taktiken über Boostcord, Road to Pro Discord, Y, Kaderkarten und Kommentatoren."
+    "en": "Unified synchronization bus keeping chemistry, relationships, active conflicts, NPC loyalty archetypes, and tactical modifiers strictly consistent across Discord, Road to Pro Discord, Y, squad cards, commentators, and RLBot tuning.",
+    "ru": "Единая шина синхронизации: химия, отношения, конфликты, архетипы лояльности NPC и тактические модификаторы мгновенно синхронизируются между Discord, Road to Pro Discord, Y, карточками состава, комментаторами и ботами.",
+    "de": "Einheitlicher Sync-Bus für Chemie, Beziehungen, Konflikte, NPC-Loyalität und Bot-Taktiken über Discord, Road to Pro Discord, Y, Kaderkarten und Kommentatoren."
   },
   "features": [
     {
@@ -19,9 +19,9 @@
       "de": "Beidseitiger Chemie-Abgleich zwischen Kernbeziehungen und Road to Pro Discord"
     },
     {
-      "en": "Contextual conflict tone resolver across Boostcord, Discord, and Y",
+      "en": "Contextual conflict tone resolver across Discord, and Y",
       "ru": "Контекстный резолвер тона ответов при ссорах в тимхаусе, школе, трайаутах и пактах",
-      "de": "Kontextabhängiger Antwortton bei Konflikten in Boostcord, Discord und Y"
+      "de": "Kontextabhängiger Antwortton bei Konflikten in Discord und Y"
     },
     {
       "en": "Persistent NPC loyalty archetypes (Loyal, Situational, Rat) driving transfer & tryout AI",
@@ -69,7 +69,7 @@
       "default": true,
       "scope": "save",
       "section": { "en": "MegaPack Sync", "ru": "Синхронизация MegaPack", "de": "MegaPack Sync" },
-      "label": { "en": "Sync Boostcord & Road to Pro Discord", "ru": "Синхронизировать Boostcord и RtP Discord", "de": "Boostcord & RtP Discord abgleichen" },
+      "label": { "en": "Sync Discord", "ru": "Синхронизировать Discord", "de": "Discord abgleichen" },
       "description": {
         "en": "Mirrors all chemistry and conflict changes instantly between core relations and Road to Pro Discord.",
         "ru": "Мгновенно отражает изменения химии и конфликтов между ядром карьеры и Road to Pro Discord.",

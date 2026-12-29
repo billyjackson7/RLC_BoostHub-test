@@ -1,0 +1,90 @@
+{
+  "id": "rl-boom",
+  "name": "Rocket League boom",
+  "title": {
+    "de": "Rocket League heute",
+    "en": "Rocket League today"
+  },
+  "version": "1.0.0",
+  "description": {
+    "de": "Wie viele gerade Rocket League spielen. Entdeckt ein ganz grosser Streamer das Spiel, kommt eine Flut neuer Spieler: Alle Kanäle wachsen schneller, Sponsoren zahlen mehr, und du kannst den Streamer selbst trainieren.",
+    "en": "How many people play Rocket League right now. When a really big streamer discovers the game, a flood of new players comes: every channel grows faster, sponsors pay more, and you can coach the streamer yourself."
+  },
+  "features": [
+    {
+      "de": "Spielerzahlen der Welt, jeden Tag, mit Rekord",
+      "en": "Player numbers of the world, every day, with the record"
+    },
+    {
+      "de": "Ein erfundener Riesen-Streamer spielt wochenlang Rocket League: Trainiere ihn von Bronze an, vor seinem Publikum",
+      "en": "A made-up giant streamer plays Rocket League for weeks: coach them from Bronze up, in front of their audience"
+    },
+    {
+      "de": "Der Boom ist überall zu spüren: Videos, Streams, dein Server, Sponsoren",
+      "en": "The boom is felt everywhere: videos, streams, your server, sponsors"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "page.js",
+    "ui.js"
+  ],
+  "provides": [
+    "rl-boom"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "often",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "label": {
+        "de": "Booms durch grosse Streamer",
+        "en": "Booms by big streamers"
+      },
+      "description": {
+        "de": "Wie oft ein riesiger Streamer Rocket League entdeckt.",
+        "en": "How often a giant streamer discovers Rocket League."
+      },
+      "options": [
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "rare",
+          "label": {
+            "de": "Selten",
+            "en": "Rarely"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "often",
+          "label": {
+            "de": "Oft",
+            "en": "Often"
+          }
+        }
+      ]
+    }
+  ]
+}

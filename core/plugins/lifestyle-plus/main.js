@@ -191,7 +191,7 @@ module.exports = function activate(ctx) {
     const dilId = style === "watch_party" ? "watch_hype" : (res.crossCount > 0 || vibeId === "vip") ? "rival_camera" : "late_push";
     d.pendingEventDilemma = { id: dilId, date: today, style, vibe: vibeId, attendeeIds: d.lastHostInfo.attendeeIds };
 
-    // Organic Boostcord DM from the closest attending teammate!
+    // Organic Discord DM from the closest attending teammate!
     const firstMate = cappedGuests[0];
     if (u && firstMate && s) {
       s.pushDirectMessage(state, firstMate, style === "bootcamp"
@@ -597,7 +597,7 @@ module.exports = function activate(ctx) {
       state.players.push(regen);
       d.grants.graduateIds.unshift(regen.id);
       d.grants.spawnedNames.unshift(`${regen.name} (${regen.rating} OVR · ${regen.potential} POT)`);
-      // High loyalty to their benefactor in Boostcord/relations!
+      // High loyalty to their benefactor in Discord/relations!
       if (u) {
         if (sync()) sync().setRelationBoth(state, regen.id, u.id, 28, "youth-grant-mentor");
         else ctx.career.relate(regen.id, u.id, 28, "youth-grant-mentor");
