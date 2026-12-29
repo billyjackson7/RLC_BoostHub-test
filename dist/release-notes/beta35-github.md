@@ -110,4 +110,4 @@ Both are for the Octane and lie beside Apex: Garage, Car, pick the Octane, Decal
 **Good to know**
 - If you play together, everybody needs this version.
 
-**ZIP, SHA-256:** `4469a77ec8a3154d50dc22a4ac69458814760490d83800df031be8ed78c5b0bb`
+**ZIP, SHA-256:** `5a089965ec62c3141cf6640cb1e0774b9415f7ed0c8bde87b3c203b6f41e6742`
