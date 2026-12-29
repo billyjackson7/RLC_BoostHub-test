@@ -182,6 +182,8 @@ class Input {
       }
       return;
     }
+    // Escape held: one step back, not one with every repeat (the menu and the game menu changed places again and again)
+    if (action === "back" && e.repeat) return e.preventDefault(), e.stopPropagation();
     if (action === "browser" && e.repeat) return; // held, it would open and close again and again
     if (this.emit(action, "keyboard", e)) {
       e.preventDefault();

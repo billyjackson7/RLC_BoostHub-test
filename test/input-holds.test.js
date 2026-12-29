@@ -86,6 +86,19 @@ test("Space: the keyboard's button for what the screen offers; else it presses t
   assert.deepEqual(heard, [], "typing a text stays typing");
 });
 
+test("Escape held down is one step back", () => {
+  const { i, actions } = input();
+  let kept = 0;
+  const key = (/** @type {any} */ o) => i.onKey({ isTrusted: true, key: "Escape", target: {}, preventDefault: () => kept++, stopPropagation() {}, ...o });
+  key({});
+  key({ repeat: true });
+  key({ repeat: true });
+  assert.deepEqual(actions, ["back:keyboard"]);
+  assert.ok(kept >= 2, "the game does not get the repeats either");
+  key({});
+  assert.equal(actions.length, 2);
+});
+
 test("the browser's button: B on the keyboard, View / Create or the touchpad on the controller, once a press", () => {
   const { i, actions } = input();
   const key = (/** @type {any} */ o) => i.onKey({ isTrusted: true, key: "b", target: {}, preventDefault() {}, stopPropagation() {}, ...o });

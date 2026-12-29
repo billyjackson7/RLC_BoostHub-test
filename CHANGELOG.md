@@ -1856,6 +1856,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Players with high demolitions really hunt** (PaLeRider, issue 179): about three times as many demos as before in test matches, and they no longer leave every ball to others.
 - **More real logos** (mafe, issue 180): clubs whose logo the game has, but did not use, wear it now, in running careers too. **Your own logos work in every career:** put pictures named after the club into the folder (Settings, Historical career, "Your own club logos"), and share the folder with friends. A crest that said "BIG2" says "BIG" again.
 - **Giving out training sessions with the mouse** (poggerinho, issue 195): the left side of the row takes one away, the right side adds one, and quick clicks all count. The same goes for every value with two arrows in the menu.
+- **Escape held down is one step back.** The menu no longer jumps back and forth between the start page and the game menu.
 
 **New: challenge videos with creators** (Will, issue 139)
 - **Real Rocket League creators invite you to a match with special rules:** the floor is lava, a giant ball, pinball, a demo hunt, Rumble and more. The rules are really on in Rocket League.
