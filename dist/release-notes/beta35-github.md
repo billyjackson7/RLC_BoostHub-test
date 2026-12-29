@@ -39,6 +39,7 @@
 - **Everybody has a picture:** players without a photo get their drawn portrait, in running careers too. Until now more than half of all players had none. Your own pictures still come first (Settings, Player photos).
 - **Escape held down is one step back,** and Rocket League no longer hears it: the car does not jump to free play any more.
 - **A short menu again:** six entries on the first screen instead of ten, the rest in small groups, and shorter names for many pages.
+- **No big picture any more while Rocket League opens:** a small card in the corner with a loading bar, and nothing to hide.
 - **All three menus in one list:** Game menu, Change the menu. The classic one runs outside Rocket League and has everything new.
 - **The item shop and the drops are always in the garage** and say how to switch them on. **New, the collection:** a good-looking car brings your clips and streams more viewers, five items make a better one, and collecting brings drops.
 

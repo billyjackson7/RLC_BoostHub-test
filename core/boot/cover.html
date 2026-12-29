@@ -1,34 +1,28 @@
 <!doctype html>
-<!-- While Rocket League opens: BoostHub's title over it, in the same place as the one inside the game (css/start.css of the
-     "ingame" plugin), so one becomes the other. No scripts; the button in the corner is a link that core/boot/ingame.js
-     catches, and its word comes with the address (#de, #en). -->
+<!-- While Rocket League opens: a small card in the corner that says how far it is. No scripts of its own; core/boot/ingame.js
+     writes the line and the bar (coverSay) and catches the one link there is ("start without the update"). Clicks go
+     through the card to whatever is under it, except while that link shows. -->
 <meta charset="utf-8">
 <title>BoostHub</title>
 <style>
-  /* the menu counts 1080 points on every screen */
-  :root { --u: calc(100vh / 1080); }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #070b18; cursor: default; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; cursor: default; user-select: none; }
   body { color: #f1f5fa; font-family: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", sans-serif; }
-  .pic { position: fixed; inset: -2%; background: url("../assets/ranked/postmatch/arena.jpg") 50% 40% / cover; animation: near 60s ease-out both; }
-  .pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(7, 11, 24, .9), rgba(7, 11, 24, .42) 45%, rgba(7, 11, 24, .3) 65%, rgba(7, 11, 24, .6)); }
-  .logo { position: fixed; left: calc(71 * var(--u)); bottom: calc(206 * var(--u)); line-height: 1; text-transform: uppercase; }
-  .logo small { display: block; margin-left: calc(6 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 550; font-stretch: 88%; letter-spacing: .3em; color: #f0b653; }
-  .logo b { display: block; margin: calc(8 * var(--u)) 0 0 calc(-4 * var(--u)); font-size: calc(226 * var(--u)); font-weight: 600; font-stretch: 78%; text-shadow: 0 6px 40px rgba(3, 7, 20, .55); }
-  .line { position: fixed; left: calc(77 * var(--u)); bottom: calc(126 * var(--u)); width: calc(420 * var(--u)); height: calc(4 * var(--u)); border-radius: 9px; overflow: hidden; background: rgba(150, 182, 212, .24); }
-  .line i { display: block; width: 36%; height: 100%; border-radius: 9px; background: #ff8266; animation: run 1.5s cubic-bezier(.5, 0, .5, 1) infinite; }
-  .line.full i { width: 0; animation: none; transition: width .3s ease; }
-  .say { position: fixed; left: calc(77 * var(--u)); bottom: calc(66 * var(--u)); margin: 0; font-size: calc(24 * var(--u)); color: #dfe7f0; text-shadow: 0 1px 10px rgba(3, 7, 20, .8); }
-  body.up a:target { display: none; } body.up a.skip:not(:empty) { display: block; }
-  a { display: none; position: fixed; right: calc(34 * var(--u)); bottom: calc(30 * var(--u)); padding: calc(9 * var(--u)) calc(16 * var(--u)); border-radius: calc(7 * var(--u)); font-size: calc(18 * var(--u)); color: #b4c1d0; text-decoration: none; background: rgba(18, 28, 44, .5); }
-  a:hover { color: #fff; background: rgba(40, 58, 84, .8); }
-  a:target { display: block; }
-  @keyframes run { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
-  @keyframes near { to { transform: scale(1.06); } }
+  .card { position: fixed; inset: 10px; display: grid; align-content: center; gap: 9px; padding: 0 18px; border: 1px solid rgba(150, 182, 212, .2); border-radius: 12px; background: rgba(11, 17, 32, .94); box-shadow: 0 4px 10px rgba(0, 0, 0, .35); animation: in .35s ease-out both; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  b { font-size: 19px; font-weight: 600; letter-spacing: .02em; }
+  b::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: #ff8266; }
+  .part { font-size: 13px; color: #9fb0c4; font-variant-numeric: tabular-nums; }
+  .line { height: 5px; border-radius: 9px; overflow: hidden; background: rgba(150, 182, 212, .22); }
+  .line i { display: block; width: 30%; height: 100%; border-radius: 9px; background: linear-gradient(90deg, #ff6f61, #ffa07a); animation: run 1.5s cubic-bezier(.5, 0, .5, 1) infinite; }
+  .line.full i { width: 0; animation: none; transition: width .9s ease-out; }
+  .foot { display: flex; justify-content: space-between; gap: 12px; min-height: 17px; font-size: 13px; color: #c4d0dd; }
+  .say { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  a { flex: none; color: #ff9f87; text-decoration: none; } a:hover { text-decoration: underline; } a:empty { display: none; }
+  @keyframes run { from { transform: translateX(-110%); } to { transform: translateX(350%); } }
+  @keyframes in { from { opacity: 0; transform: translateY(10px); } }
 </style>
-<div class="pic"></div>
-<div class="logo"><small>RL Career</small><b>BoostHub</b></div>
-<div class="line"><i></i></div>
-<p class="say"></p>
-<a class="skip" href="boosthub:skip"></a>
-<a id="de" href="boosthub:hide">Ausblenden</a>
-<a id="en" href="boosthub:hide">Hide</a>
+<div class="card">
+  <div class="head"><b>BoostHub</b><span class="part"></span></div>
+  <div class="line"><i></i></div>
+  <div class="foot"><p class="say"></p><a class="skip" href="boosthub:skip"></a></div>
+</div>

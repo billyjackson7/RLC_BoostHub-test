@@ -14473,6 +14473,10 @@
   "{n} of {all} earned": "{n} de {all} conquistados",
   "{n} of {at} series": "{n} de {at} séries",
   "{n} of {at} titles": "{n} de {at} títulos",
-  "{n} of {at} wins": "{n} de {at} vitórias"
+  "{n} of {at} wins": "{n} de {at} vitórias",
+  "Downloading update {v}": "Baixando atualização {v}",
+  "Loading your menu": "Carregando seu menu",
+  "Opening Rocket League": "Abrindo o Rocket League",
+  "Update ready, BoostHub restarts": "Atualização pronta, o BoostHub reinicia"
  }
 }

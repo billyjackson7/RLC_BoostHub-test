@@ -295,22 +295,21 @@ class Ingame {
   }
 
   /**
-   * BoostHub's title over the screen while Rocket League opens. It never takes the keyboard (the game that opens needs
-   * it), and a button in the corner puts it away. Put in front once, never again: Rocket League's window comes over it
-   * for its last seconds, and fighting for the place made the graphics driver reset (2026-12-23).
+   * A small card in the corner while Rocket League opens (cover.html): how far it is, nothing else. It never takes the
+   * keyboard or a click (the game that opens needs them); only the link "start without the update" can be pressed. Put
+   * in front once, never again: fighting for the place with the game made the graphics driver reset (2026-12-23).
    */
   showCover() {
     if (this.cover || process.env.BOOSTHUB_INGAME === "1") return;
     const { BrowserWindow, screen } = this.electron;
-    const b = screen.getPrimaryDisplay().bounds;
-    const c = new BrowserWindow({ ...b, show: false, frame: false, focusable: false, skipTaskbar: true, resizable: false, movable: false, fullscreenable: false, hasShadow: false, roundedCorners: false, backgroundColor: "#070b18", title: "BoostHub", webPreferences: { javascript: false, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    const a = screen.getPrimaryDisplay().workArea;
+    const c = new BrowserWindow({ ...cardPlace(a), show: false, frame: false, transparent: true, focusable: false, skipTaskbar: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false, backgroundColor: "#00000000", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
     this.cover = c;
     this.coverSaid = "null";
+    c.setIgnoreMouseEvents(true);
     c.webContents.on("will-navigate", (/** @type {any} */ e, /** @type {string} */ url) => {
       e.preventDefault();
-      if (/skip$/.test(String(url))) return this.call("skip");
-      this.log.info("the title over Rocket League: put away by the player");
-      this.dropCover();
+      if (/skip$/.test(String(url))) this.call("skip");
     });
     c.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     c.on("closed", () => this.cover === c && (this.cover = null));
@@ -319,12 +318,12 @@ class Ingame {
       c.setAlwaysOnTop(true, "screen-saver");
       c.showInactive();
     });
-    c.loadFile(path.join(__dirname, "cover.html"), { hash: this.language() === "de" ? "de" : "en" }).catch(() => {});
+    c.loadFile(path.join(__dirname, "cover.html")).catch(() => {});
   }
 
   /**
-   * What the title says while an update goes in before Rocket League opens; null: nothing any more.
-   * @param {{ text: string, share?: number | null, skip?: string } | null} o share: 0 to 1, how much is loaded
+   * What the card says; null: only that something goes on.
+   * @param {{ text: string, share?: number | null, skip?: string } | null} o share: 0 to 1, how far it is
    */
   coverSay(o) {
     const c = this.cover;
@@ -332,12 +331,17 @@ class Ingame {
     const said = JSON.stringify(o || null);
     if (said === this.coverSaid) return;
     const js = `(() => { const d = ${said}; const $ = (s) => document.querySelector(s); if (!$(".say")) return false;
-      document.body.classList.toggle("up", !!d); $(".say").textContent = d ? d.text : ""; $(".skip").textContent = (d && d.skip) || "";
-      $(".line").classList.toggle("full", !!d && d.share != null); $(".line i").style.width = d && d.share != null ? Math.round(d.share * 100) + "%" : ""; return true; })()`;
-    c.webContents.executeJavaScript(js).then((/** @type {any} */ ok) => ok && (this.coverSaid = said), () => {});
+      const n = d && d.share != null ? Math.round(d.share * 100) + "%" : "";
+      $(".say").textContent = d ? d.text : ""; $(".skip").textContent = (d && d.skip) || ""; $(".part").textContent = n;
+      $(".line").classList.toggle("full", !!n); $(".line i").style.width = n; return true; })()`;
+    c.webContents.executeJavaScript(js).then((/** @type {any} */ ok) => {
+      if (!ok || c.isDestroyed()) return;
+      this.coverSaid = said;
+      c.setIgnoreMouseEvents(!(o && o.skip));
+    }, () => {});
   }
 
-  /** the menu is there (or the player wants to see the desktop): away softly */
+  /** the menu is there: away softly */
   dropCover() {
     const c = this.cover;
     if (!c) return;
@@ -698,4 +702,11 @@ class Ingame {
   }
 }
 
-module.exports = { PAGE, COMMAND, TEXTURE, PROBE, FPS, FPS_SLOW, FPS_HIDDEN, Ingame, viewMode, wanted, pageSize, panelPage, frameHead, union, keyName, padState, HEAD, MAGIC };
+/** where the small card stands: in the lower right corner of the screen, above the task bar; never wider than the screen @param {{ x: number, y: number, width: number, height: number }} a */
+function cardPlace(a) {
+  const width = Math.min(360, a.width);
+  const height = Math.min(120, a.height);
+  return { x: a.x + a.width - width - Math.min(14, a.width - width), y: a.y + a.height - height - Math.min(14, a.height - height), width, height };
+}
+
+module.exports = { PAGE, COMMAND, TEXTURE, PROBE, FPS, FPS_SLOW, FPS_HIDDEN, Ingame, cardPlace, viewMode, wanted, pageSize, panelPage, frameHead, union, keyName, padState, HEAD, MAGIC };

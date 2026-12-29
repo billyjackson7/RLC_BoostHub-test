@@ -19335,6 +19335,10 @@
   "{n} of {all} earned": "Заработано {n} из {all}",
   "{n} of {at} series": "Серии: {n} из {at}",
   "{n} of {at} titles": "Титулы: {n} из {at}",
-  "{n} of {at} wins": "Победы: {n} из {at}"
+  "{n} of {at} wins": "Победы: {n} из {at}",
+  "Downloading update {v}": "Загрузка обновления {v}",
+  "Loading your menu": "Загрузка меню",
+  "Opening Rocket League": "Запуск Rocket League",
+  "Update ready, BoostHub restarts": "Обновление готово, BoostHub перезапускается"
  }
 }

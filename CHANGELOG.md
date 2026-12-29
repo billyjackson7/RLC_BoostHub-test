@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**A small card instead of the big picture while Rocket League opens** *(tests pass; looked at in a browser; not seen on the desktop yet)*
+- The picture over the whole screen with its "Hide" button is gone. A small card in the lower right corner shows what is going on, with a bar that follows the real steps: opening, starting, loading your menu. It catches no clicks and goes away by itself. While an update loads, "Later" starts without it (ingame, core).
+
 **One browser for everything social** (issues 142, 144) *(tests pass; looked at in all three menus outside the game; not seen in Rocket League yet)*
 - **Nothing stands in two places any more.** Y, YouTube, Twitch, BoosTok, Studio and Discord are the tabs of the browser (B), and the menus lead there. Scenes, clips and challenges are in Studio.
 - **They look and work like the real sites.** YouTube has a start page with highlights of the matches that were really played and videos of pros and creators, subscriptions, comments and likes; Twitch shows who is live, with a chat you can write in; Y is black with thin lines.

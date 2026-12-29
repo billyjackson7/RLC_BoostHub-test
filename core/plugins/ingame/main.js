@@ -260,7 +260,7 @@ module.exports = function activate(ctx) {
   let seen = false; // the menu was there once
   let closedSince = 0; // it is surely not running since
 
-  // BoostHub's title over Rocket League while it opens: from the first moment until our arena stands in the game
+  // the small card in the corner while Rocket League opens: from the first moment until our arena stands in the game
   let coverSince = 0;
   let coverSeen = false; // Rocket League was there under it
   let coverAsk = false;
@@ -268,13 +268,30 @@ module.exports = function activate(ctx) {
   const showCover = () => {
     coverSince = Date.now();
     coverSeen = coverAsk = false;
+    step = { at: "", since: 0, share: 0 };
     try {
       host.showCover();
     } catch (e) {
       coverSince = 0;
-      ctx.log.warn("the title over Rocket League:", e);
+      ctx.log.warn("the card while Rocket League opens:", e);
     }
   };
+  /** the steps on the way, each up to its own part of the bar: it goes on slowly inside a step and never back */
+  const STEPS = /** @type {Record<string, { from: number, to: number, text: any }>} */ ({
+    open: { from: 0.04, to: 0.34, text: { de: "Rocket League wird geöffnet", en: "Opening Rocket League" } },
+    wait: { from: 0.35, to: 0.74, text: { de: "Rocket League startet", en: "Rocket League is starting" } },
+    menu: { from: 0.75, to: 0.94, text: { de: "Dein Menü wird geladen", en: "Loading your menu" } },
+    done: { from: 1, to: 1, text: { de: "Bereit", en: "Ready" } },
+  });
+  let step = { at: "", since: 0, share: 0 };
+  function progress(/** @type {any} */ s, /** @type {number} */ now, /** @type {boolean} */ there) {
+    if (typeof host.coverSay !== "function") return;
+    const at = there ? "done" : s.alive ? "menu" : coverSeen ? "wait" : "open";
+    if (at !== step.at) step = { at, since: now, share: step.share };
+    const x = STEPS[at];
+    step.share = Math.max(step.share, x.from + (x.to - x.from) * (1 - Math.exp(-(now - step.since) / 9000)));
+    host.coverSay({ text: ctx.t(x.text), share: Math.round(step.share * 100) / 100 });
+  }
   const uncover = () => {
     coverSince = 0;
     host.dropCover();
@@ -299,10 +316,9 @@ module.exports = function activate(ctx) {
     const say = () => {
       const u = update().view();
       const v = { v: u.version || "", p: u.bytes ? Math.min(100, Math.round((u.done / u.bytes) * 100)) : 0 };
-      const skip = ctx.t({ de: "Ohne Update starten", en: "Start without the update" });
-      if (u.waiting && u.phase === "downloading") host.coverSay({ text: ctx.t({ de: "Update {v} wird geladen · {p} %", en: "Downloading update {v} · {p}%" }, v), share: v.p / 100, skip });
-      else if (u.waiting && u.phase === "ready") host.coverSay({ text: ctx.t({ de: "Update {v} wird eingespielt, BoostHub startet kurz neu", en: "Update {v} is put in place, BoostHub restarts for a moment" }, v), share: 1 });
-      else host.coverSay(null);
+      const skip = ctx.t({ de: "Später", en: "Later" });
+      if (u.waiting && u.phase === "downloading") host.coverSay({ text: ctx.t({ de: "Update {v} wird geladen", en: "Downloading update {v}" }, v), share: v.p / 100, skip });
+      else if (u.waiting && u.phase === "ready") host.coverSay({ text: ctx.t({ de: "Update fertig, BoostHub startet neu", en: "Update ready, BoostHub restarts" }, v), share: 1 });
       if (!u.waiting) clearInterval(saying);
     };
     saying = setInterval(say, 250);
@@ -356,6 +372,7 @@ module.exports = function activate(ctx) {
     if (!coverSince) return;
     const there = s.alive && s.where === "freeplay" && host.watched();
     shownSince = there ? shownSince || now : 0;
+    progress(s, now, there);
     if ((shownSince && now - shownSince >= 700) || now - coverSince > (coverSeen ? COVER_MS : EPIC_MS) || (s.alive && busy(s))) {
       const rl = rlWindow();
       uncover();

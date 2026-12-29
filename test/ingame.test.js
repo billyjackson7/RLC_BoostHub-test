@@ -538,3 +538,15 @@ test("ingame: the main menu, without a career: the settings are a page of this m
   assert.equal(langName(item("Polski", false)), "Polski");
   assert.equal(langName(item("English", true)), "English  ✓");
 });
+
+test("the card while Rocket League opens: in the lower right corner, inside every screen, above the task bar", () => {
+  const { cardPlace } = require("../core/boot/ingame.js");
+  for (const a of [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: -2560, y: 200, width: 2560, height: 1400 }, { x: 0, y: 40, width: 320, height: 100 }]) {
+    const c = cardPlace(a);
+    assert.ok(c.x >= a.x && c.y >= a.y && c.x + c.width <= a.x + a.width && c.y + c.height <= a.y + a.height, JSON.stringify([a, c]));
+  }
+  assert.deepEqual(cardPlace({ x: 0, y: 0, width: 1920, height: 1040 }), { x: 1546, y: 906, width: 360, height: 120 });
+  const page = require("fs").readFileSync(require("path").join(__dirname, "..", "core", "boot", "cover.html"), "utf8");
+  for (const cls of ["say", "skip", "part", "line"]) assert.ok(page.includes(`class="${cls}"`), cls);
+  assert.doesNotMatch(page, /boosthub:hide|arena\.jpg/, "no big picture, and nothing to put away");
+});

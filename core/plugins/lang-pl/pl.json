@@ -20633,6 +20633,10 @@
   "{n} of {all} earned": "Zdobyto {n} z {all}",
   "{n} of {at} series": "Serie: {n} z {at}",
   "{n} of {at} titles": "Tytuły: {n} z {at}",
-  "{n} of {at} wins": "Wygrane: {n} z {at}"
+  "{n} of {at} wins": "Wygrane: {n} z {at}",
+  "Downloading update {v}": "Pobieranie aktualizacji {v}",
+  "Loading your menu": "Wczytywanie menu",
+  "Opening Rocket League": "Otwieranie Rocket League",
+  "Update ready, BoostHub restarts": "Aktualizacja gotowa, BoostHub uruchamia się ponownie"
  }
 }
