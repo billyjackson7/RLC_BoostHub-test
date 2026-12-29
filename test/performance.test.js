@@ -77,17 +77,17 @@ const until = async (ok, ms = 9000) => {
   }
 };
 
-test("a step reaches the running game, the file stays the player's, and off brings everything back", async () => {
+test("a step reaches the running game, the file stays the player's, and maximum brings everything back", async () => {
   const x = boot({ lose: 2 });
   try {
     const s = x.kernel.settings;
     s.set("clips", "record", true);
-    s.set("performance", "level", "max");
+    s.set("performance", "level", "low");
     assert.deepEqual([s.get("ingame", "motion"), s.get("ingame", "still"), s.get("car-presets", "decalMotion"), s.get("clips", "record"), s.get("core", "lite")], [false, "on", "off", false, true]);
     await until(() => x.game.has.Bloom === "False" && x.game.has.DetailMode === "0" && x.game.has.ScreenPercentage === "75.000000");
     await until(() => x.file() === INI);
     assert.equal(x.game.has.MotionBlur, "False", "what the player had off stays off");
-    s.set("performance", "level", "off");
+    s.set("performance", "level", "max");
     assert.deepEqual([s.get("ingame", "motion"), s.get("ingame", "still"), s.get("clips", "record"), s.get("core", "lite")], [true, "auto", true, false]);
     await until(() => x.game.has.Bloom === "True" && x.game.has.DetailMode === "2" && Number(x.game.has.ScreenPercentage) === 100);
     assert.equal(x.game.has.MotionBlur, "False");
@@ -97,15 +97,15 @@ test("a step reaches the running game, the file stays the player's, and off brin
   }
 });
 
-test("one part by hand makes it a choice of one's own; a step after that and off again keep that choice", () => {
+test("one part by hand makes it a choice of one's own; a level after that and maximum again keep that choice", () => {
   const x = boot();
   try {
     const s = x.kernel.settings;
-    s.set("performance", "level", "medium");
+    s.set("performance", "level", "high");
     s.set("performance", "detail", "low");
     assert.equal(s.get("performance", "level"), "own");
     assert.equal(s.get("performance", "effects"), "off");
-    s.set("performance", "level", "off");
+    s.set("performance", "level", "max");
     assert.equal(s.get("performance", "effects"), "as");
     s.set("performance", "shadows", "off");
     assert.equal(s.get("performance", "level"), "own");
@@ -116,7 +116,7 @@ test("one part by hand makes it a choice of one's own; a step after that and off
 
 test("the hub ends in the middle: the next start finds the player's values", async () => {
   const x = boot();
-  x.kernel.settings.set("performance", "level", "full");
+  x.kernel.settings.set("performance", "level", "medium");
   await until(() => x.game.has.Bloom === "False" && x.file() === INI);
   // Rocket League writes its file once more, with ours in it, and both are gone
   fs.writeFileSync(x.ini, G.write(INI, x.game.has), "latin1");
@@ -125,7 +125,7 @@ test("the hub ends in the middle: the next start finds the player's values", asy
   x.end();
 });
 
-test("a bad match is told once, and only while nothing is switched on", () => {
+test("a bad match is told once, and only on maximum", () => {
   const x = boot();
   try {
     const said = [];

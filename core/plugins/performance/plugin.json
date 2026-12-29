@@ -7,8 +7,8 @@
   },
   "version": "1.0.0",
   "description": {
-    "de": "Mehr Bilder pro Sekunde: eine Stufe für alles, von Aus bis Maximum, oder jeder Teil einzeln. Macht Rocket League und das Menü leichter, solange BoostHub läuft. Deine eigenen Grafikeinstellungen bleiben erhalten.",
-    "en": "More pictures a second: one step for everything, from Off to Maximum, or every part on its own. Makes Rocket League and the menu lighter while BoostHub runs. Your own graphics settings are kept."
+    "de": "Mehr Bilder pro Sekunde: eine Grafikstufe für alles, von Niedrig bis Maximum, oder jeder Teil einzeln. Je niedriger, desto flüssiger laufen Rocket League und das Menü, solange BoostHub läuft. Deine eigenen Grafikeinstellungen bleiben erhalten.",
+    "en": "More pictures a second: one graphics level for everything, from Low to Maximum, or every part on its own. The lower, the smoother Rocket League and the menu run while BoostHub is open. Your own graphics settings are kept."
   },
   "features": [
     {
@@ -37,21 +37,21 @@
     {
       "key": "level",
       "type": "select",
-      "default": "off",
+      "default": "max",
       "label": {
-        "de": "Performance",
-        "en": "Performance"
+        "de": "Grafikstufe",
+        "en": "Graphics level"
       },
       "description": {
-        "de": "Eine Stufe für alles. Mittel: ohne Bildeffekte, das Menü ohne Animationen und mit stillem Hintergrund. Voll: dazu einfache Details und keine Schatten. Maximum: dazu 75 % Auflösung. Auf einem schwachen Laptop wurden aus 120 Bildern pro Sekunde 160, 200 und 250. «Aus» bringt alles so zurück, wie es war.",
-        "en": "One step for everything. Medium: no picture effects, the menu without animations and with a still background. Full: simple details and no shadows as well. Maximum: 75% resolution on top. On a weak laptop 120 pictures a second became 160, 200 and 250. \"Off\" brings everything back as it was."
+        "de": "Wie bei Grafikeinstellungen: je niedriger, desto mehr Bilder pro Sekunde, je höher, desto schöner. Maximum: alles so, wie du es in Rocket League eingestellt hast. Hoch: ohne Bildeffekte, das Menü ohne Animationen und mit stillem Hintergrund. Mittel: dazu einfache Details und keine Schatten. Niedrig: dazu 75 % Auflösung. Auf einem schwachen Laptop gemessen: Maximum 107, Hoch 164, Mittel 214, Niedrig 255 Bilder pro Sekunde.",
+        "en": "Like graphics settings: the lower, the more pictures a second; the higher, the prettier. Maximum: everything as you set it in Rocket League. High: no picture effects, the menu without animations and with a still background. Medium: simple details and no shadows as well. Low: 75% resolution on top. Measured on a weak laptop: Maximum 107, High 164, Medium 214, Low 255 pictures a second."
       },
       "options": [
         {
-          "value": "off",
+          "value": "low",
           "label": {
-            "de": "Aus",
-            "en": "Off"
+            "de": "Niedrig",
+            "en": "Low"
           }
         },
         {
@@ -62,10 +62,10 @@
           }
         },
         {
-          "value": "full",
+          "value": "high",
           "label": {
-            "de": "Voll",
-            "en": "Full"
+            "de": "Hoch",
+            "en": "High"
           }
         },
         {
@@ -98,17 +98,17 @@
       },
       "options": [
         {
-          "value": "as",
-          "label": {
-            "de": "Wie in Rocket League eingestellt",
-            "en": "As set in Rocket League"
-          }
-        },
-        {
           "value": "off",
           "label": {
             "de": "Aus",
             "en": "Off"
+          }
+        },
+        {
+          "value": "as",
+          "label": {
+            "de": "Wie in Rocket League eingestellt",
+            "en": "As set in Rocket League"
           }
         }
       ]
@@ -127,17 +127,17 @@
       },
       "options": [
         {
-          "value": "as",
-          "label": {
-            "de": "Wie in Rocket League eingestellt",
-            "en": "As set in Rocket League"
-          }
-        },
-        {
           "value": "low",
           "label": {
             "de": "Niedrig",
             "en": "Low"
+          }
+        },
+        {
+          "value": "as",
+          "label": {
+            "de": "Wie in Rocket League eingestellt",
+            "en": "As set in Rocket League"
           }
         }
       ]
@@ -156,17 +156,17 @@
       },
       "options": [
         {
-          "value": "as",
-          "label": {
-            "de": "Wie in Rocket League eingestellt",
-            "en": "As set in Rocket League"
-          }
-        },
-        {
           "value": "off",
           "label": {
             "de": "Aus",
             "en": "Off"
+          }
+        },
+        {
+          "value": "as",
+          "label": {
+            "de": "Wie in Rocket League eingestellt",
+            "en": "As set in Rocket League"
           }
         }
       ]
@@ -185,17 +185,10 @@
       },
       "options": [
         {
-          "value": "100",
+          "value": "60",
           "label": {
-            "de": "Voll",
-            "en": "Full"
-          }
-        },
-        {
-          "value": "90",
-          "label": {
-            "de": "90 %",
-            "en": "90%"
+            "de": "60 %",
+            "en": "60%"
           }
         },
         {
@@ -206,10 +199,17 @@
           }
         },
         {
-          "value": "60",
+          "value": "90",
           "label": {
-            "de": "60 %",
-            "en": "60%"
+            "de": "90 %",
+            "en": "90%"
+          }
+        },
+        {
+          "value": "100",
+          "label": {
+            "de": "100 %",
+            "en": "100%"
           }
         }
       ]

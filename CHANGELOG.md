@@ -1844,9 +1844,9 @@ Everything builds on the shared career system (condition, relationships, memory)
 - Each part can be switched off under Settings, Plugins. How often your player posts on Y by himself is a setting too.
 
 **New: a Performance category, for many more FPS** (mafe, issue 183)
-- **Settings → Performance: Off, Medium, Full or Maximum.** One step makes Rocket League and the menu lighter, at once, even in the middle of a match. On a weak laptop chip a 2v2 went from 107 pictures a second to 164, 214 and 255, and the menu from 113 to about 400.
-- **Or choose for yourself:** picture effects, details, shadows, resolution, still background, animations, animated decals and light bots, all in one place.
-- **Your own graphics settings are kept.** Without BoostHub, Rocket League looks as always. "Off" brings everything back.
+- **Settings → Performance: Low, Medium, High or Maximum, like graphics settings.** The lower, the more FPS, in Rocket League and in the menu, at once, even in the middle of a match. On a weak laptop chip a 2v2 ran at 107 pictures a second on Maximum, 164 on High, 214 on Medium and 255 on Low, and the menu went from 113 to about 400.
+- **Or choose for yourself:** picture effects, details, shadows, resolution, moving background, animations, animated decals and light bots, all in one place.
+- **Your own graphics settings are kept.** Without BoostHub, Rocket League looks as always. "Maximum" is the picture as you set it yourself, and the default.
 - If a match runs badly, BoostHub tells you once and offers Medium.
 - **Lighter for everybody, without a setting:** the menu in Rocket League rests when you do not touch it (on some PCs it used a whole processor core for one small arrow), and pages open a little faster.
 

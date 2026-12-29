@@ -2,10 +2,10 @@
 "use strict";
 
 /**
- * Performance: one step for everything (off, medium, full, maximum), and each part of it on its own.
+ * Performance: one graphics level for everything (low, medium, high, maximum: the lower, the more pictures a second), and each part of it on its own.
  *
- *  - The steps write the settings of the plugins they belong to ("ingame", "car-presets", "clips", the core's performance mode).
- *    What was set before is kept and comes back with "off". A part changed by hand makes the step "own".
+ *  - The levels write the settings of the plugins they belong to ("ingame", "car-presets", "clips", the core's performance mode).
+ *    What was set before is kept and comes back with "max". A part changed by hand makes the level "own".
  *  - Rocket League's graphics: its own console takes them while it runs ("scale set", through BakkesMod), at once and without
  *    a restart. It also writes them into TASystemSettings.ini; that file gets the player's own values back every time, so
  *    Rocket League started without BoostHub always looks as the player set it, whatever happens to the hub.
@@ -56,7 +56,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
   function toLevel(/** @type {string} */ level) {
     const d = data();
     if (level === "own") return;
-    if (level === "off") {
+    if (level === "max") {
       put(d.before || G.PLAIN);
       d.before = null;
     } else {
@@ -69,12 +69,12 @@ module.exports = function activate(/** @type {any} */ ctx) {
   ctx.events.on("settings:changed", (/** @type {any} */ e) => {
     if (!e || writing) return;
     if (e.owner === "performance" && e.key === "level") {
-      // (from a step of one's own there is nothing to go back to: what is set now is what "off" brings back)
+      // (from a step of one's own there is nothing to go back to: what is set now is what "max" brings back)
       toLevel(String(e.value));
     } else if (`${e.owner}/${e.key}` in G.PLAIN) {
       const level = ctx.settings.get("level");
       const want = G.LEVELS[level];
-      if (level === "off" ? e.owner === "performance" : want && want[`${e.owner}/${e.key}`] !== undefined && want[`${e.owner}/${e.key}`] !== e.value) {
+      if (level === "max" ? e.owner === "performance" : want && want[`${e.owner}/${e.key}`] !== undefined && want[`${e.owner}/${e.key}`] !== e.value) {
         writing = true;
         try {
           ctx.settings.set("level", "own");
@@ -181,7 +181,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
   // ------------------------------------------------------------------ a match that ran badly
 
   ctx.events.on("bm:frames", (/** @type {any} */ f) => {
-    if (!f || !(f.seconds >= 40) || ctx.settings.get("level") !== "off" || !(f.fps < BAD.fps || f.low < BAD.low)) return;
+    if (!f || !(f.seconds >= 40) || ctx.settings.get("level") !== "max" || !(f.fps < BAD.fps || f.low < BAD.low)) return;
     const d = data();
     if (d.told) return;
     d.told = new Date().toISOString().slice(0, 10);
@@ -189,7 +189,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
     ctx.ui.push("slow", { fps: Math.round(f.fps), low: Math.round(f.low) });
   });
 
-  ctx.actions.register("level", (/** @type {any} */ q) => (["off", "medium", "full", "max"].includes(q && q.level) ? (ctx.settings.set("level", q.level), { ok: true }) : { ok: false }), { duringMatch: true });
+  ctx.actions.register("level", (/** @type {any} */ q) => (["low", "medium", "high", "max"].includes(q && q.level) ? (ctx.settings.set("level", q.level), { ok: true }) : { ok: false }), { duringMatch: true });
 
   return {
     deactivate() {

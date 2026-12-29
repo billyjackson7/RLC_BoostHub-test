@@ -411,14 +411,21 @@
       "type": "select",
       "default": "auto",
       "label": {
-        "de": "Ruhiger Hintergrund (mehr FPS)",
-        "en": "Still background (more FPS)"
+        "de": "Bewegter Hintergrund",
+        "en": "Moving background"
       },
       "description": {
-        "de": "Die Arena hinter dem Menü steht als Bild still, solange sich nichts darin bewegt. Automatisch: nur, wenn sie auf deinem PC unter 55 FPS läuft.",
-        "en": "The arena behind the menu stands still as a picture while nothing moves in it. Automatic: only when it runs below 55 FPS on your PC."
+        "de": "Die Arena hinter dem Menü. Aus: sie steht als Bild still, das bringt mehr FPS. Automatisch: sie steht nur still, wenn sie auf deinem PC unter 55 FPS läuft.",
+        "en": "The arena behind the menu. Off: it stands still as a picture, which gives more FPS. Automatic: it only stands still when it runs below 55 FPS on your PC."
       },
       "options": [
+        {
+          "value": "on",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
         {
           "value": "auto",
           "label": {
@@ -427,17 +434,10 @@
           }
         },
         {
-          "value": "on",
+          "value": "off",
           "label": {
             "de": "Immer",
             "en": "Always"
-          }
-        },
-        {
-          "value": "off",
-          "label": {
-            "de": "Nie",
-            "en": "Never"
           }
         }
       ]
