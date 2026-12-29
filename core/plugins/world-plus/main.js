@@ -332,6 +332,46 @@ module.exports = function activate(ctx) {
     if (n) ctx.log.info(`${n} club(s) wear their real logo now`);
   }
 
+  /**
+   * Everybody in an open career has a picture: who has no photo of the game's and none of his own gets his drawn portrait.
+   * New careers only gave one to the players the packs bring, and more than half of all players had nothing.
+   */
+  function portraits(state) {
+    if (!state || !photosOn() || S("portraits", true) === false) return;
+    const get = ctx.game.get("main", "playerPhotos");
+    const photos = (typeof get === "function" && get()) || null;
+    if (!photos) return; // (nobody loses his real photo to a drawing because the list was not there)
+    const drawn = [];
+    let n = 0;
+    for (const p of state.players || []) {
+      if (!p || !p.name || p.isUser || p.retired || p.id === state.userPlayerId) continue;
+      const real = p.gamePhoto || photos[String(p.name).toLowerCase().replace(/[^a-z0-9]+/g, "")];
+      if (real) {
+        // the game has got a photo of him since
+        if (p.customPhoto && String(p.customPhoto).replace(/^custom:/, "") === portraitKey(p.name)) delete p.customPhoto;
+      } else if (!p.customPhoto) {
+        p.customPhoto = portraitFor(p.name);
+        drawn.push(p.customPhoto);
+        n++;
+      }
+    }
+    // the clubs' players first: they are the ones people look at
+    if (n) {
+      art.ensure(drawn);
+      ctx.log.info(`${n} player(s) without a photo have a drawn portrait now`);
+    }
+  }
+
+  // the game tells its window only about the pictures of players it calls custom: the drawn ones of its own players too
+  if (ctx.hooks.has("main:snapshot"))
+    ctx.hooks.after("main:snapshot", (snap) => {
+      const by = snap && snap.photoById;
+      const state = by && ctx.game.state();
+      for (const p of (state && state.players) || [])
+        if (p && p.customPhoto && !p.custom && !p.retired && !by[p.id] && typeof p.customPhoto === "string") by[p.id] = { src: `rlcart://art/${p.customPhoto.replace(/^custom:/, "")}.png`, x: 50, y: 50 };
+      return snap;
+    });
+
   /** the merged copy of a real-data object (cached per object and settings), or null when nothing is switched on */
   function mergedFor(real) {
     if (!real || typeof real !== "object" || !Array.isArray(real.regions) || !active()) return null;
@@ -421,6 +461,7 @@ module.exports = function activate(ctx) {
     if (state && photosOn()) {
       try {
         realLogos(state);
+        portraits(state);
       } catch (e) {
         ctx.log.warn("club logos:", e);
       }
@@ -447,6 +488,18 @@ module.exports = function activate(ctx) {
   }
   ctx.events.on("game:career-loaded", ({ state }) => useCareer(state));
   ctx.events.on("game:career-closed", () => useCareer(null));
+  // youngsters and new free agents come during a season
+  let counted = 0;
+  ctx.events.on("game:day-advanced", ({ state }) => {
+    const n = ((state && state.players) || []).length;
+    if (n === counted) return;
+    counted = n;
+    try {
+      portraits(state);
+    } catch (e) {
+      ctx.log.warn("portraits:", e);
+    }
+  });
   ctx.settings.onChange(() => {
     index = null;
     if (appliedState) useCareer(appliedState);

@@ -86,6 +86,19 @@ test("Space: the keyboard's button for what the screen offers; else it presses t
   assert.deepEqual(heard, [], "typing a text stays typing");
 });
 
+test("R2: a plain button, and only where the screen asks for it short and held", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { i, actions } = input();
+  assert.equal(i.canHold("nextTab"), false);
+  i.holdStart("nextTab", "pad");
+  i.holdEnd("nextTab", "pad");
+  assert.deepEqual(actions, ["nextTab:gamepad"]);
+  i.holdStart("nextTab", "pad");
+  t.mock.timers.tick(HOLDS.nextTab.ms + 10);
+  i.holdEnd("nextTab", "pad");
+  assert.deepEqual(actions, ["nextTab:gamepad", "social:gamepad"], "held: the friends");
+});
+
 test("Escape held down is one step back", () => {
   const { i, actions } = input();
   let kept = 0;

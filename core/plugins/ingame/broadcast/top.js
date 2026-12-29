@@ -84,8 +84,9 @@ module.exports = function activate(ctx) {
     const rl = ig.only("header:rocket-league") && ig.rocketLeagueNow ? ig.rocketLeagueNow() : null;
     // what other plugins put up here: drawn anew when it changes, or their button came late (the creator hub's "LIVE")
     const nodes = [...shell.headerItems.values()].filter((x) => !HEADER_OF_THE_WINDOW.test(x.id)).sort((a, b) => a.order - b.order).map((x) => safe(() => x.render(), null)).filter(Boolean);
-    const lists = ig.state.front.startsWith("home/");
-    const sig = JSON.stringify([rl, f.name, f.ovr, f.avatar.slice(-40), f.date, f.money, f.crest, team, there && there.moneyIs, !!c, friends, mail, news, shell.mode, at, lists, armed, list.map((x) => [x.id, t(x.title), x.badge]), nodes.map((n) => n.outerHTML)]);
+    const lists = ig.state.front.startsWith("home/") || !!(ig.split && ig.split()); // L1/R1 turn the menus
+    const paged = !!(ig.turns && ig.turns()); // L2/R2 belong to the page
+    const sig = JSON.stringify([rl, f.name, f.ovr, f.avatar.slice(-40), f.date, f.money, f.crest, team, there && there.moneyIs, !!c, friends, mail, news, shell.mode, at, lists, paged, armed, list.map((x) => [x.id, t(x.title), x.badge]), nodes.map((n) => n.outerHTML)]);
     if (sig === was) return;
     was = sig;
     const on = ctx.input.pointer ? null : ctx.focus.current;
@@ -97,13 +98,13 @@ module.exports = function activate(ctx) {
         "div",
         { class: "ig-top-brand" },
         h("button", { class: ["bos-logo-btn", armed && "discord-arm"], "data-focus-key": "ig/top/logo", "aria-label": armed ? t(RLC.community.say.title) : "BoostHub", title: armed ? t(RLC.community.say.title) : "BoostHub", onclick: logo }, h("img", { class: "ig-top-logo", src: ctx.ui.asset("boosthub.png"), alt: "" }), armed ? h("span", { class: "bos-join-dc" }, t(RLC.community.say.title)) : null),
-        !c ? null : h("button", { class: "ig-ib bos-all", "data-focus-key": "ig/top/all", title: t(L("Alle Seiten", "All pages")), "aria-label": t(L("Alle Seiten", "All pages")), onclick: () => ig.drawer(true) }, h("span", { class: "bos-key" }, ...keys("menuL")), h("i", { class: "bos-burger" })),
+        !c ? null : h("button", { class: "ig-ib bos-all", "data-focus-key": "ig/top/all", title: t(L("Alle Seiten", "All pages")), "aria-label": t(L("Alle Seiten", "All pages")), onclick: () => ig.drawer(true) }, paged ? null : h("span", { class: "bos-key" }, ...keys("menuL")), h("i", { class: "bos-burger" })),
         h(
           "nav",
           { class: ["bos-top-nav", lists && "turn"] },
-          h("span", { class: "bos-key" }, keys("pages")[0]),
+          h("span", { class: "bos-key" }, keys("menus")[0]),
           list.map((x) => h("button", { class: ["bos-nav-tab", x.id === at && "on"], "data-focus-key": "ig/nav/" + x.id, onclick: x.run }, h("span", null, t(SHORT[/** @type {keyof typeof SHORT} */ (x.id)] || x.title)), count(x.badge))),
-          h("span", { class: "bos-key" }, keys("pages")[1])
+          h("span", { class: "bos-key" }, keys("menus")[1])
         )
       ),
       h(
@@ -121,7 +122,7 @@ module.exports = function activate(ctx) {
           rl ? h("button", { class: "ig-ib", "data-focus-key": "ig/top/rl", title: t(rl.say), "aria-label": t(rl.say), onclick: rl.run }, ctx.icon("car", 19), rl.open ? null : h("em", null, "")) : null,
           RLC.browser ? btn("browser", "globe", t(L("Browser", "Browser")) + " (B)", () => RLC.browser.open(), news, "") : null,
           shell.tabs.has("hub.inbox") ? btn("inbox", "inbox", ig.nameOf(shell.tabs.get("hub.inbox")), () => ig.openPage("hub.inbox"), mail, "") : null,
-          shell.sideAvailable ? btn("friends", "users", t(L("Freunde und Nachrichten", "Friends and messages")), () => ig.side(), friends, "menuR") : null,
+          shell.sideAvailable ? btn("friends", "users", t(L("Freunde und Nachrichten", "Friends and messages")), () => ig.side(), friends, paged ? "" : "menuR") : null,
           btn("settings", "gear", t(L("Einstellungen", "Settings")), () => ig.settings(), 0, "options")
         )
       )

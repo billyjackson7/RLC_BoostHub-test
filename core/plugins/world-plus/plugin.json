@@ -155,7 +155,7 @@
       "default": true,
       "section": { "de": "Bilder und Y", "en": "Pictures and Y" },
       "label": { "de": "Gezeichnete Porträts für Spieler ohne Foto", "en": "Drawn portraits for players without a photo" },
-      "description": { "de": "Eine Figur ohne Gesicht mit Trikot, Headset und Initialen, für jeden Spieler anders. Aus: für alle dieselbe Silhouette. Gilt für neue Karrieren.", "en": "A figure without a face with a jersey, headset and initials, different for every player. Off: the same silhouette for everyone. For new careers." }
+      "description": { "de": "Eine Figur ohne Gesicht mit Trikot, Headset und Initialen, für jeden Spieler anders. Aus: für alle dieselbe Silhouette.", "en": "A figure without a face with a jersey, headset and initials, different for every player. Off: the same silhouette for everyone." }
     },
     {
       "key": "yProfiles",

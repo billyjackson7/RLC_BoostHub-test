@@ -500,6 +500,7 @@ module.exports = function activate(ctx) {
         : win
           ? [["confirm", L("Auswählen", "Select")], ["back", L("Zurück", "Back")]]
           : pageHints();
+    if (ig.turns()) list.push(["menuL", L("Halten: alle Seiten", "Hold: all pages")]);
     const own = !front.startsWith("home/") && front ? [] : [...shell.contextHints.values()].flat().filter((x, i, all) => all.findIndex((y) => y.action === x.action && t(y.label) === t(x.label)) === i);
     const sig = JSON.stringify([shell.mode, front, win, state.drawer, list.map((x) => [x[0], t(x[1])]), own.map((x) => [x.action, t(x.label)])]);
     if (sig === hintSig) return;
@@ -657,6 +658,15 @@ module.exports = function activate(ctx) {
     const s = state.front ? screens.get(state.front) : null;
     return !!(s && s.hints && s.hints().some((/** @type {any[]} */ x) => x && x[0] === button));
   };
+  /**
+   * The design with all menus in one row (broadcast/top.js), a controller, a page of the career: L1/R1 always go through
+   * that row, and the page's own parts have L2/R2. Before, a page with parts (the clubhouse) took L1/R1 over and the row
+   * was out of reach. Held, L2 and R2 do what they do elsewhere: all pages, friends.
+   */
+  ig.split = () => !!ig.turnMenu && shell.mode !== "keyboard" && !!ig.career() && (!ig.over || ig.over === "tab/over.club") && !state.window && !state.drawer && (!state.front || state.front.startsWith("tab/"));
+  /** ... and has this page something to turn? (else a short L2/R2 stays all pages and friends) */
+  ig.turns = () => ig.split() && (offers("pages") || siblings().length > 1);
+
   /** @returns {boolean} true when the menu used the button */
   function handle(action, source) {
     const keyboard = source === "keyboard" || source === "mouse";
@@ -666,6 +676,12 @@ module.exports = function activate(ctx) {
     if (over2 || shell.pickerOpen) return false;
     let a = action;
     if (a === "quick") a = "menuL";
+    else if (!keyboard && ig.split() && (a === "prev" || a === "next")) {
+      if (shell.sideOpen) return false;
+      const s = state.front ? screens.get(state.front) : null;
+      // (inside something that is being edited nobody falls out of it by a press)
+      return (s && s.page && s.page.sub) || ig.turnMenu(a === "next" ? 1 : -1);
+    } else if (!keyboard && (a === "prevTab" || a === "nextTab") && ig.turns()) a = a === "prevTab" ? "pagePrev" : "pageNext";
     else if (!state.window) {
       if (a === "prev") a = keyboard ? "menuL" : "pagePrev";
       else if (a === "next") a = keyboard ? "menuR" : "pageNext";
@@ -780,6 +796,7 @@ module.exports = function activate(ctx) {
       return !!(s && s.holdAux && s.holdAux());
     }
     // L2 opens at once: there is nothing else it does here
+    if ((a === "prevTab" || a === "nextTab") && ig.turns()) return !shell.sideOpen;
     if (a === "prevTab") return state.window;
     return canHold(a);
   };
