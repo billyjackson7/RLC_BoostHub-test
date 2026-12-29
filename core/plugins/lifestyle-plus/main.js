@@ -793,7 +793,7 @@ module.exports = function activate(ctx) {
     const u = ctx.career.player(state);
     if (!state || state.kickoff || !d || !u || !(u.teamId >= 0)) return;
     const fx = (state.fixtures || [])
-      .filter((/** @type {any} */ f) => f && f.played && !f.rlcRanked && !f.rlcSixMans && !f.rlcRoadCup && !f.rlcTrial && !f.rlcTourney && (f.homeId === u.teamId || f.awayId === u.teamId) && (!state.currentDate || f.date === state.currentDate))
+      .filter((/** @type {any} */ f) => f && f.played && !f.kickoff && !f.rlcRanked && !f.rlcSixMans && !f.rlcRoadCup && !f.rlcTrial && !f.rlcTourney && (f.homeId === u.teamId || f.awayId === u.teamId) && (!state.currentDate || f.date === state.currentDate))
       .slice(-1)[0];
     if (!fx) return;
     const isHome = fx.homeId === u.teamId;

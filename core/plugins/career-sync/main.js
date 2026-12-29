@@ -393,6 +393,42 @@ module.exports = function activate(ctx) {
     };
   }
 
+  /**
+   * A match beside the season (a scrim, a festival) is played with the league's own engine: nothing of it may reach the
+   * season's statistics, the form or the next match of a series. Ranked tournaments do the same for theirs.
+   * @param {(fx: any) => boolean} mine @returns {(() => void)[]} what takes the hooks off again
+   */
+  function keepStatsOut(mine) {
+    const offs = /** @type {(() => void)[]} */ ([]);
+    let inside = 0;
+    const any = { careers: ["player", "manager"] };
+    const top = { ...any, priority: 1e6 }; // outermost, as ranked does it
+    const around = (/** @type {string} */ name, /** @type {any} */ fn, /** @type {any} */ o) => {
+      if (ctx.hooks.has(name)) offs.push(ctx.hooks.around(name, fn, o));
+    };
+    around("league:withIntlStats", (/** @type {any} */ next, /** @type {any} */ s, /** @type {any} */ fx, /** @type {any} */ lineups, /** @type {any} */ fn, /** @type {any[]} */ ...rest) => {
+      if (!mine(fx)) return next(s, fx, lineups, fn, ...rest);
+      const kept = [];
+      for (const id of new Set(/** @type {any[]} */ ([]).concat(...(lineups || [])))) {
+        const p = playerById(s, id);
+        if (!p) continue;
+        kept.push([p, p.season]);
+        p.season = { games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 };
+      }
+      inside++;
+      try {
+        return fn();
+      } finally {
+        inside--;
+        for (const [p, season] of kept) p.season = season;
+      }
+    }, any);
+    for (const name of ["league:applySeriesResult", "league:adjustUserStrength"]) around(name, (/** @type {any} */ next, /** @type {any[]} */ ...a) => (inside ? undefined : next(...a)), top);
+    for (const name of ["league:socialAfterMatch", "league:openUserPostPrompt"]) around(name, (/** @type {any} */ next, /** @type {any} */ s, /** @type {any} */ rand, /** @type {any} */ fx, /** @type {any[]} */ ...a) => (mine(fx) ? undefined : next(s, rand, fx, ...a)), top);
+    around("league:nextUserSeries", (/** @type {any} */ next, /** @type {any} */ s, /** @type {any} */ rand, /** @type {any} */ fid, /** @type {any[]} */ ...a) => (mine((s?.fixtures || []).find((/** @type {any} */ f) => f && f.id === fid)) ? null : next(s, rand, fid, ...a)), top);
+    return offs;
+  }
+
   // Hook kernel events
   ctx.events.on("career:relation", (/** @type {any} */ ev) => {
     const s = ctx.game.state();
@@ -440,6 +476,7 @@ module.exports = function activate(ctx) {
     syncFromRtp,
     resolveTone,
     pushDirectMessage,
+    keepStatsOut,
     setBotMod,
     getBotMods,
     setRankedRegionOverride: (/** @type {any} */ state, /** @type {any} */ o) => {

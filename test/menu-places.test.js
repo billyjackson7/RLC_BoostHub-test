@@ -110,7 +110,7 @@ test("places: other plugins ask the right question", () => {
   for (const f of ["car-presets/bm.js", "ranked/main.js", "road-to-pro/main.js", "coop/main.js", "training/main.js"]) assert.match(read("plugins/" + f), /ctx\.menu\?\.inGame/, f);
 });
 
-test("places: which one comes: Rocket League, the window without BakkesMod or by choice, the old look only when asked for", () => {
+test("places: which one comes: Rocket League, the window without BakkesMod or by choice, the classic menu when it is chosen or asked for", () => {
   const dir = tempDir("rlc-place-");
   const was = { a: process.env.BOOSTHUB_INGAME, b: process.env.BOOSTHUB_OLD_MENU };
   delete process.env.BOOSTHUB_INGAME;
@@ -123,6 +123,13 @@ test("places: which one comes: Rocket League, the window without BakkesMod or by
     assert.equal(menu.place(dir, bm), "game");
     put("settings.json", { values: { ingame: { menu: "window" } } });
     assert.equal(menu.place(dir, bm), "window", "who used the window gets the new menu in it");
+    put("settings.json", { values: { ingame: { menu: "classic" } } });
+    assert.equal(menu.place(dir, bm), "old", "the classic menu is chosen");
+    assert.equal(require("../core/boot/ingame").wanted(dir, bm), false, "and it is never drawn in Rocket League");
+    process.env.BOOSTHUB_INGAME = "1";
+    assert.equal(menu.place(dir, bm), "game", "a test hub knows what it shows");
+    delete process.env.BOOSTHUB_INGAME;
+    put("settings.json", { values: { ingame: { menu: "window" } } });
     process.env.BOOSTHUB_OLD_MENU = "1";
     assert.equal(menu.place(dir, bm), "old");
     delete process.env.BOOSTHUB_OLD_MENU;

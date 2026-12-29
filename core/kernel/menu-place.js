@@ -20,11 +20,11 @@ module.exports = {
   get full() {
     return !!(g.__rlcIngameHost || g.__rlcMenuWindow);
   },
-  /** "game", "window", or "old" with the hidden old look */
+  /** "game", "window", or "old" with the classic menu */
   get place() {
     return g.__rlcIngameHost ? "game" : g.__rlcMenuWindow ? "window" : "old";
   },
-  /** what draws the menu (boot/ingame.js, boot/menu-window.js), null with the old look */
+  /** what draws the menu (boot/ingame.js, boot/menu-window.js), null with the classic menu */
   get host() {
     return g.__rlcIngameHost || g.__rlcMenuWindow || null;
   },

@@ -1,11 +1,11 @@
 "use strict";
 
 /**
- * With the hidden old look (boot/menu.js): the way to the menu inside Rocket League (the same as its setting, but it asks and restarts
- * the hub at once). It is a button in the game's main menu (the window opens there), an entry in the menu behind the
+ * With the classic menu (boot/menu.js): the ways to the other one, inside Rocket League and in its own window (the same as the
+ * setting, but it asks and restarts the hub at once). It is a button in the game's main menu (the window opens there), an entry in the menu behind the
  * picture, and a button on the access card (RLC.ingameMenu): whoever had gone back to the window did not find the way
  * again (Super Shad, 2026-12-24). No button in the top bar: the game's own sound button lies over that place. The way
- * back to the window is in that menu: its settings and its game menu (ui/home.js, toPlace).
+ * back to the window is in that menu: its settings and its game menu (ui/home.js, toPlace). The career together has its pages only in the new menu: its entry leads there.
  */
 module.exports = function activate(ctx) {
   if (document.documentElement.classList.contains("rlc-ingame")) return; // the menu, in both of its places
@@ -34,9 +34,27 @@ module.exports = function activate(ctx) {
     return !!(r && r.ok);
   }
 
+  /** the new menu in its own window, on a page @param {string} [level] a place of its first screen */
+  async function toWindow(level = "", title = L("Zum neuen Menü wechseln?", "Switch to the new menu?"), text = L("Der Hub startet kurz neu und zeigt das neue Menü in einem eigenen Fenster. Zurück geht es im Spielmenü oder in den Einstellungen.", "The hub restarts for a moment and shows the new menu in a window of its own. Its game menu and its settings bring you back.")) {
+    const ok = await ctx.ui.choice({ title, text, options: [{ label: L("Wechseln", "Switch"), value: true, kind: "primary" }, { label: L("Hier bleiben", "Stay here"), value: false }] });
+    if (!ok) return false;
+    const r = await ctx.invoke("place", { to: "window", level });
+    if (r && r.ok === false) ctx.ui.toast(L("Nicht während eines Matches", "Not during a match"), "error");
+    return !!(r && r.ok);
+  }
+  const win = (/** @type {any[]} */ ...a) => void toWindow(...a).catch((e) => ctx.ui.toast(e.message, "error"));
+
   const go = () => void toGame().catch((e) => ctx.ui.toast(e.message, "error"));
   const TITLE = L("Menü in Rocket League", "Menu in Rocket League");
   ctx.ui.addMenuItem({ id: "ingame.switch", title: TITLE, icon: "globe", order: 25, run: go });
+  ctx.ui.addMenuItem({ id: "ingame.window", title: L("Neues Menü im eigenen Fenster", "New menu in its own window"), icon: "globe", order: 26, run: () => win() });
+  ctx.ui.addMenuItem({
+    id: "ingame.together",
+    title: L("Karriere mit Freunden", "Career with friends"),
+    icon: "users",
+    order: 27,
+    run: () => win("", L("Karriere mit Freunden", "Career with friends"), L("Das gemeinsame Vereinsheim gibt es im neuen Menü. Der Hub startet dafür kurz neu und zeigt es in einem eigenen Fenster.", "The clubhouse you share is in the new menu. The hub restarts for a moment and shows it in a window of its own.")),
+  });
   // the game's main menu has no top bar: there the button stands first in the row under the three cards
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   try {

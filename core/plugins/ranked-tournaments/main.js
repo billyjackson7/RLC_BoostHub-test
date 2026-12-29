@@ -453,9 +453,11 @@ module.exports = function activate(ctx) {
         activeBracket: b.activeBracket || null,
         updatedAt: Date.now(),
       };
-      if (b.scheduleSeed) d.scheduleSeed = b.scheduleSeed;
+      // A friend who is only connected plays tournaments of his own: just the host of the party I am in may change mine
+      const inTheirParty = nowInfo(state).isGuest;
+      if (inTheirParty && b.scheduleSeed) d.scheduleSeed = b.scheduleSeed;
       // Clear stale Guest registration once Host starts or moves past the registered slot!
-      if (d.registration && (b.activeBracket?.slotId === d.registration.slotId || (b.slotId && b.slotId !== d.registration.slotId))) {
+      if (inTheirParty && d.registration && (b.activeBracket?.slotId === d.registration.slotId || (b.slotId && b.slotId !== d.registration.slotId))) {
         d.registration = null;
       }
       ctx.ui.push("updated", { guest: true });
@@ -468,6 +470,9 @@ module.exports = function activate(ctx) {
       if (!u) return;
       ensureSeeded(state, d);
       const b = ev.body;
+      // only from the host whose bracket I was in, and once for each tournament
+      if (!guestSync || guestSync.hostId !== ev.id || guestSync.activeBracket?.slotId !== b.slotId || d.lastRewardSlot === b.slotId) return;
+      d.lastRewardSlot = b.slotId;
       const seasonNum = Number(b.seasonNum) || currentSeasonNum(state, d);
       const famKey = String(b.family || M.tourneyRankOf(d.tournMmr).family);
       if (Number(b.mmrDelta)) {
@@ -480,7 +485,7 @@ module.exports = function activate(ctx) {
         d.tournTitlesCount = (d.tournTitlesCount || 0) + 1;
         if (!d.seasonWins[seasonNum]) d.seasonWins[seasonNum] = { sslDominant: 0 };
         d.seasonWins[seasonNum][famKey] = (Number(d.seasonWins[seasonNum][famKey]) || 0) + 1;
-        const newTitles = M.tournamentTitleForWin({ seasonNum, tierIdx: Number(b.tierIdx) ?? M.tourneyRankOf(d.tournMmr).i, winsAtFamilyInSeason: d.seasonWins[seasonNum][famKey] });
+        const newTitles = M.tournamentTitleForWin({ seasonNum, tierIdx: Number.isFinite(Number(b.tierIdx)) ? Number(b.tierIdx) : M.tourneyRankOf(d.tournMmr).i, winsAtFamilyInSeason: d.seasonWins[seasonNum][famKey] });
         const ts = titlesSvc();
         for (const tObj of newTitles) {
           if (!d.earnedTitles.some((x) => x.code === tObj.code)) d.earnedTitles.unshift({ ...tObj, date: state.currentDate });

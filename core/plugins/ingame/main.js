@@ -109,7 +109,7 @@ module.exports = function activate(ctx) {
   ctx.actions.register("state", () => ({ active: !!menu.full, place: menu.place, visible: visible || !!menu.inWindow, needs: needs(), ...(menu.inWindow ? { weak: knownSlow() } : {}) }), { duringMatch: true });
   // the same menu in the other place (it asks before): the career and the page come along
   ctx.actions.register("place", (/** @type {any} */ p) => {
-    const to = p && p.to === "ingame" ? "ingame" : "window";
+    const to = p && ["ingame", "classic"].includes(p.to) ? p.to : "window";
     if (to === "ingame" && needs()) return { ok: false, why: needs() };
     // a match, a drill or a friend's game runs: a hub that starts anew would end it
     const link = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;

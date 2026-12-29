@@ -103,7 +103,7 @@ test("a window over everything (the awards) keeps its keys: back does not turn t
 
 test("the season's review is read as tiles, not as one line of text", () => {
   const src = read("plugins", "ingame", "ui", "windows.js");
-  assert.match(src, /const PART = \[HEAD, TITLE, "\.statchips", "\.rv-grid", "\.rv-verdict"/);
+  assert.match(src, /const PART = \[HEAD, TITLE, "\.statchips", "\.at-grid", "\.rv-grid", "\.rv-verdict"/);
   assert.match(src, /k: "tiles", list:/);
 });
 

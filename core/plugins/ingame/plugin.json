@@ -142,8 +142,8 @@
         "en": "Where the menu runs"
       },
       "description": {
-        "de": "Direkt in Rocket League (braucht BakkesMod) oder in einem eigenen Fenster. Es ist an beiden Orten dasselbe Menü.",
-        "en": "Right inside Rocket League (needs BakkesMod), or in a window of its own. It is the same menu in both places."
+        "de": "Direkt in Rocket League (braucht BakkesMod) oder in einem eigenen Fenster: an beiden Orten dasselbe Menü. Klassisch ist das frühere Menü mit seinen Karten, nur im eigenen Fenster und nie im Spiel.",
+        "en": "Right inside Rocket League (needs BakkesMod), or in a window of its own: the same menu in both places. Classic is the earlier menu with its cards, only in its own window and never in the game."
       },
       "options": [
         {
@@ -158,6 +158,13 @@
           "label": {
             "de": "Eigenes Fenster",
             "en": "Own window"
+          }
+        },
+        {
+          "value": "classic",
+          "label": {
+            "de": "Klassisches Menü (eigenes Fenster)",
+            "en": "Classic menu (own window)"
           }
         }
       ],

@@ -133,7 +133,7 @@ class Career {
     if (out.mine) {
       const u = this.player(state);
       // Respect user's Auto-Post Control setting from career-sync ("all" | "major" | "manual")
-      const mode = state?.rlcCore?.plugins?.["career-sync"]?.settings?.autoPostMode || "all";
+      const mode = state?.rlcCore?.settings?.["career-sync"]?.autoPostMode || "all";
       if (mode === "manual" && !out.explicit) return false;
       if (mode === "major" && !out.explicit && !out.major) return false;
       if (u) {

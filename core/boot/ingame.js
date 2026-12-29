@@ -141,7 +141,7 @@ function wanted(dataDir, bakkes = path.join(process.env.APPDATA || "", "bakkesmo
   const on = read("plugins.json").enabled || {};
   const set = read("settings.json").values || {};
   if (broken || on.ingame === false || on["car-presets"] === false || (set["car-presets"] || {}).inGame === false) return false;
-  return (set.ingame || {}).menu !== "window" && fs.existsSync(path.join(bakkes, "plugins"));
+  return !["window", "classic"].includes((set.ingame || {}).menu) && fs.existsSync(path.join(bakkes, "plugins"));
 }
 
 /** a page size for the game's screen: its shape, never above 2560 wide (more pixels cost time, not looks) @param {number} w @param {number} h */

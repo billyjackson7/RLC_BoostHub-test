@@ -80,7 +80,7 @@ module.exports = function inWindow(ctx, host, o) {
 
 /**
  * From one place to the other: the choice is kept, the career is saved, and the next start opens it on the same page.
- * @param {any} ctx @param {any} electron @param {string} dataDir @param {"ingame" | "window"} to @param {any} [at] { tab, part, level }
+ * @param {any} ctx @param {any} electron @param {string} dataDir @param {"ingame" | "window" | "classic"} to @param {any} [at] { tab, part, level }
  */
 module.exports.change = function change(ctx, electron, dataDir, to, at) {
   const st = ctx.game.state();
@@ -95,7 +95,7 @@ module.exports.change = function change(ctx, electron, dataDir, to, at) {
   } catch (e) {
     ctx.log.warn("the way back to the same page:", e);
   }
-  // (out of the hidden old look: without what asked for it)
+  // (out of the classic menu: without what asked for it for one start)
   delete process.env.BOOSTHUB_OLD_MENU;
   electron.app.relaunch({ args: process.argv.slice(1).filter((a) => a !== "--old-menu") });
   electron.app.quit();

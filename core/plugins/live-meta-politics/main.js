@@ -538,6 +538,13 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ #55 Twitch Live Stream Multi-Match Bounties (ZERO right-side in-match panels!)
   let liveMatchState = { goals: 0, saves: 0, demos: 0, oppGoals: 0, ourGoals: 0, ot: false };
+  /** a match was really played since the last result: its own end counted it */
+  let playedLive = false;
+  const liveInGame = () => {
+    const was = playedLive;
+    playedLive = false;
+    return was;
+  };
   const resetLiveState = () => {
     liveMatchState = { goals: 0, saves: 0, demos: 0, oppGoals: 0, ourGoals: 0, ot: false };
   };
@@ -816,6 +823,7 @@ module.exports = function activate(ctx) {
     const d = data(s);
     const u = ctx.career.player(s);
     if (kind === "kickoff") {
+      playedLive = true;
       clearInMatchPanels();
       if (!m || !Array.isArray(m.score) || (Number(m.score[0]) === 0 && Number(m.score[1]) === 0)) {
         resetLiveState();
@@ -923,7 +931,9 @@ module.exports = function activate(ctx) {
     const fxAll = (state.fixtures || []).filter((/** @type {any} */ f) => f && f.played && (!state.currentDate || f.date === state.currentDate));
 
     // Advance active Twitch bounty streak on simulated or played matches (if live on Twitch!)
-    if (u && d.activeBounty && d.activeBounty.status === "active") {
+    // (a match in Rocket League was counted by its own end already, or is about to be)
+    const seenLive = liveInGame();
+    if (u && !seenLive && d.activeBounty && d.activeBounty.status === "active") {
       const fxLast = fxAll.slice(-1)[0];
       if (fxLast) {
         const isHome = fxLast.homeId === myTeamId || !!fxLast.rlcRanked;
@@ -938,7 +948,7 @@ module.exports = function activate(ctx) {
 
     if (!(myTeamId >= 0)) return;
     const fx = fxAll
-      .filter((/** @type {any} */ f) => !f.rlcRanked && !f.rlcSixMans && !f.rlcRoadCup && !f.rlcTrial && !f.rlcTourney && (f.homeId === myTeamId || f.awayId === myTeamId))
+      .filter((/** @type {any} */ f) => !f.kickoff && !f.rlcRanked && !f.rlcSixMans && !f.rlcRoadCup && !f.rlcTrial && !f.rlcTourney && (f.homeId === myTeamId || f.awayId === myTeamId))
       .slice(-1)[0];
     if (!fx) return;
     const isHome = fx.homeId === myTeamId;

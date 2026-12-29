@@ -13,8 +13,17 @@
 const fs = require("fs");
 const path = require("path");
 
-/** the hidden way back to the look before: BOOSTHUB_OLD_MENU=1, or --old-menu behind the program in the shortcut */
+/** for this one start: BOOSTHUB_OLD_MENU=1, or --old-menu behind the program in the shortcut */
 const oldLook = (/** @type {string[]} */ argv = process.argv) => process.env.BOOSTHUB_OLD_MENU === "1" || argv.includes("--old-menu");
+
+/** the classic menu is chosen (the setting "Where the menu runs"): the hub's own look, never inside Rocket League @param {string} dataDir */
+function classic(dataDir) {
+  try {
+    return ((JSON.parse(fs.readFileSync(path.join(dataDir, "settings.json"), "utf8")).values || {}).ingame || {}).menu === "classic";
+  } catch (e) {
+    return false;
+  }
+}
 
 /** is the plugin that draws the menu switched off? (a file that cannot be read says nothing) @param {string} dataDir */
 function pluginOff(dataDir) {
@@ -27,11 +36,11 @@ function pluginOff(dataDir) {
 
 /**
  * Where the menu runs this time. Read before the kernel is up.
- * @param {string} dataDir @param {string} [bakkes] BakkesMod's folder @returns {"game" | "window" | "old"}
+ * @param {string} dataDir @param {string} [bakkes] BakkesMod's folder @returns {"game" | "window" | "old"} old: the classic menu
  */
 function place(dataDir, bakkes) {
   if (process.env.BOOSTHUB_INGAME === "1") return "game";
-  if (oldLook() || pluginOff(dataDir)) return "old";
+  if (oldLook() || classic(dataDir) || pluginOff(dataDir)) return "old";
   return require("./ingame").wanted(dataDir, bakkes) ? "game" : "window";
 }
 

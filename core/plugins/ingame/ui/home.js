@@ -213,6 +213,7 @@ module.exports = function activate(ctx) {
       items.splice(items.length - 2, 0, ig.place === "window"
         ? { id: "window", icon: "globe", title: L("Menü in Rocket League", "Menu in Rocket League"), sub: L("Dasselbe Menü, direkt im Spiel", "The same menu, right in the game"), run: () => ig.toPlace("ingame") }
         : { id: "window", icon: "globe", title: L("Menü im eigenen Fenster", "Menu in its own window"), sub: L("Dasselbe Menü, in einem eigenen Fenster", "The same menu, in a window of its own"), run: () => ig.toPlace("window") });
+      items.splice(items.length - 2, 0, { id: "classic", icon: "home", title: L("Klassisches Menü", "Classic menu"), sub: L("Das frühere Menü mit Karten, im eigenen Fenster", "The earlier menu with cards, in its own window"), run: () => ig.toPlace("classic") });
       items = ig.withEntries("system", items, (x) => ({ id: x.id, icon: x.icon, title: x.title, sub: x.sub, badge: x.badge, run: x.run }));
       el.append(ig.levelHead(L("Spielmenü", "Game menu"), () => up("root")), menuList(items, { id: "system", cls: items.length > 11 ? "long" : "" }));
     },
@@ -234,14 +235,14 @@ module.exports = function activate(ctx) {
     bakkesmod: L("Dafür brauchst du BakkesMod. Unter Einstellungen → Einrichtung siehst du, wie du es bekommst.", "This needs BakkesMod. Settings → Setup shows how to get it."),
     match: L("Nicht während eines Matches", "Not during a match"),
   };
-  /** the same menu in its other place (asks first: the hub restarts for it, the career and the page come along) @param {"ingame" | "window"} to */
+  /** the same menu in its other place (asks first: the hub restarts for it, the career and the page come along) @param {"ingame" | "window" | "classic"} to */
   ig.toPlace = async (to) => {
-    if ((to === "window") === (ig.place === "window")) return;
+    if (to !== "classic" && (to === "window") === (ig.place === "window")) return;
     const s = await ctx.invoke("state").catch(() => null);
     if (to === "ingame" && s && s.needs) return ctx.ui.toast(NEEDS[/** @type {keyof typeof NEEDS} */ (s.needs)], "error");
     const ok = await ctx.ui.choice({
-      title: to === "window" ? L("Menü im eigenen Fenster öffnen?", "Open the menu in its own window?") : L("Menü in Rocket League öffnen?", "Open the menu in Rocket League?"),
-      text: to === "window" ? L("Der Hub startet kurz neu und zeigt dasselbe Menü in einem eigenen Fenster.", "The hub restarts for a moment and shows the same menu in a window of its own.") : L("Der Hub startet kurz neu, öffnet Rocket League und zeigt dasselbe Menü dort.", "The hub restarts for a moment, opens Rocket League and shows the same menu there."),
+      title: to === "classic" ? L("Klassisches Menü öffnen?", "Open the classic menu?") : to === "window" ? L("Menü im eigenen Fenster öffnen?", "Open the menu in its own window?") : L("Menü in Rocket League öffnen?", "Open the menu in Rocket League?"),
+      text: to === "classic" ? L("Der Hub startet kurz neu und zeigt das frühere Menü in einem eigenen Fenster. In Rocket League ist dann kein Menü. Zurück geht es dort im Menü hinter deinem Bild.", "The hub restarts for a moment and shows the earlier menu in a window of its own. There is no menu inside Rocket League then. The menu behind your picture there brings you back.") : to === "window" ? L("Der Hub startet kurz neu und zeigt dasselbe Menü in einem eigenen Fenster.", "The hub restarts for a moment and shows the same menu in a window of its own.") : L("Der Hub startet kurz neu, öffnet Rocket League und zeigt dasselbe Menü dort.", "The hub restarts for a moment, opens Rocket League and shows the same menu there."),
       options: [{ label: L("Wechseln", "Switch"), value: true, kind: "primary" }, { label: L("Hier bleiben", "Stay here"), value: false }],
     });
     if (!ok) return;

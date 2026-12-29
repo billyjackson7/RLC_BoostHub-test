@@ -672,6 +672,7 @@ module.exports = function activate(ctx) {
       const any = { careers: ["player", "manager"] };
       if (ctx.hooks.has("league:applyUserResult")) {
         scrimHooksOff = [
+          ...(sync() && typeof sync().keepStatsOut === "function" ? sync().keepStatsOut((/** @type {any} */ f) => !!(f && f.rlcOpsScrim)) : []),
           ctx.hooks.after("league:applyUserResult", (r, args) => {
             const st = args[0];
             const doneFx = args[1];
@@ -981,7 +982,8 @@ module.exports = function activate(ctx) {
 
     // Return from loan (#14) — safely restores state.userTeamId & playerIds!
     if (u && d.loan && d.loan.until && d.loan.until <= state.currentDate) {
-      movePlayerClub(state, u, d.loan.fromTeamId);
+      // (who has moved on to another club meanwhile stays there)
+      if (u.teamId === d.loan.toTeamId) movePlayerClub(state, u, d.loan.fromTeamId);
       d.lastKnownTeamId = u.teamId;
       d.loan = null;
     }
@@ -1072,8 +1074,15 @@ module.exports = function activate(ctx) {
   });
 
   // Match finished: consume scrim focus (#20), populate Race Engineer telemetry (#10), apply Derby Heat (#15*) & KPI bonuses (#13)
+  // a scrim that never ended (Rocket League closed, a crash) leaves nothing behind: it can be started again
+  const dropOpenScrim = (/** @type {any} */ state) => {
+    if (!state || !Array.isArray(state.fixtures) || !state.fixtures.some((/** @type {any} */ f) => f && f.rlcOpsScrim && !f.played)) return;
+    state.fixtures = state.fixtures.filter((/** @type {any} */ f) => !(f && f.rlcOpsScrim && !f.played));
+    uninstallScrimHooks();
+  };
+  ctx.events.on("game:career-loaded", (/** @type {any} */ ev) => dropOpenScrim(ev?.state || ctx.game.state()));
   ctx.events.on("game:match-finished", (/** @type {any} */ ev) => {
-    if (ev && ev.ok === false) return;
+    if (ev && ev.ok === false) return dropOpenScrim(ev.state || ctx.game.state());
     const state = ev?.state || ctx.game.state();
     const d = data(state);
     if (!state || state.kickoff || !d) return;
@@ -1081,7 +1090,7 @@ module.exports = function activate(ctx) {
     const myTeamId = u ? u.teamId : state.userTeamId;
     if (!(myTeamId >= 0)) return;
     const fx = (state.fixtures || [])
-      .filter((/** @type {any} */ f) => f && f.played && !f.rlcRanked && !f.rlcSixMans && !f.rlcRoadCup && !f.rlcTrial && !f.rlcTourney && (f.homeId === myTeamId || f.awayId === myTeamId) && (!state.currentDate || f.date === state.currentDate))
+      .filter((/** @type {any} */ f) => f && f.played && !f.kickoff && !f.rlcRanked && !f.rlcSixMans && !f.rlcRoadCup && !f.rlcTrial && !f.rlcTourney && (f.homeId === myTeamId || f.awayId === myTeamId) && (!state.currentDate || f.date === state.currentDate))
       .slice(-1)[0];
     if (!fx) return;
     const isHome = fx.homeId === myTeamId;
