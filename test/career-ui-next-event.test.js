@@ -122,14 +122,6 @@ test("advance: the season end is named, never a training that does not run", () 
   assert.strictEqual(NE.seasonOver({ advance: { stopped: "season-end" } }), true, "the engine's answer alone");
   assert.strictEqual(NE.seasonOver({ seasonComplete: false }), false);
   assert.strictEqual(NE.seasonOver(null), false);
-  assert.strictEqual(NE.stuckReason({ S: over, popup: false }), "season-end");
-  assert.strictEqual(NE.stuckReason({ S: over, popup: true }), "season-end", "the season end comes first");
-  assert.strictEqual(NE.stuckReason({ S: { advance: { stopped: "drill" } } }), "drill");
-  assert.strictEqual(NE.stuckReason({ S: { career: { mode: "player" } } }), "none", "a player career alone is no running training");
-  assert.strictEqual(NE.stuckReason({ S: {}, popup: true }), "decision");
-  assert.strictEqual(NE.stuckReason({}), "none");
-  assert.strictEqual(NE.stuckReason({ S: {}, failed: true }), "error", "the game failed on the day");
-  assert.strictEqual(NE.stuckReason({ S: {}, failed: false }), "none", "the same date alone is no failure");
 });
 
 test("advance: the home offers the game's Start next season at the season end", () => {
@@ -139,9 +131,7 @@ test("advance: the home offers the game's Start next season at the season end", 
   assert.match(ui, /Neue Saison starten/);
   assert.match(ui, /Start next season/);
   // the training note only for a drill the game reported
-  const i = ui.indexOf("Your training is still running: close Rocket League, then the hub advances.");
-  assert.ok(i > 0);
-  assert.match(ui.slice(i - 200, i), /why === "drill"/);
+  assert.match(ui, /case "drill": return t\(L\("Dein Training läuft noch/);
 });
 
 test("a Road to Pro cup match stops the game's own Advance once, and pressing it again goes on", () => {

@@ -43,7 +43,6 @@ test("a good day is not logged as a failure", () => {
 test("the menu says that the day failed, not 'Stopped on <the same date>'", () => {
   const src = fs.readFileSync(path.join(__dirname, "../core/plugins/career-ui/ui.js"), "utf8");
   assert.match(src, /case "stuck":\s+case "error": return dayFailed\(\);/);
-  assert.match(src, /if \(gameState\(\) === old\) \{\s+reason = "error";/);
 });
 
 test("the menu can ask whether a day failed since the press", () => {
@@ -63,58 +62,96 @@ test("the menu can ask whether a day failed since the press", () => {
   assert.equal(g.failed(Date.now() + 1000), false, "an error from before the press does not count");
 });
 
-/** pressAdvance out of ui.js with a game around it; its look back 3.2 s later runs with later() */
-function pressing({ failed = false } = {}) {
+/** the days out of ui.js with a game around them; `day(n)` is what the n-th step does: "ok", "still" or "failed" */
+function calendar(day = (/** @type {number} */ n) => "ok") {
   const src = fs.readFileSync(path.join(__dirname, "../core/plugins/career-ui/ui.js"), "utf8").replace(/\r/g, "");
-  const from = src.indexOf("  let advLastPress = 0;");
-  const body = src.slice(from, src.indexOf("  // the same stop for the plain", from));
-  const g = { running: false, toasts: 0, timers: [], clock: 1000 };
+  const cut = (/** @type {string} */ a, /** @type {string} */ b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+  const body = cut("  let advLastPress = 0;", "  // the same stop for the game's own") + cut("  const daysOn =", "  function advanceLabel") + cut("  const NEXT_STEP_MS", "  const popupOpen") + cut("  const pressNext =", "  /**\n   * Simulate the user's match");
+  const g = { date: 1, steps: 0, toasts: 0, clock: 1000, home: true, S: snapshot(1), said: [], onStep: () => {} };
+  function snapshot(date, stopped = "day") {
+    return { career: { currentDate: "2026-10-" + String(date).padStart(2, "0"), mode: "player" }, player: { week: { key: "w", done: true } }, advance: { stopped } };
+  }
+  const step = async () => {
+    const what = day(++g.steps);
+    if (what === "ok") g.S = snapshot(++g.date);
+    else if (what !== "still" && what !== "failed") g.S = snapshot(++g.date, what);
+    g.failed = what === "failed";
+    g.onStep();
+  };
   const env = {
     Date: { now: () => g.clock },
-    document: { getElementById: () => null },
-    $: () => ({ click: () => (g.running = true) }),
-    readAdvance: () => ({ running: g.running }),
-    topDate: () => "3 OCT 2026",
-    gameState: () => ({}),
+    $: () => (g.home ? {} : null),
     NE: require("../core/plugins/career-ui/next-event"),
     L: (de, en) => en,
-    ui: { refresh() {}, toast() {} },
-    ctx: { t: (x) => x, log: { info() {}, warn() {} }, game: { get: () => () => (g.running = false), render() {} } },
-    RLC: { invoke: async () => failed },
-    dayFailed: () => (g.toasts++, "failed"),
-    setTimeout: (fn) => g.timers.push(fn),
+    ui: { refresh() {}, toast: () => g.toasts++ },
+    ctx: { t: (x) => x, settings: { get: () => "both" }, log: { info: (x) => g.said.push(x), warn() {} }, game: { get: (n) => (n === "advanceStep" ? step : n === "decisionIds" ? () => [] : () => false), render() {} } },
+    RLC: { invoke: async () => g.failed },
+    snap: () => g.S,
+    gameState: () => g.S,
+    topDate: () => g.S.career.currentDate,
+    popupOpen: () => false,
+    roadOf: () => null,
+    nextNote: (reason) => reason,
+    simMyMatch: async () => false,
+    setTimeout: (fn) => setImmediate(fn),
   };
-  const api = new Function(...Object.keys(env), `let advPending = 0, advNote = "", advDrill = false, nextRun = null;\n${body}\nreturn { press: () => pressAdvance(), note: () => advNote, pending: () => advPending };`)(...Object.values(env));
-  return { g, ...api, press: () => ((g.clock += 1000), api.press()), later: () => g.timers.shift()() };
+  const api = new Function(...Object.keys(env), `let advNote = "", advDrill = false;\n${body}\nreturn { advance: pressAdvance, next: pressNext, note: () => advNote, days: () => daysOn(null) };`)(...Object.values(env));
+  const press = (fn) => ((g.clock += 1000), fn());
+  return { g, advance: () => press(api.advance), next: () => press(api.next), note: api.note, days: api.days };
 }
 
-test("started and stopped again within 3 seconds: no word of a failed day (Darkau)", async () => {
-  const p = pressing();
-  p.press();
-  p.press();
-  await p.later();
-  assert.equal(p.g.toasts, 0);
-  assert.equal(p.note(), "Stopped on 3 OCT 2026");
+test("Advance goes on at once and to the match, by the game's own day step", async () => {
+  const c = calendar((n) => (n === 3 ? "matchday" : "ok"));
+  const run = c.advance();
+  assert.ok(c.days(), "the button says so at once");
+  await run;
+  assert.equal(c.g.steps, 3);
+  assert.equal(c.note(), "match");
+  assert.ok(!c.days());
 });
 
-test("stopped and started again: the first press no longer ends the second one's \"Starting\"", async () => {
-  const p = pressing();
-  p.press();
-  p.press();
-  p.press();
-  await p.later();
-  assert.ok(p.pending() > 0);
-  assert.equal(p.note(), "");
+test("a day the game was not ready for is tried again, and nobody hears of a failed day (Darkau)", async () => {
+  const c = calendar((n) => (n <= 2 ? "still" : n === 5 ? "matchday" : "ok"));
+  await c.advance();
+  assert.equal(c.g.date, 4);
+  assert.equal(c.note(), "match");
 });
 
-test("the date stands still: a failed day only when the game failed", async () => {
-  for (const failed of [true, false]) {
-    const p = pressing({ failed });
-    p.press();
-    p.g.running = false; // the game stopped by itself
-    await p.later();
-    assert.equal(p.g.toasts, failed ? 1 : 0);
-    assert.equal(p.note(), failed ? "failed" : "Stopped on 3 OCT 2026");
-    assert.equal(p.pending(), 0);
+test("a day that never comes: the tries end, without the word of an error", async () => {
+  const c = calendar(() => "still");
+  await c.advance();
+  assert.equal(c.g.steps, 4);
+  assert.equal(c.note(), "no-answer");
+});
+
+test("a day the game failed on is said at once, not tried again", async () => {
+  for (const kind of ["advance", "next"]) {
+    const c = calendar((n) => (n === 2 ? "failed" : "ok"));
+    await c[kind]();
+    assert.equal(c.g.steps, 2);
+    assert.equal(c.note(), "error");
   }
+});
+
+test("a second press stops the days, and so does another page", async () => {
+  const c = calendar();
+  c.g.onStep = () => c.g.steps === 3 && c.advance();
+  await c.advance();
+  assert.equal(c.g.steps, 3);
+  assert.equal(c.note(), "stopped");
+  const d = calendar();
+  d.g.onStep = () => (d.g.home = d.g.steps < 2);
+  await d.advance();
+  assert.equal(d.g.steps, 2);
+  assert.equal(d.note(), "stopped");
+});
+
+test("Advance has no last day, To next event stops after 60", async () => {
+  const c = calendar((n) => (n === 70 ? "matchday" : "ok"));
+  await c.advance();
+  assert.equal(c.g.steps, 70);
+  const d = calendar();
+  await d.next();
+  assert.equal(d.g.steps, 60);
+  assert.equal(d.note(), "limit");
 });

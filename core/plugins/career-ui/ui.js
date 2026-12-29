@@ -339,13 +339,8 @@ module.exports = function activate(ctx) {
     const a = readAdvance();
     // the season end (and its start button) redraws the home too
     if (isSeasonOver()) return "season|" + (seasonPending ? "p" : "") + topDate();
-    return a ? (a.running ? "run" : "stop") + "|" + a.meta + "|" + topDate() + "|" + (advPending ? "p" : "") + (nextRun ? "n" : "") : "none";
+    return a ? (a.running ? "run" : "stop") + "|" + a.meta + "|" + topDate() + "|" + (nextRun ? nextRun.kind : "") : "none";
   }
-  // a click: the game waits about 2 s before the first day, so the button says "starting" meanwhile;
-  // every click is logged with what the game did, so a click that does nothing can be traced.
-  // The game stops fast-forwarding on any click that is not on one of its own buttons, and it listens on the whole
-  // window: our click must not travel on to it, or it stops what it has just started.
-  let advPending = 0;
   let advNote = "";
   /** the note says that a training holds the day (true only while it does) */
   let advDrill = false;
@@ -361,80 +356,13 @@ module.exports = function activate(ctx) {
   };
   // one press = one action: a key or pad press can arrive as two clicks; the second one within 500 ms is ignored
   let advLastPress = 0;
-  /** counts the presses: the look back at an earlier one says nothing any more (stopped, or started again) */
-  let advSeq = 0;
-  function pressAdvance(ev) {
-    if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
-    if (Date.now() - advLastPress < 500) return;
-    advLastPress = Date.now();
-    const seq = ++advSeq;
-    // while "To next event" runs, Advance (and a click on the Today card) stops that run
-    if (nextRun) {
-      nextRun.stop = true;
-      return;
-    }
-    const card = $("#app .grid-home [data-action='advance-day']");
-    const cur = readAdvance();
-    const before = { date: topDate(), running: !!(cur && cur.running) };
-    // stop: the game's own stop (what Escape does), no toggle that could start it again
-    const stop = ctx.game.get("stopAutoAdvance");
-    if (before.running && typeof stop === "function") {
-      try {
-        stop();
-        ctx.game.render();
-      } catch (e) {
-        ctx.log.warn("advance: stop failed:", e);
-      }
-      advPending = 0;
-      advNote = ctx.t(L("Angehalten am ", "Stopped on ")) + topDate();
-      ctx.log.info("advance: stopped by the button on " + topDate());
-      ui.refresh();
-      return;
-    }
-    if (!card) {
-      ctx.log.warn("advance: the game's advance card is not there (date " + before.date + ")");
-      ui.refresh();
-      return;
-    }
-    const since = Date.now();
-    card.click();
-    advNote = "";
-    advPending = before.running ? 0 : since;
-    ui.refresh();
-    setTimeout(async () => {
-      const now = readAdvance();
-      const after = { date: topDate(), running: !!(now && now.running) };
-      const modal = ["modal-root", "office-root"].some((id) => {
-        const r = document.getElementById(id);
-        return !!r && [...r.children].some((c) => c.getClientRects().length > 0);
-      });
-      ctx.log.info(`advance: click (${before.running ? "stop" : "start"}) ${before.date} -> ${after.date}, running ${after.running}, popup ${modal}`);
-      if (seq !== advSeq) return;
-      if (!before.running && !after.running && after.date === before.date) {
-        const failed = await RLC.invoke("core", "advance.failed", { since }).catch(() => false);
-        if (seq !== advSeq) return;
-        // the reason the game gave, not a guess: the season end first, training only when a drill really runs
-        const why = NE && NE.stuckReason ? NE.stuckReason({ S: gameState(), popup: modal, failed }) : modal ? "decision" : "none";
-        advNote =
-          why === "season-end"
-            ? ctx.t(L("Die Saison ist vorbei.", "The season is over."))
-            : why === "decision"
-              ? ctx.t(L("Angehalten: das Spiel wartet auf eine Entscheidung.", "Stopped: the game is waiting for a decision."))
-              : why === "drill"
-                ? ctx.t(L("Dein Training läuft noch: schliess Rocket League, dann spult der Hub weiter.", "Your training is still running: close Rocket League, then the hub advances."))
-                : why === "error"
-                  ? dayFailed()
-                  : ctx.t(L("Angehalten am ", "Stopped on ")) + after.date;
-        advDrill = why === "drill";
-        if (why === "drill" && ui.toast) ui.toast(advNote, "error");
-      } else if (!before.running && !after.running) {
-        advNote = ctx.t(L("Angehalten am ", "Stopped on ")) + after.date;
-      }
-      advPending = 0;
-      ui.refresh();
-    }, 3200);
-  }
-  // the same stop for the plain "Advance", after the game has drawn the new day
+  /**
+   * "Advance": day after day until something stops it. The days are ours to count, with the game's own day step: its
+   * own "Advance" card waits 2 s before the first day and any click in the window calls it off, so the button said
+   * "Starting" and nothing came of it (Darkau, Kill-You).
+   */
+  const pressAdvance = (/** @type {any} */ ev) => runDays("days", ev);
+  // the same stop for the game's own "Advance", after it has drawn the new day
   let roadSeen = null;
   try {
     ctx.hooks.after("hub:render", () => {
@@ -443,7 +371,6 @@ module.exports = function activate(ctx) {
       if (!nextRun && typeof stop === "function" && ctx.game.has("autoAdvance") && NE.roadStops(ctx.game.get("autoAdvance") === true, roadSeen, now)) {
         roadSeen = now; // first: the redraw below comes back here
         stop();
-        advPending = 0;
         advNote = nextNote("road-match", 0);
         ctx.log.info("advance: stopped on " + topDate() + ", a Road to Pro cup match is due");
         setTimeout(() => (ctx.game.render(), ui.refresh()), 0);
@@ -496,9 +423,10 @@ module.exports = function activate(ctx) {
   function nextSeasonLabel() {
     return seasonPending ? ctx.t(L("Startet …", "Starting …")) : ctx.t(L("Neue Saison starten", "Start next season"));
   }
+  const daysOn = (/** @type {any} */ a) => !!(a && a.running) || !!(nextRun && nextRun.kind === "days");
+  const nextOn = () => !!(nextRun && nextRun.kind === "next");
   function advanceLabel(a) {
-    if (advPending) return ctx.t(L("Startet …", "Starting …"));
-    return a && a.running ? ctx.t(L("Vorspulen stoppen", "Stop advancing")) : ctx.t(L("Vorspulen", "Advance"));
+    return daysOn(a) ? ctx.t(L("Vorspulen stoppen", "Stop advancing")) : ctx.t(L("Vorspulen", "Advance"));
   }
 
   // "To next event": the calendar moves one day at a time with the game's own step (advanceStep, what its
@@ -506,7 +434,9 @@ module.exports = function activate(ctx) {
   // The game's step does everything a day brings (results, mails, its own stops and its decision popup).
   const NE = ctx.careerNextEvent || (typeof require === "function" ? require("./next-event") : null);
   const NEXT_STEP_MS = 350;
-  /** @type {{ days: number, stop: boolean } | null} */
+  const DAY_STEP_MS = 900; // "Advance": slow enough to stop on a day
+  const STEP_TRIES = 4;
+  /** @type {{ kind: "next" | "days", days: number, sims: number, stop: boolean } | null} */
   let nextRun = null;
   const popupOpen = () =>
     ["modal-root", "office-root"].some((id) => {
@@ -530,11 +460,12 @@ module.exports = function activate(ctx) {
       default: return t(L("Angehalten am ", "Stopped on ")) + date;
     }
   }
-  async function pressNext(ev) {
+  const pressNext = (/** @type {any} */ ev) => runDays("next", ev);
+  /** @param {"next" | "days"} kind @param {any} [ev] the press; one while the days go by stops them */
+  async function runDays(kind, ev) {
     if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
     if (Date.now() - advLastPress < 500) return;
     advLastPress = Date.now();
-    advSeq++;
     if (nextRun) {
       nextRun.stop = true;
       return;
@@ -547,8 +478,13 @@ module.exports = function activate(ctx) {
     }
     // the game's own advance gives way first
     const stopAuto = ctx.game.get("stopAutoAdvance");
-    if (typeof stopAuto === "function" && stopAuto()) ctx.game.render();
-    advPending = 0;
+    if (typeof stopAuto === "function" && stopAuto()) {
+      ctx.game.render();
+      if (kind === "days") {
+        advNote = nextNote("stopped", 0); // they were going by: the press was a stop
+        return ui.refresh();
+      }
+    }
     const ids = () => {
       const f = ctx.game.get("decisionIds");
       try {
@@ -559,8 +495,11 @@ module.exports = function activate(ctx) {
     };
     const start = NE.marks(snap());
     const from = topDate();
-    const run = (nextRun = { days: 0, sims: 0, stop: false });
-    const mode = NE.modeOf ? NE.modeOf(ctx.settings.get("nextStop")) : "both";
+    const run = (nextRun = { kind, days: 0, sims: 0, stop: false });
+    // "Advance" is stopped by a match, never by a training, and has no last day
+    const mode = kind === "days" ? "match" : NE.modeOf ? NE.modeOf(ctx.settings.get("nextStop")) : "both";
+    const max = kind === "days" ? Infinity : undefined;
+    let tries = 0;
     advNote = "";
     ui.refresh();
     let reason = null;
@@ -574,17 +513,27 @@ module.exports = function activate(ctx) {
           reason = "decision";
           break;
         }
+        // another page is open: the days do not go by behind it
+        if (kind === "days" && !$("#app .grid-home")) {
+          reason = "stopped";
+          break;
+        }
         const known = new Set(ids());
         const prevDate = NE.marks(snap()).date;
         const prevRoad = NE.roadKey(roadOf("roadMatchDay"));
         const old = gameState();
+        const since = Date.now();
         await step();
         const S = snap();
-        // the game's step swallows an error and leaves the old picture, with the answer of some day before in it
+        // the game's step swallows an error and leaves the old picture, with the answer of some day before in it. The
+        // core knows whether there was one; without it the game was only not ready, and the same day is tried again
         if (gameState() === old) {
-          reason = "error";
-          break;
+          if (await RLC.invoke("core", "advance.failed", { since }).catch(() => true)) reason = "error";
+          else if (++tries >= STEP_TRIES) reason = "no-answer";
+          else await new Promise((r) => setTimeout(r, NEXT_STEP_MS));
+          continue;
         }
+        tries = 0;
         run.days++;
         const curRoad = NE.roadKey(roadOf("roadMatchDay"));
         reason = NE.stopReason({
@@ -594,6 +543,7 @@ module.exports = function activate(ctx) {
           stopped: S.advance && S.advance.stopped,
           decision: ids().some((id) => !known.has(id)),
           days: run.days,
+          max,
           mode,
         });
         if (!reason && curRoad && curRoad !== prevRoad && (mode === "both" || mode === "match")) {
@@ -609,7 +559,7 @@ module.exports = function activate(ctx) {
         }
         if (!reason) {
           ui.refresh();
-          await new Promise((r) => setTimeout(r, NEXT_STEP_MS));
+          await new Promise((r) => setTimeout(r, kind === "days" ? DAY_STEP_MS : NEXT_STEP_MS));
         }
       }
     } catch (e) {
@@ -619,7 +569,8 @@ module.exports = function activate(ctx) {
     nextRun = null;
     advDrill = reason === "drill";
     advNote = nextNote(reason, run.days) + (run.sims ? " · " + ctx.t(L("{n} Spiel(e) simuliert", "{n} match(es) simulated")).replace("{n}", String(run.sims)) : "");
-    ctx.log.info(`next event (${mode}): ${from} -> ${topDate()}, ${run.days} day(s), ${run.sims} simulated, stopped: ${reason}`);
+    if (kind === "days" && advDrill && ui.toast) ui.toast(advNote, "error");
+    ctx.log.info(`${kind === "days" ? "advance" : `next event (${mode})`}: ${from} -> ${topDate()}, ${run.days} day(s), ${run.sims} simulated, stopped: ${reason}`);
     ui.refresh();
   }
   /**
@@ -661,7 +612,7 @@ module.exports = function activate(ctx) {
     return true;
   }
   function nextLabel() {
-    return nextRun ? ctx.t(L("Stoppen", "Stop")) : ctx.t(L("Bis zum nächsten Termin", "To next event"));
+    return nextOn() ? ctx.t(L("Stoppen", "Stop")) : ctx.t(L("Bis zum nächsten Termin", "To next event"));
   }
   function weekStrip(a) {
     if (!a || !a.days || !a.days.length) return null;
@@ -771,8 +722,8 @@ module.exports = function activate(ctx) {
       buttons.push(
         h(
           "button",
-          { class: [roadMatch ? "cu-ghost" : "cu-cta", (data.advance.running || advPending) && "running"], "data-focus-key": "home/advance", onclick: pressAdvance },
-          icon(data.advance.running || advPending ? "pause" : "forward", 18),
+          { class: [roadMatch ? "cu-ghost" : "cu-cta", daysOn(data.advance) && "running"], "data-focus-key": "home/advance", onclick: pressAdvance },
+          icon(daysOn(data.advance) ? "pause" : "forward", 18),
           h("span", null, advanceLabel(data.advance)),
           roadMatch ? null : icon("chevron", 18)
         )
@@ -781,7 +732,7 @@ module.exports = function activate(ctx) {
         h(
           "button",
           { class: "cu-ghost", "data-focus-key": "home/next-event", onclick: pressNext },
-          icon(nextRun ? "pause" : "target", 18),
+          icon(nextOn() ? "pause" : "target", 18),
           nextLabel()
         )
       );
@@ -833,20 +784,12 @@ module.exports = function activate(ctx) {
     date: topDate,
     /** the match buttons of today: 0 = play, 1 = simulate */
     play: (/** @type {number} */ index) => press(".grid-home .match-choice [data-action]", index),
-    // from another menu's button: the click that asked for it still travels to the window, where the game takes any click
-    // that is not on a button of its own for "stop" (the days never went by in the menu inside Rocket League). So a start
-    // waits until that click is through; a stop is done at once, or the late one would start it again.
-    advance: () => {
-      const cur = readAdvance();
-      if (cur && cur.running) return pressAdvance();
-      // (60 ms: a page that was drawn again under the finger gets a second click some 10 ms later)
-      setTimeout(() => pressAdvance(), 60);
-    },
+    advance: () => pressAdvance(),
     next: () => pressNext(),
     nextSeason: () => pressNextSeason(),
     seasonOver: isSeasonOver,
     seasonEnd: seasonEndInfo,
-    state: () => ({ next: !!nextRun, running: !!((readAdvance() || {}).running || advPending), note: noteNow(), season: seasonPending }),
+    state: () => ({ next: nextOn(), running: daysOn(readAdvance()), note: noteNow(), season: seasonPending }),
     nextLabel,
     seasonLabel: nextSeasonLabel,
     menu: careerMenu,
@@ -1035,9 +978,9 @@ module.exports = function activate(ctx) {
       const a = data.advance;
       if (!a) return h("div", { class: "cu-card featured" }, cardHead("star", t(L("Nächstes Spiel", "Next match"))), h("div", { class: "rlc-empty small cu-empty" }, t(L("Heute kein Spiel.", "No match today."))));
       const today = a.days.find((d) => d.today) || a.days[0];
-      const busy = a.running || !!advPending || !!nextRun;
+      const busy = daysOn(a) || nextOn();
       const idle = noteNow() || (today && today.title ? today.title + " · " + t(L("kein Spiel für dich", "no match for you")) : t(L("Heute kein Spiel.", "No match today.")));
-      const state = nextRun
+      const state = nextOn()
         ? t(L("Bis zum nächsten Termin … klick zum Stoppen.", "To next event … click to stop."))
         : busy
           ? t(L("Kalender läuft … klick zum Stoppen.", "Calendar running … click to stop."))
