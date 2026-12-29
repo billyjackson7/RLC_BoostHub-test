@@ -9,6 +9,16 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Club colours no longer look like the other team** (SmokyBird, issue 162) *(tests pass; not seen in Rocket League yet)*
+- **Away colours:** with your club's colours on, your car takes the club's second colour when the main one looks like the other team or is too close to the opponents'. If that does not fit either, you drive in your side's colour. Team mates in the club's colours change along. Setting: automatic, always the main colours, or rather the second.
+- **The garage shows what you drive:** the live preview in Rocket League showed the preset's colours although your club's were on, and the match preview showed the orange car for away matches.
+- A colour you pick while club colours are on now says that they cover it (car-presets 0.5.8, ingame 0.4.3).
+
+**Fix: in a friend's world your club and overall could be out of date** (PaLeRider, issue 100) *(tests pass; not seen in Rocket League or with two PCs yet)*
+- After training together the menu shows your new overall at once, "Career with ..." in the main menu names your club there and not your friend's, and when days pass quickly your friend's hub gets the last one too (coop 0.6.9, together 0.1.5, ingame 0.4.3).
+
+**Co-op: the log also shows what ran in the first 90 seconds** of a match, now in matches from a friend's queue too (PaLeRider, issue 103). This does not fix the lag at the start yet (coop 0.6.9).
+
 **Free decals: Apex for the Octane** *(released in v0.3.0-beta.32; tests pass)*
 - **A whole animated design of ours, for everybody,** first in the garage among your own decals as soon as you drive the Octane. No code and no download of its own. It can be given to team mates; painting on it is not possible.
 - A plugin of its own (free-decals 0.1.0, new; car-presets 0.5.7), so an update of the garage does not fetch it again.
