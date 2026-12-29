@@ -44,3 +44,6 @@ html.rlc-ingame #office-root :is(.mp-title, .ow-title) { font-size: 46px !import
 html.rlc-ingame #office-root :is(.mp-board, .ft-board, .cu-mp-side, .card) { border: 1.5px solid var(--edge) !important; border-radius: 10px !important; background: var(--glass) !important; }
 html.rlc-ingame #office-root .mp-tile { min-height: 62px; border: 1.5px solid var(--edge) !important; border-radius: 9px !important; background: var(--glass) !important; } html.rlc-ingame #office-root .mp-tile:first-child { border-color: #ffc0a4 !important; background: var(--cta) !important; color: #2b1210 !important; }
 #office-root select, #modal-root select { background: var(--glass-2) !important; color: var(--text) !important; border: 1.5px solid var(--edge) !important; border-radius: 8px !important; } #office-root select option, #modal-root select option { background: #131c2a; color: #fff; }
+
+/* the title one wears, on the first screen and in the squad of the Ranked page (ui/title.js) */
+#ig .ig-worn { display: block; max-width: 560px; font-weight: 550; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -11,14 +11,14 @@ module.exports = function activate(ctx) {
   ig.screens.set("home/root", {
     // the scene stays as it is while the light goes down the list, whatever is selected
     shot: "home",
-    sig: () => JSON.stringify([ig.facts(), ig.groups().map((g) => [g.id, ig.badgeOf(g.tabs)]), ig.entriesSig("root"), ig.day().choices.length, ig.day().busy, ig.day().over, ig.companySig && ig.companySig(), ig.visitingSig && ig.visitingSig(), ig.clubBadge && ig.clubBadge(), ig.clubOn && ig.clubOn()]),
+    sig: () => JSON.stringify([ig.facts(), ig.worn(), ig.groups().map((g) => [g.id, ig.badgeOf(g.tabs)]), ig.entriesSig("root"), ig.day().choices.length, ig.day().busy, ig.day().over, ig.companySig && ig.companySig(), ig.visitingSig && ig.visitingSig(), ig.clubBadge && ig.clubBadge(), ig.clubOn && ig.clubOn()]),
     draw(el) {
       const f = ig.facts();
       if (!f) return;
       const d = ig.day();
       el.append(
         brand(f),
-        h("div", { class: "g-hello", style: { "--i": 1 } }, h("i", null, t(ig.firstDay() ? L("Willkommen,", "Welcome,") : L("Willkommen zurück,", "Welcome back,"))), h("b", null, f.name), h("span", null, t(L("Kämpfe um Titel, klettere im Ranking", "Fight for titles, climb the rankings")))),
+        h("div", { class: "g-hello", style: { "--i": 1 } }, h("i", null, t(ig.firstDay() ? L("Willkommen,", "Welcome,") : L("Willkommen zurück,", "Welcome back,"))), h("b", null, f.name), ig.wornLine() || h("span", null, t(L("Kämpfe um Titel, klettere im Ranking", "Fight for titles, climb the rankings")))),
         menuList(ig.rootItems(f, d), {
           id: "root",
           fit: 10,
