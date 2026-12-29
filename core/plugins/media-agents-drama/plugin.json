@@ -1,0 +1,64 @@
+{
+  "id": "media-agents-drama",
+  "name": "Agents, Sponsors, Media & Merch",
+  "title": {
+    "en": "Agents, Sponsors, Podcasts & Merch",
+    "ru": "Агенты, Спонсоры, Подкасты и Мерч",
+    "de": "Agenten, Sponsoren, Podcasts & Merch"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Progression-driven esports representation and media machine: 3 Agent Archetypes with OVR/follower gating, Package Deal pacts (with betrayal drama), 8 real Clean & Shady Sponsor brands with switching/termination & Apology Videos, invitation-only Scene Podcasts, ShiftPulseRL Transfer Insiders, multi-thesis TwitLonger builder, and Limited Merch/Controller Drops.",
+    "ru": "Реалистичная медийка и представительство с прогрессией: 3 архетипа агентов (берут только сильных или медийных), Пакетная сделка, 8 реальных брендов спонсоров (чистые и серые, смена/разрыв и извинения), подкасты по приглашениям, инсайдеры ShiftPulseRL, конструктор TwitLonger и студия дропов мерча.",
+    "de": "Agenten-Archetypen, Duo-Wechselpakte, 8 echte Sponsoren-Marken, Einladungs-Podcasts, Transfer-Insider, TwitLonger-Builder und Merch-Drops."
+  },
+  "features": [
+    { "en": "3 Agent Archetypes (Family Friend 3%, Diplomat 8%, Super-Agent Shark 15%) courting strong pros & high-OVR free agents", "ru": "3 архетипа агентов (3%, 8%, 15%) — слабых новичков игнорируют, за сильными свободными агентами охотятся", "de": "3 Agenten-Typen mit realistischen OVR-/Follower-Anforderungen" },
+    { "en": "8 distinct Sponsor Brands (Clean & 3x Shady Crypto/Betting) with active contract management, switching, termination & scam crises", "ru": "8 брендов спонсоров (чистые и серые ×3) с управлением контрактами, сменой, разрывом и кризисами скама", "de": "8 Sponsoren-Marken mit Vertragsverwaltung, Wechsel & Kündigung" },
+    { "en": "Invitation-only Scene Podcasts (Chalked Cast, First Touch, Rizzo Show) with reach-scaled clips", "ru": "Подкасты сцены по приглашениям (Chalked Cast, First Touch, Rizzo Show) с реалистичным ростом охватов", "de": "Szene-Podcasts auf Einladung mit realistischer Reichweite" },
+    { "en": "ShiftPulseRL Transfer Insiders (Tier 1/2/Rumor), Fake-News denials & managed bidding-war leaks", "ru": "Инсайдеры трансферов (Tier 1/2/Слух), опровержения «Fake news» и управляемые сливы", "de": "Transfer-Insider mit Dementis & gesteuerten Leaks" },
+    { "en": "Multi-thesis TwitLonger Builder targeting real clubs/teammates with opponent rebuttals", "ru": "Конструктор TwitLonger по реальным клубам и тиммейтам с ответным тредом", "de": "TwitLonger-Builder mit Gegenstatement" },
+    { "en": "Limited Merch & Custom Controller Studio with batch size, pricing tiers & strict pro-club jersey gating", "ru": "Студия дропов мерча и контроллеров с выбором тиража, цены и защитой про-джерси без клуба", "de": "Merch- & Controller-Studio mit Stückzahl- & Preiswahl" }
+  ],
+  "author": "BoostHub MegaPack",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "dependsOn": { "career-sync": "^1.0.0" },
+  "provides": ["media-agents-drama"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "insiders",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Agents & Media", "ru": "Агенты и Медиа", "de": "Agenten & Medien" },
+      "label": { "en": "Transfer insiders", "ru": "Инсайдеры трансферов", "de": "Transfer-Insider" }
+    },
+    {
+      "key": "scamSponsors",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Agents & Media", "ru": "Агенты и Медиа", "de": "Agenten & Medien" },
+      "label": { "en": "Shady sponsors & apology crises", "ru": "Серые спонсоры и кризисы", "de": "Riskante Sponsoren" }
+    },
+    {
+      "key": "podcastCooldownDays",
+      "type": "select",
+      "default": "14",
+      "scope": "save",
+      "section": { "en": "Agents & Media", "ru": "Агенты и Медиа", "de": "Agenten & Medien" },
+      "label": { "en": "Podcast appearance cooldown", "ru": "Частота приглашений на подкасты", "de": "Podcast-Abstand" },
+      "options": [
+        { "value": "7", "label": { "en": "Weekly (7 days)", "ru": "Раз в неделю (7 дн.)", "de": "Wöchentlich (7 Tage)" } },
+        { "value": "14", "label": { "en": "Realistic (14 days)", "ru": "Реалистично (14 дн.)", "de": "Realistisch (14 Tage)" } },
+        { "value": "28", "label": { "en": "Rare (28 days)", "ru": "Редко (28 дн.)", "de": "Selten (28 Tage)" } }
+      ]
+    }
+  ]
+}

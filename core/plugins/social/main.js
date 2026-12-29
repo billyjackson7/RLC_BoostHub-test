@@ -91,7 +91,11 @@ module.exports = function activate(ctx) {
   const modeName = (m) => (Number(m) === 3 ? "3v3" : Number(m) === 1 ? "1v1" : "2v2");
   const say = (x, vars) => (x && typeof x === "object" && !Array.isArray(x) ? tr(x, vars || {}) : String(x || ""));
   /** a message of a conversation as text, in the game's language */
-  const msgText = (m) => L.messageText(m, lang(), tr);
+  const msgText = (m) => {
+    // [MEGAPACK-HOOK: career-sync] support synced contextual DM lines
+    if (m && m.key === "sync" && (m.rawObj || m.rawText)) return m.rawObj ? say(m.rawObj) : String(m.rawText);
+    return L.messageText(m, lang(), tr);
+  };
 
   // ------------------------------------------------------------------ who the user knows
 
@@ -399,9 +403,17 @@ module.exports = function activate(ctx) {
   function answerSocial(state, d, u, p, key) {
     const him = score(p.id, u.id);
     const persona = L.personaOf(p.id);
-    const mood = L.moodFor(key, him, persona);
-    const entry = T.ANSWER[key] && T.ANSWER[key][mood];
-    if (entry) push(state, d, p.id, { by: "them", key: `${key}:${mood}`, v: line(state, d, p.id, "them", entry, `${key}:${mood}:${p.id}:${d.seq}`) });
+    let mood = L.moodFor(key, him, persona);
+    // [MEGAPACK-HOOK: career-sync] override cheerful reply when an active conflict tag exists (teamhouse, school, tryout leak, betrayal)
+    const sync = service("career-sync");
+    const tone = sync && typeof sync.resolveTone === "function" ? safe("sync tone", () => sync.resolveTone(state, p, "boostcord"), null) : null;
+    if (tone && tone.overrideLine && (tone.mood === "hostile" || tone.mood === "icy" || tone.mood === "tense") && key !== "sorry") {
+      mood = "cold";
+      push(state, d, p.id, { by: "them", key: "sync", rawText: tone.overrideLine, tag: tone.primaryTag || "" });
+    } else {
+      const entry = T.ANSWER[key] && T.ANSWER[key][mood];
+      if (entry) push(state, d, p.id, { by: "them", key: `${key}:${mood}`, v: line(state, d, p.id, "them", entry, `${key}:${mood}:${p.id}:${d.seq}`) });
+    }
     const delta = L.effectOf(key, mood);
     if (delta && setting("effects") !== false) ctx.career.relate(p.id, u.id, delta, `messages: ${key}${mood === "yes" || mood === "no" ? " " + mood : ""}`);
     return mood;

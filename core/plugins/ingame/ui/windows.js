@@ -27,7 +27,7 @@ module.exports = function activate(ctx) {
 
   const HEAD = ".pp-head, .club-head";
   const TITLE = "h1, h2, h3, h4, .ev-sechead, .sv-pp-k";
-  const PART = [HEAD, TITLE, ".statchips", ".rv-grid", ".rv-verdict", "table", "select", "input", "textarea", "button", "[data-action]"].join(", ");
+  const PART = [HEAD, TITLE, ".statchips", ".at-grid", ".rv-grid", ".rv-verdict", "table", "select", "input", "textarea", "button", "[data-action]"].join(", ");
   /** the window as a flat list of parts, in its own order */
   function read() {
     const box = modal();
@@ -39,6 +39,14 @@ module.exports = function activate(ctx) {
       if (el.matches(HEAD)) return void out.push({ k: "head", el });
       if (el.matches(TITLE)) return void out.push({ k: "title", text: words(el) });
       if (el.matches(".statchips")) return void out.push({ k: "chips", list: [...el.children].map((c) => ({ value: words(c.querySelector(".v")), label: words(c.querySelector(".k")) })) });
+      // [MEGAPACK-FIX] Player profile attributes (.at-grid): render as structured 0-100 labeled bars instead of flattened text
+      if (el.matches(".at-grid")) {
+        const list = [...el.querySelectorAll(".at-cell")].map((c) => {
+          const val = Math.max(0, Math.min(100, Number(words(c.querySelector("b"))) || 0));
+          return { label: words(c.querySelector("span")), value: val, tip: c.getAttribute("title") || "" };
+        }).filter((a) => a.label);
+        if (list.length) return void out.push({ k: "attrs", list });
+      }
       // the season's review: the manager's word, and a tile for every number with a line under it
       if (el.matches(".rv-verdict")) return void out.push({ k: "quote", text: words(el.firstChild), by: words(el.querySelector("span")) });
       if (el.matches(".rv-grid")) return void out.push({ k: "tiles", list: [...el.children].map((c) => ({ label: words(c.querySelector(".rv-k")), value: words(c.querySelector(".rv-v")), sub: words(c.querySelector(".rv-n")) })) });
@@ -166,6 +174,23 @@ module.exports = function activate(ctx) {
     for (const x of w.parts) {
       if (x.k === "head") lines(headOf(x.el));
       else if (x.k === "chips") lines(h("div", { class: "w-chips" }, x.list.map((c) => h("div", null, h("b", null, c.value), h("small", null, c.label)))));
+      else if (x.k === "attrs") {
+        lines(
+          h(
+            "div",
+            { class: "w-attrs" },
+            x.list.map((a) => {
+              const tier = a.value >= 90 ? "t-elite" : a.value >= 80 ? "t-high" : a.value >= 70 ? "t-mid" : "t-low";
+              return h(
+                "div",
+                { class: ["w-attr", tier], title: a.tip || `${a.label}: ${a.value}/100` },
+                h("div", { class: "w-attr-h" }, h("span", null, a.label), h("b", null, String(a.value))),
+                h("div", { class: "w-attr-bar" }, h("i", { style: `width:${a.value}%` }))
+              );
+            })
+          )
+        );
+      }
       else if (x.k === "quote") lines(h("div", { class: "w-quote" }, h("p", null, x.text), x.by ? h("small", null, x.by) : null));
       else if (x.k === "tiles") {
         right.push(h("div", { class: "g-panel g-glass w-tiles" }, x.list.map((c) => h("div", null, h("small", null, c.label), h("b", null, c.value), c.sub ? h("em", null, c.sub) : null))));

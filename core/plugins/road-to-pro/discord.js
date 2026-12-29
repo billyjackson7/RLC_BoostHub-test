@@ -948,6 +948,8 @@ function warm(r, name, delta) {
   else {
     const f = ((r.friendMeta ||= {})[name] ||= { since: r.day, chem: 50, talks: 0 });
     f.chem = clamp(f.chem ?? 50);
+    // [MEGAPACK-HOOK: career-sync] propagate RtP Discord chemistry change back to core relations
+    if (typeof r._syncWarm === "function" && n) try { r._syncWarm(name, n); } catch {}
   }
   return n;
 }
@@ -975,7 +977,7 @@ function joinStack(r, target) {
   );
 }
 
-function handleAction(r, q, members = [], events = []) {
+function handleAction(r, q, members = [], events = [], syncCtx = null) {
   const byName = (name) => (members || []).find((m) => m && m.name.toLowerCase() === String(name || "").toLowerCase());
   const homeReg = String(r.region || "EU").toLowerCase();
 
@@ -1067,7 +1069,12 @@ function handleAction(r, q, members = [], events = []) {
     post(r, "@" + target.name, text, r.name);
     const rand = seeded(`ft:${r.day}:${target.name}:${r.feed.length}:${q.promptId || ""}`);
     let chosen = q.promptId ? Dialogue.getFreeTalkReply(q.promptId, r.usedReplies, rand) : null;
-    if (!chosen) {
+    // [MEGAPACK-HOOK: career-sync] reflect active world conflicts (teamhouse fight, school missed scrim, tryout leak, betrayal) in RtP Discord DMs
+    const syncTone = syncCtx && typeof syncCtx.resolveTone === "function" ? syncCtx.resolveTone(target.name) : null;
+    const isConflict = !!(syncTone && syncTone.overrideLine && (syncTone.mood === "hostile" || syncTone.mood === "icy" || syncTone.mood === "tense"));
+    if (isConflict) {
+      chosen = { key: `sync:${syncTone.primaryTag || "conflict"}`, txt: syncTone.overrideLine };
+    } else if (!chosen) {
       const generic = [
         "haha fr bro, always good catching up with u",
         "100% man, let me know whenever u wanna hop in a ranked party",
@@ -1084,9 +1091,11 @@ function handleAction(r, q, members = [], events = []) {
     post(r, "@" + target.name, chosen.txt, target.name);
     const cur = (r.friendMeta[target.name] ||= { since: r.day, chem: 50, talks: 0 });
     cur.talks = (cur.talks || 0) + 1;
-    warm(r, target.name, cur.talks <= 12 ? 3 : 1);
-    if (r.stack.includes(target.name)) warm(r, "", 1);
-    return { ok: true, reply: chosen.txt, chem: cur.chem };
+    if (!isConflict) {
+      warm(r, target.name, cur.talks <= 12 ? 3 : 1);
+      if (r.stack.includes(target.name)) warm(r, "", 1);
+    }
+    return { ok: true, reply: chosen.txt, chem: cur.chem, conflict: isConflict };
   }
 
   if (q.type === "groupPost") {
@@ -1233,7 +1242,13 @@ function handleAction(r, q, members = [], events = []) {
     const mmrDiff = (Number(ms.mmr2 || m.mmr2 || m.mmr) || 1450) - (Number(r.mmr2 || r.mmr) || 1450);
     let status = "testing";
     let reply;
-    if (chem >= 68 && mmrDiff < 160) {
+    // [MEGAPACK-HOOK: career-sync] never give cheerful "100% locked in" reply when synced chemistry or active conflict is bad
+    const syncTone = syncCtx && typeof syncCtx.resolveTone === "function" ? syncCtx.resolveTone(name) : null;
+    if (syncTone && syncTone.overrideLine && (syncTone.mood === "hostile" || syncTone.mood === "icy" || syncTone.mood === "tense")) {
+      status = "wandering";
+      const shownChem = Number.isFinite(Number(syncTone.rtpChemEquivalent)) ? Math.min(chem, Math.round(Number(syncTone.rtpChemEquivalent))) : chem;
+      reply = `${syncTone.overrideLine} (${shownChem}% chem)`;
+    } else if (chem >= 68 && mmrDiff < 160) {
       status = "locked";
       reply = `100% locked in long-term with u bro. chem is great (${chem}%) and i genuinely think we can push into D-Tier & RLCS Opens together.`;
     } else if (chem < 42 || mmrDiff >= 190) {

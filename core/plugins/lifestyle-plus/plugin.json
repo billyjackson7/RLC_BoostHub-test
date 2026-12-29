@@ -1,0 +1,59 @@
+{
+  "id": "lifestyle-plus",
+  "name": "Lifestyle Plus & Trophy Room",
+  "title": {
+    "en": "Lifestyle+, Ventures & Trophy Room",
+    "ru": "Лайфстайл+, Бизнес и Трофейная",
+    "de": "Lifestyle+, Business & Trophäenraum"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Turns owned homes, cars, watches, and wealth into active career gameplay: host parties & home bootcamps affecting all attendees, car vlogs & rookie gifts, LAN tunnel fits, 4 real businesses with conflicts of interest, regional youth talent grants, and an interactive Trophy Room museum.",
+    "ru": "Превращает дома, тачки, часы и капитал в активный геймплей: вечеринки и буткемпы дома с эффектами на всех участников, влоги в авто и подарки новичкам, выходы в тоннеле LAN, 4 реальных бизнеса, гранты родному региону и интерактивная Трофейная комната.",
+    "de": "Macht Häuser, Autos, Uhren und Vermögen spielbar: Partys & Home-Bootcamps für alle Teilnehmer, Auto-Vlogs, LAN-Outfits, 4 echte Unternehmen, Jugendförderung und Trophäenraum."
+  },
+  "features": [
+    { "en": "Home parties, BBQs & home bootcamps affecting every attendee's chemistry, morale, fitness & form", "ru": "Вечеринки, барбекю и домашние буткемпы с баффами и дебаффами для всех участников", "de": "Home-Partys, BBQs & Bootcamps mit Effekten für alle Teilnehmer" },
+    { "en": "Car vlogs, LAN hypercar arrivals (with 0-3 sweep backlash), and gifting a car to a young teammate", "ru": "Влоги в авто, приезд на LAN на гиперкаре и подарок машины молодому тиммейту", "de": "Auto-Vlogs, Hypercar-Auftritte und Auto-Geschenke an Rookies" },
+    { "en": "Pre-LAN Tunnel Fit choices (Luxury / Own Merch / Org Hoodie)", "ru": "Выбор образа «Выход в тоннеле» перед каждым LAN (Люкс / Свой мерч / Худи орги)", "de": "LAN-Tunnel-Outfits (Luxus / Eigener Merch / Org-Hoodie)" },
+    { "en": "Four real businesses (Esports Café, Peripherals Brand, Bootcamp Center, Tier-2 Org Stake)", "ru": "Четыре реальных бизнеса (Киберклуб, Бренд девайсов, Буткемп-центр, Доля в тир-2 орге)", "de": "Vier echte Geschäfte (Esports-Café, Peripherie, Bootcamp-Zentrum, Tier-2-Anteil)" },
+    { "en": "Regional youth grants spawning stronger home-nation talents + Nation Ambassador status", "ru": "Гранты родному региону, усиливающие регенов твоей страны + статус Амбассадора", "de": "Regionale Jugendförderung für stärkere Talente + Botschafter-Status" },
+    { "en": "Interactive Trophy Room museum: trophies, club jersey wall, YouTube/Twitch showcase & Pick'Em coins", "ru": "Интерактивная Трофейная комната: кубки, стена джерси, кнопки YouTube/Twitch и монеты Pick'Em", "de": "Trophäenraum: Pokale, Trikotwand, Media-Vitrine & Pick'Em-Münzen" }
+  ],
+  "author": "BoostHub MegaPack",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "dependsOn": { "career-sync": "^1.0.0" },
+  "provides": ["lifestyle-plus"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "parties",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Lifestyle+", "ru": "Лайфстайл+", "de": "Lifestyle+" },
+      "label": { "en": "Home parties & bootcamps", "ru": "Вечеринки и домашние буткемпы", "de": "Home-Partys & Bootcamps" }
+    },
+    {
+      "key": "businesses",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Lifestyle+", "ru": "Лайфстайл+", "de": "Lifestyle+" },
+      "label": { "en": "Real business ventures", "ru": "Реальные бизнес-проекты", "de": "Echte Unternehmen" }
+    },
+    {
+      "key": "regionalGrants",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Lifestyle+", "ru": "Лайфстайл+", "de": "Lifestyle+" },
+      "label": { "en": "Regional youth grants", "ru": "Инвестиции в родной регион", "de": "Jugendförderung" }
+    }
+  ]
+}

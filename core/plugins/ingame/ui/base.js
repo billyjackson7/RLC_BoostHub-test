@@ -80,12 +80,24 @@ module.exports = function activate(ctx) {
     const id = safe(() => RLC.career.ident(), null) || (known && known.who === who ? known.id : {});
     if (id.name) known = { who, id };
     const mine = team(c, c.userTeamId);
+    const me = c.mode === "player" ? list(c.players).find((p) => p && (p.id === c.userPlayerId || p.isUser)) || null : null;
+    const isFa = !!(mine && mine.rlcFreeAgent);
+    // Live career snapshot ALWAYS beats stale DOM ident (fixes Free Agent / OVR 50 lingering right after club signing!)
+    const rb = me && me.roadBadge;
+    const liveClub = mine && !isFa ? mine.name : (rb && rb.club) || (mine && mine.name) || id.club || "";
+    const liveOvr =
+      me
+        ? isFa && rb && rb.unlocked === false
+          ? rb.estLabel || "UNRATED"
+          : String(Math.round(Number(me.rating) || 0) || id.ovr || "")
+        : id.ovr || "";
+    const liveCrest = mine && !isFa ? logo(mine) || id.logo : id.logo || logo(mine);
     return {
-      name: id.name || "",
-      ovr: id.ovr || "",
-      club: id.club || mine.name || "",
-      tag: mine.tag || mine.abbrev || mine.short || mine.name || "",
-      crest: id.logo || logo(mine),
+      name: (me && me.name) || id.name || "",
+      ovr: liveOvr,
+      club: liveClub,
+      tag: mine.tag || mine.abbrev || mine.short || liveClub || "",
+      crest: liveCrest,
       avatar: c.profile && typeof c.profile.avatar === "string" ? c.profile.avatar : "",
       player: c.mode === "player",
       date: date(c.currentDate),

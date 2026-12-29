@@ -1,6 +1,6 @@
 /* the panel of L2 (the same menu, from the left, over the scene), the light on the edge, and pages of the hub that
    have no build of their own yet */
-#ig-scrim { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .3s; background: linear-gradient(180deg, rgba(9, 14, 26, .66), rgba(9, 14, 26, .74)); }
+#ig-scrim { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .3s; background: linear-gradient(180deg, rgba(9, 14, 26, .48), rgba(9, 14, 26, .56)); }
 html:is(.ig-page, .ig-window) #ig-scrim { opacity: 1; }
 html.ig-window :is(.ig-top, .ig-hints, .ig-frame-head) { display: none !important; }
 .ig-frame-head .g-chip { margin-top: 16px; } .ig-frame-head h1 { font-size: 50px; } .ig-frame-head { top: 30px; } .ig-frame-head p { margin-top: 6px; font-size: 18px; }

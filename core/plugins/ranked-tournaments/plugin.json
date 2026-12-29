@@ -1,0 +1,65 @@
+{
+  "id": "ranked-tournaments",
+  "name": "Ranked Tournaments",
+  "title": {
+    "en": "Ranked Tournaments",
+    "ru": "Ранкед-турниры",
+    "de": "Ranked-Turniere"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Authentic hourly Rocket League Ranked Tournaments (2v2, 3v3, Heatseeker) with independent Tournament MMR, real XX:00 schedule synced to Host clock in Co-op/Multiplayer, 32-team brackets (Bo3 Semis/Finals), season-synced colored titles (S26 Pink SSL, Red GC, Lime), and rare pro/creator fame & SSL org scouting.",
+    "ru": "Настоящие почасовые Ранкед-турниры Rocket League (2v2, 3v3, Heatseeker) с независимым Tournament MMR, расписанием строго в XX:00 (по времени хоста в Co-op), сетками на 32 команды (Bo3 полуфинал и финал), окрашенными титулами по сезону (розовый SSL, красный GC, зелёный), редкими коллабами и скаутингом орг.",
+    "de": "Stündliche Rocket League Ranked-Turniere (2v2, 3v3, Heatseeker) mit eigenem Turnier-MMR, festem XX:00-Zeitplan, 32-Team-Bracket, farbigen Saison-Titeln und Co-op-Sync."
+  },
+  "author": "BoostHub MegaPack",
+  "license": "MIT",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "styles": ["style.css"],
+  "provides": ["ranked-tournaments"],
+  "requires": ["ranked"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "label": { "en": "Enable Ranked Tournaments", "ru": "Включить Ранкед-турниры", "de": "Ranked-Turniere aktivieren" },
+      "description": {
+        "en": "Adds scheduled hourly 2v2, 3v3 and Heatseeker tournaments directly inside the Ranked Play tab.",
+        "ru": "Добавляет почасовые турниры 2v2, 3v3 и Heatseeker прямо во вкладку Ranked.",
+        "de": "Fügt stündliche 2v2-, 3v3- und Heatseeker-Turniere direkt im Ranked-Tab hinzu."
+      }
+    },
+    {
+      "key": "scheduleMode",
+      "type": "select",
+      "default": "hourly",
+      "label": { "en": "Tournament Start Interval", "ru": "Интервал старта турниров", "de": "Turnier-Startintervall" },
+      "description": {
+        "en": "Strict hourly at XX:00 (like real Rocket League, synced to Host clock in Co-op), or every 15 minutes for faster solo testing.",
+        "ru": "Строго раз в час в XX:00 (как в реальной Rocket League, в Co-op по часам хоста) или каждые 15 минут для быстрого теста.",
+        "de": "Streng stündlich um XX:00 (wie im echten Rocket League) oder alle 15 Minuten."
+      },
+      "options": [
+        { "value": "hourly", "label": { "en": "Hourly at XX:00 (Real RL)", "ru": "Каждый час в XX:00 (Как в RL)", "de": "Stündlich um XX:00 (Echtes RL)" } },
+        { "value": "15min", "label": { "en": "Every 15 minutes (Fast)", "ru": "Каждые 15 минут (Быстрый)", "de": "Alle 15 Minuten (Schnell)" } }
+      ]
+    },
+    {
+      "key": "heatseekerMmr",
+      "type": "boolean",
+      "default": false,
+      "label": { "en": "Heatseeker changes Tournament MMR", "ru": "Heatseeker меняет Tournament MMR", "de": "Heatseeker ändert Turnier-MMR" },
+      "description": {
+        "en": "Off (Real RL): Heatseeker awards full Season Rank Titles and colored 3-win progress without altering Tournament MMR. On: Heatseeker also adjusts Tournament MMR.",
+        "ru": "Выкл (как в реальной RL): Heatseeker выдаёт полные титулы и прогресс на цветной титул, не меняя Tournament MMR. Вкл: также меняет Tournament MMR.",
+        "de": "Aus (Echtes RL): Heatseeker gibt volle Saison-Titel ohne Turnier-MMR-Änderung."
+      }
+    }
+  ]
+}

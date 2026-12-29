@@ -555,7 +555,7 @@ module.exports = function pages(ctx) {
         "section",
         { class: "rp-card grow" },
         h("div", { class: "rp-card-h" }, h("h3", null, T("Kader", "Squad"))),
-        scroller("squad", "", c.mates.map((m) => h("button", { class: "rp-tr squad", "data-focus-key": "rp/squad/" + m.id, onclick: () => road.player(m.name) }, avatarEl(road.memberOf(m.name) || { name: m.name, playerId: m.id }, 40), h("b", null, m.name), h("span", { class: "dim" }, m.starts ? T("Stammspieler", "Starter") : T("Reserve", "Reserve")), h("b", { class: "num" }, String(m.ovr)))))
+        scroller("squad", "", c.mates.map((m) => h("button", { class: ["rp-tr squad", m.isUser && "me"], "data-focus-key": "rp/squad/" + m.id, onclick: () => !m.isUser && road.player(m.name) }, avatarEl(road.memberOf(m.name) || { name: m.name, playerId: m.id }, 40), h("b", null, m.isUser ? `${m.name} (${T("Du", "You")})` : m.name), h("span", { class: "dim" }, m.starts ? T("Stammspieler", "Starter") : T("Reserve", "Reserve")), h("b", { class: "num" }, String(m.ovr)))))
       ),
       h(
         "div",
@@ -643,7 +643,7 @@ module.exports = function pages(ctx) {
 
   function offersView(v, b) {
     const list = b.offers, trial = trialCard(v);
-    const ROWS = [["kind", L("Was es ist", "What it is")], ["sure", L("Sicher", "Guaranteed")], ["bonus", L("Bonus", "Bonus")], ["role", L("Rolle", "Role")], ["term", L("Laufzeit", "Term")], ["who", L("Wer mitkommt", "Who comes along")], ["duty", L("Bedingung", "Condition")], ["orgless", L("Cups ohne Organisation", "Cups without an organisation")]];
+    const ROWS = [["kind", L("Was es ist", "What it is")], ["evalOvr", L("Club-Einschätzung (OVR)", "Club OVR Evaluation")], ["sure", L("Sicher", "Guaranteed")], ["bonus", L("Bonus", "Bonus")], ["role", L("Rolle", "Role")], ["term", L("Laufzeit", "Term")], ["who", L("Wer mitkommt", "Who comes along")], ["duty", L("Bedingung", "Condition")], ["orgless", L("Cups ohne Organisation", "Cups without an organisation")]];
     const cells = `190px repeat(${list.length}, minmax(180px, 1fr))`;
     return h(
       "div",

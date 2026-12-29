@@ -120,7 +120,19 @@ function ownPlan(r, date) {
   const year = (d) => Number(String(d).slice(0, 4)) - (String(d).slice(5, 7) >= "10" ? 0 : 1);
   const y = year(date), season = 1 + Math.max(0, y - year(r.since || date));
   const on = (md) => `${md >= "10" ? y : y + 1}-${md}`;
-  const ev = (kind, mode, split, index, md, days, label) => ({ season, kind, mode, split, index, ...(label ? { name: label } : {}), start: on(md), end: addDays(on(md), days - 1) });
+  const ev = (kind, mode, split, index, md, days, label) => {
+    const mainStart = on(md);
+    const mainEnd = addDays(mainStart, days - 1);
+    // Authentic RLCS 2026 3v3 Open: 2 consecutive weekends (10 calendar days, 6 match days):
+    // Weekend 1 (Fri-Sun, start..+2d): Open Bracket Double Elim (Top 512->256->32) & Top 32 Swiss (-> Top 16)
+    // Mon-Thu (+3d..+6d): Official Off-Days (no matches)
+    // Weekend 2 (Fri-Sun, +7d..+9d): Top 16 GSL Groups -> Top 8 Playoffs -> Top 6 Semifinals & Grand Final
+    if (kind === "open" && mode === 3) {
+      const qualStart = addDays(mainStart, -7);
+      return { season, kind, mode, split, index, start: mainStart, end: mainEnd, qualStart, qualEnd: addDays(qualStart, 2), mainStart, mainEnd };
+    }
+    return { season, kind, mode, split, index, ...(label ? { name: label } : {}), start: mainStart, end: mainEnd };
+  };
   const events = [
     ev("open", 3, 1, 1, "11-14", 3), ev("open", 3, 1, 2, "01-16", 3), ev("open", 3, 1, 3, "01-30", 3), ev("major", 3, 1, 1, "02-19", 5, "Boston Major"),
     ev("open", 3, 2, 4, "03-27", 3), ev("open", 3, 2, 5, "04-10", 3), ev("open", 3, 2, 6, "04-24", 3), ev("major", 3, 2, 2, "05-20", 5, "Paris Major"),
@@ -145,7 +157,14 @@ function sync(r, state) {
   const season = Number(state.season) || 1;
   const events = list.map((e) => {
     const numbered = e.kind === "open" || e.kind === "major";
-    return { season, kind: e.kind, mode: 3, split: numbered ? e.split : undefined, index: numbered ? e.index : 0, ...(e.kind === "major" && e.name ? { name: e.name } : {}), start: e.startDate, end: e.endDate || e.startDate };
+    const mainStart = e.startDate;
+    const mainEnd = e.endDate || e.startDate;
+    if (e.kind === "open") {
+      // Authentic 2-weekend / 10-calendar-day RLCS Open: Weekend 1 Qualifiers (-7d..-5d), Mon-Thu off (-4d..-1d), Weekend 2 Main Event (start..end)
+      const qualStart = addDays(mainStart, -7);
+      return { season, kind: e.kind, mode: 3, split: e.split, index: e.index, start: mainStart, end: mainEnd, qualStart, qualEnd: addDays(qualStart, 2), mainStart, mainEnd };
+    }
+    return { season, kind: e.kind, mode: 3, split: numbered ? e.split : undefined, index: numbered ? e.index : 0, ...(e.kind === "major" && e.name ? { name: e.name } : {}), start: mainStart, end: mainEnd };
   });
   const home = String(r.region || "EU").toLowerCase();
   for (const e of state.duels?.season === season ? state.duels.events || [] : []) {
@@ -218,6 +237,23 @@ function phasesOf(e, byes = []) {
     { type: "rec", name: "Group Stage", win: 2, loss: 2, groups: 2, place: [12, 16] },
     playoffs,
   ];
+}
+
+/** Authentic 2-weekend match day date for a 3v3 RLCS Open stage (Weekend 1: Fri-Sun Open & Swiss, Mon-Thu off, Weekend 2: Fri-Sun Groups, Playoffs, Finals). */
+function stageDate(e, stageIdx) {
+  if (!e || e.kind !== "open" || e.mode !== 3 || !e.qualStart || !e.mainStart) return e?.start || null;
+  const idx = Math.max(0, Number(stageIdx) || 0);
+  if (idx === 0) return e.qualStart; // Weekend 1 (Fri-Sat, -7d): Open Bracket Double Elim -> Top 32
+  if (idx === 1) return addDays(e.qualStart, 2); // Weekend 1 (Sun, -5d): Top 32 Swiss Stage -> Top 16
+  if (idx === 2) return e.mainStart; // Weekend 2 (Fri, 0d): Top 16 GSL Group Stage -> Top 8
+  if (idx === 3) return addDays(e.mainStart, 1); // Weekend 2 (Sat, +1d): Top 8 Playoffs
+  return e.mainEnd || e.end || addDays(e.mainStart, 2); // Weekend 2 (Sun, +2d): Top 6 Semifinals & Grand Final
+}
+
+/** True during the Mon-Thu off-days between Weekend 1 Qualifiers and Weekend 2 Main Event. */
+function isOffDay(e, date) {
+  if (!e || e.kind !== "open" || e.mode !== 3 || !e.qualEnd || !e.mainStart || !date) return false;
+  return date > e.qualEnd && date < e.mainStart;
 }
 
 // ------------------------------------------------------------------ points and places
@@ -838,7 +874,7 @@ function convert(r, season) {
 }
 
 module.exports = {
-  scheduled, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, prizeSplit, lcqRegions, convert, stagesOf, isRlcs,
+  scheduled, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, prizeSplit, lcqRegions, convert, stagesOf, stageDate, isOffDay, isRlcs,
   adopt: Bracket.adopt, lastLife: Bracket.lastLife, possible: Bracket.possible, opponent: Bracket.opponent, over: Bracket.over, teamOf: Bracket.teamOf, alive: Bracket.alive, open: Bracket.open, placeOf: Bracket.placeOf, roundNow: Bracket.roundNow, isHuman: Bracket.isHuman,
   onward: (t, e) => Bracket.settle(t, seedOf(t, e)),
 };

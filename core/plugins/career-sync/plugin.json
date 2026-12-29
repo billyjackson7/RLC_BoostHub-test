@@ -1,0 +1,124 @@
+{
+  "id": "career-sync",
+  "name": "Career Sync Bus",
+  "title": {
+    "en": "World Sync & Drama Engine",
+    "ru": "Единый синхронизатор мира",
+    "de": "Welt-Sync & Drama-Engine"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Unified synchronization bus keeping chemistry, relationships, active conflicts, NPC loyalty archetypes, and tactical modifiers strictly consistent across Boostcord, Road to Pro Discord, Y, squad cards, commentators, and RLBot tuning.",
+    "ru": "Единая шина синхронизации: химия, отношения, конфликты, архетипы лояльности NPC и тактические модификаторы мгновенно синхронизируются между Boostcord, Road to Pro Discord, Y, карточками состава, комментаторами и ботами.",
+    "de": "Einheitlicher Sync-Bus für Chemie, Beziehungen, Konflikte, NPC-Loyalität und Bot-Taktiken über Boostcord, Road to Pro Discord, Y, Kaderkarten und Kommentatoren."
+  },
+  "features": [
+    {
+      "en": "Bidirectional chemistry sync between core relations (-100..+100) and Road to Pro Discord (0..100)",
+      "ru": "Двусторонняя синхронизация химии между ядром (-100..+100) и Road to Pro Discord (0..100)",
+      "de": "Beidseitiger Chemie-Abgleich zwischen Kernbeziehungen und Road to Pro Discord"
+    },
+    {
+      "en": "Contextual conflict tone resolver across Boostcord, Discord, and Y",
+      "ru": "Контекстный резолвер тона ответов при ссорах в тимхаусе, школе, трайаутах и пактах",
+      "de": "Kontextabhängiger Antwortton bei Konflikten in Boostcord, Discord und Y"
+    },
+    {
+      "en": "Persistent NPC loyalty archetypes (Loyal, Situational, Rat) driving transfer & tryout AI",
+      "ru": "Постоянные архетипы лояльности NPC (Верный, Ситуативный, Крыса) для ИИ трайаутов и трансферов",
+      "de": "Feste NPC-Loyalitätsprofile (Loyal, Situativ, Opportunist) für Transfers und Tryouts"
+    },
+    {
+      "en": "Global Drama Intensity control (Calm / Realistic / Chaotic) and Championship Broadcast OS motion kit",
+      "ru": "Глобальная настройка интенсивности драм (Спокойно / Реализм / Хаос) и дизайн-система Broadcast OS",
+      "de": "Globale Drama-Intensität (Ruhig / Realistisch / Chaotisch) und Broadcast-OS-Motion-Kit"
+    }
+  ],
+  "author": "BoostHub MegaPack",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "styles": ["style.css"],
+  "provides": ["career-sync"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "dramaIntensity",
+      "type": "select",
+      "default": "realistic",
+      "scope": "save",
+      "section": { "en": "MegaPack Sync", "ru": "Синхронизация MegaPack", "de": "MegaPack Sync" },
+      "label": { "en": "Drama & crisis frequency", "ru": "Частота драм и форс-мажоров", "de": "Häufigkeit von Dramen" },
+      "description": {
+        "en": "Controls how often backstage events, teamhouse clashes, secret tryouts, and org crises occur.",
+        "ru": "Управляет частотой закулисных событий, конфликтов в тимхаусе, тайных трайаутов и кризисов орг.",
+        "de": "Steuert, wie oft Backstage-Ereignisse, Teamhaus-Konflikte und Org-Krisen auftreten."
+      },
+      "options": [
+        { "value": "calm", "label": { "en": "Calm (0.5x)", "ru": "Спокойно (0.5x)", "de": "Ruhig (0.5x)" } },
+        { "value": "realistic", "label": { "en": "Realistic (1.0x)", "ru": "Реалистично (1.0x)", "de": "Realistisch (1.0x)" } },
+        { "value": "chaotic", "label": { "en": "Chaotic (1.65x)", "ru": "Хаотично (1.65x)", "de": "Chaotisch (1.65x)" } }
+      ]
+    },
+    {
+      "key": "syncDiscord",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "MegaPack Sync", "ru": "Синхронизация MegaPack", "de": "MegaPack Sync" },
+      "label": { "en": "Sync Boostcord & Road to Pro Discord", "ru": "Синхронизировать Boostcord и RtP Discord", "de": "Boostcord & RtP Discord abgleichen" },
+      "description": {
+        "en": "Mirrors all chemistry and conflict changes instantly between core relations and Road to Pro Discord.",
+        "ru": "Мгновенно отражает изменения химии и конфликтов между ядром карьеры и Road to Pro Discord.",
+        "de": "Spiegelt Chemie- und Konfliktänderungen sofort zwischen Kern und Road to Pro Discord."
+      }
+    },
+    {
+      "key": "contextReplies",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "MegaPack Sync", "ru": "Синхронизация MegaPack", "de": "MegaPack Sync" },
+      "label": { "en": "Conflict-aware NPC replies", "ru": "Контекстные ответы NPC при ссорах", "de": "Konfliktbewusste NPC-Antworten" },
+      "description": {
+        "en": "NPCs reference active teamhouse fights, school absences, leaked tryouts, and betrayed pacts in chats.",
+        "ru": "NPC учитывают ссоры в тимхаусе, пропуски скримов из-за школы, сливы трайаутов и предательства в чатах.",
+        "de": "NPCs reagieren in Chats direkt auf Teamhaus-Streit, verpasste Scrims oder Tryout-Leaks."
+      }
+    },
+    {
+      "key": "syncBotBehavior",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "MegaPack Sync", "ru": "Синхронизация MegaPack", "de": "MegaPack Sync" },
+      "label": { "en": "Sync tactics & momentum to bots", "ru": "Передавать тактику и моментум ботам", "de": "Taktik & Momentum an Bots senden" },
+      "description": {
+        "en": "Allows Meta Eras, Race Engineer pit-stops, Playstyle Synergy, and Series Momentum to affect bot tuning.",
+        "ru": "Позволяет смене эпох, пит-стопам инженера, синергии стилей и моментуму серии влиять на ботов.",
+        "de": "Überträgt Meta-Ären, Renningenieur-Anweisungen, Spielstil-Synergie und Serien-Momentum auf Bots."
+      }
+    },
+    {
+      "key": "autoPostMode",
+      "type": "select",
+      "default": "all",
+      "scope": "save",
+      "section": { "en": "MegaPack Sync", "ru": "Синхронизация MegaPack", "de": "MegaPack Sync" },
+      "label": { "en": "Auto-post career actions on Y", "ru": "Авто-посты действий на Y", "de": "Auto-Posts auf Y" },
+      "description": {
+        "en": "Control whether career actions (sponsors, vlogs, drops, hype) automatically publish on your Y profile.",
+        "ru": "Контроль авто-публикаций на твоей странице Y после действий (спонсоры, влоги, мерч, хайп).",
+        "de": "Steuert, ob Karriere-Aktionen automatisch auf deinem Y-Profil gepostet werden."
+      },
+      "options": [
+        { "value": "all", "label": { "en": "All Career Actions", "ru": "Все действия", "de": "Alle Aktionen" } },
+        { "value": "major", "label": { "en": "Major Milestones Only", "ru": "Только крупные события", "de": "Nur Meilensteine" } },
+        { "value": "manual", "label": { "en": "Manual Only (No Auto-Posts)", "ru": "Только вручную (без авто-постов)", "de": "Nur manuell" } }
+      ]
+    }
+  ]
+}

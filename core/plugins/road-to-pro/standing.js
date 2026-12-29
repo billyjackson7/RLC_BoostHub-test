@@ -175,15 +175,16 @@ function evaluateForClub(r, clubKey, peers = []) {
   const mmr3 = Number(r.mmr3) || 0;
   const bestTeamMmr = Math.max(mmr2, mmr3 || mmr2);
 
-  // Raw skill signal from MMR (1100 ~ 44 OVR, 1500 GC1 ~ 57 OVR, 1750 GC3 ~ 64 OVR, 2000 SSL ~ 71 OVR, 2250 SSL ~ 78 OVR)
-  let raw = 44 + Math.max(0, bestTeamMmr - 1100) * 0.0295;
+  // Raw skill signal from MMR (1100 ~ 42 OVR, 1500 GC1 ~ 53 OVR, 1620 GC2 ~ 57 OVR, 1750 GC3 ~ 61 OVR, 2000 SSL ~ 69 OVR, 2250 SSL ~ 76 OVR)
+  let raw = 42 + Math.max(0, bestTeamMmr - 1100) * 0.0285;
   if (mmr1 >= 1150) raw += Math.min(2.5, (mmr1 - 1150) / 140);
 
-  // Stability & 6Mans & Grassroots bonuses
-  const sixBonus = { E: 0, D: 0.5, C: 1.5, B: 3, A: 4.5, X: 5.2, S: 6 }[r.six?.rank || r.sixRank || "E"] || 0;
+  // Stability, 6Mans, Grassroots & light capped training nudge (training helps slightly without cheesing!)
+  const sixBonus = { E: 0, D: 0.5, C: 1.5, B: 3, A: 4.5, X: 5.5, S: 6.5 }[r.six?.rank || r.sixRank || "E"] || 0;
   const gBonus = Math.min(3.5, (r.gWins || 0) * 1.1);
   const stability = Math.min(2.5, Number(r.consistency) || 0);
-  let estimated = raw + sixBonus + gBonus + stability;
+  const trainNudge = Math.min(2.5, Math.max(0, Number(r.trainingEstBonus) || 0));
+  let estimated = raw + sixBonus + gBonus + stability + trainNudge;
 
   // Proven tournament record unlocks higher ceiling beyond pure ranked anchoring
   const provenTier = Number(r.provenTier) || 0; // 0=none, 1=D, 2=C, 3=B, 4=A(RLCS), 5=S
@@ -205,8 +206,14 @@ function evaluateForClub(r, clubKey, peers = []) {
     estimated = Math.min(estimated + provenBonus * 0.45, 75 + provenBonus);
   }
 
-  // Per-club scout variance (-3 .. +3)
-  const variance = Math.round((rand() * 6 - 3) * 10) / 10;
+  // Per-club / per-scout variance: wide disagreement (±5.5 OVR -> up to ~10 OVR spread!) when film is sparse,
+  // tightening naturally as you build real 6Mans & tournament tape!
+  const totalGames =
+    (Number(r.rankedGamesPlayed) || 0) +
+    (r.six?.totalPlayed ?? ((r.six?.wins || 0) + (r.six?.losses || 0))) +
+    (r.cupGames ?? (r.archive || []).reduce((n, x) => n + (x.rounds?.length || 0), 0));
+  const spread = totalGames < 8 ? 5.5 : totalGames < 20 ? 4.0 : 2.8;
+  const variance = Math.round((rand() * (spread * 2) - spread) * 10) / 10;
 
   // Selective potential spotting: hot ranked streak, debut G-Tier win, or carry performance
   const qualifiesForPotential = (r.rankedStreak || 0) >= 5 || !!r.debutGWin || !!r.carryFlag;

@@ -1,0 +1,65 @@
+{
+  "id": "live-meta-politics",
+  "name": "Live Match HUD, Fantasy & RLCS Politics",
+  "title": {
+    "en": "Momentum, Pick'Em, Live Bounties & Politics",
+    "ru": "Моментум, Pick'Em, Живые Баунти и Политика",
+    "de": "Momentum, Pick'Em, Live-Bounties & Politik"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Live in-match excitement and world-scale endgame systems: Bo5/Bo7 Series Momentum & Reverse Sweep with Tactical Timeout, 50/50 All-Star Voting & Snubbed drama, Major/Worlds Pick'Em & Fantasy RLCS, live BakkesMod ctx.rl Micro-Bounties (Twitch donations, Scout Watch, Sponsor quests), Media Org Co-Owner, and RLCS Players Association reform voting.",
+    "ru": "Живой адреналин в матчах и эндгейм-системы: Моментум и Reverse Sweep в Bo5/Bo7 с тайм-аутом, голосование All-Star 50/50, Pick'Em и Fantasy RLCS, живые микро-баунти в Rocket League через ctx.rl (Twitch-донаты, Скаут на трибуне, Спонсорские квесты), Совладелец медийной орги и Совет Игроков RLCS.",
+    "de": "Serien-Momentum & Reverse Sweep mit Timeout, All-Star 50/50 Voting, Pick'Em & Fantasy RLCS, Live ctx.rl Micro-Bounties, Media-Org-Mitinhaber und Spielerrat-Reformen."
+  },
+  "features": [
+    { "en": "Live Bo5/Bo7 Momentum gauge (-100..+100), Reverse Sweep buff & 1 Tactical Timeout per series", "ru": "Шкала Моментума в Bo5/Bo7, эффект Reverse Sweep и 1 тактический тайм-аут за серию", "de": "Bo5/Bo7 Momentum-Anzeige, Reverse Sweep & 1 Taktik-Timeout" },
+    { "en": "All-Star 50/50 Voting (Fans vs Pros/Coaches), social campaign & Snubbed slot drama", "ru": "Голосование All-Star 50/50 (фанаты vs про) и скандал «Украденный слот»", "de": "All-Star 50/50 Voting & Snubbed-Kontroverse" },
+    { "en": "Official Major/Worlds Pick'Em (coins to Trophy Room), Fantasy RLCS card & playable Fantasy roster", "ru": "Официальный Pick'Em (монеты в Трофейную), карточка Fantasy RLCS и свой Fantasy-состав", "de": "Offizielles Pick'Em, Fantasy-Karte & eigenes Fantasy-Team" },
+    { "en": "Live BakkesMod ctx.rl Micro-Bounties: Twitch donation challenges, Scout Watching badge & Sponsor quests", "ru": "Живые микро-баунти в RL через ctx.rl: Twitch-донаты, «Скаут смотрит матч» и квесты спонсора", "de": "Live ctx.rl Micro-Bounties ohne C++-DLL-Änderung" },
+    { "en": "Media Org Co-Owner (Kameto/Gotaga/Co-op pooled) with follower-scaled sponsors & roster console", "ru": "Игрок-совладелец медийной орги (в соло или вскладчину с кооп-друзьями)", "de": "Media-Org-Mitinhaber mit Follower-Skalierung" },
+    { "en": "RLCS Players Association: annual voting on real league reforms (prizes, anti-jail cap, off-season)", "ru": "Совет Игроков RLCS: ежегодное голосование за реальные реформы лиги", "de": "RLCS-Spielerrat: Abstimmungen über echte Liga-Reformen" }
+  ],
+  "author": "BoostHub MegaPack",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "dependsOn": { "career-sync": "^1.0.0" },
+  "provides": ["live-meta-politics"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "liveBounties",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Live HUD & Meta", "ru": "Живой HUD и Мета", "de": "Live HUD & Meta" },
+      "label": { "en": "In-game ctx.rl Micro-Bounties", "ru": "Живые микро-баунти в RL", "de": "Live Micro-Bounties" }
+    },
+    {
+      "key": "bountyPosition",
+      "type": "select",
+      "default": "middle-right",
+      "scope": "global",
+      "section": { "en": "Live HUD & Meta", "ru": "Живой HUD и Мета", "de": "Live HUD & Meta" },
+      "label": { "en": "HUD panel position in Rocket League", "ru": "Позиция HUD-панели в Rocket League", "de": "HUD-Position in Rocket League" },
+      "options": [
+        { "value": "middle-right", "label": { "en": "Middle Right", "ru": "Справа по центру", "de": "Mitte rechts" } },
+        { "value": "top-right", "label": { "en": "Top Right", "ru": "Справа сверху", "de": "Oben rechts" } },
+        { "value": "middle-left", "label": { "en": "Middle Left", "ru": "Слева по центру", "de": "Mitte links" } },
+        { "value": "bottom-left", "label": { "en": "Bottom Left", "ru": "Слева снизу", "de": "Unten links" } }
+      ]
+    },
+    {
+      "key": "momentumBots",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Live HUD & Meta", "ru": "Живой HUD и Мета", "de": "Live HUD & Meta" },
+      "label": { "en": "Series Momentum affects bots", "ru": "Моментум серии влияет на ботов", "de": "Serien-Momentum wirkt auf Bots" }
+    }
+  ]
+}
