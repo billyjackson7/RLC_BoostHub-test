@@ -545,7 +545,7 @@ test("In-Game Broadcast OS UI, Electron window bundle & Ranked tab bridge render
     kernel.events.emit("game:snapshot", snapEv2);
     assert.equal(snapEv2.core.plugins["ranked-tournaments"].registered, true);
 
-    // cancelling opens ranked at once, although the hub's snapshot still says "registered" (Will, v0.3.0-beta.35)
+    // cancelling opens ranked at once, although the hub's snapshot still says "registered" (slipz, v0.3.0-beta.35)
     const settle = () => new Promise((r) => setTimeout(r, 30));
     Object.assign(snapEv.core.plugins["ranked-tournaments"], snapEv2.core.plugins["ranked-tournaments"]);
     bridge.refresh();
