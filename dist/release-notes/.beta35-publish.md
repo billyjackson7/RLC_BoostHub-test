@@ -97,7 +97,6 @@
 
 **New**
 - **An inventory of your own, if you want one.** Choose it for a new career ("Items in the garage") or later under Settings, Career. You start with the Octane, Fennec, Dominus and a few items, and collect the rest. "Everything is yours" stays the default, and running careers do not change.
-- **The item shop:** four featured items for three days and six new ones every career day. You see each one on your own car before you buy. It costs career money, never real money. Garage, Item shop.
 - **Drops for playing:** weekly training goals, won series, tournament places and ranked seasons give you drops. You see every chance before you open one, nothing expires, and what you own already turns into career money. Only with an inventory of your own, and you can switch them off. Garage, Drops.
 - **Codes for special decals:** Garage, Decal, "Redeem a code". The decal is yours in every career, also without internet. Write down your recovery word: it brings your decals back on a new PC.
 - **Bigger tournaments:** host up to 128 teams, or up to 512 with an open qualifier. Any prize pool you can pay, 35 venues in real cities, big brands with conditions of their own, incidents you can switch off, and titles for finalists and semi-finalists.
@@ -121,4 +120,4 @@ Both are for the Octane and lie beside Apex: Garage, Car, pick the Octane, Decal
 **Good to know**
 - If you play together, everybody needs this version.
 
-**ZIP, SHA-256:** `dda6d29b6dde0266c438829f3562e3db660cc4e2a08e08c6b49b4ec7df33c9e5`
+**ZIP, SHA-256:** `ad8e604481939779d69056fdb64397118eb949ae1a407e5800407cc352410395`
