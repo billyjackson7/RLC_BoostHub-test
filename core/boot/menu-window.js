@@ -9,6 +9,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { withFrames } = require("./open-frames");
 
 /** the page counts 1080 points high in both places; under 4:3 it needs its width instead */
 const HIGH = 1080;
@@ -87,7 +88,7 @@ class MenuWindow {
   attach() {
     const self = this;
     const { BrowserWindow } = this.electron;
-    class HubWindow extends BrowserWindow {
+    class HubWindow extends withFrames(BrowserWindow, { dir: path.join(path.dirname(this.file), "cache"), log: this.log }) {
       constructor(/** @type {any} */ opts) {
         const kept = self.read();
         const at = fits(kept, self.screens());

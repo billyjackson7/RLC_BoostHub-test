@@ -408,7 +408,7 @@ test("plugin: a montage gets its films one by one, keeps them from being thrown 
 
 test("window: the page without clips, with clips, a montage chosen", async () => {
   const clip = (id, over) => ({ id, at: 1, kind: "goal", kinds: ["goal"], name: "Goal", q: 0.6, player: "Nova", score: [2, 1], match: "Home – Away", event: "", date: "2026-05-10", dur: 12, peak: 8, star: false, mb: 9, thumb: null, parts: [{ src: "file:///a.webm", in: 0, out: 12 }], ...over });
-  const base = { ok: true, available: true, on: false, recording: false, sound: false, problem: null, quality: { h: 1080, fps: 60 }, auto: { size: 1080, fps: 60 }, sizes: [720, 1080, 1440, 2160], rates: [30, 60], limits: { min: 2, max: 12 }, clips: [], best: [], used: 0, maxGB: 5, montages: [], job: null, last: null, music: [], folder: "C:\\Videos\\BoostHub" };
+  const base = { ok: true, rules: R.MONTAGE, project: {}, kinds: "all", available: true, on: false, recording: false, sound: false, problem: null, quality: { h: 1080, fps: 60 }, auto: { size: 1080, fps: 60 }, sizes: [720, 1080, 1440, 2160], rates: [30, 60], limits: { min: 2, max: 12 }, clips: [], best: [], used: 0, maxGB: 5, montages: [], job: null, last: null, music: [], folder: "C:\\Videos\\BoostHub" };
   let now = base;
   const calls = [];
   const win = loadWindow(DIR, { snapshot: null, language: "en", invoke: async (n, p) => (n === "view" ? now : (calls.push([n, p]), { ok: true, length: 30 })) });
@@ -427,8 +427,37 @@ test("window: the page without clips, with clips, a montage chosen", async () =>
     page = win.render("clips.main");
     win.click(byKey(page, "cl/make")[0]);
     await new Promise((r) => setTimeout(r, 15));
-    assert.deepEqual(calls.find((c) => c[0] === "montage")[1].clips, ["aaaaaa", "bbbbbb"]);
+    const made = calls.find((c) => c[0] === "montage")[1];
+    assert.deepEqual(made.clips, ["aaaaaa", "bbbbbb"]);
+    assert.deepEqual(made.items.map((x) => [x.kind, x.in, x.out]), [["clip", 0, 12], ["clip", 0, 12]]);
   } finally {
     win.restore();
   }
+});
+
+test("clips: only goals, only saves, or both become clips (slipz)", () => {
+  const ev = (type) => ({ type, my: true, player: "Nova", you: true });
+  const all = (kinds) => ["goal", "epic-save", "demo"].filter((x) => R.wanted(ev(x), "mine", () => true, kinds));
+  assert.deepEqual([all("all"), all(undefined), all("goals"), all("saves"), all("both")], [["goal", "epic-save", "demo"], ["goal", "epic-save", "demo"], ["goal"], ["epic-save"], ["goal", "epic-save"]]);
+});
+
+test("a montage as a project: cuts across the pieces of a clip, slow motion only where its moment still is, upright films", () => {
+  const P = require("../core/plugins/clips/project");
+  const clip = { id: "aaaaaa", dur: 12, peak: 8, parts: [{ file: "1", in: 3, out: 8 }, { file: "2", in: 0, out: 7 }] };
+  const whole = P.item({ id: "aaaaaa" }, clip);
+  assert.deepEqual([whole.in, whole.out], [0, 12]);
+  assert.deepEqual(P.take(clip, whole), { dur: 12, peak: 8, parts: [{ file: "1", in: 3, out: 8 }, { file: "2", in: 0, out: 7 }] });
+  const cut = P.item({ id: "aaaaaa", in: 4, out: 9, zoom: 9, text: "x".repeat(90) }, clip);
+  assert.deepEqual(P.take(clip, cut), { dur: 5, peak: 4, parts: [{ file: "1", in: 7, out: 8 }, { file: "2", in: 0, out: 4 }] });
+  assert.deepEqual([cut.zoom, cut.text.length], [2, 60]);
+  assert.deepEqual(P.take(clip, P.item({ id: "aaaaaa", in: 6 }, clip)).parts.map((x) => x.file), ["2"], "only the piece it needs");
+  const odd = P.item({ id: "aaaaaa", in: 11.9, out: 2 }, clip);
+  assert.ok(odd.out - odd.in >= P.SHORTEST && odd.out <= 12);
+  assert.equal(P.lengthOf(clip, P.item({ id: "aaaaaa", out: 5 }, clip), true, R.MONTAGE), 5, "its moment is cut away: no slow motion");
+  assert.ok(P.lengthOf(clip, whole, true, R.MONTAGE) > 12 && P.lengthOf(clip, { ...whole, slow: false }, true, R.MONTAGE) === 12);
+  assert.deepEqual(P.move(["a", "b", "c"], 0, 2), ["b", "c", "a"]);
+  const p = P.normalise({ format: "x", look: "warm", items: [{ id: "gone" }, { id: "aaaaaa" }, { kind: "replay", file: "r.replay" }] }, (id) => (id === "aaaaaa" ? clip : null));
+  assert.deepEqual([p.format, p.look, p.items.map((x) => x.kind)], ["wide", "warm", ["clip", "replay"]], "a clip that is gone leaves, a scene of the coming editor stays");
+  assert.deepEqual([R.montageQuality({ size: 1080, format: "tall" }, {}).w, R.montageQuality({ size: 1080, format: "tall" }, {}).h], [1080, 1920]);
+  assert.deepEqual(Object.keys(P.FILTER), P.LOOKS);
 });

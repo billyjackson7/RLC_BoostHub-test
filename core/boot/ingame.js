@@ -14,6 +14,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { withFrames } = require("./open-frames");
 
 const net = require("net");
 
@@ -226,7 +227,7 @@ class Ingame {
     // pictures could then only go through the memory, which costs a slow PC a whole core
     if (app && app.commandLine) app.commandLine.appendSwitch("force_high_performance_gpu");
     // the game's own window, made off-screen: same page, same preload, never shown
-    class HubWindow extends BrowserWindow {
+    class HubWindow extends withFrames(BrowserWindow, { dir: this.file ? path.join(path.dirname(this.file), "cache") : require("os").tmpdir(), log: this.log }) {
       constructor(/** @type {any} */ opts) {
         const [w, h] = (process.env.BOOSTHUB_INGAME_SIZE || "1920x1080").split("x").map(Number);
         super({

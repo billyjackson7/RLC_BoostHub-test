@@ -24,6 +24,7 @@ const path = require("path");
 const { pathToFileURL } = require("url");
 const { randomBytes } = require("crypto");
 const R = require("./rules");
+const P = require("./project");
 const { createRecorder } = require("./recorder");
 
 const GB = 1024 ** 3;
@@ -66,6 +67,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
     const d = ctx.data.get();
     if (!Array.isArray(d.clips)) d.clips = [];
     if (!Array.isArray(d.montages)) d.montages = [];
+    if (!d.project || typeof d.project !== "object") d.project = {};
     return d;
   }
   const save = () => ctx.data.save();
@@ -164,7 +166,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
       return;
     }
     if (!run && hubMatch()) void start();
-    const w = run && R.wanted(ev, setting("which") || "mine", isMine);
+    const w = run && R.wanted(ev, setting("which") || "mine", isMine, setting("kinds"));
     if (!w) return;
     if (ev.type === "goal") run.score = ev.score;
     void rec.tell({ t: "mark", mark: { at: ev.at || Date.now(), before: w.before, after: w.after, kind: w.kind, q: w.q, player: String(ev.player || "").slice(0, 40), my: !!ev.my, score: Array.isArray(ev.score) ? ev.score.slice(0, 2).map(Number) : run.score || null, ot: !!ev.ot, left: ev.left == null ? null : Number(ev.left) } });
@@ -315,11 +317,17 @@ module.exports = function activate(/** @type {any} */ ctx) {
   async function montage(/** @type {any} */ p) {
     if (!rec.available) return fail(L("Montagen gehen nur im Hub.", "Montages only work in the hub."));
     if (job) return fail(L("Es wird schon eine Montage geschnitten.", "A montage is being cut already."));
-    const list = [...new Set(Array.isArray(p.clips) ? p.clips : [])].map(clipOf).filter(Boolean);
-    if (list.length < R.MONTAGE.min) return fail(L("Wähle mindestens {n} Clips.", "Choose at least {n} clips."), { n: R.MONTAGE.min });
+    // (the older way: only the ids of the clips, each of them whole)
+    const pro = P.normalise({ ...p, items: Array.isArray(p.items) ? p.items : [...new Set(Array.isArray(p.clips) ? p.clips : [])].map((id) => ({ id })) }, clipOf);
+    const items = pro.items.filter((/** @type {any} */ x) => P.KINDS[/** @type {"clip"} */ (x.kind)].ready);
+    const list = items.map((/** @type {any} */ x) => clipOf(x.id));
+    // (a single clip is a whole film for BoosTok, upright)
+    const least = pro.format === "tall" ? 1 : R.MONTAGE.min;
+    if (list.length < least) return fail(L("Wähle mindestens {n} Clips.", "Choose at least {n} clips."), { n: least });
     if (list.length > R.MONTAGE.max) return fail(L("Höchstens {n} Clips.", "{n} clips at most."), { n: R.MONTAGE.max });
     const q = R.montageQuality(p, pc);
-    const slow = p.slow !== false;
+    const slow = pro.slow;
+    const seconds = Math.round(R.MONTAGE.titleS + R.MONTAGE.endS + items.reduce((/** @type {number} */ a, /** @type {any} */ x, /** @type {number} */ i) => a + P.lengthOf(list[i], x, slow, R.MONTAGE), 0));
     const state = ctx.game.state();
     const me = state ? ctx.career.player(state) || ctx.career.team(state) : null;
     const title = String(p.title || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 60) || tr(L("Meine besten Szenen", "My best plays"));
@@ -329,19 +337,24 @@ module.exports = function activate(/** @type {any} */ ctx) {
     try {
       fs.mkdirSync(folder, { recursive: true });
       const tmp = path.join(folder, `.${id}.part`);
-      job = { id, title, folder, tmp, fd: fs.openSync(tmp, "w"), p: 0, clips: list.map((c) => c.id), at: Date.now(), bytes: 0 };
-      const clips = list.map((c) => ({ dur: c.dur, peak: c.peak, ...captionOf(c), parts: c.parts.map((/** @type {any} */ x) => ({ in: x.in, out: x.out, type: typeOf(x.file) })) }));
+      job = { id, title, folder, tmp, fd: fs.openSync(tmp, "w"), p: 0, clips: list.map((/** @type {any} */ c) => c.id), at: Date.now(), bytes: 0 };
+      const cuts = items.map((/** @type {any} */ x, /** @type {number} */ i) => P.take(list[i], x));
+      job.parts = cuts.map((/** @type {any} */ x) => x.parts.map((/** @type {any} */ y) => y.file));
+      const clips = items.map((/** @type {any} */ x, /** @type {number} */ i) => {
+        const says = captionOf(list[i]);
+        return { dur: cuts[i].dur, peak: cuts[i].peak, title: x.text || says.title, sub: says.sub, slow: (x.slow == null ? slow : x.slow) && P.hasPeak(list[i], x), zoom: x.zoom, parts: cuts[i].parts.map((/** @type {any} */ y) => ({ in: y.in, out: y.out, type: typeOf(y.file) })) };
+      });
       const sound = song ? await fs.promises.readFile(song.file) : null;
       rec.hold();
       job.held = true;
       await rec.send({
-        t: "montage", id, w: q.w, h: q.h, fps: q.fps, mbit: q.mbit, slow, cinema: p.cinema !== false, sound: p.sound === true, clips,
+        t: "montage", id, w: q.w, h: q.h, fps: q.fps, mbit: q.mbit, slow, cinema: pro.cinema && pro.format !== "tall", tall: pro.format === "tall", look: P.FILTER[/** @type {"none"} */ (pro.look)], sound: pro.sound, clips,
         music: sound, title, sub: [me && me.name, state && state.currentDate ? String(state.currentDate).slice(0, 4) : ""].filter(Boolean).join(" · "), by: (me && me.name) || "BoostHub",
-        length: R.montageLength(list, slow), rules: R.MONTAGE,
+        length: seconds, rules: R.MONTAGE,
       });
       log.info(`clips: cutting a montage of ${list.length} clips, ${q.w}x${q.h} at ${q.fps}`);
       push();
-      return { ok: true, id, length: R.montageLength(list, slow) };
+      return { ok: true, id, length: seconds };
     } catch (e) {
       log.error("clips: the montage did not start:", e);
       endJob(null);
@@ -352,11 +365,10 @@ module.exports = function activate(/** @type {any} */ ctx) {
   async function handPart(/** @type {any} */ m) {
     const j = job;
     if (!j || m.id !== j.id) return;
-    const c = clipOf(j.clips[Number(m.clip)]);
-    const part = c && c.parts[Number(m.part)];
+    const file = (j.parts[Number(m.clip)] || [])[Number(m.part)];
     let bytes = null;
     try {
-      if (part) bytes = await fs.promises.readFile(path.join(dir, path.basename(String(part.file))));
+      if (file) bytes = await fs.promises.readFile(path.join(dir, path.basename(String(file))));
     } catch (e) {
       log.warn("clips: a film for the montage cannot be read:", e);
     }
@@ -450,6 +462,9 @@ module.exports = function activate(/** @type {any} */ ctx) {
       montages: d.montages.map((/** @type {any} */ m) => ({ ...m, there: fs.existsSync(m.file), src: url(m.file), mb: Math.round(m.bytes / 1e6) })),
       job: job ? { id: job.id, title: job.title, p: job.p } : null,
       last,
+      project: P.normalise(d.project, clipOf),
+      rules: R.MONTAGE,
+      kinds: setting("kinds") || "all",
       music: musicFiles().map((/** @type {any} */ f) => ({ id: f.id, title: f.title })),
       folder: videos(),
     };
@@ -468,6 +483,16 @@ module.exports = function activate(/** @type {any} */ ctx) {
   act("record", (/** @type {any} */ p) => {
     ctx.settings.set("record", !!p.on);
     return { ok: true, on: setting("record") === true };
+  });
+  /** the montage as it stands on the timeline: it is there again after a restart */
+  act("project", (/** @type {any} */ p) => {
+    data().project = P.normalise(p.project, clipOf);
+    save();
+    return { ok: true };
+  });
+  act("kinds", (/** @type {any} */ p) => {
+    ctx.settings.set("kinds", ["all", "goals", "saves", "both"].includes(p.kinds) ? p.kinds : "all");
+    return { ok: true };
   });
   act("star", (/** @type {any} */ p) => {
     const c = clipOf(p.id);
