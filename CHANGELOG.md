@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Black logos are easy to see in the menu** (mafe, issue 181) *(tests pass; checked with sample logos in a browser, not in the hub yet)*
+- A club logo of nearly nothing but black is shown in white on the menu's dark pages, as Liquipedia does. A dark logo with a colour of its own keeps it and gets a clear light edge. All others stay as they are. It is read from the picture, so it holds for your own logos too (ingame 0.4.5).
+
 **A switch for the legendary teams** *(tests pass; not seen in the hub yet)*
 - Settings → World plus → "Legendary teams", on as before. Off, the 60 orgs of the past (Cloud9, FlipSid3 Tactics, iBUYPOWER ...) are missing in new careers, and the transfer market no longer brings them in as new organisations. Clubs that still play, such as Dignitas, stay (world-plus 0.6.5).
 - Until now the only way was to switch off every added org.
