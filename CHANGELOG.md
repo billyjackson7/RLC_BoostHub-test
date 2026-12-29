@@ -9,6 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Pulled out of Rocket League again and again** (jalon) *(tests pass; three causes found in the code, not confirmed on jalon's PC)*
+- With the menu in a window of its own, the hub came to the front up to four times in ten seconds after a series, also when you were back in the game already. Now it is twice at the most.
+- **With friends:** whoever drives in Rocket League stays there when the host searches a match, and sees the search in the game.
+- To bring Rocket League to the front, BoostHub presses Alt for a moment. With Tab held for the scoreboard that was Alt+Tab. It waits now while Tab is held (keep-rl-open 0.5.11, coop 0.6.12).
+
+**Profile pictures in Rocket League can be switched off completely** *(tests and the plugin's self test pass; not seen in Rocket League yet)*
+- Settings → Ranked → "Profile pictures in Rocket League": off, nobody has a picture on the scoreboard and in the goal replay, in ranked and in every other match. The banners stay, they have their own switch below it.
+- Until now only our own ranked pictures could be switched off, and the players' photos came back in their place.
+
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).

@@ -693,6 +693,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBoardNames(c);
 	} else if (cmd == "hub-pictures") {
 		handleHubPictures();
+	} else if (cmd == "profile-pictures") {
+		handleProfilePictures(c);
 	} else if (cmd == "bot-names") {
 		handleBotNames(c);
 	} else if (cmd == "training") {

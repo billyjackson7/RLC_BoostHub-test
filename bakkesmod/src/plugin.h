@@ -497,7 +497,10 @@ private:
 	std::vector<std::pair<std::string, std::string>> hubSettings_;
 	void handleHubPictures();
 	void hubPicturesTick(int64_t now);
-	photos::Switch hubPhotos_;                // rlcareer_photos: off while we are the guest of a co-op match
+	photos::Switch hubPhotos_;                // rlcareer_photos: off while we are the guest of a co-op match, or for good
+	photos::Switch hubReplayPhoto_;           // rlcareer_replay_photo: off only when the player wants no pictures
+	bool picturesOff_ = false, picturesRead_ = false;  // the player's choice, kept in pictures-off.txt
+	void handleProfilePictures(const Json& c);
 	void hubPhotosTick(int64_t now);
 	void hubPhotosLeave();
 	/** does an open scoreboard show other names than the game has? */

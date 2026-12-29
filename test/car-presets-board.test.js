@@ -224,6 +224,7 @@ test("board: a ranked match shows your rank with its division and the rank emble
 
 test("bot names per side: the user's mates and the other club's line-up, as the game names its bots", () => {
   assert.ok(link.COMMANDS.includes("bot-names"));
+  assert.ok(link.COMMANDS.includes("profile-pictures"));
   const st = {
     userPlayerId: 1,
     userTeamId: 10,

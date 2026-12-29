@@ -869,7 +869,7 @@ module.exports = function bakkes(ctx, api) {
     const playerName = mePlayer && typeof mePlayer.name === "string" ? mePlayer.name.trim().slice(0, 32) : "";
     let playerAvatar = "";
     try {
-      const img = userPicture(st);
+      const img = rk && typeof rk.picturesOn === "function" && !rk.picturesOn() ? null : userPicture(st);
       // not ready yet (a WebP the hub's window turns into a PNG): the menu goes out again with it
       if (img) playerAvatar = pictures.file(boardDir(f), img, () => { if (match === lastMenu) sendGameMenu(f, st, fixtureId, clans); });
     } catch (e) {

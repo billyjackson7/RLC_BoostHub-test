@@ -2202,6 +2202,13 @@ test("ranked: forfeits in Rocket League: the profile goes to our BakkesMod plugi
   assert.ok(prof.teams.orange.tolerance >= 2 && prof.teams.orange.perGoal > 0 && prof.teams.orange.timeWeight >= 0 && prof.teams.orange.timeWeight <= 1);
   const hold = sent.find((c) => c.cmd === "hold-kickoff");
   assert.ok(hold && hold.on === true && hold.match === fid, "the first kickoff waits for the user");
+  // profile pictures: every match says whether anybody has one, and switching them off is said at once
+  const pictures = () => commands().filter((c) => c.cmd === "profile-pictures").map((c) => c.on);
+  assert.equal(pictures().at(-1), true);
+  kernel.settings.set("ranked", "pictures", false);
+  assert.equal(pictures().at(-1), false);
+  kernel.settings.set("ranked", "pictures", true);
+  assert.equal(pictures().at(-1), true);
   // the plugin: the opponents voted, the match ended 4:0 (car-presets passes the plugin's event on as bm:forfeit)
   kernel.events.emit("bm:forfeit", { match: fid, team: "orange", score: [4, 0], elapsed: 151 });
   game.run(`resultIn(${fid}, 4, 0)`);
@@ -2257,10 +2264,11 @@ test("ranked: forfeits in Rocket League: the profile goes to our BakkesMod plugi
   kernel.settings.set("ranked", "forfeits", false);
   kernel.settings.set("ranked", "forfeitMine", false);
   kernel.settings.set("ranked", "holdKickoff", false);
-  const n = commands().length;
+  const other = () => commands().filter((c) => c.cmd !== "profile-pictures").length; // (that one goes out before every match)
+  const n = other();
   await inv("queue", { mode: 1 });
   await inv("play", { how: "rl" });
-  assert.equal(commands().length, n, "nothing sent with the settings off");
+  assert.equal(other(), n, "nothing sent with the settings off");
   kernel.stop();
 });
 

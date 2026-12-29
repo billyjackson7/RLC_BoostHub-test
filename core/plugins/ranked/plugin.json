@@ -758,6 +758,23 @@
       }
     },
     {
+      "key": "pictures",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Profilbilder in Rocket League",
+        "en": "Profile pictures in Rocket League"
+      },
+      "description": {
+        "de": "Auf der Anzeigetafel und in der Torwiederholung, in Ranked und in jedem anderen Match. Aus: niemand hat ein Bild. Die Banner bleiben.",
+        "en": "On the scoreboard and in the goal replay, in ranked and in every other match. Off: nobody has a picture. The banners stay."
+      }
+    },
+    {
       "key": "profilePictures",
       "type": "boolean",
       "default": true,

@@ -3170,7 +3170,7 @@ module.exports = function activate(ctx) {
       : null);
     let avatar = "";
     // car-presets makes the picture a file the game can load ("" while a WebP is still being turned into a PNG)
-    if (image && ctx.services.has("board-picture")) avatar = ctx.services.get("board-picture").file(dir, image);
+    if (image && ctx.settings.get("pictures") !== false && ctx.services.has("board-picture")) avatar = ctx.services.get("board-picture").file(dir, image);
     const row = (p,team,me=false) => {
       const rank = me && !r.placed ? null : R.rankOf(p.mmr,listOf(r));
       const icon = rankIcon(rank);
@@ -4311,6 +4311,11 @@ module.exports = function activate(ctx) {
     return st && st.screen ? Number(st.screen.h) || 0 : 0;
   };
   safe("profiles", () => profiles.restore(), null); // the hub ended during a match
+  /** nobody has a picture in any match when "pictures" is off: our plugin switches RL Career Hub's off */
+  const tellPictures = () => safe("pictures", () => bmSend({ cmd: "profile-pictures", on: ctx.settings.get("pictures") !== false }), false);
+  if (ctx.settings.get("pictures") === false) tellPictures();
+  ctx.settings.onChange(({ key }) => void (key === "pictures" && tellPictures()));
+  ctx.events.on("game:match-starting", tellPictures); // (Rocket League may have been opened anew since)
   ctx.events.on("game:match-starting", ({ state, args }) =>
     safe("profiles", () => {
       const fid = Array.isArray(args) ? Number(args[0]) : NaN;
@@ -5408,6 +5413,8 @@ module.exports = function activate(ctx) {
       nameOf: (/** @type {number} */ tier, /** @type {string} */ l) => R.rankName({ ...K.rank(tier) }, l),
       ready: (/** @type {any} */ state) => on(state) && isPlayer(state) && !oldSystem(state, data(state)),
     },
+    /** does anybody have a profile picture in Rocket League (the setting "pictures") */
+    picturesOn: () => ctx.settings.get("pictures") !== false,
     /** somebody of the career asks the user to queue together (own-server): an open invite, as after a good quick chat */
     offer: (/** @type {any} */ pid, /** @type {number} */ mode) =>
       safe("offer", () => {
