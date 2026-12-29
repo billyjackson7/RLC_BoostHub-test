@@ -1,0 +1,75 @@
+{
+  "id": "pro-circuit-ops",
+  "name": "Pro Circuit Operations",
+  "title": {
+    "en": "Pro Circuit Ops (F1, Contracts & Backstage)",
+    "ru": "Про-сцена: Контракты, F1 и Закулисье",
+    "de": "Pro-Circuit Ops (F1, Verträge & Backstage)"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Deep pro-esports operations: Silly Season domino transfers, Meta Eras, Race Engineer pit-stops, deep contract clauses & Contract Jail, Loans & strictly-gated Emergency Sub, dynamic Derby Heat, targeted scrims, wealth/star-weighted LAN bootcamps & foreign Ranked queue, personality-driven Secret Tryouts, Org Crisis/Orgless stacks, and Teamhouse living.",
+    "ru": "Глубокие операции про-сцены: Silly Season домино, смена мета-эпох, гоночный инженер между картами, глубокие контракты и Contract Jail, аренды и реалистичный Emergency Sub, динамический Derby Heat, целевые скримы, буткемпы/зарубежный ранкед, тайные трайауты с архетипами NPC, банкротство орг/Orgless и тимхаус.",
+    "de": "Tiefe Esports-Operationen: Silly Season, Meta-Ären, Renningenieur, Verträge & Contract Jail, Leihen & Emergency Sub, Derby Heat, Bootcamps, geheime Tryouts, Orgless-Stacks und Teamhaus."
+  },
+  "features": [
+    { "en": "Silly Season domino transfer chains with 48-72h urgent decision windows", "ru": "Эффект домино в Silly Season со срочными окнами решений 48–72ч", "de": "Silly-Season-Domino-Ketten mit 48-72h-Entscheidungsfenstern" },
+    { "en": "RLCS Meta Eras shifting every 2-3 seasons + Race Engineer pit-stop directives between Bo5/Bo7 games", "ru": "Смена мета-эпох раз в 2–3 сезона + Гоночный инженер между картами Bo5/Bo7", "de": "Meta-Ären alle 2–3 Saisons + Renningenieur zwischen Bo5/Bo7-Spielen" },
+    { "en": "Deep Contract Clauses (Buyout, Missed-LAN exit, Prize Split, Playtime, Stream duties) & Contract Jail escapes", "ru": "Глубокие контракты (Buyout, невыход на LAN, % призовых, гарантия старта, стримы) и побег из Contract Jail", "de": "Tiefe Vertragsklauseln & Auswege aus dem Contract Jail" },
+    { "en": "Loans & strictly-gated Emergency Sub (Player & Road to Pro) with trial/buyout rewards for standout play", "ru": "Аренда и строго сбалансированный Emergency Sub (Player и RtP) с офферами за топ-игру", "de": "Leihen & realistischer Emergency Sub mit Trial-/Kaufangeboten" },
+    { "en": "Dynamic Derby Heat (0-100), Targeted Scrims, Wealth/Star-Weighted LAN Bootcamps & Foreign Ranked Queue", "ru": "Динамический Derby Heat (0–100), целевые скримы, буткемпы перед LAN и зарубежный ранкед", "de": "Dynamischer Derby Heat, gezielte Scrims, LAN-Bootcamps & Auslands-Ranked" },
+    { "en": "NPC Archetype Secret Tryouts, Wealth-Weighted Org Crisis/Orgless Stack, and Synced Teamhouse Living", "ru": "Тайные трайауты по архетипам NPC, кризисы небогатых орг / Orgless-стак и синхронизированный тимхаус", "de": "Geheime Tryouts nach NPC-Profil, Org-Krisen/Orgless & synchronisiertes Teamhaus" }
+  ],
+  "author": "BoostHub MegaPack",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "dependsOn": { "career-sync": "^1.0.0" },
+  "provides": ["pro-circuit-ops"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "metaEras",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Pro Circuit Ops", "ru": "Про-сцена и Закулисье", "de": "Pro-Circuit Ops" },
+      "label": { "en": "RLCS Meta Eras", "ru": "Смена мета-эпох", "de": "RLCS Meta-Ären" }
+    },
+    {
+      "key": "raceEngineer",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Pro Circuit Ops", "ru": "Про-сцена и Закулисье", "de": "Pro-Circuit Ops" },
+      "label": { "en": "Race Engineer pit-stops", "ru": "Гоночный инженер между картами", "de": "Renningenieur" }
+    },
+    {
+      "key": "secretTryouts",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Pro Circuit Ops", "ru": "Про-сцена и Закулисье", "de": "Pro-Circuit Ops" },
+      "label": { "en": "Secret tryouts & Snake Drama", "ru": "Тайные трайауты и драма", "de": "Geheime Tryouts" }
+    },
+    {
+      "key": "orgCrises",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Pro Circuit Ops", "ru": "Про-сцена и Закулисье", "de": "Pro-Circuit Ops" },
+      "label": { "en": "Org financial crises & Orgless stacks", "ru": "Кризисы орг и Orgless-стак", "de": "Org-Krisen & Orgless" }
+    },
+    {
+      "key": "teamhouseEvents",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Pro Circuit Ops", "ru": "Про-сцена и Закулисье", "de": "Pro-Circuit Ops" },
+      "label": { "en": "Teamhouse living events", "ru": "Бытовые события тимхауса", "de": "Teamhaus-Ereignisse" }
+    }
+  ]
+}

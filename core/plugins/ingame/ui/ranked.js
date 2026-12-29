@@ -34,6 +34,9 @@ module.exports = function activate(ctx) {
   const capped = (v) => !!v.road && v.road.left <= 0 && !v.pending;
   /** why this playlist cannot be searched now ("" = it can) */
   function blocked(v, m) {
+    // [MEGAPACK-HOOK: ranked-tournaments] Hard Ranked lock while registered for or playing in a Ranked Tournament
+    const rtBlock = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? safe(() => RLC.rankedTournaments.blockReason(), "") : "";
+    if (rtBlock) return rtBlock;
     if (capped(v)) return R().errText("roadCap", { n: v.road.of });
     const mates = v.party ? v.party.mates.filter((x) => x.coop) : [];
     if (v.party && m === 1) return R().errText("party1");
@@ -45,7 +48,7 @@ module.exports = function activate(ctx) {
     return rl.ok || mates.length ? "" : R().errText(rl.why);
   }
 
-  function playlist(v, m, i, live) {
+  function playlist(v, m, i, live, compact) {
     const x = v.modes[m] || {};
     const on = m === modeOf(v);
     const streak = x.streak > 1 ? h("span", { class: "g-up" }, ` (${t(L("{n} Siege in Folge", "{n} win streak"), { n: x.streak })})`) : x.streak < -1 ? h("span", { class: "g-down" }, ` (${t(L("{n} Niederlagen", "{n} losses"), { n: -x.streak })})`) : null;
@@ -56,7 +59,7 @@ module.exports = function activate(ctx) {
       i,
       on,
       first: on,
-      art: R().emblem(placed(x) ? x.tier : -1, 104),
+      art: R().emblem(placed(x) ? x.tier : -1, compact ? 74 : 104),
       title: bigName(m),
       plain: true,
       lines: placed(x)
@@ -120,7 +123,11 @@ module.exports = function activate(ctx) {
         ig.btn2("ranked/boards", "globe", L("Bestenliste", "Leaderboard"), () => ig.boardsOf(m)),
         ig.btn2("ranked/history", "calendar", L("Letzte Matches", "Match history"), () => ig.rankedLog()),
         s && s.rewards ? ig.btn2("ranked/rewards", "medal", L("Belohnungen", "Rewards"), () => ig.rankedRewards()) : null,
-        ig.btn2("ranked/sim", "forward", t(L("Simulieren ({n})", "Simulate ({n})"), { n: v.simsLeft || 0 }), () => R().queue(m, null, "sim"))
+        ig.btn2("ranked/sim", "forward", t(L("Simulieren ({n})", "Simulate ({n})"), { n: v.simsLeft || 0 }), () => {
+          const why = blocked(v, m);
+          if (why) return ctx.ui.toast(why, "info");
+          R().queue(m, null, "sim");
+        })
       )
     );
   }
@@ -165,26 +172,45 @@ module.exports = function activate(ctx) {
     el.classList.add("g-two");
     el.append(ig.head("Ranked", s ? [`${t(L("Saison", "Season"))} ${R().noOf(s)}`, R().seasonEnds(s)].join(" • ") : "", () => (live ? R().leaveQueue() : ig.goBack()), live ? L("Suche abbrechen", "Cancel search") : null));
     el.append(party(v));
-    el.append(h("div", { class: "g-left" }, ig.sec(L("Playlist wählen", "Choose playlist")), h("div", { class: "g-cards" }, MODES.map((x, i) => playlist(v, x, i, live))), !live && (v.extras || []).length && ig.extrasPage ? extraBtn() : null));
+    const rt = typeof RLC !== "undefined" ? RLC.rankedTournaments : null;
+    const rtCard = rt && typeof rt.renderIngameCard === "function" ? safe(() => rt.renderIngameCard(ig, v, live), null) : null;
+    el.append(h("div", { class: "g-left" }, ig.sec(L("Playlist wählen", "Choose playlist")), h("div", { class: ["g-cards", rtCard && "g-tight", rtCard && "g-4pack"] }, [...MODES.map((x, i) => playlist(v, x, i, live, !!rtCard)), rtCard]), !live && (v.extras || []).length && ig.extrasPage ? extraBtn() : null));
     el.append(h("div", { class: "g-right" }, ig.sec(L("Deine Übersicht", "Competitive overview")), overview(v)));
     const time = h("span", null, live ? clock(Date.now() - live.t0) : "");
     if (live) {
       const tick = setInterval(() => (time.isConnected ? (time.textContent = clock(Date.now() - live.t0)) : clearInterval(tick)), 250);
     }
     const mates = (v.party && v.party.mates) || [];
+    const rtShort = rt && typeof rt.blockShort === "function" ? safe(() => rt.blockShort(), "") : "";
+    const rtLive = !live && rt && typeof rt.liveJoinState === "function" ? safe(() => rt.liveJoinState(), null) : null;
     // found, and not played yet (closed, or Rocket League did not start): it comes first, and says so
     const waits = !live && v.pending ? v.pending : null;
     const b = waits ? ig.bar(
       [t(L("Dein Match wartet noch", "Your match is still waiting")), h("strong", null, t(L("gegen {n}", "vs {n}"), { n: (waits.opps || []).map((x) => x.name).join(", ") }))],
       { key: "ranked/find", title: L("Zum Match", "To the match"), icon: "play", first: true, sub: waits.extra ? R().modeLine(waits) : nameOf(waits.mode), run: () => R().queue(waits.mode, null, "rl", waits.extra) }
+    ) : rtLive ? ig.bar(
+      [
+        [t(L("Turnier läuft: ", "Tournament LIVE: ")), h("strong", null, rtLive.label)],
+        rtLive.deadlineNode ? [t(L("Beitrittszeit: ", "Join timer: ")), rtLive.deadlineNode] : [t(L("Runde: ", "Round: ")), h("strong", null, rtLive.round || "LIVE")],
+      ],
+      {
+        key: "ranked/find",
+        title: L("Match beitreten", "Join the match"),
+        icon: "play",
+        first: true,
+        sub: rtLive.subNode || rtLive.label,
+        run: () => rt.joinLive(),
+      }
     ) : ig.bar(
       [[t(L("Du spielst mit: ", "Queueing with: ")), h("strong", null, mates.length ? mates.map((x) => x.name).join(", ") : t(L("allein", "solo")))], v.warn ? h("em", { class: "g-down" }, t(v.warn === "burnout" ? L("Burnout droht", "Burnout ahead") : L("Du bist müde", "You are tired"))) : region && !v.road ? [t(L("Region: ", "Region: ")), ig.homePing(v, region) || h("strong", null, String(region).toUpperCase())] : null, v.road ? [t(L("Heute übrig: ", "Left today: ")), h("strong", null, `${v.road.left} / ${v.road.of}`)] : null],
       live
         ? { key: "ranked/find", title: L("Abbrechen", "Cancel"), icon: "close", busy: true, first: true, sub: h("span", null, t(L("Suche ", "Searching ")), nameOf(m), " · ", time), run: () => R().leaveQueue() }
-        : { key: "ranked/find", title: L("Match suchen", "Find match"), icon: "search", off: !!why, sub: capped(v) ? L("Limit für heute erreicht", "Limit for today reached") : why || nameOf(m), run: () => find(v) }
+        : { key: "ranked/find", title: L("Match suchen", "Find match"), icon: "search", off: !!why, sub: capped(v) ? L("Limit für heute erreicht", "Limit for today reached") : rtShort || why || nameOf(m), run: () => find(v) }
     );
-    // now and then there is more: a scrim, or the career of a friend you play with
+    // now and then there is more: Leave Tournament (when live), Ranked Tournaments, scrims, or co-op host
     const more = [
+      rtLive && rt && typeof rt.leaveLive === "function" ? ig.btn2("ranked/tourney-leave", "close", L("Turnier verlassen", "Leave tournament"), () => rt.leaveLive()) : null,
+      !rtLive && rt && typeof rt.open === "function" ? ig.btn2("ranked/tournaments", "trophy", rt.barNode ? rt.barNode() : (rt.barLabel ? rt.barLabel() : L("Turniere", "Tournaments")), () => rt.open()) : null,
       v.scrims && v.scrims.on && (v.scrims.offers.length || v.scrims.next) ? ig.btn2("ranked/scrims", "dumbbell", v.scrims.next && v.scrims.next.today ? L("Scrim heute", "Scrim today") : L("Scrims", "Scrims"), () => ig.scrimsPage()) : null,
       v.coopFriend ? ig.btn2("ranked/host", "users", t(L("Bei {host}", "With {host}"), { host: v.coopFriend.host || "?" }), () => ig.rankedHost()) : null,
     ].filter(Boolean);
@@ -209,7 +235,8 @@ module.exports = function activate(ctx) {
     when: () => !!R(),
     sig: () => {
       if (!ctx.ig.away && Date.now() - asked > 5000) load();
-      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras], mode, ig.worn(), ctx.settings.get("showPing")]);
+      const rtSig = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.sig === "function" ? safe(() => RLC.rankedTournaments.sig(), "") : "";
+      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras], mode, ig.worn(), ctx.settings.get("showPing"), rtSig]);
     },
     draw(el) {
       const v = view;
@@ -217,7 +244,14 @@ module.exports = function activate(ctx) {
         el.append(ig.head("Ranked", L("Lädt …", "Loading …"), () => ig.goBack()));
         return load();
       }
-      if (v.career !== "player" || v.error) return void el.append(ig.head("Ranked", v.error ? R().errText(v.error) : L("Als Manager hast du keinen eigenen Ranked-Account", "As a manager you have no ranked account of your own"), () => ig.goBack()));
+      if (v.career !== "player" || v.error) {
+        const rt = typeof RLC !== "undefined" ? RLC.rankedTournaments : null;
+        el.append(ig.head("Ranked", v.error ? R().errText(v.error) : L("Als Manager hast du keinen eigenen Ranked-Account", "As a manager you have no ranked account of your own"), () => ig.goBack()));
+        if (!v.error && rt && typeof rt.open === "function") {
+          el.append(h("div", { class: "g-left" }, ig.sec(L("Turnier-Scouting", "Tournament Scouting")), h("div", { class: "g-cards" }, [rt.renderIngameCard(ig, v, null)])));
+        }
+        return;
+      }
       if (v.coopFriend && v.coopFriend.kind !== "career") return ig.rankedGuest(el, v);
       if (!v.started) return begin(el, v);
       page(el, v, null);

@@ -378,8 +378,8 @@ module.exports = function activate(ctx) {
     const fx = state ? fixtureOf(state) : null;
     const mate = team === 0 && !(fx && fx.spectating);
     // the strength settings are for the user's matches: not a match of two other clubs he watches, and not ranked / 6Mans / Road Cups
-    // (the ranked / road-to-pro plugins bring their own MMR-calibrated strength)
-    const isRankedLike = !!(fx && (fx.rlcRanked || fx.rlcSixMans || fx.rlcRoadCup)) || !!(diff && diff.rlcRanked);
+    // (the ranked / road-to-pro / ranked-tournaments plugins bring their own MMR-calibrated strength)
+    const isRankedLike = !!(fx && (fx.rlcRanked || fx.rlcSixMans || fx.rlcRoadCup || fx.rlcTourney)) || !!(diff && diff.rlcRanked);
     const own = !(fx && fx.spectating) && !isRankedLike;
     // the opponents get +3 because people outplay bots; without it the same player was a rank division weaker beside the
     // user than against them. Not more than that: harder opponents are meant to be harder. The one AI beside two people
@@ -472,6 +472,26 @@ module.exports = function activate(ctx) {
           } else out.note = "rival's team";
         }
       }
+    }
+    // [MEGAPACK-HOOK: career-sync] apply Meta Eras, Race Engineer, Playstyle Synergy & Momentum to non-ranked career matches
+    if (state && !state.kickoff && !isRankedLike && !(user && player.id === user.id)) {
+      try {
+        const sync = ctx.services.get("career-sync");
+        const bm = sync && typeof sync.getBotMods === "function" ? sync.getBotMods(state) : null;
+        if (bm) {
+          if (mate) {
+            if (bm.rating) out.rating += bm.rating;
+            if (bm.aggression) out.rating += Math.round(bm.aggression * 0.6 * 10) / 10;
+            if (typeof bm.boostDiscipline === "boolean" || typeof bm.passHelp === "boolean") {
+              out.rules = { ...(cfg.rules || {}), ...(out.rules || {}) };
+              if (typeof bm.boostDiscipline === "boolean") out.rules.boostDiscipline = bm.boostDiscipline;
+              if (typeof bm.passHelp === "boolean") out.rules.passHelp = bm.passHelp;
+            }
+          } else if (team === 1 && bm.oppRating) {
+            out.rating += bm.oppRating;
+          }
+        }
+      } catch (e) { /* career-sync optional */ }
     }
     return out;
   }
@@ -743,7 +763,7 @@ module.exports = function activate(ctx) {
   /** does this bot need our relay: a steady hold, a rule or quick chat for it */
   function wantsRelay(cfg, p) {
     if (!p) return false;
-    const r = cfg.rules;
+    const r = p.rules || cfg.rules;
     const teamRules = r.noBump || r.yieldBall || r.boostDiscipline || r.passHelp;
     const chat = cfg.chatAmount !== "off";
     // what a team rule needs, the relay works out at run time (which car is whose)
@@ -812,7 +832,7 @@ module.exports = function activate(ctx) {
       // a weak bot already sees the play late by its own strength: its rank's reaction is not put on top of that again
       // (only where the shaping stands in for pauses, the whole of it)
       human: p.humanRank != null ? { rank: p.humanRank, own: p.hold > 0 ? 0 : p.ownDelay || 0 } : null,
-      rules: cfg.rules,
+      rules: p.rules || cfg.rules,
       attrs: p.attrs || undefined,
       // (box: our BakkesMod plugin's link folder, it knows which power-up a car holds)
       items: p.items ? { ...p.items, box: linkBox() } : undefined,

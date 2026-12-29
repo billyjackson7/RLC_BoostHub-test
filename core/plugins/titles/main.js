@@ -280,7 +280,8 @@ module.exports = function activate(ctx) {
 
   function activeLobbyCarrier(view, state, ids) {
     const fixtures = (view && view.fixtures) || (state && state.fixtures) || [];
-    const carrier = (f) => (f && ((f.rlcRanked && !f.rlcRanked.done && f.rlcRanked) || (f.rlcSixMans && !f.rlcSixMans.done && f.rlcSixMans) || (f.rlcRoadCup && !f.rlcRoadCup.done && f.rlcRoadCup))) || null;
+    // [MEGAPACK-HOOK: ranked-tournaments] Include rlcTourney carrier so tournament opponents get Rocket League lobby titles
+    const carrier = (f) => (f && ((f.rlcRanked && !f.rlcRanked.done && f.rlcRanked) || (f.rlcSixMans && !f.rlcSixMans.done && f.rlcSixMans) || (f.rlcRoadCup && !f.rlcRoadCup.done && f.rlcRoadCup) || (f.rlcTourney && !f.rlcTourney.done && f.rlcTourney))) || null;
     const pendingId = (state && state.pendingMatch != null ? state.pendingMatch : view && view.pendingMatch) ?? starting;
     if (pendingId != null) {
       const pfx = fixtures.find((f) => f && f.id === pendingId);

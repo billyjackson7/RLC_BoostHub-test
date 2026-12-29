@@ -213,7 +213,15 @@ function lineup(state, r, e) {
 function ready(state, r, en) {
   if (!en || en.status === "done" || en.fixtureId != null || en.waits || closed(r, en.event)) return false;
   const e = en.event;
-  if (!en.resume && (state.currentDate < e.start || state.currentDate > e.end)) return false;
+  const firstDay = (e.kind === "open" && e.mode === 3 && e.qualStart) ? e.qualStart : e.start;
+  if (!en.resume && (state.currentDate < firstDay || state.currentDate > e.end)) return false;
+  // Authentic 2-weekend RLCS Open pacing: Mon-Thu off-days between Weekend 1 Qualifiers & Weekend 2 Main Event!
+  if (!en.resume && e.kind === "open" && e.mode === 3 && e.qualStart && e.mainStart) {
+    const Circuit = require("./circuit");
+    const minDay = Circuit.stageDate(e, en.stageIdx || 0);
+    if (minDay && state.currentDate < minDay) return false;
+    if (Circuit.isOffDay(e, state.currentDate) && (en.stageIdx || 0) >= 2) return false;
+  }
   const list = lineup(state, r, e);
   if (
     list?.some((p) => {

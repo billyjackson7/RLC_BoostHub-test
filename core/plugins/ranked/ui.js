@@ -239,6 +239,8 @@ module.exports = function activate(ctx) {
     coopGame: L("Warte, bis Rocket League bei deinem Freund bereit ist.", "Wait until Rocket League is ready on your friend's PC."),
     coopFriend: L("Du bist in einer Co-op-Party: Nur der Host startet die Suche, ihr spielt dann zusammen.", "You are in a co-op party: only the host starts the search, then you play together."),
     coopSim: L("Mit einem Co-op-Freund spielt ihr in Rocket League, nicht in der Simulation.", "With a co-op friend you play in Rocket League, not in the sim."),
+    // [MEGAPACK-HOOK: ranked-tournaments]
+    tournReg: L("Du bist für ein Ranked-Turnier angemeldet – melde dich ab, um Ranked zu spielen.", "You are registered for a Ranked Tournament — cancel registration to queue Ranked."),
   };
   /** a base game before 0.2.0-beta.38 knows no 1v1 and 2v2; the same from a newer one means that it was changed */
   const oldGame = () => {
@@ -271,7 +273,7 @@ module.exports = function activate(ctx) {
     try {
       const r = await ctx.invoke(action, payload);
       if (r && r.ok === false) {
-        if (!quiet) ctx.ui.toast(errText(r.error, { n: r.of }), "error");
+        if (!quiet) ctx.ui.toast(r.error === "tournReg" && r.message ? r.message : errText(r.error, { n: r.of }), "error");
         return null;
       }
       return r;
@@ -470,7 +472,9 @@ module.exports = function activate(ctx) {
       homeHead(v, mode),
       h("div", { class: "rk-stage" }, seasonCard(v, mode), stageCenter(v, mode), bonusCard(v, mode)),
       friendsBar(v),
-      v.scrims && v.scrims.on && (v.scrims.offers.length || v.scrims.next) ? scrimPanel(v) : null
+      v.scrims && v.scrims.on && (v.scrims.offers.length || v.scrims.next) ? scrimPanel(v) : null,
+      // [MEGAPACK-HOOK: ranked-tournaments] Ranked Tournaments panel directly inside the Ranked Play tab
+      typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.renderWindowPanel === "function" ? RLC.rankedTournaments.renderWindowPanel(v, () => drawPlay()) : null
     );
   }
 
@@ -723,6 +727,7 @@ module.exports = function activate(ctx) {
         h("button", { class: "rk-vs-b", "data-focus-key": "ranked/fp/unqueue", onclick: async () => (await ctx.invoke("coopUnqueue").catch(() => null), refresh()) }, t(L("Abbrechen", "Cancel")))
       );
     }
+    const rtBlock = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "";
     const pill = (m) => h("button", { class: ["rk-vs-b", m === friendMode && "on"], "data-focus-key": `ranked/fp/mode/${m}`, "aria-pressed": String(m === friendMode), onclick: () => ((friendMode = m), drawPlay()) }, `${m}v${m}`);
     return h(
       "div",
@@ -733,17 +738,17 @@ module.exports = function activate(ctx) {
         {
           class: "rk-go",
           "data-focus-key": "ranked/fp/queue",
-          disabled: !ready || null,
+          disabled: !ready || !!rtBlock || null,
           onclick: async () => {
             const r = await ctx.invoke("coopQueue", { mode: friendMode }).catch(() => null);
-            if (!r || !r.ok) ctx.ui.toast(t(L("Die Suche ging nicht los.", "The search did not start.")), "error");
+            if (!r || !r.ok) ctx.ui.toast((r && r.message) || t(L("Die Suche ging nicht los.", "The search did not start.")), "error");
             refresh();
           },
         },
         ctx.icon ? ctx.icon("play", 18) : null,
         t(L("Suchen · {m}", "Queue · {m}"), { m: `${friendMode}v${friendMode}` })
       ),
-      !ready ? h("small", { class: "rk-faint" }, t(L("Dein Rocket League muss bereit sein.", "Your Rocket League has to be ready."))) : null
+      rtBlock ? h("small", { class: "rk-why" }, rtBlock) : !ready ? h("small", { class: "rk-faint" }, t(L("Dein Rocket League muss bereit sein.", "Your Rocket League has to be ready."))) : null
     );
   }
 
@@ -756,13 +761,15 @@ module.exports = function activate(ctx) {
     const simsLeft = v.simsLeft || 0;
     // Road to Pro's games for today are played (a match found already is still played)
     const capped = !!v.road && v.road.left <= 0 && !v.pending;
+    // [MEGAPACK-HOOK: ranked-tournaments] Lock Ranked queue while registered for / playing a Ranked Tournament
+    const rtBlock = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "";
     // a co-op friend in the party: both play in Rocket League; the search waits until their game is ready
     const coopMates = v.party ? v.party.mates.filter((m) => m.coop) : [];
     // in a party 1v1 is closed (like the game: a party queues the team modes)
     const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
     const waitFor = coopMates.find((m) => !coopReady(m));
     const coopWait = !solo && waitFor ? t(L("Warte auf {name}: {state}", "Waiting for {name}: {state}"), { name: waitFor.name, state: coopLine(waitFor) }) : null;
-    const why = capped ? errText("roadCap", { n: v.road.of }) : solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null);
+    const why = rtBlock || (capped ? errText("roadCap", { n: v.road.of }) : solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null));
     return h(
       "div",
       { class: "rk-center" },
@@ -778,13 +785,13 @@ module.exports = function activate(ctx) {
       // League; the quick sim is the quiet link under it, with its daily cap
       h(
         "button",
-        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor || capped, onclick: () => queue(mode, null, "rl") },
+        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor || capped || !!rtBlock, onclick: () => queue(mode, null, "rl") },
         ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 18) : null,
         v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Matchmaking starten", "Start matchmaking"))
       ),
       coopMates.length
         ? h("small", { class: "rk-sim rk-faint" }, t(L("Mit {name} in Rocket League", "With {name} in Rocket League"), { name: coopMates.map((m) => m.name).join(" & ") }))
-        : h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
+        : h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo || !!rtBlock, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
       v.road && !capped ? h("small", { class: "rk-why" }, roadLine(v)) : null,
       why ? h("small", { class: "rk-why" }, why) : null,
       // in a friend's career party: ranked in their career, together or against them, started from here too

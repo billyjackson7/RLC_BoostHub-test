@@ -288,7 +288,12 @@ module.exports = function activate(ctx) {
         { class: "g-right" },
         ig.sec(L("Party", "Party")),
         ig.panel(null, ig.more.name(phase), ig.line(t(L("Die MMR zählt in der Karriere von {host}: beide Bildschirme zeigen dieselben Zahlen.", "The MMR counts in {host}'s career: both screens show the same numbers."), { host })), game === "busy" ? ig.line(L("Dein Rocket League ist noch in einem Spiel: geh ins Hauptmenü.", "Your Rocket League is still in a game: go to the main menu.")) : null, game === "failed" && fp.game.why ? ig.line(P().coopWhy(fp.game.why)) : null),
-        btns(ig.btn2("ranked/fp/leave", "exit", L("Party verlassen", "Leave the party"), leaveParty))
+        btns(
+          ig.btn2("ranked/fp/leave", "exit", L("Party verlassen", "Leave the party"), leaveParty),
+          typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.open === "function"
+            ? ig.btn2("ranked/fp/tournaments", "trophy", RLC.rankedTournaments.barLabel ? RLC.rankedTournaments.barLabel() : L("Turniere", "Tournaments"), () => RLC.rankedTournaments.open())
+            : null
+        )
       )
     );
     const ready = game === "ready";
@@ -321,15 +326,17 @@ module.exports = function activate(ctx) {
       }
       const drive = q ? ig.freeBtn() : null;
       if (drive) ig.search({ mode, t0: Number(q.since) || Date.now(), el: drive });
+      const rtBlock = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "";
       const search = async () => {
+        if (!q && rtBlock) return ctx.ui.toast(rtBlock, "info");
         const r = q ? await R().invoke("coopUnqueue").catch(() => null) : await R().invoke("coopQueue", { mode }).catch(() => null);
-        if (!q && (!r || !r.ok)) ctx.ui.toast(t(L("Die Suche ging nicht los", "The search did not start")), "error");
+        if (!q && (!r || !r.ok)) ctx.ui.toast((r && r.message) || t(L("Die Suche ging nicht los", "The search did not start")), "error");
         page.load();
       };
       return {
         left: { title: L("Playlist wählen", "Choose playlist"), nodes: h("div", { class: "g-cards g-tight" }, [1, 2, 3].map((m, i) => ig.card({ key: "rhost/" + m, i, first: m === mode, on: m === mode, art: emblem(-1, 80), title: ig.rankedName(m), plain: true, lines: [], side: m === mode ? ig.tag(L("Gewählt", "Selected")) : t(L("Wählen", "Select")), run: () => q || ((hostMode = m), page.draw()) }))) },
-        right: { title: L("So läuft es", "How it works"), nodes: ig.panel(null, ig.line(t(L("Wer in der Karriere von {host} dasselbe sucht und deine MMR hat, landet in deinem Match: mit dir oder gegen dich.", "Whoever in {host}'s career searches the same near your MMR lands in your match: with you or against you."), { host: fp.host || "?" }))) },
-        bar: { more: drive ? [drive] : [], say: [[t(L("Karriere: ", "Career: ")), h("strong", null, fp.host || "?")]], cta: { key: "rhost/find", icon: q ? "close" : "search", busy: !!q, title: q ? L("Abbrechen", "Cancel") : L("Match suchen", "Find match"), sub: q ? clock : ready ? ig.rankedName(mode) : t(L("Dein Rocket League muss bereit sein", "Your Rocket League has to be ready")), off: !q && !ready, run: search } },
+        right: { title: L("So läuft es", "How it works"), nodes: ig.panel(null, ig.line(t(L("Wer in der Karriere von {host} dasselbe sucht und deine MMR hat, landet in deinem Match: mit dir oder gegen dich.", "Whoever in {host}'s career searches the same near your MMR lands in your match: with you or against you."), { host: fp.host || "?" })), rtBlock ? ig.line(rtBlock) : null) },
+        bar: { more: drive ? [drive] : [], say: [[t(L("Karriere: ", "Career: ")), h("strong", null, fp.host || "?")]], cta: { key: "rhost/find", icon: q ? "close" : "search", busy: !!q, title: q ? L("Abbrechen", "Cancel") : L("Match suchen", "Find match"), sub: q ? clock : rtBlock ? rtBlock : ready ? ig.rankedName(mode) : t(L("Dein Rocket League muss bereit sein", "Your Rocket League has to be ready")), off: !q && (!ready || !!rtBlock), run: search } },
       };
     },
   });

@@ -460,7 +460,11 @@ function club(r, state) {
     last: last ? { title: last.title, date: last.date, place: last.placement } : null,
     appearances: l.appearances ? { count: l.appearances.count, of: 2, deadline: l.appearances.deadline } : null, openToMove: Boolean(l.openToMove),
     ask: l.appearances ? null : plan(r, "minutes"),
-    mates: (t.playerIds || []).filter((id) => id !== state.userPlayerId).map((id) => state.players.find((p) => p.id === id)).filter(Boolean).map((p) => ({ id: p.id, name: p.name, ovr: Math.round(p.rating), starts: Boolean(t.lineup?.includes(p.id)) })),
+    mates: (t.playerIds || [])
+      .map((id) => state.players.find((p) => p.id === id))
+      .filter(Boolean)
+      .map((p) => ({ id: p.id, name: p.name, ovr: Math.round(p.rating), starts: Boolean(t.lineup?.includes(p.id)), isUser: p.id === state.userPlayerId || Boolean(p.isUser) }))
+      .sort((a, b) => Number(b.starts) - Number(a.starts) || Number(b.isUser) - Number(a.isUser) || b.ovr - a.ovr),
   };
 }
 
@@ -476,6 +480,7 @@ function offers(r, state, d) {
     out.push({
       id: "club", name: o.club, kind: o.buyout ? T("Vertrag für das ganze Team", "Contract for the whole team") : along.length ? T("Ein Vertrag für jeden von euch", "A contract for each of you") : T("Dein eigener Vertrag", "Your own contract"), until: o.expires,
       role: say(o.role === "starter" ? "Starter" : "Reserve"), term: T(o.seasons === 1 ? "1 Saison" : `${o.seasons} Saisons`, o.seasons === 1 ? "1 season" : `${o.seasons} seasons`),
+      evalOvr: o.evalOvr ? T(`${o.evalOvr} OVR (wird dein offizielles Rating)`, `${o.evalOvr} OVR (becomes your official OVR on signing)`) : null,
       sure: T(`$${o.wage} pro Woche`, `$${o.wage} a week`), bonus: null, orgless: ORGLESS_NO,
       who: o.buyout ? (o.roster || []).map((id) => state.players.find((p) => p.id === id)?.name).filter(Boolean).join(", ") : along.length ? [r.name, ...along].join(", ") : T("Nur du", "Only you"),
       duty: T("Alle laufenden Anmeldungen werden abgemeldet.", "All open entries are withdrawn."),

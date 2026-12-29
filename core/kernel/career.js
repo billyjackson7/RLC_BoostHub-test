@@ -129,11 +129,30 @@ class Career {
   post(/** @type {any} */ item, /** @type {any} */ s) {
     const state = this.state(s);
     if (!state || !item || !item.text) return false;
+    const out = { ...item };
+    if (out.mine) {
+      const u = this.player(state);
+      // Respect user's Auto-Post Control setting from career-sync ("all" | "major" | "manual")
+      const mode = state?.rlcCore?.plugins?.["career-sync"]?.settings?.autoPostMode || "all";
+      if (mode === "manual" && !out.explicit) return false;
+      if (mode === "major" && !out.explicit && !out.major) return false;
+      if (u) {
+        if (!out.kind) out.kind = "player";
+        if (out.authorId == null) out.authorId = u.id;
+        out.own = true;
+        if (!out.name) out.name = u.name;
+        if (!out.club) out.club = (state.teams || []).find((/** @type {any} */ t) => t && t.id === u.teamId)?.name || "";
+        if (out.followers == null) out.followers = Number(u.followers) || 0;
+      }
+    }
+    if (out.handle) {
+      out.handle = String(out.handle).replace(/^@+/, "");
+    }
     const push = this.fn("pushPost");
-    if (push) push(state, this.rand(`post:${state.currentDate}:${item.text}`), item);
+    if (push) push(state, this.rand(`post:${state.currentDate}:${out.text}`), out);
     else {
       state.social = state.social || { posts: [], prompt: null };
-      state.social.posts.unshift({ id: state.nextId++, date: state.currentDate, likes: 0, reposts: 0, replies: 0, views: 0, ...item });
+      state.social.posts.unshift({ id: state.nextId++, date: state.currentDate, likes: 0, reposts: 0, replies: 0, views: 0, ...out });
     }
     return true;
   }

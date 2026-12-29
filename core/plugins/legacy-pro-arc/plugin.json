@@ -1,0 +1,53 @@
+{
+  "id": "legacy-pro-arc",
+  "name": "Legacy & Pro Career Arc",
+  "title": {
+    "en": "Legacy, GOAT Race & Career Arc",
+    "ru": "Наследие, Гонка GOAT и Дуга Карьеры",
+    "de": "Legacy, GOAT-Rennen & Karrierebogen"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Complete pro career psychology and decade-long narrative: UFC-style Hype Cycles, Public Guarantees, live GOAT Index with legend overtake reactions, Tactical Playstyle Synergy & Retraining, declinable Off-Season Festivals, Scene Influence & ranked bot car preset adoption, School/University schedule vs chemistry system, The Last Dance, and full/1-tournament Unretirement.",
+    "ru": "Психология и многолетняя дуга карьеры про: UFC-раскрутка боёв, Публичные гарантии, живая гонка GOAT с реакциями легенд, Тактическая химия плейстайлов и переквалификация, межсезонные фестивали (с правом отказа), Влияние на сцену и копирование тачки ботами, Школа/Универ через расписание и chemistry, «Последний танец» и Камбэк из отставки.",
+    "de": "Psychologie & Karrierebogen: Hype-Zyklus, Versprechen, GOAT-Index, Spielstil-Synergie & Umschulung, Off-Season-Festivals, Einfluss & Preset-Kopien, Schule vs. Chemie, Last Dance und Comeback."
+  },
+  "features": [
+    { "en": "UFC-style 3-step Hype Cycle & Face-Off before 1v1 showmatches and Nemesis playoffs", "ru": "UFC-раскрутка боя (Hype Meter 0–100%) перед 1v1 и матчами с Немезисом", "de": "UFC-Hype-Zyklus vor 1v1-Showmatches und Nemesis-Duellen" },
+    { "en": "Verifiable Public Guarantees tracked through your season with permanent career memory", "ru": "Проверяемые Публичные гарантии с записью в память карьеры", "de": "Überprüfbare öffentliche Versprechen" },
+    { "en": "Live GOAT Index vs RLCS Legends & co-op friends with overtake debates and legend reactions", "ru": "Живая гонка GOAT против легенд RLCS и друзей с реакциями при обгоне", "de": "Live-GOAT-Index gegen Legenden mit Überhol-Reaktionen" },
+    { "en": "Tactical Playstyle Synergy Matrix (Perfect Rotation vs Boost Starvation) & 3-week Retraining", "ru": "Матрица тактической синергии плейстайлов (Идеальная ротация vs Дефицит буста) и переквалификация", "de": "Spielstil-Synergie-Matrix & Umschulung" },
+    { "en": "Declinable Off-Season Festivals (Heatseeker Cup, Charity 2v2 Creator Mix, 1 Pro vs 2 GC)", "ru": "Межсезонные фестивали с возможностью отказаться (Heatseeker, благотворительный 2v2, 1 Pro vs 2 GC)", "de": "Ablehnbare Off-Season-Festivals" },
+    { "en": "Scene Influence Score (!camera/!preset) & ranked bots copying your active car preset/decal", "ru": "Влияние на сцену (!camera/!preset) и копирование твоего кузова/декали ботами в ранкеде", "de": "Einfluss-Score & Bots, die dein Auto-Preset kopieren" },
+    { "en": "School/Uni vs Esports (ages 15-18) tied cleanly to team chemistry, scrim schedule & parents", "ru": "Школа/Универ (15–18 лет) через расписание скримов, chemistry и родителей (без нерфа рук)", "de": "Schule/Uni (15–18) über Chemie, Scrim-Plan & Eltern" },
+    { "en": "The Last Dance farewell tour, post-career paths & realistic 1-event or full Unretirement", "ru": "«Последний танец», выбор пост-карьеры и камбэк из отставки (на 1 турнир или целиком)", "de": "The Last Dance, Post-Karriere & realistisches Comeback" }
+  ],
+  "author": "BoostHub MegaPack",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "dependsOn": { "career-sync": "^1.0.0" },
+  "provides": ["legacy-pro-arc"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "schoolSystem",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Legacy & Career Arc", "ru": "Наследие и Дуга Карьеры", "de": "Legacy & Karrierebogen" },
+      "label": { "en": "School / University exams (ages 15–18)", "ru": "Школа / Универ (15–18 лет)", "de": "Schule / Uni (15–18 Jahre)" }
+    },
+    {
+      "key": "influenceBotCopy",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "en": "Legacy & Career Arc", "ru": "Наследие и Дуга Карьеры", "de": "Legacy & Karrierebogen" },
+      "label": { "en": "Ranked bots adopt your car preset at high Influence", "ru": "Боты в ранкеде копируют твой пресет при высоком Influence", "de": "Bots kopieren dein Preset bei hohem Einfluss" }
+    }
+  ]
+}

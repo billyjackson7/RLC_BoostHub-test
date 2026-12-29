@@ -13,6 +13,9 @@ module.exports = function activate(ctx) {
   ig.level = (x) => (level = x);
 
   const go = (to) => {
+    // [MEGAPACK-FIX] When clicking top-bar sections from any open tab/* page or overlay, return to home/<to> cleanly
+    const tab = RLC.shell.activeTab();
+    if ((tab && tab.section !== "home") || ig.over) return ig.home(to);
     level = to;
     ig.sync();
   };

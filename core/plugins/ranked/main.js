@@ -200,6 +200,14 @@ module.exports = function activate(ctx) {
   const REGION_OF_NATION = X.REGION_OF_NATION;
   function regionOf(state, p) {
     if (!p) return "eu";
+    // [MEGAPACK-HOOK: career-sync] Bootcamp Ranked Queue switches user ladder pool to active LAN host region
+    if (state && p.id === state.userPlayerId) {
+      try {
+        const sync = ctx.services.get("career-sync");
+        const ov = sync && typeof sync.getRankedRegionOverride === "function" ? sync.getRankedRegionOverride(state) : null;
+        if (ov && ov.region && W.REGIONS.includes(String(ov.region).toLowerCase())) return String(ov.region).toLowerCase();
+      } catch (e) { /* career-sync optional */ }
+    }
     const t = teamOf(state, p.teamId);
     if (t && t.region && W.REGIONS.includes(t.region)) return t.region;
     if (p.home && W.REGIONS.includes(p.home)) return p.home;
@@ -1330,6 +1338,11 @@ module.exports = function activate(ctx) {
   };
   function queue(state, o) {
     if (!isPlayer(state)) return X.ERR("career");
+    // [MEGAPACK-HOOK: ranked-tournaments] Block Ranked & Extra Modes queue while registered for or playing in a Ranked Tournament
+    if (ctx.services.has("ranked-tournaments")) {
+      const rtBlock = safe("ranked-tournaments lock", () => ctx.services.get("ranked-tournaments").isRegisteredBlockingQueue(state), null);
+      if (rtBlock) return { ok: false, error: "tournReg", message: rtBlock.message };
+    }
     if (o && o.extra) return EX().queue(state, o);
     // in a friend's party only the host searches: a search here would be a game of this career alone, with a bot
     const fp = friendParty();
@@ -1340,6 +1353,15 @@ module.exports = function activate(ctx) {
     if (!R.MODES.includes(mode)) return X.ERR("mode");
     if (!d.me.start) return X.ERR("start");
     if (ctx.game.matchRunning()) return X.ERR("match");
+    // [MEGAPACK-HOOK: career-sync] School/Uni daily Ranked game cap
+    if (ctx.services.has("career-sync")) {
+      const cap = safe("school cap", () => ctx.services.get("career-sync").getDailyRankedCap(state), null);
+      const capMax = Number(cap && (cap.max != null ? cap.max : cap.maxGames)) || 0;
+      if (capMax > 0) {
+        const playedToday = d.me && d.me.today && d.me.today.date === state.currentDate ? Number(d.me.today.games) || 0 : 0;
+        if (playedToday >= capMax) return { ok: false, error: "roadCap", of: capMax };
+      }
+    }
     // a match that was found is played (in Rocket League or simulated): no new search over it, like in the real game
     if (d.pending && (d.pending.started || d.pending.found)) return X.ERR(d.pending.started ? "busy" : "locked");
     // how the user plays it, chosen before the search: in Rocket League (default) or the quick sim (daily cap)
@@ -4990,7 +5012,12 @@ module.exports = function activate(ctx) {
       const de = lang() === "de";
       ctx.log.info(`next match in game: the queue refused (${(r && r.error) || "?"}): the offer shows again`);
       next.offerAt = Date.now();
-      return nextSend("offer", { title: modeTitle({ mode, extra }), head: de ? "Suche nicht möglich" : "Could not search", sub: r && r.error === "roadCap" ? (de ? `Limit erreicht: ${r.of} Ranked-Spiele am Tag` : `Limit reached: ${r.of} ranked games a day`) : de ? "Mehr dazu im Hub" : "More in the hub", mode });
+      const subText = r && r.error === "roadCap"
+        ? (de ? `Limit erreicht: ${r.of} Ranked-Spiele am Tag` : `Limit reached: ${r.of} ranked games a day`)
+        : r && r.error === "tournReg" && r.message
+          ? r.message
+          : de ? "Mehr dazu im Hub" : "More in the hub";
+      return nextSend("offer", { title: modeTitle({ mode, extra }), head: de ? "Suche nicht möglich" : "Could not search", sub: subText, mode });
     }
     const p = data(state).pending;
     // together: the search shows on every hub (the owner: "the hub opens with the search and the opponents, then the
@@ -5017,6 +5044,12 @@ module.exports = function activate(ctx) {
   });
   /** the friend searches ranked on their own in the host's career (its shared queue), or stops */
   ctx.actions.register("coopQueue", (q) => {
+    const state = current();
+    // [MEGAPACK-HOOK: ranked-tournaments] Block Co-op friend Ranked queue while registered for a Ranked Tournament
+    if (state && ctx.services.has("ranked-tournaments")) {
+      const rtBlock = safe("ranked-tournaments lock", () => ctx.services.get("ranked-tournaments").isRegisteredBlockingQueue(state), null);
+      if (rtBlock) return { ok: false, error: "tournReg", message: rtBlock.message };
+    }
     const s = CO().svc();
     const m = Number(q && q.mode);
     return { ok: !!(s && typeof s.queueEnter === "function" && s.queueEnter(m >= 1 && m <= 3 ? m : 2)) };
@@ -5307,6 +5340,32 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("ranked", {
+    // [MEGAPACK-HOOK: ranked-tournaments] Read-only season & world pool snapshot for independent Tournament MMR seeding
+    getSeasonInfo: (stateArg) =>
+      safe("seasonInfo", () => {
+        const s = stateArg || ctx.game.state();
+        if (!on(s)) return null;
+        const d = data(s);
+        return seasonOf(s, d, world(s, d));
+      }, null),
+    getWorldSnapshot: (stateArg) =>
+      safe("worldSnapshot", () => {
+        const s = stateArg || ctx.game.state();
+        if (!on(s)) return null;
+        const d = data(s);
+        const w = world(s, d);
+        const proMmr = {};
+        for (const [pid, row] of Object.entries(w.pros || {})) {
+          const st = W.statsOf(w, "p" + pid, 2);
+          if (st && Number.isFinite(st.mmr)) proMmr[pid] = Math.round(st.mmr);
+          void row;
+        }
+        const randoms = (w.rnd || []).slice(0, 120).map((row) => {
+          const st = W.statsOf(w, "r" + row[0], 2);
+          return { id: row[0], name: row[1], mmr: st && Number.isFinite(st.mmr) ? Math.round(st.mmr) : 1200 };
+        });
+        return { proMmr, randoms };
+      }, null),
     /** the user's chance (0..1) in the ranked match of this fixture, by everybody's MMR; null when it is another one */
     chanceNow: (state, fx) =>
       safe(

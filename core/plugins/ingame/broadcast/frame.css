@@ -1,10 +1,10 @@
 /* Over css/frame.css. */
-#ig-scrim { background: linear-gradient(180deg, rgba(11, 13, 17, .72), rgba(11, 13, 17, .82)); }
+#ig-scrim { background: linear-gradient(180deg, rgba(11, 13, 17, .52), rgba(11, 13, 17, .62)); }
 .ig-frame-head .g-chip { margin-top: 12px; }
 .ig-frame-head h1 { font-size: 40px; }
 .ig-frame-head { top: 86px; }
 .ig-frame-head p { margin-top: 4px; font-size: 14px; }
-.ig-veil { background: linear-gradient(90deg, rgba(11, 13, 17, .92), rgba(11, 13, 17, .68) 40%, rgba(11, 13, 17, .14) 75%); }
+.ig-veil { background: linear-gradient(90deg, rgba(11, 13, 17, .76), rgba(11, 13, 17, .5) 40%, rgba(11, 13, 17, .1) 75%); }
 .ig-dr-group { border-radius: 10px; background: rgba(16, 19, 24, .88) !important; border: 1px solid var(--edge) !important; }
 .ig-dr-group:not(.on):hover { transform: translateX(8px); border-color: var(--gold-edge) !important; background: var(--gold-soft) !important; color: var(--amber); }
 .ig-dr-group.on { border-color: var(--coral) !important; background: linear-gradient(120deg, rgba(229, 180, 83, .24), rgba(16, 19, 24, .96) 65%) !important; box-shadow: 0 14px 36px rgba(0, 0, 0, .55), inset 4px 0 0 #e5b453; color: #f2cf83; }

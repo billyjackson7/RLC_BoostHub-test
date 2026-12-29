@@ -22,8 +22,8 @@ html.rlc-ingame.ig-front #app, html.rlc-ingame.ig-front #rlc-core-root { opacity
 
 /* the screens: only their edges are shaded, the middle stays clear */
 .ig-stage, .ig-screen { position: absolute; inset: 0; }
-.ig-screen::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(7, 11, 22, .74), rgba(7, 11, 22, .4) 18%, rgba(7, 11, 22, 0) 38%), linear-gradient(0deg, rgba(7, 11, 22, .5), rgba(7, 11, 22, 0) 17%, rgba(7, 11, 22, 0) 82%, rgba(7, 11, 22, .42)); }
-.ig-screen.g-two::before { background: linear-gradient(90deg, rgba(7, 11, 22, .6), rgba(7, 11, 22, 0) 40%, rgba(7, 11, 22, 0) 60%, rgba(7, 11, 22, .5)), linear-gradient(0deg, rgba(7, 11, 22, .52), rgba(7, 11, 22, 0) 20%, rgba(7, 11, 22, 0) 78%, rgba(7, 11, 22, .5)); }
+.ig-screen::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(7, 11, 22, .56), rgba(7, 11, 22, .28) 18%, rgba(7, 11, 22, 0) 38%), linear-gradient(0deg, rgba(7, 11, 22, .38), rgba(7, 11, 22, 0) 17%, rgba(7, 11, 22, 0) 82%, rgba(7, 11, 22, .32)); }
+.ig-screen.g-two::before { background: linear-gradient(90deg, rgba(7, 11, 22, .44), rgba(7, 11, 22, 0) 40%, rgba(7, 11, 22, 0) 60%, rgba(7, 11, 22, .36)), linear-gradient(0deg, rgba(7, 11, 22, .38), rgba(7, 11, 22, 0) 20%, rgba(7, 11, 22, 0) 78%, rgba(7, 11, 22, .36)); }
 
 /* motion: what is left goes left, what is right goes right, the middle belongs to the car */
 .ig-screen.in > *, .ig-screen.in .mv { animation: ig-in .5s var(--out) both; animation-delay: calc(var(--i, 0) * 38ms); }

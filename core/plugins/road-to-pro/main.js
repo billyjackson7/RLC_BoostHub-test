@@ -348,14 +348,19 @@ module.exports = function activate(ctx) {
     if (!u || !r) return;
     keepEarned(r, u);
     if (r.club) {
-      u.roadBadge = { unlocked: true, ovr: Math.round(ratingOf(u)), club: r.club, crest: null };
+      u.roadBadge = { unlocked: true, ovr: Math.round(ratingOf(u)), estLabel: null, club: r.club, crest: null };
     } else if (r.wikiUnlocked && r.officialOvr) {
-      u.roadBadge = { unlocked: true, ovr: r.officialOvr, club: r.teamName || "Free Agent", crest: r.crest || null };
+      u.roadBadge = { unlocked: true, ovr: r.officialOvr, estLabel: null, club: r.teamName || "Free Agent", crest: r.crest || null };
       // Keep engine rating synced with evaluated OVR once unlocked
       u.rating = r.officialOvr;
       if (u.ratingExact != null) u.ratingExact = r.officialOvr;
     } else {
-      u.roadBadge = { unlocked: false, ovr: null, club: r.teamName || "Free Agent", crest: r.crest || null };
+      r.trainingEstBonus = Math.min(2.5, Math.max(0, (Number(u.rating) || 50) - 50) * 0.45);
+      const evs = Standing.buildScoutEvaluations(r, null, getPeers(state));
+      const estLabel = evs.length
+        ? `EST ${Math.min(...evs.map((e) => e.ovr))}–${Math.max(...evs.map((e) => e.ovr))}`
+        : "UNRATED";
+      u.roadBadge = { unlocked: false, ovr: null, estLabel, club: r.teamName || "Free Agent", crest: r.crest || null };
     }
     u.roadMatchDay = matchDayOf(state);
     u.roadNextEvent = u.roadMatchDay ? null : nextEventOf(state);
@@ -780,7 +785,13 @@ module.exports = function activate(ctx) {
     if (!r || !r.entries) return null;
     for (const en of Object.values(r.entries)) {
       if (!en || en.status === "done" || !en.event) continue;
-      if (en.event.start <= state.currentDate && (!en.event.end || en.event.end >= state.currentDate || en.resume)) {
+      const firstDay = (en.event.kind === "open" && en.event.mode === 3 && en.event.qualStart) ? en.event.qualStart : en.event.start;
+      if (firstDay <= state.currentDate && (!en.event.end || en.event.end >= state.currentDate || en.resume)) {
+        // Respect 2-weekend RLCS Open stage schedule (skip Mon-Thu off-days while waiting for Main Event Weekend 2!)
+        if (!en.resume && en.event.kind === "open" && en.event.mode === 3 && en.event.qualStart && en.event.mainStart) {
+          const minDay = Circuit.stageDate(en.event, en.stageIdx || 0);
+          if (minDay && state.currentDate < minDay) continue;
+        }
         return entryCardInfo(state, r, en);
       }
     }
@@ -792,9 +803,30 @@ module.exports = function activate(ctx) {
     const r = data(state).scene;
     if (!r || !r.entries) return null;
     const upcoming = Object.values(r.entries)
-      .filter((en) => en && en.status !== "done" && en.event && en.event.start > state.currentDate)
-      .sort((a, b) => String(a.event.start).localeCompare(String(b.event.start)));
-    return upcoming.length ? entryCardInfo(state, r, upcoming[0]) : null;
+      .filter((en) => {
+        if (!en || en.status === "done" || !en.event) return false;
+        if (en.event.start > state.currentDate) return true;
+        if (en.event.kind === "open" && en.event.mode === 3 && en.event.mainStart) {
+          const minDay = Circuit.stageDate(en.event, en.stageIdx || 0);
+          return !!(minDay && minDay > state.currentDate);
+        }
+        return false;
+      })
+      .sort((a, b) => {
+        const da = (a.event.kind === "open" && a.event.mode === 3 && a.event.mainStart ? Circuit.stageDate(a.event, a.stageIdx || 0) : a.event.start) || "";
+        const db = (b.event.kind === "open" && b.event.mode === 3 && b.event.mainStart ? Circuit.stageDate(b.event, b.stageIdx || 0) : b.event.start) || "";
+        return String(da).localeCompare(String(db));
+      });
+    if (!upcoming.length) return null;
+    const info = entryCardInfo(state, r, upcoming[0]);
+    if (info && upcoming[0].event.kind === "open" && upcoming[0].event.mode === 3 && upcoming[0].event.mainStart) {
+      const nextDay = Circuit.stageDate(upcoming[0].event, upcoming[0].stageIdx || 0);
+      if (nextDay && nextDay > state.currentDate) {
+        info.start = nextDay;
+        info.today = false;
+      }
+    }
+    return info;
   }
 
   // ------------------------------------------------------------------ Signing & Full Roster Buyout
@@ -909,13 +941,37 @@ module.exports = function activate(ctx) {
       const before = r.wikiUnlocked ? r.officialOvr || 0 : 0; // rated before this contract
       r.wikiUnlocked = true;
       r.wikiDate ||= state.currentDate;
-      // a scout's estimate rates somebody nobody has rated; it does not take a rating away, nor what he has earned
-      const estimate = Math.max(before, o.evalOvr || 0);
+      // Upon signing, the club's evaluated OVR becomes your official revealed career OVR!
+      const estimate = Math.max(before, Math.round(Number(o.evalOvr) || 0));
       const rated = estimate && Math.max(estimate, Math.round(Number(u?.rating) || 0));
       r.officialOvr = rated || (u ? Math.round(ratingOf(u)) : 65);
       if (u && rated) {
         u.rating = rated;
         if (u.ratingExact != null) u.ratingExact = rated;
+      }
+      // Realistic RLCS 4-man squad hygiene: if this single-player signing pushed the club over 4 players,
+      // release the weakest displaced non-starter AI reserve (e.g. a 60-OVR bench player replaced by a 67-OVR signing!)
+      if (!roster && !along.length && u && Array.isArray(club.playerIds) && club.playerIds.length > 4) {
+        const lineSet = new Set(Array.isArray(club.lineup) ? club.lineup : club.playerIds.slice(0, 3));
+        const weakReserves = club.playerIds
+          .map((id) => player(state, id))
+          .filter((p) => p && !p.isUser && !p.rlcCoop && !lineSet.has(p.id) && ratingOf(p) <= (r.officialOvr || 65))
+          .sort((a, b) => ratingOf(a) - ratingOf(b));
+        while (club.playerIds.length > 4 && weakReserves.length) {
+          const drop = weakReserves.shift();
+          drop.teamId = -1;
+          club.playerIds = club.playerIds.filter((id) => id !== drop.id);
+        }
+      }
+      // If signed explicitly as a Starter, seat the user inside the starting 3 immediately!
+      if (o.role === "starter" && u && Array.isArray(club.lineup) && !club.lineup.includes(u.id)) {
+        const weakestStarter = club.lineup
+          .map((id) => player(state, id))
+          .filter((p) => p && !p.isUser && !p.rlcCoop)
+          .sort((a, b) => ratingOf(a) - ratingOf(b))[0];
+        if (weakestStarter) {
+          club.lineup = club.lineup.map((id) => (id === weakestStarter.id ? u.id : id));
+        }
       }
       Standing.gainStanding(r.standing, { layer: "c_tier", points: 90, currentDate: state.currentDate });
       syncBadge(state, r);
@@ -1487,10 +1543,27 @@ module.exports = function activate(ctx) {
     const list = clubs(state).filter((c) => !(d.cool[c.team.id] && L.daysBetween(today, d.cool[c.team.id]) > 0));
     list.sort((a, b) => b.bar - a.bar);
 
+    const totalFilm = r
+      ? (Number(r.rankedGamesPlayed) || 0) +
+        (r.six?.totalPlayed ?? ((r.six?.wins || 0) + (r.six?.losses || 0))) +
+        (r.cupGames ?? (r.archive || []).reduce((n, x) => n + (x.rounds?.length || 0), 0))
+      : 10;
+    const standingLv = Number(r?.standing?.level) || 1;
+    const regionPos = me.best?.regionPos && Number.isFinite(me.best.regionPos.rank) ? me.best.regionPos.rank : Number.isFinite(me.best?.regionPos) ? me.best.regionPos : r?.rankedRegionRank ?? null;
+    const ladderKnown = regionPos != null && regionPos <= 150;
+    // Unknown rookie with < 5 games, zero cups/6Mans AND outside Top-150 ladder has ZERO film for pro orgs to scout!
+    if (r && pace !== "fast" && !ladderKnown && totalFilm < 5 && (r.cupGames || 0) === 0 && (r.six?.totalPlayed || 0) === 0) return;
+
     for (const c of list) {
       const ev = r && r._hasRealMmr ? Standing.evaluateForClub(r, c.team.id, peers) : { ovr: me.level, spotsPotential: false, potentialCeiling: null };
       const effectiveLevel = r && r._hasRealMmr ? ev.ovr : me.level;
-      // Realistic scouting gate: 45-50 OVR won't get invited by 85-bar Vitality; 80+ OVR gets heavily scouted
+      // Realistic recognition & club-tier gating (ladder Top-150 demons OR proven cup/6Mans grinders):
+      if (r && pace !== "fast" && !ladderKnown) {
+        if (c.bar >= 82 && standingLv < 5 && !(effectiveLevel >= c.bar - 1 && totalFilm >= 12)) continue;
+        if (c.bar >= 72 && standingLv < 4 && (r.cupGames || 0) < 3 && effectiveLevel < c.bar + 1) continue;
+        if (c.bar >= 64 && standingLv < 2 && (r.cupGames || 0) < 1 && totalFilm < 8) continue;
+        if (effectiveLevel < c.bar - 5) continue;
+      }
       const sample=r?.life?.scouts.find(x=>x.id===r.life.lead?.id);
       const vacancy=c.team.playerIds.length<=3?"Starter":c.bar>=75?"Pressure":"Development";
       const review=(sample?.wins>0 && sample.mode===3 ? 1.4 : 1)*(vacancy===r?.life?.role?1.15:1);
@@ -1631,7 +1704,8 @@ module.exports = function activate(ctx) {
     const en = r.entries[eventId];
     if (!en || en.status === "done") return { ok: false, why: "invalid" };
     const e = en.event, fixtureId = en.fixtureId;
-    if(!en.resume && (state.currentDate<e.start || state.currentDate>e.end)) return ERR("date");
+    const firstDay = (e.kind === "open" && e.mode === 3 && e.qualStart) ? e.qualStart : e.start;
+    if(!en.resume && (state.currentDate<firstDay || state.currentDate>e.end)) return ERR("date");
     if(en.waits) return ERR("waits");
     linkSolo(r);
     const stageName = en.label || e.stages[en.stageIdx] || "Final";
@@ -1709,11 +1783,14 @@ module.exports = function activate(ctx) {
     const isFinal = en.stageIdx >= e.stages.length - 1;
     const next=en.draw?Circuit.next(en.draw,e,won):won&&!isFinal?
       {stageIdx:en.stageIdx+1,opponent:World.pickOpponent(r,e,en.stageIdx+1)}:null;
-    // RLCS titles of an Open: out of the open bracket (top 32) and out of the Swiss stage (top 16)
+    // RLCS titles of an Open: out of the open bracket (Top 32 -> Contender) and out of the Swiss stage (Top 16 -> Challenger)
     if (next && next.stageIdx > en.stageIdx && e.kind === "open" && e.mode === 3) {
       r.rlcsTags ||= [];
       const yr = String(state.currentDate || "2027").slice(0, 4);
-      if (en.stageIdx === 0 && !r.rlcsTags.some((t) => t.kind === "contender" && t.season===e.season)) {
+      const isTwoDay = Array.isArray(e.stages) && e.stages.length >= 7;
+      const top32Idx = isTwoDay ? 1 : 0;
+      const top16Idx = isTwoDay ? 2 : 1;
+      if (en.stageIdx === top32Idx && !r.rlcsTags.some((t) => t.kind === "contender" && t.season===e.season)) {
         const tag = `RLCS ${yr} Contender`;
         r.rlcsTags.push({ kind: "contender", season:e.season, title: tag, date: state.currentDate, event: e.title });
         r.titleUnlocked ||= state.currentDate;
@@ -1723,11 +1800,11 @@ module.exports = function activate(ctx) {
           Discord.post(r, "@" + mate, `YOOO WE CLEARED TOP 32!! FIRST RLCS CONTENDER TAG LETS GOOO 🔥`, mate);
         }
         Discord.post(r, "@Agent_Marcus", `saw u just cleared top-32 in ${e.title} and earned ur ${tag} tag. keep pushing into swiss and real orgs will start calling.`, "Agent Marcus");
-      } else if (en.stageIdx === 1 && !r.rlcsTags.some((t) => t.kind === "challenger" && t.season===e.season)) {
+      } else if (en.stageIdx === top16Idx && !r.rlcsTags.some((t) => t.kind === "challenger" && t.season===e.season)) {
         const tag = `RLCS ${yr} Challenger`;
         r.rlcsTags.push({ kind: "challenger", season:e.season, title: tag, date: state.currentDate, event: e.title });
         Standing.gainStanding(r.standing, { layer: "main_event", points: 60, currentDate: state.currentDate });
-        Discord.post(r, "news", `TOP 16: ${r.teamName || r.name} came through the Swiss stage of ${e.title} and earned "${tag}"!`, "RLCS Official");
+        Discord.post(r, "news", `TOP 16: ${r.teamName || r.name} came through the Swiss stage of ${e.title} and earned "${tag}"! Main Event resumes next Friday!`, "RLCS Official");
       }
     }
     if(next){
@@ -3523,11 +3600,12 @@ module.exports = function activate(ctx) {
 
     const o = L.offerFor(level, tr.bar, rand);
     if(tr.wins===2 && !tr.buyout) o.role="squad";
+    const clubEvalOvr = Math.round(Number(tr.evalOvr) || Number(level) || 65);
     d.offer = {
       id: tr.id,
       clubId: tr.clubId,
       club: tr.club,
-      evalOvr: tr.evalOvr,
+      evalOvr: clubEvalOvr,
       buyout: Boolean(tr.buyout), roster:tr.roster,
       ...o,
       date: state.currentDate,
@@ -3539,10 +3617,10 @@ module.exports = function activate(ctx) {
       t({ de: "{club} wollen dich verpflichten", en: "{club} want to sign you" }, { club: tr.club }),
       t(
         {
-          de: "{club} bieten dir einen Vertrag: {wage} pro Woche für {n} Saison(en). Gilt bis {date}.",
-          en: "{club} offer you a contract: {wage}/week for {n} season(s){buy}. Open until {date}.",
+          de: "{club} bewerten dich mit {ovr} OVR (wird dein offizielles Rating bei Unterschrift) und bieten {wage}/Woche für {n} Saison(en). Gilt bis {date}.",
+          en: "{club} evaluate you at {ovr} OVR (becomes your official OVR upon signing) and offer {wage}/week for {n} season(s){buy}. Open until {date}.",
         },
-        { club: tr.club, wage: `$${o.wage}`, n: o.seasons, date: d.offer.expires, buy: d.offer.buyout ? " (Full Roster Buyout!)" : "" }
+        { club: tr.club, ovr: clubEvalOvr, wage: `$${o.wage}`, n: o.seasons, date: d.offer.expires, buy: d.offer.buyout ? " (Full Roster Buyout!)" : "" }
       ) + (tr.stream ? " " + t({ de: "Wir haben deinen Stream gesehen: die Fans sind schon da.", en: "We saw your stream: the fans are already there." }) : "")
     );
     ctx.ui.push("offer", { club: tr.club, role: o.role });
@@ -4071,7 +4149,16 @@ module.exports = function activate(ctx) {
     const previousName=r.teamName,previousCrest=r.crest;
     if(q?.type==="acceptOrgOffer" && (r.club||r.orgSigned || (r.runCore && Life.unit(r.stack.map(name=>Career.findPlayer(state,r,name)||{name}))!==r.runCore))) return ERR("roster","Roster has changed since this offer.");
     if (["removeStack", "removeFriend"].includes(q?.type)) duo.takenOut(state, r, q.name);
-    const res = Discord.handleAction(r, q || {}, members, events);
+    // [MEGAPACK-HOOK: career-sync] bridge RtP Discord actions & tone with unified career-sync service
+    const syncSvc = (() => { try { return ctx.services.get("career-sync"); } catch { return null; } })();
+    const syncCtx = syncSvc ? { resolveTone: (nm) => syncSvc.resolveTone(state, nm, "rtp-discord") } : null;
+    if (syncSvc && typeof syncSvc.syncFromRtp === "function") r._syncWarm = (nm, d) => syncSvc.syncFromRtp(state, nm, d, "rtp-discord");
+    let res;
+    try {
+      res = Discord.handleAction(r, q || {}, members, events, syncCtx);
+    } finally {
+      delete r._syncWarm;
+    }
     if(res.ok && q.type==="acceptOrgOffer") {
       Object.assign(r.orgSigned,{previousName,previousCrest,until:L.addDays(r.day,126),
         core:Life.unit(r.stack.map(name=>Career.findPlayer(state,r,name)||{name}))});
