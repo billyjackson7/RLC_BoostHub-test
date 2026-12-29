@@ -296,3 +296,21 @@ test("a member's life after a match runs with the game's functions as the hub ha
   W.live(mine, JSON.parse(JSON.stringify(W.worldOf(host))), { pid: 11, engine: proxy, league: proxy, rand: Math.random });
   assert.equal(ran.length, 2);
 });
+
+test("an audience that grew faster than a day allows: the rest is asked for on the next days, though nothing new happened", async () => {
+  const t = await two();
+  t.me().followers = 100000;
+  t.member.me("menu");
+  const first = t.there().followers;
+  assert.ok(first > 20000 && first < 100000, "cut by what a day allows: " + first);
+  for (const d of ["2026-04-12", "2026-04-13"]) {
+    t.s.currentDate = d;
+    t.host.changed();
+    await wait(30);
+    assert.equal(t.me().followers, 100000, "their own hub knows it best");
+    t.member.me("menu");
+    await wait(30);
+  }
+  assert.equal(t.there().followers, 100000);
+  t.stop();
+});

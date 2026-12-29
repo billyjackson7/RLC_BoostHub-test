@@ -69,11 +69,23 @@ module.exports = function activate(/** @type {any} */ ctx) {
   const reachOf = (/** @type {any} */ n, /** @type {any} */ d) => ({ y: n.owner.followers, youtube: n.youtube.subs, twitch: n.twitch.followers, tiktok: (d.tiktok && d.tiktok.followers) || 0 });
   const totalOf = (/** @type {any} */ r) => r.y + r.youtube + r.twitch + r.tiktok;
 
+  /**
+   * The cups the club won: { id }. The career's memory has them on the hub they ended on; a friend in a career together
+   * was not there, for them the finished cups of the world say it.
+   */
+  function cupsWon(/** @type {any} */ teamId) {
+    const won = ctx.career.memory({ type: "tournament:placings", limit: 60 }).filter((/** @type {any} */ x) => x.data && Array.isArray(x.data.places) && x.data.places[0] === teamId).map((/** @type {any} */ x) => ({ id: x.data.id }));
+    const tg = ctx.services.has("together") ? ctx.services.get("together") : null;
+    const cups = tg && typeof tg.role === "function" && tg.role() === "member" && ctx.services.has("tournaments") ? ctx.services.get("tournaments") : null;
+    if (cups && typeof cups.finished === "function") for (const t of cups.finished()) if (!won.some((/** @type {any} */ x) => x.id === t.id) && (t.placings || []).some((/** @type {any} */ p) => p.place === 1 && p.teamId === teamId)) won.push({ id: t.id });
+    return won;
+  }
+
   /** how known the user is among the RLCS: his level, his titles of this career */
   function fameOf(/** @type {any} */ state, /** @type {any} */ n) {
     const p = n.owner.kind === "player" ? playerOf(state, n.owner.id) : null;
     const team = teamOf(state, n.owner.teamId);
-    const titles = safe("titles", () => ctx.career.memory({ type: "tournament:placings", limit: 60 }).filter((/** @type {any} */ x) => x.data && Array.isArray(x.data.places) && x.data.places[0] === n.owner.teamId).length, 0) + ((p && Array.isArray(p.titles) && p.titles.length) || 0);
+    const titles = safe("titles", () => cupsWon(n.owner.teamId).length, 0) + ((p && Array.isArray(p.titles) && p.titles.length) || 0);
     const rating = p ? Number(p.rating) || 60 : team ? Math.max(60, ...(team.playerIds || []).map((/** @type {any} */ id) => Number((playerOf(state, id) || {}).rating) || 0)) : 60;
     return C.fame({ rating, titles, rlcs: !!(team && !team.rlcFreeAgent && !team.national) });
   }
@@ -175,7 +187,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
   function wonEvent(/** @type {any} */ state, /** @type {any} */ n, /** @type {any} */ f, /** @type {any} */ ev) {
     const cup = f.rlcEvent && f.rlcEvent.name ? f.rlcEvent : null;
     if (!["final", "grand-final"].includes(f.stage || (cup && cup.stage))) return false;
-    if (cup && cup.owner === "tournaments") return safe("placings", () => ctx.career.memory({ type: "tournament:placings", limit: 60 }).some((/** @type {any} */ y) => y.data && y.data.id === cup.event && Array.isArray(y.data.places) && y.data.places[0] === n.owner.teamId), false);
+    if (cup && cup.owner === "tournaments") return safe("placings", () => cupsWon(n.owner.teamId).some((y) => y.id === cup.event), false);
     return !ev || ev.championId == null || ev.championId === n.owner.teamId;
   }
   /** the days' series: a title, and for those played without Rocket League the scenes from the user's numbers in them */

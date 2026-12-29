@@ -517,7 +517,8 @@ class Member {
         b.ask = this.pending.ask;
       }
     }
-    const key = JSON.stringify({ ...b, ask: 0 });
+    // the host takes what a day allows (accept): on another day the same numbers are worth saying again
+    const key = JSON.stringify({ ...b, ask: 0, day: b.m ? s.currentDate : "" });
     if (key === this.told) return false;
     this.told = key;
     this.o.tell("w:me", b);
