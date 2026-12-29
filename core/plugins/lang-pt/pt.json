@@ -14425,6 +14425,11 @@
   "Your scene \"{m}\" runs beside the clip. You both get seen more, and {name} notices.": "Sua jogada \"{m}\" passa ao lado do clipe. Vocês dois são mais vistos, e {name} percebe.",
   "{n} items: a drop, {grade}": "{n} itens: um drop, {grade}",
   "{n} items: done": "{n} itens: feito",
-  "{n} of {need} there": "{n} de {need}"
+  "{n} of {need} there": "{n} de {need}",
+  "PICKED": "ESCOLHIDO",
+  "USE": "USAR",
+  "INVITE": "CONVIDAR",
+  "ERA": "ERA",
+  "SEND": "ENVIAR"
  }
 }

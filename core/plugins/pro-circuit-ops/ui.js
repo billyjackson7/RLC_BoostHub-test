@@ -386,7 +386,7 @@ module.exports = function activate(ctx) {
               first: i === 0,
               title: `${tr({ en: "Focus", ru: "Фокус", de: "Fokus" })}: ${tr(sf.label)}`,
               sub: `+${sf.ratingBonus} OVR ${tr({ en: "next series", ru: "на серию", de: "nächste Serie" })} · +${sf.chemBonus} Chem`,
-              side: selectedFocus === sf.id ? "PICKED" : "USE",
+              side: selectedFocus === sf.id ? tr({ en: "PICKED", ru: "ВЫБРАНО", de: "GEWÄHLT" }) : tr({ en: "USE", ru: "ВЫБРАТЬ", de: "NEHMEN" }),
               on: selectedFocus === sf.id,
               run: () => { selectedFocus = sf.id; page.draw(); },
             })
@@ -398,7 +398,7 @@ module.exports = function activate(ctx) {
               key: `ig-ops/inv/${t.teamId}`,
               title: `${tr({ en: "Invite", ru: "Позвать", de: "Einladen" })}: ${t.name} (${t.avgOvr} OVR)`,
               sub: `${t.region} · ${tr({ en: "Accept chance", ru: "Шанс согласия", de: "Chance" })}: ${t.acceptChance}%`,
-              side: t.acceptChance > 0 ? "INVITE" : "TOO HIGH",
+              side: t.acceptChance > 0 ? tr({ en: "INVITE", ru: "ПОЗВАТЬ", de: "EINLADEN" }) : "TOO HIGH",
               run: () => igAct(page, "scrimInvite", { oppTeamId: t.teamId, focus: selectedFocus }, { en: `${t.name} accepted! Ready to play Bo3 scrim.`, ru: `${t.name} приняли вызов! Можно играть Bo3-скрим.`, de: `${t.name} hat akzeptiert!` }),
             })
           );
@@ -416,7 +416,7 @@ module.exports = function activate(ctx) {
               "ig-ops/scrims",
               ui.panel(
                 null,
-                h("div", { class: "pco-era-banner" }, h("div", null, h("b", null, tr(v.era.label)), h("small", null, tr({ en: "Aligned playstyles gain +1.5 OVR & higher market value this season.", ru: "Подходящие плейстайлы получают +1.5 OVR и цену в этом сезоне.", de: "Passende Spielstile erhalten +1.5 OVR." }))), h("span", { class: "g-tag" }, "ERA")),
+                h("div", { class: "pco-era-banner" }, h("div", null, h("b", null, tr(v.era.label)), h("small", null, tr({ en: "Aligned playstyles gain +1.5 OVR & higher market value this season.", ru: "Подходящие плейстайлы получают +1.5 OVR и цену в этом сезоне.", de: "Passende Spielstile erhalten +1.5 OVR." }))), h("span", { class: "g-tag" }, tr({ en: "ERA", ru: "ЭРА", de: "ÄRA" }))),
                 ...scrimNodes
               )
             ),
@@ -435,7 +435,7 @@ module.exports = function activate(ctx) {
                       ui.row({
                         key: `ig-ops/pit/${dir.id}`,
                         title: tr(dir.label),
-                        side: v.pitstop?.chosen === dir.id ? "ACTIVE" : "SEND",
+                        side: v.pitstop?.chosen === dir.id ? tr({ en: "ACTIVE", ru: "АКТИВНО", de: "AKTIV" }) : tr({ en: "SEND", ru: "ОТПРАВИТЬ", de: "SENDEN" }),
                         on: v.pitstop?.chosen === dir.id,
                         run: () => igAct(page, "pitstop", { directive: dir.id }, { en: "Directive sent to bots for next map!", ru: "Директива передана ботам!", de: "Anweisung aktiv!" }),
                       })

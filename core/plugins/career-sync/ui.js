@@ -32,6 +32,7 @@ module.exports = function activate(ctx) {
     #ig .ig-screen:is(${PAGES}) .g-card .g-txt :is(b, span) { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     #ig .ig-screen:is(${PAGES}) .g-card .g-txt { padding: 10px 0; }
     #ig .ig-screen:is(${PAGES}) .g-row .g-txt small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    #ig .ig-screen:is(${PAGES}) :is(p, .g-line, .ig-line) + :is(button, .g-row, .g-card) { margin-top: 16px; }
     #ig .ig-screen:is(${PAGES}) .g-card .g-txt b { font-size: 23px; }
     #ig .ig-screen:is(${PAGES}) .g-card .g-txt span { font-size: 17px; line-height: 1.3; }
   `);

@@ -14597,6 +14597,11 @@
   "Your scene \"{m}\" runs beside the clip. You both get seen more, and {name} notices.": "Ton action « {m} » passe à côté du clip. Vous êtes tous les deux plus vus, et {name} le remarque.",
   "{n} items: a drop, {grade}": "{n} objets : un drop, {grade}",
   "{n} items: done": "{n} objets : fait",
-  "{n} of {need} there": "{n} sur {need}"
+  "{n} of {need} there": "{n} sur {need}",
+  "PICKED": "CHOISI",
+  "USE": "CHOISIR",
+  "INVITE": "INVITER",
+  "ERA": "ÈRE",
+  "SEND": "ENVOYER"
  }
 }
