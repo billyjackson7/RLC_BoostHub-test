@@ -1831,6 +1831,43 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.3.0-beta.35] – The big Tuesday update (2026-12-29)
+
+**New: a career with much more around the matches, by slipz**
+- **Ranked tournaments.** Every full hour in 2v2, 3v3 or Heatseeker: 32 teams, a tournament rank of your own and coloured titles. Alone, with friends or against them.
+- **Agents, sponsors and merch.** Three agents, 20 sponsors with contracts to negotiate, podcasts you get invited to, and your own hoodies and controllers. Unknown rookies get none of it: you have to earn it.
+- **Life+.** Team parties and bootcamps at home, car vlogs, four businesses, a youth programme for your country and a trophy room.
+- **Pro Ops.** Scrims against real clubs, contract clauses, loans, bootcamps before a LAN, the team house and secret tryouts.
+- **Legacy.** The race for the greatest of all time, promises to the public, off-season festivals, school for the youngest, and a last dance.
+- **Pick'Em, stream bounties and your own media org.** Predict the playoffs, take on challenges while you are live on Twitch.
+- **Road to Pro:** the RLCS Open is played on two weekends, and scouts disagree about you until they have seen enough.
+- Each part can be switched off under Settings, Plugins. How often your player posts on Y by himself is a setting too.
+
+**New: the classic menu is back, outside the game**
+- **Settings → Rocket League → Where the menu runs → Classic menu.** The earlier menu with its cards, in its own window. In Rocket League you still choose between Standard and Broadcast.
+- Drops can be opened there too. "Career with friends" takes you to the new menu.
+
+**New**
+- **Eleven free designs for the Octane and the Fennec.** Six of them move.
+- **Form over the season:** the other ranked players have better and worse months, and RLCS results count.
+- **A new rank gets its moment** after the match, and the menu shows the title you wear.
+- **Away colours:** with club colours on, your car no longer looks like the other team.
+- **Career together:** your own social life keeps up with matches played on your friend's PC.
+- A switch for the legendary teams.
+
+**Fixed**
+- Peaks stay after a season reset.
+- The original bots write in the quick chat.
+- Black logos are easy to see in the menu.
+- In a friend's world your club and overall are up to date.
+- Rocket League is left alone when you are in it already. This should end the tabbing out at the countdown: tell us if it still happens.
+
+**Good to know**
+- If you play together, everybody needs this version.
+- The new career parts are in English, German and Russian. French, Polish and Portuguese follow.
+
+---
+
 ## [0.3.0-beta.34] – Two more free decals (2026-12-29)
 
 **New**

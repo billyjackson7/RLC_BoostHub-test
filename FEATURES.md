@@ -93,6 +93,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Menu themes.** Choose the accent colour and backgrounds, gold stays the default.
 - 📋 **Couch transitions.** The hub comes to the front automatically after a series and disappears when the match starts.
 
+- 🛠️ **Three menus.** Standard and Broadcast (by slipz) inside Rocket League or in a window of their own, and the classic menu with its cards, only in its own window.
 ## 🏆 Titles & Prestige
 - ✅ **Title selection.** For each player of your club (and for yourself), choose which title is shown above the car, with a preview. "Automatic" leaves the choice to the game.
 - ✅ **1v1 & 2v2 titles.** Winners of the 1v1/2v2 events get real RL titles (Regional and World Champion), retroactively too.
@@ -158,6 +159,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Weekly plan.** Training, ranked, streaming, content, rest, bootcamp or family; every choice costs something and brings something.
 - 📋 **Equipment.** A broken controller before the match, an internet outage, buying a new setup.
 
+- 🛠️ **Life+ and trophy room** (by slipz). Parties and bootcamps at home, car vlogs, four businesses, a youth programme, every trophy in one room.
+- 🛠️ **Legacy** (by slipz). The all-time race, public promises, off-season festivals, school, the last dance and a comeback.
 ## 🗣️ Coach & Team
 - ✅ **Your say in the team** 👤. Propose roster changes in the coach chat and in the player profile:
   - start a bench player or bench a starter: the coach decides by trust, standing, ratings, chemistry, mood and his style, and judges the change after its series;
@@ -180,6 +183,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 
 ## 🎯 Ranked & Training 👤
 
+- 🛠️ **Ranked tournaments** (by slipz). Every full hour, 2v2, 3v3 and Heatseeker, 32 teams, a tournament rank and coloured titles, with or against friends.
 - ✅ **Road to Pro.** Start a player career without a club: "Road to Pro" is a mode of its own in the career setup (a third tile beside manager and player career; then the region instead of a club, then your own player). The scouts only look once you are placed in a ranked mode. The calendar keeps running while you grind ranked and the open 1v1 and 2v2 events. In 2.0 a team of three also plays the RLCS from the open bracket on: six Opens, two Majors, the Last Chance Qualifiers and Worlds, on the career's own dates and by the official rules of 2026. Clubs of your region notice you by your ranked rank, your rating and the region ladder, against the bar of their starting spots, and invite you to a trial: one game with two of their players, played in Rocket League or simulated. A good trial brings an offer (starter or squad player, wage, length), signed through the game's own free-agent signing. A bid the game makes itself is signed the same way. The Road to Pro section shows it all. Streaming and videos help a little: a following on Twitch and YouTube gets you noticed a bit earlier (small and capped, never instead of ranked), and an invite may say the scouts saw your stream. **Version 2 (slipz, v0.2.0-beta.74):** six pages (Overview, Discord, 6Mans, Team, Cups & RLCS, Career); 6Mans in six ranks with a monthly table; your own team with a market, trials, an agreement on shares and practice, stand-ins with their club's permission; cups from G-Tier to the RLCS with real brackets; three Opens decide a Major by points, the whole season and the Last Chance Qualifiers decide Worlds; sponsors; back to free agency in the same career.
   - 🛠️ **Together with a friend (co-op):** pick them in the career setup or bring them in later. They are a real player of your team: cups, 6Mans and trials together in Rocket League, a contract for each of you, a page with your numbers, moments and chat, and their own view of the road with suggestions and votes. Up to two friends (three people make a full team).
 - ✅ **Own ranked system** for 1v1, 2v2 and 3v3 with MMR and the real ranks.
@@ -332,6 +336,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Fan events & merch.** Meet & greets, signing sessions, your own merch line.
 - 📋 **Transfer deadline day.** A live ticker with last-minute offers.
 
+- 🛠️ **Agents, sponsors, podcasts and merch** (by slipz). Three agents, 20 sponsors, contracts to negotiate, all of it earned by rating and followers.
+- 🛠️ **World sync** (by slipz). A quarrel or a party shows in chats, on Y, in Discord and in how your team plays.
 ## 🏟️ Competitions & Events
 - 📋 **Season 2026/27 like the real one.** Club Kickoff instead of Majors, so more matches per season.
 - 📋 **Real teams, up to date.** Teams from the real Kickoff qualifiers instead of teams that never played. Plus current logos, and the RL logo for teams without one.
@@ -372,6 +378,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - the bot system (V1, V2, V3 or BoostHub's own bot) picked at the start, like in every other career;
   - clubs of any season in Kick Off, against each other or today's clubs; a folder for your own club logos, per season too.
 
+- 🛠️ **Pick'Em, stream bounties, all-star vote and players' association** (by slipz).
 ## 🚗 Match & Rocket League
 - ✅ **Steady bots.** Until now, weaker bots are made weaker by randomness: sometimes they play like pros, sometimes completely clueless, and a different bot plays at every kickoff. Now they pick their best action, stay the same per player and are evenly weaker (reacting later instead of randomly missing).
   - Teammates like in a real team: no bumping, leaving the ball, boost discipline, passes and centres to you, quick chat.
@@ -483,6 +490,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Club business.** Club shop, stream studio and bootcamp rentals with weekly income.
 - 📋 **From player to coach to owner.** After retiring, carry on as a coach, later found your own org.
 
+- 🛠️ **Pro Ops** (by slipz). Scrims, contract clauses, loans, bootcamps, the team house, secret tryouts, clubs in money trouble.
 ---
 
 ### 🧢 The BoostHub crew
