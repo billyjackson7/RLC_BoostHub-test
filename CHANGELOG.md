@@ -22,6 +22,10 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - A code is redeemed where decal codes are, or under Garage > Drops, and the drop can be opened right there. Also in careers where every item is yours.
 - For us: `node scripts/decal-codes.js drop animated|static`, then `upload` and `make` (docs/DECAL-CODES.md).
 
+**The item shop opens like the clubhouse:** the camera glides and your car moves to the right, next to the cards.
+
+**Stream bounties have pictures:** a burning trophy, the ball in the net, a shield, an explosion and a crown show what has to be done, and how often.
+
 **Scene influence is easier to read:** three equal buttons for how you share your camera and car, one clear button to publish, and the days until you can do it again.
 
 **The rewards page is one small list** instead of three parts and a big panel on the right; your car stays in sight.

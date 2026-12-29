@@ -191,7 +191,7 @@ test("buying: only what is offered, only with the money, once", async () => {
 });
 
 test("buying as a manager: the club never goes into debt for it", async () => {
-  const { main, state, inv } = start({ careerType: "manager" });
+  const { main, state, inv } = start({ careerType: "manager", career: { wallet: { balance: 1000000 } } });
   main.settings.set("mode", "own", state);
   state.teams[0].budget = 5;
   const v = await main.invoke("view");

@@ -340,7 +340,8 @@ module.exports = function activate(ctx) {
     };
     ig.screens.set("tab/" + id, {
       page,
-      shot: () => ig.placeOf(id) || (theirs() ? theirs().place : val(def.place, page.v, page.part)) || "page",
+      // (the shop is in the garage's group and has a place of its own: the car on the right)
+      shot: () => (def.place === "shop" ? "shop" : ig.placeOf(id)) || (theirs() ? theirs().place : val(def.place, page.v, page.part)) || "page",
       mid: () => (ig.placeOf(id) ? ig.midOf(ig.placeOf(id)) : def.mid === true ? 0.05 : def.mid),
       // the hub's page is not drawn under this one; keep: this page needs something of it
       alone: !!def.alone,

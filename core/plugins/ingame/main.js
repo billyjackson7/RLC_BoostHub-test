@@ -151,6 +151,8 @@ module.exports = function activate(ctx) {
     shot = p;
     return host.send(shotOf(p, arena));
   }, { duringMatch: true });
+  /** does the camera fly on this PC (a slow one goes to every place at once: the plugin says so) */
+  ctx.actions.register("glides", () => !(bm() && (bm().state() || {}).still === true), { duringMatch: true });
   ctx.actions.register("car", (/** @type {any} */ p) => host.send({ t: "car", what: String((p && p.what) || "") }), { duringMatch: true });
   ctx.actions.register("rumble", (/** @type {any} */ p) => {
     const part = (/** @type {any} */ v) => Math.max(0, Math.min(1, Number(v) || 0));

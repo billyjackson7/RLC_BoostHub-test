@@ -25,7 +25,7 @@
   "core": ">=0.1.0",
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
-  "renderer": ["ui.js"],
+  "renderer": ["bounty-art.js", "ui.js"],
   "dependsOn": { "career-sync": "^1.0.0" },
   "provides": ["live-meta-politics"],
   "careers": ["player", "manager"],

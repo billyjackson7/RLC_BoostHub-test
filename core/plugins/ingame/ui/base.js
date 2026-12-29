@@ -192,6 +192,29 @@ module.exports = function activate(ctx) {
   let shotNow = "";
   /** another place of the arena (a short blink, the car stands there; in: it drives in); the same one again does nothing */
   function shot(name, extra) {
+    if (/^shop/.test(name)) {
+      // into the shop like into the clubhouse: the car stands in the middle first, then the camera glides and it moves
+      // to the right. Both are the same spot in the arena, so the second one is a flight and not a blink
+      if (gliding) return void (gliding.name = name);
+      if (!/^(garage|shop)/.test(shotNow)) {
+        const now = (gliding = { name, timer: /** @type {any} */ (0) });
+        const on = () => gliding === now && ((gliding = null), stand(now.name, null));
+        const middle = () => gliding === now && (stand("garage", null), (now.timer = setTimeout(on, GLIDE_MS)));
+        // a PC whose arena stands still as a picture goes there at once
+        ctx.invoke("glides").then((r) => (r === false ? on() : middle()), middle);
+        return;
+      }
+    } else if (gliding) {
+      clearTimeout(gliding.timer);
+      gliding = null;
+    }
+    stand(name, extra);
+  }
+  /** the blink is over and the car was seen in the middle for a moment (scene.h: 170 out, 320 in) */
+  const GLIDE_MS = 620;
+  /** @type {{ name: string, timer: any } | null} */
+  let gliding = null;
+  function stand(name, extra) {
     const key = name + JSON.stringify(extra || 0);
     if (key === shotNow) return;
     shotNow = key;

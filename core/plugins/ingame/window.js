@@ -47,6 +47,7 @@ module.exports = function inWindow(ctx, host, o) {
 
   const both = { duringMatch: true };
   // the place's own light and side, for the page's background
+  ctx.actions.register("glides", () => true, both);
   ctx.actions.register("shot", (/** @type {any} */ p) => shotOf(p, "") || false, both);
   ctx.actions.register("car", () => true, both);
   ctx.actions.register("rumble", () => false, both);

@@ -43,7 +43,7 @@ const PLACES = {
   garageRear: { at: [1300, 3300], to: [-2300, -5120], turn: -96, elevation: 8, fov: 54, zoom: 0.78, carX: 0.06, carY: 0.14, front: 148, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1200, sway: 0.4 },
   garageTop: { at: [1300, 3300], to: [-2300, -5120], turn: 6, elevation: 21, fov: 50, zoom: 0.68, carX: 0.06, carY: 0.1, front: 46, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1100, sway: 0.3 },
   // the same car in the shop: on the right, over what is said about the item; the cards take the rest
-  shop: { at: [1300, 3300], to: [-2300, -5120], elevation: 6, fov: 52, zoom: 1.08, carX: 0.62, carY: -0.1, front: 52, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1900, sway: 0.4, orbit: 0 },
+  shop: { at: [1300, 3300], to: [-2300, -5120], elevation: 6, fov: 52, zoom: 1.08, carX: 0.62, carY: -0.1, front: 52, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1700, sway: 0.4, orbit: 0 },
   shopSide: { at: [1300, 3300], to: [-2300, -5120], turn: -38, elevation: 4, fov: 50, zoom: 0.99, carX: 0.62, carY: -0.1, front: 90, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1100, sway: 0.3 },
   shopRear: { at: [1300, 3300], to: [-2300, -5120], turn: -96, elevation: 8, fov: 54, zoom: 1.17, carX: 0.62, carY: -0.1, front: 148, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1200, sway: 0.4 },
   shopTop: { at: [1300, 3300], to: [-2300, -5120], turn: 6, elevation: 21, fov: 50, zoom: 1.02, carX: 0.62, carY: -0.1, front: 46, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1100, sway: 0.3 },

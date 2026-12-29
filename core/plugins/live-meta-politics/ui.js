@@ -33,7 +33,12 @@ module.exports = function activate(ctx) {
   const OBS_GOLD_CSS = `
     .lmp-bipolar { position: relative; height: 14px; border-radius: 999px; background: linear-gradient(90deg, rgba(240,106,106,.38), rgba(148,163,184,.18) 47% 53%, rgba(79,212,139,.42)); border: 1.5px solid rgba(255,255,255,.16); margin: 10px 0 6px; }
     .lmp-bipolar::after { content: ""; position: absolute; left: calc(var(--p, 50) * 1%); top: -5px; width: 8px; height: 22px; margin-left: -4px; border-radius: 4px; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.8); }
-    .lmp-badge { flex: none; width: 56px; height: 56px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 17px; color: #fff; border: 1.5px solid rgba(255,255,255,.2); }
+    .g-card:has(.lmp-art) { grid-template-columns: 178px 1fr auto !important; } .g-card:has(.lmp-art) .g-art { place-items: stretch; align-self: stretch; }
+    .g-card:has(.lmp-art) .g-side { width: 132px; font-size: 26px; font-weight: 650; color: #fff; } .g-card:has(.lmp-art) .g-txt { padding: 14px 8px 14px 20px !important; } .g-card:has(.lmp-art) .g-txt b { font-size: 26px; white-space: normal; }
+    .lmp-art { position: relative; display: block; width: 100%; height: 100%; min-height: 128px; overflow: hidden; border-right: 1.5px solid var(--tone); border-radius: 10px 0 0 10px; }
+    .lmp-art svg { position: absolute; inset: 0; width: 100% !important; height: 100% !important; filter: none; } .lmp-art.shut svg { filter: grayscale(.85) brightness(.6); }
+    .lmp-art b { position: absolute; right: 9px; bottom: 5px; font-size: 32px; line-height: 1; font-weight: 800; font-style: italic; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 12px rgba(0,0,0,.8); }
+    .lmp-art i { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(6,9,16,.78); border: 1px solid var(--tone); font-style: normal; font-size: 14px; font-weight: 750; color: #fff; }
     .lmp-pe-cta { width: 100%; padding: 16px 20px !important; border-radius: 12px; border: 1.5px solid #f6d98e !important; background: linear-gradient(135deg, rgba(229,180,83,.30), rgba(168,120,28,.16)) !important; display: flex !important; justify-content: space-between; align-items: center; box-shadow: 0 0 28px rgba(229,180,83,.28); margin-top: 10px; cursor: pointer; }
     .lmp-pe-cta b { font-size: 19px; color: #fff7df; display: block; }
     .lmp-pe-cta small { font-size: 13.5px; color: #f6d98e; display: block; margin-top: 2px; }
@@ -732,7 +737,6 @@ module.exports = function activate(ctx) {
       const momPct = Math.round(Math.max(0, Math.min(100, (v.series.momentum + 100) / 2)));
       const tw = v.twitch || { live: false, tier: 0, reach: 0, ovr: 50, viewers: 0, tierInfo: { name: { en: "Small Stream" } } };
       const ab = v.activeBounty;
-      const tierBg = { 0: "linear-gradient(145deg,#475569,#1e293b)", 1: "linear-gradient(145deg,#0284c7,#0f172a)", 2: "linear-gradient(145deg,#9333ea,#4c1d95)", 3: "linear-gradient(145deg,#d97706,#78350f)" };
       const sortedBounties = [...(v.bounties || [])].sort((a, b) => (ab?.id === b.id ? 1 : 0) - (ab?.id === a.id ? 1 : 0) || (b.unlocked ? 1 : 0) - (a.unlocked ? 1 : 0) || b.tier - a.tier);
       const ldBounty = ui.listDetail({
         id: "ig-lmp/bld",
@@ -740,7 +744,7 @@ module.exports = function activate(ctx) {
         items: sortedBounties,
         key: (b) => b.id,
         row: (b) => ({
-          art: h("span", { class: "lmp-badge", style: { background: tierBg[b.tier] || tierBg[0], opacity: b.unlocked ? 1 : 0.42 } }, b.tier === 3 ? "VIP" : `T${b.tier + 1}`),
+          art: ctx.bountyArt ? ctx.bountyArt.picture(b) : null, // (bounty-art.js)
           title: tr(b.label),
           lines: [
             `${b.donor} · ${b.matchesReq} ${tr({ en: "match streak", ru: "игр подряд", de: "Spiele in Folge" })}`,
@@ -752,7 +756,7 @@ module.exports = function activate(ctx) {
                   ? tr({ en: "Ready while LIVE on Twitch", ru: "Доступно на стриме Twitch", de: "Bereit im Twitch-Stream" })
                   : tr({ en: "Go LIVE on Twitch first", ru: "Сначала запусти стрим Twitch", de: "Erst auf Twitch LIVE gehen" }),
           ],
-          side: b.unlocked ? `$${(b.scaledReward || b.reward).toLocaleString("en-US")}` : tr({ en: "LOCKED", ru: "ЗАКРЫТО", de: "GESPERRT" }),
+          side: `$${(b.scaledReward || b.reward).toLocaleString("en-US")}`,
           on: ab?.id === b.id,
         }),
         detail: (b) => [
