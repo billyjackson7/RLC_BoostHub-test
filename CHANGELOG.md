@@ -9,6 +9,20 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Form over the season in ranked** (Will, issue 140) *(tests pass and measured over simulated seasons; not seen in Rocket League yet)*
+- **The other players have better and worse months,** a few young talents have the best years of their lives and can set records, and RLCS results make a pro stronger in ranked until they fade. Setting: off, normal, strong. On in new careers; running ones keep their ladder until you switch it on, a mail tells you where.
+- **Fix:** a player on trial with your club is no longer signed away by another club before answering (ranked 0.5.44).
+
+**Your rank and your title in the menu** (Will, issue 164) *(tests pass; looked at in a browser; not seen in Rocket League yet)*
+- **A new rank gets its moment** after the match: the old emblem makes room for the new one, as in Rocket League. A press goes on at once; can be switched off.
+- **The first screen and the Ranked page show the title you wear,** and "All titles" is one list with your own and earned titles first, then all of Rocket League's.
+- **A ping in ranked** that fits your region and the match's, just for show and off by default (ingame 0.4.4).
+
+**Career together: your own social life keeps up with the host's PC** (Darkau, issue 155) *(tests pass; not seen in Rocket League or with two PCs yet)*
+- **Y also talks about matches and event wins played on the host's PC,** and they bring the friend followers.
+- A cup win gives the friend a title scene for the creator career, and a fast-growing audience fully reaches the host's world.
+- The co-op party says that you have your own Y, YouTube and Twitch in "Career with ..." (together 0.1.6, coop 0.6.10, y-social 0.1.13, creator-career 0.1.1).
+
 **Club colours no longer look like the other team** (SmokyBird, issue 162) *(tests pass; not seen in Rocket League yet)*
 - **Away colours:** with your club's colours on, your car takes the club's second colour when the main one looks like the other team or is too close to the opponents'. If that does not fit either, you drive in your side's colour. Team mates in the club's colours change along. Setting: automatic, always the main colours, or rather the second.
 - **The garage shows what you drive:** the live preview in Rocket League showed the preset's colours although your club's were on, and the match preview showed the orange car for away matches.
