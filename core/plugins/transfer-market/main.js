@@ -122,6 +122,11 @@ module.exports = function activate(ctx) {
     const ids = people();
     return new Set(ids.size ? s.players.filter((p) => p && ids.has(p.id)).map((p) => p.teamId) : []);
   }
+  /** organisations that are switched off for the whole world (world-plus: the legendary teams) */
+  function unwanted() {
+    const wp = service("world-plus");
+    return wp && typeof wp.unwanted === "function" ? safe("switched off organisations", () => wp.unwanted(), new Set()) : new Set();
+  }
   /** clubs somebody made or changed by hand (the editor, "My world", a world of the World editor): they stay */
   function ownClubs(s) {
     const wp = service("world-plus");
@@ -239,7 +244,7 @@ module.exports = function activate(ctx) {
         data.year = year;
         const how = M.moods(w);
         const n = books.extend(w, g, how);
-        const change = ctx.settings.get("orgs", state) !== false && data.seen && !road(state) ? safe("new organisations", () => orgs.summer(w, data, g, how, rand), []) : [];
+        const change = ctx.settings.get("orgs", state) !== false && data.seen && !road(state) ? safe("new organisations", () => orgs.summer(w, data, { ...g, without: unwanted() }, how, rand), []) : [];
         for (const c of change) {
           ctx.log.info(`organisation: ${c.team.name} (${c.team.region}, size ${c.size}) for ${c.from}, ${c.kind}`);
           reportOrg(state, c);

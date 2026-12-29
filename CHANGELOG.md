@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**A switch for the legendary teams** *(tests pass; not seen in the hub yet)*
+- Settings → World plus → "Legendary teams", on as before. Off, the 60 orgs of the past (Cloud9, FlipSid3 Tactics, iBUYPOWER ...) are missing in new careers, and the transfer market no longer brings them in as new organisations. Clubs that still play, such as Dignitas, stay (world-plus 0.6.5).
+- Until now the only way was to switch off every added org.
+
 **Tabbed out of the game at the countdown** (jalon) *(tests pass; the likely cause, not confirmed on jalon's PC; not tried on Windows yet)*
 - When a match has loaded, BoostHub brings Rocket League to the front. It only knew one window of the game: with another one in front it switched away from it, up to three times, into the countdown. Whoever is in the game already is left alone now, and the last try is gone when the first ones worked (keep-rl-open 0.5.10).
 

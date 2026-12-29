@@ -1214,6 +1214,16 @@ test("the legendary teams: sixty orgs, each once, no warnings, everybody known",
   for (const o of r.pack.orgs) if (regions.has(o.region)) assert.ok(findTeam(out.real, o.name), o.name);
 });
 
+test("the legendary teams: without their pack only they are missing", () => {
+  const { packs: list } = packs.loadPacks([{ path: path.join(PLUGIN, "packs"), source: "builtin" }]);
+  const legends = list.find((e) => e.pack.manifest.id === "rl-legendary-teams").pack.orgs;
+  const names = (l) => new Set(mergeWorld(hubReal(), l, { ...BASE_OPTS, categories: ["rl-active"], maxPerRegion: 128 }).real.regions.flatMap((r) => (r.teams || r.orgs).map((t) => fold(t.name))));
+  const [on, off] = [names(list), names(list.filter((e) => e.pack.manifest.id !== "rl-legendary-teams"))];
+  const gone = [...on].filter((n) => !off.has(n));
+  assert.ok(gone.length > 20 && gone.every((n) => legends.some((o) => fold(o.name) === n)), "nobody else goes with them");
+  for (const n of ["Cloud9", "FlipSid3 Tactics", "iBUYPOWER"]) assert.equal(off.has(fold(n)), false, n);
+});
+
 // ---------------------------------------------------------------- rosters from three sources, colours, portraits
 
 const infoPlayer = (id, team) => `{{Infobox player|id=${id}|country=France|status=Active|roles=Player|team=${team}}}`;
