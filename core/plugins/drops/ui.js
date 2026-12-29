@@ -35,6 +35,8 @@ module.exports = function activate(ctx) {
     cup: L("Für deinen Platz in einem Turnier", "For your place in a tournament"),
     ranked: L("Für deine Ranked-Saison", "For your ranked season"),
     shop: L("Aus dem Shop", "From the shop"),
+    collection: L("Für deine Sammlung", "For your collection"),
+    viral: L("Für einen viralen Clip", "For a viral clip"),
   };
   const WHY = {
     gone: L("Diesen Drop gibt es nicht mehr", "This drop is no longer there"),

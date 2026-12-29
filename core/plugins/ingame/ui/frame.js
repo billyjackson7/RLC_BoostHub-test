@@ -71,7 +71,7 @@ module.exports = function activate(ctx) {
     { id: "team", icon: "users", title: L("Team & Kader", "Team & roster"), tag: true, sub: L("Kader, Transfers, Staff", "Squad, transfers, staff") },
     { id: "garage", icon: "car", title: L("Garage", "Garage"), sub: L("Dein Auto, dein Titel", "Your car, your title") },
     { id: "competitions", icon: "bracket", title: L("Wettbewerbe", "Competitions"), sub: L("Saison, Majors, Turniere", "Season, Majors, tournaments") },
-    { id: "wealth", icon: "coin", title: L("Vermögen & Sponsoren", "Wealth & sponsors"), sub: L("Geld, Sponsoren, Lebensstil", "Money, sponsors, lifestyle") },
+    { id: "wealth", icon: "coin", title: L("Geld & Sponsoren", "Money & sponsors"), sub: L("Geld, Sponsoren, Lebensstil", "Money, sponsors, lifestyle") },
     { id: "social", icon: "globe", title: L("Browser", "Browser"), sub: L("Y, YouTube, Twitch, BoosTok, Discord", "Y, YouTube, Twitch, BoosTok, Discord") },
     { id: "stats", icon: "chart", title: L("Statistiken", "Stats"), sub: L("Rekorde, Preise, Archiv", "Records, awards, archive") },
   ];
@@ -140,7 +140,7 @@ module.exports = function activate(ctx) {
     "addon-guide.main": L("Was BoostHub für deine Addons hat", "What BoostHub has for your add-ons"),
   };
   /** pages whose name only makes sense under their section */
-  const NAMES = { "ranked.play": L("Ranked", "Ranked"), "ranked.boards": L("Bestenliste", "Leaderboard") };
+  const NAMES = { "hub.agency": L("Vertrag & Agent", "Contract & agent"), "hub.objectives": L("Saisonziele", "Season goals"), "ranked.play": L("Ranked", "Ranked"), "ranked.boards": L("Bestenliste", "Leaderboard") };
   /** where and how a plugin's own page stands in this menu: the `ingame` of its tab (sdk/docs/ingame.md) @returns {any} */
   const wish = (x) => (x && x.ingame && typeof x.ingame === "object" ? x.ingame : {});
   const nameOf = (tab) => t(NAMES[/** @type {keyof typeof NAMES} */ (tab.id)] || wish(tab).title || tab.title);

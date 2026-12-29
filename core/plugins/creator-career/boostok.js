@@ -22,6 +22,12 @@ const PER_DAY = 3;
 const ACTS = { like: 5, comment: 3 };
 const TAGS = ["#rocketleague", "#rlcs", "#clip", "#ceilingshot", "#flipreset", "#overtime", "#demo", "#saveoftheweek", "#grind", "#lan", "#ranked", "#boostok"];
 const TREND = 1.35;
+/** a hashtag that says what is to be seen, and the same kind of clip again and again */
+const FITS = /** @type {Record<string, string[]>} */ ({ "#saveoftheweek": ["save", "epicSave", "wall"], "#overtime": ["otGoal"], "#ceilingshot": ["goal", "hatTrick"], "#flipreset": ["goal", "hatTrick"], "#clip": ["goal", "lateGoal", "zeroGoal", "funny"], "#lan": ["title"], "#rlcs": ["title", "otGoal", "zeroGoal"], "#demo": ["demo"], "#boostok": ["funny"] });
+const FIT = 1.15;
+const STALE = 0.12;
+const STALE_MIN = 0.55;
+const DUET = 1.25;
 const MUTUAL = 0.03;
 const MUTUAL_MAX = 0.24;
 
@@ -63,6 +69,12 @@ function pushOf(o) {
   // a big name helps a small account more than a small name a big one
   const name = o.tagged ? 1 + Math.min(0.5, 0.08 * Math.log10(1 + o.tagged / Math.max(100, o.mine)) * 5) : 1;
   return by * name * (1 + Math.min(MUTUAL_MAX, MUTUAL * o.mutual));
+}
+
+/** what the kind of the clip makes of it: { fit, fresh } @param {{ tag?: string|null, kind: string, last: string[] }} o last: the kinds of the posts before, the newest first */
+function sceneOf(o) {
+  const same = o.last.slice(0, 5).filter((k) => k === o.kind).length;
+  return { fit: o.tag && (FITS[o.tag] || []).includes(o.kind) ? FIT : 1, fresh: Math.max(STALE_MIN, 1 - STALE * same) };
 }
 
 /**
@@ -200,11 +212,20 @@ function create(ctx, io) {
     const b = box(x.d);
     const tag = TAGS.includes(q.tag) ? q.tag : null;
     const p = q.who != null ? playerOf(s, Number(q.who)) : null;
-    const push = pushOf({ tag, trend: trend(s), tagged: p ? fansOf(p) : 0, mine: x.d.tiktok ? x.d.tiktok.followers : 0, mutual: b.back.length });
+    const scene = sceneOf({ tag, kind: moment ? moment.kind : "", last: lastKinds(x.d) });
+    const look = style(s);
+    const duet = q.duet != null ? postOf(b, q.duet) : null;
+    const push = (duet ? DUET : 1) * scene.fit * scene.fresh * look.push * pushOf({ tag, trend: trend(s), tagged: p ? fansOf(p) : 0, mine: x.d.tiktok ? x.d.tiktok.followers : 0, mutual: b.back.length });
     return {
       push,
       after(/** @type {any} */ post) {
         post.tag = tag;
+        post.kind = moment ? moment.kind : "";
+        if (duet) {
+          duet.views = Math.round(duet.views * 1.2);
+          duet.duet = post.id;
+          post.duet = true;
+        }
         if (!p) return "";
         post.who = p.name;
         const opp = against(s, moment).some((/** @type {any} */ y) => y.id === p.id);
@@ -225,6 +246,19 @@ function create(ctx, io) {
     };
   }
 
+  const lastKinds = (/** @type {any} */ d) => (d.posts || []).filter((/** @type {any} */ y) => y.platform === "tiktok").map((/** @type {any} */ y) => y.kind || "").filter(Boolean);
+  /** what the car makes of a clip (plugin inventory) @returns {{ push: number, score: number, wears: boolean, wanted: any }} */
+  function style(/** @type {any} */ s) {
+    try {
+      const inv = ctx.services.has("inventory") ? ctx.services.get("inventory") : null;
+      const y = inv && typeof inv.style === "function" ? inv.style(s) : null;
+      if (y) return y;
+    } catch (e) {
+      ctx.log.warn("the car's style:", e);
+    }
+    return { push: 1, score: 0, wears: false, wanted: null };
+  }
+
   function view(/** @type {any} */ s, /** @type {any} */ x) {
     day(s, x);
     const b = box(x.d);
@@ -237,6 +271,9 @@ function create(ctx, io) {
       following: b.follow.length,
       mutual: b.back.length,
       push: Math.round(Math.min(MUTUAL_MAX, MUTUAL * b.back.length) * 100),
+      style: style(s),
+      // for every scene that waits: how fresh it is, and the hashtags that say what is to be seen
+      scenes: Object.fromEntries((x.d.moments || []).map((/** @type {any} */ m) => [m.id, { fresh: Math.round((sceneOf({ kind: m.kind, last: lastKinds(x.d) }).fresh - 1) * 100), fits: TAGS.filter((t) => (FITS[t] || []).includes(m.kind)) }])),
       trend: run,
       tags: TAGS,
       left: { like: Math.max(0, ACTS.like - today(s, b).like), comment: Math.max(0, ACTS.comment - today(s, b).comment) },
@@ -258,4 +295,4 @@ function create(ctx, io) {
   return { day, like, comment, follow, boost, view, bio };
 }
 
-module.exports = { create, kindOf, trendOf, pushOf, TAGS, TREND, CAPTIONS, COMMENTS };
+module.exports = { create, sceneOf, FITS, kindOf, trendOf, pushOf, TAGS, TREND, CAPTIONS, COMMENTS };

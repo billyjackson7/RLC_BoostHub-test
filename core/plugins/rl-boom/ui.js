@@ -6,7 +6,7 @@ module.exports = function activate(ctx) {
   const t = (x, v) => ctx.t(x, v);
   const { h } = ctx.dom;
   const nice = (n) => ctx.ui.number(Math.round(n || 0));
-  const { page } = ctx.pageKit;
+  const { page } = ctx.pageKit || (typeof require === "function" ? require("./page") : {});
   const act = (what) => async () => {
     const r = await ctx.invoke("act", { what });
     if (!r || !r.ok) throw new Error((r && r.error) || t(L("Das hat nicht geklappt.", "That did not work.")));

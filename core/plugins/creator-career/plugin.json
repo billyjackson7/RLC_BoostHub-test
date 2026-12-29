@@ -18,7 +18,7 @@
   "license": "BoostHub License",
   "core": ">=0.1.0",
   "main": "main.js",
-  "renderer": ["ui.js", "boostok-ui.js"],
+  "renderer": ["ui.js", "clip.js", "boostok-ui.js"],
   "provides": ["boostok"],
   "dependsOn": { "creator-hub": ">=0.1.0" },
   "defaultEnabled": true,

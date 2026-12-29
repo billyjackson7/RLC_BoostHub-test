@@ -79,3 +79,40 @@ test("nothing twice: every page the browser took over is gone from the menus, wh
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "core", "plugins", "browser", "ui.js"), "utf8");
   for (const id of ["creator-hub.hub", "creator-career.main", "creator-career.boostok", "creator-challenges.main", "clips.main", "own-server.main", "road-to-pro.discord"]) assert.ok(src.includes(`"${id}": () =>`), id);
 });
+
+test("BoosTok: a hashtag that fits helps, the same kind of clip again and again gets seen less, but never not at all", () => {
+  assert.equal(BT.sceneOf({ tag: "#overtime", kind: "otGoal", last: [] }).fit, 1.15);
+  assert.equal(BT.sceneOf({ tag: "#overtime", kind: "save", last: [] }).fit, 1);
+  assert.equal(BT.sceneOf({ kind: "goal", last: ["save", "demo"] }).fresh, 1);
+  assert.ok(BT.sceneOf({ kind: "goal", last: ["goal", "goal"] }).fresh < 0.8);
+  assert.equal(BT.sceneOf({ kind: "goal", last: Array(9).fill("goal") }).fresh, 0.55);
+  const kinds = Object.keys(require("../core/plugins/creator-career/logic").KINDS);
+  for (const list of Object.values(BT.FITS)) for (const k of list) assert.ok(kinds.includes(k), k);
+});
+
+test("the little films: every kind of post has one, and everything in it moves inside the arena", () => {
+  const C = require("../core/plugins/creator-career/clip");
+  for (const [kind, make] of Object.entries(C.SCENES)) {
+    const s = make(1, 0.5);
+    for (const track of [s.ball, ...s.cars.map((c) => c.path)]) {
+      assert.ok(track.every((x, i) => !i || x[0] > track[i - 1][0]), `${kind}: the times go on`);
+      for (let t = 0; t < 5; t += 0.25) for (const v of Object.values(C.at(track, t))) assert.ok(Number.isFinite(v), kind);
+    }
+  }
+});
+
+test("the collection: style from what the car wears, a whole look counts more, trading takes only what nobody drives", () => {
+  const K = require("../core/plugins/inventory/collection");
+  assert.deepEqual(K.styleOf([]), { score: 0, look: false, slots: 0 });
+  const five = ["body", "decal", "wheels", "boost", "goal"].map((slot) => ({ slot, grade: "very-rare" }));
+  assert.equal(K.styleOf(five).look, true);
+  assert.ok(K.styleOf(five).score > K.styleOf(five.slice(0, 4)).score + 12);
+  assert.equal(K.styleOf([{ slot: "body", grade: "rare" }, { slot: "body", grade: "import" }]).score, 17, "the best of a slot counts once");
+  assert.ok(K.pushOf(100, true) <= 1.35 && K.pushOf(0, false) === 1);
+  const own = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, slot: "wheels", grade: "rare", date: `2027-01-0${7 - i}` }));
+  const row = K.tradable(own, new Set([7])).find((x) => x.grade === "rare");
+  assert.equal(row.to, "very-rare");
+  assert.deepEqual(row.items.map((x) => x.id), [6, 5, 4, 3, 2, 1]);
+  assert.equal(K.nextGrade("black-market"), null);
+  assert.deepEqual(K.reached(16, [5]).map((x) => x.at), [15]);
+});

@@ -139,6 +139,7 @@ module.exports = function activate(ctx) {
           { id: "world", icon: "globe", title: L("Welt bearbeiten", "World editor"), sub: L("Eigene Vereine und Spieler für neue Karrieren", "Your own clubs and players for new careers"), run: () => press("#app .pm-door-world") },
           ...(RLC.saveBackups ? [{ id: "backups", icon: "save", title: L("Backups", "Backups"), sub: L("Einen früheren Stand zurückholen", "Bring back an earlier state"), run: () => ig.backups() }] : []),
           { id: "setup", icon: "pulse", title: L("Einrichtung & Community-Bots", "Setup & community bots"), sub: L("Rocket League, BakkesMod, Bots", "Rocket League, BakkesMod, bots"), run: () => act({ action: "tab", tab: "setup" }) },
+          { id: "classic", icon: "home", title: L("Klassisches Menü", "Classic menu"), sub: L("Das frühere Menü, ausserhalb von Rocket League", "The earlier menu, outside Rocket League"), run: () => ig.toPlace("classic") },
           { id: "log", icon: "news", title: L("Neuigkeiten", "Update logs"), run: () => press("#app [data-rlc-changelog]") },
           { id: "lang", icon: "chat", title: L("Sprache", "Language"), run: () => language() }
         );

@@ -907,7 +907,9 @@ module.exports = function activate(ctx) {
     // fame, not only the channel: a known pro of a big club draws a crowd from the first minute
     const club = me.kind === "player" ? teamOf(state, me.teamId) : null;
     const p = me.kind === "player" ? playerOf(state, me.id) : null;
-    const viewers = S.startViewers({ followers: tw.followers, y: me.followers, rating: p ? Number(p.rating) || 0 : 0, club: club ? Number(club.followers) || 0 : 0, hype }, rand);
+    // a car people like to look at keeps more of them (plugin inventory)
+    const look = safe("the car's style", () => (ctx.services.has("inventory") ? ctx.services.get("inventory").style(state).push : 1), 1) || 1;
+    const viewers = Math.max(1, Math.round(S.startViewers({ followers: tw.followers, y: me.followers, rating: p ? Number(p.rating) || 0 : 0, club: club ? Number(club.followers) || 0 : 0, hype }, rand) * look));
     const title = String((o && o.title) || "").replace(/\s+/g, " ").trim().slice(0, 80) || S.defaultTitle(lang(), rand); // de/en: the title shows in the BakkesMod overlay
     const stream = { id: tw.seq, uid: randomUUID(), title, date: state.currentDate, viewers, floor: Math.max(3, Math.round(viewers * 0.35)), peak: viewers, sumViewers: viewers, samples: 1, games: 0, wins: 0, follows: 0, subs: 0, raids: 0, ranked: 0, seen: {} };
     markSeen(state, stream, me.teamId);

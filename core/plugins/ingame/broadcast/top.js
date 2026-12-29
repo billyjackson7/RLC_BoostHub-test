@@ -17,7 +17,7 @@ module.exports = function activate(ctx) {
   document.head.append(h("style", { id: "ig-broadcast-fonts" }, faces.map(([name, url, weight]) => `@font-face{font-family:"${name}";src:url("${url}") format("truetype");font-weight:${weight};font-display:swap}`).join("\n")));
 
   /** the short names of the menus: one row holds them all */
-  const SHORT = { career: L("Karriere", "Career"), team: L("Team", "Team"), competitions: L("Turniere", "Competitions"), wealth: L("Finanzen", "Wealth"), social: L("Social", "Social"), stats: L("Stats", "Stats"), club: L("Club", "Club") };
+  const SHORT = { career: L("Karriere", "Career"), team: L("Team", "Team"), competitions: L("Turniere", "Competitions"), wealth: L("Finanzen", "Wealth"), social: L("Browser", "Browser"), stats: L("Stats", "Stats"), club: L("Club", "Club") };
   /** things in the old look's header that have another place here (as in ui/top.js); the browser is a button of its own */
   const HEADER_OF_THE_WINDOW = /^(career-ui\.|keep-rl-open\.|road-to-pro\.|coop\.|browser\.)/;
   const count = (/** @type {any} */ b) => (b ? h("em", null, b === "dot" ? "" : b > 99 ? "99+" : String(b)) : null);

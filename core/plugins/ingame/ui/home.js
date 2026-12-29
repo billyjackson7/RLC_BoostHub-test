@@ -43,6 +43,22 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ where the menus stand
 
+  /** menus that stand inside another one's list, so the first list stays short; alone they stand on their own */
+  const INSIDE = { wealth: "career", stats: "career" };
+  const parentOf = (/** @type {string} */ id, /** @type {any[]} */ all) => {
+    const p = INSIDE[/** @type {keyof typeof INSIDE} */ (id)];
+    return p && all.some((g) => g.id === p && g.tabs.length) ? p : "";
+  };
+  /** as many rows as a list shows without scrolling, and what stands on top in it */
+  const SHORT = 8;
+  const FIRST = {
+    career: ["hub.agency", "hub.objectives", "wellbeing.main", "career-events.main", "rivals.main", "club-offers.main", "hub.inbox"],
+    team: ["hub.squad", "hub.transfers", "career-ui.training", "staff.overview", "player-staff.staff", "youth-academy.main", "pro-circuit-ops.hub"],
+    competitions: ["hub.season", "tournaments.main", "ewc.view", "live-meta-politics.hub"],
+    wealth: ["lifestyle.overview", "club-business.main", "lifestyle.home", "lifestyle.lux", "lifestyle-plus.hub", "media-agents-drama.hub", "lifestyle.invest"],
+    stats: ["stats.me", "ranked.boards", "career-history.main", "records.main", "awards.history", "archives.main", "rl-boom.main"],
+    garage: ["car-presets.editor", "inventory.shop", "drops.main", "titles.pick", "clan-tag.garage"],
+  };
   /** one place for each menu: its list and all its pages stand there (Play has its own for ranked and training) */
   const PLACE = { "road-to-pro": "career", career: "career", team: "team", garage: "garage", competitions: "cups", wealth: "money", social: "social", stats: "stats" };
   /** the car keeps its spot in the picture from the list to every page of a menu; the garage has its own cameras */
@@ -66,26 +82,27 @@ module.exports = function activate(ctx) {
    * @param {any} [f] the career's facts @param {any} [d] today
    */
   ig.rootItems = (f = ig.facts() || {}, d = day()) => {
-    const own = ig.groups().map((g) => ({
+    const all = ig.groups();
+    const own = all.filter((g) => !parentOf(g.id, all)).map((g) => ({
       id: g.id,
       title: g.id === "play" ? L("Spielen", "Play") : g.title,
       icon: g.id === "play" ? "play" : null,
       hero: g.id === "play",
       sub: g.id === "play" ? (d.over ? L("Saison beendet", "Season complete") : f.next ? "vs " + f.next.name : L("Match, Ranked, Training", "Match, ranked, training")) : null,
       tag: g.tag ? f.tag : "",
-      badge: g.id === "play" ? 0 : ig.badgeOf(g.tabs),
+      badge: g.id === "play" ? 0 : ig.badgeOf([...g.tabs, ...all.filter((x) => parentOf(x.id, all) === g.id).flatMap((x) => x.tabs)]) || (g.id === "team" && ig.clubOn && ig.clubOn() ? ig.clubBadge() : 0),
       on: g.id === (ig.lastGroup || "play"),
       run: () => {
         ig.lastGroup = g.id;
         // (as it is now: the button may be from before the career was there, when more pages stood in the group)
         const now = ig.groups().find((x) => x.id === g.id) || g;
-        if (g.id !== "play" && now.tabs.length === 1 && !ig.listed(now)) return ig.openPage(now.tabs[0].id);
+        if (g.id !== "play" && now.tabs.length === 1 && !ig.listed(now) && !all.some((x) => parentOf(x.id, all) === g.id)) return ig.openPage(now.tabs[0].id);
         if (g.id === "play") toPlay();
         else go(g.id);
       },
     }));
     // the club as a place, right after the matches
-    if (ig.clubOn && ig.clubOn()) own.splice(1, 0, { id: "club", title: L("Vereinsheim", "Clubhouse"), icon: null, hero: false, sub: null, tag: "", badge: ig.clubBadge(), on: ig.lastGroup === "club", run: () => ((ig.lastGroup = "club"), ig.club()) });
+    if (ig.clubOn && ig.clubOn() && !all.some((g) => g.id === "team")) own.splice(1, 0, { id: "club", title: L("Vereinsheim", "Clubhouse"), icon: null, hero: false, sub: null, tag: "", badge: ig.clubBadge(), on: ig.lastGroup === "club", run: () => ((ig.lastGroup = "club"), ig.club()) });
     return ig.withEntries("root", own, (x) => ({ id: x.id, title: x.title, icon: null, hero: false, sub: x.sub, tag: "", badge: x.badge, on: ig.lastGroup === x.id, run: () => ((ig.lastGroup = x.id), x.run()) }));
   };
 
@@ -169,27 +186,38 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ the other lists: the pages of a group
 
-  function groupScreen(id) {
-    const key = "home/" + id;
+  function groupScreen(level_) {
+    const key = "home/" + level_;
     if (ig.screens.has(key)) return;
+    const more = level_.endsWith("+"); // the second page of a long list
+    const id = more ? level_.slice(0, -1) : level_;
     const group = () => ig.groups().find((g) => g.id === id);
+    const folders = () => {
+      const all = ig.groups();
+      return more ? [] : all.filter((g) => parentOf(g.id, all) === id);
+    };
+    const back = () => up(more ? id : parentOf(id, ig.groups()) || "root");
     ig.screens.set(key, {
       shot: () => placeOf(group()) || "home",
       mid: () => ig.midOf(placeOf(group())),
-      sig: () => JSON.stringify([(group() || { tabs: [] }).tabs.map((x) => [x.id, t(x.title), ig.tabBadge(x)]), ig.entriesSig(id)]),
+      sig: () => JSON.stringify([(group() || { tabs: [] }).tabs.map((x) => [x.id, t(x.title), ig.tabBadge(x)]), ig.entriesSig(id), folders().map((g) => [g.id, ig.badgeOf(g.tabs)]), !!(ig.clubOn && ig.clubOn())]),
       draw(el) {
         const g = group();
         if (!g) return;
         const last = RLC.shell.lastTabOf;
-        el.append(
-          ig.levelHead(g.title, () => up("root")),
-          menuList(
-            ig.withEntries(id, g.tabs.map((tab) => ({ id: tab.id, title: ig.nameOf(tab), sub: ig.subOf(tab), badge: ig.tabBadge(tab), on: last.get(tab.section) === tab.id, run: () => ig.openPage(tab.id) })), (x) => ({ id: x.id, title: x.title, sub: x.sub, badge: x.badge, run: x.run })),
-            { id, fit: 10, cls: g.tabs.length > 9 ? "dense" : "" }
-          )
-        );
+        const page = (/** @type {any} */ tab) => ({ id: tab.id, title: ig.nameOf(tab), sub: ig.subOf(tab), badge: ig.tabBadge(tab), on: last.get(tab.section) === tab.id, run: () => ig.openPage(tab.id, undefined, true) });
+        const inside = folders().map((x) => ({ id: "in-" + x.id, title: x.title, sub: x.sub, badge: ig.badgeOf(x.tabs), on: false, run: () => go(x.id) }));
+        if (id === "team" && !more && ig.clubOn && ig.clubOn()) inside.push({ id: "club", title: L("Vereinsheim", "Clubhouse"), sub: L("Mit deinen Freunden", "With your friends"), badge: ig.clubBadge(), on: false, run: () => ig.club() });
+        // the pages people use every day first; what does not fit a short list waits behind "More"
+        const order = FIRST[/** @type {keyof typeof FIRST} */ (id)] || [];
+        const rank = (/** @type {any} */ x) => (order.includes(x.id) ? order.indexOf(x.id) : 100);
+        const pages = g.tabs.map((tab, i) => ({ tab, i })).sort((x, y) => rank(x.tab) - rank(y.tab) || x.i - y.i).map((x) => x.tab);
+        const cut = pages.length + inside.length > SHORT + 1 ? SHORT - inside.length - 1 : pages.length;
+        const rest = pages.slice(cut);
+        const rows = more ? rest.map(page) : [...pages.slice(0, cut).map(page), ...inside, ...(rest.length ? [{ id: id + "+", title: L("Mehr", "More"), sub: rest.slice(0, 3).map((x) => t(ig.nameOf(x))).join(", "), badge: ig.badgeOf(rest), on: false, run: () => go(id + "+") }] : [])];
+        el.append(ig.levelHead(more ? { de: `${t(g.title)}: ${t(L("Mehr", "More"))}`, en: `${t(g.title)}: ${t(L("Mehr", "More"))}` } : g.title, back), menuList(more ? rows : ig.withEntries(id, rows, (x) => ({ id: x.id, title: x.title, sub: x.sub, badge: x.badge, on: false, run: x.run })), { id: level_, fit: 10, cls: "" }));
       },
-      back: () => up("root"),
+      back,
       hints: menuHints(L("Zurück", "Back")),
     });
   }
@@ -210,7 +238,7 @@ module.exports = function activate(ctx) {
       items.push({ id: "settings", icon: "gear", title: L("Einstellungen", "Settings"), run: () => ig.settings() });
       items.push(sub("world", "edit", L("Editor und Welt", "Editor and world"), L("Spieler und Clubs ändern, World plus, meine Welt", "Change players and clubs, World plus, my world")));
       items.push(sub("saves", "save", L("Spielstände", "Saves"), L("Laden, Backups, Karriere löschen", "Load, backups, delete the career")));
-      items.push(sub("look", "globe", L("Menü wechseln", "Change the menu"), L("Eigenes Fenster oder klassisches Menü", "A window of its own, or the classic menu")));
+      items.push(sub("look", "globe", L("Menü wechseln", "Change the menu"), L("Standard, Broadcast oder klassisch", "Standard, Broadcast or classic")));
       items.push(...systemRest(""));
       items = ig.withEntries("system", items, (x) => ({ id: x.id, icon: x.icon, title: x.title, sub: x.sub, badge: x.badge, run: x.run }));
       el.append(ig.levelHead(L("Spielmenü", "Game menu"), () => up("root")), menuList(items, { id: "system", cls: items.length > 11 ? "long" : "" }));
@@ -244,12 +272,17 @@ module.exports = function activate(ctx) {
       return [...items, ...systemRest("world")];
   });
   systemList("saves", L("Spielstände", "Saves"), () => systemRest("saves"));
-  systemList("look", L("Menü wechseln", "Change the menu"), () => [
+  /** the three menus, and where the new one runs: all of it in one list */
+  const design = () => (safe(() => ctx.settings.get("design"), "") === "broadcast" ? "broadcast" : "standard");
+  ig.menus = () => [
+    { id: "standard", icon: design() === "standard" ? "check" : "menu", title: L("Standard", "Standard"), sub: design() === "standard" ? L("Das hast du gerade", "This is the one you have") : L("Ruhig, mit einer kurzen Liste", "Calm, with one short list"), run: () => ig.toDesign("standard") },
+    { id: "broadcast", icon: design() === "broadcast" ? "check" : "menu", title: L("Broadcast", "Broadcast"), sub: design() === "broadcast" ? L("Das hast du gerade", "This is the one you have") : L("Alle Menüs oben, Kacheln auf dem Start", "All menus at the top, tiles on the first screen"), run: () => ig.toDesign("broadcast") },
+    { id: "classic", icon: "home", title: L("Klassisch, ausserhalb von Rocket League", "Classic, outside Rocket League"), sub: L("Das frühere Menü im eigenen Fenster, mit allen neuen Funktionen", "The earlier menu in its own window, with everything new"), run: () => ig.toPlace("classic") },
     ig.place === "window"
       ? { id: "window", icon: "globe", title: L("Menü in Rocket League", "Menu in Rocket League"), sub: L("Dasselbe Menü, direkt im Spiel", "The same menu, right in the game"), run: () => ig.toPlace("ingame") }
       : { id: "window", icon: "globe", title: L("Menü im eigenen Fenster", "Menu in its own window"), sub: L("Dasselbe Menü, in einem eigenen Fenster", "The same menu, in a window of its own"), run: () => ig.toPlace("window") },
-    { id: "classic", icon: "home", title: L("Klassisches Menü", "Classic menu"), sub: L("Das frühere Menü mit Karten, im eigenen Fenster", "The earlier menu with cards, in its own window"), run: () => ig.toPlace("classic") },
-  ]);
+  ];
+  systemList("look", L("Menü wechseln", "Change the menu"), ig.menus);
   /** the end, as in every game: inside Rocket League the game closes and the hub with it; the window closes only itself */
   ig.quit = async () => {
     const ok = await ctx.ui.choice({

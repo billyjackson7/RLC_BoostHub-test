@@ -17,7 +17,7 @@
   "license": "BoostHub License",
   "core": ">=0.1.0",
   "main": "main.js",
-  "renderer": ["ui.js"],
+  "renderer": ["page.js", "collection-ui.js", "ui.js"],
   "provides": ["inventory"],
   "careers": ["player", "manager"],
   "defaultEnabled": true,

@@ -411,6 +411,9 @@ module.exports = function activate(/** @type {any} */ ctx) {
       take(state, d, p);
       if (p.fate === "viral" && !p.told && p.age >= 1) {
         p.told = true;
+        // everybody saw it: a drop for whoever has an inventory of their own, and the other channels feel it
+        safe("a drop for a viral clip", () => ctx.services.has("drops") && ctx.services.get("drops").give(state, "rare", "viral"), null);
+        safe("a viral clip elsewhere", () => p.platform === "tiktok" && hub().add(state, { youtube: Math.round(d.tiktok.followers * 0.02) + 3, twitch: Math.round(d.tiktok.followers * 0.015) + 2 }), null);
         mail(state, L("Dein Clip geht viral", "Your clip is going viral"), L("«{title}» läuft gerade überall: schon {n} Aufrufe auf {where}.", '"{title}" is everywhere right now: {n} views on {where} already.'), { title: p.title, n: nice(p.views), where: C.PLATFORMS[/** @type {keyof typeof C.PLATFORMS} */ (p.platform)].name });
       }
     }

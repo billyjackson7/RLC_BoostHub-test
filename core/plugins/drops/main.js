@@ -37,6 +37,8 @@ module.exports = function activate(ctx) {
     ctx.ui.push("got", { grade, from });
     return x;
   }
+  /** for others: a collection that grew (inventory), a clip that went around (creator-career) */
+  ctx.services.provide("drops", { give: (state, grade, from) => (on(state) ? !!safe("a drop from elsewhere", () => give(state, grade, from), null) : false) });
   const weekly = (state, grade, from) => M.takeWeek(store.get(state), state.currentDate, from) && give(state, grade, from);
 
   // ------------------------------------------------------------------ series and tournaments

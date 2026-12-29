@@ -18,6 +18,7 @@
  */
 
 const M = require("./model");
+const K = require("./collection");
 
 const DECAL = /^[a-f0-9]{16}$/;
 
@@ -28,6 +29,8 @@ module.exports = function activate(ctx) {
       seed: "", // the shop's own dice
       own: {}, // "<product id>" -> { slot, date, from: "start" | "worn" | "kept" | "shop" | ... }
       decals: {}, // "<decal id>" -> { date, from }
+      goals: [], // the collection's goals that were reached: 5, 15 ...
+      trades: 0,
       picked: false, // the player said what to keep when they switched over
     }),
   });
@@ -112,7 +115,47 @@ module.exports = function activate(ctx) {
     if (id <= 0 || !Number.isSafeInteger(id) || !M.SLOTS.includes(slot)) return { ok: false, twice: false };
     const twice = !!d.own[id];
     put(state, d, slot, id, by);
+    if (!twice) collected(state, d);
     return { ok: true, twice };
+  }
+
+  // ------------------------------------------------------------------ what it is good for (collection.js)
+
+  const graded = (/** @type {any} */ id) => {
+    catalogue();
+    const x = byId.get(Number(id));
+    return x ? M.gradeOf(x) : null;
+  };
+  const wornBy = (/** @type {any} */ state) => {
+    const s = service("car-items");
+    try {
+      return s && isCareer(state) ? s.worn(state) : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  /** the shop's first highlight is what everybody wants, for as long as it stands there */
+  const wanted = (/** @type {any} */ state) => (isCareer(state) ? shop(state).featured[0] || null : null);
+  function style(/** @type {any} */ state) {
+    const worn = wornBy(state);
+    const s = K.styleOf(worn.map((/** @type {any} */ x) => ({ slot: M.slotOf(x.slot), grade: graded(x.id) })));
+    const w = wanted(state);
+    const on = !!w && worn.some((/** @type {any} */ x) => Number(x.id) === w.id);
+    return { ...s, wanted: w ? { id: w.id, slot: w.slot, name: w.name, grade: w.grade } : null, wears: on, push: K.pushOf(s.score, on) };
+  }
+  const collection = (/** @type {any} */ d) => Object.entries(d.own).filter(([, x]) => x.from !== "start" && x.from !== "worn" && x.from !== "kept").length;
+  /** the collection grew: a goal brings a drop, and the fans see it */
+  function collected(/** @type {any} */ state, /** @type {any} */ d) {
+    if (!Array.isArray(d.goals)) d.goals = [];
+    for (const g of K.reached(collection(d), d.goals)) {
+      d.goals.push(g.at);
+      const drops = service("drops");
+      const got = drops && typeof drops.give === "function" ? drops.give(state, g.drop, "collection") : false;
+      const u = ctx.career.isPlayer(state) ? (state.players || []).find((/** @type {any} */ p) => p && p.id === state.userPlayerId) : null;
+      if (u) u.followers = Math.round((Number(u.followers) || 0) + g.at * 12);
+      const say = (/** @type {any} */ x, /** @type {any} */ v) => (typeof ctx.t === "function" ? ctx.t(x, v) : String(x.en).replace("{n}", v && v.n));
+      if (typeof ctx.career.mail === "function") ctx.career.mail({ title: say({ de: "Deine Sammlung: {n} Items", en: "Your collection: {n} items" }, { n: g.at }), body: say(got ? { de: "Dafür gibt es einen Drop, und auf Y zeigen Fans deine Garage herum.", en: "That brings a drop, and fans pass your garage around on Y." } : { de: "Auf Y zeigen Fans deine Garage herum.", en: "Fans pass your garage around on Y." }) }, state);
+    }
   }
 
   function items(/** @type {any} */ state) {
@@ -157,6 +200,8 @@ module.exports = function activate(ctx) {
   };
 
   ctx.services.provide("inventory", {
+    /** what the car wears is worth something outside the garage: { score 0..100, push, wanted, wears } */
+    style,
     mode,
     owns,
     add,
@@ -180,7 +225,8 @@ module.exports = function activate(ctx) {
   let today = { key: "", shop: /** @type {any} */ (null) };
   function shop(/** @type {any} */ state) {
     catalogue();
-    const { seed } = dataOf(state);
+    // (asking writes nothing into a save where everything is theirs)
+    const seed = mode(state) === "own" || store.has(state) ? dataOf(state).seed : "";
     const key = [seed, state.currentDate, pool.length].join("|");
     if (today.key !== key) today = { key, shop: M.shopOn(shelf, seed, state.currentDate) };
     return today.shop;
@@ -188,12 +234,17 @@ module.exports = function activate(ctx) {
 
   function view() {
     const state = ctx.game.state();
-    if (mode(state) !== "own") return { mode: "all" };
+    if (mode(state) !== "own") return { mode: "all", style: style(state) };
     const d = dataOf(state);
+    const worn = new Set(wornBy(state).map((/** @type {any} */ x) => Number(x.id)));
+    const mine = Object.entries(d.own).filter(([, x]) => x.from !== "start").map(([id, x]) => ({ id: Number(id), slot: x.slot, date: x.date, grade: graded(id), name: (byId.get(Number(id)) || {}).name || "" })).filter((x) => x.grade);
     const s = shop(state);
     const offer = (/** @type {any} */ x) => ({ ...x, price: priceIn(state, x), owned: !!d.own[x.id] });
     return {
       mode: "own",
+      style: style(state),
+      collection: { n: collection(d), goals: K.GOALS.map((g) => ({ ...g, done: (d.goals || []).includes(g.at) })) },
+      trade: K.tradable(mine, worn).map((x) => ({ grade: x.grade, to: x.to, n: x.items.length, need: K.TRADE, items: x.items.slice(0, K.TRADE) })),
       key: d.seed,
       picked: d.picked,
       starters: d.picked ? null : [...M.STARTERS],
@@ -224,6 +275,24 @@ module.exports = function activate(ctx) {
     ctx.game.save();
     changed();
     return { ok: true, view: view() };
+  });
+
+  /** five items nobody drives make one of the next grade: { grade } */
+  ctx.actions.register("trade", (/** @type {any} */ p) => {
+    const state = ctx.game.state();
+    if (mode(state) !== "own") return { ok: false, why: "mode" };
+    const d = dataOf(state);
+    const row = view().trade.find((/** @type {any} */ x) => x.grade === (p && p.grade));
+    if (!row || row.n < K.TRADE) return { ok: false, why: "few" };
+    const free = given.filter((/** @type {any} */ x) => x.grade === row.to && !d.own[x.id]);
+    if (!free.length) return { ok: false, why: "gone" };
+    d.trades = (d.trades || 0) + 1;
+    const got = free[Math.floor(ctx.career.rand(`inventory:trade:${d.seed}:${d.trades}`)() * free.length)];
+    for (const x of row.items) delete d.own[x.id];
+    add(state, got, { from: "trade" });
+    ctx.game.save();
+    changed();
+    return { ok: true, got: { id: got.id, slot: got.slot, name: got.name, grade: row.to }, view: view() };
   });
 
   /** switched over in a running career: { ids: [{ slot, id }] } is what the player keeps, on top of the start set */

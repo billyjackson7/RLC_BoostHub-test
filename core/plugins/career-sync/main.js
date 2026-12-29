@@ -39,7 +39,16 @@ module.exports = function activate(ctx) {
       return "en";
     }
   };
-  const tr = (/** @type {any} */ entry, /** @type {Record<string, any>} */ vars, /** @type {string} */ forcedLang) => M.trText(entry, forcedLang || lang(), vars);
+  const other = () => {
+    try {
+      return !/^(en|de|ru)/i.test(String(ctx.game.language() || "en"));
+    } catch {
+      return false;
+    }
+  };
+  const tr = (/** @type {any} */ entry, /** @type {Record<string, any>} */ vars, /** @type {string} */ forcedLang) =>
+    // (the other languages come from the language packs, as for every plugin)
+    !forcedLang && entry && typeof entry === "object" && entry.en != null && typeof ctx.t === "function" && other() ? ctx.t({ en: entry.en, de: entry.de ?? entry.en }, vars) : M.trText(entry, forcedLang || lang(), vars);
   const setting = (/** @type {string} */ key, /** @type {any} */ state) => {
     try {
       return ctx.settings.get(key, state);

@@ -40,7 +40,7 @@ test("everything is yours by default: nothing changes, nothing is written into t
   const { main, state, inv } = start();
   assert.equal(inv.mode(state), "all");
   assert.equal(inv.owns(state, { kind: "game", slot: "wheels", id: 10099 }), true);
-  assert.deepEqual(await main.invoke("view"), { mode: "all" });
+  assert.equal((await main.invoke("view")).mode, "all");
   const before = JSON.stringify(state);
   assert.deepEqual(inv.items(state), []);
   inv.worth(LIST[0]);

@@ -20,6 +20,8 @@ module.exports = function activate(ctx) {
   };
   const tr = (/** @type {any} */ o, /** @type {Record<string, any>} */ vars) => {
     if (o == null) return "";
+    // the other languages come from the language packs, as for every plugin
+    if (typeof o === "object" && o.en != null && typeof ctx.t === "function" && ctx.i18n && !/^(en|de|ru)/i.test(String(typeof ctx.i18n.language === "function" ? ctx.i18n.language() : ctx.i18n.language || "en"))) return ctx.t({ en: o.en, de: o.de ?? o.en }, vars);
     const raw = typeof o === "string" ? o : (o[langNow()] ?? o.en ?? o.ru ?? o.de ?? Object.values(o)[0] ?? "");
     return String(raw).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? String(vars[k]) : m));
   };
