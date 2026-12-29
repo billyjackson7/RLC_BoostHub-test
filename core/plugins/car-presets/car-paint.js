@@ -245,6 +245,7 @@ function read(dir, key, skinOf) {
     return s;
   };
   return bodies.map((body) => ({
+    key,
     id: crypto.createHash("sha256").update(`paint:${key}:${body}`).digest("hex").slice(0, 16),
     name,
     body,

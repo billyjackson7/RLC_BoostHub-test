@@ -51,10 +51,17 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - With "V1 to V3 as in the original" the quick chat had a switch of its own that was off, easy to miss. It is on by default now; how they play does not change. If you switched it off yourself, it stays off.
 - If nobody writes, the log says why (bot-tuning 0.5.14).
 
-**Eleven free designs for the Octane and the Fennec** *(tests pass; looked at on the Octane's shape outside the game; the Fennec and Rocket League itself not seen yet)*
+**Decals to earn, by theme** *(tests pass; the page looked at outside the game)*
+- Only three of the eleven new designs are free from the start: Vector, Draft 55 and Moonflower. The other eight are rewards in three themes under Garage → Rewards: **Cherry blossom** for won series (Sakura Racing 5, Petalfall 20), **Samurai** for tournaments (Raijin 1, Katana 3, Oni 6), **Storm** for ranked wins (Great Wave 20, Neon Rain 60, Red Storm 150).
+- What is really played in Rocket League counts, all careers of the PC together. A friend who wears one is seen with it, also when you do not have it yet. Apex, Yozakura and Neon Skyline stay free (free-decals 0.3.0, car-presets 0.5.11).
+
+**More effects for decals of your own** *(tests pass; not seen in Rocket League yet)*
+- Speed streaks, lava, ice, swirl and glint, a layer for the edges of the car, and the templates Full throttle, Volcano, Glacier and Whirlpool.
+
+**Eleven designs for the Octane and the Fennec** *(tests pass; looked at on the Octane's shape outside the game; the Fennec and Rocket League itself not seen yet)*
 - **Six move:** Neon Rain (her hair changes colour, the rain lights up), Petalfall (light on the hummingbird, glitter in the paint), Red Storm (light runs over the golden dragon, its eyes glow), Katana (light along the blade, the red sun burns), Great Wave (the water flows), Oni (its eyes glow, flames behind the mask).
 - **Five stand still:** Vector, Raijin, Draft 55, Moonflower, Sakura Racing.
-- In the garage among your own decals. Everything is drawn by us; the picture for your car is made on your PC the first time you wear one, which takes a moment. Friends see them when they have this version too (free-decals 0.2.0, car-presets 0.5.9).
+- Everything is drawn by us; the picture for your car is made on your PC the first time you wear one, which takes a moment. Friends see them when they have this version too (free-decals 0.2.0, car-presets 0.5.9).
 
 **Form over the season in ranked** (Will, issue 140) *(tests pass and measured over simulated seasons; not seen in Rocket League yet)*
 - **The other players have better and worse months,** a few young talents have the best years of their lives and can set records, and RLCS results make a pro stronger in ranked until they fade. Setting: off, normal, strong. On in new careers; running ones keep their ladder until you switch it on, a mail tells you where.

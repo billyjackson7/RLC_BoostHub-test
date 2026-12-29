@@ -57,7 +57,8 @@
 - Drops can be opened there too. "Career with friends" takes you to the new menu.
 
 **New**
-- **Eleven free designs for the Octane and the Fennec.** Six of them move.
+- **Decals to earn, by theme.** Eight new designs for the Octane and the Fennec are rewards, six of them move: Cherry blossom for won series, Samurai for tournaments, Storm for ranked wins. Garage, Rewards. What you really play in Rocket League counts, all careers together. Three more are free from the start: Vector, Draft 55 and Moonflower.
+- **More effects for decals of your own:** speed streaks, lava, ice, swirl and glint, and four templates with them.
 - **Form over the season:** the other ranked players have better and worse months, and RLCS results count.
 - **A new rank gets its moment** after the match, and the menu shows the title you wear.
 - **Away colours:** with club colours on, your car no longer looks like the other team.

@@ -391,6 +391,7 @@ module.exports = function activate(ctx) {
       h("h3", { class: "gr-group" }, t(L("Eigene Aufkleber", "Your own decals"))),
       q ? null : ig.row({ key: "gr/own/new", i: 0, title: L("Neuer Aufkleber", "New decal"), sub: L("Malen, hochladen oder von einer KI machen lassen", "Paint one, upload one or have an AI make it"), cls: "gr-item", art: h("span", { class: "gr-plus" }, "+"), run: () => ownDecal(page, null) }),
       q || !own().codes || !own().codes() ? null : ig.row({ key: "gr/own/code", i: 1, title: L("Code einlösen", "Redeem a code"), sub: L("Für einen besonderen Aufkleber", "For a special decal"), cls: "gr-item", art: h("span", { class: "gr-plus" }, ctx.icon("star", 26)), run: () => redeemCode(page) }),
+      q || !RLC.shell.tabs.has("free-decals.rewards") ? null : ig.row({ key: "gr/own/rewards", i: 1, title: L("Belohnungen", "Rewards"), sub: L("Aufkleber, die du dir verdienst", "Decals you earn by playing"), cls: "gr-item", art: h("span", { class: "gr-plus" }, ctx.icon("trophy", 26)), run: () => ig.openPage("free-decals.rewards") }),
       ...mine.map((d, i) => {
         const look = () => {
           peek({ wrap: d.id });

@@ -37,9 +37,9 @@ module.exports = function wrapsMain(ctx, api) {
   const special = gifts.create({ dir: () => path.join(ctx.filesDir, "gifts"), ...giftNet, config: giftNet.config(), log: ctx.log });
   /** folders of designs that come with BoostHub (plugin free-decals) @type {Set<string>} */
   const free = new Set();
-  /** the same for designs painted around the car (car-paint.js) @type {Set<string>} */
-  const painted = new Set();
-  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: () => [...[...free].flatMap((d) => designs.shipped(d, ctx.log)), ...[...painted].flatMap((d) => paints.list(d, (body) => (api.skinOf ? api.skinOf(body) : null), ctx.log)), ...special.list()], dev: !!devInstall(path.resolve(__dirname, "../../..")) });
+  /** the same for designs painted around the car (car-paint.js), with what says which are not earned yet @type {Map<string, { locked?: (key: string) => boolean }>} */
+  const painted = new Map();
+  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: () => [...[...free].flatMap((d) => designs.shipped(d, ctx.log)), ...[...painted].flatMap(([d, o]) => paints.list(d, (body) => (api.skinOf ? api.skinOf(body) : null), ctx.log).map((x) => (o && o.locked ? { ...x, locked: () => !!o.locked(x.key) } : x))), ...special.list()], dev: !!devInstall(path.resolve(__dirname, "../../..")) });
 
   const shown = (m) => {
     const f = lib.file(m.id, "thumb.png");
@@ -236,11 +236,15 @@ module.exports = function wrapsMain(ctx, api) {
         return () => void (free.delete(folder) && lib.again());
       },
       /** the same for a folder of designs that are painted on every car they name (car-paint.js) */
-      paints(folder) {
-        painted.add(folder);
+      paints(folder, o = {}) {
+        painted.set(folder, o);
         lib.again();
         return () => void (painted.delete(folder) && lib.again());
       },
+      /** a locked one was earned: the garage shows it now */
+      told,
+      /** a locked one was earned: the garage shows it now */
+      told,
       /** a decal somebody earned: { key, name, body, picture: Buffer (PNG, 2048 x 2048) }. The same key comes once. */
       grant({ key, name, body, picture, share, thumb }) {
         const had = lib.list().find((m) => m.grant === key);

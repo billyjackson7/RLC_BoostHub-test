@@ -20,7 +20,7 @@ Standard and Broadcast in Rocket League or in a window, and the **classic menu i
 🎬 **Challenge videos with creators:** the floor is lava, giant ball, Rumble and more, with tasks measured in your match
 🎲 **Events to decide on:** a fake message that costs you your PC, forbidden offers, team-mates who drop out
 🛒 Item shop with your own inventory, and drops you earn by playing. Career money only, and by default everything stays yours
-🎨 13 more free designs, 8 of them move
+🎨 Decals to earn in three themes, five new free ones, and new effects for your own
 🏟️ Much bigger tournaments of your own
 
 **Fixed:** team mates with your preset who stood still, bots turning round in front of the ball, bruisers without demos, missing logos, the car jumping to free play on Escape, and a likely cause of tabbing out at the countdown. Tell us if that still happens!

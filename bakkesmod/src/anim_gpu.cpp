@@ -34,6 +34,7 @@ SamplerState rep : register(s1);
 cbuffer Now : register(b0) { float4 all; float4 how[3]; float4 colA[3]; float4 colB[3]; float4 colC[3]; };
 float fxNoise(float3 cell) { return noise.SampleLevel(rep, cell / 8.0, 0); }
 float4 fxTile(float2 uv, float far1) { return tile.SampleLevel(rep, uv, far1); }
+float fxAngle(float y, float x) { return atan2(y, x); }
 )";
 const char kEffectsText[] =
 #include "decal_fx.inc"

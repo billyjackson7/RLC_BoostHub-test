@@ -57,7 +57,7 @@ module.exports = function activate(ctx) {
     competitions: ["hub.season", "tournaments.main", "ewc.view", "live-meta-politics.hub"],
     wealth: ["lifestyle.overview", "club-business.main", "lifestyle.home", "lifestyle.lux", "lifestyle-plus.hub", "media-agents-drama.hub", "lifestyle.invest"],
     stats: ["stats.me", "ranked.boards", "career-history.main", "records.main", "awards.history", "archives.main", "rl-boom.main"],
-    garage: ["car-presets.editor", "inventory.shop", "drops.main", "titles.pick", "clan-tag.garage"],
+    garage: ["car-presets.editor", "inventory.shop", "drops.main", "free-decals.rewards", "titles.pick", "clan-tag.garage"],
   };
   /** one place for each menu: its list and all its pages stand there (Play has its own for ranked and training) */
   const PLACE = { "road-to-pro": "career", career: "career", team: "team", garage: "garage", competitions: "cups", wealth: "money", social: "social", stats: "stats" };

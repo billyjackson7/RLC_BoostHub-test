@@ -125,9 +125,11 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
   }
   const asDecal = (d) => ({ id: d.id, name: d.name, body: d.body, hash: d.hash, at: 0, made: 0, from: "design", layers: false, anim: d.anim });
   /** the newest first, our own designs before them */
-  const list = () => [...owned().map(asDecal), ...[...load().values()].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))];
+  /** one that is not earned yet (locked() of its folder): not in the garage and not on the player's own car, but a friend's is seen */
+  const shut = (d) => !!(d && typeof d.locked === "function" && d.locked());
+  const list = () => [...owned().filter((d) => !shut(d)).map(asDecal), ...[...load().values()].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))];
   const design = (key) => owned().find((d) => d.id === key || d.hash === key) || null;
-  const get = (id) => load().get(String(id || "")) || (id && design(String(id)) ? asDecal(design(String(id))) : null);
+  const get = (id) => load().get(String(id || "")) || (id && design(String(id)) && !shut(design(String(id))) ? asDecal(design(String(id))) : null);
   /** is it one of the player's own making? Ours are worn, not painted on, renamed or handed on */
   const made = (id) => load().has(String(id || ""));
 
