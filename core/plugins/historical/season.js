@@ -124,7 +124,15 @@ function ageUser(state, h) {
   const me = list(state.players).find((p) => p.isUser);
   if (!me) return;
   if (!h.userBorn) h.userBorn = addDays(state.currentDate, -Math.round((me.age + 0.4) * 365.25));
-  me.age = Math.max(14, Math.floor(daysBetween(h.userBorn, state.currentDate) / 365.25));
+  me.age = Math.max(13, Math.floor(daysBetween(h.userBorn, state.currentDate) / 365.25));
+}
+
+/** the age you picked, where the game makes nobody that young (Road to Pro starts at 13) */
+function bornFor(state, age) {
+  const me = list(state.players).find((p) => p.isUser);
+  if (!me || !age) return;
+  me.age = age;
+  state.historical.userBorn = addDays(state.currentDate, -Math.round((age + 0.4) * 365.25));
 }
 
 // ------------------------------------------------------------------ who plays
@@ -538,4 +546,4 @@ function upgrade(state, game) {
   return true;
 }
 
-module.exports = { PRESEASON, begin, progress, nextAvailable, keepPlaces, titleOf, transferWindow, windows, windowKey, upgrade, markQualifiers, planOf, fieldOf, ranking };
+module.exports = { PRESEASON, begin, bornFor, progress, nextAvailable, keepPlaces, titleOf, transferWindow, windows, windowKey, upgrade, markQualifiers, planOf, fieldOf, ranking };

@@ -3,8 +3,8 @@
 /**
  * RLCS History (game window): the way into a career through the recorded RLCS, and its seasons as pages.
  *
- *  - a tile on the new-career screen; season, region, club and details in a window of ours (inside Rocket League:
- *    the menu's own pages, ingame/ui/p-history.js)
+ *  - a new career in a recorded season: region, club (or the Road to Pro) and details in a window of ours (inside
+ *    Rocket League: the menu's own pages, ingame/ui/p-history.js). The year is picked before, in career-setup
  *  - Competitions → RLCS History: every event of the season with its groups, Swiss tables and brackets
  *  - RLC.historical: the same for other plugins' pages
  */
@@ -89,43 +89,15 @@ module.exports = function activate(ctx) {
   const career = () => (ctx.game.snapshot() || {}).career || null;
   const is = () => !!(career() && career().historical);
 
-  // ------------------------------------------------------------------ a new career: the tile
+  // ------------------------------------------------------------------ a new career in a recorded season
 
-  function tile() {
-    return (
-      '<button class="pm-tile pm-history" data-rlc-history="1">' +
-      `<span class="pm-art" aria-hidden="true" style="background:url('${ctx.ui.asset("misc/trophy-worlds.png")}') center / contain no-repeat"></span><span class="pm-text">` +
-      '<span class="pm-kick">2016 – 2027</span><span class="pm-title">RLCS History</span>' +
-      `<span class="pm-desc">${esc(t(L("Starte in einer von 16 echten RLCS-Saisons, mit den Clubs, Spielern, Regionen und Formaten von damals.", "Start in one of 16 real RLCS seasons, with the clubs, players, regions and formats of the time.")))}</span>` +
-      "</span></button>"
-    );
-  }
-  function addTile(html) {
-    if (typeof html !== "string" || html.includes("data-rlc-history") || !html.includes('class="pm-tiles')) return html;
-    const open = html.indexOf('class="pm-tiles');
-    const close = html.indexOf("</div>", open);
-    if (close < 0) return html;
-    return (html.slice(0, close) + tile() + html.slice(close)).replace(/class="pm-tiles[^"]*"/, 'class="pm-tiles four"').replace(/class="pm-wrap[^"]*"/, 'class="pm-wrap pm-four"');
-  }
-  try {
-    ctx.hooks.around("hub:preModeHtml", (next, ...args) => addTile(next(...args)), { priority: 50 });
-  } catch (e) {
-    ctx.log.warn("the new-career screen was not found: RLCS History cannot be started from it");
-  }
-  document.addEventListener(
-    "click",
-    (e) => {
-      const b = e.target && e.target.closest ? e.target.closest("[data-rlc-history]") : null;
-      if (!b) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      openNew();
-    },
-    true
-  );
-  function openNew() {
+  /**
+   * The way in is the start page of a new career (plugin "career-setup", start-flow.js): who you are and the year are
+   * picked there. at: { mode: "manager" | "player", road, era }
+   */
+  function openNew(at) {
     const inside = typeof RLC !== "undefined" && RLC.ingame && RLC.ingame.historyNew;
-    return inside ? inside() : wizard();
+    return inside ? inside(at) : wizard(at);
   }
 
   /**
@@ -170,19 +142,43 @@ module.exports = function activate(ctx) {
   }
 
   /** the choices every start page offers (window and in-game) */
-  function options(info) {
+  function options(info, road) {
     return {
-      mode: [{ value: "player", label: L("Spielerkarriere", "Player career") }, { value: "manager", label: L("Managerkarriere", "Manager career") }],
-      rosters: [{ value: "real", label: L("Wie damals", "As it was") }, { value: "free", label: L("Frei", "Free") }, { value: "draft", label: L("Fantasy-Draft", "Fantasy draft") }],
+      rosters: [{ value: "real", label: L("Wie damals", "As it was") }, { value: "free", label: L("Frei", "Free") }, ...(road ? [] : [{ value: "draft", label: L("Fantasy-Draft", "Fantasy draft") }])],
       seriesLength: [{ value: "historical", label: L("Wie damals", "As it was") }, ...(info.lengths || []).map((x) => ({ value: x.id, label: x.name }))],
       difficulty: (info.difficulties || []).map((x) => ({ value: x.id, label: x.name })),
       // the game's own list, with BoostHub's bot in it while its plugin is on; empty in a game without the choice
       botSystem: (info.bots || []).map((x) => ({ value: x.id, label: x.name, about: x.blurb })),
       eraBots: [{ value: false, label: L("Heutiges Niveau", "Today's level") }, { value: true, label: L("Niveau der Zeit", "Level of the time") }],
+      // Road to Pro only
+      pacing: [{ value: "realistic", label: L("Realistisch (6 Ranked am Tag)", "Realistic (6 ranked a day)") }, { value: "fast", label: L("Schnell (alles offen)", "Fast (everything open)") }],
       matchLength: [3, 4, 5, 10].map((n) => ({ value: n, label: t(L("{n} Minuten", "{n} minutes"), { n }) })),
     };
   }
-  const defaults = (info) => ({ era: "1", region: "eu", club: "", mode: "player", playerName: "", playerNation: "", playerAge: 17, playerRating: info.rating.default, rosters: "real", seriesLength: "historical", difficulty: "professional", botSystem: "switching", eraBots: false, matchLength: 5 });
+  /** what the start page picked, as the form sends it: a fresh one for every new career */
+  const defaults = (info, at) => {
+    const road = !!(at && at.road);
+    return {
+      era: (at && at.era) || "1", mode: (at && at.mode) || "player", region: "eu", club: "", playerName: "", playerNation: "", playerAge: road ? 15 : 17, playerRating: info.rating.default,
+      rosters: "real", seriesLength: "historical", difficulty: "professional", botSystem: "switching", eraBots: false, matchLength: 5,
+      road: road ? { rtpPacing: "realistic", rtpSubRegion: "", rtpMmr1: 1170, rtpMmr2: 1450, rtpMmr3: 1435 } : null,
+    };
+  };
+  /** the start ranks of the Road to Pro: [key, label, mode, from, to], as in today's careers (career-setup) */
+  const RANKS = [["rtpMmr1", L("Start in 1v1", "Start in 1v1"), 1, 810, 1650], ["rtpMmr2", L("Start in 2v2", "Start in 2v2"), 2, 835, 2350], ["rtpMmr3", L("Start in 3v3", "Start in 3v3"), 3, 835, 2350]];
+  const setup = () => (typeof RLC !== "undefined" && RLC.careerStart && RLC.careerStart.tools) || { mmrLabel: (n) => `${n} MMR`, subRegions: () => [] };
+  /** the part of the region you are from: the first one, when the region was changed */
+  const subRegions = (f) => {
+    const all = setup().subRegions(f.region);
+    if (f.road && !all.includes(f.road.rtpSubRegion)) f.road.rtpSubRegion = all[0] || "";
+    return all;
+  };
+  /** how a road in a recorded season goes, for both start pages */
+  const ROAD = [
+    [L("Ranked spielen", "Play ranked"), L("Du startest ohne Verein und kletterst in der Rangliste.", "You start without a club and climb the ladder.")],
+    [L("Gesehen werden", "Get seen"), L("Die Vereine von damals schauen zu und laden dich zum Probetraining ein.", "The clubs of the time are watching and invite you to a trial.")],
+    [L("Unterschreiben", "Sign"), L("Mit dem ersten Vertrag spielst du die RLCS der Zeit.", "With your first contract you play the RLCS of the time.")],
+  ];
   /** what a choice of rosters means, in one line */
   const ROSTERS = {
     real: L("Jede Saison spielen alle dort, wo sie wirklich waren.", "Every season everybody plays where he really was."),
@@ -191,7 +187,8 @@ module.exports = function activate(ctx) {
   };
   const nations = () => Object.keys(get("preFlags") || {}).sort();
 
-  async function wizard() {
+  /** the club (or, on the Road to Pro, the region) and the details of a career in a recorded season, in one window */
+  async function wizard(at) {
     let info;
     try {
       info = await ctx.invoke("seasons");
@@ -199,44 +196,65 @@ module.exports = function activate(ctx) {
       ctx.log.warn("the seasons could not be read:", e);
       return void ctx.ui.toast(t(L("Die Saisons konnten nicht gelesen werden.", "The seasons could not be read.")), "error");
     }
-    const f = defaults(info);
-    const opts = options(info);
+    const f = defaults(info, at);
+    const s = info.seasons.find((x) => x.key === f.era) || info.seasons[0];
+    f.era = s.key;
+    if (!s.regions.includes(f.region)) f.region = s.regions[0];
+    const player = f.mode === "player";
+    const opts = options(info, !!f.road);
     let clubs = [];
     const body = h("div", { class: "rlch-new" });
     const field = (label, control) => h("label", { class: "rlch-f" }, h("span", null, t(label)), control);
-    const pick = (key, list) => kit.select({ value: f[key], key: "hist/" + key, options: list.map((o) => ({ value: o.value, label: t(o.label) })), onChange: (v) => ((f[key] = list.find((o) => String(o.value) === String(v)).value), draw()) });
+    const part = (title) => h("h4", null, t(title));
+    const choose = (key, list, value, set) => kit.select({ value, key: "hist/" + key, options: list.map((o) => ({ value: o.value, label: t(o.label) })), onChange: (v) => (set(list.find((o) => String(o.value) === String(v)).value), draw()) });
+    const pick = (key, list) => choose(key, list, f[key], (v) => (f[key] = v));
     async function load() {
-      clubs = await ctx.invoke("clubs", { era: f.era, region: f.region }).catch(() => []);
+      const want = f.region;
+      const list = await ctx.invoke("clubs", { era: f.era, region: f.region }).catch(() => []);
+      if (want !== f.region) return;
+      clubs = list;
       if (!clubs.some((c) => c.key === f.club)) f.club = clubs[0] ? clubs[0].key : "";
       draw();
     }
+    /** left on the Road to Pro: how it goes, and who is watching */
+    const roadSide = () =>
+      h(
+        "div",
+        { class: "rlch-road" },
+        h("ol", null, ROAD.map(([title, text]) => h("li", null, h("b", null, t(title)), h("span", null, t(text))))),
+        h("h4", null, t(L("{n} Vereine schauen dir zu", "{n} clubs are watching you"), { n: clubs.length })),
+        h("div", { class: "rlch-watch" }, clubs.slice(0, 24).map((x) => h("span", { title: x.name }, x.logo ? crestImg(x.logo) : null, h("small", null, x.name))))
+      );
+    const clubSide = () =>
+      h("div", { class: "rlch-clubs" }, clubs.map((x) => h("button", { class: ["rlch-c", x.key === f.club && "on"], "data-focus-key": "hist/c/" + x.key, onclick: () => ((f.club = x.key), draw()) }, x.logo ? crestImg(x.logo) : h("i"), h("span", null, h("b", null, x.name), h("small", null, x.players.slice(0, 3).map((p) => p.name).join(", "))), h("em", null, String(x.strength)))));
     function draw() {
-      const s = info.seasons.find((x) => x.key === f.era);
       const c = clubs.find((x) => x.key === f.club);
       const system = opts.botSystem.find((x) => x.value === f.botSystem);
-      const top = body.querySelector(".rlch-clubs");
-      const at = top ? top.scrollTop : 0;
-      const form = body.querySelector(".rlch-form");
-      const formAt = form ? form.scrollTop : 0;
+      const subs = f.road ? subRegions(f) : [];
+      const at2 = [".rlch-clubs", ".rlch-form", ".rlch-road"].map((q) => [q, (body.querySelector(q) || {}).scrollTop || 0]);
       body.replaceChildren(
-        h("div", { class: "rlch-seasons" }, info.seasons.map((x) => h("button", { class: ["rlch-s", x.key === f.era && "on"], "data-focus-key": "hist/s/" + x.key, onclick: () => ((f.era = x.key), x.regions.includes(f.region) || (f.region = x.regions[0]), load()) }, h("b", null, x.label), h("small", null, x.start.slice(0, 4))))),
         h("p", { class: "rlch-about" }, t(ABOUT[f.era]), " ", h("span", null, `${day(s.start)} – ${day(s.end)}`)),
         kit.pills({ items: s.regions.map((r) => ({ id: r, title: t(REGION[r]) })), value: f.region, key: "hist/r", onSelect: (r) => ((f.region = r), load()) }),
         h(
           "div",
           { class: "rlch-cols" },
-          h("div", { class: "rlch-clubs" }, clubs.map((x) => h("button", { class: ["rlch-c", x.key === f.club && "on"], "data-focus-key": "hist/c/" + x.key, onclick: () => ((f.club = x.key), draw()) }, x.logo ? crestImg(x.logo) : h("i"), h("span", null, h("b", null, x.name), h("small", null, x.players.slice(0, 3).map((p) => p.name).join(", "))), h("em", null, String(x.strength))))),
+          f.road ? roadSide() : clubSide(),
           h(
             "div",
             { class: "rlch-form" },
-            c ? h("div", { class: "rlch-pick" }, c.logo ? crestImg(c.logo) : null, h("div", null, h("b", null, c.name), c.players.map((p) => h("small", null, `${p.name} · ${p.rating}`)))) : null,
-            field(L("Karriere", "Career"), pick("mode", opts.mode)),
-            field(L("Dein Name", "Your name"), kit.input({ value: f.playerName, maxLength: 24, key: "hist/name", placeholder: t(f.mode === "player" ? L("Du", "You") : L("Manager", "Manager")), onInput: (v) => (f.playerName = v) })),
+            c && !f.road ? h("div", { class: "rlch-pick" }, c.logo ? crestImg(c.logo) : null, h("div", null, h("b", null, c.name), c.players.map((p) => h("small", null, `${p.name} · ${p.rating}`)))) : null,
+            part(L("Du", "You")),
+            field(L("Dein Name", "Your name"), kit.input({ value: f.playerName, maxLength: 24, key: "hist/name", placeholder: t(player ? L("Du", "You") : L("Manager", "Manager")), onInput: (v) => (f.playerName = v) })),
             field(L("Land", "Country"), kit.select({ value: f.playerNation, key: "hist/nation", options: [{ value: "", label: t(L("Keine Angabe", "Not set")) }, ...nations().map((n) => ({ value: n, label: (get("nationText") && get("nationText")(n)) || n }))], onChange: (v) => (f.playerNation = v) })),
-            f.mode === "player" ? field(L("Alter", "Age"), kit.slider({ value: f.playerAge, min: 15, max: 30, step: 1, key: "hist/age", onChange: (v) => (f.playerAge = v) })) : null,
-            f.mode === "player" ? field(L("Startstärke", "Starting rating"), kit.slider({ value: f.playerRating, min: info.rating.min, max: info.rating.max, step: 1, key: "hist/rating", onChange: (v) => (f.playerRating = v) })) : null,
+            player ? field(L("Alter", "Age"), kit.slider({ value: f.playerAge, min: f.road ? 13 : 15, max: f.road ? 25 : 30, step: 1, key: "hist/age", onChange: (v) => (f.playerAge = v) })) : null,
+            player && !f.road ? field(L("Startstärke", "Starting rating"), kit.slider({ value: f.playerRating, min: info.rating.min, max: info.rating.max, step: 1, key: "hist/rating", onChange: (v) => (f.playerRating = v) })) : null,
+            subs.length ? field(L("Herkunft", "Where from"), choose("sub", subs.map((x) => ({ value: x, label: x })), f.road.rtpSubRegion, (v) => (f.road.rtpSubRegion = v))) : null,
+            f.road ? RANKS.map(([k, label, mode, min, max]) => field(label, kit.slider({ value: f.road[k], min, max, step: 5, key: "hist/" + k, format: (v) => setup().mmrLabel(v, mode).split(" · ")[1], onChange: (v) => (f.road[k] = v) }))) : null,
+            f.road ? field(L("Tempo", "Pace"), choose("pace", opts.pacing, f.road.rtpPacing, (v) => (f.road.rtpPacing = v))) : null,
+            part(L("Die Saisons", "The seasons")),
             field(L("Kader", "Rosters"), pick("rosters", opts.rosters)),
             h("p", { class: "rlch-note" }, t(ROSTERS[f.rosters])),
+            part(L("Die Matches", "The matches")),
             field(L("Serienlänge", "Series length"), pick("seriesLength", opts.seriesLength)),
             field(L("Schwierigkeit", "Difficulty"), pick("difficulty", opts.difficulty)),
             opts.botSystem.length ? field(L("Bot-System", "Bot system"), pick("botSystem", opts.botSystem)) : null,
@@ -246,16 +264,15 @@ module.exports = function activate(ctx) {
           )
         )
       );
-      body.querySelector(".rlch-clubs").scrollTop = at;
-      body.querySelector(".rlch-form").scrollTop = formAt;
+      for (const [q, top] of at2) if (body.querySelector(q)) body.querySelector(q).scrollTop = top;
     }
     const o = ctx.ui.overlay({
       kind: "full",
-      kicker: "RLCS History",
-      title: t(L("Neue Karriere", "New career")),
+      kicker: `${t(player ? L("Spielerkarriere", "Player career") : L("Managerkarriere", "Manager career"))} · ${s.label}`,
+      title: t(f.road ? L("Road to Pro: Region und dein Spieler", "Road to Pro: region and your player") : L("Wähle deinen Verein", "Choose your club")),
       render: (el) => el.append(body),
       buttons: [
-        { label: L("Abbrechen", "Cancel") },
+        { label: L("Zurück", "Back") },
         {
           label: L("Karriere starten", "Start the career"),
           kind: "gold",
@@ -368,20 +385,23 @@ module.exports = function activate(ctx) {
 
   ctx.ui.addStyle(`
 .rlch-new, .rlch-page { color: var(--rlc-text-1, #f3f4f6); }
-.rlch-seasons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
-.rlch-s { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--rlc-line-1, #2c313a); background: rgba(255,255,255,.03); color: inherit; text-align: left; cursor: pointer; }
-.rlch-s small, .rlch-c small, .rlch-pick small, .rlch-ev small { color: var(--rlc-text-dim, #a3a6ad); }
-.rlch-s.on, .rlch-c.on, .rlch-ev.on { border-color: var(--rlc-gold-2, #f2cf83); background: rgba(242,207,131,.12); }
+.rlch-c small, .rlch-pick small, .rlch-ev small { color: var(--rlc-text-dim, #a3a6ad); }
+.rlch-c.on, .rlch-ev.on { border-color: var(--rlc-gold-2, #f2cf83); background: rgba(242,207,131,.12); }
 .rlch-about { margin: 12px 0; } .rlch-about span { color: var(--rlc-text-dim, #a3a6ad); }
-.rlch-cols { display: grid; grid-template-columns: 1fr 360px; gap: 18px; margin-top: 12px; }
-.rlch-clubs { max-height: 48vh; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; align-content: start; }
+.rlch-cols { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 22px; margin-top: 12px; }
+.rlch-clubs { max-height: 60vh; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; align-content: start; }
 .rlch-c { display: grid; grid-template-columns: 36px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--rlc-line-1, #2c313a); background: rgba(255,255,255,.03); color: inherit; text-align: left; cursor: pointer; }
 .rlch-c img, .rlch-c i { width: 36px; height: 36px; object-fit: contain; } .rlch-c span { min-width: 0; } .rlch-c b, .rlch-c small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rlch-c em, .rlch-side em { font-style: normal; font-weight: 700; }
-.rlch-form { display: flex; flex-direction: column; gap: 10px; max-height: 48vh; overflow: hidden auto; padding-right: 8px; }
+.rlch-form { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow: hidden auto; padding-right: 8px; }
 .rlch-f { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 10px; } .rlch-f > * { min-width: 0; }
+.rlch-new h4 { margin: 12px 0 2px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--rlc-gold-2, #f2cf83); } .rlch-form > h4:first-child, .rlch-pick + h4 { margin-top: 0; }
+.rlch-road { max-height: 60vh; overflow: auto; } .rlch-road ol { list-style: none; counter-reset: w; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.rlch-road li { counter-increment: w; padding: 16px; border-radius: 12px; border: 1px solid var(--rlc-line-1, #2c313a); background: rgba(255,255,255,.03); } .rlch-road li::before { content: counter(w); display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 10px; border-radius: 50%; background: var(--rlc-gold-1, #e5b453); color: #1c1406; font-weight: 800; }
+.rlch-road li b, .rlch-road li span { display: block; } .rlch-road li span { margin-top: 4px; font-size: 14px; line-height: 1.45; color: var(--rlc-text-dim, #a3a6ad); }
+.rlch-watch { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin-top: 10px; } .rlch-watch span { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border-radius: 10px; background: rgba(255,255,255,.03); } .rlch-watch img { width: 44px; height: 44px; object-fit: contain; } .rlch-watch small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rlc-text-dim, #a3a6ad); }
 .rlch-note { margin: -4px 0 2px 120px; font-size: 13px; color: var(--rlc-text-dim, #a3a6ad); }
-.rlch-pick { display: flex; gap: 12px; align-items: center; } .rlch-pick img { width: 64px; height: 64px; object-fit: contain; } .rlch-pick small { display: block; }
+.rlch-form .rlc-value { min-width: 150px; text-align: left; } .rlch-pick { display: flex; gap: 12px; align-items: center; } .rlch-pick img { width: 64px; height: 64px; object-fit: contain; } .rlch-pick small { display: block; }
 .rlch-page { display: grid; grid-template-columns: 300px 1fr; gap: 20px; }
 .rlch-evs { display: flex; flex-direction: column; gap: 6px; }
 .rlch-ev { display: block; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--rlc-line-1, #2c313a); background: rgba(255,255,255,.03); color: inherit; text-align: left; cursor: pointer; } .rlch-ev b, .rlch-ev small { display: block; } .rlch-ev.past b { font-weight: 500; }
@@ -406,7 +426,7 @@ module.exports = function activate(ctx) {
       realWinner: (season, ev) => (ev && ev.stage === "done" && ctx.snapshot() && (ctx.snapshot().real || {})[`${season}/${ev.key}`]) || null,
       call: (a, p) => ctx.invoke(a, p),
       on: (name, fn) => ctx.on(name, fn),
-      text: { REGION, STAGE, ROUND, ABOUT, TYPE, MEANING, ROSTERS },
+      text: { REGION, STAGE, ROUND, ABOUT, TYPE, MEANING, ROSTERS, ROAD, RANKS },
       typeOf: V.typeOf,
       /** "RLCS", "RLRS", "Qualifier" ...: an event ({ key, kind }) in short */
       typeName,
@@ -415,5 +435,7 @@ module.exports = function activate(ctx) {
       create,
       crestImg,
       openNew,
+      setup,
+      subRegions,
     };
 };

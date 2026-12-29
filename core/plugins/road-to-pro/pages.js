@@ -71,8 +71,11 @@ module.exports = function pages(ctx) {
   const HOW = { direct: L("Qualifiziert", "Qualified"), lcq: L("Über die Last Chance", "Through the Last Chance") };
   /** before the last event of a table nobody is in for good, only the winner of a Last Chance Qualifier is */
   const howOf = (how, final) => (final || how === "lcq" ? X(HOW[how]) : T("Derzeit dabei", "In as it stands"));
+  /** a recorded season (RLCS History) has no table of the scene's own */
+  const PAST = L("Die RLCS dieser Zeit spielen die Vereine. Unterschreibe bei einem, dann bist du dabei.", "The clubs play the RLCS of this time. Sign with one and you are in it.");
   function raceCard(b) {
     const r = b.race;
+    if (!r && b.past) return card(L("Die RLCS der Zeit", "The RLCS of the time"), null, empty(PAST));
     if (!r) return card(L("Dein Split", "Your split"), null, empty(L("Die Saison hat noch keine Termine.", "The season has no dates yet.")));
     const name = r.kind === "major" ? T(`Weg zum Major ${r.split}`, `Road to Major ${r.split}`) : T("Weg zur Weltmeisterschaft", "Road to the World Championship");
     const done = r.sources.filter((s) => s.done).length;
@@ -341,6 +344,7 @@ module.exports = function pages(ctx) {
   };
 
   function rlcs(sc, b) {
+    if (!b.tables.length) return card(L("RLCS", "RLCS"), null, empty(PAST));
     const seasons = [...new Set(b.tables.map((x) => x.season))];
     if (!seasons.includes(cup.season)) cup.season = b.season;
     const tables = b.tables.filter((x) => x.season === cup.season);

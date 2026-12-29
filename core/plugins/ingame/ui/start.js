@@ -155,7 +155,7 @@ module.exports = function activate(ctx) {
         }
         items.push(...with4.filter((/** @type {any} */ x) => x !== on));
         items.push(
-          { id: "new", hero: !s && !on, icon: "trophy", title: L("Neue Karriere", "New career"), sub: L("Manager, Spieler, Road to Pro oder RLCS History", "Manager, player, Road to Pro or RLCS History"), run: () => (act({ action: "pre-career" }), goto("pre-new")) },
+          { id: "new", hero: !s && !on, icon: "trophy", title: L("Neue Karriere", "New career"), sub: L("Als Manager oder Spieler, von 2016 bis heute", "As a manager or a player, from 2016 to today"), run: () => (act({ action: "pre-career" }), goto("pre-new")) },
           ...(s ? [{ id: "load", icon: "save", title: L("Karriere laden", "Load career"), badge: (saves() || []).length > 1 ? (saves() || []).length : 0, run: () => goto("load") }] : []),
           { id: "kick", icon: "target", title: L("Kick Off", "Kick Off"), sub: L("Jeder Verein gegen jeden", "Any club against any other"), run: () => press("#app .pm-door-kick") },
           { id: "coop", icon: "users", title: L("Mit Freunden", "With friends"), sub: L("Mit Freunden in eine Karriere", "One career with friends"), run: () => (ig.friends && RLC.together ? ig.friends() : press("#app [data-rlc-coop-menu]")) },
@@ -292,44 +292,105 @@ module.exports = function activate(ctx) {
     if (ok) remove(id);
   }
 
-  // ------------------------------------------------------------------ a new career: which kind
+  // ------------------------------------------------------------------ a new career: who you are, the way and the year
 
-  /** clubs for the manager, faces for the player, the ranks for the way up */
-  function art(i) {
-    if (i === 0) return h("span", { class: "ig-fan" }, ["NRG.png", "GentleMates.svg", "TeamVitality.png", "TeamFalcons.png", "FURIA.png"].map((n) => h("span", { class: "ig-crest" }, h("img", { src: `logos/${n}`, alt: "", onerror: (e) => e.target.parentElement.remove() }))));
-    if (i === 1) return h("span", { class: "ig-faces" }, [["Atow", "68% 41%"], ["Vatira", "52% 41%"], ["zen", "55% 31%"]].map(([n, at]) => h("span", { style: { backgroundImage: `url("players/${n}.jpg")`, backgroundPosition: at } })));
-    if (i === 2) return h("span", { class: "ig-climb" }, ["bronze-1", "gold-1", "diamond-1", "champion-1", "supersonic-legend"].map((r) => h("img", { src: ig.rank(r), alt: "" })));
-    if (i === 3) return h("img", { class: "ig-cup", src: ctx.ui.asset("misc/trophy-worlds.png"), alt: "" });
-    return null;
+  /** what is picked, and the way on (plugin "career-setup", start-flow.js) */
+  const flow = () => RLC.careerStart;
+  /** clubs for the manager, faces for the player */
+  function art(id) {
+    if (id === "manager") return h("span", { class: "ig-fan" }, ["NRG.png", "GentleMates.svg", "TeamVitality.png", "TeamFalcons.png", "FURIA.png"].map((n) => h("span", { class: "ig-crest" }, h("img", { src: `logos/${n}`, alt: "", onerror: (e) => e.target.parentElement.remove() }))));
+    return h("span", { class: "ig-faces" }, [["Atow", "68% 41%"], ["Vatira", "52% 41%"], ["zen", "55% 31%"]].map(([n, at]) => h("span", { style: { backgroundImage: `url("players/${n}.jpg")`, backgroundPosition: at } })));
+  }
+  /** back on the year when the player comes back to it from the club, forward from the first question */
+  const show2 = (/** @type {string} */ dir) => (ig.front("mode", dir), setTimeout(ig.sync, 30));
+  function roleScreen(el) {
+    const F = flow();
+    const panel = h("div", { class: "g-panel g-glass s-mode mv" });
+    const cards = [];
+    const show = (/** @type {number} */ i) => {
+      const r = F.ROLES[i];
+      cards.forEach((c, k) => c.classList.toggle("on", k === i));
+      panel.replaceChildren(h("span", { class: ["s-art", "a" + i] }, art(r.id)), h("b", null, t(r.title)), h("p", null, t(r.text)));
+    };
+    const at = Math.max(0, F.ROLES.findIndex((/** @type {any} */ r) => r.id === F.s.role));
+    F.ROLES.forEach((/** @type {any} */ r, /** @type {number} */ i) => {
+      const c = ig.card({ key: "ig/role/" + r.id, i, first: i === at, art: ctx.icon(r.icon, 78), title: t(r.title), lines: [r.line], side: t(L("Wählen", "Select")), run: () => (F.role(r.id), show2("next")) });
+      c.addEventListener("focus", () => show(i));
+      c.addEventListener("mouseenter", () => ctx.input.pointer && show(i));
+      cards.push(c);
+    });
+    el.append(ig.head(L("Neue Karriere", "New career"), L("Wer willst du sein?", "Who do you want to be?"), () => back("door", () => act({ action: "pre-door" })), L("Zurück", "Back")));
+    el.append(h("div", { class: "g-left" }, h("div", { class: "g-cards" }, cards)), h("div", { class: "g-right s-r" }, panel));
+    show(at);
+  }
+  const turnPath = () => flow().s.role === "player" && flow().set({ path: flow().s.path === "road" ? "club" : "road" });
+  const turnHalf = () => flow().set({ half: 1 - flow().s.half });
+  const goOn = () => (flow().go(), setTimeout(ig.sync, 40));
+  function yearScreen(el) {
+    const F = flow();
+    const years = F.years();
+    const info = h("div", { class: "g-panel g-glass s-year-r mv" });
+    const tiles = new Map();
+    const show = (/** @type {any} */ y) => {
+      if (F.s.year !== y.year) Object.assign(F.s, { year: y.year, half: 0 });
+      tiles.forEach((b, k) => b.classList.toggle("on", k === y.year));
+      const a = F.about();
+      info.replaceChildren(
+        ...[
+          h("b", { class: "s-year-n" }, String(y.year)),
+          y.seasons.length > 1
+            ? h("div", { class: "s-year-h" }, h("div", { class: "ig-seg rlc-no-focus" }, y.seasons.map((/** @type {any} */ x, /** @type {number} */ i) => h("button", { class: i === F.s.half ? "on" : "", tabindex: "-1", onclick: () => F.set({ half: i }) }, x.label))), ...ig.keys("aux"))
+            : h("h3", null, a.title),
+          h("p", null, a.text),
+          ig.kv(a.rows),
+          a.end ? h("p", { class: "s-year-e" }, a.end) : null,
+          h("button", { class: "g-cta", "data-focus-key": "ig/year/go", onclick: goOn }, h("b", null, t(F.onward()))),
+        ].filter(Boolean)
+      );
+    };
+    let was = false; // the mouse: the first click shows a year, the second one takes it
+    const grid = h("div", { class: "s-years" }, years.map((/** @type {any} */ y, /** @type {number} */ i) => {
+      const b = h("button", { class: ["ig-tile g-glass s-year", y.today && "today"], style: { "--i": i }, "data-focus-key": "ig/year/" + y.year, "data-focus-default": y.year === F.now().year ? "1" : null, onpointerdown: () => (was = F.s.year === y.year), onfocus: () => show(y), onclick: () => (!ctx.input.pointer || was ? goOn() : show(y)) }, h("b", null, String(y.year)), h("small", null, F.label(y)));
+      tiles.set(y.year, b);
+      return b;
+    }));
+    const player = F.s.role === "player";
+    el.append(ig.head(player ? L("Spielerkarriere", "Player career") : L("Managerkarriere", "Manager career"), F.question(), () => goBack(), L("Zurück", "Back")));
+    el.append(
+      h(
+        "div",
+        { class: "g-left s-years-l" },
+        player ? h("div", { class: "s-ways" }, ...ig.keys("pages").slice(0, 1), h("div", { class: "ig-seg rlc-no-focus" }, F.PATHS.map((/** @type {any} */ p) => h("button", { class: p.id === F.s.path ? "on" : "", tabindex: "-1", onclick: () => F.set({ path: p.id }) }, t(p.title)))), ...ig.keys("pages").slice(1), h("small", null, t(F.PATHS.find((/** @type {any} */ p) => p.id === F.s.path).line))) : null,
+        grid
+      ),
+      h("div", { class: "g-right s-r" }, info)
+    );
+    show(F.now());
+  }
+  function goBack() {
+    if (flow().back()) return show2("back"), true;
+    return back("door", () => act({ action: "pre-door" }));
   }
   ig.screens.set("mode", {
     cls: "g-two modes",
-    sig: () => $$("#app .pm-tile").map((x) => x.className.replace(/rlc-gp-focus/g, "") + x.textContent).join("|"),
-    draw(el) {
-      const tiles = $$("#app .pm-tile");
-      const ICONS = ["briefcase", "user", "star", "calendar"];
-      const LINES = [L("Du führst den Verein", "You run the club"), L("Du spielst selbst", "You play the matches"), L("Von ganz unten nach oben", "From the bottom to the top"), L("Die echte RLCS ab 2016", "The real RLCS since 2016")];
-      const name = (b) => (b.querySelector(".pm-title") || b).textContent.trim();
-      const panel = h("div", { class: "g-panel g-glass s-mode mv" });
-      const cards = [];
-      const show = (i) => {
-        cards.forEach((c, k) => c.classList.toggle("on", k === i));
-        panel.replaceChildren(h("span", { class: ["s-art", "a" + i] }, art(i) || ctx.icon(ICONS[i] || "trophy", 120)), h("b", null, name(tiles[i])), h("p", null, (tiles[i].querySelector(".pm-desc") || { textContent: "" }).textContent.trim()));
-      };
-      tiles.forEach((b, i) => {
-        const c = ig.card({ key: "ig/mode/" + i, i, first: !i, art: ctx.icon(ICONS[i] || "trophy", 78), title: name(b), lines: [LINES[i]], side: t(L("Wählen", "Select")), run: () => again("#app .pm-tile", i) });
-        c.addEventListener("focus", () => show(i));
-        c.addEventListener("mouseenter", () => ctx.input.pointer && show(i));
-        cards.push(c);
-      });
-      el.append(ig.head(L("Neue Karriere", "New career"), L("Wie willst du anfangen?", "How do you want to start?"), () => back("door", () => act({ action: "pre-door" })), L("Zurück", "Back")));
-      el.append(h("div", { class: "g-left" }, ig.sec(L("Karriere wählen", "Choose your career")), h("div", { class: "g-cards" }, cards)));
-      el.append(h("div", { class: "g-right s-r" }, ig.sec(L("Darum geht es", "What it is about")), panel));
-      if (tiles.length) show(0);
+    // (moving through the years is no other screen: the panel follows by itself)
+    sig: () => ((s) => JSON.stringify([s.step, s.role, s.path, s.half, flow().seasons.length, t(L("Zurück", "Back"))]))(flow().s),
+    draw: (el) => (flow().s.step === "role" ? roleScreen(el) : yearScreen(el)),
+    action(a) {
+      const s = flow().s;
+      if (s.step === "role") return false;
+      if ((a === "pagePrev" || a === "pageNext") && s.role === "player") return turnPath(), true;
+      if (a === "aux" && flow().now().seasons.length > 1) return turnHalf(), true;
+      return false;
     },
-    back: () => back("door", () => act({ action: "pre-door" })),
-    hints: () => [["confirm", L("Auswählen", "Select")], ["back", L("Zurück", "Back")]],
+    back: () => goBack(),
+    hints: () => {
+      const s = flow().s;
+      if (s.step === "role") return [["confirm", L("Auswählen", "Select")], ["back", L("Zurück", "Back")]];
+      return [["confirm", L("Weiter", "Continue")], ...(s.role === "player" ? [["pages", s.path === "road" ? L("Im Verein", "In a club") : L("Road to Pro", "Road to Pro"), turnPath]] : []), ...(flow().now().seasons.length > 1 ? [["aux", L("Andere Season", "Other season"), turnHalf]] : []), ["back", L("Zurück", "Back")]];
+    },
   });
+  if (flow()) flow().seen.push(() => ig.sync());
 
   // ------------------------------------------------------------------ the club
 
@@ -696,7 +757,7 @@ module.exports = function activate(ctx) {
     const at2 = step();
     if (at2 === "door" || at2 === "career") return "door";
     if (at2 === "load") return "load";
-    if (at2 === "mode") return $("#app .pm-tile") ? "mode" : "";
+    if (at2 === "mode") return $("#app .rlc-sf") && flow() ? "mode" : "";
     if (at2 === "club") return $("#app .pick") ? "club" : "";
     if (at2 === "start") return $("#app .pre-start-screen") ? "start" : "";
     return "";

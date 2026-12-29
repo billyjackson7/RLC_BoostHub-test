@@ -362,7 +362,7 @@ module.exports = function activate(ctx) {
   /** the season's race: the Major of this split, or the World Championship */
   function race(b) {
     const r = b.race;
-    if (!r) return ig.panel(L("Dein Split", "Your split"), note(L("Die Saison hat noch keine Termine.", "The season has no dates yet.")));
+    if (!r) return ig.panel(L("Dein Split", "Your split"), note(b.past ? L("Die RLCS dieser Zeit spielen die Vereine. Unterschreibe bei einem, dann bist du dabei.", "The clubs play the RLCS of this time. Sign with one and you are in it.") : L("Die Saison hat noch keine Termine.", "The season has no dates yet.")));
     const title = r.kind === "major" ? T(`Weg zum Major ${r.split}`, `Road to Major ${r.split}`) : T("Weg zur Weltmeisterschaft", "Road to the World Championship");
     const done = r.sources.filter((s) => s.done).length;
     const state = !r.points && !done ? T("Noch nichts gespielt", "Nothing played yet") : r.how ? T(r.final ? "Qualifiziert" : "Derzeit dabei", r.final ? "Qualified" : "In as it stands") : T("Noch nicht dabei", "Not in yet");
@@ -880,7 +880,7 @@ module.exports = function activate(ctx) {
     if (!seasons.includes(table.season)) table.season = b.season;
     const list = b.tables.filter((x) => x.season === table.season);
     const tab = list.find((x) => x.id === table.id) || list.find((x) => b.race && x.id === b.race.id) || list[0];
-    if (!tab) return { left: { nodes: ig.empty("bracket", L("Noch keine Tabelle", "No table yet"), "") } };
+    if (!tab) return { left: { nodes: ig.empty("bracket", L("Noch keine Tabelle", "No table yet"), b.past ? L("Die RLCS dieser Zeit spielen die Vereine. Unterschreibe bei einem, dann bist du dabei.", "The clubs play the RLCS of this time. Sign with one and you are in it.") : "") } };
     const regions = ["", ...new Set(tab.rows.map((x) => x.region))];
     if (!regions.includes(table.region)) table.region = "";
     const rows = tab.rows.filter((x) => (table.region ? x.region === table.region : x.how || x.me || x.place <= 24));

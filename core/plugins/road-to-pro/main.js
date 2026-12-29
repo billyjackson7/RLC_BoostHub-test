@@ -1037,7 +1037,8 @@ module.exports = function activate(ctx) {
     const sig = JSON.stringify([reg,state.teams.map(t=>[t.name,t.region,t.playerIds]),state.players.map(x=>[x.name,x.teamId,x.retired])]);
     const cached = extPoolCache.get(state);
     if (cached && cached.sig === sig) return cached.data;
-    const dataPool = ExtendedPool.buildDeduplicatedPool(state, reg);
+    // (the teams below the clubs are the ones of today: a recorded season has its own, down to its qualifiers)
+    const dataPool = state.historical ? { teams: [], players: [] } : ExtendedPool.buildDeduplicatedPool(state, reg);
     extPoolCache.set(state, { sig, data: dataPool });
     return dataPool;
   }

@@ -108,6 +108,7 @@ module.exports = function activate(ctx) {
         begin: (state) => hooks.start(state),
       };
       const opts = clean(q);
+      if (opts.road) opts.club = starter.weakest(opts.era, opts.region);
       const { state, club, label } = starter.build(engine, { ...opts, seed: Date.now() % 100000 });
       state.profile = { ...(main("PROFILE_BLANK") || {}) };
       // the RLCS of the time is the calendar; tournaments of your own still work
@@ -115,10 +116,16 @@ module.exports = function activate(ctx) {
         const s = svc(id);
         if (s && typeof s.configureNew === "function") s.configureNew(state, o);
       }
-      const name = String((q && q.saveName) || `${club} · ${label}`).slice(0, 40);
+      if (opts.road) {
+        const road = svc("road-to-pro");
+        const r = road && road.armNew(state, { ...opts.road, age: opts.playerAge });
+        if (!r || !r.ok || r.armed) throw new Error("Road to Pro did not take the new career");
+        season.bornFor(state, opts.playerAge);
+      }
+      const name = opts.road ? `Road to Pro · ${label}` : String((q && q.saveName) || `${club} · ${label}`).slice(0, 40);
       const id = makeSaveId(name);
       writeSave(id, { name, state });
-      log.info(`new career: ${club}, ${label}, ${opts.mode}, save ${id}`);
+      log.info(`new career: ${opts.road ? "Road to Pro, " + opts.region : club}, ${label}, ${opts.mode}, save ${id}`);
       return { ok: true, id, name };
     } finally {
       if (!hooks.isH(open)) hooks.detach();
@@ -259,20 +266,25 @@ module.exports = function activate(ctx) {
 function clean(q) {
   const s = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
   const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) && v !== "" && v != null ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : d);
+  const mode = q && q.mode === "player" ? "player" : "manager";
+  // Road to Pro: a player without a club. Its own start is checked where it is checked for today's careers
+  const road = mode === "player" && q.road ? require("../career-setup/main").clean(typeof q.road === "object" ? q.road : {}) : null;
   return {
     era: s(q && q.era, 8),
+    region: s(q && q.region, 8),
+    road: road ? { pacingMode: road.rtpPacing || "realistic", subRegion: road.rtpSubRegion, mmr1: road.rtpMmr1, mmr2: road.rtpMmr2, mmr3: road.rtpMmr3 } : null,
     club: s(q && q.club, 80),
-    mode: q && q.mode === "player" ? "player" : "manager",
+    mode,
     playerName: s(q && q.playerName, 24),
     managerName: s(q && q.playerName, 24),
     playerNation: s(q && q.playerNation, 40) || null,
-    playerRating: num(q && q.playerRating, 40, 99, 60),
-    playerAge: num(q && q.playerAge, 15, 30, null),
+    playerRating: road ? 50 : num(q && q.playerRating, 40, 99, 60),
+    playerAge: num(q && q.playerAge, road ? 13 : 15, 30, road ? 15 : null),
     seriesLength: s(q && q.seriesLength, 20) || "historical",
     difficulty: s(q && q.difficulty, 20) || "professional",
     botSystem: s(q && q.botSystem, 20) || "switching",
     eraBots: !!(q && q.eraBots),
-    rosters: ["free", "draft"].includes(q && q.rosters) ? q.rosters : "real",
+    rosters: (road ? ["free"] : ["free", "draft"]).includes(q && q.rosters) ? q.rosters : "real",
     draftSeed: num(q && q.draftSeed, 1, 999999, 1),
     picks: (Array.isArray(q && q.picks) ? q.picks : []).slice(0, 3).map((x) => s(x, 60)),
     matchLength: num(q && q.matchLength, 3, 10, undefined),

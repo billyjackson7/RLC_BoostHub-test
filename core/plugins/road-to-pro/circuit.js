@@ -152,6 +152,14 @@ function duelResult(state, e) {
 
 /** takes the season's dates over from the career. Returns true when they changed */
 function sync(r, state) {
+  // a recorded season (plugin "historical"): its RLCS is the clubs' own, with the formats of its time. You play it
+  // once you have a club; the scene has no season of its own beside it, only its cups
+  if (state?.historical) {
+    const season = Number(state.season) || 1, end = state.historical.endDate || state.currentDate;
+    if (r.rlcs?.past && r.rlcs.season === season && r.rlcs.end === end) return false;
+    r.rlcs = { ...(r.rlcs || {}), season, bestOf: LENGTHS[state.seriesLength] || LENGTHS.authentic, events: [], past: true, end };
+    return true;
+  }
   const list = (state?.events || []).filter((e) => e && e.startDate && ["open", "major", "lcq", "worlds"].includes(e.kind));
   if (!list.some((e) => e.kind === "open") || !list.some((e) => e.kind === "worlds")) return false;
   const season = Number(state.season) || 1;
@@ -182,12 +190,12 @@ function sync(r, state) {
 /** [groups, playoffs of an Open, playoffs of a Major or Worlds] by the career's series length; Road never plays a Bo1 */
 const LENGTHS = { quick: [3, 3, 3], shortened: [3, 3, 5], authentic: [5, 7, 7] };
 
-const plan = (r, date = r.day || r.since) => (r.rlcs?.events?.length ? r.rlcs : ownPlan(r, date));
+const plan = (r, date = r.day || r.since) => (r.rlcs?.events?.length || r.rlcs?.past ? r.rlcs : ownPlan(r, date));
 /** the split a day is in, for the story of the career: the first ends with Major 1 */
 function splitAt(r, date) {
   const p = plan(r, date), major = p.events.find((x) => x.kind === "major" && x.split === 1);
   const first = !major || date <= major.end;
-  return { season: p.season, split: first ? 1 : 2, to: first && major ? major.end : p.events.at(-1).end };
+  return { season: p.season, split: first ? 1 : 2, to: first && major ? major.end : p.events.at(-1)?.end || p.end };
 }
 
 /** the events of a season that are announced: what the scene's calendar turns into cups */
@@ -841,6 +849,7 @@ function table(r, e) {
 }
 /** every table of a season the scene plays for */
 function tables(r, season) {
+  if (r.rlcs?.past) return [];
   return [
     { kind: "major", mode: 3, split: 1 }, { kind: "major", mode: 3, split: 2 }, { kind: "worlds", mode: 3 },
     { kind: "worlds", mode: 1 }, { kind: "worlds", mode: 2 }, { kind: "ewc", mode: 3 },

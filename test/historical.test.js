@@ -569,3 +569,29 @@ test("history: a season is played to its end and the next one begins (the game's
   kernel.game._checkCareer();
   assert.equal(hooks.attached(), false);
 });
+
+test("history: a Road to Pro in a recorded season starts at the region's weakest club, with its own start checked", () => {
+  const { clean } = at("main");
+  const o = clean({ era: "5", region: "eu", mode: "player", playerAge: 12, playerRating: 95, rosters: "draft", road: { rtpMmr2: 9999, rtpPacing: "fast", rtpSubRegion: "DACH", rtpMmr1: "x" } });
+  assert.deepEqual([o.playerAge, o.playerRating, o.rosters], [13, 50, "real"], "13 at the youngest, the road's own rating, no draft without a club");
+  assert.deepEqual(o.road, { pacingMode: "fast", subRegion: "DACH", mmr1: undefined, mmr2: 2800, mmr3: undefined });
+  assert.equal(clean({ mode: "manager", road: {} }).road, null, "a manager has none");
+  assert.equal(clean({ mode: "player", playerAge: 13 }).playerAge, 15);
+  for (const s of starter.seasons())
+    for (const r of s.regions) {
+      const list = starter.clubs(s.key, r).filter((c) => c.players.length >= 3);
+      assert.equal(list.find((c) => c.key === starter.weakest(s.key, r)).strength, Math.min(...list.map((c) => c.strength)), `${s.label} ${r}`);
+    }
+});
+
+test("history: on the Road to Pro the RLCS of a recorded season stays the clubs' own", () => {
+  const Circuit = require("../core/plugins/road-to-pro/circuit");
+  const state = { season: 5, currentDate: "2018-03-01", seriesLength: "authentic", historical: { endDate: "2018-06-10" }, events: [{ kind: "open", key: "eu/league", index: 6, startDate: "2018-03-10", endDate: "2018-04-01" }, { kind: "worlds", key: "worlds", startDate: "2018-06-08", endDate: "2018-06-10" }] };
+  const r = { region: "EU", since: "2018-02-17", day: "2018-03-01", entries: {}, circuit: {} };
+  assert.equal(Circuit.sync(r, state), true);
+  assert.equal(Circuit.sync(r, state), false, "once a season");
+  assert.deepEqual([Circuit.scheduled(r, r.day), Circuit.tables(r, 5), Circuit.path(r)], [[], [], []], "no Open 6 that never was");
+  assert.deepEqual(Circuit.splitAt(r, r.day), { season: 5, split: 1, to: "2018-06-10" });
+  Object.assign(state, { season: 6, historical: { endDate: "2018-11-18" } });
+  assert.ok(Circuit.sync(r, state) && r.rlcs.end === "2018-11-18", "the next season");
+});

@@ -21,12 +21,45 @@
 
 .rlc-setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
 
-/* ---- Road to Pro: the mode tile, the region step, the band over the player form ---- */
-#app .pm-rtp { border-color: rgba(229, 180, 83, 0.35) !important; }
-#app .pm-rtp .pm-art { filter: sepia(0.55) saturate(1.5) hue-rotate(-12deg) brightness(0.95); }
-#app .pm-rtp .pm-title { color: #f2cf83 !important; }
-.pm-kick { display: inline-block; align-self: flex-start; padding: 0.5cqw 1.6cqw; border-radius: 999px; background: #e5b453; color: #1c1406; font-family: "Segoe UI", system-ui, sans-serif; font-size: 2.2cqw; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+/* ---- a new career: who you are, then the way and the year ---- */
+#app .rlc-sf { display: grid; place-items: center; padding: 84px 40px 72px; box-sizing: border-box; overflow: auto; color: #f3f3f5; }
+.rlc-sf-wrap { width: min(1240px, 100%); display: flex; flex-direction: column; gap: 22px; }
+.rlc-sf-head small { display: block; margin-bottom: 6px; color: #e5b453; font-size: 14px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.rlc-sf-head h1 { margin: 0; font-size: 42px; line-height: 1.1; font-weight: 800; }
+.rlc-sf button { font: inherit; color: inherit; cursor: pointer; }
+.rlc-sf :is(.rlc-sf-role, .rlc-sf-path, .rlc-sf-year, .rlc-sf-half) { border: 1px solid rgba(255, 255, 255, .09); border-radius: 16px; background: linear-gradient(180deg, #1b1e25, #14171d); text-align: left; transition: border-color .15s, background .15s, transform .15s; }
+.rlc-sf :is(.rlc-sf-role, .rlc-sf-path, .rlc-sf-year, .rlc-sf-half):is(:hover, :focus-visible, .rlc-gp-focus) { border-color: rgba(229, 180, 83, .7); background: linear-gradient(180deg, #252932, #191c23); outline: none; }
+.rlc-sf :is(.rlc-sf-path, .rlc-sf-year, .rlc-sf-half).on { border-color: #e5b453; background: linear-gradient(180deg, rgba(229, 180, 83, .24), rgba(229, 180, 83, .1)); box-shadow: 0 0 0 1px #e5b453; }
 
+.rlc-sf-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.rlc-sf-role { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.rlc-sf-role:is(:hover, :focus-visible, .rlc-gp-focus) { transform: translateY(-3px); }
+.rlc-sf-art { height: 300px; display: grid; place-items: center; overflow: hidden; background: radial-gradient(70% 90% at 50% 40%, rgba(90, 150, 220, .2), transparent); }
+.rlc-sf-role.player .rlc-sf-art { background: none; }
+.rlc-sf-fan { display: flex; align-items: center; } .rlc-sf-fan img { width: 104px; height: 104px; margin: 0 4px; object-fit: contain; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px rgba(255, 255, 255, .8)) drop-shadow(0 8px 18px rgba(0, 0, 0, .5)); }
+.rlc-sf-fan img:nth-child(3) { width: 148px; height: 148px; } .rlc-sf-fan img:is(:first-child, :last-child) { width: 74px; height: 74px; opacity: .8; }
+.rlc-sf-faces { width: 100%; height: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; } .rlc-sf-faces i { background-size: cover; }
+.rlc-sf-say { padding: 22px 26px 26px; } .rlc-sf-say > * { display: block; } .rlc-sf-say b { font-size: 32px; font-weight: 800; line-height: 1.1; }
+.rlc-sf-say em { margin: 6px 0 10px; font-style: normal; font-size: 17px; font-weight: 700; color: #f2cf83; } .rlc-sf-say span { font-size: 15.5px; line-height: 1.5; color: #b9bcc3; }
+
+.rlc-sf-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.rlc-sf-path { padding: 16px 20px; } .rlc-sf-path b { display: block; font-size: 20px; font-weight: 800; } .rlc-sf-path span { display: block; margin-top: 3px; font-size: 14.5px; color: #b9bcc3; }
+.rlc-sf-body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 22px; align-items: stretch; }
+.rlc-sf-years { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; }
+.rlc-sf-year { min-height: 112px; padding: 14px 18px; display: flex; flex-direction: column; justify-content: center; }
+.rlc-sf-year b { font-size: 32px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; } .rlc-sf-year span { margin-top: 8px; font-size: 14px; color: #a3a6ad; } .rlc-sf-year.on span { color: #f2e4c0; }
+.rlc-sf-year.today:not(.on) { border-color: rgba(229, 180, 83, .45); } .rlc-sf-year.today span { color: #f2cf83; font-weight: 700; }
+.rlc-sf-about { display: flex; flex-direction: column; min-height: 372px; padding: 24px 26px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .09); background: rgba(255, 255, 255, .035); }
+.rlc-sf-about h2 { margin: 0; font-size: 25px; font-weight: 800; } .rlc-sf-about p { margin: 12px 0 0; font-size: 15.5px; line-height: 1.5; color: #d6d8dc; }
+.rlc-sf-halves { display: flex; gap: 8px; margin-top: 14px; } .rlc-sf .rlc-sf-half { flex: 1; padding: 9px 12px; border-radius: 10px; text-align: center; font-size: 14.5px; font-weight: 700; }
+.rlc-sf-about dl { margin: 16px 0 0; } .rlc-sf-about dl div { display: flex; justify-content: space-between; gap: 18px; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, .08); font-size: 14.5px; }
+.rlc-sf-about dt { flex: none; color: #a3a6ad; } .rlc-sf-about dd { margin: 0; text-align: right; font-weight: 700; } .rlc-sf-about p.rlc-sf-end { margin-top: auto; padding-top: 14px; font-size: 14px; color: #f2cf83; }
+.rlc-sf-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; } .rlc-sf-go { padding: 14px 28px !important; font-size: 16px !important; }
+#app .rlc-sf-foot .rlc-sf-back { padding: 14px 28px; font-size: 16px; } #app .rlc-sf-foot .rlc-sf-go.btn.primary { margin-left: auto; background: linear-gradient(180deg, #f2cf83, #e5b453) !important; color: #1c1406 !important; }
+@media (max-width: 1100px) { .rlc-sf-body { grid-template-columns: 1fr; } .rlc-sf-about { min-height: 0; } .rlc-sf-art { height: 200px; } }
+@media (max-height: 860px) { #app .rlc-sf { padding-top: 76px; } .rlc-sf-wrap { gap: 14px; } .rlc-sf-art { height: 210px; } .rlc-sf-head h1 { font-size: 34px; } .rlc-sf-year { min-height: 84px; } .rlc-sf-about { min-height: 300px; padding: 18px 22px; } }
+
+/* ---- Road to Pro: the region step, the band over the player form ---- */
 /* the club step as "Region": the region and its league on the left, what the road is on the right */
 #app .rlc-rtp-pick { grid-template-columns: 420px 340px 560px; }
 #app .rlc-rtp-pick .pick-left { grid-template-rows: minmax(0, 1fr) auto; }

@@ -1369,7 +1369,7 @@ module.exports = function activate(ctx) {
   }
   const shown = (el) => !!(el && el.getClientRects().length);
   /** the game's settings page opened from the start screen ("Einrichtung & Community-Bots") */
-  const preSetupOpen = () => !career() && !!$("#app .doc-page") && !$("#app .pm-tile");
+  const preSetupOpen = () => !career() && !!$("#app .doc-page") && !$("#app .pm-tile, #app .rlc-sf");
   ui.onBack(() => {
     // the language list (flag button): the game only closes it with another click on the flag
     if (ctx.game.get("langMenuOpen")) {

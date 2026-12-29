@@ -15,24 +15,30 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ a new career
 
-  let step = "season";
+  let step = "club";
   /** @type {any} */ let info = null;
   /** @type {any} */ let f = null;
   /** @type {any[]} */ let clubs = [];
   let rev = 0;
+  /** @type {any} */ let picked = null;
   let making = false;
   const seasonOf = () => info.seasons.find((/** @type {any} */ x) => x.key === f.era) || info.seasons[0];
   const region = (/** @type {string} */ r) => H().text.REGION[r] || r;
   const draw = () => (rev++, page.draw());
 
-  async function toClubs() {
-    const s = seasonOf();
-    if (!s.regions.includes(f.region)) f.region = s.regions[0];
-    clubs = [];
-    step = "club";
+  /** where the line of steps stands (career-setup): 2 the club or region, 3 the details */
+  function stand() {
+    const F = RLC.careerStart;
+    const now = ig.over === "tab/over.history" ? step : null;
+    if (!F || (F.past || null) === now) return;
+    F.past = now;
+    F.draw();
+  }
+  function to(/** @type {string} */ next) {
+    step = next;
     ctx.focus.unmark();
     draw();
-    await loadClubs();
+    stand();
   }
   async function loadClubs() {
     const want = f.era + f.region;
@@ -51,19 +57,21 @@ module.exports = function activate(ctx) {
     ig.leaveOver();
     ig.openSave(r.id);
   }
-  const seasonView = () => {
+  /** the Road to Pro: the region decides who watches you */
+  const regionView = () => {
     const ld = ig.listDetail({
-      id: "hist/season",
-      items: info.seasons,
-      key: (x) => x.key,
-      onPick: (x) => (f.era = x.key),
-      row: (x) => ({ art: h("b", { class: "hs-yr" }, x.start.slice(2, 4)), title: x.label, sub: x.regions.map((/** @type {string} */ r) => r.toUpperCase()).join(" · "), side: t(L("Wählen", "Select")) }),
-      run: (x) => ((f.era = x.key), toClubs()),
-      detail: (x) => [
-        ig.panel(x.label, ig.line(H().text.ABOUT[x.key]), ig.kv([[L("Beginn", "Starts"), day(x.start)], [L("Ende", "Ends"), day(x.end)], [L("Regionen", "Regions"), x.regions.length], [L("Events", "Events"), x.events], x.rivals ? ["Rival Series", t(L("Ja, mit Auf- und Abstieg", "Yes, with promotion"))] : null])),
+      id: "hist/region",
+      items: seasonOf().regions.map((/** @type {string} */ r) => ({ r })),
+      key: (x) => x.r,
+      onPick: (x) => f.region !== x.r && ((f.region = x.r), (clubs = []), loadClubs()),
+      row: (x) => ({ art: ctx.icon("globe", 32), title: t(region(x.r)), side: t(L("Wählen", "Select")) }),
+      run: (x) => ((f.region = x.r), to("form")),
+      detail: () => [
+        ig.panel(L("So läuft es", "How it goes"), ...H().text.ROAD.map((/** @type {any[]} */ [title, text], /** @type {number} */ i) => h("p", { class: "hs-way" }, h("i", null, String(i + 1)), h("b", null, t(title)), h("span", null, t(text))))),
+        clubs.length ? ig.panel(t(L("{n} Vereine schauen dir zu", "{n} clubs are watching you"), { n: clubs.length }), h("div", { class: "hs-watch" }, clubs.slice(0, 12).map(crest))) : null,
       ],
     });
-    return { left: { title: L("Mit welcher Saison fängst du an?", "Which season do you start with?"), nodes: ig.scroll("hist/season", ld.list) }, right: { nodes: ld.detail } };
+    return { left: { title: L("Region wählen", "Choose your region"), nodes: ig.scroll("hist/region", ld.list) }, right: { nodes: ld.detail } };
   };
 
   const clubView = () => {
@@ -75,25 +83,32 @@ module.exports = function activate(ctx) {
       key: (c) => c.key,
       onPick: (c) => (f.club = c.key),
       row: (c) => ({ art: crest(c), title: c.name, sub: c.players.slice(0, 3).map((/** @type {any} */ p) => p.name).join(", "), side: h("b", null, String(c.strength)) }),
-      run: (c) => ((f.club = c.key), (step = "form"), ctx.focus.unmark(), draw()),
+      run: (c) => ((f.club = c.key), to("form")),
       detail: (c) => ig.panel(null, h("div", { class: "hs-club" }, crest(c), h("div", null, h("b", null, c.name), h("small", null, `${t(region(f.region))} · ${seasonOf().label}`))), ig.kv(c.players.map((/** @type {any} */ p) => [p.name + (p.age ? ` (${p.age})` : ""), String(p.rating)])), c.qualifier ? ig.line(L("Startet in den offenen Qualifikationen.", "Starts in the open qualifiers."), "dim") : null),
     });
     return { left: { nodes: ig.scroll("hist/club", ld.list) }, right: { nodes: ld.detail } };
   };
 
   const formView = () => {
-    const o = H().options(info);
+    const o = H().options(info, !!f.road);
     const c = clubs.find((x) => x.key === f.club) || {};
     const set = (/** @type {string} */ k) => (/** @type {any} */ v) => ((f[k] = v), draw());
     const nations = Object.keys(safe(() => g("preFlags"), null) || {}).sort();
     const nat = (/** @type {string} */ n) => String(safe(() => g("nationText")(n), n) || n);
     const player = f.mode === "player";
+    const road = f.road;
+    const setRoad = (/** @type {string} */ k) => (/** @type {any} */ v) => ((road[k] = v), draw());
+    const subs = road ? H().subRegions(f) : [];
+    const head = (/** @type {string} */ id, /** @type {any} */ title) => ({ id, head: title });
     const v = ig.tools.values("hist/form", [
-      { id: "mode", type: "pick", label: L("Karriere", "Career"), value: f.mode, options: o.mode, set: set("mode"), about: player ? L("Du bist selbst einer der Spieler des Clubs.", "You are one of the club's players yourself.") : L("Du führst den Club: Kader, Transfers, Aufstellung.", "You run the club: squad, transfers, line-up.") },
       { id: "name", type: "text", max: 24, label: L("Dein Name", "Your name"), value: f.playerName, set: set("playerName"), hold: player ? L("Du", "You") : L("Manager", "Manager") },
       nations.length ? { id: "nation", type: "pick", label: L("Land", "Country"), value: f.playerNation, options: [{ value: "", label: L("Keine Angabe", "Not set") }, ...nations.map((n) => ({ value: n, label: nat(n) }))], set: set("playerNation") } : null,
-      player ? { id: "age", type: "num", label: L("Alter", "Age"), min: 15, max: 30, step: 1, value: f.playerAge, set: set("playerAge") } : null,
-      player ? { id: "rating", type: "num", label: L("Startstärke", "Starting rating"), min: info.rating.min, max: info.rating.max, step: 1, jump: 5, value: f.playerRating, set: set("playerRating"), about: c.strength ? t(L("Dein Club spielt etwa auf {n}.", "Your club plays at about {n}."), { n: c.strength }) : null } : null,
+      player ? { id: "age", type: "num", label: L("Alter", "Age"), min: road ? 13 : 15, max: road ? 25 : 30, step: 1, value: f.playerAge, set: set("playerAge") } : null,
+      player && !road ? { id: "rating", type: "num", label: L("Startstärke", "Starting rating"), min: info.rating.min, max: info.rating.max, step: 1, jump: 5, value: f.playerRating, set: set("playerRating"), about: c.strength ? t(L("Dein Club spielt etwa auf {n}.", "Your club plays at about {n}."), { n: c.strength }) : null } : null,
+      subs.length ? { id: "sub", type: "pick", label: L("Herkunft", "Where from"), value: road.rtpSubRegion, options: subs.map((/** @type {string} */ x) => ({ value: x, label: x })), set: setRoad("rtpSubRegion") } : null,
+      ...(road ? H().text.RANKS.map((/** @type {any[]} */ [k, label, mode, min, max]) => ({ id: k, type: "num", label, min, max, step: 5, jump: 60, value: road[k], fmt: (/** @type {number} */ n) => H().setup().mmrLabel(n, mode).split(" · ")[1], set: setRoad(k), about: L("Dein Rang in Ranked am ersten Tag. Danach zählt nur, was du spielst.", "Your rank in ranked on the first day. After that only what you play counts.") })) : []),
+      road ? { id: "pace", type: "pick", label: L("Tempo", "Pace"), value: road.rtpPacing, options: o.pacing, set: setRoad("rtpPacing") } : null,
+      head("h2", L("Die Saisons und Matches", "The seasons and matches")),
       { id: "rosters", type: "pick", label: L("Kader", "Rosters"), value: f.rosters, options: o.rosters, set: set("rosters"), about: H().text.ROSTERS[f.rosters] },
       { id: "len", type: "pick", label: L("Serienlänge", "Series length"), value: f.seriesLength, options: o.seriesLength, set: set("seriesLength"), about: L("«Wie damals»: jede Runde so lang wie in der echten Saison.", "\"As it was\": every round as long as in the real season.") },
       { id: "diff", type: "pick", label: L("Schwierigkeit", "Difficulty"), value: f.difficulty, options: o.difficulty, set: set("difficulty") },
@@ -101,51 +116,62 @@ module.exports = function activate(ctx) {
       { id: "bots", type: "pick", label: L("Bots", "Bots"), value: f.eraBots, options: o.eraBots, set: set("eraBots"), about: L("«Niveau der Zeit»: in den frühen Saisons spielen die Bots schwächer und werden von Saison zu Saison besser.", "\"Level of the time\": the bots play weaker in the early seasons and get better from season to season.") },
       { id: "min", type: "pick", label: L("Spiellänge", "Match length"), value: f.matchLength, options: o.matchLength, set: set("matchLength") },
     ]);
-    return { ...v, bar: { say: [[t(L("Club: ", "Club: ")), h("strong", null, c.name || "")], [t(L("Start: ", "Start: ")), h("strong", null, seasonOf().label)]], cta: { key: "hist/go", icon: "play", title: L("Karriere starten", "Start the career"), busy: making, off: making, run: start } } };
+    return { ...v, bar: { say: [road ? [h("strong", null, "Road to Pro · " + t(region(f.region)))] : [t(L("Club: ", "Club: ")), h("strong", null, c.name || "")], [t(L("Start: ", "Start: ")), h("strong", null, seasonOf().label)]], cta: { key: "hist/go", icon: "play", title: L("Karriere starten", "Start the career"), busy: making, off: making, run: start } } };
   };
 
   const page = ig.own("over.history", {
     over: true,
     place: "page",
-    title: () => (step === "club" ? L("Club wählen", "Choose a club") : step === "form" ? L("Deine Karriere", "Your career") : "RLCS History"),
-    sub: () => (step === "season" ? L("Eine Karriere durch die echte RLCS", "A career through the real RLCS") : seasonOf() ? seasonOf().label : ""),
+    title: () => (f && f.road ? (step === "form" ? L("Dein Spieler", "Your player") : "Road to Pro") : step === "form" ? L("Deine Karriere", "Your career") : L("Verein wählen", "Choose a club")),
+    sub: () => (info ? seasonOf().label : ""),
     load: async () => {
       if (!info) {
         info = await H().call("seasons");
-        f = f || H().defaults(info);
+        f = H().defaults(info, picked);
+        const s = seasonOf();
+        if (!s.regions.includes(f.region)) f.region = s.regions[0];
+        loadClubs();
       }
       return { ok: true };
     },
     every: 600000,
     sig: () => [step, rev, making],
-    parts: () => (info && step === "club" ? seasonOf().regions.map((/** @type {string} */ r) => ({ id: r, title: r.toUpperCase() })) : []),
+    parts: () => (info && !f.road && step === "club" ? seasonOf().regions.map((/** @type {string} */ r) => ({ id: r, title: r.toUpperCase() })) : []),
     view: (v, part) => {
       if (step === "club" && part && part !== f.region) {
         f.region = part;
         clubs = [];
         loadClubs();
       }
-      return step === "club" ? clubView() : step === "form" ? formView() : seasonView();
+      return step === "form" ? formView() : f.road ? regionView() : clubView();
     },
     back: () => {
-      if (step === "season") return false;
-      step = step === "form" ? "club" : "season";
-      ctx.focus.unmark();
-      draw();
+      if (step !== "form") return false;
+      to("club");
       return true;
     },
     action: (a, p) => (step === "form" ? ig.tools.turn(a, p) : false),
   });
-  // the steps of the game's own new career have no place here
+  // the line of steps goes on over these pages, and is given back when they close
   const before = ig.preFront;
   ig.preFront = () => {
-    document.documentElement.classList.toggle("ig-history", !!ig.over && ig.over === "tab/over.history");
+    stand();
     return before ? before() : "";
   };
+  if (RLC.careerStart)
+    /** a press on the line of steps @param {number} i */
+    RLC.careerStart.toStep = (i) => {
+      if (i === 2) return to("club");
+      RLC.careerStart.s.step = i ? "year" : "role";
+      ig.leaveOver();
+    };
   RLC.ingame = Object.assign(RLC.ingame || {}, {
-    historyNew: () => {
-      step = "season";
+    /** what the start page picked: { mode, road, era } @param {any} at */
+    historyNew: (at) => {
+      picked = at || null;
+      step = "club";
       info = null;
+      clubs = [];
       page.show();
     },
   });

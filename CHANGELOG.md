@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**A new career begins with who you are, then the year: 2016 to today** *(tests pass; played through outside Rocket League for months in several years; looked at in the window and in both menus, not seen in Rocket League yet)*
+- **Two questions instead of four buttons.** Manager or player first. Then the year, 2016 to 2027, all on one page: what that season was, when it ran, its regions and who won it. Years with two seasons let you pick one.
+- **Road to Pro in every year.** A player starts in a club or without one, also in 2016: you climb in ranked, the clubs of the time watch you and invite you to a trial, and with your first contract you play the RLCS of that time. The community cups go on beside it.
+- The line of steps on top shows career, year, team and details, also for past seasons, and every step leads back.
+- A career in a past season no longer begins with news about a World Cup that does not exist there.
+- Careers from past seasons end with the records, in December 2026. Today's career has no end.
+
 **A small card instead of the big picture while Rocket League opens** *(tests pass; looked at in a browser; not seen on the desktop yet)*
 - The picture over the whole screen with its "Hide" button is gone. A small card in the lower right corner shows what is going on, with a bar that follows the real steps: opening, starting, loading your menu. It catches no clicks and goes away by itself. While an update loads, "Later" starts without it (ingame, core).
 

@@ -1,7 +1,7 @@
 <!-- NOT PUBLISHED YET: only post it once the release is out -->
 **RLC BoostHub v0.3.0-beta.35: the big Tuesday update** 🧡
 
-⚡ **Many more FPS:** Settings → Performance, Low to Maximum like graphics settings. On a weak laptop a match went from 107 to 255 FPS on Low. Your own graphics settings are kept
+⚡ **Many more FPS:** Settings → Performance, Low to Maximum like graphics settings. On a weak laptop a match went from 107 to 255 FPS on Low.
 
 **A career with much more around the matches** (made by slipz)
 🏆 **Ranked tournaments:** every full hour in 2v2, 3v3 or Heatseeker, 32 teams, coloured titles, with or against friends
@@ -19,8 +19,9 @@ Standard and Broadcast in Rocket League or in a window, and the **classic menu i
 **Also new**
 🎬 **Challenge videos with creators:** the floor is lava, giant ball, Rumble and more, with tasks measured in your match
 🎲 **Events to decide on:** a fake message that costs you your PC, forbidden offers, team-mates who drop out
-🛒 Item shop with your own inventory, and drops you earn by playing. Career money only, and by default everything stays yours
+🛒 Item shop with your own inventory, and drops you earn by playing
 🎨 Decals to earn in three themes, five new free ones, and new effects for your own
+📅 **Start your career in any year since 2016**, as manager, player or on the Road to Pro
 🏟️ Much bigger tournaments of your own
 
 **Fixed:** team mates with your preset who stood still, bots turning round in front of the ball, bruisers without demos, missing logos, the car jumping to free play on Escape, and a likely cause of tabbing out at the countdown. Tell us if that still happens!

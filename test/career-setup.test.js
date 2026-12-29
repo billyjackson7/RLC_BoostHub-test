@@ -71,14 +71,29 @@ const CLUB_HTML =
   '<div class="pick-foot"><button type="button" class="pre-back" data-action="pre-new"></button><div class="pick-leagues"><button class="pick-league-chip on" data-action="pre-rosters" data-year="2027"></button></div>' +
   '<button class="btn primary" data-action="pre-pick">Join Gentle Mates as a sub</button></div></div>';
 
-test("career setup: Road to Pro is a third tile on the mode step, in the game's own three-tile layout", () => {
-  const tile = '<button class="pm-tile pm-player pm-rtp" data-action="pre-mode" data-mode="player" data-rlc-rtp="1"></button>';
-  const out = setupUi.addRtpTile(MODE_HTML, tile);
-  assert.equal((out.match(/class="pm-tile /g) || []).length, 3);
-  assert.ok(out.includes('class="pm-wrap pm-three"') && out.includes('class="pm-tiles three"'));
-  assert.ok(out.indexOf("data-rlc-rtp") > out.indexOf('data-mode="manager"') && out.indexOf("data-rlc-rtp") < out.indexOf("pre-back"), "inside the tiles, last");
-  assert.equal(setupUi.addRtpTile(out, tile), out, "once");
-  assert.equal(setupUi.addRtpTile("<div>other screen</div>", tile), "<div>other screen</div>");
+const startFlow = require(path.join(__dirname, "..", "core", "plugins", "career-setup", "start-flow.js"));
+
+test("career setup: every year from 2016 to today can be started, each recorded season once", () => {
+  const seasons = require("../core/plugins/historical/start").seasons();
+  const years = startFlow.yearsFrom(seasons);
+  assert.deepEqual(years.map((y) => y.year), [2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]);
+  assert.deepEqual(years.map((y) => y.seasons.map((s) => s.key).join()), ["1,2", "3,4", "5,6", "7,8", "9", "X", "2022", "2023", "2024", "2025", "2026", ""]);
+  assert.ok(years.at(-1).today && years.slice(0, -1).every((y) => !y.today), "today is the game's own career, not the few recorded weeks of it");
+  assert.equal(seasons.find((s) => s.key === "1").champion, "iBUYPOWER");
+  assert.equal(seasons.find((s) => s.key === "9").champion, null, "no World Championship was played");
+  assert.deepEqual(startFlow.yearsFrom([]), [{ year: 2027, today: true, seasons: [] }], "without RLCS History there is today");
+});
+
+test("career setup: what is picked always fits together", () => {
+  const years = startFlow.yearsFrom(require("../core/plugins/historical/start").seasons());
+  const s = { ...startFlow.fresh(), role: "manager", path: "road", year: 2018, half: 1 };
+  assert.equal(startFlow.settle(s, years).seasons[s.half].key, "6");
+  assert.equal(s.path, "club", "a manager has no Road to Pro");
+  Object.assign(s, { role: "player", path: "road", year: 2020 });
+  startFlow.settle(s, years);
+  assert.deepEqual([s.path, s.half], ["road", 0], "2020 has one season");
+  s.year = 1999;
+  assert.equal(startFlow.settle(s, years).year, 2027);
 });
 
 test("career setup: in Road to Pro the club step is the region step (no club to pick, the road explained)", () => {
@@ -105,7 +120,7 @@ test("career setup: Road to Pro reaches play-as-pro and the styles; the old star
   const css = fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "career-setup", "setup.css"), "utf8");
   assert.ok(src.includes('setAttribute("data-rlc-road-to-pro"') && pap.includes('getAttribute("data-rlc-road-to-pro")'), "one flag, read by play-as-pro");
   assert.ok(!src.includes('select("roadToPro"'), "no Career start select any more: the tile decides");
-  for (const sel of [".pm-rtp", ".rlc-rtp-pick", ".rlc-rtp-panel", ".rlc-rtp-banner"]) assert.ok(css.includes(sel), sel);
+  for (const sel of [".rlc-sf-years", ".rlc-rtp-pick", ".rlc-rtp-panel", ".rlc-rtp-banner"]) assert.ok(css.includes(sel), sel);
   for (const hook of ["hub:preModeHtml", "hub:preClubHtml", "hub:preRatingNote", "hub:preStartHtml"]) assert.ok(src.includes(`"${hook}"`), hook);
 });
 
@@ -141,6 +156,7 @@ function setupWindow(S, preStep) {
   let after = () => {};
   const values = () => /** @type {any} */ ({ S: w.S, preStep: w.preStep });
   setupUi({
+    startFlow: { seen: [], s: startFlow.fresh(), past: null, reset() {} },
     dom: { h: () => document.createElement("div") },
     t: (/** @type {any} */ x, /** @type {any} */ v) => String((x && x.en) || x).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? v[k] : m)),
     game: { has: (/** @type {string} */ n) => n in values(), get: (/** @type {string} */ n) => values()[n], set() {}, render() {} },

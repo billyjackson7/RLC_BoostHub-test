@@ -636,7 +636,7 @@ function build(r, state, d, events, live = {}, members = []) {
   // the race on: the Major of this split, after both Majors the World Championship
   const major = now.find((t) => t.kind === "major" && !(t.final && r.day > (r.rlcs?.events || Circuit.plan(r).events).find((x) => x.kind === "major" && x.split === t.split)?.end)) || now.find((t) => t.kind === "worlds" && t.mode === 3);
   return {
-    day: r.day, season, live: { ok: Boolean(live.ok), why: live.why || null },
+    day: r.day, season, past: Boolean(r.rlcs?.past), live: { ok: Boolean(live.ok), why: live.why || null },
     tryout: tryout(r), cooldowns: r.stackAskCooldowns || {},
     next: next(r, state, d, events, mine, now), today: day(r, mine), mine, team: team(r, state, events), market: market(r), club: club(r, state), offers: offers(r, state, d), deals: deals(r),
     sixSeries: (r.six?.results || []).filter((x) => x.players && !x.players.some((p) => p.isUser)).slice(0, 40).map((x) => ({ id: x.id, date: x.date, rank: x.rank, score: x.score, players: x.players.map((p) => ({ name: p.name, side: p.side, mmr: p.mmr })) })),

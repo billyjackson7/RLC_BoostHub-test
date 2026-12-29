@@ -116,7 +116,7 @@ module.exports = function activate(ctx) {
   function about(x) {
     return ig.panel(
       null,
-      h("div", { class: "tl-now" }, h("span", null, text(x.label)), h("b", { class: x.type === "num" || (x.type !== "text" && shown(x).length < 9) ? "" : "small" }, x.type === "go" ? "" : shown(x))),
+      h("div", { class: "tl-now" }, h("span", null, text(x.label)), h("b", { class: x.type !== "text" && shown(x).length < 9 ? "" : "small" }, x.type === "go" ? "" : shown(x))),
       x.type === "num" && !x.amount ? h("div", { class: "tl-range" }, h("small", null, x.fmt ? x.fmt(x.min) : n0(x.min)), ig.track(share(x)), h("small", null, x.fmt ? x.fmt(x.max) : n0(x.max))) : null,
       x.type === "color" ? h("div", { class: "tl-big-paint", style: { background: x.value } }) : null,
       x.about ? h("p", { class: "s-text" }, text(x.about)) : null

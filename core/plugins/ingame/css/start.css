@@ -38,8 +38,13 @@ html.ig-holding .ig-screen.saves .g-card.rlc-gp-focus .g-side::after { content: 
 .s-art { position: relative; width: 100%; height: 250px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: radial-gradient(70% 80% at 50% 45%, rgba(90, 150, 220, .32), transparent); } .s-art.a2 { background: radial-gradient(70% 80% at 50% 45%, rgba(240, 182, 83, .28), transparent); } .s-art > * { animation: ig-in .4s var(--out) both; --from: 40px; }
 .ig-fan { display: flex; } .ig-fan .ig-crest { width: 112px; height: 112px; margin: 0 -8px; } .ig-fan .ig-crest:nth-child(odd):not(:nth-child(3)) { transform: translateY(26px) scale(.74); } .ig-fan .ig-crest:nth-child(even) { transform: translateY(6px) scale(.92); } .ig-fan .ig-crest:nth-child(3) { transform: scale(1.28); z-index: 1; }
 .ig-faces { width: 100%; height: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .ig-faces span { background-size: cover; border-radius: 7px; }
-.ig-climb { position: relative; width: 420px; height: 240px; } .ig-climb img { position: absolute; width: 74px; height: 74px; object-fit: contain; filter: drop-shadow(0 6px 16px rgba(3, 7, 20, .5)); }
-.ig-climb img:nth-child(1) { left: 0; bottom: 0; } .ig-climb img:nth-child(2) { left: 72px; bottom: 26px; } .ig-climb img:nth-child(3) { left: 148px; bottom: 56px; width: 82px; height: 82px; } .ig-climb img:nth-child(4) { left: 226px; bottom: 88px; width: 92px; height: 92px; } .ig-climb img:nth-child(5) { left: 300px; bottom: 112px; width: 126px; height: 126px; }
+.s-ways { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; } .s-ways small { margin-left: 6px; font-size: 18px; color: #eef3f8; text-shadow: 0 1px 8px rgba(3, 7, 20, .8); }
+.s-years { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ig-tile.s-year { height: 128px; gap: 6px; } .ig-tile.s-year > b { font-size: 40px; font-weight: 600; line-height: 1; } .s-year > small { font-size: 17px; color: var(--dim); white-space: nowrap; } .s-year.today > small { color: var(--amber); }
+.s-year-r { display: flex; flex-direction: column; padding: 26px 30px 30px !important; } .s-year-n { font-size: 70px; line-height: 1; font-weight: 600; } .s-year-r h3 { margin: 6px 0 0; font-size: 24px; font-weight: 600; color: var(--amber); }
+.s-year-h { display: flex; align-items: center; gap: 12px; margin-top: 12px; } .s-year-r > p { margin: 14px 0 6px !important; font-size: 19.5px; line-height: 1.45; color: #d3dce7; } .s-year-r > p.s-year-e { margin: 14px 0 0 !important; font-size: 18px; color: var(--amber); }
+.s-year-r .g-kv b { text-align: right; } .s-year-r > .g-cta { width: 100%; margin-top: 22px; }
+.ig-screen.modes:has(.s-years) :is(.g-left, .g-right) { top: 262px; }
 
 /* the club */
 .ig-bar { position: absolute; left: 73px; right: 73px; top: 226px; display: flex; align-items: center; gap: 12px; } .ig-bar > .ig-key { zoom: .86; } .g-two:is(.clubs, .form) .g-head .g-chip { margin-top: 14px; }

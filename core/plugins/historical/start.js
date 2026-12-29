@@ -21,7 +21,8 @@ function seasons() {
   return R.read().eras.map((era) => {
     const open = new Set(era.events.map((e) => e.region));
     const regions = new Set(clubsOf(era).map((c) => c.region));
-    return { key: era.key, season: era.season, label: era.label, start: era.start, end: era.end, events: era.events.length, rivals: era.events.some((e) => e.div === "rlrs"), regions: REGION_ORDER.filter((r) => open.has(r) && regions.has(r)) };
+    const worlds = era.events.find((e) => e.kind === "worlds" && e.region === "world" && e.won);
+    return { key: era.key, season: era.season, champion: worlds ? worlds.won[0] : null, label: era.label, start: era.start, end: era.end, events: era.events.length, rivals: era.events.some((e) => e.div === "rlrs"), regions: REGION_ORDER.filter((r) => open.has(r) && regions.has(r)) };
   });
 }
 
@@ -51,6 +52,12 @@ function clubs(eraKey, region) {
       };
     })
     .sort((a, b) => Number(a.qualifier) - Number(b.qualifier) || b.strength - a.strength || a.name.localeCompare(b.name));
+}
+
+/** Road to Pro begins without a club: the career is made at the region's weakest one and leaves it at once (road-to-pro) */
+function weakest(eraKey, region) {
+  const list = clubs(eraKey, region).filter((c) => c.players.length >= 3);
+  return list.length ? list.reduce((a, b) => (b.strength < a.strength ? b : a)).key : null;
 }
 
 /**
@@ -132,6 +139,8 @@ function build(game, q) {
   delete state.intl;
   delete state.duels;
   state.lastResultSeq = 0;
+  // (the game draws its World Cup with every new career; a recorded season has none)
+  if (Array.isArray(state.news)) state.news = state.news.filter((n) => !n || n.wcId == null);
   state.world = { name: "RLCS History" };
   state.season = era.season;
   state.currentDate = state.startDate;
@@ -149,4 +158,4 @@ function build(game, q) {
   return { state, club: mine.name, label: era.label };
 }
 
-module.exports = { seasons, clubs, build };
+module.exports = { seasons, clubs, weakest, build };

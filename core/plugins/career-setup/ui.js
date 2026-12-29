@@ -3,8 +3,9 @@
 /**
  * Career setup (game window): the game's new-career screens as one guided setup.
  *
- *  - a step bar over every step (Mode, World, Team, Start): where you are, what comes, a click goes back
- *  - Road to Pro, a mode of its own: a third tile on the mode step (a player career from zero, as a free agent). The
+ *  - a step bar over every step (Career, Year, Team, Details): where you are, what comes, a click goes back
+ *  - the first two steps as a page of our own (start-flow.js): manager or player, then the way and the year
+ *  - Road to Pro, a player's way without a club (a career from zero, as a free agent). The
  *    club step becomes "Region" (only that region's clubs scout you; no club to pick), the start step makes your own
  *    player (no pros of a club to play as, a lower start). The game still makes the career from a club: the weakest of
  *    the region, which road-to-pro leaves at once for its free agent side.
@@ -18,14 +19,6 @@
  */
 
 // ------------------------------------------------------------------ Road to Pro: the game's markup, reworked (pure)
-
-/** the mode step with a third tile (the game's own three-tile layout); as it was when it is not the mode step */
-function addRtpTile(html, tile) {
-  if (typeof html !== "string" || html.includes("data-rlc-rtp") || !html.includes('data-mode="player"') || !html.includes('class="pm-tiles"')) return html;
-  const close = html.indexOf("</div>", html.indexOf('class="pm-tiles"'));
-  if (close < 0) return html;
-  return (html.slice(0, close) + tile + html.slice(close)).replace('class="pm-wrap"', 'class="pm-wrap pm-three"').replace('class="pm-tiles"', 'class="pm-tiles three"');
-}
 
 /** the club step as the region step: no club card, the road's panel for the club's columns, the button's words */
 function regionStep(html, panel, label) {
@@ -87,6 +80,9 @@ module.exports = function activate(ctx) {
 .rlc-setup-team .rlc-input { width: 100%; box-sizing: border-box; min-width: 0; }
 `);
 
+  // who you are, the way and the year (start-flow.js)
+  const flow = ctx.startFlow;
+
   // the choices of the start step (sent to main.js with the game's start button)
   const sel = {
     rlBots: "off",
@@ -144,6 +140,7 @@ module.exports = function activate(ctx) {
 
   // Road to Pro picked on the mode step: also on <html data-rlc-road-to-pro> (play-as-pro and the styles read it)
   let rtp = false;
+  let drawn = ""; // the step of the last draw, "" while a career is open
   let rtpRated = false; // the lower start rating was put in once
   function setRtp(on) {
     on = !!on;
@@ -178,14 +175,29 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the step bar
 
   const STEPS = [
-    { id: "mode", steps: ["career", "mode"], label: () => tx("Modus", "Mode") },
-    { id: "world", steps: ["world", "worlds"], label: () => tx("Welt", "World") },
-    { id: "club", steps: ["club"], label: () => (rtp ? tx("Region", "Region") : tx("Team", "Team")) },
-    { id: "start", steps: ["start"], label: () => tx("Start", "Start") },
+    { id: "role", steps: ["career", "mode"], label: () => tx("Karriere", "Career") },
+    { id: "year", steps: [], label: () => tx("Jahr", "Year") },
+    { id: "club", steps: ["club"], label: () => (rtp || (flow.past && flow.s.path === "road") ? tx("Region", "Region") : tx("Team", "Team")) },
+    { id: "start", steps: ["start"], label: () => tx("Details", "Details") },
   ];
-  function stepBar() {
+  /** where the setup is: a recorded season has its own club and detail pages (flow.past, plugin "historical") */
+  const stepNow = () => {
     const now = get("preStep");
-    const at = STEPS.findIndex((s) => s.steps.includes(now));
+    if (now === "career") return 0;
+    if (now === "mode") return flow.past ? (flow.past === "form" ? 3 : 2) : flow.s.step === "year" ? 1 : 0;
+    return STEPS.findIndex((s) => s.steps.includes(now));
+  };
+  /** back to an earlier step, the way the pages' own back buttons go */
+  function toStep(i) {
+    if (flow.past && flow.toStep) return flow.toStep(i);
+    if (i < 2) {
+      flow.s.step = i ? "year" : "role";
+      ctx.game.set("preStep", "mode");
+    } else ctx.game.set("preStep", "club");
+    ctx.game.render();
+  }
+  function stepBar() {
+    const at = stepNow();
     if (at < 0) return null;
     const bar = document.createElement("div");
     bar.className = "rlc-setup-steps";
@@ -194,11 +206,7 @@ module.exports = function activate(ctx) {
       b.type = "button";
       b.className = "rlc-setup-step" + (i === at ? " on" : i < at ? " done" : "");
       b.innerHTML = `<span class="n">${i < at ? "&#10003;" : i + 1}</span><span class="l">${esc(s.label())}</span>`;
-      // back to an earlier step (the game's own state: its back buttons do the same)
-      if (i < at) b.addEventListener("click", () => {
-        ctx.game.set("preStep", s.steps[s.steps.length - 1] === "worlds" ? "world" : s.steps[s.steps.length - 1]);
-        ctx.game.render();
-      });
+      if (i < at) b.addEventListener("click", () => toStep(i));
       else b.disabled = true;
       bar.append(b);
       if (i < STEPS.length - 1) {
@@ -333,18 +341,61 @@ module.exports = function activate(ctx) {
     return regions[get("preRegion")] || null;
   };
 
-  function rtpTile() {
+  /** clubs for the manager, faces for the player: the game's own pictures */
+  const roleArt = (id) =>
+    id === "manager"
+      ? `<span class="rlc-sf-fan">${["NRG.png", "GentleMates.svg", "TeamVitality.png", "TeamFalcons.png", "FURIA.png"].map((n) => `<img src="logos/${n}" alt="">`).join("")}</span>`
+      : `<span class="rlc-sf-faces">${[["Atow", "68% 41%"], ["Vatira", "52% 41%"], ["zen", "55% 31%"]].map(([n, at]) => `<i style="background-image:url('players/${n}.jpg');background-position:${at}"></i>`).join("")}</span>`;
+
+  /** the page of the first two steps: who you are, then the way and the year. back: the game's own back button */
+  function startPage(back) {
+    const s = flow.s;
+    const y = flow.now();
+    const btn = (cls, attrs, inner) => `<button type="button" class="${cls}" ${attrs}>${inner}</button>`;
+    const pick = (what, id, cls, inner, on) => btn(cls + (on ? " on" : ""), `data-rlc-sf="${what}" data-id="${id}" data-focus-key="sf/${what}/${id}" aria-pressed="${!!on}"${on && what === "year" ? ' data-focus-default="1"' : ""}`, inner);
+    const head = (k, title) => `<header class="rlc-sf-head"><small>${esc(k)}</small><h1>${esc(title)}</h1></header>`;
+    if (s.step === "role")
+      return (
+        `<div class="pm rlc-sf role"><div class="rlc-sf-wrap">${head(tx("Neue Karriere", "New career"), tx("Wer willst du sein?", "Who do you want to be?"))}` +
+        `<div class="rlc-sf-roles">${flow.ROLES.map((r) => pick("role", r.id, "rlc-sf-role " + r.id, `<span class="rlc-sf-art" aria-hidden="true">${roleArt(r.id)}</span><span class="rlc-sf-say"><b>${esc(ctx.t(r.title))}</b><em>${esc(ctx.t(r.line))}</em><span>${esc(ctx.t(r.text))}</span></span>`, false)).join("")}</div>` +
+        `<footer class="rlc-sf-foot">${back}${btn("btn ghost rlc-sf-back", 'data-rlc-sf="door" data-focus-key="sf/door"', esc(tx("Zurück", "Back")))}</footer></div></div>`
+      );
+    const a = flow.about();
+    const player = s.role === "player";
     return (
-      '<button class="pm-tile pm-player pm-rtp" data-action="pre-mode" data-mode="player" data-rlc-rtp="1">' +
-      '<span class="pm-art" aria-hidden="true"></span>' +
-      '<span class="pm-text">' +
-      `<span class="pm-kick">${esc(tx("Von null", "From zero"))}</span>` +
-      '<span class="pm-title">Road to Pro</span>' +
-      `<span class="pm-desc">${esc(tx("Ohne Verein, ohne Vertrag: Du startest als Free Agent, kletterst in Ranked und spielst dich über Probetrainings zu deinem ersten Vertrag.", "No club, no contract: you start as a free agent, climb in ranked and play your way through trials to your first contract."))}</span>` +
-      "</span></button>"
+      `<div class="pm rlc-sf year"><div class="rlc-sf-wrap">${head(tx(player ? "Spielerkarriere" : "Managerkarriere", player ? "Player career" : "Manager career"), ctx.t(flow.question()))}` +
+      (player ? `<div class="rlc-sf-paths">${flow.PATHS.map((p) => pick("path", p.id, "rlc-sf-path", `<b>${esc(ctx.t(p.title))}</b><span>${esc(ctx.t(p.line))}</span>`, s.path === p.id)).join("")}</div>` : "") +
+      `<div class="rlc-sf-body"><div class="rlc-sf-years">${flow.years().map((x) => pick("year", x.year, "rlc-sf-year" + (x.today ? " today" : ""), `<b>${x.year}</b><span>${esc(flow.label(x))}</span>`, x.year === y.year)).join("")}</div>` +
+      `<section class="rlc-sf-about"><h2>${esc(a.title)}</h2>` +
+      (y.seasons.length > 1 ? `<div class="rlc-sf-halves">${y.seasons.map((x, i) => pick("half", i, "rlc-sf-half", esc(x.label), i === s.half)).join("")}</div>` : "") +
+      `<p>${esc(a.text)}</p><dl>${a.rows.map(([k, v]) => `<div><dt>${esc(ctx.t(k))}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${a.end ? `<p class="rlc-sf-end">${esc(a.end)}</p>` : ""}</section></div>` +
+      `<footer class="rlc-sf-foot">${btn("pre-back", 'data-rlc-sf="back"', "")}${btn("btn ghost rlc-sf-back", 'data-rlc-sf="back" data-focus-key="sf/back"', esc(tx("Zurück", "Back")))}${btn("btn primary rlc-sf-go", 'data-rlc-sf="go" data-focus-key="sf/go"', esc(ctx.t(flow.onward())))}</footer></div></div>`
     );
   }
-  const withRtpTile = (html) => addRtpTile(html, rtpTile());
+  document.addEventListener(
+    "click",
+    (e) => {
+      const b = e.target && e.target.closest ? e.target.closest("[data-rlc-sf]") : null;
+      if (!b) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const what = b.getAttribute("data-rlc-sf");
+      const id = b.getAttribute("data-id");
+      if (what === "role") flow.role(id);
+      else if (what === "path") flow.set({ path: id });
+      // the picked year pressed again goes on, like a double click
+      else if (what === "year") Number(id) === flow.s.year && e.detail !== 1 ? flow.go() : flow.set({ year: Number(id), half: 0 });
+      else if (what === "half") flow.set({ half: Number(id) });
+      else if (what === "back") flow.back();
+      else if (what === "door") (document.querySelector("#app .rlc-sf .pre-back") || b).click();
+      else if (what === "go") flow.go();
+    },
+    true
+  );
+  flow.seen.push(() => {
+    if (get("preStep") === "mode" && !(get("S") || {}).career) ctx.game.render();
+  });
+  flow.tools = { mmrLabel, subRegions: (/** @type {string} */ region) => SUB_BY_REGION[/^apac/.test(region) ? "apac" : region] || SUB_BY_REGION.eu };
 
   /** the club the game makes the career from: the weakest of the region (road-to-pro takes you out of it at once) */
   function pickStartClub() {
@@ -500,8 +551,13 @@ module.exports = function activate(ctx) {
   hook("around", "hub:preModeHtml", (next, ...args) => {
     const html = next(...args);
     try {
-      return typeof html === "string" ? withRtpTile(html) : html;
+      if (typeof html !== "string" || !html.includes("pm-tile")) return html;
+      // a new career begins with the first question; back from the club it is the year again
+      if (!["mode", "club", "start"].includes(drawn)) flow.reset();
+      flow.load();
+      return startPage((/<button[^>]*class="pre-back"[\s\S]*?<\/button>/.exec(html) || [""])[0]);
     } catch (e) {
+      ctx.log.warn("career setup: the start page:", e);
       return html;
     }
   });
@@ -524,7 +580,7 @@ module.exports = function activate(ctx) {
     return tx(`Road to Pro beginnt bei ${RTP_RATING}: ein Unbekannter, den noch kein Verein nimmt. Höher startest du näher an den Kadern, tiefer wird der Weg länger.`, `Road to Pro starts at ${RTP_RATING}: an unknown no club would take yet. Higher puts you closer to the rosters, lower makes the road longer.`);
   });
 
-  // the mode tiles: Road to Pro or not (before the game's own click takes the mode)
+  // the way into the game's own career: Road to Pro or not (before the game's own click takes the mode)
   document.addEventListener(
     "click",
     (e) => {
@@ -636,6 +692,7 @@ module.exports = function activate(ctx) {
     const step = String(get("preStep") || "");
     const missed = modeMissed({ step, was, career, modes: !!S.playerCareerAvailable, left });
     was = career ? "" : step;
+    drawn = was;
     if (!career) left = false;
     // after this draw: the game is still in the middle of its own button here
     if (missed === "mode") setTimeout(openModes, 0);
@@ -658,7 +715,7 @@ module.exports = function activate(ctx) {
         const old = document.querySelector(".rlc-setup-steps");
         if (old) old.remove();
         const S = get("S");
-        const inSetup = !(S && S.career) && STEPS.some((x) => x.steps.includes(get("preStep")));
+        const inSetup = !(S && S.career) && stepNow() >= 0;
         // a career open, or the career menu: Road to Pro is over (picked again on the mode step)
         if (rtp && ((S && S.career) || ["career", "load"].includes(get("preStep")))) setRtp(false);
         if (!inSetup) return;
@@ -679,7 +736,6 @@ module.exports = function activate(ctx) {
   return {};
 };
 
-module.exports.addRtpTile = addRtpTile;
 module.exports.modeMissed = modeMissed;
 module.exports.regionStep = regionStep;
 module.exports.weakestClub = weakestClub;
