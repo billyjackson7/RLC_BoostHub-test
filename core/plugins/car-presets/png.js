@@ -39,17 +39,17 @@ function size(buf) {
 }
 
 /**
- * Is this a picture Rocket League can take? Only 8-bit RGB or RGBA, not interlaced, `side` x `side`, every row there.
+ * Is this a picture Rocket League can take? Only 8-bit RGB or RGBA, not interlaced, `side` x `side` (or `tall` high), every row there.
  * Returns { w, h, alpha }; throws with the reason.
  */
-function check(buf, side) {
+function check(buf, side, tall = side) {
   const list = parts(buf);
   const head = list[0];
   if (head.type !== "IHDR" || head.data.length !== 13) throw new Error("not a PNG picture");
   const w = head.data.readUInt32BE(0);
   const h = head.data.readUInt32BE(4);
   const [depth, kind, , , interlace] = head.data.subarray(8);
-  if (w !== side || h !== side) throw new Error(`the picture is ${w} x ${h}, not ${side} x ${side}`);
+  if (w !== side || h !== tall) throw new Error(`the picture is ${w} x ${h}, not ${side} x ${tall}`);
   if (depth !== 8 || (kind !== 2 && kind !== 6) || interlace) throw new Error("not a plain 8-bit picture");
   const rows = h * (1 + w * (kind === 6 ? 4 : 3));
   let raw;
@@ -67,14 +67,14 @@ function check(buf, side) {
  * The picture as Rocket League's textures take it: 4 bytes a pixel, blue green red, how solid. Under see-through
  * places the colour is that of the nearest painted place in the row, so no dark line shows around what is painted.
  */
-function pixels(buf, side) {
-  const { alpha } = check(buf, side);
+function pixels(buf, side, tall = side) {
+  const { alpha } = check(buf, side, tall);
   const n = alpha ? 4 : 3;
   const raw = zlib.inflateSync(Buffer.concat(parts(buf).filter((p) => p.type === "IDAT").map((p) => p.data)));
   const step = side * n;
-  const out = Buffer.alloc(side * side * 4);
+  const out = Buffer.alloc(side * tall * 4);
   let above = Buffer.alloc(step);
-  for (let y = 0; y < side; y++) {
+  for (let y = 0; y < tall; y++) {
     const kind = raw[y * (step + 1)];
     const row = raw.subarray(y * (step + 1) + 1, (y + 1) * (step + 1));
     if (kind === 1) for (let i = n; i < step; i++) row[i] += row[i - n];
@@ -100,7 +100,7 @@ function pixels(buf, side) {
     }
   }
   if (alpha)
-    for (let y = 0; y < side; y++) {
+    for (let y = 0; y < tall; y++) {
       const from = y * side * 4;
       for (const [start, dir] of [[0, 4], [(side - 1) * 4, -4]]) {
         let last = -1;
@@ -155,11 +155,15 @@ function note(buf) {
 function encode(w, h, data) {
   const raw = Buffer.alloc(h * (1 + w * 4));
   for (let y = 0; y < h; y++) Buffer.from(data.buffer, data.byteOffset + y * w * 4, w * 4).copy(raw, y * (1 + w * 4) + 1);
+  return wrap(w, h, 6, zlib.deflateSync(raw));
+}
+/** rows that are packed already as a PNG; kind: 2 RGB, 6 RGBA */
+function wrap(w, h, kind, packed) {
   const head = Buffer.alloc(13);
   head.writeUInt32BE(w, 0);
   head.writeUInt32BE(h, 4);
-  head.set([8, 6, 0, 0, 0], 8);
-  return Buffer.concat([SIGN, chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  head.set([8, kind, 0, 0, 0], 8);
+  return Buffer.concat([SIGN, chunk("IHDR", head), chunk("IDAT", packed), chunk("IEND", Buffer.alloc(0))]);
 }
 
-module.exports = { check, size, pixels, withNote, note, encode, KEY };
+module.exports = { check, size, pixels, withNote, note, encode, wrap, KEY };

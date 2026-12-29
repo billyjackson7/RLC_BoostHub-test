@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "Neon Rain",
+ "bodies": [
+  23,
+  4284
+ ],
+ "tracks": [
+  {
+   "fx": "shift",
+   "speed": 100,
+   "scale": 70,
+   "strength": 85,
+   "dir": "back",
+   "colours": [
+    "#ff2f8e",
+    "#7a4bff",
+    "#22d9f0"
+   ]
+  },
+  {
+   "fx": "pulse",
+   "speed": 70,
+   "strength": 60,
+   "colours": [
+    "#ffffff"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "name": "Red Storm",
+ "bodies": [
+  23,
+  4284
+ ],
+ "tracks": [
+  {
+   "fx": "shine",
+   "speed": 70,
+   "scale": 70,
+   "strength": 90,
+   "dir": "front",
+   "colours": [
+    "#fff1bf"
+   ]
+  },
+  {
+   "fx": "pulse",
+   "speed": 60,
+   "strength": 85,
+   "colours": [
+    "#fff3a0"
+   ]
+  }
+ ]
+}

@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Eleven free designs for the Octane and the Fennec** *(tests pass; looked at on the Octane's shape outside the game; the Fennec and Rocket League itself not seen yet)*
+- **Six move:** Neon Rain (her hair changes colour, the rain lights up), Petalfall (light on the hummingbird, glitter in the paint), Red Storm (light runs over the golden dragon, its eyes glow), Katana (light along the blade, the red sun burns), Great Wave (the water flows), Oni (its eyes glow, flames behind the mask).
+- **Five stand still:** Vector, Raijin, Draft 55, Moonflower, Sakura Racing.
+- In the garage among your own decals. Everything is drawn by us; the picture for your car is made on your PC the first time you wear one, which takes a moment. Friends see them when they have this version too (free-decals 0.2.0, car-presets 0.5.9).
+
 **Form over the season in ranked** (Will, issue 140) *(tests pass and measured over simulated seasons; not seen in Rocket League yet)*
 - **The other players have better and worse months,** a few young talents have the best years of their lives and can set records, and RLCS results make a pro stronger in ranked until they fade. Setting: off, normal, strong. On in new careers; running ones keep their ladder until you switch it on, a mail tells you where.
 - **Fix:** a player on trial with your club is no longer signed away by another club before answering (ranked 0.5.44).

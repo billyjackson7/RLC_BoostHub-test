@@ -303,6 +303,7 @@ module.exports = function activate(ctx) {
 
   const ownDecals = wrapsMain(ctx, {
     mapOf: (body) => mapOf(body),
+    skinOf: (body) => skinOf(body),
     // a decal was painted on or renamed: the cars that wear it get the new picture with the next look
     changed: () => {
       free = { sig: "", look: NOTHING, at: 0 };
@@ -360,6 +361,15 @@ module.exports = function activate(ctx) {
     const name = (bm && bm.thumbOf(body)) || (body === 23 ? "Body_Octane_T" : body === 4284 ? "Body_Grain_T" : body === 403 ? "Body_MuscleCar_T" : "");
     const file = reader && dir && name ? bodyMesh.fileOf(fs.readdirSync(dir), name) : null;
     return file ? { file: path.join(dir, file), read: () => bodyMesh.read(reader, path.join(dir, file)) } : null;
+  }
+  /** a car's skin for designs painted on this PC (car-paint.js), or null; the last one is kept, a design asks for it twice */
+  let lastSkin = { body: 0, skin: null };
+  function skinOf(body) {
+    if (lastSkin.body === body) return lastSkin.skin;
+    const s = shapeOf(body);
+    const m = s && s.read();
+    if (m) lastSkin = { body, skin: m.skin };
+    return m ? m.skin : null;
   }
   /** the car's map for decals that move (decal-map.js), as a file; "" when Rocket League keeps the shape to itself */
   const maps = new Map();
