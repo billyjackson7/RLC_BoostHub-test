@@ -414,6 +414,10 @@ class Kernel {
         onChange: (/** @type {Function} */ fn) => kernel.events.on(`settings:changed:${id}`, /** @type {any} */ (fn), { owner: id }),
         /** a core setting, read only (e.g. "lite", the menu's performance mode) */
         core: (/** @type {string} */ key) => kernel.settings.get("core", key),
+        /** another plugin's setting (or "core"); an error when there is no such setting */
+        of: (/** @type {string} */ owner, /** @type {string} */ key) => kernel.settings.get(owner, key),
+        /** change it: only for something the player chose just now (a preset of several settings) */
+        setOf: (/** @type {string} */ owner, /** @type {string} */ key, /** @type {any} */ value) => kernel.settings.set(owner, key, value),
       },
 
       /** career data: ctx.store.get(state) is this plugin's box in the save */

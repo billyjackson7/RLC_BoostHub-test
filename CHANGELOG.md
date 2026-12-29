@@ -1843,6 +1843,13 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Road to Pro:** the RLCS Open is played on two weekends, and scouts disagree about you until they have seen enough.
 - Each part can be switched off under Settings, Plugins. How often your player posts on Y by himself is a setting too.
 
+**New: a Performance category, for many more FPS** (mafe, issue 183)
+- **Settings → Performance: Off, Medium, Full or Maximum.** One step makes Rocket League and the menu lighter, at once, even in the middle of a match. On a weak laptop chip a 2v2 went from 107 pictures a second to 164, 214 and 255, and the menu from 113 to about 400.
+- **Or choose for yourself:** picture effects, details, shadows, resolution, still background, animations, animated decals and light bots, all in one place.
+- **Your own graphics settings are kept.** Without BoostHub, Rocket League looks as always. "Off" brings everything back.
+- If a match runs badly, BoostHub tells you once and offers Medium.
+- **Lighter for everybody, without a setting:** the menu in Rocket League rests when you do not touch it (on some PCs it used a whole processor core for one small arrow), and pages open a little faster.
+
 **New: challenge videos with creators** (Will, issue 139)
 - **Real Rocket League creators invite you to a match with special rules:** the floor is lava, a giant ball, pinball, a demo hunt, Rumble and more. The rules are really on in Rocket League.
 - **You promise one to three tasks,** and they are measured in your match: goals, saves, demos, time in the air. More tasks bring more followers. From 100,000 followers on you also get a fee.

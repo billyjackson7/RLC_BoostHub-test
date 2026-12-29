@@ -1,0 +1,218 @@
+{
+  "id": "performance",
+  "name": "Performance",
+  "title": {
+    "de": "Performance",
+    "en": "Performance"
+  },
+  "version": "1.0.0",
+  "description": {
+    "de": "Mehr Bilder pro Sekunde: eine Stufe für alles, von Aus bis Maximum, oder jeder Teil einzeln. Macht Rocket League und das Menü leichter, solange BoostHub läuft. Deine eigenen Grafikeinstellungen bleiben erhalten.",
+    "en": "More pictures a second: one step for everything, from Off to Maximum, or every part on its own. Makes Rocket League and the menu lighter while BoostHub runs. Your own graphics settings are kept."
+  },
+  "features": [
+    {
+      "de": "Vier Stufen, die sofort wirken, auch mitten im Match",
+      "en": "Four steps that work at once, even in the middle of a match"
+    },
+    {
+      "de": "Bildeffekte, Details, Schatten und Auflösung einzeln wählbar",
+      "en": "Picture effects, details, shadows and resolution each on their own"
+    },
+    {
+      "de": "Ohne BoostHub sieht Rocket League aus wie immer",
+      "en": "Without BoostHub Rocket League looks as always"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "level",
+      "type": "select",
+      "default": "off",
+      "label": {
+        "de": "Performance",
+        "en": "Performance"
+      },
+      "description": {
+        "de": "Eine Stufe für alles. Mittel: ohne Bildeffekte, das Menü ohne Animationen und mit stillem Hintergrund. Voll: dazu einfache Details und keine Schatten. Maximum: dazu 75 % Auflösung. Auf einem schwachen Laptop wurden aus 120 Bildern pro Sekunde 160, 200 und 250. «Aus» bringt alles so zurück, wie es war.",
+        "en": "One step for everything. Medium: no picture effects, the menu without animations and with a still background. Full: simple details and no shadows as well. Maximum: 75% resolution on top. On a weak laptop 120 pictures a second became 160, 200 and 250. \"Off\" brings everything back as it was."
+      },
+      "options": [
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "medium",
+          "label": {
+            "de": "Mittel",
+            "en": "Medium"
+          }
+        },
+        {
+          "value": "full",
+          "label": {
+            "de": "Voll",
+            "en": "Full"
+          }
+        },
+        {
+          "value": "max",
+          "label": {
+            "de": "Maximum",
+            "en": "Maximum"
+          }
+        },
+        {
+          "value": "own",
+          "label": {
+            "de": "Eigene Wahl",
+            "en": "My own choice"
+          }
+        }
+      ]
+    },
+    {
+      "key": "effects",
+      "type": "select",
+      "default": "as",
+      "label": {
+        "de": "Bildeffekte in Rocket League",
+        "en": "Picture effects in Rocket League"
+      },
+      "description": {
+        "de": "Leuchten, Unschärfe, Lichtstrahlen, Linseneffekte und Umgebungsschatten. Sie auszuschalten bringt am meisten: gemessen gut 30 % mehr Bilder pro Sekunde.",
+        "en": "Bloom, blur, light shafts, lens flares and ambient occlusion. Switching them off helps the most: a good 30% more pictures a second when measured."
+      },
+      "options": [
+        {
+          "value": "as",
+          "label": {
+            "de": "Wie in Rocket League eingestellt",
+            "en": "As set in Rocket League"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        }
+      ]
+    },
+    {
+      "key": "detail",
+      "type": "select",
+      "default": "as",
+      "label": {
+        "de": "Details in Rocket League",
+        "en": "Details in Rocket League"
+      },
+      "description": {
+        "de": "Einfachere Oberflächen, weniger Deko in der Arena und weniger Partikel. Gemessen rund 25 % mehr Bilder pro Sekunde.",
+        "en": "Simpler surfaces, less decoration in the arena and fewer particles. About 25% more pictures a second when measured."
+      },
+      "options": [
+        {
+          "value": "as",
+          "label": {
+            "de": "Wie in Rocket League eingestellt",
+            "en": "As set in Rocket League"
+          }
+        },
+        {
+          "value": "low",
+          "label": {
+            "de": "Niedrig",
+            "en": "Low"
+          }
+        }
+      ]
+    },
+    {
+      "key": "shadows",
+      "type": "select",
+      "default": "as",
+      "label": {
+        "de": "Schatten in Rocket League",
+        "en": "Shadows in Rocket League"
+      },
+      "description": {
+        "de": "Schatten der Autos und des Balls. Hat bei uns fast nichts gebracht, auf anderen Grafikkarten vielleicht mehr.",
+        "en": "Shadows of the cars and the ball. Made hardly any difference for us, maybe more on other graphics cards."
+      },
+      "options": [
+        {
+          "value": "as",
+          "label": {
+            "de": "Wie in Rocket League eingestellt",
+            "en": "As set in Rocket League"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        }
+      ]
+    },
+    {
+      "key": "resolution",
+      "type": "select",
+      "default": "100",
+      "label": {
+        "de": "Auflösung der Arena",
+        "en": "Resolution of the arena"
+      },
+      "description": {
+        "de": "Die Arena wird kleiner gezeichnet und vergrössert. Weniger scharf, dafür deutlich mehr Bilder pro Sekunde: bei 75 % gemessen rund 20 % mehr.",
+        "en": "The arena is drawn smaller and enlarged. Less sharp, but clearly more pictures a second: about 20% more at 75% when measured."
+      },
+      "options": [
+        {
+          "value": "100",
+          "label": {
+            "de": "Voll",
+            "en": "Full"
+          }
+        },
+        {
+          "value": "90",
+          "label": {
+            "de": "90 %",
+            "en": "90%"
+          }
+        },
+        {
+          "value": "75",
+          "label": {
+            "de": "75 %",
+            "en": "75%"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "de": "60 %",
+            "en": "60%"
+          }
+        }
+      ]
+    }
+  ]
+}

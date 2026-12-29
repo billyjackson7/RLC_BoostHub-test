@@ -185,7 +185,7 @@ class WindowLink {
       const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
       return this.filesOf(r, this.partsOf(r).styles) || [];
     });
-    return { css: [BOOT_CSS, ...styles].join("\n"), lite: k.settings.get("core", "lite") === true };
+    return { boot: BOOT_CSS, css: styles.join("\n"), lite: k.settings.get("core", "lite") === true };
   }
 
   /**

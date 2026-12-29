@@ -197,6 +197,11 @@ class RocketLeague {
       get running() {
         return !!rl.status().alive;
       },
+      /** the running game's process number, 0 without one: another number, another game */
+      get pid() {
+        const s = rl.status();
+        return s.alive ? Number(s.pid) || 0 : 0;
+      },
       /** it can show panels and send moments (an older plugin for BakkesMod cannot) */
       get ready() {
         const s = rl.status();

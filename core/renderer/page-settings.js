@@ -57,7 +57,7 @@ function registerSettingsPage(RLC) {
       };
       // which plugins are open (slipz: "hooolyyy" - forty plugins one under the other). Closed by default, the
       // core's own open; a search opens everything it finds
-      const open = new Set(["core"]);
+      const open = new Set(["core", "performance"]);
       const drawList = (groups) => {
         list.textContent = "";
         // by topic (CATEGORIES), in each the core first, then the plugins in alphabetical order; a search shows only
@@ -131,7 +131,7 @@ function registerSettingsPage(RLC) {
             for (const { section, items } of bySection.values()) {
               const card = h("div", { class: "rlc-card" });
               if (section) card.append(h("h3", { style: "margin-bottom:8px" }, t(g.owner === "core" ? `settings.section.${section}` : section)));
-              for (const s of items) card.append(settingRow(RLC, g.owner, s));
+              for (const s of items) card.append(settingRow(RLC, s.of || g.owner, s));
               body.append(card);
             }
             list.append(body);
@@ -139,7 +139,27 @@ function registerSettingsPage(RLC) {
         }
       };
       RLC.settings.describe().then(draw, (e) => el.append(h("div", { class: "rlc-problem" }, t("core.error", { msg: e.message }))));
-      const off = RLC.events.on("settings:changed", () => RLC.settings.describe().then(draw));
+      /** what scrolls the page, also from inside a shadow root */
+      const scroller = () => {
+        for (let x = /** @type {any} */ (el); x; x = x.parentNode || x.host) if (x.scrollTop > 0) return x;
+        return null;
+      };
+      // (a step under "Performance" changes several at once: drawn once, where the player was)
+      let again = /** @type {any} */ (0);
+      const off = RLC.events.on("settings:changed", () => {
+        clearTimeout(again);
+        again = setTimeout(() => {
+          RLC.settings.describe().then((/** @type {any} */ v) => {
+            if (!alive) return;
+            const box = scroller();
+            const at = box ? box.scrollTop : 0;
+            const put = () => draw(v);
+            if (RLC.dom.keepFocus) RLC.dom.keepFocus(el, put);
+            else put();
+            if (box) box.scrollTop = at;
+          });
+        }, 60);
+      });
       // the updater's state changes the banner (available, ready)
       let phase = RLC.state.selfUpdate && RLC.state.selfUpdate.phase;
       const offUpd = RLC.events.on("core:selfUpdate", (s) => {
@@ -164,6 +184,8 @@ function registerSettingsPage(RLC) {
 const CATEGORIES = [
   { id: "boosthub", title: { de: "BoostHub", en: "BoostHub" }, hint: { de: "Updates, Steuerung, Musik, Editor, Sprachen", en: "Updates, controls, music, editor, languages" }, plugins: ["core", "setup", "changelog", "community", "editor", "menu-music", "crew", "addon-guide", "lang-ru", "lang-pl", "lang-pt", "lang-fr"] },
   { id: "rl", title: { de: "Rocket League & Bots", en: "Rocket League & bots" }, hint: { de: "Was im Spiel passiert: Autos, Tasten, Menüs, Titel, Bots", en: "What happens in the game: cars, keys, menus, titles, bots" }, plugins: ["keep-rl-open", "ingame", "car-presets", "bot-tuning", "titles", "clan-tag", "match-report", "commentator", "clips", "walkout", "free-decals", "crowd", "sim-rest", "mutators"] },
+  // (also: settings of other plugins that belong here; they stand here and not under their plugin)
+  { id: "perf", title: { de: "Performance", en: "Performance" }, hint: { de: "Mehr Bilder pro Sekunde, von Aus bis Maximum", en: "More pictures a second, from Off to Maximum" }, plugins: ["performance"], also: ["core/lite", "ingame/still", "ingame/motion", "car-presets/decalMotion", "bot-tuning/lightBots", "clips/record"] },
   { id: "career", title: { de: "Deine Karriere", en: "Your career" }, hint: { de: "Spielstand, Training, Form, Geld und Leben", en: "Save, training, form, money and life" }, plugins: ["career-settings", "career-setup", "road-to-pro", "career-ui", "career-history", "save-backups", "play-as-pro", "training", "wellbeing", "lifestyle", "inventory", "drops", "player-staff", "squad-voice", "club-offers", "agent-offers", "career-sync", "lifestyle-plus", "media-agents-drama", "legacy-pro-arc", "career-events", "creator-challenges"] },
   { id: "club", title: { de: "Team & Verein", en: "Team & club" }, hint: { de: "Staff, Nachwuchs, Spielerkarten, Fotos, Finanzen", en: "Staff, youth, player cards, photos, finances" }, plugins: ["staff", "analysis", "youth-academy", "club-business", "squad-cards", "attributes", "player-photos", "pro-circuit-ops"] },
   { id: "world", title: { de: "Turniere & Welt", en: "Tournaments & world" }, hint: { de: "Wettbewerbe, Rivalen, Rekorde, Archiv", en: "Competitions, rivals, records, archive" }, plugins: ["tournaments", "event-formats", "historical", "ewc", "nations", "duo-picks", "world-plus", "transfer-market", "rivals", "records", "awards", "archives", "region-stats", "profiles", "live-meta-politics"] },
@@ -176,7 +198,26 @@ function byCategory(groups) {
   CATEGORIES.forEach((c) => c.plugins.forEach((p) => of.set(p, c.id)));
   const out = [...CATEGORIES, MORE].map((c) => ({ id: c.id, title: c.title, hint: c.hint, groups: [] }));
   const byId = new Map(out.map((c) => [c.id, c]));
-  for (const g of groups) byId.get(of.get(g.owner) || "more").groups.push(g);
+  // the settings that belong to another topic stand in the group of its first plugin, with their own owner (of)
+  const moved = new Map(CATEGORIES.flatMap((c) => (c.also || []).map((/** @type {string} */ id) => /** @type {[string, any]} */ ([id, c]))));
+  const homes = new Map(CATEGORIES.filter((c) => c.also).map((c) => [c.id, groups.find((/** @type {any} */ g) => g.owner === c.plugins[0])]));
+  /** @type {Map<string, any[]>} */
+  const guests = new Map();
+  for (const g of groups) {
+    const stay = [];
+    for (const s of g.settings) {
+      const c = moved.get(`${g.owner}/${s.key}`);
+      if (c && homes.get(c.id)) guests.set(c.id, [...(guests.get(c.id) || []), { ...s, of: g.owner, section: null }]);
+      else stay.push(s);
+    }
+    if (stay.length) byId.get(of.get(g.owner) || "more").groups.push(stay.length === g.settings.length ? g : { ...g, settings: stay });
+  }
+  for (const c of CATEGORIES) {
+    const list = guests.get(c.id);
+    if (!list || !c.also) continue;
+    const order = (/** @type {any} */ s) => /** @type {string[]} */ (c.also).indexOf(`${s.of}/${s.key}`);
+    byId.get(c.id).groups = byId.get(c.id).groups.map((/** @type {any} */ g) => (g.owner === c.plugins[0] ? { ...g, settings: [...g.settings, ...list.sort((a, b) => order(a) - order(b))] } : g));
+  }
   return out.filter((c) => c.groups.length);
 }
 

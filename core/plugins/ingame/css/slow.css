@@ -4,5 +4,6 @@
 :is(.ig-slow, .ig-rest) .g-cta, :is(.ig-slow, .ig-rest) .g-cta::after, :is(.ig-slow, .ig-rest) .pl-on, :is(.ig-slow, .ig-rest) .held, :is(.ig-slow, .ig-rest) .ig-press, :is(.ig-slow, .ig-rest) .v-chev i,
 :is(.ig-slow, .ig-rest) .shb-head-live i, :is(.ig-slow, .ig-rest) .sc-card, :is(.ig-slow, .ig-rest) .sc-card *, :is(.ig-slow, .ig-rest) .sc-card::before, :is(.ig-slow, .ig-rest) .sc-card::after,
 :is(.ig-slow, .ig-rest) [class*="titles-fx-"], :is(.ig-slow, .ig-rest) .tg-ball, :is(.ig-slow, .ig-rest) .tg-ball > i { animation: none !important; }
+:is(.ig-slow, .ig-rest) :is(.shb-live-badge i, .ig-press *, .rk-av.ask, .rk-rw-plate.glow, .rk-live-dot, .rp-six-halo, .mp-pulse-live, .tg-enter *) { animation: none !important; }
 /* (the button that beats while days go by redraws its glow with every picture, right when the hub has the most to do) */
 :is(.ig-slow, .ig-rest) .g-cta.busy { box-shadow: 0 0 44px rgba(255, 112, 84, .7); }

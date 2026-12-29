@@ -21,3 +21,18 @@ test("settings by topic: every built-in plugin has one topic, the core first, un
   assert.deepEqual(cats.map((c) => c.id), ["boosthub", "rl", "online", "more"], "in the topics' order, empty ones left out");
   assert.deepEqual(cats[3].groups.map((x) => x.owner), ["someone-elses"]);
 });
+
+test("settings of other plugins stand under Performance, once, and still belong to their plugin", () => {
+  const groups = [
+    { owner: "core", settings: [{ key: "lite" }, { key: "x" }] },
+    { owner: "ingame", settings: [{ key: "still" }, { key: "motion", section: "a" }, { key: "menu" }] },
+    { owner: "performance", settings: [{ key: "level" }] },
+  ];
+  const cats = P.byCategory(groups);
+  const of = (id) => cats.find((c) => c.id === id).groups.flatMap((g) => g.settings.map((s) => `${s.of || g.owner}/${s.key}`));
+  assert.deepEqual(of("perf"), ["performance/level", "core/lite", "ingame/still", "ingame/motion"]);
+  assert.deepEqual(of("rl"), ["ingame/menu"]);
+  assert.deepEqual(of("boosthub"), ["core/x"]);
+  // the plugin is switched off: they are where they always were
+  assert.equal(P.byCategory(groups.slice(0, 2)).some((c) => c.id === "perf"), false);
+});

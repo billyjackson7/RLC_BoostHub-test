@@ -199,7 +199,7 @@ test("ingame: another topic of the settings starts without the search of the one
   // the menu's files find the hub in the window
   const file = { exports: /** @type {any} */ (null) };
   new Function("module", "RLC", read("p-settings.js"))(file, RLC);
-  file.exports({ ig, icon: () => null, ui: {}, focus: {} });
+  file.exports({ ig, icon: () => null, ui: {}, focus: {}, events: { on() {} } });
 
   const v = [{ owner: "menu-music", info: {}, settings: [{ key: "volume", type: "number", label: "Volume", value: 5, available: true }] }];
   const page = { part: "rl", sub: null, draw() {} };

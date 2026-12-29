@@ -41,6 +41,31 @@ module.exports = function activate(ctx) {
     })
     .catch(() => {});
 
+  // ------------------------------------------------------------------ nobody touches it
+
+  /**
+   * The decorations that never end (the shine on a button) are drawn as often as the screen can, 240 times a second on many.
+   * They rest while nobody presses anything, and always on a weak PC (css/slow.css). In Rocket League as well: one small arrow
+   * that moved for ever made the hub draw the whole page 22 times a second, which was up to a whole core where the pictures
+   * go through the processor (2026-12-29).
+   */
+  const REST_MS = 8000;
+  let touched = performance.now();
+  let weak = false;
+  const rest = () => {
+    const de = document.documentElement.classList;
+    if (ig.place === "window") de.toggle("ig-slow", weak); // (in the game boot/ingame.js says it)
+    de.toggle("ig-rest", performance.now() - touched > REST_MS); // (a name of its own: "ig-slow" means pictures instead of videos)
+  };
+  const touch = () => {
+    touched = performance.now();
+    if (document.documentElement.classList.contains("ig-rest")) rest();
+  };
+  for (const e of ["pointermove", "pointerdown", "wheel", "keydown"]) window.addEventListener(e, touch, { capture: true, passive: true });
+  RLC.ui.onAction(() => (touch(), false), { first: true });
+  setInterval(rest, 1000);
+  if (ig.place === "window") ctx.invoke("state").then((/** @type {any} */ s) => ((weak = !!(s && s.weak)), rest()), () => {});
+
   if (ig.place !== "window") return;
 
   /** what keep-rl-open says about Rocket League @type {any} */ let rl = null;
@@ -70,29 +95,6 @@ module.exports = function activate(ctx) {
   window.addEventListener("focus", look);
   window.addEventListener("blur", () => setTimeout(look, 0));
   setInterval(look, 2000);
-
-  // ------------------------------------------------------------------ nobody touches it
-
-  /**
-   * The decorations that never end (the shine on a button) are drawn as often as the screen can, 240 times a second on many.
-   * They rest while nobody presses anything, and always on a weak PC, as they do in the game (css/slow.css).
-   */
-  const REST_MS = 8000;
-  let touched = performance.now();
-  let weak = false;
-  const rest = () => {
-    const de = document.documentElement.classList;
-    de.toggle("ig-slow", weak);
-    de.toggle("ig-rest", performance.now() - touched > REST_MS); // (a name of its own: "ig-slow" means pictures instead of videos)
-  };
-  const touch = () => {
-    touched = performance.now();
-    if (document.documentElement.classList.contains("ig-rest")) rest();
-  };
-  for (const e of ["pointermove", "pointerdown", "wheel", "keydown"]) window.addEventListener(e, touch, { capture: true, passive: true });
-  RLC.ui.onAction(() => (touch(), false), { first: true });
-  setInterval(rest, 1000);
-  ctx.invoke("state").then((/** @type {any} */ s) => ((weak = !!(s && s.weak)), rest()), () => {});
 
   // ------------------------------------------------------------------ Rocket League
 

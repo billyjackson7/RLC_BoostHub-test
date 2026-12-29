@@ -195,7 +195,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
       id: fid, kickoff: true, teamSize: f.size, lineups: { [home.id]: [u.id, ...mates.map((p) => p.id)], [away.id]: opps.map((p) => p.id) }, homeId: home.id, awayId: away.id, date: s.currentDate, played: false, overtime: false, userPlayed: false,
       bestOf: 1, games: [], homeWins: 0, awayWins: 0, homeGoals: 0, awayGoals: 0, scorerIds: [], assistIds: [], stage: "ranked", mode: "ranked", round: 0,
       rlcChallenge: { offer: o.id, format: f.id, set: f.set || null, mode: f.mode || null, done: false },
-      rlcSide: { event: t(f.name), round: "", my: [u, ...mates].map((p) => p.name).join(" & "), opp: opps.map((p) => p.name).join(" & "), mine: [u, ...mates].map((p) => p.name), theirs: opps.map((p) => p.name) },
+      rlcSide: { event: t(f.name), round: "", my: f.size > 1 ? `Team ${c.name}` : u.name, opp: f.size > 1 ? `Team ${opps[0].name}` : opps[0].name, mine: [u, ...mates].map((p) => p.name), theirs: opps.map((p) => p.name) },
     };
     s.fixtures = Array.isArray(s.fixtures) ? s.fixtures : [];
     s.fixtures.push(fx);
@@ -259,7 +259,9 @@ module.exports = function activate(/** @type {any} */ ctx) {
     hear("save", "saves");
     hear("epic-save", "saves");
     hear("demo", "demos");
-    offs.push(ctx.rl.on("kickoff", () => now(ctx.game.state()) && ctx.rl.notice({ title: f.name, text: tasks.map((x) => t(M.textOf(x), { n: x.n })).join(" · "), color: "#74dcec", seconds: 9 })));
+    // what was promised, once, in a box that goes by itself: the text of a notice is too small for three tasks
+    offs.push(ctx.rl.on("kickoff", () => now(ctx.game.state()) && ctx.rl.panel("tasks", { title: f.name, color: "#74dcec", position: "middle-left", seconds: 14, lines: tasks.map((x) => ({ text: t(M.textOf(x), { n: x.n }), size: "medium" })) })));
+    offs.push(() => ctx.rl.panel("tasks", null));
     offs.push(ctx.rl.on("report", (/** @type {any} */ r) => live && (live.report = r)));
     if (ctx.hooks.has("league:applyUserResult"))
       offs.push(

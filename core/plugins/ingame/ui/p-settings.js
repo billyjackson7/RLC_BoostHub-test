@@ -12,6 +12,7 @@ module.exports = function activate(ctx) {
   /** what matters (owner/key), and the features whose settings belong to the topic */
   const TOPICS = [
     { id: "rl", title: L("Rocket League", "Rocket League"), top: ["ingame/menu", "ingame/design", "ingame/fullScreen", "ingame/arena", "ingame/titleScreen", "ingame/motion", "ingame/rumble", "ingame/sounds", "keep-rl-open/withHub", "keep-rl-open/enabled", "car-presets/inGame", "car-presets/gameMenu", "car-presets/noticePosition", "creator-hub/overlayPosition", "car-presets/scoreboard"], of: ["ingame", "keep-rl-open", "car-presets", "titles", "clan-tag", "match-report", "commentator", "clips", "walkout", "free-decals", "crowd"] },
+    { id: "perf", title: L("Performance", "Performance"), top: ["performance/level", "performance/effects", "performance/detail", "performance/shadows", "performance/resolution", "ingame/still", "ingame/motion", "core/lite", "car-presets/decalMotion", "bot-tuning/lightBots", "clips/record"], of: [] },
     { id: "keys", title: L("Steuerung", "Controls"), top: ["car-presets/keySearchPad", "car-presets/keySearchKb", "car-presets/keyForfeitPad", "car-presets/keyForfeitKb", "car-presets/matchBinds", "car-presets/bindTacticUp", "car-presets/bindTacticDown", "car-presets/bindKickoffLeft", "car-presets/bindKickoffRight"], core: /input|pad|control|hint|key|hold/i, chat: true, of: [] },
     { id: "match", title: L("Match & Bots", "Match & bots"), top: ["career-settings/difficulty", "career-settings/matchLength", "career-settings/seriesLength", "bot-tuning/presetAll", "bot-tuning/humanBots", "bot-tuning/chatAmount", "career-settings/forfeitBots", "career-settings/forfeitMine", "career-settings/botSystem"], of: ["career-settings", "mutators", "bot-tuning", "sim-rest", "live-meta-politics"], links: ["bot-tuning.presets"] },
     { id: "career", title: L("Karriere", "Career"), top: ["career-ui/nextStop", "training/xp", "training/level", "wellbeing/strength", "lifestyle/strength", "road-to-pro/pace", "inventory/mode", "career-sync/dramaIntensity", "career-events/often", "creator-challenges/often"], first: ["editor.main"], of: ["career-ui", "career-setup", "road-to-pro", "career-history", "play-as-pro", "training", "wellbeing", "lifestyle", "player-staff", "inventory", "career-sync", "lifestyle-plus", "legacy-pro-arc", "career-events", "creator-challenges"] },
@@ -176,7 +177,7 @@ module.exports = function activate(ctx) {
     (topic.first || []).forEach(link);
     out.push(...topic.top.map(find).filter(Boolean));
     const core = by.get("core");
-    if (topic.core && core) out.push(...core.settings.filter((s) => (topic.id === "keys" ? topic.core.test(s.key) : !TOPICS[1].core.test(s.key))).map((s) => settingItem(core, s)));
+    if (topic.core && core) out.push(...core.settings.filter((s) => (topic.id === "keys" ? topic.core.test(s.key) : !TOPICS.find((x) => x.id === "keys").core.test(s.key))).map((s) => settingItem(core, s)));
     (topic.links || []).forEach(link);
     const more = topic.of.map((o) => by.get(o)).filter((g) => g && g.owner !== "editor" && g.settings.some((s) => !isChat(s))); // (a second "Editor" with only its switch in it was taken for the editor itself)
     if (topic.chat && by.get("ranked")) more.push({ owner: "chat", title: L("Schnell-Chat", "Quick chat"), settings: by.get("ranked").settings.filter(isChat) });
@@ -237,6 +238,12 @@ module.exports = function activate(ctx) {
       return true;
     },
     hints: () => [["aux", L("Suchen", "Search"), () => refocus()]],
+  });
+  // one setting can change others (the steps under "Performance"), and something outside this page can change any
+  let fresh = 0;
+  ctx.events.on("settings:changed", () => {
+    clearTimeout(fresh);
+    fresh = window.setTimeout(() => settings.load(), 150);
   });
   function refocus() {
     const f = ig.root.querySelector(".ig-screen:not(.out) .s-find");

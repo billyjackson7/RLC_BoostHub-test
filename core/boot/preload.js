@@ -11,12 +11,24 @@ const { contextBridge, ipcRenderer, webFrame } = require("electron");
 if (/\/renderer\/index\.html(\?|#|$)/.test(String(location.href).replace(/\\/g, "/"))) {
   try {
     const early = ipcRenderer.sendSync("rlccore:early-style") || {};
-    if (early.css) webFrame.insertCSS(early.css);
+    if (early.boot) webFrame.insertCSS(early.boot);
+    const first = early.css ? webFrame.insertCSS(early.css) : "";
+    // once the core UI is there every plugin has its styles in the page itself: these were the same 4000 rules a second time,
+    // and the page looked through both for everything it drew
+    const drop = () => first && setTimeout(() => webFrame.removeInsertedCSS(first), 1500);
     const mark = () => {
       const root = document.documentElement;
       if (!root) return;
       if (early.lite) root.classList.add("rlc-lite");
-      setTimeout(() => root.classList.add("rlc-ready"), 6000);
+      const seen = new MutationObserver(() => {
+        if (!root.classList.contains("rlc-ready")) return;
+        seen.disconnect();
+        // (the cover lifted by itself: the core UI never came, then nothing else has these styles)
+        if (!lifted) drop();
+      });
+      seen.observe(root, { attributes: true, attributeFilter: ["class"] });
+      let lifted = false;
+      setTimeout(() => ((lifted = !root.classList.contains("rlc-ready")), root.classList.add("rlc-ready")), 6000);
     };
     if (document.documentElement) mark();
     else document.addEventListener("DOMContentLoaded", mark, { once: true });
