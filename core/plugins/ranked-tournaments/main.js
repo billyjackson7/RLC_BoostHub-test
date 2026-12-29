@@ -1127,7 +1127,7 @@ module.exports = function activate(ctx) {
         done: false,
       },
       // what the scoreboard, the casters and the stream call it: the two clubs of the fixture only stand in
-      rlcSide: { event: `${tr(M.MODES[b.modeId]?.label || b.modeId)} · ${tr({ en: "Tournament", ru: "Турнир", de: "Turnier" })}`, round: tr(rDef.label), my: myTeam.name, opp: oppTeam.name },
+      rlcSide: { event: `${tr(M.MODES[b.modeId]?.label || b.modeId)} · ${tr({ en: "Tournament", ru: "Турнир", de: "Turnier" })}`, round: tr(rDef.label), my: myTeam.name, opp: oppTeam.name, mine: [u.name, ...myTeam.players.filter((p) => !p.isUser).map((p) => p.name)], theirs: oppTeam.players.map((p) => p.name) },
     };
     state.fixtures.push(fx);
     d.activeMatch = { id: fx.rlcTourney.id, matchId: match.id, fixtureId: fid, mode: b.teamSize, gameMode: b.gameMode, coop: false, startedAt: Date.now() };

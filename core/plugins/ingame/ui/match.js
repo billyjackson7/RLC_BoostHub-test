@@ -272,7 +272,13 @@ module.exports = function activate(ctx) {
       if (!f) return;
       const c = ig.career();
       const away = f.awayId === mySide(c, f);
-      const [us, them] = mineFirst(ig.team(c, f.homeId), ig.team(c, f.awayId), away);
+      // a match beside the season (a ranked tournament, a festival): its teams and people are not the two clubs'
+      const side = f.rlcSide || null;
+      const [us, them] = side ? [{ name: side.my }, { name: side.opp }] : mineFirst(ig.team(c, f.homeId), ig.team(c, f.awayId), away);
+      const guests = (list, club, foot) => (list || []).map((name) => {
+        const p = ig.list(c.players).find((x) => x && x.name === name);
+        return { name, sub: club.name || "", art: p && ig.kit ? ig.kit.face(p.id, p.id === c.userPlayerId) : null, line: [], foot };
+      });
       const names = (club) => ((f.lineups && f.lineups[club.id]) || []).map((id) => ig.list(c.players).find((p) => p && p.id === id)).filter(Boolean);
       const person = (club, side) => (p) => ({
         name: p.name,
@@ -281,7 +287,7 @@ module.exports = function activate(ctx) {
         line: [h("b", null, "OVR " + seen(p)), " • ", h("em", { class: p.form > 0 ? "g-up" : p.form < 0 ? "g-down" : "" }, t(L("Form {n}", "Form {n}"), { n: sign(p.form) }))],
         foot: side,
       });
-      const event = f.kickoff ? "Kick Off" : safe(() => ctx.game.get("eventById")(f.eventId).name, "") || (f.rlcEvent && f.rlcEvent.name) || t(L("Match", "Match"));
+      const event = side ? side.event : f.kickoff ? "Kick Off" : safe(() => ctx.game.get("eventById")(f.eventId).name, "") || (f.rlcEvent && f.rlcEvent.name) || t(L("Match", "Match"));
       const wins = mineFirst(f.homeWins || 0, f.awayWins || 0, away);
       const live = status().phase === "inmatch";
       const bar = ig.versusLoad(t(live ? L("Live in Rocket League", "Live in Rocket League") : L("Rocket League lädt", "Loading the match")));
@@ -298,10 +304,10 @@ module.exports = function activate(ctx) {
         ig.versus({
           kicker: event,
           title: `${us.abbrev || us.tag || us.name || ""} vs ${them.abbrev || them.tag || them.name || ""}`,
-          sub: (f.bestOf || 1) > 1 ? "Best of " + f.bestOf : t(L("Ein Spiel", "Single game")),
+          sub: side && side.round ? side.round : (f.bestOf || 1) > 1 ? "Best of " + f.bestOf : t(L("Ein Spiel", "Single game")),
           info: (f.bestOf || 1) > 1 && wins[0] + wins[1] > 0 ? [t(L("Serie: ", "Series: ")), h("strong", null, `${wins[0]} – ${wins[1]}`)] : live ? "" : info,
-          mine: names(us).map(person(us, t(away ? L("Gast", "Away") : L("Heim", "Home")))),
-          theirs: names(them).map(person(them, t(away ? L("Heim", "Home") : L("Gast", "Away")))),
+          mine: side ? guests(side.mine, us, t(L("Heim", "Home"))) : names(us).map(person(us, t(away ? L("Gast", "Away") : L("Heim", "Home")))),
+          theirs: side ? guests(side.theirs, them, t(L("Gast", "Away"))) : names(them).map(person(them, t(away ? L("Heim", "Home") : L("Gast", "Away")))),
           act: [bar, live && RLC.simRest && RLC.simRest.can() ? h("button", { class: "v-link", "data-focus-key": "match/simrest", onclick: () => RLC.simRest.ask() }, t(RLC.simRest.label)) : null, waits.length && !live ? h("button", { class: "v-link", "data-focus-key": "match/without", onclick: () => RLC.invoke("coop", "playWithout").catch(() => null) }, t(L("Ohne {name} spielen", "Play without {name}"), { name: waits.join(", ") })) : null, h("button", { class: "v-link", "data-focus-key": "match/stuck", onclick: () => stuck() }, t(L("Hängt das Match?", "Match stuck?")))],
         })
       );

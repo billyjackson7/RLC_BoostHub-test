@@ -792,7 +792,7 @@ module.exports = function activate(ctx) {
         round: 0,
         rlcFestival: { id: fest.id, heatseeker: !!fest.heatseeker, done: false },
         // what the scoreboard, the casters and the stream call it: the two clubs of the fixture only stand in
-        rlcSide: { event: tr(fest.label), round: "", my: teamSize >= 2 ? `${u.name} & ${mate.name}` : u.name, opp: teamSize >= 2 ? `${opp1.name} & ${opp2.name}` : opp1.name },
+        rlcSide: { event: tr(fest.label), round: "", my: teamSize >= 2 ? `${u.name} & ${mate.name}` : u.name, opp: teamSize >= 2 ? `${opp1.name} & ${opp2.name}` : opp1.name, mine: teamSize >= 2 ? [u.name, mate.name] : [u.name], theirs: teamSize >= 2 ? [opp1.name, opp2.name] : [opp1.name] },
       };
       state.fixtures = Array.isArray(state.fixtures) ? state.fixtures : [];
       state.fixtures.push(fx);
