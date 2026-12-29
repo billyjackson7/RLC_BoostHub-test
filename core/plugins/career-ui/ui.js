@@ -361,10 +361,13 @@ module.exports = function activate(ctx) {
   };
   // one press = one action: a key or pad press can arrive as two clicks; the second one within 500 ms is ignored
   let advLastPress = 0;
+  /** counts the presses: the look back at an earlier one says nothing any more (stopped, or started again) */
+  let advSeq = 0;
   function pressAdvance(ev) {
     if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
     if (Date.now() - advLastPress < 500) return;
     advLastPress = Date.now();
+    const seq = ++advSeq;
     // while "To next event" runs, Advance (and a click on the Today card) stops that run
     if (nextRun) {
       nextRun.stop = true;
@@ -393,11 +396,12 @@ module.exports = function activate(ctx) {
       ui.refresh();
       return;
     }
+    const since = Date.now();
     card.click();
     advNote = "";
-    advPending = before.running ? 0 : Date.now();
+    advPending = before.running ? 0 : since;
     ui.refresh();
-    setTimeout(() => {
+    setTimeout(async () => {
       const now = readAdvance();
       const after = { date: topDate(), running: !!(now && now.running) };
       const modal = ["modal-root", "office-root"].some((id) => {
@@ -405,9 +409,12 @@ module.exports = function activate(ctx) {
         return !!r && [...r.children].some((c) => c.getClientRects().length > 0);
       });
       ctx.log.info(`advance: click (${before.running ? "stop" : "start"}) ${before.date} -> ${after.date}, running ${after.running}, popup ${modal}`);
+      if (seq !== advSeq) return;
       if (!before.running && !after.running && after.date === before.date) {
+        const failed = await RLC.invoke("core", "advance.failed", { since }).catch(() => false);
+        if (seq !== advSeq) return;
         // the reason the game gave, not a guess: the season end first, training only when a drill really runs
-        const why = NE && NE.stuckReason ? NE.stuckReason({ S: gameState(), popup: modal }) : modal ? "decision" : "none";
+        const why = NE && NE.stuckReason ? NE.stuckReason({ S: gameState(), popup: modal, failed }) : modal ? "decision" : "none";
         advNote =
           why === "season-end"
             ? ctx.t(L("Die Saison ist vorbei.", "The season is over."))
@@ -415,7 +422,9 @@ module.exports = function activate(ctx) {
               ? ctx.t(L("Angehalten: das Spiel wartet auf eine Entscheidung.", "Stopped: the game is waiting for a decision."))
               : why === "drill"
                 ? ctx.t(L("Dein Training läuft noch: schliess Rocket League, dann spult der Hub weiter.", "Your training is still running: close Rocket League, then the hub advances."))
-                : dayFailed();
+                : why === "error"
+                  ? dayFailed()
+                  : ctx.t(L("Angehalten am ", "Stopped on ")) + after.date;
         advDrill = why === "drill";
         if (why === "drill" && ui.toast) ui.toast(advNote, "error");
       } else if (!before.running && !after.running) {
@@ -525,6 +534,7 @@ module.exports = function activate(ctx) {
     if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
     if (Date.now() - advLastPress < 500) return;
     advLastPress = Date.now();
+    advSeq++;
     if (nextRun) {
       nextRun.stop = true;
       return;

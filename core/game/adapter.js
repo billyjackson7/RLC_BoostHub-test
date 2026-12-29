@@ -51,6 +51,8 @@ class GameAdapter {
     this.lastState = null;
     /** @type {Record<string, boolean>} */
     this.probes = {};
+    /** when the game last failed on a day (Date.now(), 0 = never): the menu asks before it says so */
+    this.dayFailedAt = 0;
   }
 
   attach() {
@@ -86,6 +88,8 @@ class GameAdapter {
 
   _wire() {
     const k = this.kernel;
+    // did the game fail on a day since then? Its window swallows the error, so a page cannot see it for itself
+    k.registerAction("core", "advance.failed", (/** @type {any} */ p) => this.dayFailedAt > 0 && this.dayFailedAt >= (Number(p && p.since) || 0), { duringMatch: true });
     if (this.probes["engine:advance"]) {
       // A day the game itself fails on: its window swallows the error and stays on the same date, so without this
       // line nobody could tell why ("it won't let me advance"). The game still gets its error.
@@ -94,6 +98,7 @@ class GameAdapter {
         try {
           return next(...args);
         } catch (e) {
+          this.dayFailedAt = Date.now();
           this.log.error(`advance failed: the day after ${from} could not be worked out (now ${args[0] && args[0].currentDate}):`, e);
           throw e;
         }

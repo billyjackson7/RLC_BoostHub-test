@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: "This day could not be worked out" although nothing was wrong** (Darkau, Kill-You) *(tests pass; not seen in the hub yet)*
+- Whoever pressed Advance and stopped it again within three seconds got this message, because the date was still the same. It only comes now when the game really failed on a day; otherwise it says "Stopped on" and the date (career UI 0.1.28).
+
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).

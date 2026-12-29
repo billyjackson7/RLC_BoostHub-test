@@ -128,6 +128,8 @@ test("advance: the season end is named, never a training that does not run", () 
   assert.strictEqual(NE.stuckReason({ S: { career: { mode: "player" } } }), "none", "a player career alone is no running training");
   assert.strictEqual(NE.stuckReason({ S: {}, popup: true }), "decision");
   assert.strictEqual(NE.stuckReason({}), "none");
+  assert.strictEqual(NE.stuckReason({ S: {}, failed: true }), "error", "the game failed on the day");
+  assert.strictEqual(NE.stuckReason({ S: {}, failed: false }), "none", "the same date alone is no failure");
 });
 
 test("advance: the home offers the game's Start next season at the season end", () => {

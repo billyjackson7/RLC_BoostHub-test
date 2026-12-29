@@ -83,15 +83,17 @@ function seasonOver(S) {
 /**
  * Why a press on Advance did not move the date, for the note under it.
  * Training is only named when the game said a drill is running; the end of the season comes first.
- * @param {{ S?: any, popup?: boolean }} o S: the game window's state after the press; popup: a dialog is open
- * @returns {"season-end" | "decision" | "drill" | "none"}
+ * "error" only when the game really failed on a day: the same date alone says nothing (a slow PC, a stop right after).
+ * @param {{ S?: any, popup?: boolean, failed?: boolean }} o S: the game window's state after the press; popup: a dialog
+ *   is open; failed: the game threw an error on a day since the press
+ * @returns {"season-end" | "decision" | "drill" | "error" | "none"}
  */
 function stuckReason(o) {
   const S = (o && o.S) || {};
   if (seasonOver(S)) return "season-end";
   if (o && o.popup) return "decision";
   if (S.advance && S.advance.stopped === "drill") return "drill";
-  return "none";
+  return o && o.failed ? "error" : "none";
 }
 
 /** the Road to Pro cup match of today as a key, or null */
