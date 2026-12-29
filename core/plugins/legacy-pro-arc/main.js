@@ -923,6 +923,14 @@ module.exports = function activate(ctx) {
     return { ok: true, format: fmt, recentLost, influence: { ...inf, botCopyRate: copyRate }, followersGained: gain };
   }
 
+  /** may the settings go out today: { ok, wait: days } (publishProSettings says the same) */
+  function publishState(/** @type {any} */ state) {
+    const u = me(state), d = data(state);
+    if (!u || !d || (!(u.teamId >= 0) && (Number(u.rating) || 50) < 76 && (Number(u.followers) || 0) < 5000)) return { ok: false, wait: 0 };
+    const wait = d.settingsPublishedDate ? Math.max(0, 14 - daysBetween(d.settingsPublishedDate, state.currentDate || "2026-01-01")) : 0;
+    return { ok: !wait, wait };
+  }
+
   function computeInfluence(/** @type {any} */ state) {
     const u = me(state) || squadOf(state, false)[0];
     const d = data(state);
@@ -1292,7 +1300,7 @@ module.exports = function activate(ctx) {
       festivalInvite: d.festivalInvite,
       lastFestivalResult: d.lastFestivalResult || null,
       festivals: M.FESTIVALS.map((f) => ({ ...f, ...festivalEligibility(s, f), scaledPrize: Math.round(f.prize * scaleOf(s)) })),
-      influence: computeInfluence(s),
+      influence: { ...computeInfluence(s), publish: publishState(s) },
       school: d.school,
       lastDance: d.lastDance,
       lastDanceGate: ldGate,

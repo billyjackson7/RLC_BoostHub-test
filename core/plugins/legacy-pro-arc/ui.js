@@ -45,6 +45,7 @@ module.exports = function activate(ctx) {
   const swap = (el, node) => (ctx.dom.keepFocus ? ctx.dom.keepFocus(el, () => el.replaceChildren(node)) : el.replaceChildren(node));
   let hypeTargetIdx = 0;
   let hypeChannel = "y_post";
+  ctx.ingame.addStyle(".leg-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0 14px; } .leg-how .g-btn2 { flex-direction: column; justify-content: center; gap: 0; width: 100%; min-width: 0; height: 66px; padding: 0 8px !important; } .leg-how .g-btn2 span { font-size: 18px; white-space: nowrap; } .leg-how .g-btn2 small { font-size: 15px; color: var(--amber); } .leg-how .g-btn2.on { border-color: var(--coral) !important; background: var(--glass-2) !important; box-shadow: inset 0 0 0 1px var(--coral); } .leg-publish { width: 100%; height: 66px; min-width: 0; }");
   let camFormat = "thread";
 
   const festToast = (/** @type {any} */ r) => {
@@ -476,25 +477,24 @@ module.exports = function activate(ctx) {
           title: tr({ en: "Scene Influence", ru: "Влияние на сцену", de: "Szene-Einfluss" }),
           nodes: [
             ui.panel(
-              tr({ en: "Meta & Preset Adoption", ru: "Трендсеттер сцены", de: "Trendsetter" }),
+              tr({ en: "How much the scene copies you", ru: "Как сцена тебя копирует", de: "Wie sehr die Szene dir nacheifert" }),
               ui.meter(tr({ en: "Scene Influence", ru: "Индекс влияния", de: "Einfluss" }), (v.influence.score || 0) / 100, `${v.influence.score}/100`),
               ui.kv([
                 [tr({ en: "Tier", ru: "Уровень", de: "Stufe" }), tr(v.influence.tierLabel || v.influence.tier || "Rising")],
-                [tr({ en: "Bot Preset Adoption", ru: "Копирование пресета", de: "Bot-Adoption" }), `${Math.round((v.influence.botCopyRate ?? v.influence.adoptionChance ?? 0) * 100)}%`],
+                [tr({ en: "Drive your look in ranked", ru: "Ездят с твоим видом в ранкеде", de: "Fahren deinen Look in Ranked" }), `${Math.round((v.influence.botCopyRate ?? v.influence.adoptionChance ?? 0) * 100)}%`],
               ]),
-              ui.line(tr({ en: "Choose how to drop your !camera & preset (recent wins boost adoption; dropping right after a loss gets roasted on Y!).", ru: "Выбери формат публикации !camera и пресета (свежие победы бустят охваты, а дроп после поражения вызовет мемы в Y!).", de: "Wähle das Format für deinen !camera- & Preset-Drop." }), "dim"),
-              ui.buttons(
-                ui.button("ig-leg/cf-th", tr({ en: "Y Thread", ru: "Тред в Y", de: "Y-Thread" }) + (camFormat === "thread" ? " ✓" : ""), () => { camFormat = "thread"; page.draw(); }),
-                ui.button("ig-leg/cf-pk", tr({ en: "+Training Pack (+30%)", ru: "+Тренировка (+30%)", de: "+Pack (+30%)" }) + (camFormat === "pack" ? " ✓" : ""), () => { camFormat = "pack"; page.draw(); }),
-                ui.button("ig-leg/cf-db", tr({ en: "Bindings Debate (+45%)", ru: "Спор о биндах (+45%)", de: "Debatte (+45%)" }) + (camFormat === "debate" ? " ✓" : ""), () => { camFormat = "debate"; page.draw(); })
-              ),
-              ui.row({
-                key: "ig-leg/set",
-                title: tr({ en: "Publish !camera & Car Preset", ru: "Выложить !camera и пресет машины", de: "!camera & Preset teilen" }),
-                sub: tr({ en: "Unlocks at 76+ OVR, 5K+ fans, or Pro Club (14-day cooldown)", ru: "Открывается с 76+ OVR, 5K+ фанов или в про-клубе (КД 14 дн.)", de: "Ab 76+ OVR, 5K+ Fans oder Pro-Club" }),
-                side: camFormat.toUpperCase(),
-                run: () => igAct(page, "publishSettings", { format: camFormat }, (r) => ({ en: `Settings published! +${Number(r?.followersGained || 0).toLocaleString("en-US")} fans`, ru: `Настройки выложены! +${Number(r?.followersGained || 0).toLocaleString("en-US")} фанов`, de: "Preset geteilt!" })),
-              })
+              ui.line(tr({ en: "Show everybody your camera and your car. After a win more people copy you, after a loss they laugh.", ru: "Покажи всем свою камеру и машину. После победы тебя копируют чаще, после поражения смеются.", de: "Zeig allen deine Kamera und dein Auto. Nach einem Sieg machen es dir mehr nach, nach einer Niederlage lachen sie." }), "dim"),
+              h("div", { class: "leg-how" }, ...[
+                ["thread", { en: "Post", ru: "Пост", de: "Beitrag" }, ""],
+                ["pack", { en: "With training", ru: "С тренировкой", de: "Mit Training" }, "+30 %"],
+                ["debate", { en: "Start a debate", ru: "Начать спор", de: "Streit anfangen" }, "+45 %"],
+              ].map(([id, name, more]) => h("button", { class: ["g-btn2", camFormat === id && "on"], "data-focus-key": "ig-leg/cf-" + id, onclick: () => { camFormat = id; page.draw(); } }, h("span", null, tr(name)), more ? h("small", null, more) : null))),
+              h("button", { class: "g-cta leg-publish", "data-focus-key": "ig-leg/set", disabled: v.influence.publish && v.influence.publish.ok === false ? true : null, onclick: () => igAct(page, "publishSettings", { format: camFormat }, (r) => ({ en: `Settings published! +${Number(r?.followersGained || 0).toLocaleString("en-US")} fans`, ru: `Настройки выложены! +${Number(r?.followersGained || 0).toLocaleString("en-US")} фанов`, de: "Preset geteilt!" })) }, h("b", null, tr({ en: "Publish", ru: "Опубликовать", de: "Veröffentlichen" }))),
+              v.influence.publish && v.influence.publish.wait > 0
+                ? ui.line(tr({ en: `Again in ${v.influence.publish.wait} days`, ru: `Снова через ${v.influence.publish.wait} дн.`, de: `Wieder in ${v.influence.publish.wait} Tagen` }), "dim")
+                : v.influence.publish && v.influence.publish.ok === false
+                  ? ui.line(tr({ en: "You need a club, 76 OVR or 5,000 fans for this", ru: "Нужен клуб, 76 OVR или 5000 фанов", de: "Dafür brauchst du einen Verein, 76 OVR oder 5000 Fans" }), "dim")
+                  : null
             ),
           ],
         },
