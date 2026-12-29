@@ -24,6 +24,16 @@ module.exports = function activate(ctx) {
     return String(raw).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? String(vars[k]) : m));
   };
 
+  // long titles and lines of these pages' cards stand on two lines instead of being cut off (their row grows with them)
+  const PAGES = ["career-sync", "lifestyle-plus", "pro-circuit-ops", "legacy-pro-arc", "media-agents-drama", "live-meta-politics", "ranked-tournaments"].map((id) => `[data-screen^="tab/${id}"]`).join(", ");
+  ctx.ingame.addStyle(`
+    #ig .ig-screen:is(${PAGES}) .g-card .g-txt :is(b, span) { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    #ig .ig-screen:is(${PAGES}) .g-card .g-txt { padding: 10px 0; }
+    #ig .ig-screen:is(${PAGES}) .g-row .g-txt small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    #ig .ig-screen:is(${PAGES}) .g-card .g-txt b { font-size: 23px; }
+    #ig .ig-screen:is(${PAGES}) .g-card .g-txt span { font-size: 17px; line-height: 1.3; }
+  `);
+
   /** Smooth GPU-safe numeric counter (respects rlc-lite) */
   function animateNumber(/** @type {HTMLElement} */ el, /** @type {number} */ to, /** @type {(n: number) => string} */ fmt) {
     const f = fmt || ((n) => String(Math.round(n)));

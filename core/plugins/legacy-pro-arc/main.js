@@ -656,9 +656,9 @@ module.exports = function activate(ctx) {
     return {
       eligible: false,
       reason: tr({
-        en: `Requires ${fest.minOvr}+ OVR, ${(fest.minFollowers || 0).toLocaleString()}+ fans, or a pro club contract`,
-        ru: `Нужно ${fest.minOvr}+ OVR, ${(fest.minFollowers || 0).toLocaleString()}+ фанов или контракт с клубом`,
-        de: `Erfordert ${fest.minOvr}+ OVR, ${(fest.minFollowers || 0).toLocaleString()}+ Fans oder Club-Vertrag`,
+        en: `Requires ${fest.minOvr}+ OVR, ${(fest.minFollowers || 0).toLocaleString("en-US")}+ fans, or a pro club contract`,
+        ru: `Нужно ${fest.minOvr}+ OVR, ${(fest.minFollowers || 0).toLocaleString("en-US")}+ фанов или контракт с клубом`,
+        de: `Erfordert ${fest.minOvr}+ OVR, ${(fest.minFollowers || 0).toLocaleString("en-US")}+ Fans oder Club-Vertrag`,
       }),
     };
   }
@@ -702,8 +702,8 @@ module.exports = function activate(ctx) {
       mine: !!u,
       text: tr(
         res.won
-          ? { en: `Won the ${fest.label.en} (${res.userGoals}-${res.oppGoals})! +$${prizeWon.toLocaleString()} & +${followersWon.toLocaleString()} fans 🏆🔥`, ru: `Выиграл ${fest.label.ru} (${res.userGoals}-${res.oppGoals})! +$${prizeWon.toLocaleString()} и +${followersWon.toLocaleString()} фанов 🏆🔥`, de: `${fest.label.de} gewonnen (${res.userGoals}:${res.oppGoals})! +$${prizeWon.toLocaleString()} 🏆` }
-          : { en: `Fun off-season run in ${fest.label.en} (${res.userGoals}-${res.oppGoals}) — +$${prizeWon.toLocaleString()} appearance & +${followersWon.toLocaleString()} fans!`, ru: `Отличный шоу-матч на ${fest.label.ru} (${res.userGoals}-${res.oppGoals}) — +$${prizeWon.toLocaleString()} и +${followersWon.toLocaleString()} фанов!`, de: `Starkes Off-Season-Event (${res.userGoals}:${res.oppGoals}) – +$${prizeWon.toLocaleString()}!` }
+          ? { en: `Won the ${fest.label.en} (${res.userGoals}-${res.oppGoals})! +$${prizeWon.toLocaleString("en-US")} & +${followersWon.toLocaleString("en-US")} fans 🏆🔥`, ru: `Выиграл ${fest.label.ru} (${res.userGoals}-${res.oppGoals})! +$${prizeWon.toLocaleString("en-US")} и +${followersWon.toLocaleString("en-US")} фанов 🏆🔥`, de: `${fest.label.de} gewonnen (${res.userGoals}:${res.oppGoals})! +$${prizeWon.toLocaleString("en-US")} 🏆` }
+          : { en: `Fun off-season run in ${fest.label.en} (${res.userGoals}-${res.oppGoals}) — +$${prizeWon.toLocaleString("en-US")} appearance & +${followersWon.toLocaleString("en-US")} fans!`, ru: `Отличный шоу-матч на ${fest.label.ru} (${res.userGoals}-${res.oppGoals}) — +$${prizeWon.toLocaleString("en-US")} и +${followersWon.toLocaleString("en-US")} фанов!`, de: `Starkes Off-Season-Event (${res.userGoals}:${res.oppGoals}) – +$${prizeWon.toLocaleString("en-US")}!` }
       ),
     }, state);
     if (res.won) {

@@ -318,9 +318,9 @@ module.exports = function activate(ctx) {
       name: "ShiftPulseRL",
       handle: "ShiftPulseRL",
       text: tr({
-        en: `#Free${String(u.name || "Pro").replace(/\s+/g, "")} is trending — org forced to slash buyout to $${c.buyout.toLocaleString()}!`,
-        ru: `Тег #Free${String(u.name || "Pro").replace(/\s+/g, "")} в трендах — орге пришлось снизить выкуп до $${c.buyout.toLocaleString()}!`,
-        de: `#Free${String(u.name || "Pro").replace(/\s+/g, "")} trendet – Ablöse auf $${c.buyout.toLocaleString()} gesenkt!`,
+        en: `#Free${String(u.name || "Pro").replace(/\s+/g, "")} is trending — org forced to slash buyout to $${c.buyout.toLocaleString("en-US")}!`,
+        ru: `Тег #Free${String(u.name || "Pro").replace(/\s+/g, "")} в трендах — орге пришлось снизить выкуп до $${c.buyout.toLocaleString("en-US")}!`,
+        de: `#Free${String(u.name || "Pro").replace(/\s+/g, "")} trendet – Ablöse auf $${c.buyout.toLocaleString("en-US")} gesenkt!`,
       }),
     }, state);
     return { ok: true, route, newBuyout: c.buyout };

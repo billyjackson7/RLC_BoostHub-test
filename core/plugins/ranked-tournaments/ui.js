@@ -227,7 +227,7 @@ module.exports = function activate(ctx) {
     .rt-ig-pip.on.pink { background:#ff8ddd; border-color:#ffc2ee; box-shadow:0 0 12px rgba(255,141,221,.9); }
     .rt-ig-pip.on.red { background:#ff2800; border-color:#ff7a63; box-shadow:0 0 12px rgba(255,40,0,.85); }
     .rt-ig-pip.on.lime { background:#9bff00; border-color:#ccff75; box-shadow:0 0 10px rgba(155,255,0,.75); }
-    #ig .ig-screen[data-screen="tab/ranked.play"] .g-left { top: 224px !important; }
+    #ig .ig-screen[data-screen="tab/ranked.play"] .g-left:has(.g-4pack) { top: 246px !important; }
     #ig .ig-screen[data-screen="tab/ranked.play"] .g-left .g-sec { margin-bottom: 8px !important; font-size: 24px !important; }
     #ig .ig-screen[data-screen="tab/ranked.play"] .rk-extra { margin-top: 8px !important; }
     #ig .g-cards.g-4pack { gap: 8px !important; }

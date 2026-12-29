@@ -366,7 +366,7 @@ module.exports = function activate(ctx) {
               "div",
               { class: ["og-coin-chip", ct.id === "Diamond" && filled === 7 && "hi"] },
               coinBadgeSvg(ct.id, 24),
-              h("div", null, h("b", null, `${ct.id}${ct.cash > 0 ? ` · $${ct.cash}` : ""}`), h("span", null, `${ct.req} · +${ct.fans.toLocaleString()} fans`))
+              h("div", null, h("b", null, `${ct.id}${ct.cash > 0 ? ` · $${ct.cash}` : ""}`), h("span", null, `${ct.req} · +${ct.fans.toLocaleString("en-US")} fans`))
             )
           )
         ),
@@ -426,9 +426,9 @@ module.exports = function activate(ctx) {
                 "div",
                 { class: "og-ped-grid" },
                 h("div", { class: "og-ped-box" }, h("span", null, tr({ en: "Perfect Fan Tips", ru: "Донаты фанов (7/7)", de: "Fan-Spenden (7/7)" })), h("b", null, `$${rp.Diamond.prizeCash}`)),
-                h("div", { class: "og-ped-box" }, h("span", null, tr({ en: "Perfect Fan Surge", ru: "Прирост фанов (7/7)", de: "Fan-Zuwachs (7/7)" })), h("b", null, `+${rp.Diamond.fanGain.toLocaleString()}`)),
-                h("div", { class: "og-ped-box" }, h("span", null, tr({ en: "Gold Tier (60+)", ru: "Золото (60+)", de: "Gold (60+)" })), h("b", null, `$${rp.Gold.prizeCash} · +${rp.Gold.fanGain.toLocaleString()}`)),
-                h("div", { class: "og-ped-box" }, h("span", null, tr({ en: "Silver Tier (35+)", ru: "Серебро (35+)", de: "Silber (35+)" })), h("b", null, `$${rp.Silver.prizeCash} · +${rp.Silver.fanGain.toLocaleString()}`))
+                h("div", { class: "og-ped-box" }, h("span", null, tr({ en: "Perfect Fan Surge", ru: "Прирост фанов (7/7)", de: "Fan-Zuwachs (7/7)" })), h("b", null, `+${rp.Diamond.fanGain.toLocaleString("en-US")}`)),
+                h("div", { class: "og-ped-box" }, h("span", null, tr({ en: "Gold Tier (60+)", ru: "Золото (60+)", de: "Gold (60+)" })), h("b", null, `$${rp.Gold.prizeCash} · +${rp.Gold.fanGain.toLocaleString("en-US")}`)),
+                h("div", { class: "og-ped-box" }, h("span", null, tr({ en: "Silver Tier (35+)", ru: "Серебро (35+)", de: "Silber (35+)" })), h("b", null, `$${rp.Silver.prizeCash} · +${rp.Silver.fanGain.toLocaleString("en-US")}`))
               ),
               h(
                 "button",
@@ -479,11 +479,11 @@ module.exports = function activate(ctx) {
         ? h("p", { class: "mp-sub" }, tr({ en: "Go LIVE on Twitch (Career → Creator) to receive viewer bounties. Rewards & streak difficulty scale with your Twitch reach & OVR.", ru: "Выйди в прямой эфир на Twitch (Карьера → Креатор), чтобы получать баунти от зрителей. Суммы и сложность серий зависят от популярности и OVR.", de: "Gehe auf Twitch LIVE (Karriere → Creator) für Stream-Bounties." }))
         : ab
           ? h("div", { class: "mp-row" },
-              h("div", { class: "mp-row-l" }, h("b", null, `${tr(ab.label)} · $${ab.reward.toLocaleString()}`), h("span", null, ab.doubleStage ? tr({ en: "DOUBLE OR NOTHING: Win next match or lose it all!", ru: "ВА-БАНК: Выиграй следующий матч или потеряй всё!", de: "DOUBLE OR NOTHING: Nächstes Match gewinnen!" }) : `${ab.donor} · ${ab.progress}/${ab.target} (${ab.matchesDone}/${ab.matchesReq})`)),
+              h("div", { class: "mp-row-l" }, h("b", null, `${tr(ab.label)} · $${ab.reward.toLocaleString("en-US")}`), h("span", null, ab.doubleStage ? tr({ en: "DOUBLE OR NOTHING: Win next match or lose it all!", ru: "ВА-БАНК: Выиграй следующий матч или потеряй всё!", de: "DOUBLE OR NOTHING: Nächstes Match gewinnen!" }) : `${ab.donor} · ${ab.progress}/${ab.target} (${ab.matchesDone}/${ab.matchesReq})`)),
               h("div", { class: "mp-row-r" },
                 ab.status === "claimable"
                   ? [
-                      btn({ en: `Cash Out $${ab.reward.toLocaleString()}`, ru: `Забрать $${ab.reward.toLocaleString()}`, de: "Auszahlen" }, () => run("claimBounty", {}, (r) => `+$${Number(r.reward || 0).toLocaleString()} & +${Number(r.fanGain || 0).toLocaleString()} fans!`), { kind: "gold", key: "lmp/claim" }),
+                      btn({ en: `Cash Out $${ab.reward.toLocaleString("en-US")}`, ru: `Забрать $${ab.reward.toLocaleString("en-US")}`, de: "Auszahlen" }, () => run("claimBounty", {}, (r) => `+$${Number(r.reward || 0).toLocaleString("en-US")} & +${Number(r.fanGain || 0).toLocaleString("en-US")} fans!`), { kind: "gold", key: "lmp/claim" }),
                       !ab.doubled ? btn({ en: "Double or Nothing!", ru: "Ва-банк (×2)!", de: "Double or Nothing!" }, () => run("doubleBounty", {}, { en: "DOUBLE OR NOTHING LIVE — win next match!", ru: "ВА-БАНК! Выиграй следующий матч ради ×2!", de: "Double or Nothing aktiv!" }), { kind: "danger", key: "lmp/dbl" }) : null,
                     ]
                   : btn({ en: "Cancel", ru: "Отмена", de: "Abbrechen" }, () => run("cancelBounty", {}, { en: "Bounty cancelled.", ru: "Баунти отменено.", de: "Abgebrochen." }), { key: "lmp/canc" })
@@ -492,7 +492,7 @@ module.exports = function activate(ctx) {
           : null,
       h("div", { class: "mp-actions" },
         btn({ en: "Call Tactical Timeout", ru: "Взять тактический тайм-аут", de: "Taktik-Timeout" }, () => run("timeout", {}, { en: "Timeout called — opponent momentum iced!", ru: "Тайм-аут взят — кураж соперника сбит!", de: "Timeout aktiv!" }), { kind: "gold", key: "lmp/to", disabled: d.series.timeoutUsed }),
-        ...d.bounties.filter((b) => b.unlocked).slice(-4).map((b) => btn({ en: `${tr(b.label)} ($${(b.scaledReward || b.reward).toLocaleString()})`, ru: `${tr(b.label)} ($${(b.scaledReward || b.reward).toLocaleString()})`, de: `${tr(b.label)} ($${(b.scaledReward || b.reward).toLocaleString()})` }, () => run("armBounty", { templateId: b.id }, { en: `Accepted ${b.donor}'s Twitch bounty!`, ru: `Баунти от ${b.donor} принято!`, de: "Bounty angenommen!" }), { key: `lmp/b/${b.id}`, disabled: !tw.live || !!ab }))
+        ...d.bounties.filter((b) => b.unlocked).slice(-4).map((b) => btn({ en: `${tr(b.label)} ($${(b.scaledReward || b.reward).toLocaleString("en-US")})`, ru: `${tr(b.label)} ($${(b.scaledReward || b.reward).toLocaleString("en-US")})`, de: `${tr(b.label)} ($${(b.scaledReward || b.reward).toLocaleString("en-US")})` }, () => run("armBounty", { templateId: b.id }, { en: `Accepted ${b.donor}'s Twitch bounty!`, ru: `Баунти от ${b.donor} принято!`, de: "Bounty angenommen!" }), { key: `lmp/b/${b.id}`, disabled: !tw.live || !!ab }))
       )
     );
 
@@ -503,12 +503,12 @@ module.exports = function activate(ctx) {
     const fanCard = h(
       "div",
       { class: "mp-card d-media", style: "--mp-i:1" },
-      h("div", { class: "mp-card-h" }, h("h3", null, tr({ en: "All-Star 50/50 & Playoff Pick'Em", ru: "All-Star 50/50 и Playoff Pick'Em", de: "All-Star & Playoff Pick'Em" })), pill(peWinD.open ? "PICK'EM OPEN" : d.fantasyCard ? `$${d.fantasyCard.price.toLocaleString()}` : "LOCKED", peWinD.open ? "gold" : "violet")),
+      h("div", { class: "mp-card-h" }, h("h3", null, tr({ en: "All-Star 50/50 & Playoff Pick'Em", ru: "All-Star 50/50 и Playoff Pick'Em", de: "All-Star & Playoff Pick'Em" })), pill(peWinD.open ? "PICK'EM OPEN" : d.fantasyCard ? `$${d.fantasyCard.price.toLocaleString("en-US")}` : "LOCKED", peWinD.open ? "gold" : "violet")),
       d.allStar.preview?.userRow
         ? h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, `All-Star Rank #${d.allStar.preview.userRank}`), h("span", null, asEligD.ok ? `Fans ${d.allStar.preview.userRow.fanScore} / Pros ${d.allStar.preview.userRow.proScore}` : tr({ en: "Locked until Superstar / GOAT contender (83+ OVR in Club or 85+ OVR)", ru: "Закрыто до уровня суперзвезды / претендента на GOAT (83+ OVR в клубе или 85+ OVR)", de: "Ab 83+ OVR im Club oder 85+ OVR" }))), h("div", { class: "mp-row-r" }, pill(asEligD.ok ? (d.allStar.preview.selected ? "TOP 6" : "ELIGIBLE") : "LOCKED", asEligD.ok ? "emerald" : "crimson")))
         : null,
       d.pickem?.active
-        ? h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, `${d.pickem.active.eventName} · ${tr({ en: "LOCKED", ru: "ЗАКРЕПЛЕНО", de: "GESPEICHERT" })}`), h("span", null, `Champ: ${d.pickem.active.champion} · Diamond: $${rpD.Diamond.prizeCash} fan tips + +${rpD.Diamond.fanGain.toLocaleString()} fans`)), h("div", { class: "mp-row-r" }, pill(d.canGradePickem ? "CLAIM" : "WAIT", d.canGradePickem ? "emerald" : "gold")))
+        ? h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, `${d.pickem.active.eventName} · ${tr({ en: "LOCKED", ru: "ЗАКРЕПЛЕНО", de: "GESPEICHERT" })}`), h("span", null, `Champ: ${d.pickem.active.champion} · Diamond: $${rpD.Diamond.prizeCash} fan tips + +${rpD.Diamond.fanGain.toLocaleString("en-US")} fans`)), h("div", { class: "mp-row-r" }, pill(d.canGradePickem ? "CLAIM" : "WAIT", d.canGradePickem ? "emerald" : "gold")))
         : !peWinD.open
           ? h("p", { class: "mp-sub" }, peWinD.reason || tr({ en: "Pick'Em opens automatically once the Top-8 playoff bracket is set.", ru: "Pick'Em откроется автоматически, как только определятся команды плей-офф.", de: "Pick'Em öffnet sobald die Playoffs feststehen." }))
           : null,
@@ -516,7 +516,7 @@ module.exports = function activate(ctx) {
         btn({ en: "All-Star Campaign", ru: "Кампания All-Star", de: "All-Star Kampagne" }, () => run("allStarCampaign", {}, { en: "All-Star campaign live on Y!", ru: "Кампания запущена!", de: "Kampagne live!" }), { key: "lmp/as-camp", disabled: !asEligD.ok }),
         btn({ en: "Finalize All-Star", ru: "Итоги All-Star", de: "All-Star auswerten" }, () => run("allStarFinalize", {}, { en: "All-Star roster finalized!", ru: "Итоги All-Star подведены!", de: "Ausgewertet!" }), { key: "lmp/as-fin", disabled: !asEligD.ok }),
         d.pickem?.active
-          ? btn({ en: d.canGradePickem ? "Claim Pick'Em Coin & Fan Tips" : `Grades after ${d.pickem.active.endDate || "Event"}`, ru: d.canGradePickem ? "Забрать монету и донаты Pick'Em" : `Итог после ${d.pickem.active.endDate || "турнира"}`, de: d.canGradePickem ? "Abholen" : "Warten" }, () => run("gradePickem", {}, (r) => ({ en: `${r?.coin} Pick'Em Coin! +$${Number(r?.prizeCash || 0)} fan tips · +${Number(r?.fanGain || 0).toLocaleString()} fans`, ru: `Монета Pick'Em (${r?.coin})! +$${Number(r?.prizeCash || 0)} донатами · +${Number(r?.fanGain || 0).toLocaleString()} фанов`, de: `${r?.coin} Münze!` })), { kind: d.canGradePickem ? "gold" : "", key: "lmp/pe-grade", disabled: !d.canGradePickem })
+          ? btn({ en: d.canGradePickem ? "Claim Pick'Em Coin & Fan Tips" : `Grades after ${d.pickem.active.endDate || "Event"}`, ru: d.canGradePickem ? "Забрать монету и донаты Pick'Em" : `Итог после ${d.pickem.active.endDate || "турнира"}`, de: d.canGradePickem ? "Abholen" : "Warten" }, () => run("gradePickem", {}, (r) => ({ en: `${r?.coin} Pick'Em Coin! +$${Number(r?.prizeCash || 0)} fan tips · +${Number(r?.fanGain || 0).toLocaleString("en-US")} fans`, ru: `Монета Pick'Em (${r?.coin})! +$${Number(r?.prizeCash || 0)} донатами · +${Number(r?.fanGain || 0).toLocaleString("en-US")} фанов`, de: `${r?.coin} Münze!` })), { kind: d.canGradePickem ? "gold" : "", key: "lmp/pe-grade", disabled: !d.canGradePickem })
           : null
       )
     );
@@ -536,7 +536,7 @@ module.exports = function activate(ctx) {
       { class: "mp-card d-prestige", style: "--mp-i:2" },
       h("div", { class: "mp-card-h" }, h("h3", null, tr({ en: "Media Org Co-Owner", ru: "Совладелец медийной орги", de: "Media-Org-Mitinhaber" })), pill(d.mediaOrg ? `[${d.mediaOrg.tag}] ACTIVE` : "150K+ FANS", "gold")),
       d.mediaOrg
-        ? h("div", null, h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, d.mediaOrg.name), h("span", null, `Sponsor income: $${d.mediaOrg.sponsorWeekly.toLocaleString()}/wk`)), h("div", { class: "mp-row-r" }, pill("CO-OWNER", "emerald"))))
+        ? h("div", null, h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, d.mediaOrg.name), h("span", null, `Sponsor income: $${d.mediaOrg.sponsorWeekly.toLocaleString("en-US")}/wk`)), h("div", { class: "mp-row-r" }, pill("CO-OWNER", "emerald"))))
         : h("div", null, h("p", { class: "mp-sub" }, tr({ en: "Build your own creator-powered org (solo or pooled in Co-op). Followers multiply your weekly sponsor revenue!", ru: "Основывай свою медийную оргу (в соло или с кооп-друзьями). Фолловеры умножают еженедельный доход от спонсоров!", de: "Gründe deine eigene Media-Org mit Follower-Bonus!" })), h("div", { class: "mp-actions" }, btn({ en: "Launch Media Org", ru: "Основать медийную оргу", de: "Media-Org gründen" }, () => run("foundOrg", { name: "Nexus Pulse", tag: "NXP" }, { en: "Media Org founded! Weekly sponsor payouts active.", ru: "Медийная орга основана! Еженедельные спонсорские выплаты активны.", de: "Media-Org gegründet!" }), { kind: "gold", key: "lmp/found-org" })))
     );
 
@@ -620,7 +620,7 @@ module.exports = function activate(ctx) {
                 ui.kv([
                   [tr({ en: "Window Status", ru: "Статус окна", de: "Status" }), peWin.open ? tr({ en: "OPEN NOW!", ru: "ОТКРЫТО СЕЙЧАС!", de: "JETZT OFFEN!" }) : tr({ en: "Waiting for Playoffs", ru: "Ожидание сетки плей-офф", de: "Warte auf Playoffs" }), peWin.open ? "good" : ""],
                   [tr({ en: "Earned Pick'Em Coins", ru: "Монеты Pick'Em в музее", de: "Pick'Em-Münzen" }), String((v.pickemCoins || []).length)],
-                  [tr({ en: "Diamond Payout (7/7)", ru: "Алмаз (7/7): донаты и фаны", de: "Diamant (7/7)" }), `$${rp.Diamond.prizeCash} · +${rp.Diamond.fanGain.toLocaleString()} fans`, "good"],
+                  [tr({ en: "Diamond Payout (7/7)", ru: "Алмаз (7/7): донаты и фаны", de: "Diamant (7/7)" }), `$${rp.Diamond.prizeCash} · +${rp.Diamond.fanGain.toLocaleString("en-US")} fans`, "good"],
                 ]),
                 v.pickem?.active
                   ? [
@@ -632,10 +632,10 @@ module.exports = function activate(ctx) {
                       ui.row({
                         key: "ig-lmp/pe-grade",
                         title: v.canGradePickem ? tr({ en: "Claim Pick'Em Coin & Fan Donations", ru: "Забрать монету и донаты Pick'Em", de: "Pick'Em-Münze abholen" }) : tr({ en: `Grades automatically after ${endDateSafe}`, ru: `Подведётся автоматически после ${endDateSafe}`, de: `Auswertung nach ${endDateSafe}` }),
-                        sub: tr({ en: `Diamond ≥85 pts: $${rp.Diamond.prizeCash} fan tips + ${rp.Diamond.fanGain.toLocaleString()} fans · Gold ≥60: $${rp.Gold.prizeCash} · Silver ≥35: $${rp.Silver.prizeCash}`, ru: `Алмаз ≥85: $${rp.Diamond.prizeCash} донатами + ${rp.Diamond.fanGain.toLocaleString()} фанов · Золото ≥60: $${rp.Gold.prizeCash} · Серебро ≥35: $${rp.Silver.prizeCash}`, de: `Diamant: $${rp.Diamond.prizeCash} · Gold: $${rp.Gold.prizeCash} · Silber: $${rp.Silver.prizeCash}` }),
+                        sub: tr({ en: `Diamond ≥85 pts: $${rp.Diamond.prizeCash} fan tips + ${rp.Diamond.fanGain.toLocaleString("en-US")} fans · Gold ≥60: $${rp.Gold.prizeCash} · Silver ≥35: $${rp.Silver.prizeCash}`, ru: `Алмаз ≥85: $${rp.Diamond.prizeCash} донатами + ${rp.Diamond.fanGain.toLocaleString("en-US")} фанов · Золото ≥60: $${rp.Gold.prizeCash} · Серебро ≥35: $${rp.Silver.prizeCash}`, de: `Diamant: $${rp.Diamond.prizeCash} · Gold: $${rp.Gold.prizeCash} · Silber: $${rp.Silver.prizeCash}` }),
                         side: v.canGradePickem ? "CLAIM" : "WAIT",
                         off: !v.canGradePickem,
-                        run: () => igAct(page, "gradePickem", {}, (r) => ({ en: `${r?.coin} Pick'Em Coin! +$${Number(r?.prizeCash || 0)} fan tips · +${Number(r?.fanGain || 0).toLocaleString()} fans`, ru: `Монета Pick'Em (${r?.coin})! +$${Number(r?.prizeCash || 0)} донатами · +${Number(r?.fanGain || 0).toLocaleString()} фанов`, de: `${r?.coin} Pick'Em-Münze!` })),
+                        run: () => igAct(page, "gradePickem", {}, (r) => ({ en: `${r?.coin} Pick'Em Coin! +$${Number(r?.prizeCash || 0)} fan tips · +${Number(r?.fanGain || 0).toLocaleString("en-US")} fans`, ru: `Монета Pick'Em (${r?.coin})! +$${Number(r?.prizeCash || 0)} донатами · +${Number(r?.fanGain || 0).toLocaleString("en-US")} фанов`, de: `${r?.coin} Pick'Em-Münze!` })),
                       }),
                     ]
                   : peWin.open
@@ -664,7 +664,7 @@ module.exports = function activate(ctx) {
                   ? [
                       ui.inset(ui.line(asElig.message, "dim")),
                       ui.meter(tr({ en: "Superstar OVR Needed", ru: "Уровень игры (OVR)", de: "Benötigtes OVR" }), asElig.ovrPct || 0, `${asElig.ovr || 50} / 83 OVR`),
-                      ui.meter(tr({ en: "Or Megastar Reach", ru: "Или охват фанатов", de: "Oder Follower" }), asElig.folPct || 0, `${(asElig.followers || 0).toLocaleString()} / 80,000`),
+                      ui.meter(tr({ en: "Or Megastar Reach", ru: "Или охват фанатов", de: "Oder Follower" }), asElig.folPct || 0, `${(asElig.followers || 0).toLocaleString("en-US")} / 80,000`),
                     ]
                   : [
                       ui.row({ key: "ig-lmp/as-camp", first: true, title: tr({ en: "Run All-Star Social Campaign", ru: "Запустить кампанию за голоса All-Star", de: "All-Star-Kampagne starten" }), sub: tr({ en: "Posts on Y to boost Fan Score (+25% fan vote weight)", ru: "Пост на Y усиливает вес голосов фанатов (+25%)", de: "Stärkt Fan-Stimmen (+25 %)" }), side: "BOOST", run: () => igAct(page, "allStarCampaign", {}, { en: "All-Star campaign live on Y!", ru: "Кампания All-Star запущена на Y!", de: "Kampagne live!" }) }),
@@ -672,7 +672,7 @@ module.exports = function activate(ctx) {
                     ],
                 v.fantasyCard
                   ? ui.kv([
-                      [tr({ en: "Your Fantasy Card Price", ru: "Твоя цена в Fantasy RLCS", de: "Fantasy-Preis" }), `$${v.fantasyCard.price.toLocaleString()}`],
+                      [tr({ en: "Your Fantasy Card Price", ru: "Твоя цена в Fantasy RLCS", de: "Fantasy-Preis" }), `$${v.fantasyCard.price.toLocaleString("en-US")}`],
                       [tr({ en: "Picked by Fans", ru: "В составах фанатов", de: "Besitzrate" }), `${v.fantasyCard.ownershipPct}%`],
                     ])
                   : null
@@ -692,14 +692,14 @@ module.exports = function activate(ctx) {
                 v.mediaOrg
                   ? [
                       ui.big([
-                        { label: tr({ en: "Sponsor / wk", ru: "Спонсоры / нед", de: "Sponsoren/W" }), value: `$${v.mediaOrg.sponsorWeekly.toLocaleString()}` },
-                        { label: tr({ en: "Budget", ru: "Бюджет", de: "Budget" }), value: `$${v.mediaOrg.budget.toLocaleString()}` },
+                        { label: tr({ en: "Sponsor / wk", ru: "Спонсоры / нед", de: "Sponsoren/W" }), value: `$${v.mediaOrg.sponsorWeekly.toLocaleString("en-US")}` },
+                        { label: tr({ en: "Budget", ru: "Бюджет", de: "Budget" }), value: `$${v.mediaOrg.budget.toLocaleString("en-US")}` },
                       ]),
                       ui.line(tr({ en: "Your follower reach multiplies org sponsor revenue every week.", ru: "Твои фолловеры умножают спонсорские выплаты каждую неделю.", de: "Deine Follower steigern wöchentliche Sponsorengelder." }), "g-up"),
                     ]
                   : [
                       ui.line(tr({ en: "Build your own org (solo or pooled in Co-op). Requires 150K+ followers & startup capital.", ru: "Создай свою медийную оргу (в соло или с кооп-друзьями). Нужны 150K+ фолловеров и стартовый капитал.", de: "Gründe deine eigene Org (150K+ Follower & Startkapital nötig)." }), "dim"),
-                      v.mediaOrgCheck ? ui.kv([[tr({ en: "Required Capital", ru: "Нужный капитал", de: "Kapital" }), `$${v.mediaOrgCheck.needCash.toLocaleString()}`], [tr({ en: "Reach", ru: "Охват", de: "Reichweite" }), `${v.mediaOrgCheck.totalReach.toLocaleString()} / 150,000`]]) : null,
+                      v.mediaOrgCheck ? ui.kv([[tr({ en: "Required Capital", ru: "Нужный капитал", de: "Kapital" }), `$${v.mediaOrgCheck.needCash.toLocaleString("en-US")}`], [tr({ en: "Reach", ru: "Охват", de: "Reichweite" }), `${v.mediaOrgCheck.totalReach.toLocaleString("en-US")} / 150,000`]]) : null,
                       ui.row({ key: "ig-lmp/found-org", first: true, title: tr({ en: "Launch Media Org: Nexus Pulse [NXP]", ru: "Основать медийную оргу: Nexus Pulse [NXP]", de: "Media-Org gründen" }), side: "FOUND", run: () => igAct(page, "foundOrg", { name: "Nexus Pulse", tag: "NXP" }, { en: "Media Org founded!", ru: "Медийная орга основана!", de: "Media-Org gegründet!" }) }),
                     ]
               ),
@@ -747,36 +747,36 @@ module.exports = function activate(ctx) {
             ab?.id === b.id
               ? `${ab.status === "claimable" ? tr({ en: "READY TO CASH OUT", ru: "ГОТОВО К ВЫПЛАТЕ", de: "BEREIT" }) : tr({ en: "LIVE STREAK", ru: "В ПРОЦЕССЕ", de: "AKTIV" })} · ${ab.progress}/${ab.target}`
               : !b.unlocked
-                ? `${tr({ en: "Locked", ru: "Закрыто", de: "Gesperrt" })} · ${b.tierInfo?.minReach?.toLocaleString() || 0}+ ${tr({ en: "fans", ru: "фанов", de: "Fans" })} / ${b.tierInfo?.minOvr || 0}+ OVR`
+                ? `${tr({ en: "Locked", ru: "Закрыто", de: "Gesperrt" })} · ${b.tierInfo?.minReach?.toLocaleString("en-US") || 0}+ ${tr({ en: "fans", ru: "фанов", de: "Fans" })} / ${b.tierInfo?.minOvr || 0}+ OVR`
                 : tw.live
                   ? tr({ en: "Ready while LIVE on Twitch", ru: "Доступно на стриме Twitch", de: "Bereit im Twitch-Stream" })
                   : tr({ en: "Go LIVE on Twitch first", ru: "Сначала запусти стрим Twitch", de: "Erst auf Twitch LIVE gehen" }),
           ],
-          side: b.unlocked ? `$${(b.scaledReward || b.reward).toLocaleString()}` : tr({ en: "LOCKED", ru: "ЗАКРЫТО", de: "GESPERRT" }),
+          side: b.unlocked ? `$${(b.scaledReward || b.reward).toLocaleString("en-US")}` : tr({ en: "LOCKED", ru: "ЗАКРЫТО", de: "GESPERRT" }),
           on: ab?.id === b.id,
         }),
         detail: (b) => [
           ui.panel(
             tw.live
-              ? `🟣 ${tr({ en: "TWITCH LIVE", ru: "TWITCH В ЭФИРЕ", de: "TWITCH LIVE" })} · ${tw.viewers.toLocaleString()} ${tr({ en: "viewers", ru: "зрит.", de: "Zuschauer" })}`
+              ? `🟣 ${tr({ en: "TWITCH LIVE", ru: "TWITCH В ЭФИРЕ", de: "TWITCH LIVE" })} · ${tw.viewers.toLocaleString("en-US")} ${tr({ en: "viewers", ru: "зрит.", de: "Zuschauer" })}`
               : tr({ en: "TWITCH OFFLINE — Bounties Locked", ru: "TWITCH ОФФЛАЙН — Баунти закрыты", de: "TWITCH OFFLINE" }),
             tw.live
               ? ui.kv([
                   [tr({ en: "Donor Tier", ru: "Уровень донатеров", de: "Spender-Stufe" }), `${tr(tw.tierInfo?.name)} (T${tw.tier + 1}/4)`, "good"],
-                  [tr({ en: "Reach / OVR", ru: "Охват / OVR", de: "Reichweite / OVR" }), `${tw.reach.toLocaleString()} fans · ${tw.ovr} OVR`],
+                  [tr({ en: "Reach / OVR", ru: "Охват / OVR", de: "Reichweite / OVR" }), `${tw.reach.toLocaleString("en-US")} fans · ${tw.ovr} OVR`],
                 ])
               : ui.inset(ui.line(tr({ en: "Viewer bounties ONLY drop during a live Twitch broadcast! Open Career → Creator → Go Live on Twitch first.", ru: "Челленджи от зрителей работают ТОЛЬКО во время прямого эфира на Twitch! Сначала запусти стрим в Карьера → Креатор.", de: "Stream-Bounties sind nur live auf Twitch verfügbar (Karriere → Creator)." }), "g-warn")),
             ab
               ? [
                   ui.kv([
-                    [tr({ en: "Active Bounty", ru: "Активное баунти", de: "Aktives Bounty" }), `${tr(ab.label)} ($${ab.reward.toLocaleString()})`, "good"],
+                    [tr({ en: "Active Bounty", ru: "Активное баунти", de: "Aktives Bounty" }), `${tr(ab.label)} ($${ab.reward.toLocaleString("en-US")})`, "good"],
                     [tr({ en: "Streak", ru: "Серия матчей", de: "Serie" }), ab.doubleStage ? tr({ en: "DOUBLE OR NOTHING — WIN NEXT!", ru: "ВА-БАНК — ПОБЕДИ В СЛЕД. МАТЧЕ!", de: "DOUBLE OR NOTHING!" }) : `${ab.matchesDone}/${ab.matchesReq} · ${ab.progress}/${ab.target}`],
                   ]),
                   ui.meter(tr({ en: "Bounty Progress", ru: "Прогресс серии", de: "Fortschritt" }), (ab.progress || 0) / Math.max(1, ab.target || 1), `${ab.progress}/${ab.target}`),
                   ab.status === "claimable"
                     ? ui.buttons(
-                        ui.button("ig-lmp/claim", tr({ en: `Cash Out $${ab.reward.toLocaleString()}`, ru: `Забрать $${ab.reward.toLocaleString()}`, de: "Auszahlen" }), () => igAct(page, "claimBounty", {}, (r) => `+$${Number(r?.reward || 0).toLocaleString()} & +${Number(r?.fanGain || 0).toLocaleString()} fans!`), "check"),
-                        !ab.doubled ? ui.button("ig-lmp/dbl", tr({ en: `Double or Nothing ($${(ab.reward * 2).toLocaleString()})`, ru: `Ва-банк ($${(ab.reward * 2).toLocaleString()})`, de: "Double or Nothing (×2)" }), () => igAct(page, "doubleBounty", {}, { en: "DOUBLE OR NOTHING! Win your next match or lose it all!", ru: "ВА-БАНК! Выиграй следующий матч или потеряй всё!", de: "Double or Nothing aktiv!" }), "pulse") : null
+                        ui.button("ig-lmp/claim", tr({ en: `Cash Out $${ab.reward.toLocaleString("en-US")}`, ru: `Забрать $${ab.reward.toLocaleString("en-US")}`, de: "Auszahlen" }), () => igAct(page, "claimBounty", {}, (r) => `+$${Number(r?.reward || 0).toLocaleString("en-US")} & +${Number(r?.fanGain || 0).toLocaleString("en-US")} fans!`), "check"),
+                        !ab.doubled ? ui.button("ig-lmp/dbl", tr({ en: `Double or Nothing ($${(ab.reward * 2).toLocaleString("en-US")})`, ru: `Ва-банк ($${(ab.reward * 2).toLocaleString("en-US")})`, de: "Double or Nothing (×2)" }), () => igAct(page, "doubleBounty", {}, { en: "DOUBLE OR NOTHING! Win your next match or lose it all!", ru: "ВА-БАНК! Выиграй следующий матч или потеряй всё!", de: "Double or Nothing aktiv!" }), "pulse") : null
                       )
                     : ui.buttons(ui.button("ig-lmp/canc", tr({ en: "Cancel Active Bounty", ru: "Отменить баунти", de: "Abbrechen" }), () => igAct(page, "cancelBounty", {}, { en: "Bounty cancelled.", ru: "Баунти отменено.", de: "Abgebrochen." }), "close")),
                 ]
@@ -787,18 +787,18 @@ module.exports = function activate(ctx) {
             ui.line(tr(b.desc)),
             ui.kv([
               [tr({ en: "Donor", ru: "Донатер", de: "Spender" }), b.donor],
-              [tr({ en: "Payout", ru: "Награда", de: "Belohnung" }), `$${(b.scaledReward || b.reward).toLocaleString()} · +${b.fanGain} fans`, "good"],
+              [tr({ en: "Payout", ru: "Награда", de: "Belohnung" }), `$${(b.scaledReward || b.reward).toLocaleString("en-US")} · +${b.fanGain} fans`, "good"],
               [tr({ en: "Requirement", ru: "Условие", de: "Anforderung" }), `${b.matchesReq} ${tr({ en: "consecutive wins (any loss fails!)", ru: "побед подряд (луз = провал!)", de: "Siege in Folge" })}`],
             ]),
             !b.unlocked
-              ? ui.inset(ui.line(tr({ en: `Unlock Tier ${b.tier + 1} (${b.tierInfo?.minReach?.toLocaleString()}+ fans & ${b.tierInfo?.minOvr}+ OVR) — small streams don't attract $${b.reward.toLocaleString()} whales!`, ru: `Нужен Тир ${b.tier + 1} (${b.tierInfo?.minReach?.toLocaleString()}+ фанов и ${b.tierInfo?.minOvr}+ OVR) — на маленький стрим киты с $${b.reward.toLocaleString()} не заходят!`, de: `Erfordert Stufe ${b.tier + 1} (${b.tierInfo?.minReach?.toLocaleString()}+ Fans & ${b.tierInfo?.minOvr}+ OVR).` }), "dim"))
+              ? ui.inset(ui.line(tr({ en: `Unlock Tier ${b.tier + 1} (${b.tierInfo?.minReach?.toLocaleString("en-US")}+ fans & ${b.tierInfo?.minOvr}+ OVR) — small streams don't attract $${b.reward.toLocaleString("en-US")} whales!`, ru: `Нужен Тир ${b.tier + 1} (${b.tierInfo?.minReach?.toLocaleString("en-US")}+ фанов и ${b.tierInfo?.minOvr}+ OVR) — на маленький стрим киты с $${b.reward.toLocaleString("en-US")} не заходят!`, de: `Erfordert Stufe ${b.tier + 1} (${b.tierInfo?.minReach?.toLocaleString("en-US")}+ Fans & ${b.tierInfo?.minOvr}+ OVR).` }), "dim"))
               : !ab
                 ? ui.buttons(
                     (() => {
                       const bEl = ui.button(
                         `ig-lmp/arm/${b.id}`,
                         tw.live
-                          ? tr({ en: `Accept ${b.donor}'s Bounty ($${(b.scaledReward || b.reward).toLocaleString()})`, ru: `Принять баунти от ${b.donor} ($${(b.scaledReward || b.reward).toLocaleString()})`, de: "Bounty annehmen" })
+                          ? tr({ en: `Accept ${b.donor}'s Bounty ($${(b.scaledReward || b.reward).toLocaleString("en-US")})`, ru: `Принять баунти от ${b.donor} ($${(b.scaledReward || b.reward).toLocaleString("en-US")})`, de: "Bounty annehmen" })
                           : tr({ en: "Go LIVE on Twitch to Accept", ru: "Запусти стрим Twitch, чтобы принять", de: "Erst auf Twitch LIVE gehen" }),
                         () => igAct(page, "armBounty", { templateId: b.id }, { en: `Accepted ${b.donor}'s stream bounty! Win ${b.matchesReq} straight.`, ru: `Принято баунти от ${b.donor}! Выиграй серию без поражений.`, de: "Bounty aktiv!" }),
                         "target"

@@ -157,7 +157,7 @@ module.exports = function activate(ctx) {
     if (!elig.ok) {
       const reqParts = [];
       if (ag.minOvr) reqParts.push(`${ag.minOvr}+ OVR`);
-      if (ag.minFollowers) reqParts.push(`${ag.minFollowers.toLocaleString()}+ ${tr({ en: "fans", ru: "фанатов", de: "Fans" })}`);
+      if (ag.minFollowers) reqParts.push(`${ag.minFollowers.toLocaleString("en-US")}+ ${tr({ en: "fans", ru: "фанатов", de: "Fans" })}`);
       if (ag.allowClub) reqParts.push(tr({ en: "a Pro Club", ru: "про-клуб", de: "Pro-Club" }));
       if (ag.allowStack) reqParts.push(tr({ en: "RtP Stack", ru: "стак RtP", de: "RtP-Stack" }));
       if (ag.allowTitle) reqParts.push(tr({ en: "an RLCS Title", ru: "титул RLCS", de: "RLCS-Titel" }));
@@ -180,7 +180,7 @@ module.exports = function activate(ctx) {
     const rawCost = !hadAgent && ag.id === "family_friend" ? 0 : ag.switchCost;
     const fee = Math.round(rawCost * scaleOf(state));
     if (fee > 0 && !ctx.career.money(-fee, `Agent retainer & switch (${ag.name})`, state)) {
-      return { ok: false, error: "money", message: tr({ en: `Need $${fee.toLocaleString()} to sign with ${ag.name}.`, ru: `Нужно $${fee.toLocaleString()} для подписания ${ag.name}.`, de: `Benötigt $${fee.toLocaleString()} für ${ag.name}.` }) };
+      return { ok: false, error: "money", message: tr({ en: `Need $${fee.toLocaleString("en-US")} to sign with ${ag.name}.`, ru: `Нужно $${fee.toLocaleString("en-US")} для подписания ${ag.name}.`, de: `Benötigt $${fee.toLocaleString("en-US")} für ${ag.name}.` }) };
     }
     d.agentId = agentId;
     d.agentHired = true;
@@ -402,9 +402,9 @@ module.exports = function activate(ctx) {
         ok: false,
         error: "not-eligible",
         message: tr({
-          en: `${brandDef.brand} rejected your pitch — requires ${brandDef.minFollowers.toLocaleString()}+ fans or ${brandDef.minOvr}+ OVR${brandDef.allowClub ? " (or a Pro Club)" : ""}.`,
-          ru: `${brandDef.brand} не заинтересованы — нужно ${brandDef.minFollowers.toLocaleString()}+ фанатов или ${brandDef.minOvr}+ OVR${brandDef.allowClub ? " (или контракт с клубом)" : ""}.`,
-          de: `${brandDef.brand} hat abgelehnt – benötigt ${brandDef.minFollowers.toLocaleString()}+ Fans oder ${brandDef.minOvr}+ OVR.`,
+          en: `${brandDef.brand} rejected your pitch — requires ${brandDef.minFollowers.toLocaleString("en-US")}+ fans or ${brandDef.minOvr}+ OVR${brandDef.allowClub ? " (or a Pro Club)" : ""}.`,
+          ru: `${brandDef.brand} не заинтересованы — нужно ${brandDef.minFollowers.toLocaleString("en-US")}+ фанатов или ${brandDef.minOvr}+ OVR${brandDef.allowClub ? " (или контракт с клубом)" : ""}.`,
+          de: `${brandDef.brand} hat abgelehnt – benötigt ${brandDef.minFollowers.toLocaleString("en-US")}+ Fans oder ${brandDef.minOvr}+ OVR.`,
         }),
       };
     }
@@ -494,9 +494,9 @@ module.exports = function activate(ctx) {
           outcome: "counter",
           negotiation: d.pendingNegotiation,
           message: tr({
-            en: `${brandDef.brand} countered at +${Math.round((evalRes.finalMult - 1) * 100)}% ($${counterEst.weekly.toLocaleString()}/wk)! Accept or walk away.`,
-            ru: `${brandDef.brand} сделали встречный оффер +${Math.round((evalRes.finalMult - 1) * 100)}% ($${counterEst.weekly.toLocaleString()}/нед)! Принять или отказаться.`,
-            de: `${brandDef.brand} macht ein Gegenangebot: $${counterEst.weekly.toLocaleString()}/W!`,
+            en: `${brandDef.brand} countered at +${Math.round((evalRes.finalMult - 1) * 100)}% ($${counterEst.weekly.toLocaleString("en-US")}/wk)! Accept or walk away.`,
+            ru: `${brandDef.brand} сделали встречный оффер +${Math.round((evalRes.finalMult - 1) * 100)}% ($${counterEst.weekly.toLocaleString("en-US")}/нед)! Принять или отказаться.`,
+            de: `${brandDef.brand} macht ein Gegenangebot: $${counterEst.weekly.toLocaleString("en-US")}/W!`,
           }),
         };
       }
@@ -695,7 +695,7 @@ module.exports = function activate(ctx) {
     if (tone === "sincere_refund") {
       const refund = Math.round(sp.monthlyPay * 0.6);
       if (!ctx.career.money(-refund, `Fan restitution refund (${sp.brand})`, state)) {
-        return { ok: false, error: "money", message: tr({ en: `Need $${refund.toLocaleString()} to refund fans (or choose Corporate Dry / Ignore).`, ru: `Нужно $${refund.toLocaleString()} для возврата фанатам.`, de: `Benötigt $${refund.toLocaleString()} für Rückerstattung.` }) };
+        return { ok: false, error: "money", message: tr({ en: `Need $${refund.toLocaleString("en-US")} to refund fans (or choose Corporate Dry / Ignore).`, ru: `Нужно $${refund.toLocaleString("en-US")} для возврата фанатам.`, de: `Benötigt $${refund.toLocaleString("en-US")} für Rückerstattung.` }) };
       }
       sp.apologyDone = true;
       if (sync()) sync().removeTag(state, "scam_sponsor_fallout");
@@ -705,9 +705,9 @@ module.exports = function activate(ctx) {
         handle: cleanHandle(p.actorName),
         mine: !!p.u,
         text: tr({
-          en: `I messed up taking the ${sp.brand} deal. I'm refunding affected fans out of my own pocket ($${refund.toLocaleString()}). Won't happen again.`,
-          ru: `Я ошибся, взяв рекламу ${sp.brand}. Возмещаю фанатам из своего кармана ($${refund.toLocaleString()}). Больше такого не повторится.`,
-          de: `Mein Fehler mit ${sp.brand}. Ich entschädige betroffene Fans ($${refund.toLocaleString()}).`,
+          en: `I messed up taking the ${sp.brand} deal. I'm refunding affected fans out of my own pocket ($${refund.toLocaleString("en-US")}). Won't happen again.`,
+          ru: `Я ошибся, взяв рекламу ${sp.brand}. Возмещаю фанатам из своего кармана ($${refund.toLocaleString("en-US")}). Больше такого не повторится.`,
+          de: `Mein Fehler mit ${sp.brand}. Ich entschädige betroffene Fans ($${refund.toLocaleString("en-US")}).`,
         }),
       }, state);
       return { ok: true, tone, refund, recovered: true };
@@ -938,9 +938,9 @@ module.exports = function activate(ctx) {
           ok: false,
           error: "low-credibility",
           message: tr({
-            en: `Fans won't buy ${item.label.en} from an unproven semi-pro yet — reach ${elig.ovrNeed}+ OVR with a Pro Club, win a title, or hit ${(elig.creatorScaleNeed || 35000).toLocaleString()}+ creator reach.`,
-            ru: `Люди пока не будут покупать «${item.label.ru}» без громкого имени — нужно ${elig.ovrNeed}+ OVR, титул или ${(elig.creatorScaleNeed || 35000).toLocaleString()}+ фанатов.`,
-            de: `Noch zu wenig Bekanntheit für ${item.label.de} – ${elig.ovrNeed}+ OVR, Titel oder ${(elig.creatorScaleNeed || 35000).toLocaleString()}+ Fans nötig.`,
+            en: `Fans won't buy ${item.label.en} from an unproven semi-pro yet — reach ${elig.ovrNeed}+ OVR with a Pro Club, win a title, or hit ${(elig.creatorScaleNeed || 35000).toLocaleString("en-US")}+ creator reach.`,
+            ru: `Люди пока не будут покупать «${item.label.ru}» без громкого имени — нужно ${elig.ovrNeed}+ OVR, титул или ${(elig.creatorScaleNeed || 35000).toLocaleString("en-US")}+ фанатов.`,
+            de: `Noch zu wenig Bekanntheit für ${item.label.de} – ${elig.ovrNeed}+ OVR, Titel oder ${(elig.creatorScaleNeed || 35000).toLocaleString("en-US")}+ Fans nötig.`,
           }),
         };
       }
@@ -948,9 +948,9 @@ module.exports = function activate(ctx) {
         ok: false,
         error: "low-fame",
         message: tr({
-          en: `Nobody will buy ${item.label.en} yet — grow to ${(elig.folNeed || item.minFollowers).toLocaleString()}+ fans & ${elig.ovrNeed || 76}+ OVR first.`,
-          ru: `Пока некому покупать «${item.label.ru}» — набери ${(elig.folNeed || item.minFollowers).toLocaleString()}+ фанатов и ${elig.ovrNeed || 76}+ OVR.`,
-          de: `Zu wenig Fans für ${item.label.de} – mindestens ${(elig.folNeed || item.minFollowers).toLocaleString()} Fans & ${elig.ovrNeed || 76}+ OVR nötig.`,
+          en: `Nobody will buy ${item.label.en} yet — grow to ${(elig.folNeed || item.minFollowers).toLocaleString("en-US")}+ fans & ${elig.ovrNeed || 76}+ OVR first.`,
+          ru: `Пока некому покупать «${item.label.ru}» — набери ${(elig.folNeed || item.minFollowers).toLocaleString("en-US")}+ фанатов и ${elig.ovrNeed || 76}+ OVR.`,
+          de: `Zu wenig Fans für ${item.label.de} – mindestens ${(elig.folNeed || item.minFollowers).toLocaleString("en-US")} Fans & ${elig.ovrNeed || 76}+ OVR nötig.`,
         }),
       };
     }
@@ -977,7 +977,7 @@ module.exports = function activate(ctx) {
       scale: scaleOf(state),
     });
     if (!ctx.career.money(-sim.upfrontCost, `Merch production (${sim.itemId} ×${sim.batch})`, state)) {
-      return { ok: false, error: "money", message: tr({ en: `Need $${sim.upfrontCost.toLocaleString()} upfront to produce ×${sim.batch} units.`, ru: `Нужно $${sim.upfrontCost.toLocaleString()} на производство партии ×${sim.batch}.`, de: `Benötigt $${sim.upfrontCost.toLocaleString()} Produktionskosten.` }) };
+      return { ok: false, error: "money", message: tr({ en: `Need $${sim.upfrontCost.toLocaleString("en-US")} upfront to produce ×${sim.batch} units.`, ru: `Нужно $${sim.upfrontCost.toLocaleString("en-US")} на производство партии ×${sim.batch}.`, de: `Benötigt $${sim.upfrontCost.toLocaleString("en-US")} Produktionskosten.` }) };
     }
     ctx.career.money(sim.revenue, `Merch drop revenue (${sim.sold}/${sim.batch})`, state);
     d.merchSeq = (Number(d.merchSeq) || 0) + 1;
@@ -995,7 +995,7 @@ module.exports = function activate(ctx) {
         sim.soldOut
           ? { en: `SOLD OUT! All ${sim.batch} ${item.label.en} units gone in minutes! Thank you guys 🔥🛍️`, ru: `СОЛДАУТ! Вся партия ${item.label.ru} (${sim.batch} шт.) улетела за минуты! Спасибо 🔥🛍️`, de: `AUSVERKAUFT! Alle ${sim.batch} ${item.label.de} weg! 🔥` }
           : sim.net >= 0
-            ? { en: `Drop recap: ${sim.sold}/${sim.batch} ${item.label.en} sold (+$${sim.net.toLocaleString()} net). Appreciate everyone who copped!`, ru: `Итоги дропа ${item.label.ru}: продано ${sim.sold}/${sim.batch} (+$${sim.net.toLocaleString()} чистыми). Спасибо всем!`, de: `Drop-Bilanz: ${sim.sold}/${sim.batch} verkauft (+$${sim.net.toLocaleString()}).` }
+            ? { en: `Drop recap: ${sim.sold}/${sim.batch} ${item.label.en} sold (+$${sim.net.toLocaleString("en-US")} net). Appreciate everyone who copped!`, ru: `Итоги дропа ${item.label.ru}: продано ${sim.sold}/${sim.batch} (+$${sim.net.toLocaleString("en-US")} чистыми). Спасибо всем!`, de: `Drop-Bilanz: ${sim.sold}/${sim.batch} verkauft (+$${sim.net.toLocaleString("en-US")}).` }
             : { en: `Over-ordered on the ${item.label.en} drop (${sim.sold}/${sim.batch} sold)... Lesson learned.`, ru: `Переборщил с тиражом ${item.label.ru} (ушло только ${sim.sold}/${sim.batch})... Урок усвоен.`, de: `Zu gross bestellt (${sim.sold}/${sim.batch} verkauft)... Lektion gelernt.` }
       ),
     }, state);

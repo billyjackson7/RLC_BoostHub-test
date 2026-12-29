@@ -569,21 +569,21 @@ module.exports = function activate(ctx) {
           text: tr(
             b.doubled
               ? {
-                  en: `NO WAY!! ${u.name} went DOUBLE OR NOTHING on ${b.donor}'s stream bounty and ACTUALLY CASHED $${b.reward.toLocaleString()} live on Twitch!! 🔥💰`,
-                  ru: `НЕВОЗМОЖНО!! ${u.name} пошёл ВА-БАНК на баунти от ${b.donor} и ЗАБРАЛ $${b.reward.toLocaleString()} прямо на стриме Twitch!! 🔥💰`,
-                  de: `UNFASSBAR!! ${u.name} geht ALL-IN bei ${b.donor}s Bounty und holt $${b.reward.toLocaleString()} live auf Twitch!! 🔥💰`,
+                  en: `NO WAY!! ${u.name} went DOUBLE OR NOTHING on ${b.donor}'s stream bounty and ACTUALLY CASHED $${b.reward.toLocaleString("en-US")} live on Twitch!! 🔥💰`,
+                  ru: `НЕВОЗМОЖНО!! ${u.name} пошёл ВА-БАНК на баунти от ${b.donor} и ЗАБРАЛ $${b.reward.toLocaleString("en-US")} прямо на стриме Twitch!! 🔥💰`,
+                  de: `UNFASSBAR!! ${u.name} geht ALL-IN bei ${b.donor}s Bounty und holt $${b.reward.toLocaleString("en-US")} live auf Twitch!! 🔥💰`,
                 }
               : {
-                  en: `${u.name} just completed ${b.donor}'s Twitch stream bounty (${tr(b.label)}) for $${b.reward.toLocaleString()} live on air! Chat going crazy 🟣`,
-                  ru: `${u.name} только что закрыл Twitch-баунти от ${b.donor} («${tr(b.label)}») на $${b.reward.toLocaleString()} прямо в эфире! Чат взорвался 🟣`,
-                  de: `${u.name} schafft ${b.donor}s Twitch-Bounty (${tr(b.label)}) für $${b.reward.toLocaleString()} live im Stream! 🟣`,
+                  en: `${u.name} just completed ${b.donor}'s Twitch stream bounty (${tr(b.label)}) for $${b.reward.toLocaleString("en-US")} live on air! Chat going crazy 🟣`,
+                  ru: `${u.name} только что закрыл Twitch-баунти от ${b.donor} («${tr(b.label)}») на $${b.reward.toLocaleString("en-US")} прямо в эфире! Чат взорвался 🟣`,
+                  de: `${u.name} schafft ${b.donor}s Twitch-Bounty (${tr(b.label)}) für $${b.reward.toLocaleString("en-US")} live im Stream! 🟣`,
                 }
           ),
         }, state);
       }
       if (friend && s) {
         s.pushDirectMessage(state, friend, b.doubled
-          ? { en: `BRO YOU ACTUALLY DOUBLED IT FOR $${b.reward.toLocaleString()}?! Drinks are on you tonight 😂🔥`, ru: `БРО ТЫ РЕАЛЬНО УДВОИЛ ДО $${b.reward.toLocaleString()}?! Ужин сегодня за твой счёт 😂🔥`, de: `ALTER DU HAST ES WIRKLICH AUF $${b.reward.toLocaleString()} VERDOPPELT?! 😂🔥` }
+          ? { en: `BRO YOU ACTUALLY DOUBLED IT FOR $${b.reward.toLocaleString("en-US")}?! Drinks are on you tonight 😂🔥`, ru: `БРО ТЫ РЕАЛЬНО УДВОИЛ ДО $${b.reward.toLocaleString("en-US")}?! Ужин сегодня за твой счёт 😂🔥`, de: `ALTER DU HAST ES WIRKLICH AUF $${b.reward.toLocaleString("en-US")} VERDOPPELT?! 😂🔥` }
           : { en: `Saw chat going wild on your Twitch bounty win — nice clutch 💰`, ru: `Видел как чат взорвался после твоего баунти на стриме — красиво закрыл 💰`, de: `Hab deinen Twitch-Bounty-Clutch gesehen – stark 💰` });
       }
     } else {
@@ -594,14 +594,14 @@ module.exports = function activate(ctx) {
           text: tr(
             b.doubled
               ? {
-                  en: `PAIN 💀 ${u.name} risked $${Math.round(b.reward / 2).toLocaleString()} on DOUBLE OR NOTHING live on Twitch and bottled the deciding game! Chat is spamming L`,
-                  ru: `БОЛЬ 💀 ${u.name} поставил $${Math.round(b.reward / 2).toLocaleString()} на ВА-БАНК в прямом эфире Twitch и слил решающую игру! Весь чат в F`,
-                  de: `SCHMERZ 💀 ${u.name} riskiert $${Math.round(b.reward / 2).toLocaleString()} bei Double or Nothing und verliert das Spiel!`,
+                  en: `PAIN 💀 ${u.name} risked $${Math.round(b.reward / 2).toLocaleString("en-US")} on DOUBLE OR NOTHING live on Twitch and bottled the deciding game! Chat is spamming L`,
+                  ru: `БОЛЬ 💀 ${u.name} поставил $${Math.round(b.reward / 2).toLocaleString("en-US")} на ВА-БАНК в прямом эфире Twitch и слил решающую игру! Весь чат в F`,
+                  de: `SCHMERZ 💀 ${u.name} riskiert $${Math.round(b.reward / 2).toLocaleString("en-US")} bei Double or Nothing und verliert das Spiel!`,
                 }
               : {
-                  en: `Streamer curse strikes again 😭 ${u.name} broke the streak on ${b.donor}'s $${b.reward.toLocaleString()} Twitch bounty (${b.matchesDone}/${b.matchesReq}).`,
-                  ru: `Проклятие стримера снова в деле 😭 ${u.name} прервал серию в баунти от ${b.donor} на $${b.reward.toLocaleString()} (${b.matchesDone}/${b.matchesReq}).`,
-                  de: `Streamer-Fluch 😭 ${u.name} verliert die Serie bei ${b.donor}s $${b.reward.toLocaleString()} Bounty.`,
+                  en: `Streamer curse strikes again 😭 ${u.name} broke the streak on ${b.donor}'s $${b.reward.toLocaleString("en-US")} Twitch bounty (${b.matchesDone}/${b.matchesReq}).`,
+                  ru: `Проклятие стримера снова в деле 😭 ${u.name} прервал серию в баунти от ${b.donor} на $${b.reward.toLocaleString("en-US")} (${b.matchesDone}/${b.matchesReq}).`,
+                  de: `Streamer-Fluch 😭 ${u.name} verliert die Serie bei ${b.donor}s $${b.reward.toLocaleString("en-US")} Bounty.`,
                 }
           ),
         }, state);
@@ -657,9 +657,9 @@ module.exports = function activate(ctx) {
         ok: false,
         error: "tier-locked",
         message: tr({
-          en: `${tpl.donor} only drops $${tpl.reward.toLocaleString()} bounties for Tier ${tpl.tier + 1} streams (${req.minReach.toLocaleString()}+ fans & ${req.minOvr}+ OVR).`,
-          ru: `Донатер ${tpl.donor} кидает $${tpl.reward.toLocaleString()} только популярным стримерам и про (нужно ${req.minReach.toLocaleString()}+ фанов и ${req.minOvr}+ OVR).`,
-          de: `${tpl.donor} vergibt $${tpl.reward.toLocaleString()} Bounties erst ab ${req.minReach.toLocaleString()}+ Fans & ${req.minOvr}+ OVR.`,
+          en: `${tpl.donor} only drops $${tpl.reward.toLocaleString("en-US")} bounties for Tier ${tpl.tier + 1} streams (${req.minReach.toLocaleString("en-US")}+ fans & ${req.minOvr}+ OVR).`,
+          ru: `Донатер ${tpl.donor} кидает $${tpl.reward.toLocaleString("en-US")} только популярным стримерам и про (нужно ${req.minReach.toLocaleString("en-US")}+ фанов и ${req.minOvr}+ OVR).`,
+          de: `${tpl.donor} vergibt $${tpl.reward.toLocaleString("en-US")} Bounties erst ab ${req.minReach.toLocaleString("en-US")}+ Fans & ${req.minOvr}+ OVR.`,
         }),
       };
     }
@@ -755,7 +755,7 @@ module.exports = function activate(ctx) {
       b.status = "claimable";
       ctx.rl.notice({
         title: tr({ en: "TWITCH BOUNTY READY!", ru: "TWITCH-БАУНТИ ВЫПОЛНЕНО!", de: "TWITCH-BOUNTY BEREIT!" }),
-        text: `$${b.reward.toLocaleString()} — ${tr({ en: "Cash out or Double-or-Nothing!", ru: "Забери или рискни Ва-банк!", de: "Auszahlen oder Double or Nothing!" })}`,
+        text: `$${b.reward.toLocaleString("en-US")} — ${tr({ en: "Cash out or Double-or-Nothing!", ru: "Забери или рискни Ва-банк!", de: "Auszahlen oder Double or Nothing!" })}`,
         color: "#4fd48b",
         seconds: 4,
       });
@@ -970,7 +970,7 @@ module.exports = function activate(ctx) {
       scale: scaleOf(state),
     });
     if (!check.ok) {
-      return { ok: false, error: "requirements", message: tr({ en: `Requires $${check.needCash.toLocaleString()} and 150,000+ followers (solo or pooled with Co-op).`, ru: `Нужно $${check.needCash.toLocaleString()} и 150,000+ фолловеров (соло или вскладчину с кооп-друзьями).`, de: `Erfordert $${check.needCash.toLocaleString()} und 150.000+ Follower.` }) };
+      return { ok: false, error: "requirements", message: tr({ en: `Requires $${check.needCash.toLocaleString("en-US")} and 150,000+ followers (solo or pooled with Co-op).`, ru: `Нужно $${check.needCash.toLocaleString("en-US")} и 150,000+ фолловеров (соло или вскладчину с кооп-друзьями).`, de: `Erfordert $${check.needCash.toLocaleString("en-US")} und 150.000+ Follower.` }) };
     }
     ctx.career.money(-check.needCash, `Founded Media Org: ${q.name}`, state);
     const sponsorWeekly = Math.round((3500 + Math.sqrt(check.totalReach) * 14) * scaleOf(state));

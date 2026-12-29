@@ -324,9 +324,9 @@ module.exports = function activate(ctx) {
       handle: String(u.name || "pro").toLowerCase().replace(/^@+/, "").replace(/[^a-z0-9_]/g, "") || "pro",
       mine: true,
       text: tr({
-        en: `New ${conceptLabel} with ${mate.name} just dropped${pluggedSp ? ` (powered by ${pluggedSp.brand})` : ""} — ${res.views.toLocaleString()} views in 24h! 🚗🎥`,
-        ru: `Вышел новый ролик «${conceptLabel}» в тачке с ${mate.name}${pluggedSp ? ` (при поддержке ${pluggedSp.brand})` : ""} — ${res.views.toLocaleString()} просмотров за сутки! 🚗🎥`,
-        de: `Neuer ${conceptLabel} mit ${mate.name} ist online – ${res.views.toLocaleString()} Aufrufe! 🚗🎥`,
+        en: `New ${conceptLabel} with ${mate.name} just dropped${pluggedSp ? ` (powered by ${pluggedSp.brand})` : ""} — ${res.views.toLocaleString("en-US")} views in 24h! 🚗🎥`,
+        ru: `Вышел новый ролик «${conceptLabel}» в тачке с ${mate.name}${pluggedSp ? ` (при поддержке ${pluggedSp.brand})` : ""} — ${res.views.toLocaleString("en-US")} просмотров за сутки! 🚗🎥`,
+        de: `Neuer ${conceptLabel} mit ${mate.name} ist online – ${res.views.toLocaleString("en-US")} Aufrufe! 🚗🎥`,
       }),
     }, state);
     const postId = state?.social?.posts?.[0]?.id;
@@ -348,9 +348,9 @@ module.exports = function activate(ctx) {
     }
     if (s) {
       s.pushDirectMessage(state, mate, {
-        en: `The car vlog is blowing up! ${res.views.toLocaleString()} views already — we gotta run part 2 soon 🎥`,
-        ru: `Влог в тачке залетел! Уже ${res.views.toLocaleString()} просмотров — надо обязательно снять вторую часть 🎥`,
-        de: `Der Auto-Vlog geht ab! Schon ${res.views.toLocaleString()} Aufrufe 🎥`,
+        en: `The car vlog is blowing up! ${res.views.toLocaleString("en-US")} views already — we gotta run part 2 soon 🎥`,
+        ru: `Влог в тачке залетел! Уже ${res.views.toLocaleString("en-US")} просмотров — надо обязательно снять вторую часть 🎥`,
+        de: `Der Auto-Vlog geht ab! Schon ${res.views.toLocaleString("en-US")} Aufrufe 🎥`,
       });
     }
     return { ok: true, mate: mate.name, sponsorPlugged: pluggedSp?.brand || null, ...res };
@@ -498,7 +498,7 @@ module.exports = function activate(ctx) {
     const scale = scaleOf(state);
     const cash = Math.round((Number(ch.cash) || 0) * scale);
     if (cash < 0 && !ctx.career.money(cash, `Business decision (${vid}: ${ch.id})`, state)) {
-      return { ok: false, error: "money", message: tr({ en: `Need $${Math.abs(cash).toLocaleString()} for this option.`, ru: `Нужно $${Math.abs(cash).toLocaleString()} для этого решения.`, de: `Benötigt $${Math.abs(cash).toLocaleString()}.` }) };
+      return { ok: false, error: "money", message: tr({ en: `Need $${Math.abs(cash).toLocaleString("en-US")} for this option.`, ru: `Нужно $${Math.abs(cash).toLocaleString("en-US")} для этого решения.`, de: `Benötigt $${Math.abs(cash).toLocaleString("en-US")}.` }) };
     }
     if (cash > 0) ctx.career.money(cash, `Business payout (${vid}: ${ch.id})`, state);
     if (ch.roiMod) v.roiMod = M.r1(M.clamp((Number(v.roiMod) || 0) + ch.roiMod, -0.4, 0.9));
@@ -660,9 +660,9 @@ module.exports = function activate(ctx) {
     }
     ctx.career.news({
       headline: tr({
-        en: `${actorName} invests $${cost.toLocaleString()} into ${d.grants.nation} youth Rocket League${firstKid ? ` — ${firstKid.name} (${firstKid.rating} OVR) breaks out!` : ""}`,
-        ru: `${actorName} вложил $${cost.toLocaleString()} в молодёжный RL в ${d.grants.nation}${firstKid ? ` — засиял талант ${firstKid.name} (${firstKid.rating} OVR)!` : ""}`,
-        de: `${actorName} investiert $${cost.toLocaleString()} in die Jugend (${d.grants.nation})`,
+        en: `${actorName} invests $${cost.toLocaleString("en-US")} into ${d.grants.nation} youth Rocket League${firstKid ? ` — ${firstKid.name} (${firstKid.rating} OVR) breaks out!` : ""}`,
+        ru: `${actorName} вложил $${cost.toLocaleString("en-US")} в молодёжный RL в ${d.grants.nation}${firstKid ? ` — засиял талант ${firstKid.name} (${firstKid.rating} OVR)!` : ""}`,
+        de: `${actorName} investiert $${cost.toLocaleString("en-US")} in die Jugend (${d.grants.nation})`,
       }),
       category: "club",
       playerId: u ? u.id : undefined,

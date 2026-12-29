@@ -157,10 +157,79 @@ module.exports = function activate(ctx) {
     visible,
     badge: waiting,
     ingame: { sub: L("Öffnen, was du erspielt hast", "Open what you earned by playing"), icon: "star" },
-    render(el) {
-      el.append(ctx.ui.empty({ title: L("Drops", "Drops"), text: L("Drops öffnest du im neuen Menü von BoostHub.", "You open drops in BoostHub's new menu.") }));
-    },
+    render: classic,
   });
+
+  // (its pages stand in a root of their own, where the plugin's style sheet does not reach)
+  const OLD_LOOK = `
+.dr-tier-uncommon { --dr: #7fc4e8; } .dr-tier-rare { --dr: #5b8cff; } .dr-tier-very-rare { --dr: #a87bff; } .dr-tier-import { --dr: #ff6464; } .dr-tier-exotic { --dr: #f4d35e; } .dr-tier-black-market { --dr: #ff4fd8; }
+.dr-old { display: grid; gap: 16px; }
+.dr-old-row { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid rgba(146, 178, 208, .14); }
+.dr-old-row > div { grid-column: 2; } .dr-old-row b { display: block; color: var(--dr); } .dr-old-row small { opacity: .7; }
+.dr-old-row :is(.dr-box, .dr-pic) { grid-column: 1; width: 44px; height: 44px; display: grid; place-items: center; color: var(--dr); background: center / contain no-repeat; }
+.dr-old-row .dr-box svg { width: 34px; height: 34px; }`;
+
+  /** the classic menu's page: the same three parts under each other, opened without the show */
+  function classic(/** @type {any} */ el) {
+    const kit = ctx.ui.kit;
+    const root = h("div", { class: "dr-old" });
+    el.append(h("style", null, OLD_LOOK), root);
+    let v = null;
+    let busy = false;
+    /** the drop that was opened last, on top until the page is left */
+    let got = null;
+    const act = (/** @type {() => Promise<any>} */ fn) => async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        await fn();
+        await ctx.game.refresh();
+      } catch (e) {
+        ctx.ui.toast(e.message, "error");
+      }
+      busy = false;
+      await load();
+    };
+    const buy = (/** @type {any} */ x) =>
+      act(async () => {
+        const yes = await ctx.ui.choice({ title: DROP[x.grade], text: t(L("Für {price} Karrieregeld kaufen?", "Buy it for {price} of career money?"), { price: money(x.price) }), options: [{ label: L("Kaufen", "Buy"), value: true, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: false }] });
+        if (!yes) return;
+        await call("buy", { ...x, left: v.left });
+        ctx.ui.toast(L("Gekauft. Der Drop liegt bei deinen Drops.", "Bought. The drop is with your drops."), "success");
+      });
+    const chances = (/** @type {string} */ grade) => v.holds[grade].map((/** @type {any} */ x) => `${t(GRADE[x.grade])} ${percent(x.chance)}`).join(" · ");
+    const row = (/** @type {any} */ art, /** @type {string} */ grade, /** @type {any} */ title, /** @type {any} */ sub, /** @type {any} */ side) => h("div", { class: `dr-old-row dr-tier-${grade}` }, art, h("div", null, h("b", null, title), h("small", null, sub)), side);
+    const result = () => row(pic(got.item), got.grade, nameOf(got.item), `${t(GRADE[got.grade])} · ${slotName(got.item)} · ${got.twice ? (got.money ? t(L("Hattest du schon: {n} Karrieregeld dafür", "You already had it: {n} of career money for it"), { n: money(got.money) }) : t(L("Hattest du schon", "You already had it"))) : t(L("Neu in deinem Inventar", "New in your inventory"))}`, null);
+    function draw() {
+      if (!v) return;
+      const nodes = [
+        got ? kit.card({ title: DROP[got.drop], body: [result()] }) : null,
+        kit.card({
+          title: L("Deine Drops", "Your drops"),
+          chip: v.waiting.length ? String(v.waiting.length) : null,
+          body: v.waiting.length
+            ? v.waiting.slice(0, 30).map((/** @type {any} */ x) => row(box(x.grade), x.grade, t(DROP[x.grade]), `${t(FROM[x.from])} · ${chances(x.grade)}`, kit.button(L("Öffnen", "Open"), { key: "drops/old/open/" + x.id, kind: "primary", onClick: act(async () => (got = await call("open", { id: x.id }))) })))
+            : [h("p", null, t(L("Drops gibt es fürs Spielen in Rocket League. Sie warten hier, so lange du willst.", "You get drops for playing in Rocket League. They wait here for as long as you like.")))],
+        }),
+        v.shop.length
+          ? kit.card({
+              title: L("Shop", "Shop"),
+              body: [h("p", null, t(L("Du kannst {n} Drops pro Woche kaufen, diese Woche noch {left}.", "You can buy {n} drops a week, {left} more this week."), { n: v.perWeek, left: v.left })), ...v.shop.map((/** @type {any} */ x) => row(box(x.grade), x.grade, t(DROP[x.grade]), chances(x.grade), kit.button(money(x.price), { key: "drops/old/buy/" + x.grade, disabled: v.left < 1, onClick: buy(x) })))],
+            })
+          : null,
+        v.log.length ? kit.card({ title: L("Zuletzt", "Latest"), body: v.log.slice(0, 12).map((/** @type {any} */ x) => row(pic(x.item), x.grade, nameOf(x.item), `${t(GRADE[x.grade])} · ${slotName(x.item)}`, x.money ? money(x.money) : null)) }) : null,
+      ].filter(Boolean);
+      const put = () => root.replaceChildren(...nodes);
+      if (ctx.dom.keepFocus) ctx.dom.keepFocus(root, put);
+      else put();
+    }
+    async function load() {
+      await loadNames();
+      v = await ctx.invoke("view").catch((/** @type {any} */ e) => (ctx.log.warn("drops:", e), v));
+      draw();
+    }
+    load();
+  }
 
   ctx.ingame.page(PAGE, (ui) => {
     let timer = 0;

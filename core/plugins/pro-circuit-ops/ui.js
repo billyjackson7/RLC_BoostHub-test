@@ -116,7 +116,7 @@ module.exports = function activate(ctx) {
         : [
             d.clauses
               ? h("div", null,
-                  h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, tr({ en: "Buyout Clause", ru: "Сумма выкупа (Buyout)", de: "Ablösesumme" }))), h("div", { class: "mp-row-r mp-num" }, `$${Number(d.clauses.buyout).toLocaleString()}`)),
+                  h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, tr({ en: "Buyout Clause", ru: "Сумма выкупа (Buyout)", de: "Ablösesumme" }))), h("div", { class: "mp-row-r mp-num" }, `$${Number(d.clauses.buyout).toLocaleString("en-US")}`)),
                   h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, tr({ en: "Missed-LAN Exit", ru: "Уход при пропуске LAN", de: "LAN-Ausstieg" }))), h("div", { class: "mp-row-r" }, pill(d.clauses.missedLanExit ? "LAN EXIT ON" : "STANDARD", d.clauses.missedLanExit ? "emerald" : "gold")))
                 )
               : null,
@@ -171,7 +171,7 @@ module.exports = function activate(ctx) {
         d.orgCrisis && d.orgCrisis.stage === "delayed"
           ? [
               btn({ en: "Walk Out → Orgless Stack", ru: "Уйти трио в Orgless-стак", de: "Orgless-Stack gründen" }, () => run("orgCrisis", { choice: "orgless" }, { en: "Orgless stack formed!", ru: "Создан Orgless-стак!", de: "Orgless-Stack gegründet!" }), { kind: "gold", key: "ops/orgless" }),
-              btn({ en: "Sue Org (Recover Wages)", ru: "Подать в суд (вернуть ЗП)", de: "Verklagen" }, () => run("orgCrisis", { choice: "sue" }, (r) => ({ en: `Recovered $${Number(r?.recovery || 0).toLocaleString()} in unpaid wages!`, ru: `Отсужено $${Number(r?.recovery || 0).toLocaleString()} долгов по ЗП!`, de: "Gehalt eingeklagt!" })), { key: "ops/sue" }),
+              btn({ en: "Sue Org (Recover Wages)", ru: "Подать в суд (вернуть ЗП)", de: "Verklagen" }, () => run("orgCrisis", { choice: "sue" }, (r) => ({ en: `Recovered $${Number(r?.recovery || 0).toLocaleString("en-US")} in unpaid wages!`, ru: `Отсужено $${Number(r?.recovery || 0).toLocaleString("en-US")} долгов по ЗП!`, de: "Gehalt eingeklagt!" })), { key: "ops/sue" }),
               btn({ en: "Endure Delay", ru: "Перетерпеть задержку", de: "Aussitzen" }, () => run("orgCrisis", { choice: "endure" }, { en: "Endured wage delay.", ru: "Решили подождать выплату.", de: "Abgewartet." }), { key: "ops/endure" }),
             ]
           : null,
@@ -224,7 +224,7 @@ module.exports = function activate(ctx) {
                   ? [ui.line(tr({ en: "Sign with a Pro Club to negotiate buyout clauses, Missed-LAN exit clauses, and 1-split loans.", ru: "Подпиши контракт с про-клубом, чтобы настраивать выкуп, клаусулы и аренду.", de: "Unterschreibe bei einem Pro-Club für Vertragsklauseln." }), "dim")]
                   : [
                       ui.kv([
-                        [tr({ en: "Buyout", ru: "Сумма выкупа", de: "Ablöse" }), v.clauses ? `$${Number(v.clauses.buyout).toLocaleString()}` : "—"],
+                        [tr({ en: "Buyout", ru: "Сумма выкупа", de: "Ablöse" }), v.clauses ? `$${Number(v.clauses.buyout).toLocaleString("en-US")}` : "—"],
                         [tr({ en: "Prize Split", ru: "Доля призовых", de: "Preisgeld-Anteil" }), v.clauses ? `${v.clauses.prizeSplit}%` : "90%"],
                         [tr({ en: "Missed-LAN Exit", ru: "Уход без LAN", de: "LAN-Ausstieg" }), v.clauses?.missedLanExit ? "ON" : "OFF", v.clauses?.missedLanExit ? "good" : ""],
                         [tr({ en: "Loan Status", ru: "Аренда", de: "Leihe" }), v.loan ? `${v.loan.toTeamName} (${v.loan.until})` : "—"],
@@ -334,7 +334,7 @@ module.exports = function activate(ctx) {
                 v.orgCrisis && v.orgCrisis.stage === "delayed"
                   ? [
                       ui.row({ key: "ig-ops/orgless", title: tr({ en: "Walk Out → Orgless Stack", ru: "Уйти трио в Orgless-стак", de: "Orgless-Stack gründen" }), sub: tr({ en: "Keep your RLCS slot as an independent stack", ru: "Сохранить слот RLCS как независимый стак", de: "RLCS-Slot behalten" }), side: "WALK OUT", run: () => igAct(page, "orgCrisis", { choice: "orgless" }, { en: "Orgless stack formed!", ru: "Orgless-стак создан!", de: "Orgless-Stack gegründet!" }) }),
-                      ui.row({ key: "ig-ops/sue", title: tr({ en: "Sue Org (Recover Wages)", ru: "Подать в суд (вернуть ЗП)", de: "Org verklagen" }), sub: tr({ en: "Legally recover delayed salary", ru: "Отсудить задержанную зарплату", de: "Gehalt einklagen" }), side: "SUE", run: () => igAct(page, "orgCrisis", { choice: "sue" }, (r) => ({ en: `Recovered $${Number(r?.recovery || 0).toLocaleString()} in wages!`, ru: `Отсужено $${Number(r?.recovery || 0).toLocaleString()} долгов по ЗП!`, de: "Gehalt eingeklagt!" })) }),
+                      ui.row({ key: "ig-ops/sue", title: tr({ en: "Sue Org (Recover Wages)", ru: "Подать в суд (вернуть ЗП)", de: "Org verklagen" }), sub: tr({ en: "Legally recover delayed salary", ru: "Отсудить задержанную зарплату", de: "Gehalt einklagen" }), side: "SUE", run: () => igAct(page, "orgCrisis", { choice: "sue" }, (r) => ({ en: `Recovered $${Number(r?.recovery || 0).toLocaleString("en-US")} in wages!`, ru: `Отсужено $${Number(r?.recovery || 0).toLocaleString("en-US")} долгов по ЗП!`, de: "Gehalt eingeklagt!" })) }),
                       ui.row({ key: "ig-ops/endure", title: tr({ en: "Endure Delay", ru: "Перетерпеть задержку", de: "Aussitzen" }), sub: tr({ en: "Wait for org stabilization", ru: "Подождать стабилизации клуба", de: "Abwarten" }), side: "WAIT", run: () => igAct(page, "orgCrisis", { choice: "endure" }, { en: "Endured delay.", ru: "Решили подождать выплату.", de: "Abgewartet." }) }),
                     ]
                   : null,

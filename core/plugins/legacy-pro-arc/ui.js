@@ -53,13 +53,14 @@ module.exports = function activate(ctx) {
     if (r.decision === "declined") return { en: "Festival invite declined (zero penalty).", ru: "Приглашение отклонено без штрафов.", de: "Einladung ohne Strafe abgelehnt." };
     const status = r.won ? tr({ en: "Won", ru: "Победа", de: "Sieg" }) : tr({ en: "Finished", ru: "Итог", de: "Ergebnis" });
     return {
-      en: `${status} ${r.score || ""}! +$${Number(r.prizeWon || 0).toLocaleString()} · +${Number(r.followersWon || 0).toLocaleString()} fans`,
-      ru: `${status} ${r.score || ""}! +$${Number(r.prizeWon || 0).toLocaleString()} · +${Number(r.followersWon || 0).toLocaleString()} фанов`,
-      de: `${status} ${r.score || ""}! +$${Number(r.prizeWon || 0).toLocaleString()} · +${Number(r.followersWon || 0).toLocaleString()} Fans`,
+      en: `${status} ${r.score || ""}! +$${Number(r.prizeWon || 0).toLocaleString("en-US")} · +${Number(r.followersWon || 0).toLocaleString("en-US")} fans`,
+      ru: `${status} ${r.score || ""}! +$${Number(r.prizeWon || 0).toLocaleString("en-US")} · +${Number(r.followersWon || 0).toLocaleString("en-US")} фанов`,
+      de: `${status} ${r.score || ""}! +$${Number(r.prizeWon || 0).toLocaleString("en-US")} · +${Number(r.followersWon || 0).toLocaleString("en-US")} Fans`,
     };
   };
 
-  async function renderLegacy(el) {
+  /** the window's pages: each tab has its own two cards @param {any} el @param {"goat" | "life" | "synergy"} part */
+  async function renderLegacy(el, part) {
     const d = await ctx.invoke("view").catch(() => null);
     if (!d || !d.active) {
       el.replaceChildren(h("div", { class: "mp-card" }, h("p", { class: "mp-sub" }, tr({ en: "Load a career to view Legacy & GOAT Race.", ru: "Открой карьеру для просмотра Наследия и GOAT.", de: "Karriere laden für Legacy." }))));
@@ -71,7 +72,7 @@ module.exports = function activate(ctx) {
         await syncGame();
         const out = typeof msg === "function" ? msg(r) : msg;
         if (ctx.ui.toast && out) ctx.ui.toast(tr(out), "success");
-        renderLegacy(el);
+        renderLegacy(el, part);
       } else if (ctx.ui.toast) ctx.ui.toast(r?.message || tr({ en: "Unavailable", ru: "Недоступно", de: "Nicht verfügbar" }), "error");
     };
 
@@ -104,7 +105,7 @@ module.exports = function activate(ctx) {
       h("div", { class: "mp-card-h" }, h("h3", null, tr({ en: "Playstyle Synergy & Scene Influence", ru: "Синергия плейстайлов и Влияние", de: "Spielstil-Synergie & Einfluss" })), pill(`INFLUENCE ${d.influence.score}/100`, "cyan")),
       h("div", { class: "mp-row" }, h("div", { class: "mp-row-l" }, h("b", null, tr(d.synergy.label)), h("span", null, tr(d.synergy.note))), h("div", { class: "mp-row-r" }, pill(`${d.synergy.ratingDelta >= 0 ? "+" : ""}${d.synergy.ratingDelta} OVR`, d.synergy.ratingDelta >= 0 ? "emerald" : "crimson"))),
       h("div", { class: "mp-actions" },
-        btn({ en: "Publish !camera & Car Preset", ru: "Выложить !camera и пресет тачки", de: "!camera & Preset teilen" }, () => run("publishSettings", {}, (r) => ({ en: `Settings published! +${Number(r.followersGained || 0).toLocaleString()} fans`, ru: `Настройки выложены! +${Number(r.followersGained || 0).toLocaleString()} фанов`, de: "Preset veröffentlicht!" })), { kind: "gold", key: "leg/settings" }),
+        btn({ en: "Publish !camera & Car Preset", ru: "Выложить !camera и пресет тачки", de: "!camera & Preset teilen" }, () => run("publishSettings", {}, (r) => ({ en: `Settings published! +${Number(r.followersGained || 0).toLocaleString("en-US")} fans`, ru: `Настройки выложены! +${Number(r.followersGained || 0).toLocaleString("en-US")} фанов`, de: "Preset veröffentlicht!" })), { kind: "gold", key: "leg/settings" }),
         btn({ en: "Retrain → Playmaker", ru: "Переобучиться → Playmaker", de: "Umschulen → Playmaker" }, () => run("retrain", { style: "playmaker" }, { en: "3-week retraining to Playmaker started!", ru: "3-недельная переквалификация в Playmaker запущена!", de: "Umschulung gestartet!" }), { key: "leg/ret-pm" }),
         btn({ en: "Retrain → Positional", ru: "Переобучиться → Positional", de: "Umschulen → Positional" }, () => run("retrain", { style: "positional" }, { en: "3-week retraining to Positional started!", ru: "3-недельная переквалификация в Positional запущена!", de: "Umschulung gestartet!" }), { key: "leg/ret-pos" })
       )
@@ -128,7 +129,7 @@ module.exports = function activate(ctx) {
         : null,
       ...d.festivals.map((f) =>
         h("div", { class: "mp-row" },
-          h("div", { class: "mp-row-l" }, h("b", null, tr(f.label)), h("span", null, f.eligible ? `$${(f.scaledPrize || f.prize).toLocaleString()} · +${f.followers.toLocaleString()} fans` : f.reason)),
+          h("div", { class: "mp-row-l" }, h("b", null, tr(f.label)), h("span", null, f.eligible ? `$${(f.scaledPrize || f.prize).toLocaleString("en-US")} · +${f.followers.toLocaleString("en-US")} fans` : f.reason)),
           h("div", { class: "mp-row-r" },
             btn({ en: "Play RL", ru: "Играть RL", de: "RL spielen" }, () => run("festival", { offerId: f.id, decision: "accept", how: "rl" }, festToast), { kind: "gold", key: `leg/frl/${f.id}`, disabled: !d.offSeason?.open || !f.eligible }),
             btn({ en: "Sim", ru: "Сим", de: "Sim" }, () => run("festival", { offerId: f.id, decision: "accept", how: "sim" }, festToast), { key: `leg/fsim/${f.id}`, disabled: !d.offSeason?.open || !f.eligible })
@@ -151,7 +152,7 @@ module.exports = function activate(ctx) {
       )
     );
 
-    swap(el, h("div", { class: "mp-page" }, h("div", { class: "mp-grid-2" }, goatCard, hypeCard), h("div", { class: "mp-grid-2" }, synCard, arcCard)));
+    swap(el, h("div", { class: "mp-page" }, part === "goat" ? h("div", { class: "mp-grid-2" }, goatCard, hypeCard) : part === "synergy" ? synCard : arcCard));
   }
 
   // 1) Career -> Legacy & GOAT (GOAT Hall of Fame + Hype Cycle + Public Guarantees — ZERO phantom badge!)
@@ -162,7 +163,7 @@ module.exports = function activate(ctx) {
     visible: hasCareer,
     badge: () => 0,
     ingame: { group: "career", sub: { en: "All-Time GOAT Race, Pre-Match Hype & Public Guarantees", ru: "Зал Славы GOAT, раскрутка матчей и публичные гарантии", de: "GOAT-Index, Hype & Versprechen" } },
-    render: renderLegacy,
+    render: (/** @type {any} */ el) => renderLegacy(el, "goat"),
   });
 
   // 2) Career -> School & Off-Season (Dedicated tab for School/Uni, Off-Season Festivals & Last Dance!)
@@ -173,7 +174,7 @@ module.exports = function activate(ctx) {
     visible: hasCareer,
     badge: () => Number(ctx.snapshot()?.lifeAlerts) || 0,
     ingame: { group: "career", sub: { en: "School / Uni Balance, Off-Season Festivals & The Last Dance", ru: "Учёба, межсезонные фестивали и «Последний танец»", de: "Schule, Off-Season Festivals & Last Dance" } },
-    render: renderLegacy,
+    render: (/** @type {any} */ el) => renderLegacy(el, "life"),
   });
 
   // 3) Team -> Synergy & Influence (Lives inside the TEAM tab where it belongs!)
@@ -184,7 +185,7 @@ module.exports = function activate(ctx) {
     visible: hasCareer,
     badge: () => 0,
     ingame: { group: "team", sub: { en: "Trio Playstyle Synergy, 3-Week Retraining & !camera Influence", ru: "Синергия плейстайлов состава, переобучение и влияние !camera", de: "Spielstil-Synergie, Umschulung & Einfluss" } },
-    render: renderLegacy,
+    render: (/** @type {any} */ el) => renderLegacy(el, "synergy"),
   });
 
   // In-Game Page 1: Legacy & GOAT (GOAT Hall of Fame + Hype + Public Guarantees — fixed #NaN, anti-spam, scaled rewards!)
@@ -274,11 +275,11 @@ module.exports = function activate(ctx) {
                       sub: g.locked
                         ? tr({ en: "Requires an active Pro Club contract", ru: "Требуется контракт с про-клубом", de: "Pro-Club-Vertrag erforderlich" })
                         : g.gentleFail
-                          ? tr({ en: `Win: +${g.fameReward.toLocaleString()} fans · Miss: fans laugh it off (rookie ambition)`, ru: `Победа: +${g.fameReward.toLocaleString()} фанов · Провал: комьюнити просто улыбнётся (амбиции новичка)`, de: `Sieg: +${g.fameReward.toLocaleString()} Fans · Rookie-Ambiton` })
-                          : tr({ en: `Win: +${g.fameReward.toLocaleString()} fans & +${g.trustReward} Trust · Fail: ${g.failTrust || -7} Trust`, ru: `Победа: +${g.fameReward.toLocaleString()} фанов и +${g.trustReward} доверия · Провал: ${g.failTrust || -7}`, de: `Sieg: +${g.fameReward.toLocaleString()} Fans` }),
+                          ? tr({ en: `Win: +${g.fameReward.toLocaleString("en-US")} fans · Miss: fans laugh it off (rookie ambition)`, ru: `Победа: +${g.fameReward.toLocaleString("en-US")} фанов · Провал: комьюнити просто улыбнётся (амбиции новичка)`, de: `Sieg: +${g.fameReward.toLocaleString("en-US")} Fans · Rookie-Ambiton` })
+                          : tr({ en: `Win: +${g.fameReward.toLocaleString("en-US")} fans & +${g.trustReward} Trust · Fail: ${g.failTrust || -7} Trust`, ru: `Победа: +${g.fameReward.toLocaleString("en-US")} фанов и +${g.trustReward} доверия · Провал: ${g.failTrust || -7}`, de: `Sieg: +${g.fameReward.toLocaleString("en-US")} Fans` }),
                       side: g.locked ? tr({ en: "CLUB", ru: "КЛУБ", de: "CLUB" }) : `${fmtK(g.fameReward)} FANS`,
                       off: !!g.locked,
-                      run: () => igAct(page, "guarantee", { id: g.id }, { en: `Public guarantee posted on Y! Keep it to earn +${g.fameReward.toLocaleString()} fans.`, ru: `Публичная гарантия выложена на Y! Выполни её ради +${g.fameReward.toLocaleString()} фанов.`, de: "Versprechen gepostet!" }),
+                      run: () => igAct(page, "guarantee", { id: g.id }, { en: `Public guarantee posted on Y! Keep it to earn +${g.fameReward.toLocaleString("en-US")} fans.`, ru: `Публичная гарантия выложена на Y! Выполни её ради +${g.fameReward.toLocaleString("en-US")} фанов.`, de: "Versprechen gepostet!" }),
                     })
                   )
             ),
@@ -390,7 +391,7 @@ module.exports = function activate(ctx) {
           art: h("span", { class: "lpa-rank", style: { background: `linear-gradient(145deg, ${festColors[f.id] || "#38bdf8"}, rgba(12,16,24,.9))`, color: "#fff" } }, festTag[f.id] || "CUP"),
           title: tr(f.label),
           lines: [
-            f.eligible ? `$${(f.scaledPrize || f.prize).toLocaleString()} · +${f.followers.toLocaleString()} ${tr({ en: "fans", ru: "фанов", de: "Fans" })}` : f.reason,
+            f.eligible ? `$${(f.scaledPrize || f.prize).toLocaleString("en-US")} · +${f.followers.toLocaleString("en-US")} ${tr({ en: "fans", ru: "фанов", de: "Fans" })}` : f.reason,
             off.open ? tr({ en: "Playable in Rocket League or Sim", ru: "Можно сыграть в RL или симулировать", de: "In RL spielbar oder simulierbar" }) : tr({ en: "Opens during schedule breaks / off-season", ru: "Открывается в паузах / межсезонье", de: "Öffnet in der Off-Season" }),
           ],
           side: off.open && f.eligible ? tr({ en: "OPEN", ru: "ОТКРЫТО", de: "OFFEN" }) : tr({ en: "LOCKED", ru: "ЗАКРЫТО", de: "GESPERRT" }),
@@ -402,8 +403,8 @@ module.exports = function activate(ctx) {
               tr(f.label),
               ui.line(off.open ? (off.label || tr({ en: "Off-Season Window Open!", ru: "Окно межсезонья открыто!", de: "Off-Season offen!" })) : (off.reason || tr({ en: "Active RLCS season — wait for break.", ru: "Идёт активный сезон RLCS.", de: "Aktive Saison." })), off.open ? "g-up" : "g-warn"),
               ui.kv([
-                [tr({ en: "Winner Prize", ru: "Приз за победу", de: "Preisgeld" }), `$${(f.scaledPrize || f.prize).toLocaleString()}`, "good"],
-                [tr({ en: "Follower Gain", ru: "Прирост фанатов", de: "Follower" }), `+${f.followers.toLocaleString()}`],
+                [tr({ en: "Winner Prize", ru: "Приз за победу", de: "Preisgeld" }), `$${(f.scaledPrize || f.prize).toLocaleString("en-US")}`, "good"],
+                [tr({ en: "Follower Gain", ru: "Прирост фанатов", de: "Follower" }), `+${f.followers.toLocaleString("en-US")}`],
                 [tr({ en: "Format", ru: "Формат", de: "Format" }), f.heatseeker ? "2v2 Heatseeker" : f.id === "charity_2v2" ? "2v2 Charity Mix" : "Showmatch Showcase"],
               ]),
               !f.eligible ? ui.inset(ui.line(f.reason, "dim")) : null,
@@ -422,7 +423,7 @@ module.exports = function activate(ctx) {
                   tr({ en: "Last Festival Result", ru: "Прошлый фестиваль", de: "Letztes Ergebnis" }),
                   ui.kv([
                     [tr(v.lastFestivalResult.label), v.lastFestivalResult.score, v.lastFestivalResult.won ? "good" : "bad"],
-                    [tr({ en: "Earned", ru: "Заработано", de: "Gewinn" }), `+$${Number(v.lastFestivalResult.prizeWon || 0).toLocaleString()} · +${Number(v.lastFestivalResult.followersWon || 0).toLocaleString()} fans`],
+                    [tr({ en: "Earned", ru: "Заработано", de: "Gewinn" }), `+$${Number(v.lastFestivalResult.prizeWon || 0).toLocaleString("en-US")} · +${Number(v.lastFestivalResult.followersWon || 0).toLocaleString("en-US")} fans`],
                   ])
                 )
               : null,
@@ -492,7 +493,7 @@ module.exports = function activate(ctx) {
                 title: tr({ en: "Publish !camera & Car Preset", ru: "Выложить !camera и пресет машины", de: "!camera & Preset teilen" }),
                 sub: tr({ en: "Unlocks at 76+ OVR, 5K+ fans, or Pro Club (14-day cooldown)", ru: "Открывается с 76+ OVR, 5K+ фанов или в про-клубе (КД 14 дн.)", de: "Ab 76+ OVR, 5K+ Fans oder Pro-Club" }),
                 side: camFormat.toUpperCase(),
-                run: () => igAct(page, "publishSettings", { format: camFormat }, (r) => ({ en: `Settings published! +${Number(r?.followersGained || 0).toLocaleString()} fans`, ru: `Настройки выложены! +${Number(r?.followersGained || 0).toLocaleString()} фанов`, de: "Preset geteilt!" })),
+                run: () => igAct(page, "publishSettings", { format: camFormat }, (r) => ({ en: `Settings published! +${Number(r?.followersGained || 0).toLocaleString("en-US")} fans`, ru: `Настройки выложены! +${Number(r?.followersGained || 0).toLocaleString("en-US")} фанов`, de: "Preset geteilt!" })),
               })
             ),
           ],

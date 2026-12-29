@@ -19,7 +19,7 @@ module.exports = function activate(ctx) {
           const r = await ctx.invoke(action, payload);
           return r && r.ok === false ? { error: r.message || r.error } : r;
         }, okMsg ? tr(okMsg) : null);
-  const fmtMoney = (/** @type {number} */ n) => `$${Math.round(Number(n) || 0).toLocaleString()}`;
+  const fmtMoney = (/** @type {number} */ n) => `$${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
 
   // Bespoke Luxury Atelier & Trophy Museum Broadcast OS styles
   ctx.ingame.addStyle(`
@@ -396,7 +396,7 @@ module.exports = function activate(ctx) {
                     title: tr(gt.label),
                     sub: tr(gt.desc || { en: `+${gt.points} PTS · Spawns protégés & +fans`, ru: `+${gt.points} очк. · Выпускает талантов и +фаны`, de: `+${gt.points} Pkt` }),
                     side: fmtMoney(gt.cost * v.scale),
-                    run: () => igAct(page, "fundGrant", { tierId: gt.id }, (r) => `${tr({ en: "Funded!", ru: "Оплачено!", de: "Gefördert!" })} +${Number(r?.fanGain || 0).toLocaleString()} fans${r?.graduates?.[0] ? ` · ${r.graduates[0].name} (${r.graduates[0].rating} OVR) scouted!` : ""}`),
+                    run: () => igAct(page, "fundGrant", { tierId: gt.id }, (r) => `${tr({ en: "Funded!", ru: "Оплачено!", de: "Gefördert!" })} +${Number(r?.fanGain || 0).toLocaleString("en-US")} fans${r?.graduates?.[0] ? ` · ${r.graduates[0].name} (${r.graduates[0].rating} OVR) scouted!` : ""}`),
                   })
                 )
               ),
@@ -500,7 +500,7 @@ module.exports = function activate(ctx) {
                         key: `ig-lp/ed/${ch.id}`,
                         first: idx === 0,
                         title: tr(ch.label),
-                        sub: `${ch.chem ? `+${ch.chem} Chem · ` : ""}${ch.form ? `${ch.form > 0 ? "+" : ""}${ch.form} Form · ` : ""}${ch.fans ? `+${ch.fans} fans` : ""}`,
+                        sub: [ch.chem ? `+${ch.chem} Chem` : "", ch.form ? `${ch.form > 0 ? "+" : ""}${ch.form} Form` : "", ch.fans ? `+${ch.fans} fans` : ""].filter(Boolean).join(" · "),
                         side: "PICK",
                         run: () => igAct(page, "eventDilemma", { choiceId: ch.id }, { en: "Mid-night choice resolved!", ru: "Ночное решение принято!", de: "Entscheidung getroffen!" }),
                       })
@@ -596,7 +596,7 @@ module.exports = function activate(ctx) {
                   title: tr({ en: "Film & Publish Car Vlog", ru: "Снять и выложить авто-влог", de: "Auto-Vlog drehen" }),
                   sub: tr((v.vlogConcepts || []).find((x) => x.id === vlogConcept)?.desc || { en: "+Views, +Fans, Y reply & Boostcord DM", ru: "+Просмотры, +Фаны, ответ в Y и Boostcord", de: "+Aufrufe & Fans" }),
                   side: "FILM",
-                  run: () => igAct(page, "carVlog", { mateId: pickedMate?.id, concept: vlogConcept, plugSponsor: vlogPlugSponsor && !!activeSp, sponsorId: activeSp?.id }, (r) => `${r?.views?.toLocaleString() || 0} views · +$${Number(r?.revenue || 0).toLocaleString()}`),
+                  run: () => igAct(page, "carVlog", { mateId: pickedMate?.id, concept: vlogConcept, plugSponsor: vlogPlugSponsor && !!activeSp, sponsorId: activeSp?.id }, (r) => `${r?.views?.toLocaleString("en-US") || 0} views · +$${Number(r?.revenue || 0).toLocaleString("en-US")}`),
                 })
               ),
               ui.panel(

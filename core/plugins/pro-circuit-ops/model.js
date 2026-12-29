@@ -88,6 +88,13 @@ function analyzeGameTelemetry(/** @type {{ ourGoals: number, oppGoals: number, o
     });
     recommended = "aggressive_demos";
   }
+  if (!findings.length && (g.ourGoals || 0) - (g.oppGoals || 0) >= 3) {
+    findings.push({
+      en: `Clear win (${g.ourGoals}-${g.oppGoals}). Keep the passing game going, they will press harder now.`,
+      ru: `Уверенная победа (${g.ourGoals}–${g.oppGoals}). Продолжаем играть в пас, теперь они будут давить сильнее.`,
+      de: `Klarer Sieg (${g.ourGoals}:${g.oppGoals}). Weiter passen, jetzt werden sie mehr Druck machen.`,
+    });
+  }
   if (!findings.length) {
     findings.push({
       en: `Tight game (${g.ourGoals}-${g.oppGoals}). Controlling mid-boosts will tilt the next map.`,

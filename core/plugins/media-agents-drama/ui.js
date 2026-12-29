@@ -22,7 +22,7 @@ module.exports = function activate(ctx) {
           return r && r.ok === false ? { error: r.message || r.error } : r;
         }, okMsg ? tr(okMsg) : null);
 
-  const fmtMoney = (/** @type {number} */ n) => `$${Math.round(Number(n) || 0).toLocaleString()}`;
+  const fmtMoney = (/** @type {number} */ n) => `$${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
   const fmtK = (/** @type {number} */ n) => {
     const v = Math.round(Number(n) || 0);
     return Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, "")}K` : String(v);
@@ -32,7 +32,7 @@ module.exports = function activate(ctx) {
     const rel = Number(a.relShift) || 0;
     const relPart = rel ? ` · ${rel > 0 ? "+" : ""}${rel} ${tr({ en: "pro relations", ru: "отн. с про", de: "Pro-Beziehungen" })}` : "";
     const spicyPart = a.spicy ? ` · ${tr({ en: "Viral clip", ru: "Вирусный клип", de: "Viraler Clip" })}` : "";
-    return `+${fame.toLocaleString()} ${tr({ en: "fans", ru: "фанатов", de: "Fans" })}${relPart}${spicyPart}`;
+    return `+${fame.toLocaleString("en-US")} ${tr({ en: "fans", ru: "фанатов", de: "Fans" })}${relPart}${spicyPart}`;
   };
   const podcastSide = (/** @type {any} */ a) => `+${fmtK(a.scaledFame ?? a.fame)} ${tr({ en: "FANS", ru: "ФАН.", de: "FANS" })}`;
 
@@ -176,7 +176,7 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "mp-row" },
-          h("div", { class: "mp-row-l" }, h("b", null, `${ag.name} · ${tr(ag.label)}`), h("span", null, ag.eligible ? tr(ag.desc) : `${tr({ en: "Locked: needs", ru: "Закрыто: нужно", de: "Gesperrt:" })} ${ag.minOvr}+ OVR / ${ag.minFollowers.toLocaleString()}+ fans`)),
+          h("div", { class: "mp-row-l" }, h("b", null, `${ag.name} · ${tr(ag.label)}`), h("span", null, ag.eligible ? tr(ag.desc) : `${tr({ en: "Locked: needs", ru: "Закрыто: нужно", de: "Gesperrt:" })} ${ag.minOvr}+ OVR / ${ag.minFollowers.toLocaleString("en-US")}+ fans`)),
           h("div", { class: "mp-row-r" },
             ag.current
               ? btn({ en: "Part Ways", ru: "Уволить", de: "Trennen" }, () => run("fireAgent", {}, { en: "Now self-represented.", ru: "Теперь без агента.", de: "Ohne Agent." }), { kind: "danger", key: `mad/fire/${ag.id}` })
@@ -242,7 +242,7 @@ module.exports = function activate(ctx) {
               ? `${tr({ en: "ACTIVE", ru: "АКТИВЕН", de: "AKTIV" })} · ${fmtMoney(b.activeDeal.weeklyPay)}/wk · ${tr({ en: "until", ru: "до", de: "bis" })} ${b.activeDeal.endDate}`
               : b.eligible
                 ? `${fmtMoney(b.estWeekly)}/wk · ${tr({ en: "Bonus", ru: "Бонус", de: "Bonus" })} ${fmtMoney(b.signingBonus)}`
-                : `${tr({ en: "Locked: needs", ru: "Закрыто: нужно", de: "Gesperrt:" })} ${b.minFollowers.toLocaleString()}+ fans / ${b.minOvr}+ OVR`)
+                : `${tr({ en: "Locked: needs", ru: "Закрыто: нужно", de: "Gesperrt:" })} ${b.minFollowers.toLocaleString("en-US")}+ fans / ${b.minOvr}+ OVR`)
           ),
           h(
             "div",
@@ -269,13 +269,13 @@ module.exports = function activate(ctx) {
       onAir && activeQ
         ? [
             h("p", { class: "mp-sub" }, `${d.podcast.showName} (${d.podcast.qIndex + 1}/${d.podcastQuestions.length}): ${tr(activeQ.q)}`),
-            h("div", { class: "mp-actions" }, ...activeQ.answers.map((a) => btn(`${tr(a.label)} (${podcastSide(a)})`, () => run("podcast", { answerId: a.id }, (r) => `+${(r.fameGained || 0).toLocaleString()} fans`), { key: `mad/pod/${a.id}` }))),
+            h("div", { class: "mp-actions" }, ...activeQ.answers.map((a) => btn(`${tr(a.label)} (${podcastSide(a)})`, () => run("podcast", { answerId: a.id }, (r) => `+${(r.fameGained || 0).toLocaleString("en-US")} fans`), { key: `mad/pod/${a.id}` }))),
           ]
         : d.podcastEligibility.ok
           ? h("div", { class: "mp-actions" }, ...d.podcastShows.map((sh) => btn({ en: `Go On ${sh.name}`, ru: `Эфир: ${sh.name}`, de: sh.name }, () => run("requestPodcast", { showId: sh.id }, { en: `Live on ${sh.name}!`, ru: `Ты в эфире ${sh.name}!`, de: `Live bei ${sh.name}!` }), { kind: "gold", disabled: d.podcastWait > 0, key: `mad/req/${sh.id}` })))
           : h("p", { class: "mp-sub" }, tr({ en: "OFF AIR — Pro podcasts only invite players with 78+ OVR, 20K+ fans, or a Pro Club (74+ OVR).", ru: "НЕ В ЭФИРЕ — на про-подкасты зовут только игроков с 78+ OVR, 20K+ фанов или контрактом в про-клубе.", de: "OFF AIR – Podcasts laden nur ab 78+ OVR, 20K+ Fans oder Pro-Club ein." })),
       h("div", { class: "mp-actions", style: "margin-top:10px" },
-        btn({ en: "Plant Managed Leak", ru: "Управляемый слив", de: "Gezielter Leak" }, () => run("rumorAction", { action: "managed_leak" }, (r) => r.wageRaise ? `+$${r.wageRaise.toLocaleString()} wage!` : `+${(r.hypeFans || 0).toLocaleString()} fans!`), { kind: "gold", disabled: !d.canManagedLeak, key: "mad/leak" }),
+        btn({ en: "Plant Managed Leak", ru: "Управляемый слив", de: "Gezielter Leak" }, () => run("rumorAction", { action: "managed_leak" }, (r) => r.wageRaise ? `+$${r.wageRaise.toLocaleString("en-US")} wage!` : `+${(r.hypeFans || 0).toLocaleString("en-US")} fans!`), { kind: "gold", disabled: !d.canManagedLeak, key: "mad/leak" }),
         btn({ en: "Publish TwitLonger", ru: "Опубликовать TwitLonger", de: "TwitLonger posten" }, () => run("twitlonger", { theses: ["thank_fans"], targetName: d.twitLongerEligibility.targets[0]?.name }, { en: "TwitLonger published!", ru: "TwitLonger опубликован!", de: "TwitLonger online!" }), { disabled: !d.twitLongerEligibility.ok, key: "mad/tl" })
       )
     );
@@ -296,7 +296,7 @@ module.exports = function activate(ctx) {
             h("span", null, !it.eligible
               ? it.lockReason === "no-club"
                 ? tr({ en: "Locked: requires Pro Club contract", ru: "Закрыто: нужен контракт с клубом", de: "Gesperrt: Pro-Club nötig" })
-                : `${tr({ en: "Locked: needs", ru: "Закрыто: нужно", de: "Gesperrt:" })} ${it.ovrNeed}+ OVR & ${it.folNeed.toLocaleString()}+ fans`
+                : `${tr({ en: "Locked: needs", ru: "Закрыто: нужно", de: "Gesperrt:" })} ${it.ovrNeed}+ OVR & ${it.folNeed.toLocaleString("en-US")}+ fans`
               : d.merchWait > 0
                 ? tr({ en: `Cooldown: next drop ready in ${d.merchWait} day(s)`, ru: `Кулдаун: следующий дроп через ${d.merchWait} дн.`, de: `Abklingzeit: ${d.merchWait} Tag(e)` })
                 : `${tr({ en: "Est.", ru: "Прогноз", de: "Schätzung" })}: ${it.preview250.sold}/250 · ${it.preview250.net >= 0 ? "+" : ""}${fmtMoney(it.preview250.net)}`)
@@ -459,7 +459,7 @@ module.exports = function activate(ctx) {
                 !b.eligible && !active
                   ? [
                       ui.inset(tr({ en: `${b.brand} only signs players with real reach or pro-level OVR — build your name first!`, ru: `${b.brand} не подписывают неизвестных игроков — сначала подними OVR или аудиторию!`, de: `${b.brand} verpflichtet nur bekannte Spieler.` })),
-                      ui.meter(tr({ en: "Followers needed", ru: "Фанаты", de: "Follower" }), b.folPct, `${prof.followers.toLocaleString()} / ${b.minFollowers.toLocaleString()}`),
+                      ui.meter(tr({ en: "Followers needed", ru: "Фанаты", de: "Follower" }), b.folPct, `${prof.followers.toLocaleString("en-US")} / ${b.minFollowers.toLocaleString("en-US")}`),
                       ui.meter(tr({ en: "Or OVR needed", ru: "Или рейтинг OVR", de: "Oder OVR" }), b.ovrPct, `${prof.ovr} / ${b.minOvr} OVR`),
                     ]
                   : null,
@@ -537,7 +537,7 @@ module.exports = function activate(ctx) {
                   title: tr(a.label),
                   sub: podcastSub(a),
                   side: podcastSide(a),
-                  run: () => igAct(page, "podcast", { answerId: a.id }, (r) => `${r.episodeDone ? tr({ en: "Episode wrapped!", ru: "Выпуск завершён!", de: "Folge beendet!" }) : tr({ en: "Clipped live!", ru: "Цитата в эфире!", de: "Live geclippt!" })} +${(r.fameGained || 0).toLocaleString()} ${tr({ en: "fans", ru: "фанов", de: "Fans" })}`),
+                  run: () => igAct(page, "podcast", { answerId: a.id }, (r) => `${r.episodeDone ? tr({ en: "Episode wrapped!", ru: "Выпуск завершён!", de: "Folge beendet!" }) : tr({ en: "Clipped live!", ru: "Цитата в эфире!", de: "Live geclippt!" })} +${(r.fameGained || 0).toLocaleString("en-US")} ${tr({ en: "fans", ru: "фанов", de: "Fans" })}`),
                 })
               )
             )
@@ -575,7 +575,7 @@ module.exports = function activate(ctx) {
                   ui.line(tr({ en: "Major RLCS podcasts (Chalked Cast, First Touch, Rizzo Show) don't invite unknown rookies yet.", ru: "Крупные подкасты RLCS (Chalked Cast, First Touch, Rizzo Show) пока не зовут неизвестных новичков.", de: "Grosse RLCS-Podcasts laden noch keine unbekannten Rookies ein." })),
                   ui.line(tr({ en: "Reach 78+ OVR (even as an unsigned ranked demon!), 20,000+ fans, or sign a Pro Club (74+ OVR).", ru: "Подними OVR до 78+ (даже без клуба!), набери 20 000+ фанатов или попади в про-клуб (74+ OVR).", de: "Erreiche 78+ OVR, 20.000+ Fans oder einen Pro-Club (74+ OVR)." }), "dim"),
                   ui.meter(tr({ en: "Pro Standing (OVR)", ru: "Уровень игры (OVR)", de: "Spielstärke (OVR)" }), pe.ovrPct, `${prof.ovr} / 78 OVR`),
-                  ui.meter(tr({ en: "Or Fanbase", ru: "Или аудитория", de: "Oder Follower" }), pe.folPct, `${prof.followers.toLocaleString()} / 20,000`)
+                  ui.meter(tr({ en: "Or Fanbase", ru: "Или аудитория", de: "Oder Follower" }), pe.folPct, `${prof.followers.toLocaleString("en-US")} / 20,000`)
                 );
 
         return {
@@ -593,7 +593,7 @@ module.exports = function activate(ctx) {
                         : tr({ en: "Plant Free-Agent Bidding War Leak", ru: "Слить слух о торгах за тебя (FA)", de: "Free-Agent-Bieterkampf-Leak" }),
                       sub: tr({ en: "Your agent leaks rival interest to ShiftPulseRL", ru: "Агент вбрасывает инсайд о предложениях топ-орг", de: "Dein Agent streut Insider-Gerüchte" }),
                       side: "LEAK",
-                      run: () => igAct(page, "rumorAction", { action: "managed_leak" }, (r) => r.wageRaise ? `${tr({ en: "Salary raised", ru: "ЗП выросла", de: "Gehalt erhöht" })} +${fmtMoney(r.wageRaise)}!` : `+${(r.hypeFans || 0).toLocaleString()} ${tr({ en: "fans from FA hype!", ru: "фанов на хайпе FA!", de: "Fans!" })}`),
+                      run: () => igAct(page, "rumorAction", { action: "managed_leak" }, (r) => r.wageRaise ? `${tr({ en: "Salary raised", ru: "ЗП выросла", de: "Gehalt erhöht" })} +${fmtMoney(r.wageRaise)}!` : `+${(r.hypeFans || 0).toLocaleString("en-US")} ${tr({ en: "fans from FA hype!", ru: "фанов на хайпе FA!", de: "Fans!" })}`),
                     })
                   : ui.line(tr({ en: "Managed leaks unlock once you have an Agent + Pro Club or 76+ OVR clout.", ru: "Управляемые сливы открываются, когда у тебя есть Агент + про-клуб или 76+ OVR.", de: "Gezielte Leaks erfordern Agent + Pro-Club oder 76+ OVR." }), "dim"),
                 ...(v.rumors.length
@@ -635,13 +635,13 @@ module.exports = function activate(ctx) {
                             targetId: target0.id,
                             targetName: target0.name,
                           },
-                          (r) => `${tr({ en: "TwitLonger live!", ru: "TwitLonger опубликован!", de: "Online!" })} ${r.entry?.supportPct}% support · +${(r.entry?.followersGain || 0).toLocaleString()} fans`
+                          (r) => `${tr({ en: "TwitLonger live!", ru: "TwitLonger опубликован!", de: "Online!" })} ${r.entry?.supportPct}% support · +${(r.entry?.followersGain || 0).toLocaleString("en-US")} fans`
                         ),
                       }),
                     ]
                   : [
                       ui.line(tr({ en: "Join a club/stack or build 5,000+ fans before the scene cares about a TwitLonger.", ru: "Вступи в клуб/стак или набери 5 000+ фанатов, чтобы твой TwitLonger кому-то был интересен.", de: "Club/Stack oder 5.000+ Fans nötig." }), "dim"),
-                      ui.meter(tr({ en: "Followers", ru: "Фанаты", de: "Follower" }), tle.folPct, `${prof.followers.toLocaleString()} / 5,000`),
+                      ui.meter(tr({ en: "Followers", ru: "Фанаты", de: "Follower" }), tle.folPct, `${prof.followers.toLocaleString("en-US")} / 5,000`),
                     ]
               ),
             ],
@@ -698,10 +698,10 @@ module.exports = function activate(ctx) {
                       ui.inset(
                         it.lockReason === "no-club"
                           ? tr({ en: "You can't sell an official Pro Player Jersey while unsigned! Sign with a Pro Club first.", ru: "Нельзя продавать именную про-джерси, когда ты без клуба! Сначала подпиши контракт с оргой.", de: "Offizielle Pro-Trikots erfordern zuerst einen Club-Vertrag!" })
-                          : tr({ en: `Fans only buy merch from proven pros or major creators — reach ${it.ovrNeed}+ OVR & ${it.folNeed.toLocaleString()}+ fans, win a title, or hit ${(it.creatorScaleNeed || 35000).toLocaleString()}+ fans.`, ru: `Мерч покупают только у признанных про или крупных креаторов — нужно ${it.ovrNeed}+ OVR и ${it.folNeed.toLocaleString()}+ фанатов, титул или ${(it.creatorScaleNeed || 35000).toLocaleString()}+ фанатов.`, de: `Merch erfordert ${it.ovrNeed}+ OVR & ${it.folNeed.toLocaleString()}+ Fans oder einen Titel.` })
+                          : tr({ en: `Fans only buy merch from proven pros or major creators — reach ${it.ovrNeed}+ OVR & ${it.folNeed.toLocaleString("en-US")}+ fans, win a title, or hit ${(it.creatorScaleNeed || 35000).toLocaleString("en-US")}+ fans.`, ru: `Мерч покупают только у признанных про или крупных креаторов — нужно ${it.ovrNeed}+ OVR и ${it.folNeed.toLocaleString("en-US")}+ фанатов, титул или ${(it.creatorScaleNeed || 35000).toLocaleString("en-US")}+ фанатов.`, de: `Merch erfordert ${it.ovrNeed}+ OVR & ${it.folNeed.toLocaleString("en-US")}+ Fans oder einen Titel.` })
                       ),
                       ui.meter(tr({ en: "Pro Level (OVR)", ru: "Уровень игры (OVR)", de: "Spielstärke (OVR)" }), it.ovrPct, `${prof.ovr} / ${it.ovrNeed} OVR`),
-                      ui.meter(tr({ en: "Fanbase Requirement", ru: "База фанатов", de: "Fanbase" }), it.folPct, `${prof.followers.toLocaleString()} / ${it.folNeed.toLocaleString()}`),
+                      ui.meter(tr({ en: "Fanbase Requirement", ru: "База фанатов", de: "Fanbase" }), it.folPct, `${prof.followers.toLocaleString("en-US")} / ${it.folNeed.toLocaleString("en-US")}`),
                     ]
                   : [
                       ui.kv([
@@ -777,7 +777,7 @@ module.exports = function activate(ctx) {
               ? [
                   ui.inset(tr({ en: `${ag.name} only takes proven pros or high-OVR unsigned prodigies — keep grinding!`, ru: `${ag.name} берёт только сильных игроков (включая сильных FA!) или медийных — пока рано!`, de: `${ag.name} nimmt nur starke Spieler oder bekannte Namen.` })),
                   ui.meter(tr({ en: "OVR Threshold", ru: "Порог OVR", de: "OVR-Schwelle" }), ag.ovrPct, `${prof.ovr} / ${ag.minOvr} OVR`),
-                  ui.meter(tr({ en: "Or Fanbase", ru: "Или фанаты", de: "Oder Follower" }), ag.folPct, `${prof.followers.toLocaleString()} / ${ag.minFollowers.toLocaleString()}`),
+                  ui.meter(tr({ en: "Or Fanbase", ru: "Или фанаты", de: "Oder Follower" }), ag.folPct, `${prof.followers.toLocaleString("en-US")} / ${ag.minFollowers.toLocaleString("en-US")}`),
                 ]
               : null,
             ag.current
