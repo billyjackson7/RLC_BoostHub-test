@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: ranked stayed locked after cancelling a ranked tournament** (Will) *(for the version after v0.3.0-beta.35; tests pass; clicked through in the Broadcast menu in a browser; not seen in Rocket League yet)*
+- "Find match" went on saying "Registered for 21:00 Tournament" after the registration was cancelled, and could stay locked after leaving a bracket too. Ranked is open again at once.
+
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).

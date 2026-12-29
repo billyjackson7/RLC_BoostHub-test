@@ -93,6 +93,7 @@ module.exports = function activate(ctx) {
   /** @type {any} */
   let cached = null;
   let fetching = false;
+  let again = false;
   let lastFetch = 0;
   let clockOffsetFromCache = 0;
   let openOnBracket = false;
@@ -100,8 +101,11 @@ module.exports = function activate(ctx) {
   let activeWindowDraw = null;
 
   function refreshCache() {
-    if (!alive || fetching) return;
+    if (!alive) return;
+    // something changed while the answer was on its way: that answer may be the old one, so ask once more
+    if (fetching) return void (again = true);
     fetching = true;
+    again = false;
     lastFetch = Date.now();
     ctx.invoke("view")
       .then((v) => {
@@ -114,7 +118,7 @@ module.exports = function activate(ctx) {
         if (typeof RLC !== "undefined" && RLC.ingame && typeof RLC.ingame.update === "function") RLC.ingame.update();
       })
       .catch(() => {})
-      .finally(() => { fetching = false; });
+      .finally(() => { fetching = false; if (again) refreshCache(); });
   }
 
   if (ctx.events && typeof ctx.events.on === "function") {
@@ -168,7 +172,11 @@ module.exports = function activate(ctx) {
     const rem = s % 60;
     return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   };
-  const snap = () => ctx.snapshot() || null;
+  /**
+   * The career's snapshot, only until the plugin's own view is here: the snapshot is as old as the hub's last redraw. It
+   * still said "registered" after cancelling, and after leaving a bracket, and ranked stayed locked.
+   */
+  const snap = () => (cached ? null : ctx.snapshot() || null);
 
   /** Synchronous lock message for ranked.js / ranked/ui.js when user is registered or in an active bracket */
   function blockReason() {
@@ -943,7 +951,7 @@ module.exports = function activate(ctx) {
       renderWindowPanel,
       sig: () => {
         const sn = snap();
-        return JSON.stringify([sn && [sn.registered, sn.liveBracket, sn.liveJoinDeadlineMs, sn.liveJoinedOnce, sn.regSlotId, sn.tournMmr, sn.nextClock, sn.nextModeId], cached && [cached.tournMmr, cached.registration?.slotId, cached.bracket?.round, cached.bracket?.status, cached.bracket?.joinedOnce, cached.bracket?.joinDeadlineMs]]);
+        return JSON.stringify([sn && [sn.registered, sn.liveBracket, sn.liveJoinDeadlineMs, sn.liveJoinedOnce, sn.regSlotId, sn.tournMmr, sn.nextClock, sn.nextModeId], cached && [cached.tournMmr, cached.schedule?.current?.slotId, !!cached.blockedQueue, cached.registration?.slotId, cached.bracket?.round, cached.bracket?.status, cached.bracket?.joinedOnce, cached.bracket?.joinDeadlineMs]]);
       },
       refresh: refreshCache,
     };

@@ -544,6 +544,23 @@ test("In-Game Broadcast OS UI, Electron window bundle & Ranked tab bridge render
     const snapEv2 = { state, core: { plugins: {} } };
     kernel.events.emit("game:snapshot", snapEv2);
     assert.equal(snapEv2.core.plugins["ranked-tournaments"].registered, true);
+
+    // cancelling opens ranked at once, although the hub's snapshot still says "registered" (Will, v0.3.0-beta.35)
+    const settle = () => new Promise((r) => setTimeout(r, 30));
+    Object.assign(snapEv.core.plugins["ranked-tournaments"], snapEv2.core.plugins["ranked-tournaments"]);
+    bridge.refresh();
+    await settle();
+    assert.match(bridge.blockReason(), /Registered for/);
+    assert.match(bridge.blockShort(), /Locked/);
+    const locked = bridge.sig();
+    assert.equal(rt.unregisterTournament(state, { nowMs: futureNow }).ok, true);
+    bridge.refresh();
+    await settle();
+    assert.deepEqual([bridge.blockReason(), bridge.blockShort()], ["", ""], "ranked is open again");
+    assert.notEqual(bridge.sig(), locked, "the page draws itself anew");
+    // the same for a bracket that was left
+    Object.assign(snapEv.core.plugins["ranked-tournaments"], { registered: false, liveBracket: true, liveModeId: "3v3" });
+    assert.deepEqual([bridge.blockReason(), bridge.blockShort(), bridge.liveJoinState()], ["", "", null]);
     assert.deepEqual(win.logs.filter((l) => l.level === "error"), [], "zero renderer errors");
   } finally {
     win.restore();
