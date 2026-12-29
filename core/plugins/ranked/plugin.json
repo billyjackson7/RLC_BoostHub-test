@@ -2,7 +2,7 @@
   "id": "ranked",
   "name": "Ranked",
   "title": { "de": "Ranked", "en": "Ranked" },
-  "version": "0.5.42",
+  "version": "0.5.44",
   "description": {
     "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
     "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
@@ -615,6 +615,47 @@
           "label": {
             "de": "Nicht zurücksetzen",
             "en": "No reset"
+          }
+        }
+      ]
+    },
+    {
+      "key": "seasonForm",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Form über die Saison",
+        "en": "Form over the season"
+      },
+      "description": {
+        "de": "Wie gut die anderen Spieler gerade sind. «Normal»: Alle haben bessere und schlechtere Monate, wenige junge Talente wachsen ein bis einige Jahre über sich hinaus und können Rekorde brechen, und Ergebnisse in der RLCS machen einen Profi auch in Ranked stärker, bis sie verblassen. «Stark»: mehr davon. «Aus»: Es zählen nur Bewertung und Alter. Die Ränge insgesamt bleiben etwa gleich verteilt. Dich, von Hand gesetzte MMR und echte Spieler aus deiner Liste betrifft es nicht.",
+        "en": "How good the other players are right now. \"Normal\": everybody has better and worse months, a few young talents have the best years of their lives and can set records, and RLCS results make a pro stronger in ranked too until they fade. \"Strong\": more of it. \"Off\": only rating and age count. The ranks as a whole stay spread about the same. It does not touch you, MMRs set by hand or real players from your list."
+      },
+      "options": [
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "strong",
+          "label": {
+            "de": "Stark",
+            "en": "Strong"
           }
         }
       ]
