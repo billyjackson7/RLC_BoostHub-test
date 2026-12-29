@@ -297,7 +297,7 @@ module.exports = function bakkes(ctx, api) {
        *  clans }; false when the plugin is off or not there */
       sendRankedBoard: (m) => sendRankedBoard(m),
       /** co-op host: the board of the match just started, for the friends ({ profile, logos, at }; null: none) */
-      sharedBoard: () => (shared && Date.now() - shared.at < SHARED_MS ? { profile: shared.profile, logos: shared.logos, people: board.people(shared.people), at: shared.at } : null),
+      sharedBoard: () => (shared && Date.now() - shared.at < SHARED_MS ? { profile: shared.profile, logos: shared.logos, mode: shared.mode, people: board.people(shared.people), at: shared.at } : null),
       /** co-op friend: the host's shared board in this Rocket League (false: off here, or nothing to draw) */
       showHostBoard: (s) => showHostBoard(s),
       /** the plugin's status.json as read now ({ alive, where, coop, ... }; { alive: false } without the plugin) */
@@ -799,7 +799,7 @@ module.exports = function bakkes(ctx, api) {
     const f = files();
     if (!f || !enabled() || !installed().dll) return false;
     sendBoardNames(f, sharedIn && sharedIn.people, null);
-    const b = board.forFriend(sharedIn, ctx.settings.get(board.SETTING));
+    const b = board.forFriend(sharedIn, board.settingFor((k) => ctx.settings.get(k), String((sharedIn && sharedIn.mode) || "")));
     if (!b) return false;
     const p = b.profile;
     let missing = false;
@@ -986,7 +986,7 @@ module.exports = function bakkes(ctx, api) {
     } catch (e) {
       shared = null;
     }
-    const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang(), userSideId: leagueFn("userSideId") });
+    const p = board.profile(st, fixtureId, { setting: board.settingFor((k) => ctx.settings.get(k), board.modeOf(st, fixtureId)), lang: lang(), userSideId: leagueFn("userSideId") });
     for (const side of ["blue","orange"]) if (clans?.[side].name && p?.[side]) {
       p[side].name = clans[side].name;
       p[side].tag = clans[side].tag;
@@ -1062,7 +1062,7 @@ module.exports = function bakkes(ctx, api) {
       shared = null;
     }
     sendBoardNames(f, m.people, null);
-    const p = named(board.profile(st, fx.id, { setting: ctx.settings.get(board.SETTING), lang: lang() }));
+    const p = named(board.profile(st, fx.id, { setting: board.settingFor((k) => ctx.settings.get(k), "ranked"), lang: lang() }));
     if (p.ivory) ivoryFont(f);
     for (const side of ["blue", "orange"]) {
       const t = p[side];

@@ -5,7 +5,7 @@
     "de": "Auto-Presets",
     "en": "Car presets"
   },
-  "version": "0.5.11",
+  "version": "0.5.12",
   "description": {
     "de": "Bis zu 8 Looks für dein eigenes Auto, mit dem Auto in 3D vor Augen. Eines ist aktiv und fährt in deinen Karriere-Spielen mit, auch in Anstoss, im Freeplay und in Drills.",
     "en": "Up to 8 looks for your own car, with the car in 3D in front of you. One is active and drives in your career matches, in Kick Off, free play and drills too."
@@ -398,6 +398,116 @@
             "en": "RL Career's score line"
           }
         }
+      ]
+    },
+    {
+      "key": "scoreboardPerMode",
+      "type": "boolean",
+      "default": false,
+      "section": "car-presets.rl",
+      "label": { "de": "Eigene Anzeigetafel je Wettbewerb", "en": "Different scoreboards per competition" },
+      "description": { "de": "An: Du wählst für RLCS, EWC, andere Turniere, 6Mans, Ranked und den Rest je eine Tafel. Aus: Die Tafel oben gilt überall. Gilt ab dem nächsten Spiel.", "en": "On: you pick a board each for RLCS, EWC, other tournaments, 6Mans, ranked and the rest. Off: the board above counts everywhere. Applies from the next match." }
+    },
+    {
+      "key": "scoreboardRlcs",
+      "type": "select",
+      "default": "hub",
+      "section": "car-presets.rl",
+      "showIf": { "key": "scoreboardPerMode" },
+      "label": { "de": "Anzeigetafel: RLCS", "en": "Scoreboard: RLCS" },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark (Broadcast)", "en": "Ivory Dark (Broadcast)" } },
+        { "value": "auto", "label": { "de": "Automatisch (nach Wettbewerb)", "en": "Automatic (by competition)" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard (nur die Tafel von Rocket League)", "en": "Game default (only Rocket League's own)" } },
+        { "value": "hub", "label": { "de": "Score-Leiste von RL Career", "en": "RL Career's score line" } }
+      ]
+    },
+    {
+      "key": "scoreboardEwc",
+      "type": "select",
+      "default": "pro",
+      "section": "car-presets.rl",
+      "showIf": { "key": "scoreboardPerMode" },
+      "label": { "de": "Anzeigetafel: Esports World Cup", "en": "Scoreboard: Esports World Cup" },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark (Broadcast)", "en": "Ivory Dark (Broadcast)" } },
+        { "value": "auto", "label": { "de": "Automatisch (nach Wettbewerb)", "en": "Automatic (by competition)" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard (nur die Tafel von Rocket League)", "en": "Game default (only Rocket League's own)" } },
+        { "value": "hub", "label": { "de": "Score-Leiste von RL Career", "en": "RL Career's score line" } }
+      ]
+    },
+    {
+      "key": "scoreboardCups",
+      "type": "select",
+      "default": "ivory",
+      "section": "car-presets.rl",
+      "showIf": { "key": "scoreboardPerMode" },
+      "label": { "de": "Anzeigetafel: Andere Turniere und Cups", "en": "Scoreboard: Other tournaments and cups" },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark (Broadcast)", "en": "Ivory Dark (Broadcast)" } },
+        { "value": "auto", "label": { "de": "Automatisch (nach Wettbewerb)", "en": "Automatic (by competition)" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard (nur die Tafel von Rocket League)", "en": "Game default (only Rocket League's own)" } },
+        { "value": "hub", "label": { "de": "Score-Leiste von RL Career", "en": "RL Career's score line" } }
+      ]
+    },
+    {
+      "key": "scoreboardSixmans",
+      "type": "select",
+      "default": "minimal",
+      "section": "car-presets.rl",
+      "showIf": { "key": "scoreboardPerMode" },
+      "label": { "de": "Anzeigetafel: 6Mans", "en": "Scoreboard: 6Mans" },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark (Broadcast)", "en": "Ivory Dark (Broadcast)" } },
+        { "value": "auto", "label": { "de": "Automatisch (nach Wettbewerb)", "en": "Automatic (by competition)" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard (nur die Tafel von Rocket League)", "en": "Game default (only Rocket League's own)" } },
+        { "value": "hub", "label": { "de": "Score-Leiste von RL Career", "en": "RL Career's score line" } }
+      ]
+    },
+    {
+      "key": "scoreboardRanked",
+      "type": "select",
+      "default": "game",
+      "section": "car-presets.rl",
+      "showIf": { "key": "scoreboardPerMode" },
+      "label": { "de": "Anzeigetafel: Ranked und Ranked-Turniere", "en": "Scoreboard: Ranked and ranked tournaments" },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark (Broadcast)", "en": "Ivory Dark (Broadcast)" } },
+        { "value": "auto", "label": { "de": "Automatisch (nach Wettbewerb)", "en": "Automatic (by competition)" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard (nur die Tafel von Rocket League)", "en": "Game default (only Rocket League's own)" } },
+        { "value": "hub", "label": { "de": "Score-Leiste von RL Career", "en": "RL Career's score line" } }
+      ]
+    },
+    {
+      "key": "scoreboardOther",
+      "type": "select",
+      "default": "ivory",
+      "section": "car-presets.rl",
+      "showIf": { "key": "scoreboardPerMode" },
+      "label": { "de": "Anzeigetafel: Alle anderen Matches", "en": "Scoreboard: All other matches" },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark (Broadcast)", "en": "Ivory Dark (Broadcast)" } },
+        { "value": "auto", "label": { "de": "Automatisch (nach Wettbewerb)", "en": "Automatic (by competition)" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard (nur die Tafel von Rocket League)", "en": "Game default (only Rocket League's own)" } },
+        { "value": "hub", "label": { "de": "Score-Leiste von RL Career", "en": "RL Career's score line" } }
       ]
     },
     {

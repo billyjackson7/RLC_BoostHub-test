@@ -19,6 +19,14 @@ const DEFAULT = "ivory";
 /** the setting's key (plugin.json) */
 const SETTING = "scoreboard";
 
+/**
+ * A board of its own for every kind of match, when "Different scoreboards" is on (slipz built it in PR 124, 2026-12-27; it
+ * was lost when his work was taken over, and asked for again by Kill-You). The first is the switch.
+ */
+const PER = "scoreboardPerMode";
+const MODES = { rlcs: "scoreboardRlcs", ewc: "scoreboardEwc", cups: "scoreboardCups", sixmans: "scoreboardSixmans", ranked: "scoreboardRanked", other: "scoreboardOther" };
+const RLCS = new Set(["open", "major", "lcq", "worlds", "championship", "regional", "league"]);
+
 /** event kinds per design for "automatic" (the hub's events and the plugins' own competitions) */
 const BIG = new Set(["major", "worlds", "championship", "international", "lan", "ewc", "world-cup", "worldcup"]);
 const CUP = new Set(["open", "cup", "qualifier", "lcq", "regional", "tournament", "tournaments", "hosted"]);
@@ -43,6 +51,27 @@ const TRIAL = { de: "Probetraining", en: "Try-out" };
 function design(v) {
   return typeof v === "string" && DESIGNS.includes(v) ? v : DEFAULT;
 }
+
+/** what kind of match it is: a key of MODES @param {any} state @param {any} fixtureId */
+function modeOf(state, fixtureId) {
+  const id = Number(fixtureId);
+  const fx = state && Array.isArray(state.fixtures) && Number.isFinite(id) ? state.fixtures.find((f) => f && f.id === id) : null;
+  if (!fx) return "other";
+  if (fx.rlcRanked || fx.rlcTourney) return "ranked";
+  if (fx.rlcSixMans) return "sixmans";
+  if (fx.rlcRoadCup) return fx.rlcRoadCup.ewc ? "ewc" : fx.rlcRoadCup.official ? "rlcs" : "cups";
+  // (a competition beside the game's own: the EWC plugin, a hosted tournament, the World Cup)
+  if (fx.rlcEvent) return /ewc/i.test(String(fx.rlcEvent.owner)) ? "ewc" : "cups";
+  if (fx.rlcSide || fx.wcId != null) return "cups";
+  if (fx.kickoff || fx.rlcShow || fx.rlcTrial) return "other";
+  const ev = Array.isArray(state.events) ? state.events.find((e) => e && e.id === fx.eventId) : null;
+  if (!ev) return "rlcs"; // the league, and the RLCS 1v1 and 2v2
+  const kind = String(ev.kind || "").toLowerCase();
+  if (/ewc/.test(kind)) return "ewc";
+  return RLCS.has(kind) ? "rlcs" : "cups";
+}
+/** the setting that counts for a match @param {(key: string) => any} get the settings @param {string} mode */
+const settingFor = (get, mode) => (get(PER) === true && MODES[mode] ? get(MODES[mode]) : get(SETTING));
 
 /** the design to draw: the setting, with "automatic" decided by the kind of competition; "off" for the game's own */
 function choose(setting, eventKind, international) {
@@ -460,7 +489,7 @@ function shareable(state, fixtureId, opts = {}) {
     if (file && LOGO_FILE.test(file)) logos.push({ name: t.logo, file });
     else delete t.logo;
   }
-  return { profile: p, logos };
+  return { profile: p, logos, mode: modeOf(state, fixtureId) };
 }
 
 /** a team of a shared profile, as far as it is sound (it came from another PC) */
@@ -554,4 +583,4 @@ function boardNames(list, how) {
   });
 }
 
-module.exports = { people, boardNames, rankShort, DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, teamOf, userSide, profile, teamNames, botNames, shareable, forFriend };
+module.exports = { people, boardNames, rankShort, DESIGNS, DEFAULT, SETTING, PER, MODES, modeOf, settingFor, STAGES, design, choose, color, logoName, teamOf, userSide, profile, teamNames, botNames, shareable, forFriend };
