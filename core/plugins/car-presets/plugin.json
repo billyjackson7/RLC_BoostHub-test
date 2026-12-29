@@ -62,7 +62,8 @@
     "show-car.js",
     "decals-ui.js",
     "gifts-ui.js",
-    "ui.js"
+    "ui.js",
+    "cards.js"
   ],
   "styles": [
     "kickoff.css"

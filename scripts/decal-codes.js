@@ -13,6 +13,8 @@
  *   node scripts/decal-codes.js pack <folder>              a design's folder (decal-designs.js) becomes a package
  *   node scripts/decal-codes.js pack <folder of folders>   every design in it, one package each
  *   node scripts/decal-codes.js pack <picture.png> --name <name> --body <car's number>     a still decal, 2048 x 2048
+ *   node scripts/decal-codes.js drop animated|static [name]   a drop with only our own decals in it (plugin free-decals);
+ *                                                        then upload and make, as with a decal
  *   node scripts/decal-codes.js upload <decal>             the package goes to the server
  *   node scripts/decal-codes.js make <decal> <how many> [label] [--until 2027-01-31] [--players 100]
  *                                                        --players: how many players each code is for (without it: one)
@@ -162,6 +164,21 @@ function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP
       const sha256 = packages.sha256(data);
       save("decals.json", [...list.filter((/** @type {any} */ x) => x.id !== what.id), { id: what.id, name: what.name, kind: what.kind, body: what.body, key: key.toString("base64"), size: data.length, sha256, file: `${what.id}-${sha256.slice(0, 12)}.bhg`, up: false }]);
       say(`packed: ${what.name} (${what.id}), ${(data.length / 1048576).toFixed(1)} MB. Next: upload`);
+    },
+    /** a drop: a player can open each packed one once, so another round for the same people is another pack */
+    drop(/** @type {string} */ kind, /** @type {string} */ called) {
+      if (!["animated", "static"].includes(kind)) throw new Error("which one? animated or static");
+      const o = owner();
+      const name = String(called || (kind === "animated" ? "Animated Drop" : "Static Drop")).trim().slice(0, 32);
+      const list = load("decals.json", []);
+      if (list.some((/** @type {any} */ x) => x.name.toLowerCase() === name.toLowerCase())) throw new Error(`"${name}" is there already: give this one another name`);
+      const id = crypto.randomBytes(8).toString("hex");
+      const text = Buffer.from(JSON.stringify({ v: 1, kind }), "utf8");
+      const key = crypto.randomBytes(32);
+      const data = packages.build({ id, kind: "drop", name, body: 0, hash: packages.sha256(Buffer.concat([Buffer.from(id), text])).slice(0, 20), made: new Date().toISOString().slice(0, 10) }, { "drop.json": text }, key, crypto.createPrivateKey(o.sign));
+      fs.writeFileSync(at(id + ".bhg"), data);
+      save("decals.json", [...list, { id, name, kind: "drop", body: 0, key: key.toString("base64"), size: data.length, sha256: packages.sha256(data), file: `${id}-${crypto.randomBytes(8).toString("hex")}.bhg` }]);
+      say(`packed: ${name} (${id}). Next: upload`);
     },
     async upload(/** @type {string} */ which) {
       if (which === "all") {

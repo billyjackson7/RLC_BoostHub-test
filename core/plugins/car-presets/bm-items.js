@@ -93,7 +93,10 @@ function merge(hubLists, idx) {
     for (const x of (idx && idx.lists[list]) || []) {
       const had = seen.get(x[0]);
       if (had) {
-        if (list === "decal" && x[3] && !had[3]) merged[merged.indexOf(had)] = [had[0], had[1], had[2] || 0, x[3]];
+        // (the hub's list lost some letters: "Hurac\uFFFDn". The game's own name has them)
+        const name = String(had[1]).includes("\uFFFD") && x[1] ? x[1] : had[1];
+        if (list === "decal" && x[3] && !had[3]) merged[merged.indexOf(had)] = [had[0], name, had[2] || 0, x[3]];
+        else if (name !== had[1]) merged[merged.indexOf(had)] = [had[0], name, ...had.slice(2)];
         continue;
       }
       merged.push(x);

@@ -29,6 +29,9 @@ function lineOf(r) {
   if (!r.ok) return ["bad", WHY[/** @type {keyof typeof WHY} */ (r.why)] || WHY.asleep, { n: Math.max(1, Math.ceil((r.wait || 0) / 60)) }];
   if (r.missing) return ["bad", L("Eingelöst, aber der Aufkleber kam nicht ganz an. Er gehört dir: Hol ihn gleich nochmals.", "Redeemed, but the decal did not come through. It is yours: fetch it again."), {}];
   if (r.kind !== "code") return ["ok", L("Deine besonderen Aufkleber sind da.", "Your special decals are here."), {}];
+  const drop = (r.drops || [])[0];
+  if (drop && r.spare) return ["ok", L("Diesen Drop hattest du schon. Der Code ist noch gut: Schenk ihn jemandem.", "You had this drop already. The code is still good: give it to somebody."), {}];
+  if (drop) return ["ok", L("Eingelöst. Dein Drop ist da!", "Redeemed. Your drop is here!"), {}];
   const name = { name: (r.decals[0] || {}).name || "" };
   if (r.spare) return ["ok", L("{name} hast du schon. Der Code ist noch gut: Schenk ihn jemandem.", "You have {name} already. The code is still good: give it to somebody."), name];
   return ["ok", r.fresh ? L("Eingelöst. {name} gehört jetzt dir, in allen deinen Karrieren.", "Redeemed. {name} is yours now, in all of your careers.") : L("{name} gehört dir schon.", "{name} is yours already."), name];
@@ -38,6 +41,7 @@ module.exports = function activate(ctx) {
   const { h } = ctx.dom;
   const t = ctx.t;
   const OWN = ctx.ownDecals;
+  const ownDrops = () => (typeof RLC !== "undefined" && /** @type {any} */ (RLC).ownDrops) || null;
   const NOTHING = { has: 0, missing: 0, away: 0 };
   const ask = (/** @type {string} */ what, /** @type {any} */ p) => ctx.invoke(what, p).catch(() => null);
 
@@ -47,6 +51,7 @@ module.exports = function activate(ctx) {
     return new Promise((resolve) => {
       /** @type {any} */ let last = null;
       /** @type {any} */ let decal = null;
+      /** @type {any} a drop of ours (plugin free-decals) */ let drop = null;
       let busy = false;
       let open = true;
       const say = h("p", { class: "gf-say", role: "status" });
@@ -67,13 +72,14 @@ module.exports = function activate(ctx) {
                 : ["", L("Auch ein Wiederherstellungswort (BHR) geht hier.", "A recovery word (BHR) works here too."), {}];
         say.className = `gf-say ${cls}`;
         say.textContent = t(text, vars);
-        pic.replaceChildren(...(decal ? [OWN.pic(decal, "gf-big"), h("b", null, decal.name)] : []));
-        pic.hidden = !decal;
-        field.hidden = !!decal;
+        const box = drop && ownDrops() && ownDrops().crate(drop.kind);
+        pic.replaceChildren(...(decal ? [OWN.pic(decal, "gf-big"), h("b", null, decal.name)] : box ? [h("div", { class: "gf-crate" }, box)] : []));
+        pic.hidden = !decal && !box;
+        field.hidden = !!decal || !!drop;
         act.replaceChildren(
           ...[
-            decal ? button("wear", L("Aufs Auto", "Put it on the car"), "primary", () => win.close(decal)) : button("go", L("Einlösen", "Redeem"), "primary", go),
-            decal ? null : button("paste", L("Einfügen", "Paste"), "ghost", paste),
+            drop ? button("open", L("Jetzt öffnen", "Open it now"), "primary", () => (win.close(null), ownDrops() && ownDrops().openById(drop.id))) : decal ? button("wear", L("Aufs Auto", "Put it on the car"), "primary", () => win.close(decal)) : button("go", L("Einlösen", "Redeem"), "primary", go),
+            decal || drop ? null : button("paste", L("Einfügen", "Paste"), "ghost", paste),
             state.missing ? button("again", L("Nochmals holen", "Fetch it again"), "ghost", () => run("giftAgain")) : null,
             state.has ? button("word", L("Wiederherstellungswort", "Recovery word"), "ghost", word) : null,
             button("close", L("Schliessen", "Close"), "ghost", () => win.close(null)),
@@ -90,6 +96,7 @@ module.exports = function activate(ctx) {
         state = last.state || state;
         if (last.ok) await OWN.load();
         decal = last.ok && last.decals.length === 1 ? last.decals[0] : null;
+        drop = last.ok && !last.spare && last.fresh && (last.drops || []).length === 1 ? last.drops[0] : null;
         if (last.ok) field.value = "";
         // closed meanwhile: what came of it is said all the same
         if (!open) return ctx.ui.toast(t(lineOf(last)[1], lineOf(last)[2]), last.ok ? "success" : "error");
@@ -113,7 +120,7 @@ module.exports = function activate(ctx) {
         kind: "popup",
         className: "gf-win",
         title: L("Code einlösen", "Redeem a code"),
-        text: L("Ein Code schenkt dir einen besonderen Aufkleber.", "A code gives you a special decal."),
+        text: L("Ein Code schenkt dir einen besonderen Aufkleber oder einen Drop von uns.", "A code gives you a special decal or a drop of ours."),
         render: (el) => el.append(field, pic, say, act),
         onClose: (v) => ((open = false), resolve(v && v.id ? v : null)),
       });
@@ -155,7 +162,7 @@ module.exports = function activate(ctx) {
 .gf-in { width: 100%; box-sizing: border-box; letter-spacing: .05em; text-transform: uppercase; } .gf-in::placeholder { opacity: .4; }
 .gf-say { min-height: 44px; margin: 14px 0 0; line-height: 1.45; color: var(--rlc-text-dim); } .gf-say.ok { color: #7fd3a4; } .gf-say.bad { color: #f19590; }
 .gf-act { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.gf-pic { display: grid; justify-items: center; gap: 12px; font-size: 20px; } .gf-pic .gf-big { width: 200px; height: 200px; border-radius: 16px; }
+.gf-crate { width: 210px; height: 210px; } .gf-pic { display: grid; justify-items: center; gap: 12px; font-size: 20px; } .gf-pic .gf-big { width: 200px; height: 200px; border-radius: 16px; }
 .gf-word { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--rlc-line-2); border-radius: 10px; text-align: center; letter-spacing: .04em; user-select: text; }
 `);
 };

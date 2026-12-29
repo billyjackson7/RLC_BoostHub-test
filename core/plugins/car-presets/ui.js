@@ -213,6 +213,44 @@ module.exports = function activate(ctx) {
     }
     return el;
   }
+  /** the same, sharp (for a big card): the small picture at once when it is there, the sharp one as soon as it is read */
+  const sharp = new Map();
+  /** @type {Map<string, Set<number>>} */
+  const sharpWant = new Map();
+  let sharpTimer = 0;
+  function bigPic(el, list, id) {
+    const key = picKey(list, id);
+    withPic(el, list, id, true);
+    const put = (url) => url && el.getAttribute("data-pic") === key && (el.classList.remove("nopic"), el.removeAttribute("data-pic"), applyPic(el, url));
+    if (sharp.has(key)) sharp.get(key).then(put);
+    else {
+      let done = null;
+      sharp.set(key, Object.assign(new Promise((r) => (done = r)), { done }));
+      sharp.get(key).then(put);
+      if (!sharpWant.has(list)) sharpWant.set(list, new Set());
+      sharpWant.get(list).add(id);
+      if (!sharpTimer) sharpTimer = setTimeout(askSharp, 30);
+      if (sharp.size > 400) sharp.delete(sharp.keys().next().value);
+    }
+    return el;
+  }
+  function askSharp() {
+    sharpTimer = 0;
+    const all = [...sharpWant];
+    sharpWant.clear();
+    for (const [list, set] of all) {
+      const ids = [...set];
+      for (let i = 0; i < ids.length; i += 20) {
+        const part = ids.slice(i, i + 20);
+        const say = (res) => part.forEach((id) => {
+          const key = picKey(list, id), was = sharp.get(key), url = (res && res[id]) || null;
+          if (!url) sharp.delete(key); // (asked again another time: Rocket League may read it itself)
+          if (was) was.done(url);
+        });
+        ctx.invoke("pictures", { list, ids: part, big: true }).then(say, () => say(null));
+      }
+    }
+  }
   function decalState(id) {
     if (!id || !cat) return "no";
     if (cat.art.has(id)) return "yes";
@@ -308,7 +346,7 @@ module.exports = function activate(ctx) {
 
   // the menu inside Rocket League has a garage of its own (core/plugins/ingame/ui/p-garage.js): the item list, the names
   // and the pictures come from here
-  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).carPresets = { LOOK, ORDER, own: OWN, catalogue: loadCatalogue, decalFor, paintable, slotLabel, paintName, paintHex, swatchName, itemName, presetName: (p) => presetName(p), withPic, fold, letterOf, sortKey, showCar, turnCar: (dx, dy) => ctx.showCar && ctx.showCar.turn(dx, dy), editInGame: editThere };
+  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).carPresets = { bigPic, LOOK, ORDER, own: OWN, catalogue: loadCatalogue, decalFor, paintable, slotLabel, paintName, paintHex, swatchName, itemName, presetName: (p) => presetName(p), withPic, fold, letterOf, sortKey, showCar, turnCar: (dx, dy) => ctx.showCar && ctx.showCar.turn(dx, dy), editInGame: editThere };
 
   if (OWN) OWN.bodyName = (id) => itemName("body", id);
 

@@ -10,8 +10,9 @@
  * SHA-256, so it covers the files too, and one can be read without the others: a list of decals needs the small
  * picture, not 20 MB of maps.
  *
- *   the list: { v: 1, id: 16 hex, kind: "design" | "still", name, body, hash: 20 hex (wraps.js), made,
+ *   the list: { v: 1, id: 16 hex, kind: "design" | "still" | "drop", name, body, hash: 20 hex (wraps.js), made,
  *               files: [{ name, size, sha256, at, long }] }        at, long: where it lies behind the list, packed (brotli)
+ *   kind "drop" is no decal but a drop of ours (drop.json: { v: 1, kind: "animated" | "static" }, plugin free-decals)
  *   a design has the files of its folder (decal-designs.js), a still one picture.png; both may have thumb.png, share.webp
  */
 
@@ -79,7 +80,7 @@ function open(file, key, keys) {
   } finally {
     fs.closeSync(fd);
   }
-  if (list.v !== 1 || !ID.test(list.id) || !["design", "still"].includes(list.kind)) throw new Error("the package needs a newer BoostHub");
+  if (list.v !== 1 || !ID.test(list.id) || !["design", "still", "drop"].includes(list.kind)) throw new Error("the package needs a newer BoostHub");
   const has = (name) => list.files.find((f) => f.name === name) || null;
   return {
     ...list,

@@ -72,7 +72,10 @@ test("every wall of the car gets its own part of the drawing, the right way roun
 test("the designs that come with BoostHub: whole, for the Octane and the Fennec, some of them move", () => {
   const all = C.list(HOME, () => null, { warn: (m) => assert.fail(m) });
   const names = fs.readdirSync(HOME);
-  assert.equal(all.length, names.length * 2);
+  // (what moves is there standing still as well: the static drop)
+  const still = all.filter((d) => d.key.endsWith(C.STILL));
+  assert.equal(all.length, names.length * 2 + still.length);
+  assert.ok(still.every((d) => !d.anim && !d.rla && / Static$/.test(d.name)) && still.length === all.filter((d) => d.anim).length);
   assert.equal(new Set(all.map((d) => d.id)).size, all.length);
   assert.equal(new Set(all.map((d) => d.hash)).size, all.length);
   for (const d of all) {

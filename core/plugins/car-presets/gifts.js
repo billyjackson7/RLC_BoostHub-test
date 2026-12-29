@@ -104,11 +104,29 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
     for (const g of owned()) {
       try {
         const p = openGift(g);
+        if (p.kind === "drop") continue;
         const may = (name) => (p.has(name) ? p.read(name) : null);
         const still = p.kind === "still";
         out.push({ id: p.id, name: p.name, body: p.body, hash: p.hash, anim: !still, picture: () => p.read(still ? "picture.png" : "still.png"), thumb: () => may("thumb.png"), share: () => may("share.webp"), rld: still ? null : () => designs.pack(designs.read(p)) });
       } catch (e) {
         log.warn(`a special decal is left out: ${(e && e.message) || e}`);
+      }
+    }
+    return out;
+  }
+
+  /** the drops of ours this player has a code for: [{ id, name, kind: "animated" | "static" }]; opened or not is not known here */
+  function drops() {
+    if (!config || !Array.isArray(config.keys) || !config.keys.length || !lock.ready()) return [];
+    const out = [];
+    for (const g of owned()) {
+      try {
+        const p = openGift(g);
+        if (p.kind !== "drop") continue;
+        const x = JSON.parse(p.read("drop.json").toString("utf8"));
+        if (x && x.v === 1 && ["animated", "static"].includes(x.kind)) out.push({ id: p.id, name: p.name, kind: x.kind });
+      } catch (e) {
+        /* not here yet, or damaged: list() says so */
       }
     }
     return out;
@@ -235,7 +253,7 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
     line = r.then(() => {}, () => {});
     return r;
   };
-  return { on, list, state, words, redeem: alone(redeem), again: alone(again) };
+  return { on, list, drops, state, words, redeem: alone(redeem), again: alone(again) };
 }
 
 module.exports = { create, allowed };

@@ -237,24 +237,24 @@ test("an inventory that refuses, or a pool without items: the drop stays", async
   }
 });
 
-test("the shop: for career money, two a week, never without enough of it", async () => {
+test("the shop: every grade for career money, twenty a week, never without enough of it", async () => {
   const x = setup();
   const v = await x.main.invoke("view");
-  assert.deepEqual(v.shop.map((s) => s.grade), ["uncommon", "rare", "very-rare"]);
+  assert.deepEqual(v.shop.map((s) => s.grade), M.GRADES);
   const buy = (g, more) => x.main.invoke("buy", { ...g, ...more });
   const cheap = { ...v.shop[0], left: v.left };
   assert.equal((await buy(cheap, { price: 1 })).why, "price", "not another price than the one shown");
-  assert.equal((await x.main.invoke("buy", { grade: "exotic", price: 1 })).why, "gone");
+  assert.equal((await x.main.invoke("buy", { grade: "golden", price: 1 })).why, "gone");
   assert.equal((await buy(cheap)).ok, true);
   assert.equal((await buy(cheap)).why, "again", "the same press twice: paid once");
   assert.equal(x.state.wallet.balance, 100000 - cheap.price);
-  assert.equal((await buy(cheap, { left: 1 })).ok, true);
+  for (let left = 19; left > 0; left--) assert.equal((await buy(cheap, { left })).ok, true);
   assert.equal((await buy(cheap, { left: 0 })).why, "week");
-  assert.equal(x.state.wallet.balance, 100000 - 2 * cheap.price);
+  assert.equal(x.state.wallet.balance, 100000 - 20 * cheap.price);
   x.state.currentDate = "2026-01-05";
   x.state.wallet.balance = 1;
   assert.equal((await buy(cheap)).why, "money");
-  assert.equal(x.d().waiting.length, 2);
+  assert.equal(x.d().waiting.length, 20);
   const m = setup({ careerType: "manager" });
   m.state.teams[0].budget = 1;
   assert.equal((await m.main.invoke("buy", cheap)).why, "money", "a club does not go into debt for a drop");
@@ -334,14 +334,17 @@ test("the page: shop, latest and the list of every item, in both languages", asy
     await x.main.invoke("open", { id: 1 });
     const win = windowOf(x, lang);
     try {
-      assert.equal((await win.ingame.parts("drops.main")).length, 3);
-      const shop = await win.ingame.render("drops.main", "shop");
-      assert.equal(byKey(shop, "drops/shop/").length, 3);
+      assert.equal((await win.ingame.parts("drops.main")).length, 2);
+      const shop = /** @type {any} */ (globalThis).RLC.dropShop;
+      await shop.load();
+      assert.deepEqual(shop.cards().map((c) => c.grade), M.GRADES);
       assert.ok(byKey(await win.ingame.render("drops.main", "log"), "drops/log/").length);
       win.ingame.page("drops.main").part = "mine";
-      win.ingame.page("drops.main").sub = { all: "uncommon", list: await x.main.invoke("items", { grade: "uncommon" }) };
-      const all = await win.ingame.render("drops.main");
-      assert.equal(byKey(all, "drops/items/").length, POOL.length);
+      shop.cards()[0].look();
+      await wait(30);
+      const drawn = win.overlays.at(-1).body;
+      assert.equal(byKey(drawn, "dr/item/").length, M.odds("uncommon", POOL)[0].items.length);
+      assert.equal(byKey(drawn, "dr/look/").length, M.odds("uncommon", POOL).length, "a button for every grade");
       assert.deepEqual(win.logs.filter((l) => l.level === "error"), []);
     } finally {
       win.restore();
@@ -594,22 +597,24 @@ test("a double press opens one drop and asks once in the shop", async () => {
     assert.equal(shows.length, 1);
     assert.equal(x.d().waiting.length, 1);
     assert.ok(shows[0].next, "the other one can be opened right after");
-    el = await win.ingame.render("drops.main", "shop");
-    const [buy] = byKey(el, "drops/shop/");
-    buy.click();
-    buy.click();
+    const shop = /** @type {any} */ (globalThis).RLC.dropShop;
+    await shop.load();
+    const buy = () => shop.cards()[0].run();
+    buy();
+    buy();
     await wait(20);
     assert.equal(asked.length, 1);
     assert.equal(x.d().waiting.length, 2);
     const v = await x.main.invoke("view");
-    assert.equal((await x.main.invoke("buy", { ...v.shop[0], left: 1 })).ok, true);
-    await page.load();
-    el = await win.ingame.render("drops.main", "shop");
-    byKey(el, "drops/shop/")[0].click();
+    assert.equal((await x.main.invoke("buy", { ...v.shop[0], left: v.left })).ok, true);
+    for (let left = v.left - 1; left > 0; left--) await x.main.invoke("buy", { ...v.shop[0], left });
+    await shop.load();
+    buy();
     await wait(20);
     assert.equal(asked.length, 1, "all of this week bought: it says so and asks nothing");
     assert.match(JSON.stringify(win.toasts.at(-1)), /You have bought all of them this week/);
-    assert.equal(x.d().waiting.length, 3);
+    assert.equal(x.d().waiting.length, 21);
+    assert.ok(page);
   } finally {
     await wait(800);
     win.restore();

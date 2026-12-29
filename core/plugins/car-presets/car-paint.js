@@ -205,6 +205,8 @@ function toPng(px, side) {
 }
 
 const FILE = /^[\w-]{1,40}$/;
+/** what stands behind the key of a moving design that stands still */
+const STILL = "~still";
 
 /**
  * The designs of a folder, one entry for every car, as wraps.js takes our own decals. skinOf(body): the car's skin
@@ -244,18 +246,20 @@ function read(dir, key, skinOf) {
     if (!s) throw new Error(`the shape of car ${body} is not to be had`);
     return s;
   };
-  return bodies.map((body) => ({
-    key,
-    id: crypto.createHash("sha256").update(`paint:${key}:${body}`).digest("hex").slice(0, 16),
-    name,
+  const own = (still) => bodies.map((body) => ({
+    key: still ? key + STILL : key,
+    id: crypto.createHash("sha256").update(`paint:${key}${still ? STILL : ""}:${body}`).digest("hex").slice(0, 16),
+    name: still ? `${name} Static` : name,
     body,
-    hash: crypto.createHash("sha256").update(`${sum}:${body}`).digest("hex").slice(0, 20),
-    anim: tracks.length > 0,
+    hash: crypto.createHash("sha256").update(`${sum}${still ? STILL : ""}:${body}`).digest("hex").slice(0, 20),
+    anim: !still && tracks.length > 0,
     picture: () => toPng(paint(skin(body), png.pixels(file("sides.png"), SIDE), png.pixels(file("top.png"), SIDE)), SIDE),
     thumb: () => file("thumb.png"),
     share: () => null, // (a friend with BoostHub has the design as well)
-    rla: tracks.length ? () => map.recipe(tracks, paintMasks(skin(body), png.pixels(file("masks.png"), SIDE, SIDE / 2)), FX.MASK_SIDE, null) : null,
+    rla: !still && tracks.length ? () => map.recipe(tracks, paintMasks(skin(body), png.pixels(file("masks.png"), SIDE, SIDE / 2)), FX.MASK_SIDE, null) : null,
   }));
+  // one that moves is there standing still as well, as a design of its own (the static drop, plugin free-decals)
+  return tracks.length ? [...own(false), ...own(true)] : own(false);
 }
 
-module.exports = { list, paint, paintMasks, project, views, toPng, VIEW, SIDE };
+module.exports = { list, STILL, paint, paintMasks, project, views, toPng, VIEW, SIDE };

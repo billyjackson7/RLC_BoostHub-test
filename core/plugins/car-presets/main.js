@@ -889,7 +889,7 @@ module.exports = function activate(ctx) {
         let url = null;
         if (r) {
           try {
-            url = r.picture(list, itemOf(list, id));
+            url = r.picture(list, itemOf(list, id), !!(p && p.big));
           } catch (e) {
             url = null;
           }

@@ -159,7 +159,7 @@ module.exports = function wrapsMain(ctx, api) {
   const came = (r) => {
     if (r.ok) lib.again(), told();
     const ids = new Set(r.ids || []);
-    return { ...r, decals: r.ok ? list().filter((d) => d.ours && ids.has(d.id)) : [], state: special.state() };
+    return { ...r, drops: r.ok ? special.drops().filter((d) => ids.has(d.id)) : [], decals: r.ok ? list().filter((d) => d.ours && ids.has(d.id)) : [], state: special.state() };
   };
   ctx.actions.register("gifts", () => special.state(), both);
   ctx.actions.register("giftRedeem", async (p) => came(await special.redeem(String((p && p.text) || "").slice(0, 200))), both);
@@ -226,6 +226,8 @@ module.exports = function wrapsMain(ctx, api) {
       /** for the people you play with (the coop plugin): the small copy of one of yours, a picture by its hash, one of theirs */
       small,
       fileOf: lib.unpacked,
+      /** the drops of ours that came with a code (plugin free-decals opens them) */
+      boxes: () => special.drops(),
       /** what makes a decal move in Rocket League, ours or a friend's; {} when it stands still */
       motion: (hash, body, mine) => motionFor(hash, body, !!mine),
       take: takeFriend,
@@ -241,8 +243,6 @@ module.exports = function wrapsMain(ctx, api) {
         lib.again();
         return () => void (painted.delete(folder) && lib.again());
       },
-      /** a locked one was earned: the garage shows it now */
-      told,
       /** a locked one was earned: the garage shows it now */
       told,
       /** a decal somebody earned: { key, name, body, picture: Buffer (PNG, 2048 x 2048) }. The same key comes once. */

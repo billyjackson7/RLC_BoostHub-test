@@ -79,22 +79,22 @@ test("open: the item is the career's, and the garage lets it on the car; twice p
   assert.equal(x.d().waiting.length, 0);
 });
 
-test("a week's drops, and the next week again; buying: paid once, two a week", async () => {
+test("a week's drops, and the next week again; buying: paid once, twenty a week", async () => {
   const x = setup();
   goal(x);
   goal(x);
   assert.equal(x.d().waiting.length, 1);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 21; i++) {
     const v = await x.main.invoke("view");
     const had = x.purse();
     const r = await x.main.invoke("buy", { ...v.shop[0], left: v.left });
-    assert.equal(r.ok, i < 2);
-    assert.equal(x.purse(), had - (i < 2 ? v.shop[0].price : 0));
+    assert.equal(r.ok, i < 20);
+    assert.equal(x.purse(), had - (i < 20 ? v.shop[0].price : 0));
   }
   x.state.currentDate = "2026-02-09";
   goal(x);
-  assert.equal(x.d().waiting.length, 4);
-  assert.equal((await x.main.invoke("view")).left, 2);
+  assert.equal(x.d().waiting.length, 22);
+  assert.equal((await x.main.invoke("view")).left, 20);
 });
 
 test("all, own, all, own: nothing is counted or shown in between, what waits and what is owned stays", async () => {
@@ -154,9 +154,9 @@ test("the shop's prices: affordable next to the wages, and never a way to earn, 
     const x = setup(o);
     const what = `${o.careerType} ${o.economy || "prospect"}`;
     const v = await x.main.invoke("view");
-    assert.deepEqual(v.shop.map((y) => y.grade), ["uncommon", "rare", "very-rare"], what);
+    assert.deepEqual(v.shop.map((y) => y.grade), M.GRADES, what);
     assert.ok(v.shop[0].price < o.week * 0.75, `${what}: the small one is less than a week's money`);
-    assert.ok(v.shop[0].price < v.shop[1].price && v.shop[1].price < v.shop[2].price);
+    assert.ok(v.shop.every((y, i) => !i || y.price > v.shop[i - 1].price));
     for (const s of v.shop) {
       const back = M.odds(s.grade, x.inv.pool()).reduce((n, y) => n + (y.chance / 1000) * (y.items.reduce((m, it) => m + M.refund(x.inv.worth(it)), 0) / y.items.length), 0);
       assert.ok(back < s.price * 0.3, `${what}: who owns everything gets ${back} back for ${s.price}`);

@@ -76,12 +76,24 @@ const poolOf = (list) => list.filter(sellable).map((x) => ({ kind: "game", slot:
 // ------------------------------------------------------------------ the shop
 
 const DAY = 86400000;
-const FEATURED_DAYS = 3;
+const WEEK_DAYS = 7;
+const LIMITED_DAYS = 14;
 const dayNo = (date) => Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY);
 const dateOf = (n) => new Date(n * DAY).toISOString().slice(0, 10);
 
-const FEATURED = [["exotic", "import"], ["import"], ["black-market", "exotic", "import"], ["exotic", "very-rare"]];
-const DAILY = [["uncommon"], ["rare"], ["rare", "uncommon"], ["very-rare"], ["very-rare", "rare"], ["import", "very-rare"]];
+/** five of the best for two weeks, and only one of them can be bought: cheaper than anywhere else */
+const LIMITED = [["black-market"], ["black-market"], ["black-market", "exotic"], ["exotic"], ["exotic"]];
+const LIMITED_PRICE = 0.7;
+/** what is worth a big card: seen on the car or at a goal */
+const SHOWY = ["body", "decal", "wheels", "boost", "goal"];
+/** what can be seen at all: no sounds on the week's shelf */
+const SEEN = [...SHOWY, "trail", "topper", "finish", "antenna"];
+const WEEKLY = [["black-market"], ["exotic"], ["exotic", "black-market"], ["import"], ["exotic", "import"], ["import"], ["import", "very-rare"], ["very-rare"]];
+const DAILY = [["very-rare", "import"], ["rare"], ["very-rare"], ["uncommon", "rare"], ["import", "very-rare"], ["rare", "uncommon"], ["very-rare", "rare"], ["uncommon"]];
+/** another daily shelf on the same day, for money: each time twice as much, up to a point */
+const REFRESH = [100, 200, 400, 800];
+/** @param {number} n how often today already @param {{ scale?: number, manager?: boolean }} [o] */
+const refreshPrice = (n, o = {}) => REFRESH[Math.min(REFRESH.length - 1, Math.max(0, n))] * (o.scale || 1) * (o.manager ? MANAGER : 1);
 const WEIGHT = { body: 3, decal: 4, wheels: 4, goal: 2.5, boost: 3, trail: 1.5, topper: 1.5, antenna: 1, finish: 1, engine: 0.5, anthem: 0.5 };
 
 /** the pool by grade and slot, once per pool */
@@ -96,15 +108,15 @@ function shelves(pool) {
   return out;
 }
 
-/** one row of offers. An item is the one with the lowest number for its place, so a longer catalogue changes little */
-function row(shelf, wishes, key, taken) {
+/** one row of offers (only: these slots, per: so many of one slot at most). An item is the one with the lowest number for its place, so a longer catalogue changes little */
+function row(shelf, wishes, key, taken, only = null, per = 2) {
   const out = [];
   const used = {};
   wishes.forEach((grades, i) => {
     const k = `${key}:${i}`;
     const grade = grades[Math.floor(chance(`${k}:grade`) * grades.length)];
     for (const g of [grade, ...grades, ...GRADES]) {
-      const slots = Object.keys(shelf[g] || {}).filter((s) => (used[s] || 0) < 2).sort();
+      const slots = Object.keys(shelf[g] || {}).filter((s) => (used[s] || 0) < per && (!only || only.includes(s))).sort();
       let left = chance(`${k}:slot`) * slots.reduce((a, s) => a + WEIGHT[s], 0);
       const slot = slots.find((s) => (left -= WEIGHT[s]) < 0) || slots[0];
       let best = null;
@@ -124,21 +136,25 @@ function row(shelf, wishes, key, taken) {
 }
 
 /**
- * What the shop of a career has on a day. The same career and day always give the same offers: nothing is stored.
- * until: the last day an offer is there.
+ * What the shop of a career has on a day: limited (two weeks, another start in every career), weekly (Monday to Sunday),
+ * daily. The same career and day always give the same offers: nothing is stored. fresh: how often the daily shelf was
+ * changed today. until: the last day an offer is there; round: which limited shelf it is.
  */
-function shopOn(shelf, seed, date) {
+function shopOn(shelf, seed, date, fresh = 0) {
   const day = dayNo(date);
-  if (!Number.isFinite(day)) return { featured: [], daily: [] };
-  // the round starts on another day in every career
-  const shift = Math.floor(chance(`shift:${seed}`) * FEATURED_DAYS);
-  const round = Math.floor((day + shift) / FEATURED_DAYS);
-  const last = (round + 1) * FEATURED_DAYS - shift - 1;
+  if (!Number.isFinite(day)) return { round: "", limited: [], weekly: [], daily: [] };
+  const shift = Math.floor(chance(`shift:${seed}`) * LIMITED_DAYS);
+  const round = Math.floor((day + shift) / LIMITED_DAYS);
+  const lastLimited = (round + 1) * LIMITED_DAYS - shift - 1;
+  const week = Math.floor((day + 3) / WEEK_DAYS); // (day 0 was a Thursday)
+  const lastWeekly = (week + 1) * WEEK_DAYS - 3 - 1;
   const taken = new Set();
-  const featured = row(shelf, FEATURED, `${seed}:f${round}`, taken);
-  const daily = row(shelf, DAILY, `${seed}:d${day}`, taken);
   const offer = (n) => (x) => ({ ...x, until: dateOf(n), days: n - day + 1 });
-  return { featured: featured.map(offer(last)), daily: daily.map(offer(day)) };
+  const limited = row(shelf, LIMITED, `${seed}:l${round}`, taken, SHOWY, 1).map(offer(lastLimited));
+  // (a week may see two limited shelves: what one of them has is left out on that day only)
+  const weekly = row(shelf, WEEKLY, `${seed}:w${week}`, taken, SEEN).map(offer(lastWeekly));
+  const daily = row(shelf, DAILY, `${seed}:d${day}${fresh ? "." + fresh : ""}`, taken).map(offer(day));
+  return { round: `${seed}:${round}`, limited, weekly, daily };
 }
 
-module.exports = { GRADES, SLOTS, START, STARTERS, PROSPECT, FEATURED_DAYS, slotOf, chance, gradeOf, priceOf, sellable, poolOf, shelves, shopOn };
+module.exports = { GRADES, SLOTS, START, STARTERS, PROSPECT, LIMITED_DAYS, LIMITED_PRICE, SHOWY, slotOf, chance, gradeOf, priceOf, refreshPrice, sellable, poolOf, shelves, shopOn };

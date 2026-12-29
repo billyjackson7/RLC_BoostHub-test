@@ -51,6 +51,21 @@ node scripts/decal-codes.js make all 5 supporters
 `upload all` leaves out what is on the server already, so it can be started again after a broken line. `make all 5` makes five
 codes for **each** decal.
 
+## A drop instead of a decal
+
+A code can also give a drop with only our own decals in it (the ones of the plugin free-decals: rewards.js, `POOLS`):
+
+```powershell
+node scripts/decal-codes.js drop animated
+node scripts/decal-codes.js upload "Animated Drop"
+node scripts/decal-codes.js make "Animated Drop" 5 giveaway
+```
+
+`static` instead of `animated` for the one with decals that stand still. What comes out is drawn on the player's PC, never
+something they have. A player can open each packed drop **once**; for another round for the same people pack another one with
+a name of its own: `drop animated "Animated Drop 2"`. A BoostHub older than v0.3.0-beta.35 cannot open it and keeps it until
+it is updated.
+
 ## Set up, once
 
 1. `node scripts/decal-codes.js setup` makes our signing key and the word the server knows us by, in

@@ -19,11 +19,11 @@ Standard and Broadcast in Rocket League or in a window, and the **classic menu i
 **Also new**
 🎬 **Challenge videos with creators:** the floor is lava, giant ball, Rumble and more, with tasks measured in your match
 🎲 **Events to decide on:** a fake message that costs you your PC, forbidden offers, team-mates who drop out
-🛒 Item shop with your own inventory, and drops that **open like the old crates**
+🛒 **Item shop** with Limited, Weekly and Daily, and drops that **open like the old crates**
 🎨 Decals to earn in three themes, five new free ones, and new effects for your own
 📅 **Start your career in any year since 2016**, as manager, player or on the Road to Pro
 🏟️ Much bigger tournaments of your own
 
-**Fixed:** team mates with your preset who stood still, bots turning round in front of the ball, bruisers without demos, missing logos, the car jumping to free play on Escape, and a likely cause of tabbing out at the countdown. Tell us if that still happens!
+**Fixed:** team mates with your preset who stood still, bots turning round in front of the ball, bruisers without demos, missing logos, the car jumping to free play on Escape, and a likely cause of tabbing out at the countdown.
 
 If you play together, everybody needs this version. BoostHub updates itself, or get it here: https://github.com/imikwy/RLC_BoostHub/releases/latest

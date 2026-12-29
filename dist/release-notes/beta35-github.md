@@ -13,6 +13,9 @@
 - **Road to Pro in every year:** without a club, also in 2016. The clubs of the time watch you, and with your first contract you play the RLCS of that time.
 - A career from a past season runs until December 2026, where the records end. Today's career has no end.
 
+**New: a real item shop**
+- **Limited** (five of the best, 30 % off, you get only one), **Weekly**, **Daily** with a new selection whenever you like, and drops in all six grades. Big cards with sharp pictures, your own car wears what you look at, and you can see everything that can come out of a drop. Career money only.
+
 **New: drops open like the old crates**
 - The items run past, slow down and stop on yours. The rarer it is, the bigger the show, with sounds. Trading five items for one looks the same. You can skip it, and nothing costs real money.
 

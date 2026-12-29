@@ -584,6 +584,67 @@ function png(w, hh, rgba) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ih), chunk("IDAT", zlib.deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
 
+/** the lists whose pictures are light on black */
+const LIGHT = new Set(["decal", "boost", "trail", "goal"]);
+
+/** one of our own square PNGs as a picture again, or null */
+function fromPng(buf) {
+  try {
+    const side = buf ? buf.readUInt32BE(16) : 0;
+    if (!side || buf.readUInt32BE(20) !== side || side > 512) return null;
+    const px = require("./png").pixels(buf, side); // blue first
+    for (let i = 0; i < px.length; i += 4) {
+      const b = px[i];
+      px[i] = px[i + 2];
+      px[i + 2] = b;
+    }
+    return { w: side, h: side, rgba: px };
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Many pictures stand on solid black, which is a black box on every other ground. What is black from the edge on becomes
+ * see-through, with a soft rim; black inside the item stays. A picture with see-through places of its own stays as it is.
+ */
+function cutOut(px, w, h, light = false) {
+  const n = w * h;
+  if (light) {
+    // drawn as light on black (flames, explosions, decals): as bright as it is, so much of it is there
+    for (let i = 3; i < px.length; i += 4) if (px[i] < 250) return px;
+    for (let i = 0; i < px.length; i += 4) {
+      const a = Math.max(px[i], px[i + 1], px[i + 2]);
+      for (let c = 0; a && c < 3; c++) px[i + c] = Math.round((px[i + c] * 255) / a);
+      px[i + 3] = a;
+    }
+    return px;
+  }
+  const dark = (i) => Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+  for (const c of [0, w - 1, n - w, n - 1]) if (px[c * 4 + 3] < 250 || dark(c) > 10) return px;
+  const out = new Uint8Array(n);
+  const todo = [];
+  const add = (i) => !out[i] && dark(i) <= 10 && ((out[i] = 1), todo.push(i));
+  for (let x = 0; x < w; x++) add(x), add(n - 1 - x);
+  for (let y = 0; y < h; y++) add(y * w), add(y * w + w - 1);
+  while (todo.length) {
+    const i = todo.pop(), x = i % w;
+    if (x) add(i - 1);
+    if (x < w - 1) add(i + 1);
+    if (i >= w) add(i - w);
+    if (i < n - w) add(i + w);
+  }
+  for (let i = 0; i < n; i++) {
+    if (out[i]) px[i * 4 + 3] = 0;
+    else {
+      const x = i % w;
+      const rim = (x && out[i - 1]) || (x < w - 1 && out[i + 1]) || (i >= w && out[i - w]) || (i < n - w && out[i + w]);
+      if (rim) px[i * 4 + 3] = Math.min(255, 60 + dark(i) * 3);
+    }
+  }
+  return px;
+}
+
 /**
  * The reader with its caches: pictures are made once and kept as PNG files (cacheDir), and what has no
  * picture is remembered for the session.
@@ -618,43 +679,45 @@ function create(opts) {
     }
     return null;
   }
-  /** a data: URL of the item's picture, or null */
-  function picture(list, item) {
+  /** a data: URL of the item's picture, or null. big: as sharp as Rocket League has it (256), for the shop's cards */
+  function picture(list, item, big = false) {
     if (!item) return null;
-    const id = `${list}-${item[0]}`;
+    const id = `${big ? "big-" : ""}${list}-${item[0]}`;
     if (mem.has(id)) return mem.get(id);
     if (none.has(id)) return null;
     const named = opts.exact ? opts.exact(list, item) : null;
     const file = (named && exactFile(index(), named)) || fileFor(index(), list, item);
     // without a file of its own the picture may still be there: Rocket League read it itself (writeRawPicture)
     const kept = file ? file.replace(SUFFIX, "") + ".png" : named ? cacheName(index(), named) : null;
-    const cached = opts.cacheDir && kept ? path.join(opts.cacheDir, kept) : null;
+    const cached = opts.cacheDir && kept ? path.join(opts.cacheDir, ...(big ? ["big"] : []), kept) : null;
     let buf = null;
     try {
       if (cached && fs.existsSync(cached)) buf = fs.readFileSync(cached);
     } catch (e) {
       buf = null;
     }
-    if (!buf) buf = fromGame(named, file);
-    if (!buf && !file) {
+    if (!buf && !big) buf = fromGame(named, file);
+    if (!buf && !file && !big) {
       none.add(id);
       return null;
     }
     if (!buf) {
       let pic = null;
-      try {
-        pic = readPicture(path.join(opts.cookedDir, file), opts.key, 128);
+      if (file) try {
+        pic = readPicture(path.join(opts.cookedDir, file), opts.key, big ? 256 : 128);
       } catch (e) {
         if (opts.log) opts.log.info(`no picture for ${list} "${item[1]}" (${file}): ${(e && e.message) || e}`);
       }
+      // what we cannot read ourselves (locked packages) the game has read: smaller, but there
+      if (!pic && big) pic = fromPng(fromGame(named, file));
       if (!pic) {
         none.add(id);
         return null;
       }
-      buf = png(pic.w, pic.h, pic.rgba);
+      buf = png(pic.w, pic.h, big ? cutOut(pic.rgba, pic.w, pic.h, LIGHT.has(list)) : pic.rgba);
       if (cached)
         try {
-          fs.mkdirSync(opts.cacheDir, { recursive: true });
+          fs.mkdirSync(path.dirname(cached), { recursive: true });
           fs.writeFileSync(cached, buf);
         } catch (e) {
           /* the cache is a nicety */
@@ -699,4 +762,4 @@ function writePictureFile(cookedDir, key, pkg, outFile, size = 128) {
   return "made";
 }
 
-module.exports = { create, unblock, indexFiles, exactFile, learnCodes, fileFor, spellings, decalKeys, nameParts, readPicture, readRaw, writeRawPicture, cacheName, png, writePictureFile, PREFIX, SUFFIX };
+module.exports = { create, cutOut, unblock, indexFiles, exactFile, learnCodes, fileFor, spellings, decalKeys, nameParts, readPicture, readRaw, writeRawPicture, cacheName, png, writePictureFile, PREFIX, SUFFIX };

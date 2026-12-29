@@ -53,10 +53,16 @@ module.exports = function activate(ctx) {
   const off = () => !!(ctx.snapshot() || {}).off;
   const OFF = L("Drops brauchen ein eigenes Inventar. Dann bekommst du sie fürs Spielen: nach Matches, Ranked-Saisons und Titeln.", "Drops need an inventory of your own. Then you get them for playing: after matches, ranked seasons and titles.");
   const toShop = () => ctx.ui.select("inventory.shop");
-  const ready = () => t(waiting() === 1 ? L("1 Drop zum Öffnen", "1 drop to open") : L("{n} Drops zum Öffnen", "{n} drops to open"), { n: waiting() });
+  const ready = () => ((n) => t(n === 1 ? L("1 Drop zum Öffnen", "1 drop to open") : L("{n} Drops zum Öffnen", "{n} drops to open"), { n }))(waiting() + (ours() ? ours().count() : 0));
   const money = (n) => ctx.ui.money(n, { full: true });
   const percent = (chance) => String(chance / 10) + " %";
-  const box = (grade) => h("span", { class: `dr-box dr-tier-${grade}` }, ctx.icon("star", 44));
+  const IC = () => (typeof RLC !== "undefined" && RLC.itemCards) || null;
+  /** the crates and cards of the shop (car-presets/cards.js), plain buttons where the garage is not there */
+  const cardOf = (o) => (IC() ? IC().card(o) : h("button", { "data-focus-key": o.key, "data-focus-default": o.first ? "1" : null, onclick: o.run, onfocus: o.onPick || null }, h("b", null, t(o.title)), " ", o.sub ? h("small", null, t(o.sub)) : null, " ", o.price || ""));
+  const gridOf = (cards, kind) => (IC() ? IC().grid(cards, kind) : h("div", null, cards));
+  const crate = (grade) => (IC() ? IC().crate(grade) : ctx.icon("star", 44));
+  /** our own drops, by code (plugin free-decals): they belong to the player, not to a career */
+  const ours = () => (typeof RLC !== "undefined" && RLC.ownDrops) || null;
   const call = async (action, p) => {
     const r = await ctx.invoke(action, p);
     if (r && r.ok === false) throw new Error(t(WHY[r.why] || WHY.gone));
@@ -175,6 +181,89 @@ module.exports = function activate(ctx) {
       RLC.dropReel.play({ title: L("Fünf gegen eins", "Five for one"), label: L("Wird getauscht", "Trading up"), grade: got.grade, ...lined(got), note: noteOf(got) });
     };
 
+  // ------------------------------------------------------------------ what can come out, as pictures
+
+  const STEP = 60;
+  /** what one wants to see first stands last here */
+  const FIRST = ["anthem", "engine", "antenna", "topper", "finish", "trail", "body", "boost", "goal", "wheels", "decal"];
+  /** every item a drop can hold, by grade @param {string} grade */
+  async function look(grade) {
+    let list;
+    try {
+      await loadNames();
+      list = await ctx.invoke("items", { grade });
+    } catch (e) {
+      return void ctx.ui.toast(e.message, "error");
+    }
+    let now = list[0] && list[0].grade;
+    let many = STEP;
+    ctx.ui.overlay({
+      kind: "full",
+      className: "dr-look",
+      kicker: L("Das kann drin sein", "What can be in it"),
+      title: DROP[grade],
+      render: (el) => {
+        const root = h("div", { class: "dr-look-in" });
+        el.append(root);
+        const draw = () => {
+          const g = list.find((x) => x.grade === now) || { items: [], grade: now, chance: 0 };
+          // what is there to win first
+          const items = [...g.items].sort((a, b) => Number(!!a.owned) - Number(!!b.owned) || FIRST.indexOf(b.slot) - FIRST.indexOf(a.slot));
+          root.replaceChildren(
+            h("nav", { class: "dr-look-g" }, list.map((x) => h("button", { class: [`dr-tier-${x.grade}`, x.grade === now && "on"], "data-focus-key": "dr/look/" + x.grade, onclick: () => ((now = x.grade), (many = STEP), draw()) }, h("b", null, t(GRADE[x.grade])), h("em", null, percent(x.chance)), h("small", null, t(x.items.length === 1 ? L("1 Item", "1 item") : L("{n} Items", "{n} items"), { n: x.items.length }))))),
+            gridOf(items.slice(0, many).map((it, i) => cardOf({ key: `dr/item/${it.id}`, i, grade: now, title: nameOf(it), sub: slotName(it), art: IC() && it.kind !== "decal" ? IC().item(it.slot, it.id) : pic(it), tag: it.owned ? L("Deins", "Yours") : null })), "small"),
+            items.length > many ? h("button", { class: "rlc-btn", "data-focus-key": "dr/look/more", onclick: () => ((many += STEP), draw()) }, t(L("Mehr zeigen ({n})", "Show more ({n})"), { n: items.length - many })) : ""
+          );
+        };
+        draw();
+      },
+    });
+  }
+
+  /** the drops for sale, as cards of the item shop (plugin inventory) */
+  let stock = null;
+  const best = (list) => `${t(GRADE[list[0].grade])} ${percent(list[0].chance)}`;
+  if (typeof RLC !== "undefined")
+    RLC.dropShop = {
+      load: async () => void (stock = off() ? null : await ctx.invoke("view").catch(() => null)),
+      sig: () => stock && [stock.left, stock.shop],
+      till: () => (stock ? t(L("noch {n} diese Woche", "{n} more this week"), { n: stock.left }) : ""),
+      /** @param {() => any} done called when something was bought or opened */
+      cards: (done) =>
+        (stock ? stock.shop : []).map((x) => ({
+          key: "inv/drop/" + x.grade, grade: x.grade, title: DROP[x.grade], sub: best(stock.holds[x.grade]), art: crate(x.grade), price: money(x.price), cost: x.price,
+          odds: (ui) => odds(stock.holds[x.grade]),
+          look: () => look(x.grade),
+          run: () => buyOne(x, stock.left, done),
+        })),
+    };
+  const odds = (list) => h("div", { class: "dr-odds" }, list.map((x) => h("div", { class: `dr-tier-${x.grade}` }, h("b", null, t(GRADE[x.grade])), h("span", null, t(x.n === 1 ? L("1 Item", "1 item") : L("{n} Items", "{n} items"), { n: x.n })), h("em", null, percent(x.chance)))));
+  let asking = false;
+  /** buy one, and open it right away when they like */
+  async function buyOne(x, left, done) {
+    if (asking) return;
+    if (left < 1) return void ctx.ui.toast(WHY.week);
+    asking = true;
+    try {
+      const yes = await ctx.ui.choice({ title: DROP[x.grade], text: t(L("Für {price} Karrieregeld kaufen?", "Buy it for {price} of career money?"), { price: money(x.price) }), options: [{ label: L("Kaufen und öffnen", "Buy and open"), value: 2, kind: "primary" }, { label: L("Nur kaufen", "Only buy"), value: 1 }, { label: L("Abbrechen", "Cancel"), value: 0 }] });
+      if (!yes) return;
+      const r = await call("buy", { ...x, left });
+      const id = r && r.drop && (r.drop.id ?? r.drop);
+      if (yes === 2 && id != null) {
+        const got = await call("open", { id });
+        await loadNames();
+        reel(got, { onClose: done });
+      } else ctx.ui.toast(L("Gekauft. Der Drop liegt bei deinen Drops.", "Bought. The drop is with your drops."), "success");
+      await ctx.game.refresh();
+      await RLC.dropShop.load();
+      if (done) done();
+    } catch (e) {
+      ctx.ui.toast(e.message, "error");
+    } finally {
+      asking = false;
+    }
+  }
+
   // ------------------------------------------------------------------ the page
 
   ctx.ui.addTab({
@@ -183,7 +272,7 @@ module.exports = function activate(ctx) {
     title: L("Drops", "Drops"),
     order: 60,
     visible,
-    badge: waiting,
+    badge: () => waiting() + (ours() ? ours().count() : 0),
     ingame: { sub: L("Öffnen, was du erspielt hast", "Open what you earned by playing"), icon: "star" },
     render: classic,
   });
@@ -194,19 +283,25 @@ module.exports = function activate(ctx) {
 .dr-old { display: grid; gap: 16px; }
 .dr-old-row { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid rgba(146, 178, 208, .14); }
 .dr-old-row > div { grid-column: 2; } .dr-old-row b { display: block; color: var(--dr); } .dr-old-row small { opacity: .7; }
-.dr-old-row :is(.dr-box, .dr-pic) { grid-column: 1; width: 44px; height: 44px; display: grid; place-items: center; color: var(--dr); background: center / contain no-repeat; }
-.dr-old-row .dr-box svg { width: 34px; height: 34px; }`;
+.dr-old-row .dr-pic { grid-column: 1; width: 44px; height: 44px; display: grid; place-items: center; color: var(--dr); background: center / contain no-repeat; }
+.dr-old-code { display: flex; gap: 12px; }`;
 
-  /** the classic menu's page: the same three parts under each other */
+  const HINT = L("Drops gibt es fürs Spielen in Rocket League. Sie warten hier, so lange du willst.", "You get drops for playing in Rocket League. They wait here for as long as you like.");
+  /** the same drops lie on each other: one card with their number. Ours come first */
+  function piles(v) {
+    const by = new Map();
+    for (const x of (v && v.waiting) || []) by.has(x.grade) ? by.get(x.grade).push(x) : by.set(x.grade, [x]);
+    return [...by].sort((a, b) => ORDER.indexOf(b[0]) - ORDER.indexOf(a[0])).map(([grade, list]) => ({ key: "drops/mine/" + grade, grade, title: DROP[grade], sub: FROM[list[0].from], tag: list.length > 1 ? "× " + list.length : null, art: crate(grade), first: false, list, look: () => look(grade), odds: () => odds(v.holds[grade]) }));
+  }
+  const ORDER = Object.keys(GRADE);
+
+  /** the classic menu's page */
   function classic(/** @type {any} */ el) {
     const kit = ctx.ui.kit;
     const root = h("div", { class: "dr-old" });
-    if (off()) return void el.append(kit.card({ title: L("Drops", "Drops"), body: [h("p", null, t(OFF))], actions: [kit.button(L("Zum Item-Shop", "To the item shop"), { key: "dr/shop", kind: "primary", onClick: toShop })] }));
     el.append(h("style", null, OLD_LOOK), root);
     let v = null;
     let busy = false;
-    /** the drop that was opened last, on top until the page is left */
-    let got = null;
     const act = (/** @type {() => Promise<any>} */ fn) => async () => {
       if (busy) return;
       busy = true;
@@ -222,36 +317,22 @@ module.exports = function activate(ctx) {
     async function openOld(/** @type {any} */ x) {
       const r = await call("open", { id: x.id });
       const more = v.waiting.find((/** @type {any} */ y) => y.id !== x.id);
-      reel(r, { onClose: () => ((got = r), draw()), next: more ? { label: L("Nächster Drop", "Next drop"), run: act(() => openOld(more)) } : null });
+      reel(r, { onClose: load, next: more ? { label: L("Nächster Drop", "Next drop"), run: act(() => openOld(more)) } : null });
     }
-    const buy = (/** @type {any} */ x) =>
-      act(async () => {
-        const yes = await ctx.ui.choice({ title: DROP[x.grade], text: t(L("Für {price} Karrieregeld kaufen?", "Buy it for {price} of career money?"), { price: money(x.price) }), options: [{ label: L("Kaufen", "Buy"), value: true, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: false }] });
-        if (!yes) return;
-        await call("buy", { ...x, left: v.left });
-        ctx.ui.toast(L("Gekauft. Der Drop liegt bei deinen Drops.", "Bought. The drop is with your drops."), "success");
-      });
-    const chances = (/** @type {string} */ grade) => v.holds[grade].map((/** @type {any} */ x) => `${t(GRADE[x.grade])} ${percent(x.chance)}`).join(" · ");
     const row = (/** @type {any} */ art, /** @type {string} */ grade, /** @type {any} */ title, /** @type {any} */ sub, /** @type {any} */ side) => h("div", { class: `dr-old-row dr-tier-${grade}` }, art, h("div", null, h("b", null, title), h("small", null, sub)), side);
-    const result = () => row(pic(got.item), got.grade, nameOf(got.item), `${t(GRADE[got.grade])} · ${slotName(got.item)} · ${got.twice ? (got.money ? t(L("Hattest du schon: {n} Karrieregeld dafür", "You already had it: {n} of career money for it"), { n: money(got.money) }) : t(L("Hattest du schon", "You already had it"))) : t(L("Neu in deinem Inventar", "New in your inventory"))}`, null);
     function draw() {
-      if (!v) return;
+      const mine = ours() ? ours().cards(load) : [];
+      const list = v ? piles(v) : [];
       const nodes = [
-        got ? kit.card({ title: DROP[got.drop], body: [result()] }) : null,
         kit.card({
           title: L("Deine Drops", "Your drops"),
-          chip: v.waiting.length ? String(v.waiting.length) : null,
-          body: v.waiting.length
-            ? v.waiting.slice(0, 30).map((/** @type {any} */ x) => row(box(x.grade), x.grade, t(DROP[x.grade]), `${t(FROM[x.from])} · ${chances(x.grade)}`, kit.button(L("Öffnen", "Open"), { key: "drops/old/open/" + x.id, kind: "primary", onClick: act(() => openOld(x)) })))
-            : [h("p", null, t(L("Drops gibt es fürs Spielen in Rocket League. Sie warten hier, so lange du willst.", "You get drops for playing in Rocket League. They wait here for as long as you like.")))],
+          body: [
+            mine.length || list.length ? gridOf([...mine.map((o) => cardOf({ ...o, key: o.key.replace("drops/", "drops/old/") })), ...list.map((o) => cardOf({ ...o, key: "drops/old/open/" + o.list[0].id, run: act(() => openOld(o.list[0])) }))], "wide") : h("p", null, t(off() ? OFF : HINT)),
+          ],
+          actions: [off() ? kit.button(L("Zum Item-Shop", "To the item shop"), { key: "dr/shop", kind: "primary", onClick: toShop }) : null, ours() && ours().codes() ? kit.button(L("Code einlösen", "Redeem a code"), { key: "drops/old/code", onClick: () => ours().code(load) }) : null].filter(Boolean),
         }),
-        v.shop.length
-          ? kit.card({
-              title: L("Shop", "Shop"),
-              body: [h("p", null, t(L("Du kannst {n} Drops pro Woche kaufen, diese Woche noch {left}.", "You can buy {n} drops a week, {left} more this week."), { n: v.perWeek, left: v.left })), ...v.shop.map((/** @type {any} */ x) => row(box(x.grade), x.grade, t(DROP[x.grade]), chances(x.grade), kit.button(money(x.price), { key: "drops/old/buy/" + x.grade, disabled: v.left < 1, onClick: buy(x) })))],
-            })
-          : null,
-        v.log.length ? kit.card({ title: L("Zuletzt", "Latest"), body: v.log.slice(0, 12).map((/** @type {any} */ x) => row(pic(x.item), x.grade, nameOf(x.item), `${t(GRADE[x.grade])} · ${slotName(x.item)}`, x.money ? money(x.money) : null)) }) : null,
+        ours() && ours().pools() ? kit.card({ title: L("Nur unsere eigenen Decals", "Only our own decals"), body: [gridOf(ours().pools().map((o) => cardOf({ ...o, key: o.key.replace("drops/", "drops/old/") })), "wide")] }) : null,
+        v && v.log.length ? kit.card({ title: L("Zuletzt", "Latest"), body: v.log.slice(0, 12).map((/** @type {any} */ x) => row(pic(x.item), x.grade, nameOf(x.item), `${t(GRADE[x.grade])} · ${slotName(x.item)}`, x.money ? money(x.money) : null)) }) : null,
       ].filter(Boolean);
       const put = () => root.replaceChildren(...nodes);
       if (ctx.dom.keepFocus) ctx.dom.keepFocus(root, put);
@@ -259,8 +340,9 @@ module.exports = function activate(ctx) {
     }
     async function load() {
       await loadNames();
-      v = await ctx.invoke("view").catch((/** @type {any} */ e) => (ctx.log.warn("drops:", e), v));
-      draw();
+      if (ours()) await ours().load();
+      v = off() ? null : await ctx.invoke("view").catch((/** @type {any} */ e) => (ctx.log.warn("drops:", e), v));
+      if (root.isConnected !== false) draw();
     }
     load();
   }
@@ -293,46 +375,6 @@ module.exports = function activate(ctx) {
       busy = false;
       page.load();
     }
-    let asking = false;
-    function buy(page, x, left) {
-      if (asking) return;
-      if (left < 1) return void ctx.ui.toast(WHY.week);
-      asking = true;
-      ctx.ui
-        .choice({ title: DROP[x.grade], text: t(L("Für {price} Karrieregeld kaufen?", "Buy it for {price} of career money?"), { price: money(x.price) }), options: [{ label: L("Kaufen", "Buy"), value: true, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: false }] })
-        .then((yes) => yes && page.do(() => call("buy", { ...x, left }).then(() => void ctx.game.refresh()), L("Gekauft. Der Drop liegt bei deinen Drops.", "Bought. The drop is with your drops.")))
-        .finally(() => (asking = false));
-    }
-
-    const openAll = (page, grade) =>
-      ctx.invoke("items", { grade }).then(
-        (list) => page.open({ all: grade, list }),
-        (e) => ctx.ui.toast(e.message, "error")
-      );
-
-    /** what can be in a drop, how likely (the whole list: openAll) */
-    const holds = (v, grade) => [
-      ui.panel(
-        L("Das kann drin sein", "What can be in it"),
-        h("div", { class: "dr-odds" }, v.holds[grade].map((x) => h("div", { class: `dr-tier-${x.grade}` }, h("b", null, t(GRADE[x.grade])), h("span", null, t(x.n === 1 ? L("1 Item", "1 item") : L("{n} Items", "{n} items"), { n: x.n })), h("em", null, percent(x.chance))))),
-        ui.line(L("Innerhalb einer Stufe ist jedes Item gleich wahrscheinlich.", "Within a grade every item is equally likely."), "dim"),
-        ui.line(t(L("Hast du es schon, bekommst du {n} % vom Wert als Karrieregeld.", "If you already own it, you get {n}% of its worth as career money."), { n: v.twice }), "dim")
-      ),
-    ];
-
-    function all({ all: grade, list }) {
-      const rows = list.flatMap((x) => [{ head: `${t(GRADE[x.grade])} · ${percent(x.chance)}`, key: "h" + x.grade }, ...x.items.map((it) => ({ it, grade: x.grade, key: [it.kind, it.slot, it.id, it.paint || 0].join("-") }))]);
-      const ld = ui.listDetail({
-        id: "drops/items",
-        items: rows,
-        key: (x) => x.key,
-        head: (x) => x.head,
-        high: 80,
-        row: (x) => ({ title: nameOf(x.it), sub: slotName(x.it), art: pic(x.it), side: x.it.owned ? ctx.icon("check", 26) : null }),
-        detail: (x) => ui.panel(null, card(x.it, x.grade), x.it.owned ? ui.line(L("Hast du schon", "You already own it"), "dim") : null),
-      });
-      return { title: t(DROP[grade]), sub: L("Alles, was drin sein kann", "Everything that can be in it"), left: { nodes: ui.scroll("drops/items", ld.list) }, right: { nodes: ld.detail } };
-    }
     const card = (it, grade) => h("div", { class: `dr-item dr-tier-${grade}` }, pic(it), h("b", null, nameOf(it)), h("span", null, `${t(GRADE[grade])} · ${slotName(it)}`));
 
     function show(page) {
@@ -349,18 +391,33 @@ module.exports = function activate(ctx) {
       };
     }
 
+    /** which card is looked at: its side stays when the page is drawn again */
+    let looked = "";
     function mine(v, page) {
-      if (!v.waiting.length) return { left: { nodes: ui.empty("star", L("Gerade kein Drop da", "No drop here right now"), L("Drops gibt es fürs Spielen in Rocket League. Sie warten hier, so lange du willst.", "You get drops for playing in Rocket League. They wait here for as long as you like.")) }, right: { title: L("Wofür es Drops gibt", "What gives you drops"), nodes: ways() } };
-      const ld = ui.listDetail({
-        id: "drops/mine",
-        items: v.waiting,
-        key: (x) => String(x.id),
-        onPick: (x) => (at = x),
-        row: (x) => ({ title: DROP[x.grade], sub: FROM[x.from], art: box(x.grade), side: ui.date(x.date) }),
-        run: (x) => open(page, x),
-        detail: (x) => holds(v, x.grade),
-      });
-      return { left: { nodes: ui.scroll("drops/mine", ld.list) }, right: { nodes: ld.detail }, bar: { say: [ready()], cta: { key: "drops/go", title: L("Öffnen", "Open"), icon: "star", run: () => open(page, ld.at()) } } };
+      const again = () => page.load();
+      const list = [...(ours() ? ours().cards(again) : []), ...(v.off ? [] : piles(v)).map((o) => ({ ...o, run: () => open(page, o.list[0]) }))];
+      const codes = ours() && ours().codes() ? ui.button("drops/code", L("Code einlösen", "Redeem a code"), () => ours().code(again), "star") : null;
+      if (!list.length) {
+        const own = ours() && ours().pools();
+        return { left: { nodes: [v.off ? ui.panel(L("Drops", "Drops"), ui.line(OFF)) : ui.empty("star", L("Gerade kein Drop da", "No drop here right now"), HINT), ui.buttons(...[v.off ? ui.button("dr/shop", L("Zum Item-Shop", "To the item shop"), toShop, "car") : ui.button("dr/buy", L("Drops kaufen", "Buy drops"), toShop, "coin"), codes].filter(Boolean)), own ? h("div", { class: "dr-own" }, gridOf(own.map((o) => cardOf(o)), "wide fix")) : null] }, right: v.off ? undefined : { title: L("Wofür es Drops gibt", "What gives you drops"), nodes: ways() } };
+      }
+      const side = h("div", { class: "sh-r g-panel g-glass" });
+      const now = list.find((o) => o.key === looked) || list[0];
+      const pick = (o) => {
+        looked = o.key;
+        at = o;
+        side.replaceChildren(
+          ...[
+            h("h2", null, t(o.title)),
+            o.odds(),
+            h("button", { class: "g-cta sh-go", "data-focus-key": "drops/go", onclick: () => o.run() }, h("b", null, t(L("Öffnen", "Open")))),
+            ui.buttons(...[ui.button("drops/look", L("Ansehen, was drin sein kann", "See what can be in it"), () => o.look(), "search"), codes].filter(Boolean)),
+          ].filter(Boolean)
+        );
+      };
+      const cards = list.map((o, i) => cardOf({ ...o, i, first: o === now, onPick: () => pick(o) }));
+      pick(now);
+      return { full: h("div", { class: "sh" }, h("div", { class: "sh-l" }, h("div", { class: "sh-h" }, h("p", null, ready())), ui.scroll("drops/mine", gridOf(cards, "three fix"))), side) };
     }
     const ways = () => [
       ui.panel(
@@ -374,20 +431,6 @@ module.exports = function activate(ctx) {
         ui.line(L("Was du simulierst, zählt nicht. Als Wochenziel zählen Freeplay und Heatseeker.", "What you simulate does not count. Free play and Heatseeker count as weekly goals."), "dim")
       ),
     ];
-
-    function shop(v, page) {
-      if (!v.shop.length) return { left: { nodes: ui.empty("coin", L("Der Shop hat gerade keine Drops", "The shop has no drops right now")) } };
-      const ld = ui.listDetail({
-        id: "drops/shop",
-        items: v.shop,
-        key: (x) => x.grade,
-        onPick: (x) => (at = x),
-        row: (x) => ({ title: DROP[x.grade], sub: L("Für Karrieregeld", "For career money"), art: box(x.grade), side: money(x.price) }),
-        run: (x) => buy(page, x, v.left),
-        detail: (x) => holds(v, x.grade),
-      });
-      return { left: { nodes: [ld.list, ui.panel(null, ui.line(t(L("Du kannst {n} Drops pro Woche kaufen, diese Woche noch {left}.", "You can buy {n} drops a week, {left} more this week."), { n: v.perWeek, left: v.left }), "dim"))] }, right: { nodes: ld.detail } };
-    }
 
     function log(v) {
       if (!v.log.length) return { left: { nodes: ui.empty("star", L("Noch keinen Drop geöffnet", "No drop opened yet")) } };
@@ -406,25 +449,24 @@ module.exports = function activate(ctx) {
       place: "garage",
       when: visible,
       load: async () => {
-        if (off()) return { off: true };
         await loadNames();
+        if (ours()) await ours().load();
+        if (off()) return { off: true, own: ours() ? ours().count() : 0 };
         return ctx.invoke("view");
       },
-      parts: (v) => v.off ? [] : [{ id: "mine", title: L("Deine Drops", "Your drops"), badge: v.waiting.length || null }, { id: "shop", title: L("Shop", "Shop") }, { id: "log", title: L("Zuletzt", "Latest") }],
+      parts: (v) => v.off ? [] : [{ id: "mine", title: L("Deine Drops", "Your drops"), badge: v.waiting.length + (ours() ? ours().count() : 0) || null }, { id: "log", title: L("Zuletzt", "Latest") }],
       view(v, part, page) {
         inside = !!page.sub;
         at = null;
-        if (v.off) return { left: { nodes: [ui.panel(L("Drops", "Drops"), ui.line(OFF)), ui.buttons(ui.button("dr/shop", L("Zum Item-Shop", "To the item shop"), toShop, "car"))] } };
         if (page.sub && page.sub.got) return show(page);
-        if (page.sub && page.sub.all) return all(page.sub);
-        return part === "shop" ? shop(v, page) : part === "log" ? log(v) : mine(v, page);
+        return part === "log" ? log(v) : mine(v, page);
       },
       action(a, page) {
         if (a !== "aux" || page.sub || !at || page.part === "log") return false;
-        openAll(page, at.grade);
+        at.look();
         return true;
       },
-      hints: (v, part) => ((v && v.off) || inside || part === "log" || (part === "mine" && !v.waiting.length) ? [] : [["aux", L("Alle Items", "All items")]]),
+      hints: (v, part) => (inside || part === "log" || !at ? [] : [["aux", L("Alle Items", "All items")]]),
     };
   });
 

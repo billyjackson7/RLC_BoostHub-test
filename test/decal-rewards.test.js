@@ -28,18 +28,34 @@ test("counting: a design comes at its number, once, and only for its theme", () 
   assert.deepEqual(R.add(d, "titles"), ["raijin"]);
   assert.equal(R.open(d, "oni"), false);
   assert.equal(R.open(d, "vector"), true);
-  assert.deepEqual(R.clean({ series: "7", titles: -3, have: ["raijin", "what", "raijin"] }), { series: 7, titles: 0, ranked: 0, have: ["raijin"] });
+  assert.deepEqual(R.clean({ series: "7", titles: -3, have: ["raijin", "what", "raijin"] }), { series: 7, titles: 0, ranked: 0, have: ["raijin"], won: [], boxes: {} });
   assert.deepEqual(R.clean("broken"), R.empty());
 });
 
-function start(dir) {
+test("our own drops: one holds only what moves, the other only what stands still; nothing twice, and never what everybody has", () => {
+  const moves = (k) => (JSON.parse(fs.readFileSync(path.join(PAINTS, k.replace(R.STILL, ""), "paint.json"), "utf8")).tracks || []).length > 0;
+  assert.ok(R.POOLS.animated.every((k) => moves(k) && !k.endsWith(R.STILL)));
+  assert.ok(R.POOLS.static.every((k) => k.endsWith(R.STILL) === moves(k)));
+  for (const kind of ["animated", "static"]) {
+    assert.ok(R.POOLS[kind].length >= 6 && R.POOLS[kind].every((k) => !R.FREE.includes(k)));
+    const d = R.empty();
+    const got = [];
+    for (let k; (k = R.draw(d, kind, () => 0.999)); ) got.push(k), d.won.push(k);
+    assert.deepEqual(got.sort(), [...R.POOLS[kind]].sort());
+  }
+  const d = R.clean({ won: ["katana~still", "what", "katana~still"], boxes: { "00000000000000aa": "katana~still", x: "oni", "00000000000000bb": "vector" } });
+  assert.deepEqual([d.won, d.boxes], [["katana~still"], { "00000000000000aa": "katana~still" }]);
+  assert.deepEqual([R.open(d, "katana~still"), R.open(d, "katana"), R.open(d, "oni~still")], [true, false, false], "standing still is not the moving one");
+});
+
+function start(dir, boxes = []) {
   const on = {};
   const pushed = [];
   let locked = null;
   let told = 0;
   const ctx = {
     filesDir: dir, log: { info() {}, warn(...a) { throw new Error(a.join(" ")); } }, game: { state: () => ({}), get: () => null }, career: { mail() {} },
-    services: { has: (n) => n === "car-decals", get: () => ({ designs: () => () => {}, paints: (_, o) => ((locked = o.locked), () => {}), told: () => told++ }) },
+    services: { has: (n) => n === "car-decals", get: () => ({ designs: () => () => {}, paints: (_, o) => ((locked = o.locked), () => {}), told: () => told++, boxes: () => boxes }) },
     events: { on: (n, f) => (on[n] = f) }, actions: { register: (n, f) => (on["do:" + n] = f) }, ui: { push: (n, x) => pushed.push(x.key) },
   };
   require("../core/plugins/free-decals/main.js")(ctx);
@@ -76,6 +92,24 @@ test("a won series counts when it was started here and really played; a final br
   assert.deepEqual(n(), [1, 1, 1]);
   // another start of BoostHub, another career: it is all still there
   assert.deepEqual(start(dir).on["do:view"]().themes.map((t) => t.n), [1, 1, 1]);
+});
+
+test("a drop of ours is opened once, what came out is there after a restart, and with everything won it waits", () => {
+  const dir = tempDir("rlc-decal-box-");
+  const box = { id: "00000000000000aa", name: "Animated Drop", kind: "animated" };
+  const p = start(dir, [box]);
+  assert.deepEqual(p.on["do:boxes"]().waiting, [box]);
+  const r = p.on["do:openBox"]({ id: box.id });
+  assert.ok(r.ok && R.POOLS.animated.includes(r.got.key) && r.got.open && r.past.length === 44);
+  assert.equal(p.locked(r.got.key), false);
+  assert.equal(p.told(), 1);
+  assert.equal(p.on["do:openBox"]({ id: box.id }).why, "gone");
+  const again = start(dir, [box]);
+  assert.deepEqual([again.on["do:boxes"]().waiting, again.locked(r.got.key)], [[], false]);
+  fs.writeFileSync(path.join(dir, "rewards.json"), JSON.stringify({ have: R.POOLS.animated, won: ["petalfall"] }));
+  const all = start(dir, [box]);
+  assert.equal(all.on["do:openBox"]({ id: box.id }).why, "all");
+  assert.equal(all.on["do:boxes"]().waiting.length, 1, "it is not lost");
 });
 
 test("a locked design is not in the list and cannot be worn, but its picture is there for a friend who has it", () => {

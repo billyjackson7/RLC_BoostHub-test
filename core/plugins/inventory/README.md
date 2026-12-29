@@ -47,6 +47,15 @@ a week, or starts with, is in the game and not in this repository, so its line i
 historical/squads.js makes it, (rating - 40) x $260. That is a comparison, not an income. In the prospect economy the club's
 prices take the game's own factor (`FACILITY_LEGACY_SCALE`), else 30, as the staff's wages do (staff/main.js).
 
+## The shop
+
+- **Limited:** five items of five kinds (body, decal, wheels, boost, goal explosion), exotic or black market, for 14 days,
+  30 % off. One of them can be bought (`limited` in the save: which shelf, which item).
+- **Weekly:** eight from Monday to Sunday, nothing that is only heard. The first one is what the scene wants (`style`).
+- **Daily:** eight for a day. `refresh` puts eight others there for $100, $200, $400, then $800 each time that day (in the
+  career's money, as the prices).
+- **Drops:** the plugin drops (`RLC.dropShop`). The cards are car-presets/cards.js (`RLC.itemCards`).
+
 ## How it works
 
 - `model.js` holds everything without the game: grades, prices, the start set, the shop. The offers of a day come from

@@ -19,9 +19,9 @@ const CHANCES = {
 
 const RULES = {
   /** at most so many drops a week: for a weekly goal, for won series, for a tournament's place, out of the shop */
-  week: { goal: 1, series: 2, cup: 1, shop: 2 },
+  week: { goal: 1, series: 2, cup: 1, shop: 20 },
   /** the drops the shop has */
-  shop: ["uncommon", "rare", "very-rare"],
+  shop: ["uncommon", "rare", "very-rare", "import", "exotic", "black-market"],
   /** a drop costs this much more than its content is worth on average: buying drops is no way to earn money */
   markup: 1.25,
   /** the share of its worth somebody gets for an item they own already */

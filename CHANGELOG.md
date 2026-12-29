@@ -9,6 +9,21 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
+- **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
+- **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).
+- **Drops for sale in all six grades,** twenty a week instead of two, and you can open one right after buying it.
+- **Big cards instead of long thin rows.** The pictures are twice as sharp where Rocket League's files allow it and no longer stand in a black box. Your car wears what you look at, on the right.
+- **See what can come out:** every item of a drop as a picture, by grade with its chance.
+- Item names with missing letters ("Huracán") are right again.
+
+**Two drops with only our own decals, by code** *(tests pass, the whole way against a server on this PC; no such code exists yet)*
+- An animated drop with six moving decals and a static drop with eight that stand still. Each is equally likely, never the same twice, yours for good in every career. You can look into both at any time.
+- A code is redeemed where decal codes are, or under Garage > Drops, and the drop can be opened right there. Also in careers where every item is yours.
+- For us: `node scripts/decal-codes.js drop animated|static`, then `upload` and `make` (docs/DECAL-CODES.md).
+
+**The rewards page is one small list** instead of three parts and a big panel on the right; your car stays in sight.
+
 **Drops open like the old crates** *(tests pass; looked at in a browser in the window and in both menus with stand-in pictures; not seen or heard in Rocket League yet)*
 - The items run down behind two arrows, slow down and stop on yours, with the name of the one behind the arrows beside it. Then it comes out big: rays, sparks and a push of the picture, the rarer the more. Before an exotic or black market item everything goes dark for a moment.
 - Ticks, a hit when it stops and a sound for every grade, as loud as the menu's sounds. "Sounds while opening" switches them off, and the menu music waits meanwhile.

@@ -386,3 +386,36 @@ test("the window: paste, redeem, put it on; every answer has its words; the word
   await press("wear");
   assert.equal(await got, D);
 });
+
+test("a drop of ours by code: made, uploaded, redeemed once; it is no decal, and an older BoostHub would wait for the next", async () => {
+  const { serve } = await import(pathToFileURL(path.join(__dirname, "../server/local.mjs")).href);
+  const home = tempDir("bh-gift-home-");
+  const app = path.join(home, "gifts.json");
+  fs.writeFileSync(app, JSON.stringify({ server: "", keys: [] }));
+  const does = tool({ home, app, say: () => {} });
+  does.setup();
+  const s = await serve({ admin: crypto.createHash("sha256").update(JSON.parse(fs.readFileSync(path.join(home, "owner.json"), "utf8")).word).digest("hex"), sleep: async () => {}, log: () => {} });
+  try {
+    does.server(s.url);
+    assert.throws(() => does.drop("golden"), /animated or static/);
+    does.drop("animated");
+    does.drop("static", "Second round");
+    assert.throws(() => does.drop("animated"), /another name/);
+    await does.upload("all");
+    const [code, spare] = await does.make("Animated Drop", "2", "test", {});
+    const [other] = await does.make("Second round", "1", "test", {});
+    const pc = install({ config: JSON.parse(fs.readFileSync(app, "utf8")) });
+    const { special, lib } = pc.start();
+    const r = await special.redeem(code);
+    assert.deepEqual([r.ok, r.fresh, r.missing], [true, true, 0]);
+    assert.deepEqual(special.drops().map((d) => [d.id, d.name, d.kind]), [[r.ids[0], "Animated Drop", "animated"]]);
+    assert.deepEqual(lib.list(), [], "not among the decals");
+    assert.equal((await special.redeem(spare)).spare, true, "the same drop twice: the code stays good for somebody else");
+    assert.equal((await special.redeem(other)).ok, true);
+    assert.deepEqual(pc.start().special.drops().map((d) => d.kind).sort(), ["animated", "static"], "there after a restart, without internet");
+    const friend = install({ config: JSON.parse(fs.readFileSync(app, "utf8")) }).start();
+    assert.equal((await friend.special.redeem(code)).why, "used");
+  } finally {
+    await s.close();
+  }
+});

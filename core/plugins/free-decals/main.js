@@ -52,7 +52,10 @@ module.exports = function activate(/** @type {any} */ ctx) {
       fs.renameSync(file() + ".new", file());
     });
   }
-  const nameOf = (/** @type {string} */ key) => safe("a design's name", () => JSON.parse(fs.readFileSync(path.join(home, key, "paint.json"), "utf8")).name) || key;
+  const nameOf = (/** @type {string} */ key) => {
+    const [dir, still] = [key.replace(R.STILL, ""), key.endsWith(R.STILL)];
+    return (safe("a design's name", () => JSON.parse(fs.readFileSync(path.join(home, dir, "paint.json"), "utf8")).name) || dir) + (still ? " Static" : "");
+  };
 
   const off = [decals.designs(path.join(__dirname, "designs"))];
   if (typeof decals.paints === "function") off.push(decals.paints(home, { locked: (/** @type {string} */ key) => !R.open(data(), key) }));
@@ -112,7 +115,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
 
   const pics = new Map();
   const thumb = (/** @type {string} */ key) => {
-    if (!pics.has(key)) pics.set(key, safe("a design's picture", () => "data:image/png;base64," + fs.readFileSync(path.join(home, key, "thumb.png")).toString("base64")));
+    if (!pics.has(key)) pics.set(key, safe("a design's picture", () => "data:image/png;base64," + fs.readFileSync(path.join(home, key.replace(R.STILL, ""), "thumb.png")).toString("base64")));
     return pics.get(key);
   };
   ctx.actions.register("view", () => {
@@ -122,5 +125,30 @@ module.exports = function activate(/** @type {any} */ ctx) {
       free: R.FREE.map((key) => ({ key, name: nameOf(key), thumb: thumb(key) })),
     };
   }, { duringMatch: true });
+
+  // ------------------------------------------------------------------ our own drops: they come with a code (car-presets/gifts.js)
+
+  const both = { duringMatch: true };
+  const one = (/** @type {string} */ key) => ({ key, name: nameOf(key), thumb: thumb(key), anim: R.POOLS.animated.includes(key), open: R.open(data(), key) });
+  const waiting = () => (typeof decals.boxes === "function" ? safe("the drops with a code", () => decals.boxes()) || [] : []).filter((/** @type {any} */ b) => !data().boxes[b.id]);
+  /** { waiting: [{ id, name, kind }], pools: { animated, static: [{ key, name, thumb, anim, open }] } } */
+  const boxes = () => ({ waiting: waiting(), pools: Object.fromEntries(Object.entries(R.POOLS).map(([k, list]) => [k, list.map(one)])) });
+  ctx.actions.register("boxes", boxes, both);
+  /** { id } -> { ok, kind, got, past } | { ok: false, why: "gone" | "all" }. What came out is written down before anybody sees it */
+  ctx.actions.register("openBox", (/** @type {any} */ p) => {
+    const box = waiting().find((/** @type {any} */ b) => b.id === String(p && p.id));
+    if (!box) return { ok: false, why: "gone" };
+    const d = data();
+    const key = R.draw(d, box.kind, Math.random);
+    if (!key) return { ok: false, why: "all" }; // it waits for the next designs
+    const pool = R.POOLS[/** @type {"animated" | "static"} */ (box.kind)];
+    const past = Array.from({ length: 44 }, () => one(pool[Math.floor(Math.random() * pool.length)]));
+    d.boxes[box.id] = key;
+    d.won.push(key);
+    keep();
+    ctx.log.info(`a drop of ours: ${key}`);
+    if (typeof decals.told === "function") decals.told();
+    return { ok: true, id: box.id, kind: box.kind, name: box.name, got: one(key), past };
+  }, both);
   return { deactivate: () => off.forEach((f) => f()) };
 };

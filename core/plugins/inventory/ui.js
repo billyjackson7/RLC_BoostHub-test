@@ -23,6 +23,8 @@ module.exports = function activate(ctx) {
     money: L("Dafür reicht das Geld nicht", "Not enough money for this"),
     gone: L("Das Angebot ist vorbei", "This offer is over"),
     twice: L("Gehört dir schon", "You own this already"),
+    one: L("Du hast dir schon eins davon geholt", "You already took one of these"),
+    again: L("Das ist schon passiert", "That has happened already"),
   };
   const gradeOf = (/** @type {any} */ x) => t((GRADE[/** @type {keyof typeof GRADE} */ (x.grade)] || GRADE.uncommon)[0]);
   const dot = (/** @type {any} */ x) => h("i", { class: "gr-dot", style: { background: (GRADE[/** @type {keyof typeof GRADE} */ (x.grade)] || GRADE.uncommon)[1] } });
@@ -43,6 +45,16 @@ module.exports = function activate(ctx) {
     ctx.ingame.update();
   };
 
+  const LOOK = `
+.sh { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 30px; } .sh-l { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; } .sh-l .g-scroll { height: 100%; max-height: none !important; padding: 4px 10px 8px 4px; }
+.sh-h { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; } .sh-h p { margin: 0; font-size: 20px; } .sh-h em { flex: none; padding: 6px 16px; border-radius: 9px; font-style: normal; font-size: 18px; font-weight: 600; color: var(--amber); background: var(--glass); border: 1.5px solid var(--edge); }
+.sh-r { align-self: end; padding: 22px 26px 24px !important; } .sh-r .sh-k { display: block; font-size: 18px; font-weight: 700; text-transform: uppercase; filter: brightness(1.3); } .sh-r h2 { margin: 2px 0 12px; font-size: 36px; line-height: 1.05; font-weight: 700; text-transform: uppercase; overflow-wrap: anywhere; } .sh-r .sh-go { width: 100%; margin-top: 16px; } .sh-r .g-btns { display: grid; gap: 10px; margin-top: 12px; } .sh-r .g-btn2 { width: 100%; min-width: 0; justify-content: center;  padding: 0 12px !important; font-size: 18px !important; }
+.sh-old { margin: 0 0 34px; } .sh-old header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; } .sh-old h2 { margin: 0; font-size: 28px; font-weight: 800; text-transform: uppercase; } .sh-old header span { opacity: .75; } .sh-old header em { margin-left: auto; font-style: normal; font-weight: 700; color: #f0c83c; }
+.sh-purse { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; margin-bottom: 8px; } .sh-purse span { opacity: .75; } .sh-purse b { font-size: 24px; font-variant-numeric: tabular-nums; }
+`;
+  ctx.ui.addStyle(LOOK);
+  if (ctx.ingame.addStyle) ctx.ingame.addStyle(LOOK);
+
   // ------------------------------------------------------------------ data
 
   /** @type {any} */
@@ -53,7 +65,7 @@ module.exports = function activate(ctx) {
   function take(/** @type {any} */ next) {
     v = next || { mode: "all" };
     own = new Set(v.own || []);
-    shop = new Set([...(v.featured || []), ...(v.daily || [])].map((x) => x.id));
+    shop = new Set([...(v.limited || []), ...(v.weekly || []), ...(v.daily || [])].map((x) => x.id));
     return v;
   }
   const load = async () => take(await ctx.invoke("view"));
@@ -88,14 +100,53 @@ module.exports = function activate(ctx) {
   }
   async function buy(/** @type {any} */ x) {
     if (x.owned) return ctx.ui.toast(t(WHY.twice));
+    if (x.taken) return ctx.ui.toast(t(WHY.one));
     if (v.balance < x.price) return ctx.ui.toast(t(WHY.money), "error");
+    const special = x.before != null;
     const yes = await ctx.ui.choice({
       title: x.name,
-      text: t(v.club ? L("Der Verein zahlt {price}.", "The club pays {price}.") : L("Kostet {price}. Dir bleiben {rest}.", "Costs {price}. You keep {rest}."), { price: cash(x.price), rest: cash(v.balance - x.price) }),
-      options: [{ label: L("Kaufen", "Buy"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }],
+      text: [
+        t(v.club ? L("Der Verein zahlt {price}.", "The club pays {price}.") : L("Kostet {price}. Dir bleiben {rest}.", "Costs {price}. You keep {rest}."), { price: cash(x.price), rest: cash(v.balance - x.price) }),
+        special ? t(L("Die anderen vier sind danach weg.", "The other four are gone after that.")) : "",
+      ].filter(Boolean).join(" "),
+      options: [{ label: special ? L("Dieses nehme ich", "I take this one") : L("Kaufen", "Buy"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }],
     });
-    if (yes && (await run("buy", { id: x.id }))) ctx.ui.toast(t(L("{name} gehört jetzt dir", "{name} is yours now"), { name: x.name }), "success");
+    if (!yes || !(await run("buy", { id: x.id }))) return;
+    const show = special && typeof RLC !== "undefined" && /** @type {any} */ (RLC).dropReel;
+    // the one out of five gets its moment, like something out of a drop
+    if (show) show.play({ title: L("Limited", "Limited"), instant: true, items: [{ name: x.name, grade: x.grade, gradeName: gradeOf(x), type: slotName(x.slot), art: () => IC().item(x.slot, x.id) }], at: 0, note: { text: t(L("Gehört jetzt dir", "Yours now")), good: true } });
+    else ctx.ui.toast(t(L("{name} gehört jetzt dir", "{name} is yours now"), { name: x.name }), "success");
   }
+  /** other items on the daily shelf */
+  async function refresh() {
+    if (v.balance < v.refresh) return ctx.ui.toast(t(WHY.money), "error");
+    const yes = await ctx.ui.choice({ title: L("Neue Auswahl für heute?", "A new selection for today?"), text: t(L("Kostet {price}. Beim nächsten Mal heute wird es teurer.", "Costs {price}. It gets dearer the next time today."), { price: cash(v.refresh) }), options: [{ label: L("Neue Auswahl", "New selection"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }] });
+    if (yes) await run("refresh", { price: v.refresh });
+  }
+
+  // ------------------------------------------------------------------ the shelves, for every menu
+
+  /** the cards (car-presets/cards.js); plain buttons where the garage is not there */
+  const plain = {
+    card: (/** @type {any} */ o) => h("button", { "data-focus-key": o.key, "data-focus-default": o.first ? "1" : null, onclick: o.run, onfocus: o.onPick || null }, h("b", null, t(o.title)), " ", o.sub ? h("small", null, t(o.sub)) : null, " ", o.tag ? t(o.tag) : o.price || ""),
+    grid: (/** @type {any[]} */ cards) => h("div", null, cards),
+    item: () => null,
+    crate: () => null,
+  };
+  const IC = () => (typeof RLC !== "undefined" && /** @type {any} */ (RLC).itemCards) || plain;
+  const drops = () => (typeof RLC !== "undefined" && /** @type {any} */ (RLC).dropShop) || null;
+  const left = (/** @type {any} */ x) => (x && x.days > 1 ? t(L("noch {n} Tage", "{n} more days"), { n: x.days }) : t(L("nur heute", "today only")));
+  const SHELVES = [
+    { id: "limited", grid: "tall", title: L("Limited", "Limited"), text: L("Fünf Items zum Sonderpreis. Du bekommst nur eins davon.", "Five items at a special price. You only get one of them.") },
+    { id: "weekly", grid: "wide", title: L("Weekly", "Weekly"), text: L("Neu an jedem Montag. Das erste Item will gerade die ganze Szene.", "New every Monday. The whole scene wants the first item right now.") },
+    { id: "daily", grid: "wide", title: L("Daily", "Daily"), text: L("Jeden Karriere-Tag acht andere Items.", "Eight other items every career day.") },
+  ];
+  /** an offer as a card @param {any} x @param {string} key */
+  const cardOf = (x, key) => ({
+    x, key: key + x.id, grade: x.grade, title: x.name, sub: `${gradeOf(x)} · ${slotName(x.slot)}`, art: IC().item(x.slot, x.id),
+    price: x.owned || x.taken ? "" : cash(x.price), before: x.before != null && !x.owned && !x.taken ? cash(x.before) : "",
+    tag: x.owned ? L("Deins", "Yours") : x.taken ? L("Weg", "Gone") : null, off: !!x.taken,
+  });
 
   // ------------------------------------------------------------------ what a running career keeps
 
@@ -128,8 +179,6 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ the page
 
-  const left = (/** @type {any} */ x) => (x.days > 1 ? t(L("noch {n} Tage", "{n} more days"), { n: x.days }) : t(L("nur heute", "today only")));
-
   ctx.ingame.page(TAB, (/** @type {any} */ ui) => {
     const pic = (/** @type {string} */ slot, /** @type {number} */ id, /** @type {string} */ cls = "") => (cp() ? cp().withPic(h("i", { class: ["gr-pic", cls] }), slot, id, true) : null);
     const tryOn = (/** @type {any} */ x) => {
@@ -139,33 +188,53 @@ module.exports = function activate(ctx) {
     const big = (/** @type {any} */ x, /** @type {any[]} */ ...more) => ui.panel(slotName(x.slot), h("div", { class: "gr-now" }, pic(x.slot, x.id, "big"), h("b", null, x.name), x.grade ? h("small", null, dot(x), " ", gradeOf(x)) : null), more);
     const fits = (/** @type {any} */ x) => x.slot === "decal" && (x.bodies || []).map((/** @type {number} */ b) => cp() && cp().itemName("body", b)).filter(Boolean).slice(0, 3).join(", ");
 
-    function offers() {
-      const list = [
-        ...(v.featured.length ? [{ id: "h1", head: `${t(L("Highlights", "Featured"))} · ${left(v.featured[0])}` }] : []),
-        ...v.featured,
-        ...(v.daily.length ? [{ id: "h2", head: `${t(L("Täglich", "Daily"))} · ${left(v.daily[0])}` }] : []),
-        ...v.daily,
-      ];
-      if (!list.length) return { left: { nodes: ui.empty("car", L("Der Shop ist noch leer", "The shop is still empty"), L("Die Item-Liste von Rocket League fehlt noch.", "Rocket League's item list is not there yet.")) } };
-      const ld = ui.listDetail({
-        id: "inv/shop",
-        items: list,
-        key: (/** @type {any} */ x) => String(x.id),
-        head: (/** @type {any} */ x) => x.head,
-        onPick: tryOn,
-        row: (/** @type {any} */ x) => ({ cls: "gr-item", art: pic(x.slot, x.id), title: x.name, sub: `${gradeOf(x)} · ${slotName(x.slot)}`, side: x.owned ? ui.tag(L("Deins", "Yours")) : cash(x.price) }),
-        run: (/** @type {any} */ x) => buy(x).then(() => page.draw()),
-        detail: (/** @type {any} */ x) => [
-          big(x, ui.kv([
-            [L("Preis", "Price"), cash(x.price)],
-            [v.club ? L("Vereinsbudget", "Club budget") : L("Dein Geld", "Your money"), cash(v.balance), v.balance < x.price && !x.owned ? "bad" : ""],
-            [L("Im Shop", "In the shop"), left(x)],
-            fits(x) ? [L("Für", "For"), fits(x)] : null,
-          ])),
-          x.owned ? null : ui.buttons(ui.button("inv/buy", L("Kaufen", "Buy"), () => buy(x).then(() => page.draw()), "coin")),
-        ],
-      });
-      return { sub: L("Du siehst jedes Item an deinem Auto", "You see every item on your car"), left: { nodes: ui.scroll("inv/shop", ld.list) }, right: { nodes: ld.detail } };
+    /** the card that is looked at, by its key: its side stays when the page is drawn again */
+    let looked = "";
+    /** cards on the left, on the right (under the car) what is said about the one that is looked at @param {any} shelf @param {any[]} list @param {(o: any) => any[]} say */
+    function shelves(shelf, list, say) {
+      const side = h("div", { class: "sh-r g-panel g-glass" });
+      const now = list.find((o) => o.key === looked) || list[0];
+      const pick = (/** @type {any} */ o) => {
+        looked = o.key;
+        tryOn(o.x || null);
+        side.replaceChildren(...say(o).flat().filter(Boolean));
+      };
+      const cards = list.map((o, i) => IC().card({ ...o, i, first: o === now, onPick: () => pick(o), run: () => o.run() }));
+      pick(now);
+      return {
+        full: h("div", { class: "sh" }, h("div", { class: "sh-l" }, h("div", { class: "sh-h" }, h("p", null, t(shelf.text)), h("em", null, shelf.till || "")), ui.scroll("inv/" + shelf.id, IC().grid(cards, shelf.grid + " fix"))), side),
+      };
+    }
+    const go = (/** @type {string} */ key, /** @type {any} */ label, /** @type {string} */ price, /** @type {() => void} */ run) => h("button", { class: "g-cta sh-go", "data-focus-key": key, onclick: run }, h("b", null, t(label)), price ? h("small", null, price) : null);
+    const purse = (/** @type {number} */ price) => [v.club ? L("Vereinsbudget", "Club budget") : L("Dein Geld", "Your money"), cash(v.balance), v.balance < price ? "bad" : ""];
+
+    const EMPTY = () => ({ left: { nodes: ui.empty("car", L("Der Shop ist noch leer", "The shop is still empty"), L("Die Item-Liste von Rocket League fehlt noch.", "Rocket League's item list is not there yet.")) } });
+    function offers(/** @type {string} */ part) {
+      if (part === "drops" && drops()) return dropShelf();
+      const shelf = SHELVES.find((s) => s.id === part) || SHELVES[0];
+      const list = v[shelf.id] || [];
+      if (!list.length) return EMPTY();
+      const buyIt = (/** @type {any} */ x) => buy(x).then(() => page.draw());
+      return shelves({ ...shelf, till: left(list[0]) }, list.map((/** @type {any} */ x) => ({ ...cardOf(x, "inv/shop/"), run: () => buyIt(x) })), ({ x }) => [
+        h("small", { class: "sh-k", style: { color: (GRADE[/** @type {keyof typeof GRADE} */ (x.grade)] || GRADE.uncommon)[1] } }, `${gradeOf(x)} · ${slotName(x.slot)}`),
+        h("h2", null, x.name),
+        ui.kv([purse(x.owned || x.taken ? 0 : x.price), [L("Im Shop", "In the shop"), left(x)], fits(x) ? [L("Für", "For"), fits(x)] : null]),
+        x.owned ? ui.line(L("Gehört dir schon. Du findest es in der Garage.", "You own this already. It is in the garage."), "g-up") : x.taken ? ui.line(t(L("Du hast dir ein anderes geholt. In {n} Tagen kommen fünf neue.", "You took another one. Five new ones come in {n} days."), { n: x.days }), "dim") : go("inv/buy", x.before != null ? L("Dieses nehme ich", "I take this one") : L("Kaufen", "Buy"), cash(x.price), () => buyIt(x)),
+        shelf.id === "daily" ? ui.buttons(ui.button("inv/refresh", t(L("Neue Auswahl ({price})", "New selection ({price})"), { price: cash(v.refresh) }), () => refresh().then(() => page.draw()), "refresh")) : null,
+      ]);
+    }
+    /** what the drops cost (plugin drops) */
+    function dropShelf() {
+      const list = drops().cards(() => load().then(() => page.draw()));
+      if (!list.length) return EMPTY();
+      return shelves({ id: "drops", grid: "three", text: L("Ein Item pro Drop, nie schlechter als seine Stufe. Bezahlt wird mit Karrieregeld.", "One item in each drop, never below its grade. You pay with career money."), till: drops().till() }, list, (o) => [
+        h("small", { class: "sh-k", style: { color: (GRADE[/** @type {keyof typeof GRADE} */ (o.grade)] || GRADE.uncommon)[1] } }, t(L("Das kann drin sein", "What can be in it"))),
+        h("h2", null, t(o.title)),
+        o.odds(ui),
+        ui.kv([purse(o.cost)]),
+        go("inv/buy", L("Kaufen", "Buy"), o.price, o.run),
+        ui.buttons(ui.button("inv/look", L("Alle Items ansehen", "See every item"), o.look, "search")),
+      ]);
     }
 
     const doneButton = () => ui.buttons(ui.button("inv/done", L("Fertig", "Done"), () => done().then(() => page.draw()), "check"));
@@ -205,24 +274,25 @@ module.exports = function activate(ctx) {
     /** @type {any} the page itself, known once it draws */
     let page = { draw() {} };
     return {
-      place: "garage",
+      place: "shop",
       title: L("Item-Shop", "Item shop"),
       when: there,
       every: 8000,
-      load: () => ready().then(() => ({ ready: true })),
-      sig: () => [v && v.own && v.own.length, v && v.balance, v && v.picked, v && v.featured, v && v.daily, keep.size, query, !!cat],
-      view(/** @type {any} */ _v, /** @type {string} */ _part, /** @type {any} */ p) {
+      load: () => ready().then(() => (drops() && on() ? drops().load() : null)).then(() => ({ ready: true })),
+      parts: () => (v && v.mode === "own" && v.picked ? [...SHELVES.map((s) => ({ id: s.id, title: s.title })), ...(drops() ? [{ id: "drops", title: L("Drops", "Drops") }] : [])] : []),
+      sig: () => [v && v.own && v.own.length, v && v.balance, v && v.picked, v && v.limited, v && v.weekly, v && v.daily, v && v.refresh, drops() && drops().sig(), keep.size, query, !!cat],
+      view(/** @type {any} */ _v, /** @type {string} */ part, /** @type {any} */ p) {
         page = p;
         if (!v || v.mode !== "own")
           return {
             left: { nodes: [ui.panel(L("Eigenes Inventar", "An inventory of your own"), ui.line(WHAT), ui.line(WHILE_OFF, "dim")), ui.buttons(ui.button("inv/on", L("Einschalten", "Switch on"), () => page.do(switchOn), "check"))] },
             right: { nodes: [ui.empty("car", L("Im Moment gehört dir alles", "Everything is yours at the moment"))] },
           };
-        if (v.picked) return offers();
+        if (v.picked) return offers(part);
         return p.sub && cat ? chooseIn(p.sub) : choose();
       },
-      action: (/** @type {string} */ a, /** @type {any} */ p) => a === "aux" && !!p.sub && (search(), true),
-      hints: () => (page.sub ? [["aux", L("Suchen", "Search"), search]] : []),
+      action: (/** @type {string} */ a, /** @type {any} */ p) => a === "aux" && (p.sub ? (search(), true) : p.part === "daily" && !!v && v.picked && (refresh().then(() => page.draw()), true)),
+      hints: (/** @type {any} */ _v, /** @type {string} */ part) => (page.sub ? [["aux", L("Suchen", "Search"), search]] : part === "daily" && v && v.picked ? [["aux", L("Neue Auswahl", "New selection"), () => refresh().then(() => page.draw())]] : []),
     };
   });
 
@@ -239,8 +309,14 @@ module.exports = function activate(ctx) {
       const kit = ctx.ui.kit;
       const box = h("div");
       el.append(box);
-      const offers = (/** @type {any} */ title, /** @type {any[]} */ list) =>
-        list.length ? kit.card({ title, chip: left(list[0]), body: list.map((x) => kit.button(`${x.name} · ${gradeOf(x)} · ${x.owned ? t(L("Deins", "Yours")) : cash(x.price)}`, { key: "inv/old/" + x.id, disabled: x.owned, onClick: () => buy(x).then(draw) })) }) : null;
+      /** one shelf: its name, how long it is there, the cards */
+      const shelf = (/** @type {any} */ s, /** @type {any[]} */ cards, /** @type {string} */ till, /** @type {any} */ more) =>
+        cards.length ? h("section", { class: "sh-old" }, h("header", null, h("h2", null, t(s.title)), h("span", null, t(s.text)), h("em", null, till), more || null), IC().grid(cards.map((o, i) => IC().card({ ...o, i })), s.grid)) : null;
+      const offers = () => [
+        h("div", { class: "sh-purse" }, h("span", null, t(v.club ? L("Vereinsbudget", "Club budget") : L("Dein Geld", "Your money"))), h("b", null, cash(v.balance))),
+        ...SHELVES.map((s) => shelf(s, (v[s.id] || []).map((/** @type {any} */ x) => ({ ...cardOf(x, "inv/old/"), run: () => buy(x).then(draw) })), left((v[s.id] || [])[0]), s.id === "daily" ? kit.button(t(L("Neue Auswahl ({price})", "New selection ({price})"), { price: cash(v.refresh) }), { key: "inv/old/refresh", onClick: () => refresh().then(draw) }) : null)),
+        drops() ? shelf({ title: L("Drops", "Drops"), text: L("Ein Item pro Drop, nie schlechter als seine Stufe. Bezahlt wird mit Karrieregeld.", "One item in each drop, never below its grade. You pay with career money."), grid: "small" }, drops().cards(() => load().then(draw)), drops().till(), null) : null,
+      ];
       /** what they keep: found by name, pressed to keep or not */
       function chooser() {
         const list = h("div");
@@ -259,10 +335,10 @@ module.exports = function activate(ctx) {
       }
       const draw = () => {
         if (!v || v.mode !== "own") return void box.replaceChildren(kit.card({ title: L("Eigenes Inventar", "An inventory of your own"), body: [h("p", null, t(WHAT)), h("p", null, t(WHILE_OFF))], actions: [kit.button(L("Einschalten", "Switch on"), { key: "inv/old/on", kind: "primary", onClick: () => switchOn().then(draw, (/** @type {any} */ e) => ctx.ui.toast(e.message, "error")) })] }));
-        const nodes = !v || v.mode !== "own" ? [] : v.picked ? [offers(L("Highlights", "Featured"), v.featured), offers(L("Täglich", "Daily"), v.daily)] : cat ? [chooser()] : [];
+        const nodes = !v || v.mode !== "own" ? [] : v.picked ? ((v.weekly || []).length ? offers() : []) : cat ? [chooser()] : [];
         box.replaceChildren(...(nodes.some(Boolean) ? nodes.filter(Boolean) : [kit.empty({ size: "inline", text: L("Der Shop ist noch leer", "The shop is still empty") })]));
       };
-      ready().then(draw, (e) => ctx.log.warn("the shop:", e));
+      ready().then(() => (drops() && on() ? drops().load() : null)).then(draw, (e) => ctx.log.warn("the shop:", e));
     },
   });
 };

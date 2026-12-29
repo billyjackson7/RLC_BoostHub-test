@@ -106,28 +106,71 @@ test("prices: by grade, by economy, the club pays more", () => {
   assert.ok(inv.worth({ kind: "decal", id: MINE }) > 0);
 });
 
-test("the shop: the same day the same offers, featured ones stay three days, never the same item twice", () => {
+test("the shop: the same day the same offers; limited two weeks, weekly from Monday to Sunday, daily a day; nothing twice", () => {
   const shelf = M.shelves(M.poolOf(LIST));
-  const at = (/** @type {string} */ d, seed = "a") => M.shopOn(shelf, seed, d);
+  const at = (/** @type {string} */ d, seed = "a", n = 0) => M.shopOn(shelf, seed, d, n);
+  const ids = (/** @type {any[]} */ l) => l.map((x) => x.id);
   assert.deepEqual(at("2026-03-01"), at("2026-03-01"));
   assert.notDeepEqual(at("2026-03-01").daily, at("2026-03-01", "b").daily, "another career, another shop");
+  assert.notDeepEqual(ids(at("2026-03-01", "a", 1).daily), ids(at("2026-03-01").daily), "a new selection");
+  assert.deepEqual(at("2026-03-01", "a", 1).weekly, at("2026-03-01").weekly);
   let turns = 0;
   for (let i = 1; i < 28; i++) {
-    const d = (/** @type {number} */ n) => `2026-02-${String(n).padStart(2, "0")}`;
+    const d = (/** @type {number} */ n) => `2026-02-${String(n).padStart(2, "0")}`; // the 2nd is a Monday
     const s = at(d(i));
-    const all = [...s.featured, ...s.daily];
-    assert.equal(s.featured.length, 4);
-    assert.equal(s.daily.length, 6);
-    assert.equal(new Set(all.map((x) => x.id)).size, 10);
-    assert.ok(s.featured.every((x) => x.days >= 1 && x.days <= 3 && x.until >= d(i)));
+    const all = [...s.limited, ...s.weekly, ...s.daily];
+    assert.deepEqual([s.limited.length, s.weekly.length, s.daily.length], [5, 8, 8]);
+    assert.equal(new Set(ids(all)).size, 21);
+    assert.equal(new Set(s.limited.map((x) => x.slot)).size, 5, "five different kinds");
+    assert.ok(s.limited.every((x) => ["exotic", "black-market"].includes(x.grade) && M.SHOWY.includes(x.slot) && x.days >= 1 && x.days <= M.LIMITED_DAYS));
+    assert.ok(s.weekly.every((x) => !["anthem", "engine"].includes(x.slot) && x.days === ((8 - i % 7) % 7) + 1), `${d(i)}: ${s.weekly[0].days}`);
     assert.ok(s.daily.every((x) => x.days === 1 && x.until === d(i)));
     const next = at(d(i + 1));
-    assert.notDeepEqual(next.daily.map((x) => x.id), s.daily.map((x) => x.id));
-    if (next.featured[0].until === s.featured[0].until) assert.deepEqual(next.featured.map((x) => x.id), s.featured.map((x) => x.id));
-    else (turns++, assert.equal(s.featured[0].days, 1));
+    assert.notDeepEqual(ids(next.daily), ids(s.daily));
+    if (next.round === s.round) assert.deepEqual(ids(next.limited), ids(s.limited));
+    else (turns++, assert.equal(s.limited[0].days, 1));
   }
-  assert.ok(turns >= 8 && turns <= 9);
-  assert.deepEqual(M.shopOn(M.shelves([]), "a", "2026-03-01"), { featured: [], daily: [] });
+  assert.ok(turns >= 1 && turns <= 2);
+  assert.deepEqual(M.shopOn(M.shelves([]), "a", "2026-03-01").daily, []);
+});
+
+test("limited: one out of five, cheaper than ever, and the others are gone until the next five", async () => {
+  const { main, state, inv } = start({ career: { wallet: { balance: 1000000 } } });
+  main.settings.set("mode", "own", state);
+  const v = await main.invoke("view");
+  assert.ok(v.limited.every((/** @type {any} */ x) => x.price < x.before && !x.taken));
+  const [a, b] = v.limited;
+  const r = await main.invoke("buy", { id: a.id });
+  assert.equal(state.wallet.balance, 1000000 - a.price);
+  assert.equal(inv.owns(state, a), true);
+  assert.deepEqual(r.view.limited.map((/** @type {any} */ x) => x.taken), [false, true, true, true, true]);
+  assert.equal((await main.invoke("buy", { id: b.id })).why, "one");
+  state.currentDate = new Date(Date.parse(a.until) + 864e5).toISOString().slice(0, 10);
+  const next = await main.invoke("view");
+  assert.ok(next.limited.every((/** @type {any} */ x) => !x.taken));
+  const free = next.limited.find((/** @type {any} */ x) => !x.owned);
+  assert.equal((await main.invoke("buy", { id: free.id })).ok, true);
+});
+
+test("a new daily selection: paid once a press, dearer each time, cheap again tomorrow", async () => {
+  const { main, state } = start({ career: { wallet: { balance: 10000 } } });
+  main.settings.set("mode", "own", state);
+  const prices = [];
+  for (let i = 0; i < 5; i++) {
+    const v = await main.invoke("view");
+    prices.push(v.refresh);
+    const was = v.daily.map((/** @type {any} */ x) => x.id);
+    const r = await main.invoke("refresh", { price: v.refresh });
+    assert.equal(r.ok, true);
+    assert.notDeepEqual(r.view.daily.map((/** @type {any} */ x) => x.id), was);
+    if (i < 3) assert.equal((await main.invoke("refresh", { price: v.refresh })).why, "again");
+  }
+  assert.deepEqual(prices, [100, 200, 400, 800, 800]);
+  assert.equal(state.wallet.balance, 10000 - 2300);
+  state.currentDate = "2026-01-02";
+  assert.equal((await main.invoke("view")).refresh, 100);
+  state.wallet.balance = 50;
+  assert.equal((await main.invoke("refresh", { price: 100 })).why, "money");
 });
 
 test("buying: only what is offered, only with the money, once", async () => {
@@ -303,7 +346,7 @@ test("a decal by code and a free one: theirs in every career and both modes, nev
     }
     assert.ok(g.inv.pool().every((/** @type {any} */ x) => x.kind === "game"));
     const v = await g.main.invoke("view");
-    assert.ok([...v.featured, ...v.daily].every((x) => x.kind === "game"));
+    assert.ok([...v.limited, ...v.weekly, ...v.daily].every((x) => x.kind === "game"));
     // put on in the garage
     await g.cars.invoke("save", { active: 0, presets: [{ id: "p1", name: "A", items: { body: { id: 23 } }, wrap: { blue: GIFT, orange: FREE } }] });
     assert.deepEqual(g.wears().presets[0].wrap, { blue: GIFT, orange: FREE });
@@ -411,7 +454,7 @@ test("what do you keep, with a controller only: every step is a button, back lea
     const has = (/** @type {number} */ id) => inv.owns(state, { kind: "game", id });
     assert.deepEqual([10099, 10100, 376].map(has), [false, true, true]);
     el = await win.ingame.render(TAB);
-    assert.match(text(el), /Featured/);
+    assert.match(text(el), /You only get one of them/);
     win.ingame.ig.screens.get("tab/" + TAB).back();
     assert.equal(win.ingame.screen, "home/root");
     // another career starts its own choice
@@ -514,12 +557,16 @@ test("the page: there from the start, with a way to switch it on; offers, a purc
       const el = await win.ingame.render("inventory.shop");
       const v = await main.invoke("view");
       const said = text(el);
-      for (const x of [...v.featured, ...v.daily]) assert.ok(said.includes(x.name), x.name);
-      assert.ok(said.includes("Featured") && said.includes("Daily"), said);
+      for (const x of v.limited) assert.ok(said.includes(x.name), x.name);
+      for (const part of ["weekly", "daily"]) {
+        const other = text(await win.ingame.render("inventory.shop", part));
+        for (const x of v[part]) assert.ok(other.includes(x.name), x.name);
+      }
+      win.ingame.page("inventory.shop").part = "limited";
       const before = state.wallet.balance;
       win.byKey(el, "inv/buy")[0].click();
       await new Promise((r) => setTimeout(r, 20));
-      assert.equal(state.wallet.balance, before - v.featured[0].price);
+      assert.equal(state.wallet.balance, before - v.limited[0].price);
     } finally {
       win.restore();
     }

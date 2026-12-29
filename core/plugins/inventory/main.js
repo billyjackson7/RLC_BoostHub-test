@@ -31,6 +31,8 @@ module.exports = function activate(ctx) {
       decals: {}, // "<decal id>" -> { date, from }
       goals: [], // the collection's goals that were reached: 5, 15 ...
       trades: 0,
+      limited: { round: "", id: 0 }, // which one of the limited five was bought
+      fresh: { date: "", n: 0 }, // how often the daily shelf was changed today
       picked: false, // the player said what to keep when they switched over
     }),
   });
@@ -134,8 +136,8 @@ module.exports = function activate(ctx) {
       return [];
     }
   };
-  /** the shop's first highlight is what everybody wants, for as long as it stands there */
-  const wanted = (/** @type {any} */ state) => (isCareer(state) ? shop(state).featured[0] || null : null);
+  /** the week's first item is what everybody wants, for as long as it stands there */
+  const wanted = (/** @type {any} */ state) => (isCareer(state) ? shop(state).weekly[0] || null : null);
   function style(/** @type {any} */ state) {
     const worn = wornBy(state);
     const s = K.styleOf(worn.map((/** @type {any} */ x) => ({ slot: M.slotOf(x.slot), grade: graded(x.id) })));
@@ -227,10 +229,21 @@ module.exports = function activate(ctx) {
     catalogue();
     // (asking writes nothing into a save where everything is theirs)
     const seed = mode(state) === "own" || store.has(state) ? dataOf(state).seed : "";
-    const key = [seed, state.currentDate, pool.length].join("|");
-    if (today.key !== key) today = { key, shop: M.shopOn(shelf, seed, state.currentDate) };
+    const n = seed ? freshOf(state) : 0;
+    const key = [seed, state.currentDate, pool.length, n].join("|");
+    if (today.key !== key) today = { key, shop: M.shopOn(shelf, seed, state.currentDate, n) };
     return today.shop;
   }
+
+  /** how often the daily shelf was changed today */
+  const freshOf = (/** @type {any} */ state) => {
+    const f = store.has(state) ? store.get(state).fresh : null;
+    return f && f.date === state.currentDate ? Number(f.n) || 0 : 0;
+  };
+  /** the limited price ends on a round number too */
+  const limitedPrice = (/** @type {any} */ state, /** @type {any} */ x) => Math.max(10, Math.round((priceIn(state, x) * M.LIMITED_PRICE) / 10) * 10);
+  /** the one that was bought from this limited shelf, 0: none yet */
+  const limitedOf = (/** @type {any} */ d, /** @type {any} */ s) => (d.limited && d.limited.round === s.round ? Number(d.limited.id) || 0 : 0);
 
   function view() {
     const state = ctx.game.state();
@@ -251,8 +264,12 @@ module.exports = function activate(ctx) {
       own: Object.keys(d.own).map(Number),
       balance: balance(state),
       club: !ctx.career.isPlayer(state),
-      featured: s.featured.map(offer),
+      // taken: another one of the five was bought, this one is gone
+      limited: s.limited.map((/** @type {any} */ x) => ({ ...offer(x), price: limitedPrice(state, x), before: priceIn(state, x), taken: !!limitedOf(d, s) && limitedOf(d, s) !== x.id })),
+      chosen: limitedOf(d, s),
+      weekly: s.weekly.map(offer),
       daily: s.daily.map(offer),
+      refresh: M.refreshPrice(freshOf(state), economy(state)),
     };
   }
   const changed = () => ctx.ui.push("changed", null);
@@ -263,15 +280,36 @@ module.exports = function activate(ctx) {
     const state = ctx.game.state();
     if (mode(state) !== "own") return { ok: false, why: "mode" };
     const s = shop(state);
-    const x = [...s.featured, ...s.daily].find((y) => y.id === Number(p && p.id));
+    const id = Number(p && p.id);
+    const special = s.limited.some((/** @type {any} */ y) => y.id === id);
+    const x = [...s.limited, ...s.weekly, ...s.daily].find((y) => y.id === id);
     if (!x) return { ok: false, why: "gone" };
     if (owns(state, x)) return { ok: false, why: "twice" };
-    const price = priceIn(state, x);
+    const d = dataOf(state);
+    if (special && limitedOf(d, s)) return { ok: false, why: "one" };
+    const price = special ? limitedPrice(state, x) : priceIn(state, x);
     const shopName = { de: "Item-Shop", en: "Item shop" };
     const note = `${typeof ctx.t === "function" ? ctx.t(shopName) : shopName.en}: ${x.name}`;
     // (ctx.career.money lets a club go into debt)
     if (balance(state) < price || !ctx.career.money(-price, note, state)) return { ok: false, why: "money" };
+    if (special) d.limited = { round: s.round, id: x.id };
     add(state, x, { from: "shop" });
+    ctx.game.save();
+    changed();
+    return { ok: true, view: view() };
+  });
+
+  /** other items on the daily shelf, today: { price } as the page showed it, so a second press does not pay again */
+  ctx.actions.register("refresh", (/** @type {any} */ p) => {
+    const state = ctx.game.state();
+    if (mode(state) !== "own") return { ok: false, why: "mode" };
+    if (!shop(state).daily.length) return { ok: false, why: "gone" };
+    const n = freshOf(state);
+    const price = M.refreshPrice(n, economy(state));
+    if (price !== Number(p && p.price)) return { ok: false, why: "again" };
+    const note = { de: "Item-Shop: neue Auswahl", en: "Item shop: new selection" };
+    if (balance(state) < price || !ctx.career.money(-price, typeof ctx.t === "function" ? ctx.t(note) : note.en, state)) return { ok: false, why: "money" };
+    dataOf(state).fresh = { date: state.currentDate, n: n + 1 };
     ctx.game.save();
     changed();
     return { ok: true, view: view() };

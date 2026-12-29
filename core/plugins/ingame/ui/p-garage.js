@@ -102,7 +102,7 @@ module.exports = function activate(ctx) {
     tryOn(/** @type {any} */ x) {
       if (JSON.stringify(x) === JSON.stringify(wanted)) return;
       wanted = x;
-      if (ig.state.front === SHOP) cameraTo(x ? x.slot : "");
+      if (ig.state.front === SHOP) cameraTo(x ? x.slot : "", "shop");
     },
   });
   /** a decal shows only on a car it is made for: that one comes with it */
@@ -223,7 +223,7 @@ module.exports = function activate(ctx) {
   }, 400);
 
   const CAMERA = { wheels: "garageSide", boost: "garageRear", trail: "garageRear", engine: "garageRear", goal: "garageRear", topper: "garageTop", antenna: "garageTop" };
-  const cameraTo = (key) => ig.shot(CAMERA[/** @type {keyof typeof CAMERA} */ (key)] || "garage", null);
+  const cameraTo = (/** @type {string} */ key, where = "garage") => ig.shot((CAMERA[/** @type {keyof typeof CAMERA} */ (key)] || "garage").replace("garage", where), null);
 
   // ------------------------------------------------------------------ the page
 
