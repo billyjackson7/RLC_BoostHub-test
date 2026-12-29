@@ -102,6 +102,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 🛠️ **Tournament placings.** Every finished tournament (yours, an organizer's, a club's) gives "<NAME> Champion"; bigger ones also "<NAME> Finalist" and, at Major / Worlds size, "<NAME> Semifinalist".
 - ✅ **Every Rocket League title** (can be switched off for earned titles only). All 1,542 titles of the game to choose from, with a search, groups and their real colours.
 - ✅ **Your own titles.** Your text in one of Rocket League's 27 title colours (gold, purple, pink, ice blue …), for every player of your club.
+- 🛠️ **Your title in the menu.** The first screen and your squad on the Ranked page show the title you wear, in its colour and with its effect. "All titles" is one list: your own and your earned ones first, then all of Rocket League's; the search goes through both.
 - 📋 **Earned custom titles** for records, awards, achievements, ranked ranks and rivalries, e.g. "Nemesis Slayer".
 
 ## 📚 History & Stats
@@ -190,6 +191,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - ✅ **Rocket League's rank emblems**, one for every step (Bronze I to Grand Champion III, Supersonic Legend); our own emblems as a setting.
   - ✅ **Every rank with its division** ("Champion I · Div III"): mode cards, player cards before the match, result, leaderboards, profiles, home card.
   - 🛠️ **Your rank in Rocket League:** the scoreboard of a ranked match shows your rank with its division, your emblem and the opponents' average emblem; "Placement 3/10" during placements.
+  - 🛠️ **Ranking up like in Rocket League:** after a match with a new rank (or your last placement) the old emblem makes room for the new one, big in the middle; a press goes on at once. A new division is a small line, a rank you lose stays quiet. Standing still in the performance mode, can be switched off.
+  - 🛠️ **A ping, just for show** (off by default): the found match and the Ranked page show a made-up ping that fits your region and the match's. It measures nothing, says so, and never shows in a match with a real friend.
   - 🛠️ **Profile pictures and player banners like online:** in ranked everybody has a picture of their own on Rocket League's scoreboard instead of their face, and a banner of their own behind the name when they score. In your club's matches the faces stay.
   - Season reward levels like Rocket League (10 wins at a rank), season history, a home card with your ranks; the Ranked screen shows the season, its end and your reward progress.
   - Played in Rocket League against bots at your rank's strength.

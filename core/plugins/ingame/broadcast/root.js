@@ -260,6 +260,7 @@ module.exports = function activate(ctx) {
       { class: "bos-hero mv" },
       h("div", { class: "bos-hero-pill" }, h("span", { class: "bos-pill-stage" }, [ig.seasonName(a.season), a.split ? `Split ${a.split}` : ""].filter(Boolean).join(" · ")), h("i", { class: "bos-pill-sep", "aria-hidden": "true" }), best ? h("span", { class: "bos-pill-logo" }, ctx.ui.eventLogo(best.ev)) : null, h("span", { class: "bos-pill-next" }, best ? [`${t(L("Nächstes", "Next"))}: ${best.title}`, when].filter(Boolean).join(" · ") : t(L("Kein Turnier gemeldet", "No event entered")))),
       h("h1", { class: "bos-hero-title" }, typeof title === "string" ? title : t(title)),
+      ig.wornLine("bos-worn"),
       h("p", { class: "bos-hero-sub" }, sub.filter(Boolean).join(" · ")),
       h(
         "div",
@@ -287,7 +288,7 @@ module.exports = function activate(ctx) {
       if (!c || !f) return "";
       const d = ig.day();
       const a = ahead(c, f);
-      return JSON.stringify([f, a.key, d.choices.length, d.busy, d.s.running, d.s.next, d.over, ig.companySig && ig.companySig(), ig.visitingSig && ig.visitingSig(), RLC.browser ? safe(() => RLC.browser.unread(), 0) : 0, safe(() => ig.tabBadge(RLC.shell.tabs.get("hub.inbox")), 0), RLC.settings.get("core", "lite") === true, ladder && ladder.modes]);
+      return JSON.stringify([f, ig.worn(), a.key, d.choices.length, d.busy, d.s.running, d.s.next, d.over, ig.companySig && ig.companySig(), ig.visitingSig && ig.visitingSig(), RLC.browser ? safe(() => RLC.browser.unread(), 0) : 0, safe(() => ig.tabBadge(RLC.shell.tabs.get("hub.inbox")), 0), RLC.settings.get("core", "lite") === true, ladder && ladder.modes]);
     },
     draw(el) {
       const c = ig.career();

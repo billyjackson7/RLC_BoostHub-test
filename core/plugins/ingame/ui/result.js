@@ -10,6 +10,8 @@ module.exports = function activate(ctx) {
   const num = (n) => Math.round(Number(n) || 0).toLocaleString("en-US");
   const sign = (n) => (n >= 0 ? "+" : "−") + num(Math.abs(n));
 
+  const DIV = ["", "I", "II", "III", "IV", "V"];
+
   /** runs f(0..1) over ms, eased; the last call is always 1 */
   function count(ms, f, done) {
     const t0 = performance.now();
@@ -28,6 +30,8 @@ module.exports = function activate(ctx) {
     const moved = r.placed && !r.placedNow && a.i !== b.i;
     const up = a.i > b.i || (a.i === b.i && a.div > b.div);
     const down = a.i < b.i || (a.i === b.i && a.div < b.div);
+    // within a rank: which division it was and is, a small line; a rank that is lost says so without a colour
+    const step = r.placed && !r.placedNow && !moved && (up || down) && a.div && b.div ? h("span", { class: ["r-step", up ? "g-up" : ""] }, `Div ${DIV[b.div]} → ${DIV[a.div]}`) : null;
     const news = r.placedNow ? L("Platzierung abgeschlossen", "Placements done") : !r.placed ? null : up ? (moved ? L("Aufstieg", "Rank up") : L("Division hoch", "Division up")) : down ? (moved ? L("Abstieg", "Rank down") : L("Division runter", "Division down")) : null;
     const pic = h("div", { class: "r-emb" }, R().emblem(!r.placed ? -1 : moved ? b.i : r.placedNow ? -1 : a.i, 190));
     const part = (m) => (a.hi == null || a.hi <= a.lo ? 1 : Math.max(0, Math.min(1, (m - a.lo) / (a.hi - a.lo))));
@@ -39,7 +43,8 @@ module.exports = function activate(ctx) {
       { class: ["g-panel g-glass r-side", news && (up || r.placedNow ? "good" : "bad")] },
       pic,
       h("b", { class: "r-rank" }, r.placed ? R().rankLabel(a.i, a.div) : t(L("Platzierungsspiele", "Placement matches"))),
-      news ? h("span", { class: "g-tag" }, t(news)) : null,
+      news ? h("span", { class: ["g-tag", down && !r.placedNow && "r-quiet"] }, t(news)) : null,
+      step,
       r.placed
         ? h("div", { class: "r-way" }, bar, h("span", { class: "g-ends" }, h("span", null, num(r.mmr) + " MMR"), h("span", null, a.hi == null ? t(L("Höchster Rang", "Top rank")) : t(L("noch {n} bis zum nächsten Rang", "{n} to the next rank"), { n: num(Math.max(0, a.hi - r.mmr)) }))))
         : place
@@ -109,17 +114,21 @@ module.exports = function activate(ctx) {
     const names = (list) => (list || []).map((x) => x.name).filter(Boolean).join(", ");
     const mine = [r.playerName || t(L("Du", "You")), names(r.mates)].filter(Boolean).join(", ");
     const party = Boolean(r.party);
+    // a new rank: its moment comes when the bar is full (ui/promo.js). While it is up, a press only ends it
+    const moment = ig.promo(r, ig.rankedName(r.mode, r.extra));
     const again = () => {
+      if (moment && moment.skip() === true) return;
       close();
       // the page below first gets its new numbers, then the next search starts on it
       setTimeout(() => R().queue(r.mode, null, r.how === "sim" ? "sim" : "rl", r.extra), 60);
     };
     // the page it says: below may lie the main menu (the hub was started anew, the match came from elsewhere)
     const toRanked = () => {
+      if (moment && moment.skip() === true) return;
       close();
       ig.openPage("ranked.play");
     };
-    return h(
+    const page = h(
       "div",
       { class: ["ig-lay r", r.won ? "won" : "lost"] },
       h(
@@ -141,6 +150,8 @@ module.exports = function activate(ctx) {
         h("button", { class: "g-cta", "data-focus-key": "result/again", "data-focus-default": "1", onclick: again }, h("b", null, ctx.icon("play", 26), h("span", null, t(L("Nächstes Match", "Next match")))), h("small", null, party ? t(L("mit deiner Party", "with your party")) : ig.rankedName(r.mode, r.extra)))
       )
     );
+    if (moment) setTimeout(() => moment.play(page), 1800);
+    return page;
   }
   RLC.ingame = Object.assign(RLC.ingame || {}, { result });
 };

@@ -12,3 +12,17 @@
 :where(.ig-lay, .ig-screen).r .g-bar { animation: ig-in .5s .45s var(--out) both; --fromy: 60px; } :where(.ig-lay, .ig-screen).r .g-say .g-btn2 { height: 62px; padding: 0 22px !important; } :where(.ig-lay, .ig-screen).r .g-say .ig-key { zoom: .74; }
 :host-context(html.rlc-lite) :where(.ig-lay, .ig-screen).r * { animation: none !important; }
 :where(.ig-lay, .ig-screen).r .g-say { display: flex; gap: 12px; } :where(.ig-lay, .ig-screen).r .g-say .g-btn2 { white-space: nowrap; }
+
+/* a new division: one small line; a rank or division that is lost: grey, no more than that */
+.r-step { margin-top: 8px; font-size: 19px; color: var(--dim); animation: ig-in .5s 1.7s var(--out) both; --fromy: 10px; } .r-side .g-tag.r-quiet { border-color: var(--edge); background: var(--glass-2); color: var(--dim); }
+/* a new rank (ui/promo.js): the old emblem goes, the new one comes, over everything of the result */
+:where(.ig-lay, .ig-screen).r > .r-promo { inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; cursor: pointer; pointer-events: auto; background: radial-gradient(60% 70% at 50% 46%, rgba(7, 11, 24, .92), rgba(7, 11, 24, .97)); animation: ig-fade .3s both; transition: opacity .25s; } .r-promo.out { opacity: 0; pointer-events: none; }
+.prm-k { font-size: 34px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--amber); animation: ig-in .5s .15s var(--out) both; --fromy: -24px; }
+.prm-pics { position: relative; width: 640px; height: 330px; margin: 18px 0 10px; } .prm-pics > div { position: absolute; left: 170px; top: 15px; width: 300px; height: 300px; display: grid; place-items: center; } .prm-pics > div :is(img, svg) { width: 300px !important; height: 300px !important; object-fit: contain; }
+.prm-old { opacity: 0; animation: prm-old 1.05s .25s both; } @keyframes prm-old { 0% { opacity: 0; transform: scale(.8); } 25%, 60% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.35); filter: brightness(3); } }
+.prm-new { animation: prm-new .8s 1.2s cubic-bezier(.2, 1.3, .4, 1) both; } @keyframes prm-new { 0% { opacity: 0; transform: scale(.4); filter: brightness(3); } 60% { opacity: 1; transform: scale(1.12); } }
+.prm-light { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px; border-radius: 50%; background: radial-gradient(circle, rgba(240, 182, 83, .5), rgba(240, 182, 83, .14) 40%, transparent 68%); animation: prm-light 1.2s 1.15s var(--out) both; } @keyframes prm-light { from { opacity: 0; transform: scale(.3); } }
+.prm-rank { font-size: 66px; line-height: 1.1; font-weight: 650; text-shadow: 0 4px 26px rgba(0, 0, 0, .6); animation: ig-in .5s 1.45s var(--out) both; --fromy: 26px; } .prm-sub { margin-top: 10px; font-size: 24px; text-transform: uppercase; color: var(--dim); animation: ig-in .5s 1.6s var(--out) both; --fromy: 20px; }
+.prm-skip { position: absolute; bottom: 60px; display: inline-flex; align-items: center; gap: 10px; font-size: 19px; color: var(--dim); } .prm-skip .ig-key { zoom: .8; }
+/* calm: both side by side, nothing moves */
+.r-promo.calm, .r-promo.calm * { animation: none !important; transition: none !important; } .r-promo.calm .prm-light { left: 580px; opacity: .5; } .r-promo.calm .prm-pics { width: 760px; } .r-promo.calm .prm-old { left: 0; opacity: .75; transform: scale(.72); } .r-promo.calm .prm-new { left: 430px; } .prm-to { position: absolute; left: 335px; top: 135px; color: var(--dim); }
