@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "Oni",
+ "bodies": [
+  23,
+  4284
+ ],
+ "tracks": [
+  {
+   "fx": "pulse",
+   "speed": 60,
+   "strength": 95,
+   "colours": [
+    "#ff2a1c"
+   ]
+  },
+  {
+   "fx": "flames",
+   "speed": 60,
+   "scale": 70,
+   "strength": 80,
+   "dir": "up",
+   "colours": [
+    "#7a0c06",
+    "#ff3a1c",
+    "#ffc46b"
+   ]
+  }
+ ]
+}

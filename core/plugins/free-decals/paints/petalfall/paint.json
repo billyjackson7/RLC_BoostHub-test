@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "Petalfall",
+ "bodies": [
+  23,
+  4284
+ ],
+ "tracks": [
+  {
+   "fx": "shine",
+   "speed": 60,
+   "scale": 140,
+   "strength": 60,
+   "dir": "back",
+   "colours": [
+    "#d9fff6"
+   ]
+  },
+  {
+   "fx": "stars",
+   "speed": 70,
+   "scale": 90,
+   "strength": 80,
+   "colours": [
+    "#ffffff",
+    "#ffe9b8"
+   ]
+  }
+ ]
+}

@@ -31,17 +31,18 @@ const MAX = 8;
 const MONEY = [null, { level: 68, times: 1 }, { level: 77, times: 1.1 }, { level: 84, times: 1.4 }];
 const YOUNG_CLUB = 3; // seasons an organisation stays at least
 
-/** the organisations that are not in this career */
-function free(/** @type {any} */ state) {
-  const taken = new Set((state.teams || []).filter((/** @type {any} */ t) => t).map((/** @type {any} */ t) => fold(t.name)));
+/** the organisations that are not in this career; without: names that are not to come in either */
+function free(/** @type {any} */ state, /** @type {Iterable<string>} */ without = []) {
+  const taken = new Set([...without].map(fold));
+  for (const t of state.teams || []) if (t) taken.add(fold(t.name));
   for (const t of state.teams || []) if (t && t.origName) taken.add(fold(t.origName));
   return LIST.filter((/** @type {any} */ o) => !taken.has(fold(o.name)));
 }
 
 /** the first of the list for this region and size; every career in its own order */
-function pickOrg(/** @type {any} */ state, /** @type {string} */ region, /** @type {number[]} */ sizes) {
+function pickOrg(/** @type {any} */ state, /** @type {string} */ region, /** @type {number[]} */ sizes, /** @type {Iterable<string>} */ without = []) {
   const order = (/** @type {any} */ o) => luck(`org:${o.name}:${state.startDate}:${state.userTeamId}`);
-  const all = free(state).filter((/** @type {any} */ o) => o.region === region);
+  const all = free(state, without).filter((/** @type {any} */ o) => o.region === region);
   for (const size of sizes) {
     const l = all.filter((/** @type {any} */ o) => o.size === size).sort((/** @type {any} */ a, /** @type {any} */ b) => order(a) - order(b));
     if (l.length) return l[0];
@@ -129,7 +130,7 @@ function summer(/** @type {import("./market").World} */ w, /** @type {any} */ da
         const l = clubs.slice(at(0.08), at(0.5)).filter((t) => how.get(t.id) !== "bad" && !g.big(t) && !(data.orgs && data.orgs[t.id]) && w.info(t).squad.length >= 3 && may(s, data, g, t));
         l.sort((a, b) => Number(how.get(b.id) === "good") - Number(how.get(a.id) === "good"));
         const big = rand() < 0.7;
-        const [t, org] = l.map((x) => [x, pickOrg(s, region, w.info(x).strength >= 80 && big ? [3, 2] : [2, 1])]).find(([x, o]) => o && bigger(s, g, o, x)) || [null, null];
+        const [t, org] = l.map((x) => [x, pickOrg(s, region, w.info(x).strength >= 80 && big ? [3, 2] : [2, 1], g.without)]).find(([x, o]) => o && bigger(s, g, o, x)) || [null, null];
         const squad = t ? w.info(t).squad.slice(0, 5) : [];
         if (t && org && named(s, squad)) {
           const from = t.name;
@@ -141,7 +142,7 @@ function summer(/** @type {import("./market").World} */ w, /** @type {any} */ da
       if (!done) {
         const l = clubs.slice(at(0.6)).filter((t) => how.get(t.id) !== "good" && !g.big(t) && sizeOf(t) < 2 && may(s, data, g, t));
         const t = l.length ? l[Math.floor(rand() * l.length)] : null;
-        const org = t && pickOrg(s, region, sizeOf(t) ? [2] : rand() < 0.75 ? [1, 2] : [2, 1]);
+        const org = t && pickOrg(s, region, sizeOf(t) ? [2] : rand() < 0.75 ? [1, 2] : [2, 1], g.without);
         if (t && org) {
           // its new team: the best free players who fit its size, the closed club's own among them
           const level = w.mid(region) + (org.size === 1 ? 1 : 5);

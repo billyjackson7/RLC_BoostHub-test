@@ -33,14 +33,14 @@ module.exports = function activate(ctx) {
     );
   /**
    * The whole screen.
-   * @param {{ kicker: any, title: any, sub: any, info: any, mine: any[], theirs: any[], tip?: any, act?: any }} o
+   * @param {{ kicker: any, title: any, sub: any, info: any, ping?: any, mine: any[], theirs: any[], tip?: any, act?: any }} o
    */
   function screen(o) {
     const many = Math.max(o.mine.length, o.theirs.length);
     return h(
       "div",
       { class: ["ig-lay v", "n" + many] },
-      h("div", { class: "v-top" }, h("span", null, o.kicker), h("h1", null, o.title), h("span", null, o.sub), h("i"), h("p", null, o.info)),
+      h("div", { class: "v-top" }, h("span", null, o.kicker), h("h1", null, o.title), h("span", null, o.sub), h("i"), h("p", null, o.info), o.ping || null),
       h("div", { class: "v-side blue" }, o.mine.map((p, i) => player(p, "blue", i)), h("i", { class: "v-chev" }, h("i"), h("i"), h("i"))),
       h("div", { class: "v-vs", "aria-hidden": "true" }, h("b", null, "V"), h("i"), h("b", null, "S")),
       h("div", { class: "v-side orange" }, o.theirs.map((p, i) => player(p, "orange", i)), h("i", { class: "v-chev" }, h("i"), h("i"), h("i"))),
@@ -193,6 +193,7 @@ module.exports = function activate(ctx) {
         title: ig.rankedName(p.mode, p.extra),
         sub: (p.extra ? `Competitive Ranked • ${p.mode}v${p.mode}` : "Competitive Ranked") + (S ? ` • ${t(L("Saison", "Season"))} ${S.n}` : ""),
         info: text,
+        ping: ig.matchPing(p, s.guest),
         mine: [person(p.me || {}, p.mode, "me"), ...p.mates.map((e) => person(e, p.mode, "mate"))],
         theirs: stage === "search" ? Array.from({ length: Number(p.mode) || 2 }, () => ({ name: "?", sub: t(L("Wird gesucht", "Searching")) })) : p.opps.map((e) => person(e, p.mode, "opp")),
         tip: tips[(p.me && p.me.mmr ? Math.round(p.me.mmr) : 0) % tips.length],

@@ -1626,6 +1626,9 @@ module.exports = function activate(ctx) {
     return undefined;
   });
 
+  // in a career together (plugin "together") an event ends on the host's hub: a friend's own hub hears of it from there
+  ctx.events.on("together:event-over", (e) => safe("event posts", () => afterEvent(e.state, e.event)));
+
   hook("around", "league:postAsUser", function (next, state, index, rand) {
     const opt = isOurs(state) && state.social && state.social.prompt && Array.isArray(state.social.prompt.options) ? state.social.prompt.options[index] : null;
     const res = next(state, index, rand);

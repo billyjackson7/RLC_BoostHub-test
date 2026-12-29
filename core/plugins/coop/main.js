@@ -1070,7 +1070,10 @@ module.exports = function activate(ctx) {
         report("stage", { stage: st });
         if (friend.q && friend.q.host === hostId) friend.q.phase = st === "playing" ? "playing" : "starting";
         pushView();
-        if (st === "kickoff") toFront("game", cup ? "own cup kickoff" : "own ranked kickoff");
+        if (st === "kickoff") {
+          toFront("game", cup ? "own cup kickoff" : "own ranked kickoff");
+          if (link) for (const f of friends) safe("kickoff", () => link.kickoff(f.link));
+        }
       },
       cancelled: () => run.cancelled || friend.qRun !== run,
       log,
@@ -1160,6 +1163,8 @@ module.exports = function activate(ctx) {
       pushView();
       return;
     }
+    // (the kickoff of this match is never said to us: the host is not the one we are paired with)
+    if (link) safe("kickoff", () => link.kickoff(j.link, "joining"));
     if (friend.q) friend.q.phase = "playing";
     tell(hostId, "q:run", { match: j.match, kind: "joined", name: r.name || "" });
     toFront("game", "friends' match");
@@ -2356,6 +2361,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ a career together: each friend's own path
 
   const lastYou = new Map(); // pairing id -> when career:you went out
+  const laterYou = new Map(); // pairing id -> the timer of one that waits
   /** host: the friend's part of the career (career.js), when the career is open and the friend is online */
   function sendYou(entry, force) {
     const s = state();
@@ -2365,7 +2371,12 @@ module.exports = function activate(ctx) {
     if (pid == null || !playerOf(s, pid)) return false;
     const l = lineOf(entry.id);
     if (!l || !l.ch.online) return false;
-    if (!force && Date.now() - (lastYou.get(entry.id) || 0) < 3000) return false;
+    const early = force ? 0 : (lastYou.get(entry.id) || 0) + 3000 - Date.now();
+    if (early > 0) {
+      // days that pass quickly: not every one goes out, but the last one always does (issue 100)
+      if (!laterYou.has(entry.id)) laterYou.set(entry.id, setTimeout(() => (laterYou.delete(entry.id), safe("career:you", () => sendYou(entry, true))), Math.min(3000, early)));
+      return false;
+    }
     const humans = allEntries()
       .map((e) => pidOf(e, cid))
       .filter((x) => x != null);
@@ -3283,6 +3294,7 @@ module.exports = function activate(ctx) {
 
   ctx.events.on("core:stopping", () => {
     closing = true;
+    for (const x of laterYou.values()) clearTimeout(x);
     safe("stop", () => stopNet());
   });
   setTimeout(() => startNet().catch((e) => log.warn("co-op: " + (e && e.message))), 0);

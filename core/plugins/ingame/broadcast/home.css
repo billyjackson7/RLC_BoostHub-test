@@ -424,3 +424,6 @@ html:is(.rlc-lite, .ig-slow) :is(.ig-week, .bos-cal-strip).run .today { animatio
 
 /* the menu in its own window: the car of the picture (css/window.css) stands above the tiles, as it does in Rocket League */
 html.bos-root .ig-bd-car:not(.go) { bottom: 24%; transform: translateX(-50%) scale(calc(var(--s, 1) * .82)); }
+
+/* the title one wears, below the headline (ui/title.js) */
+#ig .bos-worn { margin-top: 10px; font-size: 19px; text-shadow: 0 2px 12px rgba(0, 0, 0, .82); }

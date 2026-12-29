@@ -327,6 +327,24 @@ test("keep-rl-open: isMatchLoadedStatus picks the hub's match-loaded status only
   assert.equal(isMatchLoadedStatus(null), false);
 });
 
+test("keep-rl-open: a player who is in the game already is left there, whichever of its windows is in front", () => {
+  const cp = require("child_process");
+  const mod = require("../core/plugins/keep-rl-open/main.js");
+  const [real, os] = [cp.execFile, Object.getOwnPropertyDescriptor(process, "platform")];
+  let script = "";
+  cp.execFile = (exe, args) => void (script = args[args.length - 1]);
+  Object.defineProperty(process, "platform", { ...os, value: "win32" });
+  try {
+    mod.focusRocketLeague(() => {});
+  } finally {
+    cp.execFile = real;
+    Object.defineProperty(process, "platform", os);
+  }
+  const asks = script.indexOf('if ($o -eq $p.Id) { "ok"; exit }');
+  assert.ok(script.includes("GetWindowThreadProcessId(System.IntPtr h, out uint p)"));
+  assert.ok(asks > 0 && asks < script.indexOf("::keybd_event(") && asks < script.indexOf("::SetForegroundWindow("), "asked before anything is moved");
+});
+
 test("keep-rl-open: a freshly started game comes to the front once the match is loaded", async () => {
   const game = fakeGame();
   vm.runInContext(
@@ -357,16 +375,22 @@ test("keep-rl-open: a freshly started game comes to the front once the match is 
     assert.equal(focused, 2, "and again a moment later");
     assert.deepEqual([...game.sandbox.statuses], ["tracking", "connect", "tracking"]);
 
-    // the match was cancelled meanwhile: the later try leaves the focus alone
-    game.run("state.pendingMatch = null");
+    // it worked twice: nothing more happens in the countdown, though the match is still on
     await wait(2500);
     assert.equal(focused, 2);
+
+    // the match was cancelled meanwhile: the later try leaves the focus alone
+    game.run(`sendStatus("waiting", "Match loaded!", "tracking")`);
+    assert.equal(focused, 3);
+    game.run("state.pendingMatch = null");
+    await wait(1700);
+    assert.equal(focused, 3);
 
     // switched off
     game.run("state.pendingMatch = 6");
     kernel.settings.set("keep-rl-open", "gameToFront", false);
     game.run(`sendStatus("waiting", "Match loaded!", "tracking")`);
-    assert.equal(focused, 2);
+    assert.equal(focused, 3);
   } finally {
     mod.focusRocketLeague = real;
     kernel.stop();

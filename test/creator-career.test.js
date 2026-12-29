@@ -361,3 +361,20 @@ test("plugin: a scene is the user's when Rocket League says so, whatever the nam
   play(g, [{ type: "goal", left: 200, score: [1, 0], player: "SomeEpicName", you: true }, { type: "epic-save", player: "a mate", you: false }]);
   assert.deepEqual((await g.main.invoke("view")).moments.map((m) => m.kind), ["goal"]);
 });
+
+test("plugin: a cup won in a career together: a friend's hub knows it from the world's finished cups (issue 155)", async () => {
+  const g = start();
+  let role = "member";
+  g.main.services.set("together", { role: () => role });
+  g.main.services.set("tournaments", { finished: () => [{ id: 7, placings: [{ teamId: g.state.userTeamId, place: 1 }] }, { id: 8, placings: [{ teamId: 2, place: 1 }] }] });
+  const cup = (id, event) => ({ id, homeId: g.state.userTeamId, awayId: 2, date: C.addDays(g.state.currentDate, 1), played: true, homeWins: 3, awayWins: 0, games: [], rlcEvent: { owner: "tournaments", name: "Cup " + event, event, stage: "final" } });
+  g.state.fixtures = [cup(71, 7), cup(81, 8)];
+  nextDay(g);
+  assert.deepEqual((await g.main.invoke("view")).moments.filter((m) => m.kind === "title").map((m) => m.event), ["Cup 7"]);
+  // in a career of one's own the memory says it, as before
+  role = null;
+  g.state.fixtures = [cup(72, 7)];
+  g.state.fixtures[0].rlcEvent.event = 9;
+  nextDay(g);
+  assert.equal((await g.main.invoke("view")).moments.filter((m) => m.kind === "title").length, 1);
+});

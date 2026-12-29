@@ -1311,12 +1311,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ titles
 
   const T = () => RLC.titles;
-  /** a title in its own colours and with its effect */
-  const titled = (x, cls) => {
-    if (!x) return null;
-    const own = T().tone(x) === "own" ? T().look(x) : null;
-    return h("span", { class: ["c-t", T().tone(x) === "gold" && "gold", x.fx && x.fx !== "none" && "titles-fx-" + x.fx, cls], style: x.fx && x.fx !== "none" ? null : own }, x.display || x.text || "");
-  };
+  const { titled } = ig; // (ui/title.js)
   const tt = { who: null, q: "", group: "all", list: null, total: 0, seq: 0, busy: false, look: null };
   const nameCard = (name, title, before) => h("div", { class: ["c-plate c-name mv", String(name || "").length > 13 && "long"] }, h("b", null, before ? h("em", null, `[${before}]`) : null, name), title || h("span", { class: "none" }, t(L("Kein Titel", "No title"))));
   const titleWho = (v) => v.players.find((p) => p.id === tt.who) || v.players.find((p) => p.isUser) || v.players[0];
@@ -1336,7 +1331,7 @@ module.exports = function activate(ctx) {
     tt.total = (r && r.total) || 0;
     page.draw();
   };
-  const pickTitle = (page, p, key) => page.do(() => T().call("pick", { playerId: p.id, key }).then((r) => { if (r && r.ok === false) throw new Error(t(L("Das ging nicht.", "That did not work."))); }), L("Gespeichert, ab dem nächsten Match", "Saved, from the next match on"));
+  const pickTitle = (page, p, key) => page.do(() => T().call("pick", { playerId: p.id, key }).then((r) => { if (r && r.ok === false) throw new Error(t(L("Das ging nicht.", "That did not work."))); ig.wornChanged(); }), L("Gespeichert, ab dem nächsten Match", "Saved, from the next match on"));
 
   const customPage = (page, old) => {
     const at = old ? { n: old.n, text: old.text, color: old.colorIndex || 0, fx: old.fx || "none" } : { n: null, text: "", color: 0, fx: "none" };
@@ -1390,6 +1385,7 @@ module.exports = function activate(ctx) {
         btns(state(key) ? ig.btn2("comp/tt/off", "close", L("Ablegen", "Take off"), () => pickTitle(page, p, "")) : ig.btn2("comp/tt/on", "check", L("Tragen", "Wear it"), () => pickTitle(page, p, key))),
       ];
       const left = (nodes, right) => ({ left: { nodes: [plate, ...nodes] }, right: { nodes: right ? [right] : [] } });
+      const full = (x) => { const c = v.colors.find((k) => k.i === x.colorIndex) || v.colors[0]; return { ...x, kind: "custom", display: x.text, color: c.c, glow: c.g }; };
       const list = (id, items, o) => {
         const ld = ig.listDetail({ id: `comp/tt/${id}/${p.id}`, items, key: (x) => String(x.key), onPick: (x) => setPlate(p, x.auto || x.act ? on : x), ...o });
         return ld;
@@ -1405,7 +1401,6 @@ module.exports = function activate(ctx) {
       }
       if (part === "own") {
         const items = [...(v.custom || []), (v.custom || []).length < v.maxCustom ? { key: "new", act: true } : null].filter(Boolean);
-        const full = (x) => { const c = v.colors.find((k) => k.i === x.colorIndex) || v.colors[0]; return { ...x, kind: "custom", display: x.text, color: c.c, glow: c.g }; };
         const ld = list("own", items.map((x) => (x.act ? x : full(x))), {
           row: (x) => (x.act ? { cls: "c-tl", art: ctx.icon("edit", 30), title: L("Neuer Titel", "New title"), sub: L("Text, Farbe und Effekt selbst wählen", "Choose text, colour and effect") } : { cls: "c-tl", art: ctx.icon("star", 30), title: titled(x), side: state(x.key) ? ctx.icon("check", 26) : null }),
           run: (x) => (x.act ? page.open(customPage(page)) : pickTitle(page, p, state(x.key) ? "" : x.key)),
@@ -1423,13 +1418,14 @@ module.exports = function activate(ctx) {
         return left([ig.scroll("comp/tt/todo", ld.list)], ld.detail);
       }
       if (!tt.list && !tt.busy) searchTitles(page);
-      const items = [{ key: "find", act: true }, { key: "group", act: true }, ...(tt.list || []), tt.list && tt.list.length < tt.total ? { key: "more", act: true } : null].filter(Boolean);
+      const items = [{ key: "find", act: true }, { key: "group", act: true }, ...ig.titleMix({ custom: (v.custom || []).map(full), earned: p.choices, rl: tt.list, q: tt.q, group: tt.group }), tt.list && tt.list.length < tt.total ? { key: "more", act: true } : null].filter(Boolean);
       const ld = list("all", items, {
         row: (x) =>
           x.key === "find" && x.act ? { cls: "c-tl", art: ctx.icon("search", 30), title: tt.q || L("Titel suchen", "Search titles"), sub: tt.busy ? L("Sucht …", "Searching …") : t(L("{n} Titel", "{n} titles"), { n: nf(tt.total) }), side: null }
           : x.key === "group" && x.act ? { cls: "c-tl", art: ctx.icon("menu", 30), title: T().GROUP_NAME[tt.group], sub: L("Gruppe", "Group") }
           : x.key === "more" && x.act ? { title: L("Mehr anzeigen", "Show more"), sub: t(L("{a} von {n}", "{a} of {n}"), { a: tt.list.length, n: nf(tt.total) }) }
-          : { cls: "c-tl", title: titled(x), sub: T().kindLabel(x), side: state(x.key) ? ctx.icon("check", 26) : null },
+          // yours of BoostHub stand first, in the same list as Rocket League's
+          : { cls: "c-tl", art: x.yours ? T().trophyOf(x) || ctx.icon(x.kind === "custom" ? "star" : "medal", 30) : null, title: titled(x), sub: x.yours ? ["BoostHub", x.kind === "custom" ? t(L("Eigener Titel", "Own title")) : T().kindLabel(x)].filter(Boolean).join(" · ") : T().kindLabel(x), side: state(x.key) ? ctx.icon("check", 26) : null },
         run: async (x) => {
           if (!x.act) return pickTitle(page, p, state(x.key) ? "" : x.key);
           if (x.key === "more") return searchTitles(page, true);

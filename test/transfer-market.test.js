@@ -341,6 +341,12 @@ test("transfer market: a big organisation gets no weak team, a small one no star
   s.teams[0].name = first.name;
   assert.notEqual(orgs.pickOrg(s, "eu", [3]).name, first.name, "nobody twice");
   assert.equal(orgs.pickOrg(s, "xx", [1, 2, 3]), null);
+  // switched off in World plus (the legendary teams): they do not come in, and every region still has somebody
+  const off = new Set(require("../core/plugins/world-plus/packs/rl-legendary-teams.json").orgs.map((o) => o.name));
+  for (const r of Object.keys(M.TIER)) {
+    const o = orgs.pickOrg(s, r, [3, 2, 1], off);
+    assert.ok(o && !off.has(o.name), r);
+  }
   for (let seed = 1; seed < 15; seed++) {
     const x = world();
     const w = new M.World(x);

@@ -21,10 +21,14 @@
  * comes from their true skill today (a pro's rating, form and condition; a random's age curve) plus luck by
  * consistency; the MMR moves zero-sum, so the ladder tracks skill without drifting. Randoms rise to their
  * prime and fall after it; old ones quit and new teenagers appear.
+ *
+ * With world.form ("normal" or "strong", the setting "seasonForm"; never saved here) everybody also has better and worse
+ * months, a few have a peak, and RLCS results count (season-form.js).
  */
 
 const R = require("./rating");
 const RP = require("./real");
+const SF = require("./season-form");
 const { topOf, sameScale } = require("./eras");
 
 const REGIONS = ["eu", "na", "sam", "mena", "oce", "apac", "ssa"];
@@ -90,7 +94,13 @@ const pick = (rand, list) => list[Math.floor(rand() * list.length) % list.length
 
 // ------------------------------------------------------------------ dates
 
-const dayNo = (iso) => Math.floor(Date.parse(String(iso || "1970-01-01") + "T12:00:00Z") / DAY_MS);
+/** (a day of the world asks thousands of times for the same date: the last one is kept) */
+let lastDay = { iso: "1970-01-01", no: 0 };
+function dayNo(iso) {
+  const s = String(iso || "1970-01-01");
+  if (s !== lastDay.iso) lastDay = { iso: s, no: Math.floor(Date.parse(s + "T12:00:00Z") / DAY_MS) };
+  return lastDay.no;
+}
 const isoOf = (n) => new Date(n * DAY_MS + 43200000).toISOString().slice(0, 10);
 const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const addDays = (iso, n) => isoOf(dayNo(iso) + n);
@@ -293,6 +303,78 @@ function randomSkill(ceiling, age, prime) {
   const after = Math.max(0, age - prime - 2);
   return ceiling - 55 * Math.pow(before, 1.25) - 40 * Math.pow(after, 1.35);
 }
+
+// ------------------------------------------------------------------ the form over the season (season-form.js)
+
+const traits = new WeakMap(); // world -> { by: Map(player -> { roll, peak, wave }), good: Map(key -> seasons), season }
+/** what stays the same about a player's form: rolled once, from the world's seed and his id */
+function traitsOf(world, key, talent) {
+  let t = traits.get(world);
+  if (!t) traits.set(world, (t = { by: new Map(), good: new Map(), season: undefined }));
+  let x = t.by.get(key);
+  if (!x || x.talent !== talent) {
+    // who was an unknown player before a club signed him is still the same person
+    const was = key[0] === "p" ? (world.signed || []).find((s) => "p" + s[1] === key) : null;
+    const roll = (k) => h01(`${world.seed}:form:${was ? "r" + was[0] : key}:${k}`);
+    t.by.set(key, (x = { roll, talent, peak: SF.peakOf(roll, talent), wave: {} }));
+  }
+  return x;
+}
+/** how many of the seasons the hall still knows a player finished near the top */
+function goodSeasons(world, key) {
+  const t = traits.get(world);
+  // (seasonReset, the only one that writes it, moves the season on)
+  if (t.season !== world.season) {
+    t.season = world.season;
+    t.good = new Map();
+    for (const season of Object.values(world.hall || {})) {
+      const names = new Set();
+      for (const list of Object.values(season)) for (const e of (list || []).slice(0, SF.GOOD.place)) names.add(e[0]);
+      for (const k of names) t.good.set(k, (t.good.get(k) || 0) + 1);
+    }
+  }
+  return t.good.get(key) || 0;
+}
+/** (asked for every mode, so a day's value is kept) */
+function waveOf(world, x, today) {
+  if (x.day !== today) {
+    x.day = today;
+    x.now = SF.wave(x.roll, dayNo(today), x.wave) - SF.LOW;
+  }
+  return x.now * SF.LEVELS[world.form].wave;
+}
+
+/**
+ * An unknown player's skill today on the team scale: his age and, with the form over the season, his peak and how his
+ * months go. steady: without the months (what a club sees in him). A real player of the user's list has none of it.
+ */
+function randomToday(world, r, today, steady, age = ageOf(r.born, today)) {
+  const usual = randomSkill(r.ceiling, age, r.prime);
+  if (!SF.LEVELS[world.form] || isReal(world, r.id)) return usual;
+  const key = "r" + r.id;
+  const x = traitsOf(world, key);
+  const now = SF.peakSkill(x.peak, usual, { age, prime: r.prime, ceiling: r.ceiling, good: x.peak ? goodSeasons(world, key) : 0, level: world.form });
+  return steady ? now : now + waveOf(world, x, today);
+}
+/** what a club rates him by: a teenager in his peak is as good as his best years, what is above that is ranked form */
+const randomWorth = (world, r, today) => Math.min(Math.max(r.ceiling, randomSkill(r.ceiling, ageOf(r.born, today), r.prime)), randomToday(world, r, today, true));
+
+/**
+ * The skill points a pro's season adds to his rating's in a mode. info: { age, potential, results } next to what proSkill
+ * takes. None for an MMR that is a given: set by hand, or from the user's list of real players (world.listed: "mode:id").
+ */
+function proSeason(world, pid, mode, info, skill, today) {
+  const L = SF.LEVELS[world.form];
+  if (!L || !today) return 0;
+  if (world.hand && world.hand[pid] && Number.isFinite(world.hand[pid][mode - 1])) return 0;
+  if ((world.listed && world.listed.has(`${mode}:${pid}`)) || (mode === 1 && world.soloList && Number.isFinite(world.soloList[pid]))) return 0;
+  const key = "p" + pid;
+  const x = traitsOf(world, key, info.potential);
+  const peak = x.peak ? SF.peakAt(x.peak, info.age, goodSeasons(world, key)) * x.peak.height * L.peak : 0;
+  const all = waveOf(world, x, today) + peak + (info.results ? SF.resultsLift(info.results, mode, dayNo(today), skill, world.form) : 0);
+  return (all * R.perPoint(mode)) / R.perPoint(2);
+}
+
 /**
  * What a club gets when it signs an unknown player off the ladder (mafe, issue 114): being strong in ranked at 20 to 23
  * is no career, whoever could play for a pro team was found at 16 to 18. cap: his rating at most; more: how much
@@ -422,7 +504,7 @@ function pack(world) {
       enc(r[9], 1) +
       packModes(r, RND_HEAD)
   );
-  return { v: world.v, seed: world.seed, size: world.size, top: topOf(world.top), real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.usual ? { usual: world.usual } : {}), ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
+  return { v: world.v, best: 1, seed: world.seed, size: world.size, top: topOf(world.top), real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.usual ? { usual: world.usual } : {}), ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
 }
 
 /** the stored world back into rows */
@@ -443,7 +525,24 @@ function unpack(stored) {
     unpackModes(x.slice(21), row);
     world.rnd.push(row);
   }
+  if (!stored.best && world.usual) bestFromHall(world);
   return world;
+}
+
+/**
+ * A save from before peaks outlived the season (issue 173), with a strong reset behind it: the best of the last season
+ * get the MMR they ended it with back as their peak. Once: the save is marked (best) when it is written again.
+ */
+function bestFromHall(world) {
+  const last = Math.max(...Object.keys(world.hall || {}).map(Number));
+  const rnd = new Map(world.rnd.map((r) => ["r" + r[0], r]));
+  for (const mode of R.MODES)
+    for (const [key, mmr] of (world.hall && world.hall[last] && world.hall[last][mode]) || []) {
+      const r = rnd.get(key);
+      const row = r || world.pros[String(key).slice(1)];
+      const m = row && key !== "u" && modeOf(row, r ? RND_HEAD : 0, mode);
+      if (m && mmr > m.peak) setMode(row, r ? RND_HEAD : 0, mode, { ...m, peak: mmr });
+    }
 }
 
 /** the random as an object (traits only) */
@@ -608,7 +707,7 @@ function syncPros(world, pros) {
 
 /**
  * The world's players for one mode with their true skill today.
- * proInfo(pid) -> { rating, form, cond: { fitness, mind, fatigue } } | null (not a pro any more)
+ * proInfo(pid) -> { rating, form, cond: { fitness, mind, fatigue }, age?, potential?, results? } | null (not a pro any more)
  */
 function activeFor(world, mode, today, proInfo) {
   const out = [];
@@ -620,14 +719,14 @@ function activeFor(world, mode, today, proInfo) {
     if (!act) continue;
     const info = proInfo ? proInfo(pid) : null;
     if (!info) continue;
-    out.push({ kind: "p", id: pid, row, off: 0, act, skill: proSkill(world, pid, mode, info), spread: 1 });
+    out.push({ kind: "p", id: pid, row, off: 0, act, skill: proSkill(world, pid, mode, info, today), spread: 1 });
   }
   for (const row of world.rnd) {
     const m = modeOf(row, RND_HEAD, mode);
     if (!m) continue;
     const r = randomOf(row);
     const age = ageOf(r.born, today);
-    const team = randomSkill(r.ceiling, age, r.prime);
+    const team = randomToday(world, r, today, false, age);
     const skill = mode === 1 ? soloOf(team) + r.soloOff : toWorld(world, mode, team);
     // past the prime they play less
     const fade = age > r.prime + 2 ? Math.max(0.25, 1 - (age - r.prime - 2) * 0.12) : 1;
@@ -639,11 +738,12 @@ function activeFor(world, mode, today, proInfo) {
 /** how far an unknown player's match form swings, by his consistency (0.3 .. 1) */
 const spreadOf = (cons) => Math.round((0.6 + (1 - R.clamp(cons, 0, 1)) * 1.0) * 100) / 100;
 
-/** a pro's true skill in a mode today: rating, mode strength, form and condition */
-function proSkill(world, pid, mode, info) {
+/** a pro's true skill in a mode today: rating, mode strength, form and condition, and how his season goes */
+function proSkill(world, pid, mode, info, today = world.day) {
   const c = info.cond || {};
   const cond = ((Number(c.mind) || 70) - 70) * 0.6 - Math.max(0, (Number(c.fatigue) || 20) - 60) * 0.8 + ((Number(c.fitness) || 85) - 85) * 0.3;
-  return toWorld(world, mode, R.skillOfRating(info.rating, mode) + proModeOffset(world, pid, mode) + (Number(info.form) || 0) * 8 + cond);
+  const own = R.skillOfRating(info.rating, mode) + proModeOffset(world, pid, mode);
+  return toWorld(world, mode, own + (Number(info.form) || 0) * 8 + cond + proSeason(world, pid, mode, info, own, today));
 }
 
 /**
@@ -904,7 +1004,7 @@ function rewardWin(u, tier, need) {
  * MMR; else the soft reset (R.softReset), or with opts.strong the strong one (R.strongReset): in 2v2 and 3v3 everybody
  * above R.resetFrom lands on the same MMR and plays his placement matches at once, so the new ladder has an order from
  * its first day on (R.placementGain and some luck). The user plays his own, and so do the people in opts.people (ids:
- * the co-op friends). Returns what an MMR of the old ladder was worth ({ [mode]: function }, only for a strong reset
+ * the co-op friends). A peak is the best of a career, as the user's own: it stays. Returns what an MMR of the old ladder was worth ({ [mode]: function }, only for a strong reset
  * after a season too short for the ladder to climb back).
  */
 function seasonReset(world, season, names, opts = {}) {
@@ -916,7 +1016,7 @@ function seasonReset(world, season, names, opts = {}) {
       const m = modeOf(row, off, mode);
       if (!m) continue;
       const mmr = opts.reset === false ? m.mmr : R.softReset(m.mmr, mode, world.top);
-      setMode(row, off, mode, { mmr, u: Math.max(m.u, R.RULES.uSeason), peak: mmr, prev: mmr, games: 0 });
+      setMode(row, off, mode, { mmr, u: Math.max(m.u, R.RULES.uSeason), peak: m.peak, prev: mmr, games: 0 });
     }
   };
   for (const row of Object.values(world.pros)) each(row, 0);
@@ -943,7 +1043,7 @@ function strongSeason(world, season, people) {
         mmr = Math.round(mmr + gain + R.clamp(gauss(rand), -2, 2) * PLACED_LUCK);
         for (let k = 0; k < games; k++) u = R.afterGame(u);
       }
-      setMode(row, off, mode, { mmr, u, peak: mmr, prev: mmr, games });
+      setMode(row, off, mode, { mmr, u, peak: m.peak, prev: mmr, games });
     }
   };
   for (const [id, row] of Object.entries(world.pros)) each(row, 0, !!people && people.has(Number(id)));
@@ -1933,6 +2033,8 @@ module.exports = {
   fillProModes,
   SOLO_MAX,
   randomSkill,
+  randomToday,
+  randomWorth,
   soloOf,
   modeOf,
   setMode,

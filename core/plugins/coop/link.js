@@ -107,7 +107,21 @@ function inbound(q, now) {
 /** the first stretch of a match, piece by piece: the 30 s of a report hide when it was (issue 103: the friend feels lag
  *  until about the first goal). Lone packets count here too: a game that sends almost nothing is what is looked for */
 const START_MS = 90 * 1000;
-const newStart = (now) => ({ at: now, theirs: newPieces(), own: newPieces() });
+const newStart = (now, from) => ({ at: now, from, theirs: newPieces(), own: newPieces(), ran: newRan() });
+/** what ran in each of these pieces: the packets alone do not say why they are few or late. bytes: a game that sends as
+ *  many packets as always, but small ones, leaves something out; rtt: the way between the PCs; msg: the hub's own messages
+ *  (pictures, a career) on the same line; late: this thread waited for the CPU; lost: game packets that went no further */
+const newRan = () => Object.fromEntries(["theirBytes", "ownBytes", "rtt", "msg", "late", "lost"].map((k) => [k, new Array(START_MS / PIECE_MS).fill(k === "rtt" ? null : 0)]));
+function ran(s, what, now, n) {
+  if (!s) return;
+  const i = Math.floor((now - s.at) / PIECE_MS);
+  const a = s.ran[what];
+  if (i >= 0 && i < a.length) a[i] = what === "rtt" || what === "late" ? Math.max(a[i] || 0, n) : a[i] + n;
+}
+const kbText = (a) => a.map((n) => ((n * 1000) / PIECE_MS / 1000).toFixed(1)).join(" ");
+const ranText = (r) =>
+  `the friend's game KB/s ${kbText(r.theirBytes)}; our own game KB/s ${kbText(r.ownBytes)}; worst round trip ms ${r.rtt.map((n) => (n === null ? "?" : Math.round(n))).join(" ")}; ` +
+  `hub messages KB/s ${kbText(r.msg)}; this link late by ms ${r.late.map(Math.round).join(" ")}; game packets not passed on ${r.lost.join(" ")}`;
 const newPieces = () => ({ last: 0, n: new Array(START_MS / PIECE_MS).fill(0), gap: new Array(START_MS / PIECE_MS).fill(0) });
 /** a game packet of one side came; a pause belongs to every piece it reaches into */
 function startCount(s, side, now) {
@@ -258,6 +272,7 @@ class Link extends EventEmitter {
     if (!p || !this.linked(id)) return false;
     const buf = this.sealed(p, T.MSG, { at: this.time(), type, body });
     if (buf.length > MSG_MAX) return false;
+    ran(p.start, "msg", this.now(), buf.length);
     this.sendTo(buf, p.addr);
     return true;
   }
@@ -302,11 +317,16 @@ class Link extends EventEmitter {
   tick() {
     const now = this.now();
     this.ahead(now);
+    // how much later than due this look came: packets waited as long
+    const late = this.tickAt ? Math.max(0, now - this.tickAt - PUNCH_MS) : 0;
+    this.tickAt = now;
     for (const p of this.peers.values()) {
+      ran(p.start, "late", now, late);
       if (!this.linked(p.id) && p.punch.length && now < p.until) this.hello(p);
       if (p.q && now - p.q.since >= REPORT_MS) this.report(p, now);
       if (p.start && now - p.start.at >= START_MS) {
-        this.log.info(`link ${p.id}: from the kickoff on, every ${PIECE_MS / 1000} s (packets a second/longest gap in ms): the friend's game ${startText(p.start.theirs)}; our own game ${startText(p.start.own)}`);
+        this.log.info(`link ${p.id}: from the ${p.start.from} on, every ${PIECE_MS / 1000} s (packets a second/longest gap in ms): the friend's game ${startText(p.start.theirs)}; our own game ${startText(p.start.own)}`);
+        this.log.info(`link ${p.id}: from the ${p.start.from} on, what ran in the same pieces: ${ranText(p.start.ran)}`);
         p.start = null;
       }
       if (p.addr) {
@@ -336,11 +356,12 @@ class Link extends EventEmitter {
       // game data is not sealed: only from an address the peer proved with a sealed packet lately (any of them: the
       // two sides may send on different paths, IPv4 one way and IPv6 the other)
       const at = p.via && p.via.get(key);
-      if (!same && !(at && this.now() - at < GONE_MS)) return;
+      if (!same && !(at && this.now() - at < GONE_MS)) return ran(p.start, "lost", this.now(), 1);
       p.heard = this.now();
       if (same) p.addrAt = this.now();
       inbound(p.q, this.now());
       startCount(p.start, "theirs", this.now());
+      ran(p.start, "theirBytes", this.now(), buf.length - 9);
       p.flow = this.now();
       this.toGame(p, buf.subarray(9));
       return;
@@ -389,7 +410,12 @@ class Link extends EventEmitter {
     if (type === T.HELLO) this.sendTo(this.sealed(p, T.ACK, { at: this.time() }), from);
     // the round trip: a PING is answered with its own time, the answer says how long it took
     if (type === T.PING) this.sendTo(this.sealed(p, T.PONG, { at: this.time(), ping: Number(m.at) || 0 }), from);
-    if (type === T.PONG && Number(m.ping) > 0 && p.q) p.q.rtt.push(Math.max(0, this.time() - Number(m.ping)));
+    if (type === T.PONG && Number(m.ping) > 0) {
+      const took = Math.max(0, this.time() - Number(m.ping));
+      if (p.q) p.q.rtt.push(took);
+      ran(p.start, "rtt", this.now(), took);
+    }
+    if (type === T.MSG) ran(p.start, "msg", this.now(), buf.length);
     if (type === T.MSG && typeof m.type === "string") this.emit("message", p.id, m.type, m.body);
   }
 
@@ -441,7 +467,7 @@ class Link extends EventEmitter {
         g.on("error", () => {});
         g.on("message", (data, r) => {
           p.gameFrom = { port: r.port, ip: r.address };
-          this.ownPacket(p);
+          this.ownPacket(p, data.length);
           if (p.addr) this.sendTo(packet(T.DATA, p.id6, data), p.addr);
         });
         p.game = g;
@@ -451,16 +477,19 @@ class Link extends EventEmitter {
   }
 
   /** a packet of our own game, before it goes on its way */
-  ownPacket(p) {
+  ownPacket(p, size = 0) {
     const now = this.now();
     if (p.q) inbound(p.q.own, now), p.q.out++;
     startCount(p.start, "own", now);
+    ran(p.start, "ownBytes", now, size);
+    if (!p.addr) ran(p.start, "lost", now, 1);
   }
 
-  /** the kickoff of a match with this friend: its first 90 seconds get a line of their own in the log */
-  kickoff(id) {
+  /** the kickoff of a match with this friend: its first 90 seconds get lines of their own in the log. from: "joining" on
+   *  a PC that does not hear of the kickoff */
+  kickoff(id, from = "kickoff") {
     const p = this.peers.get(id);
-    if (p) p.start = newStart(this.now());
+    if (p) p.start = newStart(this.now(), from);
     return !!p;
   }
 
@@ -472,7 +501,7 @@ class Link extends EventEmitter {
         const g = dgram.createSocket("udp4");
         g.on("error", () => {});
         g.on("message", (d) => {
-          this.ownPacket(p);
+          this.ownPacket(p, d.length);
           if (p.addr) this.sendTo(packet(T.DATA, p.id6, d), p.addr);
         });
         g.connect(this.gamePort, "127.0.0.1");
@@ -490,6 +519,7 @@ class Link extends EventEmitter {
     }
     // friend: back to the game client that last sent to our port
     if (p.game && p.gameFrom) p.game.send(data, p.gameFrom.port, p.gameFrom.ip);
+    else ran(p.start, "lost", this.now(), 1);
   }
 
   /** one line on how the link goes, while game data flowed in the last period (the round trip, the rate, stutters) */

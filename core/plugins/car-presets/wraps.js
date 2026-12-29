@@ -92,8 +92,9 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
     return all;
   }
   /**
-   * our own decals, those the player has: { id, name, body, hash, anim, picture(), thumb(), share(), rld() }. Read once,
-   * and again when one came (`again`)
+   * our own decals, those the player has: { id, name, body, hash, anim, picture(), thumb(), share(), rld() }. One that is
+   * painted on this PC (car-paint.js) has rla() in place of rld(), null when it stands still. Read once, and again when
+   * one came (`again`)
    */
   /** @type {any[] | null} */ let ours = null;
   function owned() {
@@ -113,7 +114,8 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
     if (out.has(f) && (!out.get(f) || fs.existsSync(f))) return out.get(f) ? f : null;
     try {
       const data = what();
-      if (data) fs.mkdirSync(path.dirname(f), { recursive: true }), put(f, data), prune(path.dirname(f), "." + ext, UNPACKED);
+      // (the small pictures all stay: the lists show every one of them)
+      if (data) fs.mkdirSync(path.dirname(f), { recursive: true }), put(f, data), prune(path.dirname(f), "." + ext, ext === "thumb.png" ? MAX : UNPACKED);
       out.set(f, !!data);
       return data ? f : null;
     } catch (e) {
@@ -243,6 +245,9 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
   }
   /** a decal's picture (ours or a friend's) unpacked for Rocket League; null when there is no such picture */
   function unpacked(hash) {
+    // painted on this PC before: not painted again only to find that it is there
+    const own = design(String(hash || ""));
+    if (own && own.rla !== undefined && ready(hash)) return fs.utimesSync(ready(hash), new Date(), new Date()), ready(hash);
     const from = byHash(hash);
     if (!from) return null;
     const box = path.join(home(), "game");
@@ -315,6 +320,8 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
     const box = path.join(home(), "game");
     const f = path.join(box, hash + ".rla");
     if (HASH.test(String(hash)) && fs.existsSync(f)) return fs.utimesSync(f, new Date(), new Date()), f;
+    const own = design(String(hash || ""));
+    if (own && own.rla !== undefined) return own.rla ? taken(own, own.rla, "rla") : null;
     try {
       const m = motion(hash);
       if (!m) return null;
@@ -336,7 +343,8 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
   };
   /** only the files used last stay */
   function prune(box, ext, keep) {
-    const all = fs.readdirSync(box).filter((n) => n.endsWith(ext)).map((n) => path.join(box, n)).map((p) => ({ p, t: fs.statSync(p).mtimeMs }));
+    // (<hash><ext> and no other: ".png" is not ".thumb.png")
+    const all = fs.readdirSync(box).filter((n) => n.slice(20) === ext).map((n) => path.join(box, n)).map((p) => ({ p, t: fs.statSync(p).mtimeMs }));
     for (const x of all.sort((a, b) => b.t - a.t).slice(keep)) {
       try {
         fs.rmSync(x.p, { force: true });

@@ -1178,7 +1178,9 @@ module.exports = function bakkes(ctx, api) {
     const f = files();
     const st = f ? link.readStatus(f) : { alive: false };
     if (!st.alive) return { ok: false, why: "rl" };
-    const preset = model.cleanPreset(p && p.preset, 0, cat());
+    let preset = model.cleanPreset(p && p.preset, 0, cat());
+    // the club's colours are worn: on the real car too, as in the match
+    if (typeof api.inKit === "function") preset = api.inKit(preset, p && p.team === "orange" ? "orange" : "blue");
     // the newest look wins: one the plugin has not read yet is replaced
     if (lastPreview) fs.rmSync(lastPreview, { force: true });
     const wrap = typeof api.wrapOf === "function" ? api.wrapOf(preset) : null;

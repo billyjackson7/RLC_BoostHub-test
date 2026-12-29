@@ -14,6 +14,7 @@ const wraps = require("./wraps");
 const png = require("./png");
 const map = require("./decal-map");
 const designs = require("./decal-designs");
+const paints = require("./car-paint");
 const model = require("./model");
 const gifts = require("./gifts");
 const giftNet = require("./gift-net");
@@ -36,7 +37,9 @@ module.exports = function wrapsMain(ctx, api) {
   const special = gifts.create({ dir: () => path.join(ctx.filesDir, "gifts"), ...giftNet, config: giftNet.config(), log: ctx.log });
   /** folders of designs that come with BoostHub (plugin free-decals) @type {Set<string>} */
   const free = new Set();
-  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: () => [...[...free].flatMap((d) => designs.shipped(d, ctx.log)), ...special.list()], dev: !!devInstall(path.resolve(__dirname, "../../..")) });
+  /** the same for designs painted around the car (car-paint.js) @type {Set<string>} */
+  const painted = new Set();
+  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: () => [...[...free].flatMap((d) => designs.shipped(d, ctx.log)), ...[...painted].flatMap((d) => paints.list(d, (body) => (api.skinOf ? api.skinOf(body) : null), ctx.log)), ...special.list()], dev: !!devInstall(path.resolve(__dirname, "../../..")) });
 
   const shown = (m) => {
     const f = lib.file(m.id, "thumb.png");
@@ -231,6 +234,12 @@ module.exports = function wrapsMain(ctx, api) {
         free.add(folder);
         lib.again(); // (read when somebody asks for the list, not while BoostHub starts)
         return () => void (free.delete(folder) && lib.again());
+      },
+      /** the same for a folder of designs that are painted on every car they name (car-paint.js) */
+      paints(folder) {
+        painted.add(folder);
+        lib.again();
+        return () => void (painted.delete(folder) && lib.again());
       },
       /** a decal somebody earned: { key, name, body, picture: Buffer (PNG, 2048 x 2048) }. The same key comes once. */
       grant({ key, name, body, picture, share, thumb }) {

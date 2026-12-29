@@ -32,3 +32,5 @@
 /* plugins put entries of their own into a menu: more rows than there is room for get lower, all of them stay in the picture */
 .ig-list.crowd { gap: 6px; } .ig-list.crowd .ig-item:not(.lead) { height: calc((var(--room, 640px) - 6px * var(--n)) / var(--n)); max-height: 57px; min-height: 26px; } .ig-list.crowd .ig-item:not(.lead) b { font-size: 19px; } .ig-list.crowd.many .ig-item:not(.lead) b { font-size: 16px; }
 .g-head ~ .ig-list.crowd .ig-item.on:not(.lead) { height: calc((var(--room, 640px) - 6px * var(--n)) / var(--n)); } .g-head ~ .ig-list.crowd .ig-item.on small { display: none; }
+/* the title one wears, below the name (ui/title.js) */
+#ig .g-hello button span { font-size: 21px; }

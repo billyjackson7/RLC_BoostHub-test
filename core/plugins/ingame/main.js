@@ -14,6 +14,7 @@ const { next, sceneOf, shotOf, arenaAfter, ARENAS } = require("./scene");
 const FILES = require("./files");
 const inWindow = require("./window");
 const design = require("./design");
+const logoTone = require("./logo-tone");
 
 /** the phases in which a drill (the game's drills.js) or a co-op game (our plugin's status) has Rocket League */
 const DRILL_BUSY = new Set(["preparing", "launching", "loading", "ready", "running", "choice", "between", "restarting", "closing"]);
@@ -104,6 +105,7 @@ module.exports = function activate(ctx) {
   /** can the player see this menu in Rocket League? The window holds its music until then */
   // declared up here: in the hub's own window nothing below the early return runs, and "state" is asked there too
   let visible = false;
+  logoTone(ctx);
   ctx.actions.register("state", () => ({ active: !!menu.full, place: menu.place, visible: visible || !!menu.inWindow, needs: needs(), ...(menu.inWindow ? { weak: knownSlow() } : {}) }), { duringMatch: true });
   // the same menu in the other place (it asks before): the career and the page come along
   ctx.actions.register("place", (/** @type {any} */ p) => {

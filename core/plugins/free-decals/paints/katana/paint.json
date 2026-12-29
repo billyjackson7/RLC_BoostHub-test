@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "name": "Katana",
+ "bodies": [
+  23,
+  4284
+ ],
+ "tracks": [
+  {
+   "fx": "shine",
+   "speed": 90,
+   "scale": 110,
+   "strength": 100,
+   "dir": "front",
+   "colours": [
+    "#ffffff"
+   ]
+  },
+  {
+   "fx": "flames",
+   "speed": 55,
+   "scale": 80,
+   "strength": 85,
+   "dir": "up",
+   "colours": [
+    "#b01226",
+    "#ff4a2e",
+    "#ffb45c"
+   ]
+  }
+ ]
+}

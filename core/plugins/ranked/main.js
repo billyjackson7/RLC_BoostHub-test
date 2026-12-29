@@ -7,6 +7,7 @@ const K = require("./ranks");
 const E = require("./eras");
 const W = require("./world");
 const RP = require("./real");
+const SF = require("./season-form");
 const X = require("./texts");
 const P = require("./posts");
 const LV = require("./live");
@@ -307,9 +308,14 @@ module.exports = function activate(ctx) {
     if (w) {
       if (syncTop(state, d, w)) syncReal(state, d, w);
       syncOnly(state, w);
+      syncForm(state, d, w);
       return w;
     }
-    if (d.world) w = W.unpack(d.world);
+    if (d.world) {
+      w = W.unpack(d.world);
+      if (!d.formAsked) safe("a running career", () => meetForm(state));
+    }
+    d.formAsked = true;
     if (!w || !w.seed) {
       const seed = `${state.userPlayerId == null ? "m" : state.userPlayerId}:${state.startDate || state.currentDate}:${(state.players || []).length}`;
       w = W.seedWorld({ seed, size: worldSize(state), today: state.currentDate, season: d.season && d.season.n ? d.season.n : firstSeason(state), pros: prosOf(state), top: worldTop(state, d), solo: W.soloFromCareer(state) });
@@ -325,7 +331,43 @@ module.exports = function activate(ctx) {
     syncTop(state, d, w);
     syncReal(state, d, w);
     syncOnly(state, w);
+    syncForm(state, d, w);
     return w;
+  }
+  /**
+   * The form over the season (season-form.js) came into a career that already has a ranked world: nothing may change in it
+   * by itself. Its setting becomes "off", written down like a choice, and its player hears of it in one mail. What was
+   * chosen before counts. (d.formAsked: asked once. A career whose world begins now has the setting's default.)
+   */
+  function meetForm(state) {
+    if (((state.rlcCore.settings || {})[ctx.id] || {}).seasonForm !== undefined) return;
+    ctx.settings.set("seasonForm", "off", state);
+    ctx.career.mail({ title: tx(X.T.formTitle), body: tx(X.T.formBody), type: "news" }, state);
+    ctx.log.info("ranked: a running career keeps its ladder as it was (form over the season off), its player has a mail about it");
+  }
+  /**
+   * The level of the form for the moment (world.form, not in the save), and the pros who have their MMR from the user's
+   * list of real players: they have no form of their own there.
+   */
+  function syncForm(state, d, w) {
+    w.form = SF.levelOf(setting("seasonForm", state));
+    const sig = `${w.realSig || ""}:${(state.players || []).length}`;
+    if (w.form === "off" || w.listedSig === sig) return;
+    w.listedSig = sig;
+    w.listed = new Set();
+    if (!w.realSig || !d.real) return;
+    const byName = new Map(prosOf(state).map((p) => [RP.nameKey(p.name), p.id]));
+    for (const mode of R.MODES) for (const e of d.real[mode] || []) if (byName.has(RP.nameKey(e.name))) w.listed.add(`${mode}:${byName.get(RP.nameKey(e.name))}`);
+  }
+  /** what a pro's season is made of besides his rating (world.js proSkill): his age, his talent and his RLCS results */
+  const results = new WeakMap(); // career -> { date, by }: this season's results, looked up once a day
+  function seasonInfo(state, p) {
+    if (SF.levelOf(setting("seasonForm", state)) === "off") return null;
+    let r = results.get(state);
+    if (!r || r.date !== state.currentDate) results.set(state, (r = { date: state.currentDate, by: safe("RLCS results", () => SF.resultsOf(state), new Map()) }));
+    const age = Number(p.age);
+    const potential = Number(p.potential);
+    return { age: age > 0 ? age : undefined, potential: potential > 0 ? potential : undefined, results: r.by.get(p.id) };
   }
   /**
    * Who is in ranked (world.js ladder): everyone, or without free agents the players with a club and the co-op friends.
@@ -493,7 +535,7 @@ module.exports = function activate(ctx) {
     return (pid) => {
       if (memo.has(pid)) return memo.get(pid);
       const p = map.get(pid);
-      const out = p ? { rating: Number(p.rating) || 60, form: Number(p.form) || 0, cond: ctx.career.peekCondition(p) } : null;
+      const out = p ? { rating: Number(p.rating) || 60, form: Number(p.form) || 0, cond: ctx.career.peekCondition(p), ...seasonInfo(state, p) } : null;
       memo.set(pid, out);
       return out;
     };
@@ -1078,7 +1120,7 @@ module.exports = function activate(ctx) {
     if (!make) return null;
     const r = W.randomOf(row);
     const age = Math.max(16, Math.floor(W.ageOf(r.born, state.currentDate)));
-    const skill = W.randomSkill(r.ceiling, W.ageOf(r.born, state.currentDate), r.prime);
+    const skill = W.randomWorth(w, r, state.currentDate);
     const rating = Math.round(R.clamp(R.ratingOfSkill(skill, 2), 50, late ? late.cap : 86));
     const id = state.players.reduce((max, x) => Math.max(max, Number(x && x.id) || 0), 0) + 1;
     const usedFn = league("usedNamesSet");
@@ -1141,6 +1183,7 @@ module.exports = function activate(ctx) {
             const p = playerOf(state, e.id);
             if (p && !p.retired && !p.isUser && p.teamId === -1) cands.push({ e, pos: i + 1, mode, p });
           } else if (e.kind === "r") {
+            if (d.trials.some((t) => t.rid === e.id)) return; // on trial with the user's club: it gets its answer first
             const row = W.findRandom(w, e.id);
             const age = row ? W.ageOf(row[3], state.currentDate) : 99;
             // (mostly the young ones: ladderSigning)
@@ -1153,7 +1196,7 @@ module.exports = function activate(ctx) {
     const c = cands[Math.floor(Math.pow(rand(), 2) * Math.min(cands.length, 40))];
     const region = c.p ? regionOf(state, c.p) : W.REGIONS[c.row[2]] || "eu";
     const late = c.p ? null : W.ladderSigning(W.ageOf(c.row[3], state.currentDate));
-    const rating = late ? Math.round(R.clamp(R.ratingOfSkill(W.randomSkill(c.row[5], W.ageOf(c.row[3], state.currentDate), c.row[4] / 10), 2), 50, late.cap)) : Number(c.p.rating) || 60;
+    const rating = late ? Math.round(R.clamp(R.ratingOfSkill(W.randomWorth(w, W.randomOf(c.row), state.currentDate), 2), 50, late.cap)) : Number(c.p.rating) || 60;
     const club = clubFor(state, region, rating, rand);
     if (!club) return;
     const p = c.p || makeRealPlayer(state, w, c.row, rand, late);
@@ -1561,13 +1604,13 @@ module.exports = function activate(ctx) {
   function entrySkill(state, w, e, mode) {
     if (e.kind === "p") {
       const p = playerOf(state, e.id);
-      if (p) return W.proSkill(w, p.id, mode, { rating: Number(p.rating) || 60, form: Number(p.form) || 0, cond: { mind: 70, fatigue: 20, fitness: 85 } });
+      if (p) return W.proSkill(w, p.id, mode, { rating: Number(p.rating) || 60, form: Number(p.form) || 0, cond: { mind: 70, fatigue: 20, fitness: 85 }, ...seasonInfo(state, p) }, state.currentDate);
     }
     if (e.kind === "r") {
       const row = W.findRandom(w, e.id);
       if (row) {
         const r = W.randomOf(row);
-        const team = W.randomSkill(r.ceiling, W.ageOf(r.born, state.currentDate), r.prime);
+        const team = W.randomToday(w, r, state.currentDate);
         // on the world's scale like everybody else (without it an unknown player beat better pros in 3v3, whose top is narrow)
         return mode === 1 ? W.soloOf(team) + r.soloOff : W.toWorld(w, mode, team);
       }
@@ -4719,8 +4762,8 @@ module.exports = function activate(ctx) {
       }
       const r = W.randomOf(row);
       const age = W.ageOf(r.born, state.currentDate);
-      const now = W.randomSkill(r.ceiling, age, r.prime);
-      const later = W.randomSkill(r.ceiling, age + 1, r.prime);
+      const now = W.randomToday(w, r, state.currentDate, true);
+      const later = W.randomToday(w, r, W.addDays(state.currentDate, 365), true);
       Object.assign(out, {
         id: r.id,
         name: r.tag,
@@ -4789,7 +4832,7 @@ module.exports = function activate(ctx) {
       if (!row || !team) continue;
       const rand = ctx.career.rand(`ranked:trial:${t.rid}:${t.until}`);
       const r = W.randomOf(row);
-      const skill = W.randomSkill(r.ceiling, W.ageOf(r.born, state.currentDate), r.prime);
+      const skill = W.randomWorth(w, r, state.currentDate);
       const rating = R.ratingOfSkill(skill, 2);
       const best = team.playerIds.map((id) => playerOf(state, id)).filter(Boolean).reduce((a, p) => Math.max(a, Number(p.rating) || 0), 0);
       const chance = R.clamp(0.75 - Math.max(0, rating - best) * 0.06, 0.1, 0.9);

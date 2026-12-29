@@ -108,6 +108,9 @@ function sideItems(preset, side) {
   return out;
 }
 
+/** the club's colours on one team: they can differ (kit.js: away colours) */
+const kitOn = (kit, side) => (kit && kit[side] ? kit[side] : kit || null);
+
 /**
  * The car on one team, for the preview.
  *
@@ -115,7 +118,8 @@ function sideItems(preset, side) {
  *   side       "blue" | "orange"
  *   items      what the preset wears on that side (sideItems, a preview already put on top), or null
  *   own        { blue: { items: { slot: { id, paint } }, colors: { primary, secondary } }, orange } (hex), or null
- *   clubKit    { primary, secondary } (hex) when the club's colours are worn, or null
+ *   clubKit    { primary, secondary } (hex) when the club's colours are worn, or null; with blue / orange of the
+ *              same shape when a team wears others (kit.js)
  *   useBody    false: the preset's body is not worn
  *   name(list, id)  the item's name ("" when unknown)
  *   paints     the game's paint names
@@ -139,9 +143,10 @@ function lookOf(preset, opts) {
   let primary;
   let secondary;
   let ownColours = false;
-  if (o.clubKit && hex(o.clubKit.primary)) {
-    primary = hex(o.clubKit.primary);
-    secondary = hex(o.clubKit.secondary) || ACCENT_DEFAULT;
+  const kit = kitOn(o.clubKit, side);
+  if (kit && hex(kit.primary)) {
+    primary = hex(kit.primary);
+    secondary = hex(kit.secondary) || ACCENT_DEFAULT;
   } else {
     primary = hex(colors[side]) || hex(ownCol && ownCol.primary) || TEAM_DEFAULT[side];
     secondary = hex(colors.accent) || hex(ownCol && ownCol.secondary) || ACCENT_DEFAULT;
@@ -252,7 +257,7 @@ function teamDiffs(preset) {
 /**
  * The colours a preset puts on the car, field by field: { blue, orange, accent } each { hex, from } with from
  * "preset" (chosen), "own" (your own setup), "kit" (club colours on) or "default" (Rocket League's).
- * opts: { own, clubKit }
+ * opts: { own, clubKit, side } (side: whose accent, where the club's colours differ by team)
  */
 function colourSheet(preset, opts) {
   const o = opts || {};
@@ -263,7 +268,7 @@ function colourSheet(preset, opts) {
   };
   const kit = o.clubKit && hex(o.clubKit.primary) ? o.clubKit : null;
   const field = (key) => {
-    if (kit) return { hex: key === "accent" ? hex(kit.secondary) || ACCENT_DEFAULT : hex(kit.primary), from: "kit" };
+    if (kit) return { hex: key === "accent" ? hex(kitOn(kit, o.side || "blue").secondary) || ACCENT_DEFAULT : hex(kitOn(kit, key).primary), from: "kit" };
     if (hex(c[key])) return { hex: hex(c[key]), from: "preset" };
     const own = key === "accent" ? hex(ownCol("blue") && ownCol("blue").secondary) : hex(ownCol(key) && ownCol(key).primary);
     if (own) return { hex: own, from: "own" };

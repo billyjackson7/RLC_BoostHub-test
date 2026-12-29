@@ -18,6 +18,12 @@ is, because to the game it is a normal career.
 - **What travels is what changed** (`delta.js`): about 160 KB once, then around 17 to 25 KB a day and person.
 - **If the host is away** everybody keeps their save and can look at everything; the world goes on when the host is here.
 
+## Socials
+
+Y, YouTube, Twitch and the creator career are part of the person's own life: every member posts, uploads, streams and takes
+brand deals on their own hub, with their own followers and money. Matches and events that ended on another hub are talked
+about there too (`world.js`, `talk`; the event `together:event-over`). Only the number of Y followers goes to the host.
+
 ## A day
 
 1. Everybody does what they want: train, play ranked, answer their mail.

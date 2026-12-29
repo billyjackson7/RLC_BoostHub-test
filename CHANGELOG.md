@@ -9,6 +9,53 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Black logos are easy to see in the menu** (mafe, issue 181) *(tests pass; checked with sample logos in a browser, not in the hub yet)*
+- A club logo of nearly nothing but black is shown in white on the menu's dark pages, as Liquipedia does. A dark logo with a colour of its own keeps it and gets a clear light edge. All others stay as they are. It is read from the picture, so it holds for your own logos too (ingame 0.4.5).
+
+**A switch for the legendary teams** *(tests pass; not seen in the hub yet)*
+- Settings → World plus → "Legendary teams", on as before. Off, the 60 orgs of the past (Cloud9, FlipSid3 Tactics, iBUYPOWER ...) are missing in new careers, and the transfer market no longer brings them in as new organisations. Clubs that still play, such as Dignitas, stay (world-plus 0.6.5).
+- Until now the only way was to switch off every added org.
+
+**Tabbed out of the game at the countdown** (jalon) *(tests pass; the likely cause, not confirmed on jalon's PC; not tried on Windows yet)*
+- When a match has loaded, BoostHub brings Rocket League to the front. It only knew one window of the game: with another one in front it switched away from it, up to three times, into the countdown. Whoever is in the game already is left alone now, and the last try is gone when the first ones worked (keep-rl-open 0.5.10).
+
+**Peaks stay after a season reset** (jalon, issue 173) *(tests pass; not seen in Rocket League yet)*
+- After a reset every other player's peak was set to the new MMR, so the leaderboards showed nobody's real best. A peak is the best of a career now, as yours always was.
+- Careers with a strong reset behind them get the MMR back with which the top 100 ended the last season (ranked 0.5.45).
+
+**The original bots write in the chat** (jalon, issue 174) *(tests pass; not seen in Rocket League yet)*
+- With "V1 to V3 as in the original" the quick chat had a switch of its own that was off, easy to miss. It is on by default now; how they play does not change. If you switched it off yourself, it stays off.
+- If nobody writes, the log says why (bot-tuning 0.5.14).
+
+**Eleven free designs for the Octane and the Fennec** *(tests pass; looked at on the Octane's shape outside the game; the Fennec and Rocket League itself not seen yet)*
+- **Six move:** Neon Rain (her hair changes colour, the rain lights up), Petalfall (light on the hummingbird, glitter in the paint), Red Storm (light runs over the golden dragon, its eyes glow), Katana (light along the blade, the red sun burns), Great Wave (the water flows), Oni (its eyes glow, flames behind the mask).
+- **Five stand still:** Vector, Raijin, Draft 55, Moonflower, Sakura Racing.
+- In the garage among your own decals. Everything is drawn by us; the picture for your car is made on your PC the first time you wear one, which takes a moment. Friends see them when they have this version too (free-decals 0.2.0, car-presets 0.5.9).
+
+**Form over the season in ranked** (Will, issue 140) *(tests pass and measured over simulated seasons; not seen in Rocket League yet)*
+- **The other players have better and worse months,** a few young talents have the best years of their lives and can set records, and RLCS results make a pro stronger in ranked until they fade. Setting: off, normal, strong. On in new careers; running ones keep their ladder until you switch it on, a mail tells you where.
+- **Fix:** a player on trial with your club is no longer signed away by another club before answering (ranked 0.5.44).
+
+**Your rank and your title in the menu** (Will, issue 164) *(tests pass; looked at in a browser; not seen in Rocket League yet)*
+- **A new rank gets its moment** after the match: the old emblem makes room for the new one, as in Rocket League. A press goes on at once; can be switched off.
+- **The first screen and the Ranked page show the title you wear,** and "All titles" is one list with your own and earned titles first, then all of Rocket League's.
+- **A ping in ranked** that fits your region and the match's, just for show and off by default (ingame 0.4.4).
+
+**Career together: your own social life keeps up with the host's PC** (Darkau, issue 155) *(tests pass; not seen in Rocket League or with two PCs yet)*
+- **Y also talks about matches and event wins played on the host's PC,** and they bring the friend followers.
+- A cup win gives the friend a title scene for the creator career, and a fast-growing audience fully reaches the host's world.
+- The co-op party says that you have your own Y, YouTube and Twitch in "Career with ..." (together 0.1.6, coop 0.6.10, y-social 0.1.13, creator-career 0.1.1).
+
+**Club colours no longer look like the other team** (SmokyBird, issue 162) *(tests pass; not seen in Rocket League yet)*
+- **Away colours:** with your club's colours on, your car takes the club's second colour when the main one looks like the other team or is too close to the opponents'. If that does not fit either, you drive in your side's colour. Team mates in the club's colours change along. Setting: automatic, always the main colours, or rather the second.
+- **The garage shows what you drive:** the live preview in Rocket League showed the preset's colours although your club's were on, and the match preview showed the orange car for away matches.
+- A colour you pick while club colours are on now says that they cover it (car-presets 0.5.8, ingame 0.4.3).
+
+**Fix: in a friend's world your club and overall could be out of date** (PaLeRider, issue 100) *(tests pass; not seen in Rocket League or with two PCs yet)*
+- After training together the menu shows your new overall at once, "Career with ..." in the main menu names your club there and not your friend's, and when days pass quickly your friend's hub gets the last one too (coop 0.6.9, together 0.1.5, ingame 0.4.3).
+
+**Co-op: the log also shows what ran in the first 90 seconds** of a match, now in matches from a friend's queue too (PaLeRider, issue 103). This does not fix the lag at the start yet (coop 0.6.9).
+
 **Free decals: Apex for the Octane** *(released in v0.3.0-beta.32; tests pass)*
 - **A whole animated design of ours, for everybody,** first in the garage among your own decals as soon as you drive the Octane. No code and no download of its own. It can be given to team mates; painting on it is not possible.
 - A plugin of its own (free-decals 0.1.0, new; car-presets 0.5.7), so an update of the garage does not fetch it again.

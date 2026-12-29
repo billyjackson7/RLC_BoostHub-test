@@ -130,7 +130,7 @@ module.exports = function activate(ctx) {
     const mates = (v.party && v.party.mates) || [];
     const who = (name, sub, pic, run) => h(run ? "button" : "div", { class: "g-who", "data-focus-key": run ? "ranked/party/" + name : null, onclick: run || null }, h("span", { class: "g-pic", style: pic ? { backgroundImage: `url("${pic}")` } : null }, pic ? null : ctx.icon("user", 24)), h("span", null, h("b", null, name), h("small", { class: "g-up" }, sub)));
     const add = (i) => h("button", { class: "g-who add", "data-focus-key": "ranked/invite/" + i, onclick: () => ig.partyPage(modeOf(v) === 3 || mates.length ? 3 : 2) }, "+ ", t(L("Einladen", "Invite friend")));
-    const cells = [who(f.name || "", t(L("Bereit", "Ready")), f.avatar), ...mates.slice(0, 2).map((m) => who(m.name, !m.coop || R().coopReady(m) ? t(L("Bereit", "Ready")) : t(L("Wartet", "Waiting")), null, () => ig.partyPage()))];
+    const cells = [who(f.name || "", ig.titled(ig.worn()) || t(L("Bereit", "Ready")), f.avatar), ...mates.slice(0, 2).map((m) => who(m.name, !m.coop || R().coopReady(m) ? t(L("Bereit", "Ready")) : t(L("Wartet", "Waiting")), null, () => ig.partyPage()))];
     // somebody asks to play with you today
     const ask = cells.length < 3 && (v.invites || [])[0];
     if (ask)
@@ -178,7 +178,7 @@ module.exports = function activate(ctx) {
       [t(L("Dein Match wartet noch", "Your match is still waiting")), h("strong", null, t(L("gegen {n}", "vs {n}"), { n: (waits.opps || []).map((x) => x.name).join(", ") }))],
       { key: "ranked/find", title: L("Zum Match", "To the match"), icon: "play", first: true, sub: waits.extra ? R().modeLine(waits) : nameOf(waits.mode), run: () => R().queue(waits.mode, null, "rl", waits.extra) }
     ) : ig.bar(
-      [[t(L("Du spielst mit: ", "Queueing with: ")), h("strong", null, mates.length ? mates.map((x) => x.name).join(", ") : t(L("allein", "solo")))], v.warn ? h("em", { class: "g-down" }, t(v.warn === "burnout" ? L("Burnout droht", "Burnout ahead") : L("Du bist müde", "You are tired"))) : region && !v.road ? [t(L("Region: ", "Region: ")), h("strong", null, String(region).toUpperCase())] : null, v.road ? [t(L("Heute übrig: ", "Left today: ")), h("strong", null, `${v.road.left} / ${v.road.of}`)] : null],
+      [[t(L("Du spielst mit: ", "Queueing with: ")), h("strong", null, mates.length ? mates.map((x) => x.name).join(", ") : t(L("allein", "solo")))], v.warn ? h("em", { class: "g-down" }, t(v.warn === "burnout" ? L("Burnout droht", "Burnout ahead") : L("Du bist müde", "You are tired"))) : region && !v.road ? [t(L("Region: ", "Region: ")), ig.homePing(v, region) || h("strong", null, String(region).toUpperCase())] : null, v.road ? [t(L("Heute übrig: ", "Left today: ")), h("strong", null, `${v.road.left} / ${v.road.of}`)] : null],
       live
         ? { key: "ranked/find", title: L("Abbrechen", "Cancel"), icon: "close", busy: true, first: true, sub: h("span", null, t(L("Suche ", "Searching ")), nameOf(m), " · ", time), run: () => R().leaveQueue() }
         : { key: "ranked/find", title: L("Match suchen", "Find match"), icon: "search", off: !!why, sub: capped(v) ? L("Limit für heute erreicht", "Limit for today reached") : why || nameOf(m), run: () => find(v) }
@@ -209,7 +209,7 @@ module.exports = function activate(ctx) {
     when: () => !!R(),
     sig: () => {
       if (!ctx.ig.away && Date.now() - asked > 5000) load();
-      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras], mode]);
+      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras], mode, ig.worn(), ctx.settings.get("showPing")]);
     },
     draw(el) {
       const v = view;

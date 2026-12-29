@@ -13,6 +13,11 @@ const ERR = (code) => ({ ok: false, error: String(code) });
 const T = {
   unplaced: { en: "not placed", de: "nicht platziert" },
   freeAgent: { en: "no org", de: "ohne Org" },
+  formTitle: { en: "New: ranked form over the season", de: "Neu: Form über die Saison in Ranked" },
+  formBody: {
+    en: "The players of the ranked world can now have better and worse months, young talents can have the time of their lives and set records, and whoever wins in the RLCS shows it in ranked too. In this career everything stays as it was. If you want it: Settings, Ranked, \"Form over the season\".",
+    de: "Die Spieler der Ranked-Welt können jetzt bessere und schlechtere Monate haben, junge Talente können über sich hinauswachsen und Rekorde brechen, und wer in der RLCS gewinnt, zeigt es auch in Ranked. In dieser Karriere bleibt alles, wie es war. Wenn du es willst: Einstellungen, Ranked, «Form über die Saison».",
+  },
   seasonMailTitle: { en: "Ranked season {s} is over", de: "Ranked-Saison {s} ist vorbei" },
   seasonMailBody: {
     en: "Ranked season {s} is over. Your final ranks:\n{lines}\n\n{level}\nRewards: {n}.\n\nSeason {next} starts with a soft reset: your MMR moves a little towards the middle and you play your placement matches again.",

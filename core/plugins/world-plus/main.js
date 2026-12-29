@@ -105,6 +105,10 @@ module.exports = function activate(ctx) {
   function categoriesOn() {
     return CATEGORIES.filter((c) => present.includes(c.id) && S("cat." + c.id, c.id === "rl-active" || c.id === "custom")).map((c) => c.id);
   }
+  /** the legendary teams (setting "legendaryTeams") are a pack of their own: without it nobody else is missing */
+  const LEGENDS = "rl-legendary-teams";
+  const legendsOn = () => S("legendaryTeams", true) !== false;
+  const packsForNew = () => (legendsOn() ? loaded.packs : loaded.packs.filter((e) => e.pack.manifest.id !== LEGENDS));
   const active = () => loaded.packs.length > 0 && categoriesOn().length > 0;
 
   /** the category switches show only when a pack of them is there; their text names the packs and their sources */
@@ -252,7 +256,7 @@ module.exports = function activate(ctx) {
       S("respectWorlds", true),
       S("staffNames", true),
       onDate,
-      loaded.packs.map((e) => `${e.pack.manifest.id}@${e.pack.manifest.version}@${e.file}`),
+      packsForNew().map((e) => `${e.pack.manifest.id}@${e.pack.manifest.version}@${e.file}`),
     ]);
   }
   /** the day the career starts: the same for the new-career screen and the career, so both show one world */
@@ -295,7 +299,7 @@ module.exports = function activate(ctx) {
     const hit = cache.get(real);
     if (hit && hit.sig === sig) return hit.result;
     const soften = league("softenTop");
-    const result = mergeWorld(real, loaded.packs, {
+    const result = mergeWorld(real, packsForNew(), {
       categories: categoriesOn(),
       mode: S("mode", "expand"),
       maxPerRegion: S("maxPerRegion", 128),
@@ -735,6 +739,12 @@ module.exports = function activate(ctx) {
       return active() ? idx().orgs.get(fold(name)) || null : null;
     },
     packs: () => overview().packs,
+    /** the names nobody wants to meet: the legendary teams while they are switched off (transfer-market) */
+    unwanted() {
+      if (legendsOn()) return new Set();
+      const e = loaded.packs.find((x) => x.pack.manifest.id === LEGENDS);
+      return new Set(e ? e.pack.orgs.map((o) => o.name) : []);
+    },
     /** what the packs did to a career, or null */
     report: (state) => (applied(state) ? store.get(state).report : null),
     yHandle,

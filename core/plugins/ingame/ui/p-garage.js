@@ -152,6 +152,7 @@ module.exports = function activate(ctx) {
   let asked = "";
   let standing = 0;
   let tries = 0;
+  let flat = false; // the car stands there as Rocket League's own picture of its body, which has no colours of ours
   function stand(look, v) {
     const o = v || {};
     const key = JSON.stringify([look, o.clubKit, o.club, o.own, o.useBody, o.drivenBody]);
@@ -160,6 +161,7 @@ module.exports = function activate(ctx) {
     stood = asked = key;
     clearTimeout(standing);
     standing = setTimeout(() => cp().showCar(ig.backdrop.car, look, v).then((/** @type {string} */ r) => {
+      flat = r === "picture";
       // its real shape was not to be had yet (Rocket League's folder and the item list come later): a few more times
       if (r && r !== "shape" && key === stood && ++tries < 6) stood = "";
     }).catch((/** @type {any} */ e) => ctx.log.warn("the car on the stage: " + (e && e.message))), 60);
@@ -604,6 +606,7 @@ module.exports = function activate(ctx) {
                 st.v.data.active = st.edit;
                 st.peek = null;
                 save();
+                if (st.v.clubKit && st.v.club) ctx.ui.toast(t(L("Gespeichert, aber die Vereinsfarben sind an und liegen darüber.", "Saved, but your club's colours are on and cover it.")), "info");
                 page.draw();
               },
             });
@@ -614,11 +617,13 @@ module.exports = function activate(ctx) {
     return {
       title: L("Farben", "Colours"),
       left: { nodes: ig.scroll("gr/colors", group("blue", L("Blaues Team", "Blue team"), true), group("orange", L("Oranges Team", "Orange team")), group("accent", L("Akzent, beide Teams", "Accent, both teams"))) },
-      right: st.v.club
+      right: st.v.club || flat
         ? {
             nodes: [
-              h("div", { class: "g-cards g-rows" }, ig.row({ key: "gr/kit", title: L("Vereinsfarben tragen", "Wear club colours"), side: sw(kit), run: () => set(page, "clubKit", !kit) })),
+              flat ? h("div", { class: "ig-note" }, ctx.icon("info", 22), t(L("Diese Karosserie siehst du hier nur als Bild: deine Farben sind darauf nicht zu sehen.", "This body is only a picture here: your colours do not show on it."))) : null,
+              !st.v.club ? null : h("div", { class: "g-cards g-rows" }, ig.row({ key: "gr/kit", title: L("Vereinsfarben tragen", "Wear club colours"), side: sw(kit), run: () => set(page, "clubKit", !kit) })),
               kit ? h("div", { class: "ig-note" }, ctx.icon("info", 22), t(L("Solange sie an sind, gelten die Farben links nicht", "While they are on, the colours on the left are not used"))) : null,
+              kit && st.v.club[st.team] && st.v.club[st.team].away ? h("div", { class: "ig-note" }, ctx.icon("info", 22), t(L("Auf dieser Seite trägst du die Auswärtsfarben deines Vereins (Einstellungen, Auto-Presets).", "On this team you wear your club's away colours (Settings, Car presets)."))) : null,
             ],
           }
         : null,

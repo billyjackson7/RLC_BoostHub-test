@@ -737,9 +737,12 @@ module.exports = function activate(ctx) {
     for (const t of gameTimers.splice(0)) clearTimeout(t);
     for (const t of hubTimers.splice(0)) clearTimeout(t);
     const seq = ++focusSeq;
+    let worked = 0;
     let told = false;
     let missed = false;
     const bring = () => {
+      // it worked, and once more a moment later: enough. The last try would run into the countdown
+      if (seq !== focusSeq || worked >= 2) return;
       const st = ctx.game.state();
       if (!st || st.pendingMatch == null) return; // the match is over or was cancelled: leave the focus alone
       // the intro before a final runs in the hub's window while the match loads (walkout): Rocket League comes to the
@@ -748,7 +751,9 @@ module.exports = function activate(ctx) {
       if (intro && intro.covers()) return;
       const focus = module.exports.focusRocketLeague;
       focus((/** @type {string} */ res) => {
-        if (seq !== focusSeq || told) return;
+        if (seq !== focusSeq) return;
+        if (res === "ok") worked++;
+        if (told) return;
         if (res === "ok") {
           told = true;
           ctx.log.info(`${why}: Rocket League comes to the front`);
@@ -1450,13 +1455,20 @@ function isMatchLoadedStatus(args) {
  * @param {(res: string) => void} [done]
  */
 function focusRocketLeague(done) {
-  focusBy(GAME_WINDOW, done);
+  focusBy(GAME_WINDOW, done, [GAME_IN_FRONT]);
 }
 const GAME_WINDOW = [
   "$p = Get-Process RocketLeague -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1",
   "if (-not $p) { \"none\"; exit }",
   "$h = $p.MainWindowHandle",
 ];
+
+/**
+ * The player is in the game already: any window of its process in front counts. MainWindowHandle is only one of them,
+ * and with another one in front the switch would take the focus out of the game (jalon: tabbed out at every countdown).
+ */
+const GAME_IN_FRONT =
+  "$o = [uint32]0; [void][RlcCore.Win]::GetWindowThreadProcessId([RlcCore.Win]::GetForegroundWindow(), [ref]$o); if ($o -eq $p.Id) { \"ok\"; exit }";
 
 /** the same, but only when it is minimised: calls back with "shown" when there is nothing to do */
 function showRocketLeague(done) {
@@ -1490,6 +1502,7 @@ function focusBy(find, done, check = []) {
     "[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);",
     "[DllImport(\"user32.dll\")] public static extern bool IsIconic(System.IntPtr h);",
     "[DllImport(\"user32.dll\")] public static extern System.IntPtr GetForegroundWindow();",
+    "[DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);",
     "[DllImport(\"user32.dll\")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);",
     "[DllImport(\"user32.dll\")] public static extern bool IsWindow(System.IntPtr h);",
     "\"@",

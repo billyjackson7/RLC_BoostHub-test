@@ -275,7 +275,7 @@ module.exports = function activate(ctx) {
     view: () => {
       const v = V();
       const self = v.self || { name: "", waiting: 0 };
-      const line = (c) => (c.mine && !c.online ? t(L("Dein Leben bei {c} · {n} ist nicht da", "Your life at {c} · {n} is not here"), { c: c.mine.club, n: c.name }) : c.online && c.open ? [c.home && c.home.club, c.home && ig.date(c.home.date)].filter(Boolean).join("  ·  ") : c.online ? [c.mine && c.mine.club, c.why && c.why !== "closed" ? shortWhy(c) : t(L("Gerade nicht in dieser Karriere", "Not in this career right now"))].filter(Boolean).join("  ·  ") : t(self.noNet ? L("Keine Verbindung", "No connection") : L("Offline", "Offline")));
+      const line = (c) => (c.mine && !c.online ? t(L("Dein Leben bei {c} · {n} ist nicht da", "Your life at {c} · {n} is not here"), { c: c.mine.club, n: c.name }) : c.online && c.open ? [(c.mine || c.home || {}).club, c.home && ig.date(c.home.date)].filter(Boolean).join("  ·  ") : c.online ? [c.mine && c.mine.club, c.why && c.why !== "closed" ? shortWhy(c) : t(L("Gerade nicht in dieser Karriere", "Not in this career right now"))].filter(Boolean).join("  ·  ") : t(self.noNet ? L("Keine Verbindung", "No connection") : L("Offline", "Offline")));
       // one that can be entered now stands first
       const now = (c) => (c.online && c.open ? 1 : 0);
       const cards = (v.careers || []).slice().sort((x, y) => now(y) - now(x)).map((c, i) => c.old ? ig.card({ key: "fr/" + c.id, i, first: !i, art: face({ name: c.name || "?", pic: c.face }, 104, c.online ? "here" : "off"), title: c.name || t(L("Ein Freund", "A friend")), lines: [t(c.online ? L("Braucht das Menü im Spiel für eine gemeinsame Karriere", "Needs the menu in the game for a career together") : L("Offline", "Offline"))], side: "", run: () => ctx.ui.openSide("coop.side") }) : ig.card({ key: "fr/" + c.id, i, first: !i, on: !i, art: face({ name: c.name || "?", pic: c.face }, 104, c.online ? "here" : "off"), title: t(L("Karriere mit {n}", "Career with {n}"), { n: c.name || "?" }), lines: [line(c)], side: c.mine || (c.online && c.open) ? [ig.tag(c.mine ? L("Weiter", "Continue") : L("Beitreten", "Join"))] : "", run: () => (c.mine || (c.online && c.open) ? enter(c) : needs(c, c.name || t(L("einem Freund", "a friend")))) }));
@@ -284,7 +284,7 @@ module.exports = function activate(ctx) {
       cards.push(ig.card({ key: "fr/code", i: cards.length, first: !cards.length, art: ctx.icon("plus", 78), title: L("Code eingeben", "Enter a code"), lines: [t(self.waiting ? L("Wartet auf Antwort …", "Waiting for an answer …") : L("Von einem Freund, der eine Karriere hat", "From a friend who has a career"))], side: "", run: () => enterCode() }));
       return {
         left: { title: L("Karrieren deiner Freunde", "Your friends' careers"), nodes: ig.scroll("fr/list", h("div", { class: ["g-cards", cards.length > 3 && "g-tight"] }, cards)) },
-        right: { title: L("Du", "You"), nodes: [noNet(), h("div", { class: "g-cards g-rows" }, ig.row({ key: "fr/name", art: ctx.icon("user", 32), title: self.name || t(L("Noch kein Name", "No name yet")), sub: L("So heisst du in ihrer Karriere", "Your name in their career"), side: ctx.icon("edit", 22), run: askName })), h("div", { class: "g-panel g-glass" }, ig.line(L("Du bekommst einen eigenen Spielstand mit eigenem Vertrag, eigenem Geld und eigenem Weg. Die Welt und der Kalender sind für alle gleich.", "You get a save of your own with your own contract, money and path. The world and the calendar are the same for everybody."))) ] },
+        right: { title: L("Du", "You"), nodes: [noNet(), h("div", { class: "g-cards g-rows" }, ig.row({ key: "fr/name", art: ctx.icon("user", 32), title: self.name || t(L("Noch kein Name", "No name yet")), sub: L("So heisst du in ihrer Karriere", "Your name in their career"), side: ctx.icon("edit", 22), run: askName })), h("div", { class: "g-panel g-glass" }, ig.line(L("Du bekommst einen eigenen Spielstand mit eigenem Vertrag, eigenem Geld und eigenem Weg, dazu eigene Kanäle auf Y, YouTube und Twitch. Die Welt und der Kalender sind für alle gleich.", "You get a save of your own with your own contract, money and path, and your own channels on Y, YouTube and Twitch. The world and the calendar are the same for everybody."))) ] },
       };
     },
   });
@@ -704,7 +704,7 @@ module.exports = function activate(ctx) {
       const why = can(c) ? "" : !c.online ? L("{n} ist gerade nicht da", "{n} is not here right now") : c.old ? L("{n} braucht noch die neueste Version", "{n} still needs the newest version") : shortWhy(c);
       return {
         id: "with/" + c.id, icon: "users", title: t(L("Karriere mit {n}", "Career with {n}"), { n }), short: t(L("Mit {n}", "With {n}"), { n }), quiet: !can(c), noted: true,
-        sub: why ? t(why, { n }) : c.mine || (c.home && c.online) ? (c.open && c.home ? [c.home.club, ig.date(c.home.date)] : [(c.mine || c.home).club, ig.date((c.mine || c.home).date)]).filter(Boolean).join("  ·  ") : L("Gemeinsam in einer Welt", "Together in one world"),
+        sub: why ? t(why, { n }) : c.mine || (c.home && c.online) ? [(c.mine || c.home).club, ig.date((c.open && c.home ? c.home : c.mine || c.home).date)].filter(Boolean).join("  ·  ") : L("Gemeinsam in einer Welt", "Together in one world"),
         live: open(c),
         run: () => (can(c) ? enter(c) : needs(c, n)),
       };

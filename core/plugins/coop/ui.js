@@ -603,6 +603,11 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** their career can be lived in (plugin "together"), and we do not live in one right now */
+  const canLive = (x) => {
+    const v = typeof RLC !== "undefined" && RLC.together ? RLC.together.v : null;
+    return !!v && v.role !== "member" && (v.careers || []).some((c) => c.id === x.id && !c.old);
+  };
   /** the friend: their own path in the host's career (career:you) */
   function pathCard(x) {
     const p = x.path;
@@ -626,6 +631,7 @@ module.exports = function activate(ctx) {
         ? h("span", { class: "sx-sub" }, t("Team: {m}", "Team: {m}", { m: tm.mates.map((m) => `${m.name}${m.you ? " (" + t("du", "you") + ")" : m.human ? " ★" : ""} ${m.rating}`).join(", ") }))
         : null,
       standings(p.table),
+      canLive(x) ? h("span", { class: "sx-tip" }, t("In der Party spielst du in den Matches von {host} mit. Ein eigenes Leben dort, mit eigenen Kanälen auf Y, YouTube und Twitch, gibt es im Hauptmenü: Karriere mit {host}.", "In the party you play in {host}'s matches. A life of your own there, with your own channels on Y, YouTube and Twitch, is in the main menu: Career with {host}.", { host: x.name || "?" })) : null,
       h("span", { class: "coop-state" }, x.online ? t("Stand von heute ({d})", "As of today ({d})", { d: fmtDate(p.date) }) : t("Stand vom {d}: der Host ist offline", "As of {d}: the host is offline", { d: fmtDate(p.date) }))
     );
   }

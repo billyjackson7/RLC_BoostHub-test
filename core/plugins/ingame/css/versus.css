@@ -23,3 +23,7 @@
 :host-context(html.rlc-lite) .v * { animation: none !important; }
 html.ig-covered #ig { opacity: 0 !important; pointer-events: none !important; }
 .v-art > .ig-photo { width: 100%; height: 100%; }
+
+/* a ping for show (ui/ping.js): on the found match and in the bar of the Ranked page */
+.ig-ping { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; text-transform: none; } .ig-ping > span { font-weight: 550; color: #fff; } .ig-ping > small { font-size: .82em; color: var(--dim); } .v-top > .ig-ping { margin-top: 12px; font-size: 19px; text-transform: none; }
+.ig-ping > i { display: inline-flex; align-items: flex-end; gap: 3px; height: 16px; } .ig-ping > i > i { width: 4px; height: 6px; border-radius: 1px; background: var(--green); } .ig-ping > i > i:nth-child(2) { height: 11px; } .ig-ping > i > i:nth-child(3) { height: 16px; } .ig-ping > .mid > i { background: var(--amber); } .ig-ping > .far > i { background: #ff8b8b; } .ig-ping > .mid > i:nth-child(3), .ig-ping > .far > i:nth-child(n + 2) { background: rgba(255, 255, 255, .22); }
