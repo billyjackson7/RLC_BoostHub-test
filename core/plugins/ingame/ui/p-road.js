@@ -1521,7 +1521,7 @@ module.exports = function activate(ctx) {
   async function howToLive(f, id) {
     const go = await ctx.ui.choice({
       title: T("Karriere mit {name}", "Career with {name}", { name: f.host }),
-      text: T("Du bist in deiner eigenen Karriere und nur in der Party von {name}: Verein, Stärke, Geld und Kalender oben sind deine eigenen. In der Karriere von {name} hast du ein eigenes Leben mit Verein, Kalender und Geld dort. Du findest sie im Hauptmenü ganz oben.", "You are in your own career and only in {name}'s party: the club, overall, money and calendar you see are your own. In {name}'s career you have a life of your own, with a club, a calendar and money there. You find it at the top of the main menu.", { name: f.host }),
+      text: T("Du bist in deiner eigenen Karriere und nur in der Party von {name}: Verein, Stärke, Geld und Kalender oben sind deine eigenen. In der Karriere von {name} hast du ein eigenes Leben mit Verein, Kalender und Geld dort und eigenen Kanälen auf Y, YouTube und Twitch. Du findest sie im Hauptmenü ganz oben.", "You are in your own career and only in {name}'s party: the club, overall, money and calendar you see are your own. In {name}'s career you have a life of your own, with a club, a calendar and money there and your own channels on Y, YouTube and Twitch. You find it at the top of the main menu.", { name: f.host }),
       options: [{ label: L("Wechseln", "Switch"), value: true, kind: "primary" }, { label: L("Hier bleiben", "Stay here"), value: false }],
     });
     if (go) goThere(id);

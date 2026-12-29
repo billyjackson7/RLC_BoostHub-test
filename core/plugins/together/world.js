@@ -178,6 +178,40 @@ function asYours(f, pid, teamId) {
   return played;
 }
 
+/** somebody else's match is talked about on Y for this many days, this many of them at once (whoever was away for weeks) */
+const TALK_DAYS = 7;
+const TALK_MAX = 40;
+
+/**
+ * Y after a match that was played on another hub: the game's own posts about it, and what it does to the member's
+ * audience, which only their own hub counts (OWN). On the day of the match, as it is on the hub that had it. What it
+ * changes for everybody else is the world's already.
+ * @param {any} state the member's career, the world settled @param {any} f @param {{ pid: number, league: Record<string, Function>, rand: any, log?: any }} o
+ */
+function talk(state, f, o) {
+  const run = o.league.socialAfterMatch;
+  if (typeof run !== "function" || f.duelId != null || f.wcId != null || f.kickoff) return;
+  const was = { date: state.currentDate, news: copy(state.news), headlines: copy(state.headlines) };
+  const people = (state.players || []).map((/** @type {any} */ p) => (p ? [p, p.followers, p.morale] : null));
+  const clubs = (state.teams || []).map((/** @type {any} */ t) => (t ? [t, t.followers] : null));
+  const back = (/** @type {any} */ x, /** @type {string} */ k, /** @type {any} */ v) => void (v === undefined ? delete x[k] : (x[k] = v));
+  try {
+    state.currentDate = f.date || was.date;
+    run(state, o.rand, f);
+  } catch (e) {
+    if (o.log) o.log("Y after a match of the career together", e);
+  }
+  state.currentDate = was.date;
+  back(state, "news", was.news);
+  back(state, "headlines", was.headlines);
+  for (const x of people) {
+    if (!x) continue;
+    if (Number(x[0].id) !== Number(o.pid)) back(x[0], "followers", x[1]);
+    back(x[0], "morale", x[2]);
+  }
+  for (const x of clubs) if (x) back(x[0], "followers", x[1]);
+}
+
 /**
  * What a match of the club does to one of its people: the manager's trust and words, their standing, their form, the
  * objectives, the question what they want to post. The game's own functions, in the game's order (seriesAfterGame).
@@ -211,6 +245,7 @@ function afterSeries(state, f, o) {
       run("careerChatAfterSeries", f, won, line);
     }
   }
+  talk(state, f, o);
   // (the game words it from the member's own club: a match another club carried has no such post)
   if (team === me.teamId) run("openUserPostPrompt", rand, f, { goals: sum.goals, assists: sum.assists, won, gained: 0, played });
   if (!side) run("settleObjectives");
@@ -222,8 +257,8 @@ function afterSeries(state, f, o) {
  * @param {any} state the member's career @param {any} world the host's, newer
  * @param {{ pid: number, engine: any, rand: any, league?: Record<string, Function>, day?: (state: any) => any, onDay?: (date: string) => void, max?: number, newSeason?: (state: any) => any, log?: (m: string, e?: any) => void }} o
  *   league: the engine's functions, the private ones too (afterSeries); day: how a day is advanced (the game's own way, with every plugin's part in it); without: engine.advance
- * @returns {{ days: number, season: boolean, matches: any[], own: { teamId?: number, self: any } | null }} own: what the days decided about the
- *   member's own player (a move that was agreed, a new contract): the world does not know it yet
+ * @returns {{ days: number, season: boolean, matches: any[], own: { teamId?: number, self: any } | null, events: any[] }} own: what the days decided about the
+ *   member's own player (a move that was agreed, a new contract): the world does not know it yet; events: those that ended on another hub
  */
 function live(state, world, o) {
   const { engine, rand, pid } = o;
@@ -243,14 +278,19 @@ function live(state, world, o) {
     }
   }
   const mvpWas = new Map((state.events || []).filter(Boolean).map((/** @type {any} */ e) => [e.id, e.mvpId]));
+  const champs = new Map((state.events || []).filter(Boolean).map((/** @type {any} */ e) => [e.id, e.championId]));
   settle(state, world, pid);
   // looked up by name, never copied: in the hub both are proxies, and a spread proxy is an empty object (nothing of
   // what a match does to a member's life ever ran there)
   const all = /** @type {any} */ (new Proxy({}, { get: (_t, k) => (typeof k === "string" ? (o.league && o.league[k]) || engine[k] : undefined) }));
   const mvp = all.awardEventMvp;
-  const matches = (state.fixtures || [])
-    .filter((/** @type {any} */ f) => f && f.played && !known.has(f.id) && sideFor(f, who) != null)
+  const fresh = (state.fixtures || [])
+    .filter((/** @type {any} */ f) => f && f.played && !known.has(f.id))
     .sort((/** @type {any} */ a, /** @type {any} */ b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
+  const matches = fresh.filter((/** @type {any} */ f) => sideFor(f, who) != null);
+  // the scene's other matches are on Y too, as on the host's hub (the member's own: afterSeries)
+  const near = fresh.filter((/** @type {any} */ f) => !matches.includes(f) && Date.parse(to) - Date.parse(f.date) <= TALK_DAYS * 864e5);
+  for (const f of near.slice(-TALK_MAX)) talk(state, f, { pid, league: all, rand, log: o.log });
   const told = matches.map((/** @type {any} */ f) => ({ fixture: f, ...seriesOf(f, /** @type {number} */ (sideFor(f, who))), you: afterSeries(state, f, { pid, league: all, rand, log: o.log }) }));
   // MVP of an event that ended on the host's hub: the bonus is in the member's own contract, so the game works it out
   // here. The award and the news of it came with the world already: those are put back
@@ -303,7 +343,8 @@ function live(state, world, o) {
     }
     settle(state, world, pid);
   }
-  return { days, season: over, matches: told, own };
+  const events = (state.events || []).filter((/** @type {any} */ e) => e && e.championId != null && champs.has(e.id) && champs.get(e.id) == null);
+  return { days, season: over, matches: told, own, events };
 }
 
 /** what the member's hub knows best about their own player @param {any} state */

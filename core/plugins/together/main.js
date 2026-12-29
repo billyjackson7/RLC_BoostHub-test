@@ -577,6 +577,8 @@ module.exports = function activate(ctx) {
       day: (s) => league.advance(s, rand, "day"),
       onWorld: (r) => {
         const s = state();
+        // an event that ended on the host's hub: who tells of it here (y-social) does not see the game end it
+        for (const event of r.events || []) ctx.events.emit("together:event-over", { state: s, event });
         const box = store.get(s);
         box.keep = member ? member.keep() : box.keep;
         ctx.game.save();
