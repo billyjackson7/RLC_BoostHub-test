@@ -289,10 +289,12 @@ module.exports = function activate(ctx) {
     d.trades = (d.trades || 0) + 1;
     const got = free[Math.floor(ctx.career.rand(`inventory:trade:${d.seed}:${d.trades}`)() * free.length)];
     for (const x of row.items) delete d.own[x.id];
+    // what runs past in the reel (drops): any of the grade, only a picture
+    const past = Array.from({ length: 44 }, () => free[Math.floor(Math.random() * free.length)]).map((x) => ({ id: x.id, slot: x.slot, name: x.name, grade: row.to }));
     add(state, got, { from: "trade" });
     ctx.game.save();
     changed();
-    return { ok: true, got: { id: got.id, slot: got.slot, name: got.name, grade: row.to }, view: view() };
+    return { ok: true, got: { id: got.id, slot: got.slot, name: got.name, grade: row.to }, past, view: view() };
   });
 
   /** switched over in a running career: { ids: [{ slot, id }] } is what the player keeps, on top of the start set */

@@ -8,18 +8,6 @@
 .dr-odds b { font-weight: 550; color: var(--dr); } .dr-odds span { color: var(--dim); } .dr-odds em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
 .dr-pic { width: 52px; height: 52px; display: block; background: center / contain no-repeat; }
 
-.dr-show { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 34px; pointer-events: none; }
-.dr-show .dr-box { width: 260px; height: 260px; filter: drop-shadow(0 0 34px var(--dr)); animation: dr-shake 3s cubic-bezier(.3, 0, .7, 1) var(--at, 0ms) both; }
-.dr-show b { padding: 10px 26px; border-radius: 10px; font-size: 34px; font-weight: 550; text-transform: uppercase; color: var(--text); }
-@keyframes dr-shake {
-  0% { transform: scale(.6); opacity: 0; }
-  12% { transform: scale(1); opacity: 1; }
-  30%, 50%, 66%, 78%, 88% { transform: scale(1.04) rotate(-4deg); }
-  40%, 58%, 72%, 83% { transform: scale(1.08) rotate(4deg); }
-  94% { transform: scale(1.12); opacity: 1; }
-  100% { transform: scale(1.9); opacity: 0; }
-}
 .dr-item { display: grid; justify-items: start; gap: 8px; border-left: 5px solid var(--dr); padding-left: 20px; margin-bottom: 14px; }
 .dr-item .dr-pic { width: 150px; height: 150px; } .dr-item .dr-pic.nopic { display: none; }
 .dr-item b { font-size: 36px; line-height: 1.15; font-weight: 550; } .dr-item span { font-size: 21px; color: var(--dr); }
-.rlc-lite .dr-show .dr-box { animation: none; }

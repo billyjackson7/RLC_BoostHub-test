@@ -19,7 +19,7 @@ Standard and Broadcast in Rocket League or in a window, and the **classic menu i
 **Also new**
 🎬 **Challenge videos with creators:** the floor is lava, giant ball, Rumble and more, with tasks measured in your match
 🎲 **Events to decide on:** a fake message that costs you your PC, forbidden offers, team-mates who drop out
-🛒 Item shop with your own inventory, and drops you earn by playing
+🛒 Item shop with your own inventory, and drops that **open like the old crates**
 🎨 Decals to earn in three themes, five new free ones, and new effects for your own
 📅 **Start your career in any year since 2016**, as manager, player or on the Road to Pro
 🏟️ Much bigger tournaments of your own

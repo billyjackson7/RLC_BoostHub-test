@@ -13,6 +13,9 @@
 - **Road to Pro in every year:** without a club, also in 2016. The clubs of the time watch you, and with your first contract you play the RLCS of that time.
 - A career from a past season runs until December 2026, where the records end. Today's career has no end.
 
+**New: drops open like the old crates**
+- The items run past, slow down and stop on yours. The rarer it is, the bigger the show, with sounds. Trading five items for one looks the same. You can skip it, and nothing costs real money.
+
 **New: one browser for everything social** (issues 142 and 144)
 - **Y, YouTube, Twitch, BoosTok, Studio and Discord** are the tabs of one browser (B), and they look like the real sites. Nothing stands in two places any more.
 - **YouTube and Twitch are alive:** highlights of the matches that were really played, videos and streams of pros and creators. Subscribe, like, comment and write in the chat. Now and then somebody notices you.

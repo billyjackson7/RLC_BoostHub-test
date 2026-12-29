@@ -6161,6 +6161,12 @@
   "✍️ {player} is one of us. Welcome to {club}.": "✍️ {player} — один из нас. Добро пожаловать в {club}."
  },
  "core": {
+  "As loud as the menu's sounds.": "С той же громкостью, что и звуки меню.",
+  "Opening like the old crates: the items run past, slow down and stop on yours": "Открытие как у старых ящиков: предметы пролетают, замедляются и останавливаются на твоём",
+  "Sounds while opening": "Звуки при открытии",
+  "Finalising item": "Определяем предмет",
+  "Next drop": "Следующий дроп",
+  "Trading up": "Идёт обмен",
   "A new career step by step: manager or player, year, team (your own with your friends too) and the most important settings at a glance.": "Новая карьера шаг за шагом: менеджер или игрок, год, команда (в том числе своя, с друзьями) и самые важные настройки сразу на виду.",
   "As a manager or a player, from 2016 to today": "За менеджера или игрока, с 2016 года до наших дней",
   "Back then the winner was": "Тогда победили",

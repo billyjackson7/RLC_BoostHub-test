@@ -273,7 +273,8 @@ module.exports = function activate(ctx) {
       d.waiting = d.waiting.filter((x) => x !== drop);
       const entry = { item: { ...item, ...(got.name ? { name: got.name } : {}) }, grade: got.grade, drop: drop.grade, from: drop.from, date: state.currentDate, twice: !!r.twice, money };
       d.log = [entry, ...d.log].slice(0, M.RULES.keep);
-      return { ok: true, id: drop.id, ...entry };
+      const past = safe("what runs past", () => M.strip(drop.grade, inv.pool(), 44, Math.random).map((x) => ({ ...bare(x), name: x.name, grade: x.grade })), []);
+      return { ok: true, id: drop.id, ...entry, past };
     },
     { saves: true }
   );

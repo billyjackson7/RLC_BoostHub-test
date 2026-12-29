@@ -52,6 +52,8 @@ module.exports = function activate(ctx) {
     /** @type {GainNode} */ (out).gain.value = level();
     return au;
   }
+  /** for what makes sounds of its own (the drops): how loud the menu is, 0 when its sounds are off */
+  RLC.menuSound = () => (on("sounds") ? level() / LEVEL.normal : 0);
   /** a gain that comes at once and dies away @param {number} at @param {number} v @param {number} ms @param {number} [rise] */
   function fade(at, v, ms, rise = 0.002) {
     const g = /** @type {AudioContext} */ (au).createGain();

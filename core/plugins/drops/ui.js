@@ -6,7 +6,6 @@
  */
 module.exports = function activate(ctx) {
   const PAGE = "drops.main";
-  const SHOW_MS = 3000;
   /** so long the item stays on the car at most, when nobody leaves the page */
   const WEAR_MS = 180000;
   const { h } = ctx.dom;
@@ -55,8 +54,6 @@ module.exports = function activate(ctx) {
   const OFF = L("Drops brauchen ein eigenes Inventar. Dann bekommst du sie fürs Spielen: nach Matches, Ranked-Saisons und Titeln.", "Drops need an inventory of your own. Then you get them for playing: after matches, ranked seasons and titles.");
   const toShop = () => ctx.ui.select("inventory.shop");
   const ready = () => t(waiting() === 1 ? L("1 Drop zum Öffnen", "1 drop to open") : L("{n} Drops zum Öffnen", "{n} drops to open"), { n: waiting() });
-  // (ui.lite keeps what it was at the start)
-  const lite = () => document.documentElement.classList.contains("rlc-lite");
   const money = (n) => ctx.ui.money(n, { full: true });
   const percent = (chance) => String(chance / 10) + " %";
   const box = (grade) => h("span", { class: `dr-box dr-tier-${grade}` }, ctx.icon("star", 44));
@@ -153,6 +150,31 @@ module.exports = function activate(ctx) {
     }, 700);
   }
 
+  // ------------------------------------------------------------------ opening it: the reel (reel.js)
+
+  /** an item as the reel shows it */
+  const reelItem = (it, grade) => ({ name: nameOf(it), grade, gradeName: t(GRADE[grade]), type: slotName(it), art: () => pic(it) });
+  /** the drawn one stands a few places before the end: some more are on their way when it stops */
+  const PLACE = 39;
+  const lined = (got) => {
+    const items = (got.past || []).map((x) => reelItem(x, x.grade));
+    const at = Math.min(PLACE, items.length);
+    items[at] = reelItem(got.item, got.grade);
+    return { items, at };
+  };
+  const noteOf = (got) =>
+    got.twice
+      ? { text: got.money ? t(L("Hattest du schon: {n} Karrieregeld dafür", "You already had it: {n} of career money for it"), { n: money(got.money) }) : L("Hattest du schon", "You already had it") }
+      : { text: L("Neu in deinem Inventar", "New in your inventory"), good: true };
+  /** @param {any} got what the drop held @param {{ next?: any, onShown?: () => void, onClose?: () => void }} [more] */
+  const reel = (got, more) => RLC.dropReel.play({ title: DROP[got.drop], grade: got.drop, ...lined(got), note: noteOf(got), ...(more || {}) });
+  if (typeof RLC !== "undefined" && RLC.dropReel)
+    /** five items for one (inventory): the same reel */
+    RLC.dropReel.trade = async (got) => {
+      await loadNames();
+      RLC.dropReel.play({ title: L("Fünf gegen eins", "Five for one"), label: L("Wird getauscht", "Trading up"), grade: got.grade, ...lined(got), note: noteOf(got) });
+    };
+
   // ------------------------------------------------------------------ the page
 
   ctx.ui.addTab({
@@ -175,7 +197,7 @@ module.exports = function activate(ctx) {
 .dr-old-row :is(.dr-box, .dr-pic) { grid-column: 1; width: 44px; height: 44px; display: grid; place-items: center; color: var(--dr); background: center / contain no-repeat; }
 .dr-old-row .dr-box svg { width: 34px; height: 34px; }`;
 
-  /** the classic menu's page: the same three parts under each other, opened without the show */
+  /** the classic menu's page: the same three parts under each other */
   function classic(/** @type {any} */ el) {
     const kit = ctx.ui.kit;
     const root = h("div", { class: "dr-old" });
@@ -197,6 +219,11 @@ module.exports = function activate(ctx) {
       busy = false;
       await load();
     };
+    async function openOld(/** @type {any} */ x) {
+      const r = await call("open", { id: x.id });
+      const more = v.waiting.find((/** @type {any} */ y) => y.id !== x.id);
+      reel(r, { onClose: () => ((got = r), draw()), next: more ? { label: L("Nächster Drop", "Next drop"), run: act(() => openOld(more)) } : null });
+    }
     const buy = (/** @type {any} */ x) =>
       act(async () => {
         const yes = await ctx.ui.choice({ title: DROP[x.grade], text: t(L("Für {price} Karrieregeld kaufen?", "Buy it for {price} of career money?"), { price: money(x.price) }), options: [{ label: L("Kaufen", "Buy"), value: true, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: false }] });
@@ -215,7 +242,7 @@ module.exports = function activate(ctx) {
           title: L("Deine Drops", "Your drops"),
           chip: v.waiting.length ? String(v.waiting.length) : null,
           body: v.waiting.length
-            ? v.waiting.slice(0, 30).map((/** @type {any} */ x) => row(box(x.grade), x.grade, t(DROP[x.grade]), `${t(FROM[x.from])} · ${chances(x.grade)}`, kit.button(L("Öffnen", "Open"), { key: "drops/old/open/" + x.id, kind: "primary", onClick: act(async () => (got = await call("open", { id: x.id }))) })))
+            ? v.waiting.slice(0, 30).map((/** @type {any} */ x) => row(box(x.grade), x.grade, t(DROP[x.grade]), `${t(FROM[x.from])} · ${chances(x.grade)}`, kit.button(L("Öffnen", "Open"), { key: "drops/old/open/" + x.id, kind: "primary", onClick: act(() => openOld(x)) })))
             : [h("p", null, t(L("Drops gibt es fürs Spielen in Rocket League. Sie warten hier, so lange du willst.", "You get drops for playing in Rocket League. They wait here for as long as you like.")))],
         }),
         v.shop.length
@@ -239,28 +266,26 @@ module.exports = function activate(ctx) {
   }
 
   ctx.ingame.page(PAGE, (ui) => {
-    let timer = 0;
     let busy = false;
     let at = null;
     let inside = false;
 
-    const end = (page) => {
-      clearTimeout(timer);
-      const sub = page.sub;
-      if (!sub || !sub.got || sub.done) return;
-      if (!here()) return void (page.sub = null);
-      sub.done = true;
-      page.draw();
-      wear(page, sub);
-    };
     async function open(page, drop) {
       if (busy || !drop) return;
       busy = true;
       try {
         const got = await call("open", { id: drop.id });
-        page.open({ got, done: false, at: Date.now(), card: null });
-        if (lite()) end(page);
-        else timer = setTimeout(() => end(page), SHOW_MS);
+        const more = ((page.v && page.v.waiting) || []).find((x) => x.id !== drop.id);
+        // behind the show its page is there already, and the item is on the car as soon as it is out
+        reel(got, {
+          onShown: () => {
+            if (!here()) return;
+            page.sub = null; // (after "next": the one before is put away)
+            page.open({ got, card: null });
+            wear(page, page.sub);
+          },
+          next: more ? { label: L("Nächster Drop", "Next drop"), run: () => open(page, more) } : null,
+        });
         ctx.game.refresh();
       } catch (e) {
         ctx.ui.toast(e.message, "error");
@@ -311,8 +336,7 @@ module.exports = function activate(ctx) {
     const card = (it, grade) => h("div", { class: `dr-item dr-tier-${grade}` }, pic(it), h("b", null, nameOf(it)), h("span", null, `${t(GRADE[grade])} · ${slotName(it)}`));
 
     function show(page) {
-      const { got, done, at: began } = page.sub;
-      if (!done) return { title: t(DROP[got.drop]), full: h("div", { class: `dr-show dr-tier-${got.drop}`, style: { "--at": `${began - Date.now()}ms` } }, box(got.drop), h("b", { class: "g-glass" }, t(DROP[got.drop]))), bar: { cta: { key: "drops/skip", title: L("Überspringen", "Skip"), icon: "forward", first: true, run: () => end(page) } } };
+      const { got } = page.sub;
       const close = () => {
         page.sub = null;
         page.draw();
@@ -396,8 +420,6 @@ module.exports = function activate(ctx) {
         return part === "shop" ? shop(v, page) : part === "log" ? log(v) : mine(v, page);
       },
       action(a, page) {
-        // any button ends the show
-        if (page.sub && page.sub.got && !page.sub.done) return end(page), true;
         if (a !== "aux" || page.sub || !at || page.part === "log") return false;
         openAll(page, at.grade);
         return true;

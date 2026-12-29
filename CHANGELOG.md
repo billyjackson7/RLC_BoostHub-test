@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Drops open like the old crates** *(tests pass; looked at in a browser in the window and in both menus with stand-in pictures; not seen or heard in Rocket League yet)*
+- The items run down behind two arrows, slow down and stop on yours, with the name of the one behind the arrows beside it. Then it comes out big: rays, sparks and a push of the picture, the rarer the more. Before an exotic or black market item everything goes dark for a moment.
+- Ticks, a hit when it stops and a sound for every grade, as loud as the menu's sounds. "Sounds while opening" switches them off, and the menu music waits meanwhile.
+- "Next drop" opens the next one right away, "Skip" goes straight to the item. With BoostHub's performance mode the item is there at once.
+- Trading five items for one uses the same reel.
+- What you get is decided before the first item moves, and what runs past has the drop's real chances: nothing pretends to be close.
+
 **A new career begins with who you are, then the year: 2016 to today** *(tests pass; played through outside Rocket League for months in several years; looked at in the window and in both menus, not seen in Rocket League yet)*
 - **Two questions instead of four buttons.** Manager or player first. Then the year, 2016 to 2027, all on one page: what that season was, when it ran, its regions and who won it. Years with two seasons let you pick one.
 - **Road to Pro in every year.** A player starts in a club or without one, also in 2016: you climb in ranked, the clubs of the time watch you and invite you to a trial, and with your first contract you play the RLCS of that time. The community cups go on beside it.

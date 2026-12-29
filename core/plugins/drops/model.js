@@ -81,6 +81,17 @@ function draw(grade, pool, rnd) {
   return inOrder(hit.items)[Math.min(hit.items.length - 1, Math.floor(rnd() * hit.items.length))];
 }
 
+/** what runs past when a drop opens (reel.js): n items, drawn with the drop's own chances. Only a picture, nobody gets them */
+function strip(grade, pool, n, rnd) {
+  const list = odds(grade, pool);
+  if (!list.length) return [];
+  return Array.from({ length: n }, () => {
+    let at = rnd() * 1000;
+    const x = list.find((y) => (at -= y.chance) < 0) || list[list.length - 1];
+    return { ...x.items[Math.min(x.items.length - 1, Math.floor(rnd() * x.items.length))], grade: x.grade };
+  });
+}
+
 /** what a drop costs in the shop. means: what an item of a grade is worth on average, kept between the drops of one shop */
 function price(grade, pool, worth, means = new Map()) {
   const meanOf = (x) => {
@@ -134,4 +145,4 @@ function give(d, grade, from, date) {
   return x;
 }
 
-module.exports = { GRADES, CHANCES, RULES, weekKey, byGrade, odds, draw, price, refund, forLevel, forPlace, series, empty, takeWeek, weekLeft, give };
+module.exports = { GRADES, CHANCES, RULES, weekKey, byGrade, odds, draw, strip, price, refund, forLevel, forPlace, series, empty, takeWeek, weekLeft, give };

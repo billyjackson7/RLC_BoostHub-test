@@ -6161,6 +6161,12 @@
   "✍️ {player} is one of us. Welcome to {club}.": "✍️ {player} jest jednym z nas. Witamy w {club}."
  },
  "core": {
+  "As loud as the menu's sounds.": "Tak głośno jak dźwięki menu.",
+  "Opening like the old crates: the items run past, slow down and stop on yours": "Otwieranie jak w dawnych skrzynkach: przedmioty przelatują, zwalniają i zatrzymują się na twoim",
+  "Sounds while opening": "Dźwięki przy otwieraniu",
+  "Finalising item": "Losowanie przedmiotu",
+  "Next drop": "Następny drop",
+  "Trading up": "Trwa wymiana",
   "A new career step by step: manager or player, year, team (your own with your friends too) and the most important settings at a glance.": "Nowa kariera krok po kroku: menedżer lub zawodnik, rok, drużyna (także własna ze znajomymi) i najważniejsze ustawienia w jednym miejscu.",
   "As a manager or a player, from 2016 to today": "Jako menedżer lub zawodnik, od 2016 roku do dziś",
   "Back then the winner was": "Wtedy wygrał",

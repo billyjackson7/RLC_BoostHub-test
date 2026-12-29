@@ -68,7 +68,8 @@ A drop leaves the save only when its item is in the inventory or its money is pa
 ## The page
 
 Garage → Drops, the same in Rocket League and in the window: your drops, the shop, the latest twenty. How many wait stands
-on the entry and on "Garage" on the first screen. One press skips the opening; in performance mode (`rlc-lite`) there is
+on the entry and on "Garage" on the first screen. Opening is a reel like the old crates' (reel.js, `RLC.dropReel.play`; trading up in the
+inventory uses it too): one press skips it; in performance mode (`rlc-lite`) there is
 none. At the end the item is on the player's car, for three minutes at most or until the page is left; then the own car
 is back.
 

@@ -19,6 +19,8 @@ module.exports = function activate(ctx) {
     if (!yes) return;
     const r = await ctx.invoke("trade", { grade: x.grade });
     if (!r || !r.ok) throw new Error(t((r && WHY[r.why]) || L("Das hat nicht geklappt", "That did not work")));
+    const show = typeof RLC !== "undefined" && RLC.dropReel && RLC.dropReel.trade;
+    if (show) return void show({ item: { kind: "item", ...r.got }, grade: r.got.grade, past: r.past.map((y) => ({ kind: "item", ...y })) });
     ctx.ui.toast(t(L("Du bekommst: {name} ({grade})", "You get: {name} ({grade})"), { name: r.got.name, grade: t(GRADE[r.got.grade]) }), "success");
   };
   page(ctx, {

@@ -284,14 +284,18 @@ test("switched off and on again: what waits is still there", () => {
   assert.deepEqual(x.main.snapshot(x.state), { waiting: 1 });
 });
 
+/** the shows that were started (reel.js, which needs a real page) */
+let shows = [];
 function windowOf(x, language = "en", more = {}) {
   const win = loadWindow(DIR, { ingame: true, language, snapshot: x.main.snapshot(x.state), invoke: (a, p) => x.main.invoke(a, p), ...more });
   win.ctx.ui.select("drops.main");
+  shows = [];
+  /** @type {any} */ (globalThis).RLC.dropReel = { play: (def) => (shows.push(def), {}) };
   return win;
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test("the page: the odds stand there before a drop is opened, and one press ends the show", async () => {
+test("the page: the odds stand there before a drop is opened, and the show loses nothing", async () => {
   const x = setup();
   play(x);
   const win = windowOf(x);
@@ -302,12 +306,14 @@ test("the page: the odds stand there before a drop is opened, and one press ends
     byKey(el, "drops/go")[0].click();
     await wait(20);
     const page = win.ingame.page("drops.main");
-    assert.equal(page.sub.done, false);
     assert.equal(x.d().waiting.length, 0, "it is in the inventory already: leaving the show loses nothing");
-    el = await win.ingame.render("drops.main");
-    assert.equal(byKey(el, "drops/skip").length, 1);
-    byKey(el, "drops/skip")[0].click();
-    assert.equal(page.sub.done, true);
+    const [show] = shows;
+    assert.ok(!page.sub && shows.length === 1);
+    assert.deepEqual([show.items.length, show.at], [44, 39], "some more are behind the drawn one");
+    assert.equal(show.items[show.at].grade, x.d().log[0].grade);
+    assert.ok(show.items.every((i) => M.odds("uncommon", POOL).some((o) => o.grade === i.grade)), "only what the drop can hold runs past");
+    assert.equal(show.next, null, "no other drop waits");
+    show.onShown();
     el = await win.ingame.render("drops.main");
     assert.match(text(el), /New in your inventory/);
     byKey(el, "drops/ok")[0].click();
@@ -552,8 +558,8 @@ test("the item is on the car while its card shows, then the player's own car is 
     byKey(el, "drops/go")[0].click();
     await wait(20);
     const page = win.ingame.page("drops.main");
-    win.ingame.ig.screens.get("tab/drops.main").action("back"); // any button skips the show
-    assert.equal(page.sub.done, true);
+    assert.deepEqual(live, [], "nothing told before the show does");
+    shows[0].onShown();
     await wait(20);
     assert.deepEqual(live, [1]);
     await wait(800);
@@ -572,14 +578,12 @@ test("the item is on the car while its card shows, then the player's own car is 
   }
 });
 
-test("performance mode: no show, the item at once; a double press opens one drop and asks once in the shop", async () => {
+test("a double press opens one drop and asks once in the shop", async () => {
   const x = setup();
   play(x);
   play(x);
   const asked = [];
   const win = windowOf(x, "en", { choose: (def) => (asked.push(def), true) });
-  const list = document.documentElement.classList;
-  list.add("rlc-lite");
   try {
     let el = await win.ingame.render("drops.main");
     const [open] = byKey(el, "drops/go");
@@ -587,9 +591,9 @@ test("performance mode: no show, the item at once; a double press opens one drop
     open.click();
     await wait(20);
     const page = win.ingame.page("drops.main");
-    assert.equal(page.sub.done, true);
+    assert.equal(shows.length, 1);
     assert.equal(x.d().waiting.length, 1);
-    page.sub = null;
+    assert.ok(shows[0].next, "the other one can be opened right after");
     el = await win.ingame.render("drops.main", "shop");
     const [buy] = byKey(el, "drops/shop/");
     buy.click();
@@ -607,7 +611,6 @@ test("performance mode: no show, the item at once; a double press opens one drop
     assert.match(JSON.stringify(win.toasts.at(-1)), /You have bought all of them this week/);
     assert.equal(x.d().waiting.length, 3);
   } finally {
-    list.remove("rlc-lite");
     await wait(800);
     win.restore();
   }
@@ -625,4 +628,29 @@ test("the sign: how many wait stands on the page's entry, and without drops ther
     assert.deepEqual([none.tabs.get("drops.main").visible(), none.tabs.get("drops.main").badge()], [false, 0]);
     none.restore();
   }
+});
+
+test("the reel: always forward, ever slower, and it stops on what was drawn", () => {
+  const { ease, place } = require("../core/plugins/drops/reel");
+  let was = -1, step = Infinity;
+  for (let i = 0; i <= 200; i++) {
+    const now = ease(i / 200);
+    assert.ok(now > was || i === 0);
+    if (i) assert.ok(now - was <= step + 1e-9), (step = now - was);
+    was = now;
+  }
+  for (const off of [-0.35, 0, 0.35]) assert.equal(place(1, 0, 39, off).i, 39, "the place behind the arrows is the drawn one's");
+});
+
+test("the reel: what runs past has the drop's own chances, nothing is made to look closer than it is", () => {
+  const n = 20000;
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const past = M.strip("uncommon", POOL, n, rnd);
+  assert.equal(past.length, n);
+  for (const o of M.odds("uncommon", POOL)) {
+    const share = (past.filter((x) => x.grade === o.grade).length / n) * 1000;
+    assert.ok(Math.abs(share - o.chance) < 15, `${o.grade}: ${share} of ${o.chance}`);
+  }
+  assert.deepEqual(M.strip("rare", [], 10, rnd), []);
 });
