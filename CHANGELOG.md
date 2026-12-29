@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Tabbed out of the game at the countdown** (jalon) *(tests pass; the likely cause, not confirmed on jalon's PC; not tried on Windows yet)*
+- When a match has loaded, BoostHub brings Rocket League to the front. It only knew one window of the game: with another one in front it switched away from it, up to three times, into the countdown. Whoever is in the game already is left alone now, and the last try is gone when the first ones worked (keep-rl-open 0.5.10).
+
 **Peaks stay after a season reset** (jalon, issue 173) *(tests pass; not seen in Rocket League yet)*
 - After a reset every other player's peak was set to the new MMR, so the leaderboards showed nobody's real best. A peak is the best of a career now, as yours always was.
 - Careers with a strong reset behind them get the MMR back with which the top 100 ended the last season (ranked 0.5.45).
