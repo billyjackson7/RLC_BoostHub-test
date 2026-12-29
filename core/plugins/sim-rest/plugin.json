@@ -23,6 +23,10 @@
     {
       "de": "Ergebnis eintragen: Stand und Werte von Hand, realistisch oder zufällig",
       "en": "Set result: the score and the stats by hand, realistic or at random"
+    },
+    {
+      "de": "Im Kalender in Sekunden bis zu einem Tag simulieren",
+      "en": "Simulate to a day of the calendar within seconds"
     }
   ],
   "author": "BoostHub",
@@ -32,7 +36,8 @@
   "main": "main.js",
   "renderer": [
     "stats.js",
-    "ui.js"
+    "ui.js",
+    "days-ui.js"
   ],
   "styles": [
     "style.css"
@@ -55,9 +60,16 @@
         "en": "\"Sim the rest\" on the match screen"
       },
       "description": {
-        "de": "Während ein Karrierespiel in Rocket League läuft: Stand und Uhr werden aus dem Spiel gelesen, das Spielmodell des Hubs spielt den Rest. Beendet das laufende Spiel.",
-        "en": "While a career game runs in Rocket League: the score and the clock are read from the game and the hub's match model plays the rest. Ends the live game."
+        "de": "Während ein Karrierespiel in Rocket League läuft: Stand und Uhr werden aus dem Spiel gelesen, das Spielmodell des Hubs spielt den Rest. Beendet das laufende Spiel. Geht auch, wenn du nur zuschaust.",
+        "en": "While a career game runs in Rocket League: the score and the clock are read from the game and the hub's match model plays the rest. Ends the live game. Works for a game you only watch too."
       }
+    },
+    {
+      "key": "days",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Tage schnell simulieren", "en": "Simulate days quickly" },
+      "description": { "de": "«Bis hier simulieren» im Kalender ist in wenigen Sekunden da, statt jeden Tag einzeln zu zeigen. Mit Freunden in der Karriere läuft es weiter Tag für Tag.", "en": "\"Simulate to here\" in the calendar takes a few seconds instead of showing every day. With friends in the career it still goes day by day." }
     }
   ]
 }

@@ -40,6 +40,15 @@ const SEARCH_DAYS = 28;
 /** ... and no later than this many days before it */
 const MIN_SEARCH_DAYS = 7;
 const SEARCH_FEE = 4000;
+/** the regions scouts can go to, the six playstyles of the game, and what looking for something special costs on top (issue 193) */
+const REGIONS = ["eu", "na", "sam", "mena", "oce", "apac", "ssa"];
+const STYLES = ["bruiser", "relentless", "tiki_taka", "anticipate", "technical", "trickster"];
+const FEE = { abroad: 0.75, nation: 0.25, style: 0.35 };
+/**
+ * What one search costs, as a factor of the plain one: away from home it is a journey, and one country or one kind of
+ * player is more work. @param {{ region?: string, nation?: string, style?: string }} f @param {string} home the club's region
+ */
+const feeFactor = (f, home) => 1 + (f.region && f.region !== home ? FEE.abroad : 0) + (f.nation ? FEE.nation : 0) + (f.style ? FEE.style : 0);
 /** intake days: the first this many days after the season start, then spread over the season */
 const FIRST_INTAKE_DAYS = 28;
 const MIN_INTAKE_GAP = 42;
@@ -418,7 +427,7 @@ function priceOf(level) {
 }
 
 module.exports = {
-  L, LEVELS, MAX_LEVEL, PLACE, PROSPECT_UPKEEP, SEARCH_DAYS, MIN_SEARCH_DAYS, SEARCH_FEE, FIRST_INTAKE_DAYS, MIN_INTAKE_GAP, INTAKES,
+  L, LEVELS, MAX_LEVEL, PLACE, PROSPECT_UPKEEP, SEARCH_DAYS, MIN_SEARCH_DAYS, SEARCH_FEE, REGIONS, STYLES, FEE, feeFactor, FIRST_INTAKE_DAYS, MIN_INTAKE_GAP, INTAKES,
   LEAVE_AGE, LOAN_WEEKS, LOAN_GAIN, SQUAD_GAIN, SHARES, HAPPY, MIN_AVAILABLE, FOCUS, POTENTIAL, PLAYTIME,
   growthMult, talentShift, intakeCount, rng, hash, makeProspects, potentialCap, potentialMean, rollPotential,
   growWeek, academyChance, expectedAcademyWeek, loanWeek, loanGameChance, expectedLoan, roomFactor,

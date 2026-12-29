@@ -268,12 +268,35 @@ test("sim-rest: only a live, played career game can be simulated", async () => {
   game.main.run(`matchStatus = { phase: "starting" }`);
   await assert.rejects(kernel.invoke("sim-rest", "peek"), /simrest:not-started/);
   game.main.run(`matchStatus = { phase: "inmatch" }`);
-  game.league.run("fixtures[0].spectating = true");
-  await assert.rejects(kernel.invoke("sim-rest", "finish"), /simrest:spectating/);
+  await assert.rejects(kernel.invoke("sim-rest", "giveUp"), /simrest:not-started|simrest:not-live/, "one's own match is given up in Rocket League");
   game.main.run("state.pendingMatch = null");
   await assert.rejects(kernel.invoke("sim-rest", "peek"), /simrest:not-live/);
   assert.equal(game.main.sandbox.sent.length, 0);
   kernel.stop();
+});
+
+test("sim-rest: a match that is only watched: simulated, entered and given up (issue 191)", async () => {
+  const bots = () => {
+    const p = packet();
+    p.players = p.players.map((x) => ({ ...x, bot: true }));
+    return p;
+  };
+  assert.throws(() => logic.readingFrom(bots()), /no-human/);
+  const live = logic.readingFrom(bots(), true);
+  assert.equal(live.myTeam, 0, "the player's club is always blue");
+  assert.ok(live.players.every((p) => !p.me));
+  for (const [action, arg] of [["finish"], ["giveUp"], ["set", { match: 7, game: 2, score: [5, 2], players: live.players }]]) {
+    const game = fakeGame();
+    const { kernel } = start(game, bots());
+    game.league.run("fixtures[0].spectating = true");
+    await kernel.invoke("sim-rest", action, arg);
+    const file = game.main.sandbox.applied[0];
+    assert.equal(file.spectating, true, "the game takes it only with this");
+    assert.equal(file.userGoals, undefined);
+    if (action === "giveUp") assert.ok(file.oppGoals === Math.max(live.them, live.us + 1) && file.teamGoals === live.us);
+    if (action === "set") assert.deepEqual([file.teamGoals, file.oppGoals], [5, 2]);
+    kernel.stop();
+  }
 });
 
 test("sim-rest: a reading that fails is reported, nothing is sent", async () => {
@@ -332,7 +355,9 @@ test("sim-rest ui: the button goes into the match screen's buttons; the panel is
   const S = { career: { pendingMatch: 7, fixtures: [{ id: 7, games: [] }] }, matchStatus: { phase: "inmatch" } };
   assert.equal(ui.liveFixture(S).id, 7);
   assert.equal(ui.liveFixture({ ...S, matchStatus: { phase: "starting" } }), null);
-  assert.equal(ui.liveFixture({ ...S, career: { pendingMatch: 7, fixtures: [{ id: 7, spectating: true }] } }), null);
+  assert.equal(ui.liveFixture({ ...S, career: { pendingMatch: 7, fixtures: [{ id: 7, spectating: true }] } }).id, 7, "a match that is watched too");
+  assert.match(ui.withButton(t, game, true), /data-action="simrest-up"/);
+  assert.doesNotMatch(withBtn, /simrest-up/);
 });
 
 test("sim-rest ui: open, read, confirm and back on the match screen (fake window)", async () => {

@@ -427,7 +427,12 @@ void RLCareerCore::ingameTakeKey(void* params) {
 	if (!igOn_ || !params) return;
 	// HandleKeyPress(int ControllerId, name Key, byte EventType, float AmountDepressed, bool bGamepad)
 	unsigned char* p = static_cast<unsigned char*>(params);
-	if (!(*reinterpret_cast<const uint32_t*>(p + 20) & 1)) return;
+	if (!(*reinterpret_cast<const uint32_t*>(p + 20) & 1)) {
+		// the keyboard's Escape goes back in our menu. The game got it as well, opened its pause in the free play behind the
+		// menu, and the picture jumped there for a moment (every other key is kept from it by the window already)
+		if (igEscape_ < 0) igEscape_ = gameWrapper->GetFNameIndexByString("Escape");
+		if (*reinterpret_cast<const int32_t*>(p + 4) != igEscape_) return;
+	}
 	if (p[12] == 1) return;  // let go: the game must hear it when it was pressed before the menu came
 	std::memset(p + 4, 0, 8);  // the name "None": no key
 }

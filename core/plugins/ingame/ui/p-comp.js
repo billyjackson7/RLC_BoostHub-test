@@ -659,7 +659,7 @@ module.exports = function activate(ctx) {
     const grid = h(
       "div",
       { class: ["c-cal g-glass mv", m.weeks.length > 5 && "six"] },
-      h("div", { class: "c-calh" }, h("button", { class: "g-btn2", "data-focus-key": "comp/cal/prev", onclick: () => turn(-1) }, ctx.icon("back", 20)), h("b", null, `${month} ${m.year}`), h("button", { class: "g-btn2 c-flip", "data-focus-key": "comp/cal/next", onclick: () => turn(1) }, ctx.icon("back", 20))),
+      h("div", { class: "c-calh" }, h("button", { class: "g-btn2", "data-focus-key": "comp/cal/prev", onclick: () => turn(-1) }, ctx.icon("back", 20)), h("b", null, `${month} ${m.year}`), cal.month ? h("button", { class: "g-btn2 c-today", "data-focus-key": "comp/cal/today", onclick: () => turn(-cal.month) }, t(L("Heute", "Today"))) : h("i"), h("button", { class: "g-btn2 c-flip", "data-focus-key": "comp/cal/next", onclick: () => turn(1) }, ctx.icon("back", 20))),
       h("div", { class: "c-dows" }, [1, 2, 3, 4, 5, 6, 0].map((d) => h("span", null, String(call("dowShort", d) || "").slice(0, 2)))),
       m.weeks.map((w) => h("div", { class: "c-week" }, w.days.map((d, i) => cell(d, i)), w.bars.filter((b) => b.lane <= 2).map((b) => h("i", { class: ["c-bar", "t-" + b.tier, b.contL && "cl", b.contR && "cr"], style: { gridColumn: `${b.col} / span ${b.span}`, "--lane": b.lane } }, b.logo && b.label ? h("img", { src: b.logo, alt: "" }) : null, b.label || ""))))
     );

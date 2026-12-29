@@ -82,7 +82,6 @@ module.exports = function activate(ctx) {
     const fixtureById = league("fixtureById");
     const fixture = typeof fixtureById === "function" ? fixtureById(state, state.pendingMatch) : null;
     if (!fixture || fixture.played) throw fail("not-live");
-    if (fixture.spectating) throw fail("spectating");
     return { state, fixture };
   }
 
@@ -102,7 +101,7 @@ module.exports = function activate(ctx) {
     const home = fixture.homeId === side;
     // the line-ups the game itself uses for this game (applyUserResult builds them the same way)
     const ours = sideLineup(state, fixture).slice();
-    if (!ours.includes(state.userPlayerId)) ours[0] = state.userPlayerId;
+    if (!fixture.spectating && !ours.includes(state.userPlayerId)) ours[0] = state.userPlayerId;
     const theirs = lineupFor(state, teamById(state, home ? fixture.awayId : fixture.homeId), fixture);
     const r = simModel.rates(simCars(state, home ? ours : theirs, fixture), simCars(state, home ? theirs : ours, fixture));
     const assisted = simModel.model && simModel.model.stats && Number(simModel.model.stats.assisted);
@@ -131,8 +130,8 @@ module.exports = function activate(ctx) {
   // What the game stands at now: shown before the player confirms.
   ctx.actions.register("peek", async () => {
     if (!enabled()) throw fail("off");
-    liveFixture();
-    const live = logic.readingFrom(await readLive());
+    const { fixture } = liveFixture();
+    const live = logic.readingFrom(await readLive(), !!fixture.spectating);
     return { us: live.us, them: live.them, secondsLeft: live.secondsLeft, overtime: live.overtime };
   }, DURING_MATCH);
 
@@ -170,6 +169,7 @@ module.exports = function activate(ctx) {
         result,
         players,
         entered,
+        watching: !!fixture.spectating,
       });
 
       // 1. the career plugin stops capturing, so leaving the match is not taken as quitting it
@@ -260,20 +260,26 @@ module.exports = function activate(ctx) {
     if (withFriends()) throw fail("coop");
     const { state, fixture } = liveFixture();
     const game = (fixture.games || []).length + 1;
-    const live = logic.readingFrom(await readLive());
+    const live = logic.readingFrom(await readLive(), !!fixture.spectating);
     const mmrOf = mmrIn(state, fixture);
     return { match: fixture.id, game, myTeam: live.myTeam, score: live.myTeam === 0 ? [live.us, live.them] : [live.them, live.us], overtime: live.overtime, players: live.players.map((p) => ({ ...p, mmr: mmrOf(p.name) })) };
   }, DURING_MATCH);
   ctx.actions.register("set", (/** @type {any} */ ev) => submit((state, fixture) => {
     // the panel stood open while the next match began: its numbers are not this one's
     if (!ev || String(ev.match) !== String(fixture.id) || Number(ev.game) !== (fixture.games || []).length + 1) throw fail("not-live");
-    return logic.enteredResult(ev);
+    return logic.enteredResult(ev, Math.random, !!fixture.spectating);
+  }, true), DURING_MATCH);
+  // giving up a game that is only watched: in a match of one's own Rocket League's menu does it
+  ctx.actions.register("giveUp", () => submit(async (state, fixture) => {
+    if (!fixture.spectating) throw fail("not-live");
+    const live = logic.readingFrom(await readLive(), true);
+    return logic.enteredResult(logic.givenUp({ myTeam: live.myTeam, score: [live.us, live.them], players: live.players }), Math.random, true);
   }, true), DURING_MATCH);
 
   ctx.actions.register("finish", () => submit(async (state, fixture) => {
     ratesFor(state, fixture); // before anything is read: this version of the game has the model
     // read again: what is simulated is what is on the pitch now
-    return playOn(state, fixture, logic.readingFrom(await readLive()));
+    return playOn(state, fixture, logic.readingFrom(await readLive(), !!fixture.spectating));
   }), DURING_MATCH);
 
   // ---- from the pause menu inside Rocket League
@@ -288,7 +294,7 @@ module.exports = function activate(ctx) {
       const state = ctx.game.state();
       // an answer to another match (the menu stood open while the next one loaded) must not end this one
       if (!state || state.pendingMatch == null || String(state.pendingMatch) !== String(ev.match)) throw fail("not-live");
-      const r = await submit((s, fixture) => (ev.action === "set" ? logic.enteredResult(ev) : playOn(s, fixture, logic.readingOf(ev))), ev.action === "set");
+      const r = await submit((s, fixture) => (ev.action === "set" ? logic.enteredResult(ev, Math.random, !!fixture.spectating) : playOn(s, fixture, logic.readingOf(ev, !!fixture.spectating))), ev.action === "set");
       answer(ev.match, "");
       ctx.ui.push("done", { how: ev.action, final: r.final, overtime: r.overtime, fixtureId: r.fixtureId });
     } catch (e) {
@@ -299,11 +305,14 @@ module.exports = function activate(ctx) {
     }
   });
 
+  require("./days")(ctx);
+
   ctx.services.provide("sim-rest", {
-    /** what the pause menu may offer for this match: only one the player plays alone against bots, for the career */
+    /** what the pause menu may offer for this match: only one the player plays (or watches) alone, for the career */
     offers: (/** @type {any} */ state, /** @type {any} */ fixture) => {
-      const ok = enabled() && !withFriends() && !!state && !!fixture && !fixture.played && !fixture.spectating && typeof main("readMatchResult") === "function" && typeof main("tryApplyResultFile") === "function";
-      return { set: ok, sim: ok };
+      const ok = enabled() && !withFriends() && !!state && !!fixture && !fixture.played && typeof main("readMatchResult") === "function" && typeof main("tryApplyResultFile") === "function";
+      // (the entry screen inside Rocket League asks for the player's own line: the hub's screen has it for a match that is watched)
+      return { set: ok && !fixture.spectating, sim: ok };
     },
   });
 

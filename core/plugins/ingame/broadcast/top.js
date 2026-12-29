@@ -34,7 +34,7 @@ module.exports = function activate(ctx) {
   /** the menu that is on screen now: "home", "club", or a group's id */
   function here() {
     const front = ig.state.front;
-    if (front === "home/root" || front === "home/system") return "home";
+    if (front === "home/root" || front === "home/system" || front.startsWith("home/sys-")) return "home";
     if (front.startsWith("home/")) return front.slice(5);
     if (/^(tab\/)?over\.(club|training|locker|begin)/.test(front)) return "club";
     return ig.pageNow().group || "";

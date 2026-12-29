@@ -1404,6 +1404,8 @@ module.exports = function activate(ctx) {
       await fresh();
     }, ok);
   let focus = "balanced";
+  /** the filters of the next search: "" = anything */
+  const only = { region: "", nation: "", style: "" };
 
   const academy = deep(
     ig.own("youth-academy.main", {
@@ -1463,7 +1465,7 @@ module.exports = function activate(ctx) {
     const ld = ig.listDetail({
       id: "ya/" + kind, items: list, key: (p) => p.id,
       row: (p) => ({ cls: "pt-tall", art: h("span", { class: "ig-photo pt-noface" }, h("b", null, initials(p.name))), title: p.name, sub: h("span", null, dots(n1(p.age, "{n} Jahre", "{n} Jahre", "{n} years", "{n} years"), flag(p.nation))), side: h("span", { class: "pt-up" }, h("b", null, report ? span(p.ratingLo, p.ratingHi) : rate(p.rating)), h("small", null, "→ " + span(p.estLo, p.estHi))) }),
-      detail: (p) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-who" }, h("span", { class: "ig-photo pt-noface" }, h("b", null, initials(p.name))), h("div", null, h("b", null, p.name), h("span", null, dots(n1(p.age, "{n} Jahre", "{n} Jahre", "{n} years", "{n} years"), flag(p.nation))))), h("div", { class: "pt-gap" }, ig.big([{ label: L("Rating", "Rating"), value: report ? span(p.ratingLo, p.ratingHi) : rate(p.rating) }, { label: L("Potenzial", "Potential"), value: span(p.estLo, p.estHi), sub: t(L("geschätzt", "estimated")) }])), range(nowOf(p), p.estLo, p.estHi), h("div", { class: "pt-gap" }, ig.kv([p.expectedWeek != null ? [L("In einem halben Jahr", "In half a year"), "+" + (p.expectedWeek * 26).toFixed(1)] : null, !report ? [L("Bisher verbessert", "Improved so far"), "+" + (p.gained || 0).toFixed(2) + (p.lastGain ? t(L(", letzte Woche +{g}", ", last week +{g}"), { g: p.lastGain.toFixed(2) }) : ""), "good"] : null, !report ? [L("In der Akademie", "In the academy"), n1(p.week || 0, "{n} Woche", "{n} Wochen", "{n} week", "{n} weeks")] : [L("Kosten", "Cost"), perWeek(v.upkeep.perProspect)], [L("Gefunden von", "Found by"), p.scoutName || "–"], [L("Muss gehen mit", "Has to leave at"), String(v.leaveAge)]]))),
+      detail: (p) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-who" }, h("span", { class: "ig-photo pt-noface" }, h("b", null, initials(p.name))), h("div", null, h("b", null, p.name), h("span", null, dots(n1(p.age, "{n} Jahre", "{n} Jahre", "{n} years", "{n} years"), flag(p.nation), p.style ? g("playstyleName", p.style) : null)))), h("div", { class: "pt-gap" }, ig.big([{ label: L("Rating", "Rating"), value: report ? span(p.ratingLo, p.ratingHi) : rate(p.rating) }, { label: L("Potenzial", "Potential"), value: span(p.estLo, p.estHi), sub: t(L("geschätzt", "estimated")) }])), range(nowOf(p), p.estLo, p.estHi), h("div", { class: "pt-gap" }, ig.kv([p.expectedWeek != null ? [L("In einem halben Jahr", "In half a year"), "+" + (p.expectedWeek * 26).toFixed(1)] : null, !report ? [L("Bisher verbessert", "Improved so far"), "+" + (p.gained || 0).toFixed(2) + (p.lastGain ? t(L(", letzte Woche +{g}", ", last week +{g}"), { g: p.lastGain.toFixed(2) }) : ""), "good"] : null, !report ? [L("In der Akademie", "In the academy"), n1(p.week || 0, "{n} Woche", "{n} Wochen", "{n} week", "{n} weeks")] : [L("Kosten", "Cost"), perWeek(v.upkeep.perProspect)], [L("Gefunden von", "Found by"), p.scoutName || "–"], [L("Muss gehen mit", "Has to leave at"), String(v.leaveAge)]]))),
       onPick: (p) => barNow(barOf(p)),
       run: main,
     });
@@ -1501,18 +1503,36 @@ module.exports = function activate(ctx) {
       if (s.search) return (await ask(L("Suche abbrechen?", "Cancel the search?"), L(`${s.name} kommt ohne Bericht zurück.`, `${s.name} comes back without a report.`), L("Abbrechen", "Cancel the search"), "danger")) && yaDo(page, "cancelSearch", { id: s.search.id }, L("Suche abgebrochen", "Search cancelled"));
       if (s.busy) return;
       if (!open) return ctx.ui.toast(p ? t(L("Die Scouts können ab {d} los", "Scouts can go from {d}"), { d: day(p.opens) }) : t(L("Die nächste Sichtung kommt in der neuen Saison", "The next intake comes next season")));
-      return yaDo(page, "search", { scoutId: s.id, focus }, L(`${s.name} ist unterwegs`, `${s.name} is on the way`));
+      return yaDo(page, "search", { scoutId: s.id, focus, ...only }, L(`${s.name} ist unterwegs`, `${s.name} is on the way`));
+    };
+    // region, country and playstyle (issue 193): each one makes the search a little dearer
+    const F = v.filters;
+    const here = F && (F.regions.find((r) => r.id === (only.region || F.home)) || F.regions[0]);
+    const fee = F ? Math.round((v.searchFee * (1 + (only.region ? F.extra.abroad : 0) + (only.nation ? F.extra.nation : 0) + (only.style ? F.extra.style : 0))) / 100) * 100 : v.searchFee;
+    const more = (x) => `+${Math.round(x * 100)} %`;
+    const filters = () => {
+      if (!F) return [];
+      const all = L("Alle", "All");
+      const regions = F.regions.map((r) => (r.id === F.home ? "" : r.id)).sort((a, b) => (a === "" ? -1 : b === "" ? 1 : 0));
+      const nations = ["", ...here.nations];
+      const styles = ["", ...F.styles];
+      const step = (key, list, after) => (n) => ((only[key] = swap(list, only[key], n)), after && after(), page.draw());
+      return [
+        stepRow({ key: "ya/region", title: L("Region", "Region"), sub: only.region ? L(`Weite Reise: ${more(F.extra.abroad)}`, `A long journey: ${more(F.extra.abroad)}`) : L("Deine Region", "Your region"), value: g("regionName", only.region || F.home) || only.region || F.home, step: step("region", regions, () => (only.nation = "")) }),
+        stepRow({ key: "ya/nation", title: L("Land", "Country"), sub: only.nation ? more(F.extra.nation) : null, value: only.nation ? g("nationText", only.nation) || only.nation : all, step: step("nation", nations) }),
+        stepRow({ key: "ya/style", title: L("Spielstil", "Playstyle"), sub: only.style ? more(F.extra.style) : null, value: only.style ? g("playstyleName", only.style) || only.style : all, step: step("style", styles) }),
+      ];
     };
     const FOCUS = { balanced: L("Von allem etwas", "A bit of everything"), talent: L("Viel Potenzial, noch roh", "High potential, still raw"), ready: L("Schon gut, weniger Luft nach oben", "Good already, less room to grow") };
     return {
       left: {
         nodes: [
-          h("div", { class: "g-cards g-rows" }, stepRow({ key: "ya/focus", first: true, title: L("Gesucht wird", "Looking for"), sub: FOCUS[focus], value: at ? at.name : "–", step: (n) => ((focus = swap(names, focus, n)), page.draw()) })),
+          h("div", { class: "g-cards g-rows" }, stepRow({ key: "ya/focus", first: true, title: L("Gesucht wird", "Looking for"), sub: FOCUS[focus], value: at ? at.name : "–", step: (n) => ((focus = swap(names, focus, n)), page.draw()) }), ...filters()),
           h("div", { class: "pt-k" }, t(L("Wen schickst du los?", "Who do you send?"))),
           v.scouts.length ? h("div", { class: "g-cards g-rows" }, v.scouts.map((s, i) => ig.row({ key: "ya/s" + s.id, i: i + 1, art: tier(s.tier), title: s.name, sub: state(s), side: s.search ? L("Abbrechen", "Cancel") : s.busy ? null : open ? h("strong", { class: "pt-go" }, t(L("Losschicken", "Send"))) : null, run: () => send(s) }))) : ig.row({ key: "ya/hire", art: ctx.icon("search", 30), title: L("Du hast keine Scouts", "You have no scouts"), sub: L("Stell unter Staff welche ein", "Hire some under Staff"), side: ctx.icon("chevron", 24), run: () => go("staff.overview") }),
         ],
       },
-      right: { nodes: [ig.panel(L("Sichtungen dieser Saison", "Intakes this season"), h("div", { class: "pt-days" }, (v.intakes || []).map((x) => h("div", { class: [x.past && "past", p && p.intake === x.date && "next"] }, x.past ? ctx.icon("check", 24) : ctx.icon("calendar", 24), h("b", null, day(x.date))))), ig.line(!p ? L("Die nächste kommt in der neuen Saison.", "The next one comes next season.") : open ? L(`Scouts können jetzt los, noch ${p.days} Tage.`, `Scouts can go now, ${p.days} days left.`) : L(`Scouts können ab ${day(p.opens)} los.`, `Scouts can go from ${day(p.opens)}.`), "pt-gap")), ig.panel(null, ig.kv([[L("Kosten je Suche", "Cost per search"), money(v.searchFee)], [L("Beste Funde", "Best finds"), t(L("Potenzial bis {n}", "Potential up to {n}"), { n: v.potentialCap })]]), ig.line(L("Wer früh losgeht, findet eher zwei Talente.", "Scouts sent early find two prospects more often."), "dim"))] },
+      right: { nodes: [ig.panel(L("Sichtungen dieser Saison", "Intakes this season"), h("div", { class: "pt-days" }, (v.intakes || []).map((x) => h("div", { class: [x.past && "past", p && p.intake === x.date && "next"] }, x.past ? ctx.icon("check", 24) : ctx.icon("calendar", 24), h("b", null, day(x.date))))), ig.line(!p ? L("Die nächste kommt in der neuen Saison.", "The next one comes next season.") : open ? L(`Scouts können jetzt los, noch ${p.days} Tage.`, `Scouts can go now, ${p.days} days left.`) : L(`Scouts können ab ${day(p.opens)} los.`, `Scouts can go from ${day(p.opens)}.`), "pt-gap")), ig.panel(null, ig.kv([[L("Kosten je Suche", "Cost per search"), money(fee)], [L("Beste Funde", "Best finds"), t(L("Potenzial bis {n}", "Potential up to {n}"), { n: v.potentialCap })]]), ig.line(L("Wer früh losgeht, findet eher zwei Talente.", "Scouts sent early find two prospects more often."), "dim"))] },
     };
   }
   function graduates(page, v) {

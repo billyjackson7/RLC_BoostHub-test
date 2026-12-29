@@ -171,7 +171,48 @@ module.exports = function activate(ctx) {
     if (base == null) return null;
     return money(state, base * (1 - discount(state)), 1000);
   }
-  const searchFee = (state) => money(state, M.SEARCH_FEE, 100);
+  const searchFee = (state, only) => money(state, M.SEARCH_FEE * M.feeFactor(only || {}, (teamOf(state) || {}).region), 100);
+
+  // ------------------------------------------------------------------ who a search looks for (issue 193)
+
+  /** every country of a region the game has players from, once */
+  function nationsOf(state, region) {
+    const pool = fn("nationPool");
+    try {
+      const list = pool ? pool(state, region) : null;
+      return Array.isArray(list) ? [...new Set(list.filter(Boolean))].sort() : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  /** the game's playstyle of somebody with this name (its player-bots module works it out from the name) */
+  let bots;
+  function styleOf(name) {
+    if (bots === undefined) {
+      const req = ctx.game.get("main", "require");
+      try {
+        bots = typeof req === "function" ? req("./setup/player-bots") : null;
+      } catch (e) {
+        bots = null;
+      }
+    }
+    try {
+      const s = bots && typeof bots.playstyleFor === "function" ? bots.playstyleFor({ name }) : null;
+      return (s && s.main) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+  /** what the window asked for, checked: { region, nation, style }, only what narrows the search */
+  function wanted(state, p) {
+    const out = {};
+    const home = (teamOf(state) || {}).region;
+    const region = M.REGIONS.includes(p.region) ? p.region : home;
+    if (region !== home) out.region = region;
+    if (p.nation && nationsOf(state, region).includes(p.nation)) out.nation = p.nation;
+    if (M.STYLES.includes(p.style)) out.style = p.style;
+    return out;
+  }
   /** what the next extra place costs right now (with the engineer), or null at the limit */
   function placeCost(state, d) {
     const base = M.placePrice(d.extraPlaces);
@@ -259,14 +300,15 @@ module.exports = function activate(ctx) {
       );
     }
     const team = teamOf(state);
-    const fee = searchFee(state);
+    const only = wanted(state, p);
+    const fee = searchFee(state, only);
     if (!team || (Number(team.budget) || 0) < fee) return fail("Zu wenig Budget für die Suche.", "Not enough budget for the search.");
     const end = plan.intake;
     const r = s.reserveScout(state, scout.id, "youth-academy", end);
     if (!r || !r.ok) return r || fail("Der Scout ist nicht frei.", "The scout is not free.");
     team.budget = Math.round((Number(team.budget) || 0) - fee);
     ledger(state, -fee, say(L(`Talentsuche: ${scout.name}`, `Talent search: ${scout.name}`)));
-    const entry = { id: d.nextId++, scoutId: scout.id, scoutName: scout.name, tier: scout.tier, width: scout.academy, focus, startDate: state.currentDate, endDate: end, days: plan.days };
+    const entry = { id: d.nextId++, scoutId: scout.id, scoutName: scout.name, tier: scout.tier, width: scout.academy, focus, ...only, startDate: state.currentDate, endDate: end, days: plan.days };
     d.searches.push(entry);
     return { ok: true, search: entry, fee };
   }
@@ -281,7 +323,18 @@ module.exports = function activate(ctx) {
     return { ok: true };
   }
 
-  function prospectName(state, rand, taken) {
+  /** a name nobody has; style: one whose player has that playstyle in the game */
+  function prospectName(state, rand, taken, style) {
+    if (style) {
+      // one name in six fits, so this is nearly always found
+      for (let i = 0; i < 80; i++) {
+        const trial = new Set(taken);
+        const name = prospectName(state, rand, trial);
+        if (styleOf(name) !== style) continue;
+        taken.add(name.toLowerCase());
+        return name;
+      }
+    }
     const pro = fn("proHandle");
     for (let i = 0; i < 30; i++) {
       let name = null;
@@ -307,11 +360,12 @@ module.exports = function activate(ctx) {
     for (const p of d.kids) if (p && p.name) set.add(String(p.name).toLowerCase());
     return set;
   }
-  function nationFor(state, rand) {
+  function nationFor(state, rand, only) {
+    if (only && only.nation) return only.nation;
     const pool = fn("nationPool");
     const team = teamOf(state);
     try {
-      const list = pool && team ? pool(state, team.region) : null;
+      const list = pool && team ? pool(state, (only && only.region) || team.region) : null;
       return Array.isArray(list) && list.length ? list[Math.floor(rand() * list.length)] : null;
     } catch (e) {
       return null;
@@ -329,8 +383,8 @@ module.exports = function activate(ctx) {
       days: entry.days == null ? M.SEARCH_DAYS : entry.days,
       coachTier: coachTier(state),
       talent: ctx.settings.get("talent", state),
-      name: (r) => prospectName(state, r, taken),
-      nation: (r) => nationFor(state, r),
+      name: (r) => prospectName(state, r, taken, entry.style),
+      nation: (r) => nationFor(state, r, entry),
       nextId: nextId(d),
     });
     for (const p of found) Object.assign(p, { foundOn: state.currentDate, scoutName: entry.scoutName, focus: entry.focus });
@@ -953,6 +1007,8 @@ module.exports = function activate(ctx) {
       nextPrice: nextPrice(state, d),
       discount: discount(state),
       searchFee: fee,
+      /** the filters of a search: every region with its countries, the playstyles, and what each makes dearer */
+      filters: { home: (teamOf(state) || {}).region, regions: M.REGIONS.map((id) => ({ id, nations: nationsOf(state, id) })), styles: M.STYLES, extra: M.FEE },
       searchDays: M.SEARCH_DAYS,
       minSearchDays: M.MIN_SEARCH_DAYS,
       intakes: dates.map((x) => ({ date: x, past: x <= state.currentDate })),
@@ -963,7 +1019,7 @@ module.exports = function activate(ctx) {
       searches: d.searches,
       // the true potential stays hidden; a report also hides the exact rating
       prospects: d.prospects.map((p) => {
-        const out = { ...p, potential: undefined, wage: p.status === "academy" ? wageOf(state, p) : null, expectedWeek: Math.round(expWeek(p) * 1000) / 1000 };
+        const out = { ...p, style: styleOf(p.name), potential: undefined, wage: p.status === "academy" ? wageOf(state, p) : null, expectedWeek: Math.round(expWeek(p) * 1000) / 1000 };
         if (p.status !== "academy") out.rating = undefined;
         return out;
       }),

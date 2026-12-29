@@ -23,9 +23,10 @@ function fail(code) {
 /**
  * The helper's answer (read_live.py) → the game as the player sees it.
  * @param {any} r  { ok, why?, phase, secondsLeft, overtime, unlimited, blue, orange, players: [...] }
+ * @param {boolean} [watching] a match the player only watches (a manager's team of bots): his side is blue, nobody on it is him
  * @returns {{ us: number, them: number, secondsLeft: number, overtime: boolean, phase: string, myTeam: number, players: any[] }}
  */
-function readingFrom(r) {
+function readingFrom(r, watching) {
   if (!r || r.ok !== true) throw fail(r && r.why === "python" ? "no-python" : "read-failed");
   const phase = String(r.phase || "");
   if (phase === "Inactive") throw fail("inactive");
@@ -34,14 +35,14 @@ function readingFrom(r) {
 
   const all = (Array.isArray(r.players) ? r.players : []).filter((p) => p && (p.team === 0 || p.team === 1));
   const humans = all.filter((p) => !p.bot);
-  if (humans.length !== 1) throw fail("no-human");
-  const myTeam = humans[0].team;
+  if (watching ? !all.length : humans.length !== 1) throw fail("no-human");
+  const myTeam = watching ? 0 : humans[0].team;
 
   const players = all.map((p) => ({
     name: String(p.name || ""),
     team: p.team,
     bot: !!p.bot,
-    me: !p.bot,
+    me: !watching && !p.bot,
     goals: count(p.goals, 99),
     assists: count(p.assists, 99),
     saves: count(p.saves, 99),
@@ -59,11 +60,11 @@ function readingFrom(r) {
 }
 
 /** the plugin's lines as rows of a scoreboard; exactly one of them is the player's @param {any} ev @returns {{ rows: any[], me: any }} */
-function rowsOf(ev) {
+function rowsOf(ev, watching) {
   const all = (Array.isArray(ev && ev.players) ? ev.players : []).filter((/** @type {any} */ p) => p && (p.team === 0 || p.team === 1)).slice(0, 8);
   const humans = all.filter((/** @type {any} */ p) => !p.bot);
   // one human is the player whatever the plugin marked; with more of them (a friend) this is not our match to end
-  const me = humans.length === 1 ? humans[0] : null;
+  const me = watching ? (all.length ? { team: 0 } : null) : humans.length === 1 ? humans[0] : null;
   if (!me) throw fail("no-human");
   const rows = all.map((/** @type {any} */ p) => ({
     name: String(p.name || ""),
@@ -83,11 +84,11 @@ function rowsOf(ev) {
 }
 
 /** the match as our plugin's pause menu has it ("Sim the rest"): the same as readingFrom, without the helper @param {any} ev */
-function readingOf(ev) {
-  const { rows, me } = rowsOf(ev);
+function readingOf(ev, watching) {
+  const { rows, me } = rowsOf(ev, watching);
   const score = Array.isArray(ev.score) ? ev.score : [0, 0];
   const r = { ok: true, phase: "Paused", secondsLeft: Number(ev.seconds), overtime: !!ev.overtime, unlimited: false, blue: score[0], orange: score[1], players: rows };
-  const live = readingFrom(r);
+  const live = readingFrom(r, watching);
   return { ...live, myTeam: me.team };
 }
 
@@ -102,8 +103,8 @@ function readingOf(ev) {
  * @param {() => number} [rand]
  * @returns {{ result: ReturnType<typeof playRest>, players: any[] }}
  */
-function enteredResult(ev, rand = Math.random) {
-  const { rows, me } = rowsOf(ev);
+function enteredResult(ev, rand = Math.random, watching = false) {
+  const { rows, me } = rowsOf(ev, watching);
   const s = Array.isArray(ev.score) ? ev.score : [];
   const score = [count(s[0], 99), count(s[1], 99)];
   for (const team of [0, 1]) {
@@ -237,7 +238,7 @@ function fitModelled(game, userId) {
 
 /**
  * The result in the shape of the career plugin's last_result.json, which the game's result path reads.
- * @param {{ matchId: any, seqFloor: number, now: number, result: ReturnType<typeof playRest>, players: any[]|null, entered?: boolean }} o
+ * @param {{ matchId: any, seqFloor: number, now: number, result: ReturnType<typeof playRest>, players: any[]|null, entered?: boolean, watching?: boolean }} o
  */
 function resultFile(o) {
   const out = /** @type {any} */ ({
@@ -248,6 +249,8 @@ function resultFile(o) {
     overtime: !!o.result.overtime,
     simulated: !o.entered,
   });
+  // the game takes the result of a match that was watched only from somebody who says it was
+  if (o.watching) out.spectating = true;
   if (o.players && o.players.length) {
     out.players = o.players;
     // the player's own line again on its own: the game falls back on it if it can't place the scoreboard
@@ -275,4 +278,15 @@ function ratesBy(rates, chance) {
   return { ...rates, ours: total * share, theirs: total * (1 - share), otShare: 0.5 + (p - 0.5) * 0.7 };
 }
 
-module.exports = { GAME_SECONDS, readingOf, enteredResult, ratesBy, readingFrom, playRest, scoreboardAfter, fitModelled, resultFile, count };
+/**
+ * Giving a game up: it ends as it stands, or by the one goal the other side still needs.
+ * @param {any} ev { score, players, myTeam }
+ */
+function givenUp(ev) {
+  const us = Number(ev.myTeam) === 1 ? 1 : 0;
+  const score = [count(ev.score && ev.score[0], 99), count(ev.score && ev.score[1], 99)];
+  if (score[1 - us] <= score[us]) score[1 - us] = score[us] + 1;
+  return { ...ev, score, overtime: false };
+}
+
+module.exports = { GAME_SECONDS, givenUp, readingOf, enteredResult, ratesBy, readingFrom, playRest, scoreboardAfter, fitModelled, resultFile, count };

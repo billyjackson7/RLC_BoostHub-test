@@ -681,6 +681,7 @@ private:
 	bool ingameCurtain(int64_t now);          // a match of the hub is loading: our page stays over it
 	void hubMatchCard(bool hide);             // the hub's own card over a loading match (rlcareer_match_card)
 	void ingameInput();                       // render thread
+	int32_t igEscape_ = -1;                    // the name of the Escape key in the game
 	void ingameTakeKey(void* params);         // game thread, before the game sees a key
 	void rlInterface(bool shown);             // Rocket League's own menus and HUD
 	ingame::View igView_;

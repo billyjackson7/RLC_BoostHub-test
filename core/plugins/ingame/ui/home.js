@@ -202,24 +202,52 @@ module.exports = function activate(ctx) {
     shot: "menu",
     sig: () => JSON.stringify(ig.entriesSig("system")),
     draw(el) {
+      // a long list of everything was hard to read: what belongs together has a list of its own (home/sys-*)
+      const sub = (/** @type {string} */ id, /** @type {string} */ icon, /** @type {any} */ title, /** @type {any} */ text) => ({ id, icon, title, sub: text, run: () => go("sys-" + id) });
       let items = [{ id: "on", icon: "play", hero: true, title: L("Weiterspielen", "Continue"), run: () => up("root") }];
       items.push({ id: "settings", icon: "gear", title: L("Einstellungen", "Settings"), run: () => ig.settings() });
-      const ed = RLC.shell.tabs.get("editor.main");
-      if (ed && !(ed.visible && !ed.visible())) items.push({ id: "editor", icon: "edit", title: L("Editor", "Editor"), sub: L("Spieler, Clubs und Regionen dieser Karriere", "Players, clubs and regions of this career"), run: () => ig.openPage("editor.main") });
-      for (const it of [...RLC.shell.menuItems.values()].sort((a, b) => a.order - b.order)) {
-        if (it.id === "career-ui.settings" || (it.visible && !safe(() => it.visible(), false))) continue;
-        items.push({ id: it.id, icon: it.icon, title: it.title, quiet: !!it.danger, run: () => (it.id === "career-ui.quit" ? ig.quit() : safe(() => it.run(), null)) });
-      }
-      items.splice(items.length - 2, 0, ig.place === "window"
-        ? { id: "window", icon: "globe", title: L("Menü in Rocket League", "Menu in Rocket League"), sub: L("Dasselbe Menü, direkt im Spiel", "The same menu, right in the game"), run: () => ig.toPlace("ingame") }
-        : { id: "window", icon: "globe", title: L("Menü im eigenen Fenster", "Menu in its own window"), sub: L("Dasselbe Menü, in einem eigenen Fenster", "The same menu, in a window of its own"), run: () => ig.toPlace("window") });
-      items.splice(items.length - 2, 0, { id: "classic", icon: "home", title: L("Klassisches Menü", "Classic menu"), sub: L("Das frühere Menü mit Karten, im eigenen Fenster", "The earlier menu with cards, in its own window"), run: () => ig.toPlace("classic") });
+      items.push(sub("world", "edit", L("Editor und Welt", "Editor and world"), L("Spieler und Clubs ändern, World plus, meine Welt", "Change players and clubs, World plus, my world")));
+      items.push(sub("saves", "save", L("Spielstände", "Saves"), L("Laden, Backups, Karriere löschen", "Load, backups, delete the career")));
+      items.push(sub("look", "globe", L("Menü wechseln", "Change the menu"), L("Eigenes Fenster oder klassisches Menü", "A window of its own, or the classic menu")));
+      items.push(...systemRest(""));
       items = ig.withEntries("system", items, (x) => ({ id: x.id, icon: x.icon, title: x.title, sub: x.sub, badge: x.badge, run: x.run }));
       el.append(ig.levelHead(L("Spielmenü", "Game menu"), () => up("root")), menuList(items, { id: "system", cls: items.length > 11 ? "long" : "" }));
     },
     back: () => up("root"),
     hints: menuHints(L("Zurück", "Back")),
   });
+  /** which list of the game menu an entry stands in; anything new a plugin brings stays on the first one */
+  const LIST_OF = { "world-plus.packs": "world", "world-plus.mine": "world", "save-backups.open": "saves", "career-ui.saves": "saves", "career-ui.reset": "saves" };
+  function systemRest(/** @type {string} */ list) {
+    const items = [];
+    for (const it of [...RLC.shell.menuItems.values()].sort((a, b) => a.order - b.order)) {
+      if (it.id === "career-ui.settings" || (it.visible && !safe(() => it.visible(), false))) continue;
+      if ((LIST_OF[/** @type {keyof typeof LIST_OF} */ (it.id)] || "") !== list) continue;
+      items.push({ id: it.id, icon: it.icon, title: it.title, quiet: !!it.danger, run: () => (it.id === "career-ui.quit" ? ig.quit() : safe(() => it.run(), null)) });
+    }
+    return items;
+  }
+  const systemList = (/** @type {string} */ id, /** @type {any} */ title, /** @type {() => any[]} */ make) =>
+    ig.screens.set("home/sys-" + id, {
+      shot: "menu",
+      sig: () => JSON.stringify(make().map((x) => [x.id, t(x.title)])),
+      draw: (/** @type {any} */ el) => el.append(ig.levelHead(title, () => up("system")), menuList(make(), { id: "sys-" + id })),
+      back: () => up("system"),
+      hints: menuHints(L("Zurück", "Back")),
+    });
+  systemList("world", L("Editor und Welt", "Editor and world"), () => {
+      const items = [];
+      const ed = RLC.shell.tabs.get("editor.main");
+      if (ed && !(ed.visible && !ed.visible())) items.push({ id: "editor", icon: "edit", title: L("Editor", "Editor"), sub: L("Spieler, Clubs und Regionen dieser Karriere", "Players, clubs and regions of this career"), run: () => ig.openPage("editor.main") });
+      return [...items, ...systemRest("world")];
+  });
+  systemList("saves", L("Spielstände", "Saves"), () => systemRest("saves"));
+  systemList("look", L("Menü wechseln", "Change the menu"), () => [
+    ig.place === "window"
+      ? { id: "window", icon: "globe", title: L("Menü in Rocket League", "Menu in Rocket League"), sub: L("Dasselbe Menü, direkt im Spiel", "The same menu, right in the game"), run: () => ig.toPlace("ingame") }
+      : { id: "window", icon: "globe", title: L("Menü im eigenen Fenster", "Menu in its own window"), sub: L("Dasselbe Menü, in einem eigenen Fenster", "The same menu, in a window of its own"), run: () => ig.toPlace("window") },
+    { id: "classic", icon: "home", title: L("Klassisches Menü", "Classic menu"), sub: L("Das frühere Menü mit Karten, im eigenen Fenster", "The earlier menu with cards, in its own window"), run: () => ig.toPlace("classic") },
+  ]);
   /** the end, as in every game: inside Rocket League the game closes and the hub with it; the window closes only itself */
   ig.quit = async () => {
     const ok = await ctx.ui.choice({

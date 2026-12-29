@@ -36,6 +36,11 @@ const T = {
     de: "Das beendet das laufende Spiel in Rocket League mit diesem Ergebnis. Das lässt sich nicht rückgängig machen.",
     en: "This ends the live game in Rocket League with this result. It can't be undone.",
   },
+  up: { de: "Dieses Spiel aufgeben", en: "Give this game up" },
+  upAsk: { de: "Dein Team verliert dieses Spiel. Das lässt sich nicht rückgängig machen.", en: "Your team loses this game. It can't be undone." },
+  upGo: { de: "Aufgeben", en: "Give up" },
+  watch: { de: "Weiter zuschauen", en: "Keep watching" },
+  setAsk: { de: "Wie geht das Spiel aus? Die Tore gehen an die Spieler der Teams.", en: "How does the game end? The goals go to the teams' players." },
   apply: { de: "Übernehmen", en: "Apply" },
   applying: { de: "Wird übernommen …", en: "Applying…" },
   realistic: { de: "Realistisch machen", en: "Make realistic" },
@@ -56,7 +61,6 @@ const ERRORS = {
   "not-live": { de: "Gerade läuft kein Karrierespiel.", en: "No career game is being played." },
   coop: { de: "Das geht nicht in einem Match mit Freunden.", en: "Not in a match with friends." },
   "not-started": { de: "Das Spiel hat in Rocket League noch nicht begonnen.", en: "The game has not started in Rocket League yet." },
-  spectating: { de: "Ein Spiel, dem du zuschaust, kann nicht simuliert werden.", en: "A game you watch can't be simulated." },
   "read-failed": {
     de: "Rocket League konnte nicht gelesen werden. Läuft das Spiel? Dann gleich nochmals versuchen.",
     en: "Could not read Rocket League. Is the game running? Then try again in a moment.",
@@ -96,13 +100,15 @@ function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
+const SCORE_CSS = ".simrest-line{display:grid;grid-template-columns:1fr 54px 60px 54px;align-items:center;gap:10px;margin:10px 0;font-size:20px}.simrest-line b{font-size:30px;text-align:center}.simrest-line button{height:48px;border-radius:9px;border:1.5px solid rgba(190,212,250,.35);background:rgba(120,150,190,.18);color:inherit;font-size:24px;cursor:pointer}.simrest-line button:hover,.simrest-line button.rlc-gp-focus{border-color:currentColor;background:rgba(150,180,220,.35)}";
+
 /** the career game running in Rocket League right now (from the window's snapshot), or null */
 function liveFixture(S) {
   const c = S && S.career;
   if (!c || c.pendingMatch == null) return null;
   if (!(S.matchStatus && S.matchStatus.phase === "inmatch")) return null;
   const f = (c.fixtures || []).find((x) => x.id === c.pendingMatch);
-  return f && !f.spectating && !f.played ? f : null;
+  return f && !f.played ? f : null;
 }
 
 const gameKey = (f) => `${f.id}:${(f.games || []).length + 1}`;
@@ -198,9 +204,9 @@ function lastLineHtml(t, last) {
 }
 
 /** our buttons in the game's row of match buttons: "Sim the rest" first, "Set result" last */
-function withButton(t, html) {
+function withButton(t, html, watching) {
   const button = `<button class="btn simrest-btn" data-action="simrest-open" data-focus-key="simrest.open">${esc(t(T.open))}</button>`;
-  const set = `<button class="btn ghost" data-action="simrest-set" data-focus-key="simrest.set">${esc(t(T.set))}</button>`;
+  const set = `<button class="btn ghost" data-action="simrest-set" data-focus-key="simrest.set">${esc(t(T.set))}</button>${watching ? `<button class="btn ghost" data-action="simrest-up" data-focus-key="simrest.up">${esc(t(T.up))}</button>` : ""}`;
   const at = html.indexOf('<div class="ml-actions">');
   if (at < 0) return html;
   const cut = at + '<div class="ml-actions">'.length;
@@ -274,7 +280,85 @@ module.exports = function activate(ctx) {
     });
     if (yes) await go();
   }
-  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).simRest = { label: T.open, can: () => on() && !!liveFixture(S()) && !ctx.game.get("matchCancelling"), ask };
+  const can = () => on() && !!liveFixture(S()) && !ctx.game.get("matchCancelling");
+  /** a result of ours is in: the window shows it @param {any} r */
+  function taken(r) {
+    if (r && r.snapshot) {
+      try {
+        ctx.game.set("S", r.snapshot);
+      } catch (e) {
+        /* the game refreshes itself as well */
+      }
+    }
+    if (r) toast(t(r.overtime ? T.setDoneOt : T.setDone, { n: r.gameNo, a: r.final[0], b: r.final[1] }));
+    draw();
+  }
+  /** a game that is only watched is given up (issue 191) */
+  async function giveUp() {
+    if (ui.busy || !liveFixture(S())) return;
+    const yes = await ctx.ui.choice({ title: T.up, text: t(T.upAsk), options: [{ label: T.upGo, value: true, kind: "danger" }, { label: T.watch, value: false }] });
+    if (!yes) return;
+    ui.busy = true;
+    try {
+      taken(await ctx.invoke("giveUp"));
+    } catch (e) {
+      ctx.ui.toast(errorText(t, e), "error");
+    }
+    ui.busy = false;
+  }
+  /** "Set result" for the menu's own match screen: just the score, the goals are shared out (logic.js) */
+  async function askScore() {
+    if (ui.busy || ui.reading || !liveFixture(S())) return;
+    const f = liveFixture(S());
+    ui.reading = true;
+    let read = null;
+    try {
+      ctx.ui.toast(t(T.reading));
+      read = await ctx.invoke("read");
+    } catch (e) {
+      ctx.ui.toast(errorText(t, e), "error");
+    }
+    ui.reading = false;
+    if (!read) return;
+    const n = names(f);
+    const h = ctx.dom.h;
+    const score = read.score.slice();
+    // nobody loses a goal that was really scored
+    const least = read.score.slice();
+    const line = (/** @type {number} */ team, /** @type {string} */ name) => {
+      const b = h("b", null, String(score[team]));
+      const by = (/** @type {number} */ d) => () => {
+        score[team] = Math.max(least[team], Math.min(20, score[team] + d));
+        b.textContent = String(score[team]);
+      };
+      return h("div", { class: "simrest-line" }, h("span", null, name), h("button", { "data-focus-key": `simrest.ask.${team}.less`, onclick: by(-1), "aria-label": name + " −" }, "−"), b, h("button", { "data-focus-key": `simrest.ask.${team}.more`, onclick: by(1), "aria-label": name + " +" }, "+"));
+    };
+    ctx.ui.overlay({
+      title: T.set,
+      text: t(T.setAsk),
+      render: (el) => el.append(h("style", null, SCORE_CSS), line(read.myTeam, n.mine), line(1 - read.myTeam, n.opp)),
+      buttons: [
+        {
+          label: T.apply,
+          kind: "primary",
+          onClick: () => {
+            if (score[0] === score[1]) return ctx.ui.toast(t(T.draw), "error"), false;
+            ui.busy = true;
+            ctx.invoke("set", { ...read, score }).then(taken, (e) => ctx.ui.toast(errorText(t, e), "error")).then(() => (ui.busy = false));
+          },
+        },
+        { label: T.back },
+      ],
+    });
+  }
+  if (typeof RLC !== "undefined")
+    /** @type {any} */ (RLC).simRest = {
+      label: T.open,
+      can,
+      ask,
+      /** what else the match screen can offer: a game that is watched also ends by hand or is given up */
+      more: () => (can() ? [{ key: "set", label: T.set, run: askScore }, ...(liveFixture(S()).spectating ? [{ key: "up", label: T.up, run: giveUp }] : [])] : []),
+    };
 
   ctx.hooks.after("hub:matchExitHtml", (html) => {
     try {
@@ -303,7 +387,7 @@ module.exports = function activate(ctx) {
       }
       if (ui.open && ui.draft) return lastHtml + setHtml(t, X, { draft: ui.draft, busy: ui.busy, error: ui.error, names: names(f) });
       if (ui.open) return lastHtml + panelHtml(t, { reading: ui.reading, error: ui.error, live: ui.live, busy: ui.busy, set: ui.set, names: names(f) });
-      return lastHtml + withButton(t, html);
+      return lastHtml + withButton(t, html, !!f.spectating);
     } catch (e) {
       ctx.log.error("match screen:", e);
       return html;
@@ -391,6 +475,7 @@ module.exports = function activate(ctx) {
       const a = el.dataset.action;
       if (a === "simrest-open") peek(false);
       else if (a === "simrest-set") peek(true);
+      else if (a === "simrest-up") giveUp();
       else if (a === "simrest-go" || a === "simrest-apply") go();
       else if (a === "simrest-close") close();
       else if (ui.draft) change(a, el.dataset);
