@@ -1,0 +1,40 @@
+{
+  "id": "creator-challenges",
+  "name": "Creator challenges",
+  "title": { "de": "Creator-Challenges", "en": "Creator challenges" },
+  "version": "1.0.0",
+  "description": {
+    "de": "Echte Rocket-League-Creator laden dich für ein Video ein: ein Match mit besonderen Regeln und Aufgaben, die in Rocket League gemessen werden. Was du schaffst, bringt Follower, Geld und einen besseren Draht zum Creator.",
+    "en": "Real Rocket League creators invite you to a video: a match with special rules and tasks that are measured in Rocket League. What you manage brings followers, money and a better standing with the creator."
+  },
+  "features": [
+    { "de": "Sieben Formate, vom Boden als Lava bis Rumble", "en": "Seven formats, from the floor is lava to Rumble" },
+    { "de": "Du entscheidest, wie viele Aufgaben du versprichst: mehr Risiko, mehr Lohn", "en": "You decide how many tasks you promise: more risk, more reward" },
+    { "de": "Tore, Paraden, Demos und Zeit am Boden kommen aus deinem echten Match", "en": "Goals, saves, demos and time on the ground come from your real match" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["creator-challenges"],
+  "careers": ["player"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "often",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "label": { "de": "Einladungen von Creatorn", "en": "Invitations from creators" },
+      "description": { "de": "Wie oft dich ein Creator für ein Challenge-Video einlädt.", "en": "How often a creator invites you to a challenge video." },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    }
+  ]
+}

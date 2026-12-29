@@ -727,7 +727,7 @@ module.exports = function activate(ctx) {
         h("button", { class: "rk-vs-b", "data-focus-key": "ranked/fp/unqueue", onclick: async () => (await ctx.invoke("coopUnqueue").catch(() => null), refresh()) }, t(L("Abbrechen", "Cancel")))
       );
     }
-    const rtBlock = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "";
+    const rtBlock = (typeof RLC !== "undefined" && RLC.careerEvents && RLC.careerEvents.blockReason()) || (typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "");
     const pill = (m) => h("button", { class: ["rk-vs-b", m === friendMode && "on"], "data-focus-key": `ranked/fp/mode/${m}`, "aria-pressed": String(m === friendMode), onclick: () => ((friendMode = m), drawPlay()) }, `${m}v${m}`);
     return h(
       "div",
@@ -762,7 +762,7 @@ module.exports = function activate(ctx) {
     // Road to Pro's games for today are played (a match found already is still played)
     const capped = !!v.road && v.road.left <= 0 && !v.pending;
     // [MEGAPACK-HOOK: ranked-tournaments] Lock Ranked queue while registered for / playing a Ranked Tournament
-    const rtBlock = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "";
+    const rtBlock = (typeof RLC !== "undefined" && RLC.careerEvents && RLC.careerEvents.blockReason()) || (typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "");
     // a co-op friend in the party: both play in Rocket League; the search waits until their game is ready
     const coopMates = v.party ? v.party.mates.filter((m) => m.coop) : [];
     // in a party 1v1 is closed (like the game: a party queues the team modes)

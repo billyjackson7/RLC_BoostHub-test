@@ -47,3 +47,4 @@ html.rlc-lite :is([class^="tg-"], [class*=" tg-"]), html.rlc-lite :is([class^="t
 .su-w { margin: 20px 0 14px !important; font-size: 19px; line-height: 1.5; color: #d3dce7; } .su-n { margin-top: 14px !important; padding-left: 14px; border-left: 3px solid var(--edge); font-size: 18px; line-height: 1.45; color: var(--dim); white-space: pre-line; } .su-n.ok { border-color: var(--green); } .su-n.warn { border-color: var(--amber); } .su-n.bad { border-color: #ff8b8b; color: #ffc9c9; }
 .su-sw { position: relative; width: 56px; height: 30px; border-radius: 15px; background: rgba(146, 178, 208, .25); transition: background .2s; } .su-sw i { position: absolute; left: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; background: #dfe8f1; transition: transform .25s var(--out); } .su-sw.on { background: var(--coral); } .su-sw.on i { transform: translateX(26px); }
 .tg-faces small.bad { color: #ff9a94; }
+.tg-faces.big > div small + small.w { margin-top: -9px; }

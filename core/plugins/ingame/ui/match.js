@@ -80,15 +80,33 @@ module.exports = function activate(ctx) {
     // a 1v1, a 2v2 or a showmatch: only who was entered, on both sides
     const entered = Object.values(entries(f)).flatMap((x) => (Array.isArray(x) ? x : []));
     const cut = (/** @type {any[]} */ side) => ((only) => (only.length ? only : side))(side.filter((x) => entered.includes(x.p.id)));
-    return [cut(own), cut(other)];
+    return [fill(cut(own), c, f, true), fill(cut(other), c, f, false)];
+  }
+  /**
+   * The game's preview shows one side at a time. The other one is taken from the career: who was entered for this match,
+   * else the club's starters, as the game itself would send them out.
+   */
+  function fill(/** @type {any[]} */ side, /** @type {any} */ c, /** @type {any} */ f, /** @type {boolean} */ ours) {
+    if (side.length || !c || f.homeId == null) return side;
+    const us = mySide(c, f);
+    const id = ours ? us : f.homeId === us ? f.awayId : f.homeId;
+    const team = ig.team(c, id) || {};
+    const size = Number(f.teamSize) || 3;
+    const able = (/** @type {any} */ p) => p && !p.retired && !(p.absence && p.absence.until >= c.currentDate);
+    const find = (/** @type {any} */ x) => ig.list(c.players).find((/** @type {any} */ p) => p && p.id === x);
+    const entered = entries(f)[id];
+    const said = ours ? null : safe(() => (ctx.game.get("S") || {}).oppStarters, null);
+    const first = [entered, said, team.lineup].map((x) => (Array.isArray(x) ? x.map(find).filter(able) : [])).find((x) => x.length >= size) || [];
+    const rest = ig.list(team.playerIds).map(find).filter((/** @type {any} */ p) => able(p) && !first.includes(p)).sort((/** @type {any} */ a, /** @type {any} */ b) => (b.rating || 0) - (a.rating || 0));
+    return [...first, ...rest].slice(0, size).map((p) => ({ p, img: null, face: ig.kit ? ig.kit.face(p.id, p.id === c.userPlayerId) : null, style: "" }));
   }
   const sign = (n) => (n > 0 ? "+" + n : String(n || 0));
   const seen = (/** @type {any} */ p) => ig.rated(p);
-  function card({ p, img, style }, side, i) {
+  function card({ p, img, style, face: own }, side, i) {
     return h(
       "div",
       { class: ["v-card m-card", side], style: { "--i": i } },
-      h("div", { class: "v-head" }, face(img), h("span", null, h("b", null, p.name), h("small", null, style || p.nation || "")), h("strong", { class: "m-ovr" }, seen(p))),
+      h("div", { class: "v-head" }, own ? h("span", { class: "v-art m-face" }, own) : face(img), h("span", null, h("b", null, p.name), h("small", null, style || p.nation || "")), h("strong", { class: "m-ovr" }, seen(p))),
       h("div", { class: "m-facts" }, h("span", null, t(L("Form", "Form")), h("b", { class: p.form > 0 ? "g-up" : p.form < 0 ? "g-down" : "" }, sign(p.form))), p.morale != null ? h("span", null, t(L("Moral", "Morale")), h("b", null, String(Math.round(p.morale)))) : null, p.season && p.season.games ? h("span", null, t(L("Tore", "Goals")), h("b", null, String(p.season.goals))) : null)
     );
   }

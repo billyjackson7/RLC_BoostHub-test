@@ -541,6 +541,9 @@ module.exports = function activate(ctx) {
     const d = data(state);
     const u = me(state);
     if (!d || !u) return { ok: false, error: "career" };
+    // a broken PC or a ban keeps the player out of every ranked match (career-events)
+    const closed = ctx.services.has("career-events") ? ctx.services.get("career-events").rankedBlock(state) : null;
+    if (closed) return { ok: false, error: "closed", message: closed.message };
     ensureSeeded(state, d);
     currentSeasonNum(state, d);
 

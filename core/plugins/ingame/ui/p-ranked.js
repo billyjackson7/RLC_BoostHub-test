@@ -326,7 +326,7 @@ module.exports = function activate(ctx) {
       }
       const drive = q ? ig.freeBtn() : null;
       if (drive) ig.search({ mode, t0: Number(q.since) || Date.now(), el: drive });
-      const rtBlock = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "";
+      const rtBlock = (typeof RLC !== "undefined" && RLC.careerEvents && RLC.careerEvents.blockReason()) || (typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? RLC.rankedTournaments.blockReason() : "");
       const search = async () => {
         if (!q && rtBlock) return ctx.ui.toast(rtBlock, "info");
         const r = q ? await R().invoke("coopUnqueue").catch(() => null) : await R().invoke("coopQueue", { mode }).catch(() => null);

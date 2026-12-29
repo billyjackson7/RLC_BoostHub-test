@@ -157,6 +157,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - **Betting** on other matches with a limit and a break, never on your own team.
   - **Luxury:** cars, watches, trips, donations.
 - 📋 **Weekly plan.** Training, ranked, streaming, content, rest, bootcamp or family; every choice costs something and brings something.
+- 🛠️ **Events to decide on.** A fake message that costs you your PC, a forbidden offer, a team-mate who drops out, bad internet before a series, a row after a heavy loss, a day of filming for the sponsor: every choice changes money, ranked, the line-up or the team.
 - 📋 **Equipment.** A broken controller before the match, an internet outage, buying a new setup.
 
 - 🛠️ **Life+ and trophy room** (by slipz). Parties and bootcamps at home, car vlogs, four businesses, a youth programme, every trophy in one room.
@@ -424,6 +425,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **New scoreboard.** Esports Pro, Minimal Broadcast or Cyber Tournament at the top of the match, with the career's teams, logos, colours, series and competition; "Automatic" picks by competition. Drawn over Rocket League's own (BakkesMod plugin).
 - ✅ **Career settings.** Difficulty, series length, bot system and match length (1 to 20 minutes; career, ranked and tournaments separately) at any time.
 - ✅ **Forfeits in ranked.** Opponents give up when hopelessly behind, in teams by vote; you can give up in the pause menu.
+- 🛠️ **Challenge videos with creators.** A creator invites you to a match with special rules (the floor is lava, giant ball, pinball, demo hunt, Rumble ...). You promise one to three tasks, they are measured in your match, and followers, a fee and the creator's trust depend on them.
 - 🛠️ **Mutators for fun matches.** Unlimited boost, gravity, ball, goals, match length and unlimited jumps in Kick Off, showmatches and your own tournaments, alone or with friends. Off by default; the host decides and friends see the rules before they join. Never in ranked, the RLCS, league matches or 6Mans, and such matches do not count for MMR, records, stats or titles. (Idea: trackscavein)
 - 🛠️ **Crowd at LAN events.** Rocket League's own crowd louder at Majors, Worlds, the EWC and other LANs, or only there. Off by default.
 - 🛠️ **Free animated decals.** Apex, Yozakura and Neon Skyline for the Octane, drawn by us, for everybody.

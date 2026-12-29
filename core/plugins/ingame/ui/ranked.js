@@ -35,7 +35,7 @@ module.exports = function activate(ctx) {
   /** why this playlist cannot be searched now ("" = it can) */
   function blocked(v, m) {
     // [MEGAPACK-HOOK: ranked-tournaments] Hard Ranked lock while registered for or playing in a Ranked Tournament
-    const rtBlock = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? safe(() => RLC.rankedTournaments.blockReason(), "") : "";
+    const rtBlock = (typeof RLC !== "undefined" && RLC.careerEvents && RLC.careerEvents.blockReason()) || (typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? safe(() => RLC.rankedTournaments.blockReason(), "") : "");
     if (rtBlock) return rtBlock;
     if (capped(v)) return R().errText("roadCap", { n: v.road.of });
     const mates = v.party ? v.party.mates.filter((x) => x.coop) : [];
@@ -236,7 +236,7 @@ module.exports = function activate(ctx) {
     sig: () => {
       if (!ctx.ig.away && Date.now() - asked > 5000) load();
       const rtSig = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.sig === "function" ? safe(() => RLC.rankedTournaments.sig(), "") : "";
-      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras], mode, ig.worn(), ctx.settings.get("showPing"), rtSig]);
+      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras], mode, ig.worn(), ctx.settings.get("showPing"), rtSig, typeof RLC !== "undefined" && RLC.careerEvents ? RLC.careerEvents.blockReason() : ""]);
     },
     draw(el) {
       const v = view;

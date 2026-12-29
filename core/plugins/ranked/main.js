@@ -1336,6 +1336,11 @@ module.exports = function activate(ctx) {
     const s = CO().svc();
     return s && typeof s.friendParty === "function" ? safe("coop friend party", () => s.friendParty(), null) : null;
   };
+  /** something in the career keeps the player out of ranked (career-events): the answer to a search, or null */
+  const eventBlock = (state) => {
+    const b = ctx.services.has("career-events") ? safe("career events", () => ctx.services.get("career-events").rankedBlock(state), null) : null;
+    return b ? { ok: false, error: "tournReg", message: b.message } : null;
+  };
   function queue(state, o) {
     if (!isPlayer(state)) return X.ERR("career");
     // [MEGAPACK-HOOK: ranked-tournaments] Block Ranked & Extra Modes queue while registered for or playing in a Ranked Tournament
@@ -1343,6 +1348,9 @@ module.exports = function activate(ctx) {
       const rtBlock = safe("ranked-tournaments lock", () => ctx.services.get("ranked-tournaments").isRegisteredBlockingQueue(state), null);
       if (rtBlock) return { ok: false, error: "tournReg", message: rtBlock.message };
     }
+    // a broken PC or a ban (career-events)
+    const closed = eventBlock(state);
+    if (closed) return closed;
     if (o && o.extra) return EX().queue(state, o);
     // in a friend's party only the host searches: a search here would be a game of this career alone, with a bot
     const fp = friendParty();
@@ -5050,6 +5058,8 @@ module.exports = function activate(ctx) {
       const rtBlock = safe("ranked-tournaments lock", () => ctx.services.get("ranked-tournaments").isRegisteredBlockingQueue(state), null);
       if (rtBlock) return { ok: false, error: "tournReg", message: rtBlock.message };
     }
+    const closed = eventBlock(state);
+    if (closed) return closed;
     const s = CO().svc();
     const m = Number(q && q.mode);
     return { ok: !!(s && typeof s.queueEnter === "function" && s.queueEnter(m >= 1 && m <= 3 ? m : 2)) };

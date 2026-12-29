@@ -4,7 +4,7 @@
 /**
  * Mutators for fun matches (main process).
  *
- * Chosen in this plugin's settings, off by default. They only ever apply to Kick Off, to a showmatch and to a tournament
+ * Chosen in this plugin's settings, off by default. They only ever apply to Kick Off, to a showmatch, to a creator's challenge (which brings its own) and to a tournament
  * the user hosts (rules.js, kindOf); ranked, 6Mans, the RLCS and every other match of the career never see them.
  *
  *  - When a match starts, its set is written on the fixture (fx.rlcMutators) and stays for the whole series, whatever is
@@ -61,7 +61,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
       return null;
     }
     if ((fx.games || []).length) return R.setOf(fx);
-    const set = kind === "cup" ? R.clean(fx.rlcEvent.mutators) : chosen(kind);
+    const set = kind === "challenge" ? R.clean(fx.rlcChallenge.set) : kind === "cup" ? R.clean(fx.rlcEvent.mutators) : chosen(kind);
     unstamp(fx);
     if (!set) return null;
     fx.rlcMutators = set;

@@ -118,11 +118,13 @@ const minutesOf = (/** @type {any} */ set) => Number((clean(set) || {}).minutes)
  * Which kind of fun match a fixture is, or null: everything else is played by the normal rules, whatever is chosen.
  * A list of what may, never of what may not: a new kind of match is a serious one until somebody writes it here.
  * @param {any} state @param {any} fx
- * @returns {"kickoff"|"show"|"cup"|null}
+ * @returns {"kickoff"|"show"|"cup"|"challenge"|null}
  */
 function kindOf(state, fx) {
   if (!state || !fx || typeof fx !== "object") return null;
   if (fx.rlcRanked || fx.rlcSixMans || fx.rlcTrial || fx.rlcRoadCup || fx.duelId != null || fx.wcId != null || fx.eventId != null) return null;
+  // a creator's challenge brings the rules of its video along (creator-challenges)
+  if (fx.rlcChallenge) return clean(fx.rlcChallenge.set) ? "challenge" : null;
   if (fx.rlcShow) return "show";
   const ev = fx.rlcEvent;
   if (ev && typeof ev === "object") return ev.owner === "tournaments" && !ev.official && clean(ev.mutators) ? "cup" : null;

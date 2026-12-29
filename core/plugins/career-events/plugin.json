@@ -1,0 +1,40 @@
+{
+  "id": "career-events",
+  "name": "Career events",
+  "title": { "de": "Ereignisse", "en": "Events" },
+  "version": "1.0.0",
+  "description": {
+    "de": "Ab und zu passiert etwas neben den Matches: eine dubiose Nachricht, ein Stromausfall, Streit nach einer Klatsche. Du entscheidest, und die Folgen spürst du wirklich: beim Geld, in Ranked, in der Aufstellung und im Team.",
+    "en": "Now and then something happens beside the matches: a dodgy message, a power cut, a row after a heavy loss. You decide, and you really feel what follows: in your money, in ranked, in the line-up and in the team."
+  },
+  "features": [
+    { "de": "Gefälschte Nachrichten mit fast richtigem Namen: wer hereinfällt, steht ohne PC da", "en": "Fake messages with an almost right name: fall for one and you are without a PC" },
+    { "de": "Mitspieler fallen aus, streiten oder haben schlechtes Internet, und du entscheidest", "en": "Team-mates drop out, argue or have bad internet, and you decide" },
+    { "de": "Verbotene Angebote bringen Geld und eine mögliche Ranked-Sperre", "en": "Forbidden offers bring money and a possible ranked ban" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["career-events"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "often",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "label": { "de": "Ereignisse neben den Matches", "en": "Events beside the matches" },
+      "description": { "de": "Wie oft etwas passiert, bei dem du entscheiden musst.", "en": "How often something happens that you have to decide on." },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    }
+  ]
+}

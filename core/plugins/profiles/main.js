@@ -30,6 +30,15 @@ module.exports = function activate(ctx) {
         )
       : null;
 
+  // The game's club page shows what each player would ask for in its old money ("$159K"), not what he is paid ("$4.9K / wk",
+  // as his own page says). Nothing else reads that list.
+  if (ctx.hooks.has("main:snapshot"))
+    ctx.hooks.after("main:snapshot", (snap) => {
+      safe("wages", () => snap && snap.wages && H.realWages(snap.wages, (ctx.game.state() || {}).players), null);
+      return snap;
+    });
+  else ctx.log.warn("main:snapshot not found: the club page keeps the game's own wages");
+
   ctx.events.on("game:career-loaded", ({ state }) => tick(state));
   ctx.events.on("game:day-advanced", ({ state }) => tick(state));
 

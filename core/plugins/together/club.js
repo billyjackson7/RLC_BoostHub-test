@@ -182,11 +182,12 @@ function finish(/** @type {any} */ bk, /** @type {any} */ t) {
   const share = clamp(total(t) / Math.max(1, t.goal), 0, 1);
   t.phase = "done";
   const there = [...t.in, ...t.squad];
-  const up = share >= 0.25 ? closerAll(bk, there, 1.5 + 2.5 * share + (t.in.length > 1 ? 1 : 0)) : [];
+  const closer = share >= 0.25 ? round1(1.5 + 2.5 * share + (t.in.length > 1 ? 1 : 0)) : 0;
+  const up = closer ? closerAll(bk, there, closer) : [];
   const best = Object.entries(t.got).filter(([id]) => t.in.includes(Number(id))).sort((a, b) => Number(b[1]) - Number(a[1]))[0];
   // together is worth more than alone: up to 40 XP on top, more with every friend on the pitch
   const xp = Math.round(share * Math.min(40, 14 + 9 * (t.in.length - 1) + 2 * t.squad.length));
-  const r = { share: round1(share * 10) / 10, xp, mvp: best && t.in.length > 1 ? Number(best[0]) : null, up };
+  const r = { share: round1(share * 10) / 10, xp, mvp: best && t.in.length > 1 ? Number(best[0]) : null, up, closer };
   t.result = r;
   bk.trained[t.team] = t.date;
   tell(bk, { date: t.date, kind: "training", who: [...t.in, ...t.squad], team: t.team, data: { focus: t.focus, share: r.share } });

@@ -392,4 +392,14 @@ function moves(state, data, q = {}, opts = {}) {
   };
 }
 
-module.exports = { moves, defaults, isCareer, clubNow, sync, keepPast, transfer, record, movesOf, clubOn, player, team, FREE, RETIRED, MAX_MOVES };
+/** what everybody in the list is really paid a week, in place; who is paid nothing (yet) keeps no number @param {Record<string, any>} wages @param {any[]} players */
+function realWages(wages, players) {
+  for (const p of players || []) {
+    if (!p || !(p.id in wages)) continue;
+    if (Number(p.wage) > 0) wages[p.id] = Number(p.wage);
+    else delete wages[p.id];
+  }
+  return wages;
+}
+
+module.exports = { realWages, moves, defaults, isCareer, clubNow, sync, keepPast, transfer, record, movesOf, clubOn, player, team, FREE, RETIRED, MAX_MOVES };

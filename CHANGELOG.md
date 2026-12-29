@@ -1843,6 +1843,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Road to Pro:** the RLCS Open is played on two weekends, and scouts disagree about you until they have seen enough.
 - Each part can be switched off under Settings, Plugins. How often your player posts on Y by himself is a setting too.
 
+**New: challenge videos with creators** (Will, issue 139)
+- **Real Rocket League creators invite you to a match with special rules:** the floor is lava, a giant ball, pinball, a demo hunt, Rumble and more. The rules are really on in Rocket League.
+- **You promise one to three tasks,** and they are measured in your match: goals, saves, demos, time in the air. More tasks bring more followers. From 100,000 followers on you also get a fee.
+- **Keep your word and they ask again.** Say yes and do not come, and the creator is disappointed. Without Rocket League you can simulate the match.
+
+**New: events you have to decide on** (Will, issue 145)
+- **A message with a file, from a name that is almost right:** if you fall for a fake, your PC is gone. No ranked and less training until you buy a new one or have it repaired.
+- **Forbidden offers, team-mates who drop out, bad internet before a series, a row after a heavy loss, clips that go around, a storm that hits other teams.** What you choose changes money, followers, the line-up, how strong somebody plays and what they think of you. Managers get their own.
+- Under Career → Events. How often it happens is a setting, and so is "Off".
+
 **New: the classic menu is back, outside the game**
 - **Settings → Rocket League → Where the menu runs → Classic menu.** The earlier menu with its cards, in its own window. In Rocket League you still choose between Standard and Broadcast.
 - Drops can be opened there too. "Career with friends" takes you to the new menu.
@@ -1853,6 +1863,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **A new rank gets its moment** after the match, and the menu shows the title you wear.
 - **Away colours:** with club colours on, your car no longer looks like the other team.
 - **Career together:** your own social life keeps up with matches played on your friend's PC.
+- **Both line-ups before a match,** without a button in between (mafe, issue 184).
 - A switch for the legendary teams.
 - **A switch for the menu's animations** (Settings → Rocket League), for slow PCs: everything is there at once and looks the same.
 
@@ -1861,12 +1872,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 - The original bots write in the quick chat.
 - Black logos are easy to see in the menu.
 - In the Broadcast menu the tabs at the top work from every page.
+- **A club's page shows what its players are really paid,** the same as their own pages. It said $159K a week for somebody who earns $4.9K (issue 189).
+- **The team training says what the numbers are** and what came of it: points, extra XP and chemistry (poggerinho, issue 190).
 - In a friend's world your club and overall are up to date.
 - Rocket League is left alone when you are in it already. This should end the tabbing out at the countdown: tell us if it still happens.
 
 **Good to know**
 - If you play together, everybody needs this version.
-- The new career parts are in English, German and Russian. French, Polish and Portuguese follow.
+- The career parts by slipz are in English, German and Russian. French, Polish and Portuguese follow.
 
 ---
 

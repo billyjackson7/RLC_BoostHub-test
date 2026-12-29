@@ -412,8 +412,10 @@ module.exports = function activate(ctx) {
       const squad = [...tr.in, ...open, ...tr.squad];
       const people = h("div", { class: "tg-faces big" }, squad.map((id, i) => {
         const p = byId(id);
-        return h("div", { style: { "--i": i }, class: tr.in.includes(id) ? "human" : "" }, face(p, 104, tr.in.includes(id) ? "here" : open.includes(id) ? "off" : ""), h("b", null, p.name), h("small", { "data-got": String(id) }, tr.phase !== "call" ? String(Math.round(tr.got[id] || 0)) : ""));
+        return h("div", { style: { "--i": i }, class: tr.in.includes(id) ? "human" : "" }, face(p, 104, tr.in.includes(id) ? "here" : open.includes(id) ? "off" : ""), h("b", null, p.name), h("small", { "data-got": String(id) }, tr.phase !== "call" ? String(Math.round(tr.got[id] || 0)) : ""), tr.phase !== "call" ? h("small", { class: "w" }, t(L("Punkte", "points"))) : null);
       }));
+      // what the numbers are: nobody could tell (poggerinho, issue 190)
+      const about = ig.panel(null, ig.line(t(tr.phase === "done" ? L("Punkte: so viel hat jeder zu eurem Ziel beigetragen ({a} von {b}).", "Points: how much everybody added to your goal ({a} of {b}).") : L("Punkte: so viel hat jeder schon zu eurem Ziel beigetragen. Ihr braucht zusammen {b}.", "Points: how much everybody has added to your goal so far. Together you need {b}."), { a: Math.round(tr.sum || 0), b: Math.round(tr.goal || 0) }), "dim"));
       const goal = h("div", { class: "g-panel g-glass tg-goal" }, h("span", { class: "g-k" }, t(tr.phase === "done" ? L("Geschafft", "Done") : L("Euer Ziel", "Your goal"))), h("div", { class: "tg-pct" }, runTo("goal", pct((tr.sum || 0) / Math.max(1, tr.goal || 1))), h("em", null, "%")), h("i", { class: "g-track", style: { "--p": pct((tr.sum || 0) / Math.max(1, tr.goal || 1)) } }, h("i")));
       if (tr.phase === "call") {
         const n = left(tr.until);
@@ -425,7 +427,7 @@ module.exports = function activate(ctx) {
       }
       if (tr.phase === "on")
         return {
-          left: { title: L("Dabei", "In it"), nodes: people },
+          left: { title: L("Dabei", "In it"), nodes: [people, about] },
           right: { nodes: [goal, tr.in.includes(v.me) ? drill(v, tr) : ig.btn2("train/late", "check", L("Noch mitmachen", "Join in"), () => T().do({ what: "come", yes: true }))] },
           bar: tr.by === v.me || tr.in.length === 1
             ? { say: [t(L("Drills zählen auch mit", "Drills count too"))], cta: { key: "train/end", icon: "check", title: L("Training beenden", "End training"), run: () => T().do({ what: "end" }) }, more: [ig.btn2("train/pitch", "play", L("Auf den Platz", "On the pitch"), () => pitch(tr))] }
@@ -434,9 +436,9 @@ module.exports = function activate(ctx) {
       const r = tr.result || {};
       const up = (r.up || []).filter((x) => x.a === v.me || x.b === v.me);
       return {
-        left: { title: r.mvp ? t(L("Trainingsbester: {n}", "Best in training: {n}"), { n: byId(r.mvp).name }) : L("Starke Einheit", "Strong session"), nodes: people },
-        right: { nodes: [goal, h("div", { class: "g-panel g-glass" }, ig.kv([[L("Extra-XP für alle", "Extra XP for everybody"), "+" + (r.xp || 0), "good"], ...up.map((x) => [byId(x.a === v.me ? x.b : x.a).name, t(LEVEL[x.level]), "good"])]))] },
-        bar: { say: [t(L("Ihr kennt euch wieder ein Stück besser", "You know each other a little better"))], cta: { key: "train/ok", icon: "forward", title: L("Weiter", "Continue"), first: true, run: () => ig.leaveOver() } },
+        left: { title: r.mvp ? t(L("Trainingsbester: {n}", "Best in training: {n}"), { n: byId(r.mvp).name }) : L("Starke Einheit", "Strong session"), nodes: [people, about] },
+        right: { nodes: [goal, h("div", { class: "g-panel g-glass" }, ig.kv([[L("Extra-XP für alle", "Extra XP for everybody"), "+" + (r.xp || 0), "good"], r.closer ? [L("Zusammenspiel mit allen, die da waren", "Chemistry with everybody who came"), "+" + r.closer, "good"] : null, ...up.map((x) => [byId(x.a === v.me ? x.b : x.a).name, t(LEVEL[x.level]), "good"])].filter(Boolean)), ig.line(t(r.closer ? L("Ihr kennt euch wieder ein Stück besser.", "You know each other a little better.") : L("Zu wenig für mehr Zusammenspiel: dafür braucht ihr mindestens 25 % vom Ziel.", "Not enough for more chemistry: that takes at least 25% of the goal.")), "dim"))] },
+        bar: { say: [t(L("Training", "Training")), h("strong", null, pct(r.share || 0) + " %")], cta: { key: "train/ok", icon: "forward", title: L("Weiter", "Continue"), first: true, run: () => ig.leaveOver() } },
       };
     },
   });
