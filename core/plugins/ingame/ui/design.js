@@ -9,6 +9,11 @@ module.exports = function activate(ctx) {
   if (!ig) return;
   const { h, L, t } = ig;
 
+  // "Animations in the menu": off, everything stands where it ends up (css/look.css)
+  const still = () => document.documentElement.classList.toggle("ig-still", ctx.settings.get("motion") === false);
+  ctx.events.on("settings:changed", still);
+  still();
+
   /** @param {string} to the value of the setting */
   ig.toDesign = async (to) => {
     const s = await ctx.invoke("design").catch(() => null);

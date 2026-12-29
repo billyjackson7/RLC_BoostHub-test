@@ -271,23 +271,26 @@ test("asked once: who chose in the settings before is not asked, and a hub for a
 /** the page's part with stand-ins; returns what it did and the open question */
 async function pageSide(o = {}) {
   const did = [];
+  const hear = {};
+  const marks = new Set();
+  const page = { documentElement: { classList: { toggle: (c, on) => void (on ? marks.add(c) : marks.delete(c)) } } };
   let open = null;
   const said = o.said || [{ ask: true, busy: false }];
   const h = (tag, props, ...kids) => ({ tag, props: props || {}, kids: kids.flat(9) });
   const shell = { overlays: { open: !!o.window }, activeTab: () => null };
   const ig = { h, L: (de, en) => ({ de, en }), t: (x) => x.en || x, career: () => o.career || null, state: { front: "title", window: false }, screens: new Map(), sync: () => did.push("sync") };
   const ctx = {
-    ig, id: "ingame", log: { warn: (...a) => did.push("warn " + a.join(" ")) }, focus: { modals: [], current: null }, input: {}, settings: {}, asset: (f) => f,
+    ig, id: "ingame", log: { warn: (...a) => did.push("warn " + a.join(" ")) }, focus: { modals: [], current: null }, input: {}, settings: { get: () => o.motion }, events: { on: (n, fn) => (hear[n] = fn) }, asset: (f) => f,
     invoke: async (a, p) => (did.push(p ? a + " " + p.design : a), a === "design.ask" ? (said.length > 1 ? said.shift() : said[0]) : {}),
     ui: { overlay: (d) => { const body = { append: (...x) => (body.all = x) }; d.render(body); open = { d, body, el: { addEventListener() {} }, close: (v) => d.onClose(v) }; did.push("question"); return open; } },
   };
   const RLC = { shell, invoke: async () => o.there || ["standard", "broadcast"] };
   const m = { exports: {} };
-  new Function("module", "exports", "ctx", "RLC", read("ui/design.js"))(m, m.exports, ctx, RLC);
+  new Function("module", "exports", "ctx", "RLC", "document", read("ui/design.js"))(m, m.exports, ctx, RLC, page);
   m.exports(ctx);
   const first = ig.asking;
   await pause(20);
-  return { did, ig, first, shell, question: () => open };
+  return { did, ig, first, shell, question: () => open, marks, change: (v) => ((o.motion = v), hear["settings:changed"]()) };
 }
 
 test("the question: standard first and selected, both with a picture, one line where to change it; back is the standard", async () => {
@@ -358,3 +361,12 @@ function tools() {
   const at = src.indexOf("const clamp ="), end = src.indexOf("const tools =");
   return new Function(src.slice(at, end) + "\nreturn { toHsl, toRgb, clamp };")();
 }
+
+test("animations off: the page is marked, at the start and as soon as it is switched", async () => {
+  const x = await pageSide({ motion: true });
+  assert.equal(x.marks.has("ig-still"), false);
+  x.change(false);
+  assert.equal(x.marks.has("ig-still"), true);
+  assert.equal((await pageSide({ motion: false })).marks.has("ig-still"), true);
+  assert.match(read("css/look.css"), /html\.ig-still[^{]*\{ animation: none !important; transition: none !important; \}/);
+});
