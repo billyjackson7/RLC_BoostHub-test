@@ -111,6 +111,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
     // a cup of Road to Pro: the clubs of the fixture only stand in for the two teams
     if (f.rlcRoadCup) return { opp: f.rlcRoadCup.oppTeam || null, event: f.rlcRoadCup.eventTitle || null };
     // ranked and 6Mans: the club on the other side is a stand-in, nobody played against it
+    if (f.rlcSide) return { opp: f.rlcSide.opp || null, event: f.rlcSide.event || null };
     if (f.rlcRanked || f.rlcSixMans) return {};
     if (f.rlcShow) return { opp: (playerOf(state, f.rlcShow.pid) || {}).name || null, event: null };
     // (the user may play for his country, too)

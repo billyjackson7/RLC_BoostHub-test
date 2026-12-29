@@ -861,6 +861,7 @@ module.exports = function bakkes(ctx, api) {
     if (ranked) title = `Ranked ${Number(fx.teamSize) || 2}v${Number(fx.teamSize) || 2}`;
     else if (sixMans) title = `RL6Mans · Rank ${fx.rlcSixMans.rank || "C"}`;
     else if (roadCup) title = String(fx.rlcRoadCup.eventTitle || (fx.rlcRoadCup.tier === "G" ? "Community Tournament" : `${fx.rlcRoadCup.tier}-Tier Cup`)).slice(0, 60);
+    else if (fx && fx.rlcSide) title = String(fx.rlcSide.event || "").slice(0, 60);
     else if (show) title = "Showmatch 1v1";
     else if (ev) title = String(ev.name || ev.short || "").slice(0, 60);
     else if (fx && fx.kickoff) title = "Kick Off";
@@ -914,6 +915,8 @@ module.exports = function bakkes(ctx, api) {
       const tierLabel = fx.rlcRoadCup.tier === "G" ? "COMMUNITY" : `${fx.rlcRoadCup.tier || "G"}-TIER`;
       p.sub = `${tierLabel} · ${String(fx.rlcRoadCup.stage || "BRACKET").toUpperCase()}`.slice(0, 60);
       p.tag = fx.rlcRoadCup.tier === "G" ? "CM" : String(fx.rlcRoadCup.tier || "G") + "T";
+    } else if (fx && fx.rlcSide) {
+      p.sub = [fx.rlcSide.event, fx.rlcSide.round].filter(Boolean).join(" · ").toUpperCase().slice(0, 60);
     } else if (mine && !ranked) {
       const season = Number(st.season) || 0;
       p.sub = [season ? `${de ? "Saison" : "Season"} ${season}` : "", String(mine.name || "")].filter(Boolean).join(" \u00b7 ").toUpperCase().slice(0, 60);

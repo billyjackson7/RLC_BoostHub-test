@@ -372,7 +372,7 @@ module.exports = function activate(ctx) {
                 ]),
                 um
                   ? ui.buttons(
-                      ui.button("ig-rt/play-rl", tr({ en: b.heatseeker ? "Play Heatseeker in RL" : "Play in Rocket League", ru: b.heatseeker ? "Играть Heatseeker в RL" : "Играть в Rocket League", de: "In Rocket League spielen" }), () => igAct(page, "play", { how: "rl" }, { en: "Launching match in Rocket League!", ru: "Запуск матча в Rocket League!", de: "Match startet!" }), "play"),
+                      ui.button("ig-rt/play-rl", tr({ en: "Play in RL", ru: "Играть в RL", de: "In Rocket League spielen" }), () => igAct(page, "play", { how: "rl" }, { en: "Launching match in Rocket League!", ru: "Запуск матча в Rocket League!", de: "Match startet!" }), "play"),
                       ui.button("ig-rt/play-sim", tr({ en: "Simulate Game", ru: "Симулировать игру", de: "Simulieren" }), () => igAct(page, "play", { how: "sim" }, { en: "Game simulated!", ru: "Игра симулирована!", de: "Spiel simuliert!" }), "forward")
                     )
                   : null,

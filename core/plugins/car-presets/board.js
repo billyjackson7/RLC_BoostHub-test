@@ -185,12 +185,22 @@ function profile(state, fixtureId, opts = {}) {
   const ranked = !!(fx && fx.rlcRanked);
   const sixMans = !!(fx && fx.rlcSixMans);
   const roadCup = !!(fx && fx.rlcRoadCup);
-  const out = { design: choose(opts.setting, ranked || sixMans ? "ranked" : roadCup ? "cup" : ev ? ev.kind : opts.kind, ev ? ev.international : undefined) };
+  // a match beside the season (a ranked tournament, a festival): its two teams have no club
+  const side = (fx && fx.rlcSide) || null;
+  const out = { design: choose(opts.setting, ranked || sixMans || side ? "ranked" : roadCup ? "cup" : ev ? ev.kind : opts.kind, ev ? ev.international : undefined) };
   if (design(opts.setting) === "ivory") out.ivory = true;
   if (Number.isFinite(id)) out.match = id;
   if (out.design === "off") {
     // our board draws nothing: "hubLine" says whether RL Career Hub's own score line stays (only for "hub")
     out.hubLine = design(opts.setting) === "hub";
+    return out;
+  }
+  if (side) {
+    const part = (name, tag, color, color2) => ({ name: String(name || tag).slice(0, 64), tag, color, color2 });
+    out.blue = part(side.my, "BLUE", "#2f6fe0", "#12305f");
+    out.orange = part(side.opp, "ORG", "#f08a24", "#6a3608");
+    out.event = String(side.event || "").slice(0, 60);
+    if (side.round) out.round = String(side.round).slice(0, 40);
     return out;
   }
   if (sixMans) {
@@ -356,6 +366,7 @@ function teamNames(state, fixtureId, opts = {}) {
   const fixtures = state && Array.isArray(state.fixtures) ? state.fixtures : [];
   const fx = Number.isFinite(id) ? fixtures.find((f) => f && f.id === id) : null;
   if (!fx || fx.rlcRanked || fx.rlcShow) return out;
+  if (fx.rlcSide) return { ...out, blue: String(fx.rlcSide.my || out.blue).slice(0, 32), orange: String(fx.rlcSide.opp || out.orange).slice(0, 32) };
   if (fx.rlcSixMans) {
     const sm = fx.rlcSixMans;
     return {

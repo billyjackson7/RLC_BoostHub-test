@@ -109,9 +109,9 @@ module.exports = function activate(ctx) {
     const myTeam = teamOf(state, teamId);
     const opponents = tObj({ de: "die Gegner", en: "the opponents" });
     if (!f) return { kind: "other", my: { name: (myTeam && myTeam.name) || user }, their: { name: opponents }, user, stakes: E.stakesOf({}) };
-    const kind = f.rlcRanked ? "ranked" : f.rlcShow ? "show" : f.rlcTrial ? "trial" : f.rlcSixMans ? "ranked" : f.rlcRoadCup ? "cup" : "club";
+    const kind = f.rlcRanked ? "ranked" : f.rlcShow ? "show" : f.rlcTrial ? "trial" : f.rlcSixMans ? "ranked" : f.rlcRoadCup || f.rlcSide ? "cup" : "club";
     const oppId = f.homeId === teamId ? f.awayId : f.awayId === teamId ? f.homeId : f.awayId;
-    const opp = f.rlcRoadCup && f.rlcRoadCup.realClubId == null ? null : f.rlcSixMans ? null : teamOf(state, oppId);
+    const opp = f.rlcRoadCup && f.rlcRoadCup.realClubId == null ? null : f.rlcSixMans || f.rlcSide ? null : teamOf(state, oppId);
     const ev = eventOf(state, f);
     const out = { kind, user, my: { name: (myTeam && myTeam.name) || user, id: teamId }, their: { name: (opp && opp.name) || opponents, id: opp ? oppId : null }, event: ev ? ev.name : null };
     // the series so far: a decider, a series point
@@ -150,6 +150,11 @@ module.exports = function activate(ctx) {
       out.their.name = rc.oppTeam || opponents;
       out.their.id = rc.realClubId ?? null;
       out.event = rc.eventTitle || out.event;
+    }
+    if (f.rlcSide) {
+      out.my.name = f.rlcSide.my || user;
+      out.their.name = f.rlcSide.opp || opponents;
+      out.event = f.rlcSide.event || out.event;
     }
     if (f.rlcSixMans) {
       const sm = f.rlcSixMans;

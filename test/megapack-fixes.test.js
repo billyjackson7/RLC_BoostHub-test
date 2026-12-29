@@ -179,3 +179,17 @@ test("a manager is a manager in every part, although the game keeps a hidden pla
     assert.equal(life.homeId, "house");
   })();
 });
+
+test("a tournament's or festival's teams have their own names on the scoreboard, not the clubs that stand in", () => {
+  const board = require("../core/plugins/car-presets/board");
+  const state = career();
+  state.events = [{ id: 5, name: "RLCS Open", kind: "open" }];
+  state.fixtures.push({ id: 77, kickoff: true, homeId: 10, awayId: 20, bestOf: 1, games: [], rlcSide: { event: "2v2 Heatseeker · Tournament", round: "Round of 32", my: "Testo's Squad", opp: "Backboard Dragons" } });
+  const p = board.profile(state, 77, { lang: "en" });
+  assert.deepEqual([p.blue.name, p.orange.name, p.event, p.round], ["Testo's Squad", "Backboard Dragons", "2v2 Heatseeker · Tournament", "Round of 32"]);
+  assert.equal(p.blue.logo, undefined, "no club's crest");
+  const n = board.teamNames(state, 77, { lang: "en" });
+  assert.deepEqual([n.blue, n.orange], ["Testo's Squad", "Backboard Dragons"]);
+  state.fixtures.push({ id: 78, homeId: 10, awayId: 20, bestOf: 1, games: [] });
+  assert.equal(board.teamNames(state, 78, { lang: "en" }).blue, "Midline", "a match of the season as ever");
+});

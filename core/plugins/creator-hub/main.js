@@ -997,6 +997,13 @@ module.exports = function activate(ctx) {
       out.stakes = S.stakesOf({ ranked: true, road, decider: out.decider });
       return out;
     }
+    if (f.rlcSide) {
+      const round = String(f.rlcSide.round || "").toLowerCase();
+      const stage = /quarter|viertel/.test(round) ? "quarter" : /semi|halb/.test(round) ? "semi" : /final/.test(round) ? "final" : round;
+      out.final = stage === "final";
+      out.stakes = S.stakesOf({ kind: "cup", stage, decider: out.decider });
+      return out;
+    }
     if (f.rlcRoadCup) {
       const round = String(f.rlcRoadCup.stage || "").toLowerCase();
       const stage = /quarter/.test(round) ? "quarter" : /semi/.test(round) ? "semi" : /final/.test(round) ? "final" : round;
