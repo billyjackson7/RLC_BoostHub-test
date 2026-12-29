@@ -755,7 +755,8 @@ test("bot-tuning: original bots with quick chat: a process beside the match talk
     return { exitCode: null, on() {}, unref() {}, kill() {} };
   };
   try {
-    assert.equal(kernel.settings.get("bot-tuning", "originalChat"), false, "off unless somebody wants it");
+    assert.equal(kernel.settings.get("bot-tuning", "originalChat"), true, "they write unless somebody switches it off (issue 174)");
+    set("originalChat", false);
     assert.equal(relayed(), true, "off: ranked's observer as before");
     await game.main.run("launchBotMatch()");
     assert.equal(calls.length, 0, "off: nothing is started");

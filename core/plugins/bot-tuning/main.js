@@ -1478,7 +1478,7 @@ module.exports = function activate(ctx) {
   let originalSaid = null;
 
   /**
-   * The original bots' quick chat (setting "originalChat", off): a process beside the bots watches the match and talks for
+   * The original bots' quick chat (setting "originalChat"): a process beside the bots watches the match and talks for
    * them (watch.js, relay/watcher.py). It then also keeps ranked's record of the match, so not even the marked opponent
    * has our relay in front (watchOnly).
    */
@@ -1531,7 +1531,11 @@ module.exports = function activate(ctx) {
         const toml = next(player, points, difficulty, slot, ...rest);
         try {
           const match = (ctx.game.state() || {}).pendingMatch;
-          if (originalSaid !== match) log.info("original bots: this match's bots play as RL Career Hub makes them");
+          if (originalSaid !== match) {
+            const c = originalCfg();
+            const why = ctx.settings.get("originalChat") !== true ? "switched off" : c.chatAmount === "off" ? "the amount is off" : !pythonExe() ? "no Python of the game found" : "";
+            log.info(`original bots: this match's bots play as RL Career Hub makes them${why ? `, no quick chat: ${why}` : ""}`);
+          }
           originalSaid = match;
           const cfg = originalCfg();
           if (watched(player, slot, cfg, difficulty)) return toml;

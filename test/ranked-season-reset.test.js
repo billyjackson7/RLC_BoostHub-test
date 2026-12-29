@@ -33,7 +33,7 @@ test("season reset, soft: the usual one is beta.30's, for everybody, and leaves 
         const [a, b] = [was[i][k], W.modeOf(r, off, m)];
         if (!a) return assert.equal(b, null);
         const mmr = beta30(a.mmr, m, top);
-        assert.deepEqual(b, { mmr, u: Math.max(a.u, 0.6), peak: mmr, prev: mmr, games: 0 });
+        assert.deepEqual(b, { mmr, u: Math.max(a.u, 0.6), peak: a.peak, prev: mmr, games: 0 });
       })
     );
     assert.equal(w.usual, undefined);
@@ -45,6 +45,26 @@ test("season reset, soft: the usual one is beta.30's, for everybody, and leaves 
   W.userSeasonEnd(u, 1, {}, 10, {}, true, "real");
   assert.equal(u.modes[2].mmr, beta30(1900, 2, "real"));
   assert.equal("was" in u.modes[2], false);
+});
+
+test("season reset, strong: everybody's peak stays, and an older save gets the last season's best back (issue 173)", () => {
+  const w = W.seedWorld({ seed: "peaks", size: "small", today: "2027-01-01", season: 1, pros, top: "real" });
+  const board = (world) => new Map(W.ladder(world, 2).map((e) => [e.key, e]));
+  const was = board(w);
+  W.seasonReset(w, 2, {}, { strong: true });
+  const now = board(w);
+  for (const [key, e] of was) assert.equal(now.get(key).peak, Math.max(e.peak, now.get(key).mmr), key);
+  assert.ok([...now.values()].some((e) => e.peak > e.mmr + 300));
+  const again = W.unpack(JSON.parse(JSON.stringify(W.pack(w))));
+  for (const [key, e] of board(again)) assert.equal(e.peak, now.get(key).peak, "and over the save");
+  // as the version before left it: every peak at the MMR after the reset
+  for (const r of Object.values(w.pros)) for (const m of R.MODES) if (W.modeOf(r, 0, m)) W.setMode(r, 0, m, { ...W.modeOf(r, 0, m), peak: 0 });
+  for (const r of w.rnd) for (const m of R.MODES) if (W.modeOf(r, W.RND_HEAD, m)) W.setMode(r, W.RND_HEAD, m, { ...W.modeOf(r, W.RND_HEAD, m), peak: 0 });
+  const old = JSON.parse(JSON.stringify(W.pack(w)));
+  delete old.best;
+  const back = board(W.unpack(old));
+  for (const [key, mmr] of w.hall[1][2]) assert.equal(back.get(key).peak, Math.max(mmr, back.get(key).mmr), key);
+  assert.equal(W.pack(W.unpack(old)).best, 1, "once");
 });
 
 test("season reset, strong: the rule per playlist, read from the rank table", () => {

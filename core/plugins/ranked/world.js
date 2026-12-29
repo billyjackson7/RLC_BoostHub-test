@@ -504,7 +504,7 @@ function pack(world) {
       enc(r[9], 1) +
       packModes(r, RND_HEAD)
   );
-  return { v: world.v, seed: world.seed, size: world.size, top: topOf(world.top), real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.usual ? { usual: world.usual } : {}), ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
+  return { v: world.v, best: 1, seed: world.seed, size: world.size, top: topOf(world.top), real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.usual ? { usual: world.usual } : {}), ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
 }
 
 /** the stored world back into rows */
@@ -525,7 +525,24 @@ function unpack(stored) {
     unpackModes(x.slice(21), row);
     world.rnd.push(row);
   }
+  if (!stored.best && world.usual) bestFromHall(world);
   return world;
+}
+
+/**
+ * A save from before peaks outlived the season (issue 173), with a strong reset behind it: the best of the last season
+ * get the MMR they ended it with back as their peak. Once: the save is marked (best) when it is written again.
+ */
+function bestFromHall(world) {
+  const last = Math.max(...Object.keys(world.hall || {}).map(Number));
+  const rnd = new Map(world.rnd.map((r) => ["r" + r[0], r]));
+  for (const mode of R.MODES)
+    for (const [key, mmr] of (world.hall && world.hall[last] && world.hall[last][mode]) || []) {
+      const r = rnd.get(key);
+      const row = r || world.pros[String(key).slice(1)];
+      const m = row && key !== "u" && modeOf(row, r ? RND_HEAD : 0, mode);
+      if (m && mmr > m.peak) setMode(row, r ? RND_HEAD : 0, mode, { ...m, peak: mmr });
+    }
 }
 
 /** the random as an object (traits only) */
@@ -987,7 +1004,7 @@ function rewardWin(u, tier, need) {
  * MMR; else the soft reset (R.softReset), or with opts.strong the strong one (R.strongReset): in 2v2 and 3v3 everybody
  * above R.resetFrom lands on the same MMR and plays his placement matches at once, so the new ladder has an order from
  * its first day on (R.placementGain and some luck). The user plays his own, and so do the people in opts.people (ids:
- * the co-op friends). Returns what an MMR of the old ladder was worth ({ [mode]: function }, only for a strong reset
+ * the co-op friends). A peak is the best of a career, as the user's own: it stays. Returns what an MMR of the old ladder was worth ({ [mode]: function }, only for a strong reset
  * after a season too short for the ladder to climb back).
  */
 function seasonReset(world, season, names, opts = {}) {
@@ -999,7 +1016,7 @@ function seasonReset(world, season, names, opts = {}) {
       const m = modeOf(row, off, mode);
       if (!m) continue;
       const mmr = opts.reset === false ? m.mmr : R.softReset(m.mmr, mode, world.top);
-      setMode(row, off, mode, { mmr, u: Math.max(m.u, R.RULES.uSeason), peak: mmr, prev: mmr, games: 0 });
+      setMode(row, off, mode, { mmr, u: Math.max(m.u, R.RULES.uSeason), peak: m.peak, prev: mmr, games: 0 });
     }
   };
   for (const row of Object.values(world.pros)) each(row, 0);
@@ -1026,7 +1043,7 @@ function strongSeason(world, season, people) {
         mmr = Math.round(mmr + gain + R.clamp(gauss(rand), -2, 2) * PLACED_LUCK);
         for (let k = 0; k < games; k++) u = R.afterGame(u);
       }
-      setMode(row, off, mode, { mmr, u, peak: mmr, prev: mmr, games });
+      setMode(row, off, mode, { mmr, u, peak: m.peak, prev: mmr, games });
     }
   };
   for (const [id, row] of Object.entries(world.pros)) each(row, 0, !!people && people.has(Number(id)));

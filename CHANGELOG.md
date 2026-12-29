@@ -9,6 +9,14 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Peaks stay after a season reset** (jalon, issue 173) *(tests pass; not seen in Rocket League yet)*
+- After a reset every other player's peak was set to the new MMR, so the leaderboards showed nobody's real best. A peak is the best of a career now, as yours always was.
+- Careers with a strong reset behind them get the MMR back with which the top 100 ended the last season (ranked 0.5.45).
+
+**The original bots write in the chat** (jalon, issue 174) *(tests pass; not seen in Rocket League yet)*
+- With "V1 to V3 as in the original" the quick chat had a switch of its own that was off, easy to miss. It is on by default now; how they play does not change. If you switched it off yourself, it stays off.
+- If nobody writes, the log says why (bot-tuning 0.5.14).
+
 **Eleven free designs for the Octane and the Fennec** *(tests pass; looked at on the Octane's shape outside the game; the Fennec and Rocket League itself not seen yet)*
 - **Six move:** Neon Rain (her hair changes colour, the rain lights up), Petalfall (light on the hummingbird, glitter in the paint), Red Storm (light runs over the golden dragon, its eyes glow), Katana (light along the blade, the red sun burns), Great Wave (the water flows), Oni (its eyes glow, flames behind the mask).
 - **Five stand still:** Vector, Raijin, Draft 55, Moonflower, Sakura Racing.
