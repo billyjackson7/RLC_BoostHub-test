@@ -942,6 +942,7 @@ module.exports = function activate(ctx) {
   }
 
   /** Play the current round's match (in Rocket League — Solo RLBot or Co-op Multiplayer!) */
+  let soloStartedAt = 0;
   function playRoundMatch(/** @type {any} */ state, /** @type {{ how?: "rl"|"sim" }} */ q = {}) {
     const d = data(state);
     const u = me(state);
@@ -1137,6 +1138,7 @@ module.exports = function activate(ctx) {
       uninstallLiveHooks();
     };
     try {
+      soloStartedAt = Date.now();
       const r = play(fid, false);
       if (r && typeof r.then === "function") {
         r.catch((e) => {
@@ -1662,6 +1664,8 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:snapshot", (/** @type {any} */ ev) => {
     const s = ev && ev.state;
     if (!s || s.kickoff || !ev.core || !enabled(s)) return;
+    // a cancelled match tells nobody: its open fixture would keep the day from ending. The bracket waits, it can be joined again
+    if (s.pendingMatch == null && !ctx.game.matchRunning() && Date.now() - soloStartedAt > 30000 && (s.fixtures || []).some((/** @type {any} */ f) => f && f.rlcTourney && !f.played)) purgeOrphanTourneyFixtures(s);
     const d = data(s);
     if (!d) return;
     const u = me(s);

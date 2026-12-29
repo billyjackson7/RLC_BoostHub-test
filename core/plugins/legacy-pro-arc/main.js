@@ -726,6 +726,7 @@ module.exports = function activate(ctx) {
     };
   }
 
+  let startedAt = 0;
   function playFestival(/** @type {any} */ state, /** @type {{ offerId?: string, decision?: "accept"|"decline", how?: "rl"|"sim" }} */ q = {}) {
     const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
@@ -758,6 +759,7 @@ module.exports = function activate(ctx) {
         return { ok: false, error: "no-rl", message: tr({ en: "Rocket League launcher is busy or unavailable — use Simulate.", ru: "Запуск Rocket League недоступен — используй Симуляцию.", de: "Rocket League nicht verfügbar – nutze Simulieren." }) };
       }
       uninstallFestHooks();
+      dropOpenFestival(state);
       const home = (state.teams || []).find((t) => t && t.id === (u.teamId >= 0 ? u.teamId : state.userTeamId)) || (state.teams || [])[0];
       const away = (state.teams || []).find((t) => t && t.id !== home?.id && !t.national && !t.duelSide) || home;
       if (!home) return { ok: false, error: "club" };
@@ -840,6 +842,7 @@ module.exports = function activate(ctx) {
       }
       festHooksOff = offs;
       try {
+        startedAt = Date.now();
         const pr = play(fid, false);
         if (pr && typeof pr.then === "function") pr.catch(() => { state.fixtures = state.fixtures.filter((x) => x && x.id !== fid); uninstallFestHooks(); });
       } catch {
@@ -1176,6 +1179,13 @@ module.exports = function activate(ctx) {
     state.fixtures = state.fixtures.filter((/** @type {any} */ f) => !(f && f.rlcFestival && !f.played));
     uninstallFestHooks();
   };
+  /**
+   * A match that was cancelled tells nobody: an open fixture of today would keep the day from ending. So it goes as soon as
+   * the hub is seen without a running match (not in the first moments, while the match is only being started).
+   */
+  const sweepFestival = (/** @type {any} */ state) => {
+    if (state && state.pendingMatch == null && !ctx.game.matchRunning() && Date.now() - startedAt > 30000 && !(state.fixtures || []).some((/** @type {any} */ f) => f && f.rlcFestival && !f.played && (f.games || []).length)) dropOpenFestival(state); // (between two games of a series nothing runs either)
+  };
   ctx.events.on("game:career-loaded", (/** @type {any} */ ev) => dropOpenFestival(ev?.state || ctx.game.state()));
   ctx.events.on("game:match-finished", (/** @type {any} */ ev) => {
     if (ev && ev.ok === false) return dropOpenFestival(ev.state || ctx.game.state());
@@ -1288,7 +1298,7 @@ module.exports = function activate(ctx) {
       lastDanceGate: ldGate,
       unretirementOffer: d.unretirementOffer,
     };
-  });
+  }, { duringMatch: true });
   const SAVES = { saves: true };
   ctx.actions.register("hypeStep", (q) => advanceHypeStep(ctx.game.state(), q?.style, q || {}), SAVES);
   ctx.actions.register("guarantee", (q) => makeGuarantee(ctx.game.state(), q?.id), SAVES);
@@ -1303,6 +1313,7 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:snapshot", (/** @type {any} */ ev) => {
     const s = ev && ev.state;
     if (!s || s.kickoff || !ev.core) return;
+    sweepFestival(s);
     const d = data(s);
     const lifeAlerts = (d?.school?.examActive ? 1 : 0) + (d?.festivalInvite?.status === "pending" ? 1 : 0) + (d?.unretirementOffer ? 1 : 0);
     ev.core.plugins["legacy-pro-arc"] = {

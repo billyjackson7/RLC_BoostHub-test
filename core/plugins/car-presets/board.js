@@ -342,7 +342,8 @@ function profile(state, fixtureId, opts = {}) {
     };
   }
   const eventName = eventNameOf(state, fx, ev, lang);
-  if (eventName) out.event = eventName.slice(0, 60);
+  if (fx && fx.rlcOpsScrim) out.event = "Scrim";
+  else if (eventName) out.event = eventName.slice(0, 60);
   // (an event with a format of its own calls its Swiss stage "group" as well: plugin event-formats)
   const now = fx && fx.stage === "group" && ev && Array.isArray(ev.stages) ? ev.stages[ev.at] : null;
   const stage = fx && STAGES[now && now.t === "swiss" ? "swiss" : fx.stage];

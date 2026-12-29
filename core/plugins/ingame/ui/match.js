@@ -287,7 +287,7 @@ module.exports = function activate(ctx) {
         line: [h("b", null, "OVR " + seen(p)), " • ", h("em", { class: p.form > 0 ? "g-up" : p.form < 0 ? "g-down" : "" }, t(L("Form {n}", "Form {n}"), { n: sign(p.form) }))],
         foot: side,
       });
-      const event = side ? side.event : f.kickoff ? "Kick Off" : safe(() => ctx.game.get("eventById")(f.eventId).name, "") || (f.rlcEvent && f.rlcEvent.name) || t(L("Match", "Match"));
+      const event = side ? side.event : f.rlcOpsScrim ? "Scrim" : f.kickoff ? "Kick Off" : safe(() => ctx.game.get("eventById")(f.eventId).name, "") || (f.rlcEvent && f.rlcEvent.name) || t(L("Match", "Match"));
       const wins = mineFirst(f.homeWins || 0, f.awayWins || 0, away);
       const live = status().phase === "inmatch";
       const bar = ig.versusLoad(t(live ? L("Live in Rocket League", "Live in Rocket League") : L("Rocket League lädt", "Loading the match")));

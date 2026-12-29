@@ -623,6 +623,7 @@ module.exports = function activate(ctx) {
     return { ok: true, ...entry };
   }
 
+  let startedAt = 0;
   function playScrim(/** @type {any} */ state, /** @type {{ how?: "rl"|"sim" }} */ q = {}) {
     const d = data(state);
     const u = me(state);
@@ -638,6 +639,7 @@ module.exports = function activate(ctx) {
         return { ok: false, error: "no-rl", message: tr({ en: "Rocket League launcher is busy or unavailable — use Simulate.", ru: "Запуск Rocket League недоступен — используй Симуляцию.", de: "Rocket League nicht verfügbar." }) };
       }
       uninstallScrimHooks();
+      dropOpenScrim(state);
       const myTeamId = u.teamId >= 0 ? u.teamId : (state.teams || [])[0]?.id;
       const oppTeam = (state.teams || []).find((t) => t && t.id === sc.oppTeamId);
       if (myTeamId == null || !oppTeam) return { ok: false, error: "club" };
@@ -694,6 +696,7 @@ module.exports = function activate(ctx) {
         ];
       }
       try {
+        startedAt = Date.now();
         const pr = play(fid, false);
         if (pr && typeof pr.then === "function") pr.catch(() => { state.fixtures = state.fixtures.filter((x) => x && x.id !== fid); uninstallScrimHooks(); });
       } catch {
@@ -1082,6 +1085,13 @@ module.exports = function activate(ctx) {
     state.fixtures = state.fixtures.filter((/** @type {any} */ f) => !(f && f.rlcOpsScrim && !f.played));
     uninstallScrimHooks();
   };
+  /**
+   * A match that was cancelled tells nobody: an open fixture of today would keep the day from ending. So it goes as soon as
+   * the hub is seen without a running match (not in the first moments, while the match is only being started).
+   */
+  const sweepScrim = (/** @type {any} */ state) => {
+    if (state && state.pendingMatch == null && !ctx.game.matchRunning() && Date.now() - startedAt > 30000 && !(state.fixtures || []).some((/** @type {any} */ f) => f && f.rlcOpsScrim && !f.played && (f.games || []).length)) dropOpenScrim(state); // (between two games of a series nothing runs either)
+  };
   ctx.events.on("game:career-loaded", (/** @type {any} */ ev) => dropOpenScrim(ev?.state || ctx.game.state()));
   ctx.events.on("game:match-finished", (/** @type {any} */ ev) => {
     if (ev && ev.ok === false) return dropOpenScrim(ev.state || ctx.game.state());
@@ -1189,7 +1199,7 @@ module.exports = function activate(ctx) {
       activeHouseEvent: hasProClub(s) ? d.activeHouseEvent : null,
       secretTryout: d.secretTryout,
     };
-  });
+  }, { duringMatch: true });
   const SAVES = { saves: true };
   ctx.actions.register("pitstop", (q) => applyPitStopDirective(ctx.game.state(), q?.directive), { duringMatch: true, saves: true });
   ctx.actions.register("clauses", (q) => negotiateClauses(ctx.game.state(), q || {}), SAVES);
@@ -1209,6 +1219,7 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:snapshot", (/** @type {any} */ ev) => {
     const s = ev && ev.state;
     if (!s || s.kickoff || !ev.core) return;
+    sweepScrim(s);
     const d = data(s);
     const era = peekEra(s);
     const urgent = d?.urgentOffer && d.urgentOffer.status === "open" ? 1 : 0;

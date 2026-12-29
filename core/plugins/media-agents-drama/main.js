@@ -1265,7 +1265,7 @@ module.exports = function activate(ctx) {
       merchHistory: d.merchHistory,
       friends: squadOf(s, true).map((/** @type {any} */ x) => ({ id: x.id, name: x.name })),
     };
-  });
+  }, { duringMatch: true });
 
   const SAVES = { saves: true };
   ctx.actions.register("switchAgent", (q) => switchAgent(ctx.game.state(), q?.agentId), SAVES);

@@ -193,3 +193,20 @@ test("a tournament's or festival's teams have their own names on the scoreboard,
   state.fixtures.push({ id: 78, homeId: 10, awayId: 20, bestOf: 1, games: [] });
   assert.equal(board.teamNames(state, 78, { lang: "en" }).blue, "Midline", "a match of the season as ever");
 });
+
+test("a cancelled scrim or festival does not stay in the calendar; one between two games of its series does", () => {
+  const state = career();
+  const kernel = boot(state, ["career-sync", "pro-circuit-ops", "legacy-pro-arc", "titles", "ranked", "lifestyle-plus", "ranked-tournaments"]);
+  const open = (more) => ({ id: state.nextId++, kickoff: true, homeId: 10, awayId: 20, date: state.currentDate, played: false, games: [], ...more });
+  const look = () => kernel.events.emit("game:snapshot", { state, core: { plugins: {} } });
+  state.fixtures.push(open({ rlcOpsScrim: { done: false } }), open({ rlcFestival: { done: false } }), open({ rlcTourney: { done: false } }));
+  state.pendingMatch = state.fixtures[0].id;
+  look();
+  assert.equal(state.fixtures.length, 3, "a match runs");
+  state.pendingMatch = null;
+  look();
+  assert.equal(state.fixtures.length, 0);
+  state.fixtures.push(open({ rlcOpsScrim: { done: false }, games: [{ homeGoals: 2, awayGoals: 1 }] }));
+  look();
+  assert.equal(state.fixtures.length, 1);
+});

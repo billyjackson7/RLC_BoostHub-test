@@ -1000,7 +1000,7 @@ module.exports = function activate(ctx) {
       },
       museum: trophyRoomView(s),
     };
-  });
+  }, { duringMatch: true });
   const SAVES = { saves: true };
   ctx.actions.register("host", (q) => hostEvent(ctx.game.state(), q || {}), SAVES);
   ctx.actions.register("eventDilemma", (q) => resolveEventDilemma(ctx.game.state(), q?.choiceId), SAVES);

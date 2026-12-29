@@ -582,7 +582,7 @@ module.exports = function activate(ctx) {
       dailyRankedCap: d?.dailyRankedCap || null,
       squadSync,
     };
-  });
+  }, { duringMatch: true });
 
   ctx.events.on("game:snapshot", (/** @type {any} */ ev) => {
     const s = ev && ev.state;

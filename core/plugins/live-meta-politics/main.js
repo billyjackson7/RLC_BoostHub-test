@@ -1116,7 +1116,7 @@ module.exports = function activate(ctx) {
       paBills: M.PA_BILLS,
       paEligible: !!(isMgr || (u && (Number(u.rating) >= 85 || Number(s.season) >= 3))),
     };
-  });
+  }, { duringMatch: true });
   const SAVES = { saves: true };
   ctx.actions.register("timeout", () => callTacticalTimeout(ctx.game.state()), { duringMatch: true, saves: true });
   ctx.actions.register("allStarCampaign", () => runAllStarCampaign(ctx.game.state()), SAVES);
