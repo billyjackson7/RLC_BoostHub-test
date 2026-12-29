@@ -129,7 +129,7 @@ module.exports = function activate(ctx) {
       "button",
       { class: "g-row cr-dial", "data-focus-key": key, disabled: el.disabled || null, onclick: () => step(1) },
       h("span", { class: "g-txt" }, h("b", null, nameOf(el))),
-      h("span", { class: "cr-set" }, h("i", { class: "l", onclick: (e) => (e.stopPropagation(), step(-1)) }), shown, h("i", { onclick: (e) => (e.stopPropagation(), step(1)) }))
+      h("span", { class: "cr-set turns", onclick: ig.halves(step) }, h("i", { class: "l" }), shown, h("i"))
     );
     /** @type {any} */ (row).igStep = step;
     return row;

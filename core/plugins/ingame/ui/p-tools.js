@@ -108,7 +108,7 @@ module.exports = function activate(ctx) {
     if (x.type === "go") return chevron();
     if (x.type === "switch") return h("i", { class: ["s-switch", x.value && "on"] });
     if (x.type === "text") return h("span", { class: "s-pick" }, h("b", null, shown(x)), h("i", { class: "r" }));
-    const arrows = (...c) => h("span", { class: "s-pick tl-val" }, h("i", { class: "l" }), c, h("i", { class: "r" }));
+    const arrows = (...c) => h("span", { class: "s-pick tl-val turns", onclick: ig.halves((n) => step(x, n), true) }, h("i", { class: "l" }), c, h("i", { class: "r" }));
     if (x.type === "color") return arrows(swatch(x.value), h("b", { class: "tl-n" }, shown(x)));
     return x.type === "num" && !x.amount ? arrows(ig.track(share(x)), h("b", { class: "tl-n" }, shown(x))) : arrows(h("b", null, shown(x)));
   }

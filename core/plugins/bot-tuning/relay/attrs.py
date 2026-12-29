@@ -26,7 +26,7 @@ def clamp(v, lo, hi):
 class Style:
     """The six offsets of one player, and what the rules make of them."""
 
-    __slots__ = KEYS + ("push", "cover", "demo", "talk", "obey")
+    __slots__ = KEYS + ("push", "cover", "demo", "keen", "talk", "obey")
 
     def __init__(self, raw=None):
         raw = raw if isinstance(raw, dict) else {}
@@ -41,6 +41,7 @@ class Style:
         d = getattr(self, "def")
         self.cover = 1500.0 - 230.0 * d if d > 0.0 else None     # the last man goes no further up than this
         self.demo = 1200.0 + 220.0 * self.dem if self.dem > 0.0 else 0.0   # how far away an opponent may be
+        self.keen = clamp(self.dem / LIMIT, 0.0, 1.0)            # how little it takes to go for him
         self.talk = 1.0 + 0.08 * self.com
         self.obey = clamp(1.0 + 0.05 * min(0.0, self.com), 0.5, 1.0)
 

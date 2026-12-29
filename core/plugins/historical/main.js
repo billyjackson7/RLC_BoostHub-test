@@ -48,6 +48,7 @@ module.exports = function activate(ctx) {
   const own = logos.create({
     dir: () => path.join(ctx.filesDir, "logos"),
     eras: () => records.read().eras,
+    today: () => (svc("world-plus") ? svc("world-plus").clubNames() : []),
     store: () => {
       const w = main("worlds");
       return typeof w === "function" ? w() : null;
@@ -56,6 +57,8 @@ module.exports = function activate(ctx) {
     log,
   });
   pictures.setOwn(own);
+  /** for every career (World plus): the user's own logo of a club, and the game's real one from either of its seasons */
+  ctx.services.provide("club-logos", { scan: own.scan, stamp: own.stamp, own: (name) => own.of(name, null), game: pictures.gameLogo });
   ctx.actions.register("openLogos", () => {
     const dir = own.prepare();
     if (electron && electron.shell) electron.shell.openPath(dir);

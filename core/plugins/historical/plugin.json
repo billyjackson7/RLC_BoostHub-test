@@ -23,7 +23,7 @@
   "main": "main.js",
   "renderer": ["view.js", "map.js", "ui.js", "kickoff-ui.js"],
   "styles": ["setup.css"],
-  "provides": ["historical-career"],
+  "provides": ["historical-career", "club-logos"],
   "defaultEnabled": true,
   "settings": [
     {
@@ -48,7 +48,7 @@
       "action": "openLogos",
       "section": "historical.section",
       "label": { "de": "Eigene Club-Logos", "en": "Your own club logos" },
-      "description": { "de": "Lege Bilder (PNG oder JPEG) mit dem Namen des Clubs in den Ordner, für eine einzelne Saison in ihren Unterordner. Sie gelten in RLCS-Historie und für frühere Saisons in Kick Off. «Club names.txt» im Ordner nennt alle Namen.", "en": "Put pictures (PNG or JPEG) named after the club into the folder, for a single season into its subfolder. They show in RLCS History and for past seasons in Kick Off. \"Club names.txt\" in the folder lists every name." },
+      "description": { "de": "Lege Bilder (PNG oder JPEG) mit dem Namen des Clubs in den Ordner, für eine einzelne Saison in ihren Unterordner. Sie gelten in jeder Karriere, in RLCS-Historie und für frühere Saisons in Kick Off. «Club names.txt» im Ordner nennt alle Namen.", "en": "Put pictures (PNG or JPEG) named after the club into the folder, for a single season into its subfolder. They show in every career, in RLCS History and for past seasons in Kick Off. \"Club names.txt\" in the folder lists every name." },
       "button": { "de": "Ordner öffnen", "en": "Open folder" }
     }
   ]

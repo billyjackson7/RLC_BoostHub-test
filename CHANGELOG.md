@@ -1850,6 +1850,13 @@ Everything builds on the shared career system (condition, relationships, memory)
 - If a match runs badly, BoostHub tells you once and offers Medium.
 - **Lighter for everybody, without a setting:** the menu in Rocket League rests when you do not touch it (on some PCs it used a whole processor core for one small arrow), and pages open a little faster.
 
+**Fixed today, from your reports**
+- **Team mates with one of your presets drive again** (r.a.j, issue 196). When the preset had to be put on in the match, the bot got a new car it could not drive: it stood still and only jumped.
+- **Bots no longer turn round in front of the ball** (HH/Joel, issue 186). They left the ball to a team mate too easily, even with an opponent just as close. In test matches they now do it three times a minute instead of eight, and your team wins far more of the balls they leave. This goes for your team mates and for your opponents.
+- **Players with high demolitions really hunt** (PaLeRider, issue 179): about three times as many demos as before in test matches, and they no longer leave every ball to others.
+- **More real logos** (mafe, issue 180): clubs whose logo the game has, but did not use, wear it now, in running careers too. **Your own logos work in every career:** put pictures named after the club into the folder (Settings, Historical career, "Your own club logos"), and share the folder with friends. A crest that said "BIG2" says "BIG" again.
+- **Giving out training sessions with the mouse** (poggerinho, issue 195): the left side of the row takes one away, the right side adds one, and quick clicks all count. The same goes for every value with two arrows in the menu.
+
 **New: challenge videos with creators** (Will, issue 139)
 - **Real Rocket League creators invite you to a match with special rules:** the floor is lava, a giant ball, pinball, a demo hunt, Rumble and more. The rules are really on in Rocket League.
 - **You promise one to three tasks,** and they are measured in your match: goals, saves, demos, time in the air. More tasks bring more followers. From 100,000 followers on you also get a fee.

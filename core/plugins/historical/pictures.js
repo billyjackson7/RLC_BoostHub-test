@@ -53,6 +53,20 @@ function ofGame() {
   return own;
 }
 
+/** the game's real logo of a club, from either of its seasons: { logo, logoLum } or null (none, or only letters it drew itself) */
+function gameLogo(name) {
+  const g = ofGame().crests.get(fold(name));
+  if (!g) return null;
+  if (g.real === undefined) {
+    try {
+      const file = path.join(String(gameData()), "logos", g.logo);
+      g.real = !/\.svg$/i.test(g.logo) || !/data-drawn/.test(fs.readFileSync(file, "utf8"));
+    } catch (e) {
+      g.real = false;
+    }
+  }
+  return g.real ? { logo: g.logo, logoLum: g.logoLum } : null;
+}
 const gameCrest = (name) => ofGame().crests.get(fold(name)) || ofGame().crests.get(LATER[fold(name)]) || null;
 /** the crest of a club for a page: the user's own, the game's, else a drawn one, else null @param {string} [era] the season */
 function crest(name, look, era) {
@@ -105,6 +119,7 @@ function dress(state, era) {
 
 module.exports = {
   crest,
+  gameLogo,
   lumOf,
   photo,
   dress,

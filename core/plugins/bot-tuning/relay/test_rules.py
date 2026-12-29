@@ -179,11 +179,20 @@ class Yield(unittest.TestCase):
         self.assertIsNotNone(rules.decide(world(cars, ball, t=10.2), 1), "no flicker: the least time first")
         self.assertIsNone(rules.decide(world(cars, ball, t=10.6), 1))
 
-    def test_bots_among_themselves_do_not_ask_about_the_other_team(self):
+    def test_bots_among_themselves_go_both_when_an_opponent_is_as_near(self):
         ball = (0.0, 2500.0, R.BALL_RADIUS, 0.0, 0.0, 0.0)
         a = car(1, team=1, y=4000.0, yaw=DOWN, speed=1400.0)
-        b = car(2, team=1, x=300.0, y=5000.0, yaw=DOWN, speed=1400.0)
-        self.assertIsNotNone(R.Rules().decide(world([car(0, human=True, y=2000.0, speed=1400.0), a, b], ball), 2))
+        b = car(2, team=1, x=300.0, y=5400.0, yaw=DOWN, speed=1400.0)
+        self.assertIsNone(R.Rules().decide(world([car(0, human=True, y=2000.0, speed=1400.0), a, b], ball), 2))
+        self.assertEqual(R.Rules().decide(world([car(0, human=True, y=-4000.0), a, b], ball), 2).rule, "yield")
+
+    def test_no_turning_round_in_front_of_the_ball(self):
+        # issue 186: a mate is clearly first, but I am nearly there as well
+        ball = (0.0, 0.0, R.BALL_RADIUS, 0.0, 0.0, 0.0)
+        cars = [car(0, team=1, human=True, y=5000.0), car(1, y=-300.0, speed=2000.0), car(2, x=200.0, y=-1500.0, speed=1500.0)]
+        self.assertIsNone(R.Rules().decide(world(cars, ball), 2))
+        cars[2] = car(2, x=200.0, y=-2800.0, speed=1500.0)
+        self.assertEqual(R.Rules().decide(world(cars, ball), 2).rule, "yield")
 
     def test_switched_off(self):
         rules, ball, cars = self.scene()
@@ -214,7 +223,7 @@ class Yield(unittest.TestCase):
     def test_bots_do_not_double_commit_and_agree_who_goes(self):
         ball = (0.0, 2500.0, R.BALL_RADIUS, 0.0, 0.0, 0.0)
         a = car(1, team=1, x=0.0, y=4000.0, yaw=DOWN, speed=1400.0)
-        b = car(2, team=1, x=300.0, y=5000.0, yaw=DOWN, speed=1400.0)
+        b = car(2, team=1, x=300.0, y=5400.0, yaw=DOWN, speed=1400.0)
         w = world([car(0, human=True, y=-4000.0), a, b], ball)
         # each car's relay decides for itself, from the same packet
         self.assertIsNone(R.Rules().decide(w, 1), "the first bot goes")

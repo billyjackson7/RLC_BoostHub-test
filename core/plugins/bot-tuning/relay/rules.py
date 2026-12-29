@@ -51,7 +51,14 @@ CONTEST = 1.5              # I am "in the contest" when no more than this behind
 CONTEST_DISTANCE = 3500.0
 YIELD_MIN = 0.5            # once I yield, for at least this long
 YIELD_RELEASE = 0.3        # and until the reason has been gone this long
-BOT_MARGIN = 0.35          # a bot team-mate must be this clearly first (s) before another bot yields to it
+# Between bots (issue 186, bot lab 2026-12-29): at 0.35 s and whatever the opponents did, a bot turned round eight times a
+# minute, the other team had the next touch more often than not, and such a team lost 25:66 to one without these rules. As
+# below it is three times a minute, two of three stay ours, and the teams are even; bots of a team touch each other a third
+# as often as without the rules.
+BOT_MARGIN = 0.6           # a bot team-mate must be this clearly first (s) before another bot yields to it
+BOT_RIVAL = 0.4            # ... and this much before the first opponent
+COMMITTED = {True: 0.5, False: 0.9}    # so soon at the ball and on my way to it: I go through with it (a person first, a bot first)
+COMMITTED_SPEED = 900.0
 MARGINS = {"early": 0.1, "normal": 0.25, "late": 0.45}   # the same for the human, the user's setting
 
 CROWD_MARGIN = 0.25        # co-op, two people on the team: each must be this much more clearly first
@@ -85,11 +92,13 @@ MISS_TIME = 0.8
 MISS_COST = 4.0            # seconds: a goal against us this soon after a miss is on the one who missed
 LOST_COST = 3.0            # the same for the ball lost to an opponent in our own half
 
-DEMO_ANGLE = 0.45          # rad: an opponent this far off my way at most
-DEMO_BOOST = 40.0
-DEMO_TIME = 2.0            # s: a chase takes this long at most ...
-DEMO_REST = 5.0            # ... and the next one waits
-DEMO_BALL = 1200.0         # not with the ball this near
+# each: a player whose DEM is just above his overall, and one with 10 more (issue 179: with 90 he went for hardly anybody)
+DEMO_ANGLE = (0.45, 1.1)   # rad: an opponent this far off my way at most
+DEMO_BOOST = (40.0, 12.0)
+DEMO_SPEED = (1300.0, 700.0)
+DEMO_TIME = (2.0, 3.5)     # s: a chase takes this long at most ...
+DEMO_REST = (5.0, 1.5)     # ... and the next one waits
+DEMO_BALL = (1200.0, 800.0)    # not with the ball this near
 
 WINDOW = 8                 # ticks of a hold window, as the hub's Hesitation
 
@@ -390,6 +399,9 @@ class Rules:
         out = None
         if me.grounded:
             out = self._yield(world, me, mates, times, st, path)
+            # who likes to hit people does that instead of just making room
+            if out is not None and self.style.demo and self._no_bump(world, me, mates, dict(st)) is None:
+                out = self._demo(world, me, mates, times, st) or out
             if out is None:
                 out = self._no_bump(world, me, mates, st)
             if out is None and human_mate is not None:
@@ -420,7 +432,7 @@ class Rules:
             if not c.human and not self.cfg.teamwork:
                 continue
             t, at = times[c.index]
-            margin = self.cfg.margin if c.human else max(0.05, BOT_MARGIN + self.style.push)
+            margin = self.cfg.margin if c.human else max(0.35, BOT_MARGIN + self.style.push)
             if crowd and c.human:
                 margin += CROWD_MARGIN
                 if deep < CROWD_THREAT and ahead(me.team, c.y) > deep:
@@ -429,7 +441,10 @@ class Rules:
             if t + margin <= t_me and committing and t < t_first:
                 # an opponent is there first or nearly so: left to the person, the ball went to the other team more often
                 # than to them (measured: 52 % of the next touches, 30 % theirs), and the mates looked passive
-                if c.human and self._rival(world, me.team, path) < t + self.cfg.margin:
+                if self._rival(world, me.team, path) < t + (self.cfg.margin if c.human else BOT_RIVAL):
+                    continue
+                # not turning round in front of the ball
+                if st["rule"] != "yield" and t_me < COMMITTED[bool(c.human)] and toward(me, world.ball[0], world.ball[1]) > COMMITTED_SPEED:
                     continue
                 first, t_first, why = c, t, at
         bx, by = world.ball[0], world.ball[1]
@@ -535,12 +550,13 @@ class Rules:
 
     def _demo(self, world, me, mates, times, st):
         """Demolitions: a team-mate has the ball, I am not the last man, and an opponent is on my way."""
-        now = world.time
+        now, keen = world.time, self.style.keen
+        mix = lambda few, many: few + (many - few) * keen
         chase = st.get("demo")                 # (whom, since)
-        if chase is None and (now < st.get("demo_rest", 0.0) or me.boost < DEMO_BOOST or me.speed < 1300.0):
+        if chase is None and (now < st.get("demo_rest", 0.0) or me.boost < mix(*DEMO_BOOST) or me.speed < mix(*DEMO_SPEED)):
             return None
         up = ahead(me.team, me.y)
-        if math.hypot(world.ball[0] - me.x, world.ball[1] - me.y) < DEMO_BALL or not any(
+        if math.hypot(world.ball[0] - me.x, world.ball[1] - me.y) < mix(*DEMO_BALL) or not any(
                 ahead(me.team, c.y) < up for c in mates) or times[me.index][0] <= min(times[c.index][0] for c in mates):
             best = None
         else:
@@ -554,12 +570,12 @@ class Rules:
                 for _ in range(3):
                     lead = min(1.6, math.hypot(tx - me.x, ty - me.y) / max(1700.0, me.speed))
                     tx, ty = c.x + c.vx * lead, c.y + c.vy * lead
-                if d < self.style.demo * (1.4 if chase and chase[0] == c.index else 1.0) and angle_to(me, tx, ty) < DEMO_ANGLE and (
+                if d < self.style.demo * (1.4 if chase and chase[0] == c.index else 1.0) and angle_to(me, tx, ty) < mix(*DEMO_ANGLE) and (
                         best is None or d < best[0]):
                     best = (d, c.index, tx, ty)
-        if best is None or (chase and now - chase[1] > DEMO_TIME):
+        if best is None or (chase and now - chase[1] > mix(*DEMO_TIME)):
             if chase:
-                st["demo"], st["demo_rest"] = None, now + DEMO_REST
+                st["demo"], st["demo_rest"] = None, now + mix(*DEMO_REST)
             return None
         if chase is None:
             st["demo"] = (best[1], now)

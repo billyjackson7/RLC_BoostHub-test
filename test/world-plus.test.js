@@ -454,6 +454,24 @@ test("merge: creators leave pro rosters; wrong and missing logos get the placeho
   assert.equal(na.logo, fold("NA One") + ".png");
 });
 
+test("merge: a club without a logo wears the user's own, then the game's real one, then a crest (issue 180)", () => {
+  const run = (own) => mergeWorld(hubReal(), allPacks(), {
+    ...BASE_OPTS,
+    categories: ["rl-active"],
+    logoExists: (file) => file !== fold("PCS Stride") + ".png",
+    ownLogo: (name) => own[name] || null,
+    gameLogo: (name) => (["PCS Stride", "Nova Esports", "Team Heretics"].includes(name) ? { logo: name + ".svg", logoLum: 0.2 } : null),
+  }).real;
+  const a = run({});
+  assert.equal(findTeam(a, "PCS Stride").logo, "custom:" + PLACEHOLDER_LOGO, "a pack calls the game's logo wrong");
+  assert.equal(findTeam(a, "Team Heretics").logo, "custom:" + PLACEHOLDER_LOGO);
+  assert.equal(findTeam(a, "Team Vitality").logo, fold("Team Vitality") + ".png");
+  const b = run({ "PCS Stride": "custom:mine", "Team Vitality": "custom:other" });
+  assert.deepEqual([findTeam(b, "PCS Stride").logo, findTeam(b, "Team Vitality").logo], ["custom:mine", "custom:other"]);
+  const added = [...a.regions.flatMap((r) => r.teams)].filter((x) => x.logo === "Nova Esports.svg");
+  assert.ok(added.length <= 1);
+});
+
 test("merge: an org that no longer exists is replaced by a pack org of the same region", () => {
   const { real: out, report } = mergeWorld(hubReal(), allPacks(), { ...BASE_OPTS, categories: ["rl-active"] });
   assert.deepEqual(report.replaced, [{ from: "Ghost Org", to: "Nova Esports", region: "eu" }]);

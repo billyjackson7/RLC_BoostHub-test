@@ -160,8 +160,7 @@ module.exports = function activate(ctx) {
   };
   /** a line whose value is changed with left and right @param {{ key: string, title: any, sub?: any, value: any, step: (n: number) => void, first?: boolean, i?: number, run?: () => void, cls?: string }} o */
   const stepRow = (o) => {
-    const arrow = (n) => h("i", { class: n < 0 ? "l" : "", onclick: (e) => (e.stopPropagation(), o.step(n)) });
-    const el = ig.row({ key: o.key, title: o.title, sub: o.sub, first: o.first, i: o.i, cls: "pt-step " + (o.cls || ""), run: o.run || (() => o.step(1)), side: h("span", { class: "s-pick" }, arrow(-1), h("b", null, ig.text(o.value)), arrow(1)) });
+    const el = ig.row({ key: o.key, title: o.title, sub: o.sub, first: o.first, i: o.i, cls: "pt-step " + (o.cls || ""), run: o.run || (() => o.step(1)), side: h("span", { class: "s-pick turns", onclick: ig.halves(o.step, !!o.run) }, h("i", { class: "l" }), h("b", null, ig.text(o.value)), h("i")) });
     steps.set(el, o.step);
     return el;
   };
@@ -1062,13 +1061,18 @@ module.exports = function activate(ctx) {
 
   // -- the manager's training week: five sessions, given out with left and right
 
+  let giving = Promise.resolve(/** @type {any} */ (null));
   function sessions(page) {
     const x = snap().training;
     if (!x) return { left: { nodes: ig.empty("dumbbell", L("Kein Training möglich", "No training possible")) } };
     const ids = mine().playerIds.filter((id) => byId(id) && !byId(id).isUser && !byId(id).retired);
     const count = (id) => x.slots.filter((s) => s.pid === id).length;
     const used = x.slots.filter((s) => s.pid != null).length;
-    const change = async (id, n) => {
+    // one after the other, and each on what the one before left: quick presses all took the same session (issue 195)
+    const change = (id, n) => (giving = giving.then(() => give(id, n)));
+    const give = async (id, n) => {
+      const x = snap().training;
+      if (!x) return null;
       const i = n > 0 ? x.slots.findIndex((s) => s.pid == null) : x.slots.findIndex((s) => s.pid === id);
       if (i < 0) return n > 0 ? ctx.ui.toast(t(L("Alle Einheiten sind vergeben", "Every session is given out"))) : null;
       if (n > 0 && (x.held || {})[id] === "ceiling") return ctx.ui.toast(t(L("Er hat das höchste Rating", "He is at the highest rating")));
@@ -1095,7 +1099,7 @@ module.exports = function activate(ctx) {
       id: "ss", items: ids, key: (id) => id,
       node: (id, i, extra) => {
         const n = count(id);
-        return stepRow({ key: extra.key, first: extra.first, i, title: byId(id).name, sub: (x.gain || {})[id] ? L(`+${x.gain[id].toFixed(2)} Rating`, `+${x.gain[id].toFixed(2)} rating`) : (x.held || {})[id] ? plain(g("trainHeldText", x.held[id])) : null, value: dots(n), step: (d) => change(id, d), run: () => change(id, 1), cls: "pt-ses" });
+        return stepRow({ key: extra.key, first: extra.first, i, title: byId(id).name, sub: (x.gain || {})[id] ? L(`+${x.gain[id].toFixed(2)} Rating`, `+${x.gain[id].toFixed(2)} rating`) : (x.held || {})[id] ? plain(g("trainHeldText", x.held[id])) : null, value: dots(n), step: (d) => change(id, d), cls: "pt-ses" });
       },
       detail: (id) => {
         const ex = exact(id);

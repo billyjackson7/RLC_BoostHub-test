@@ -31,7 +31,7 @@ class Values(unittest.TestCase):
 class InTheRules(unittest.TestCase):
     def test_offence_goes_where_a_neutral_bot_leaves_the_ball(self):
         # a bot team-mate is a little ahead: neutral leaves it to him, an attacker goes too
-        cars = [car(0, human=True, x=-3500.0, y=-4000.0), car(1, x=300.0, y=300.0, speed=1400.0), car(2, y=1100.0, speed=1400.0)]
+        cars = [car(0, human=True, x=-3500.0, y=-4000.0), car(1, x=300.0, y=-100.0, speed=1400.0), car(2, y=1100.0, speed=1400.0)]
         w = world(cars, BALL_UP)
         self.assertEqual(rules().decide(w, 1).rule, "yield")
         self.assertIsNone(rules(off=8).decide(w, 1))
@@ -60,9 +60,15 @@ class InTheRules(unittest.TestCase):
         ov = r.decide(scene(10.0), 1)
         self.assertEqual(ov.rule, "demo")
         self.assertTrue(ov.set["boost"])
-        self.assertIsNone(r.decide(scene(10.0 + R.DEMO_TIME + 0.1), 1), "no endless chase")
-        self.assertIsNone(r.decide(scene(12.5), 1), "and a rest after it")
-        self.assertIsNotNone(r.decide(scene(10.0 + R.DEMO_TIME + R.DEMO_REST + 0.2), 1))
+        self.assertIsNone(r.decide(scene(10.0 + R.DEMO_TIME[1] + 0.1), 1), "no endless chase")
+        self.assertIsNone(r.decide(scene(10.0 + R.DEMO_TIME[1] + 0.5), 1), "and a rest after it")
+        self.assertIsNotNone(r.decide(scene(10.0 + R.DEMO_TIME[1] + R.DEMO_REST[0] + 0.2), 1))
+        # who is only a little that way picks his moments, somebody with 10 more turns further for one (issue 179)
+        aside = world([car(0, human=True, x=2500.0, y=2300.0, speed=1000.0, yaw=0.0), car(1, y=0.0, speed=900.0, boost=20.0),
+                       car(2, x=-1000.0, y=-3500.0), car(3, team=1, x=-900.0, y=1100.0, yaw=DOWN, speed=0.0)],
+                      (3000.0, 2500.0, R.BALL_RADIUS, 0.0, 0.0, 0.0), t=10.0)
+        self.assertIsNone(rules(dem=2).decide(aside, 1))
+        self.assertEqual(rules(dem=10).decide(aside, 1).rule, "demo")
 
     def test_communication(self):
         def said(com):

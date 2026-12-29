@@ -44,11 +44,12 @@ module.exports = function activate(ctx) {
     if (s.secret) return s.value ? "••••" : "–";
     return s.value == null || s.value === "" ? "–" : String(s.value);
   }
-  function knob(s) {
+  /** @param {any} s @param {(n: number) => void} [turn] what the arrows do for the mouse */
+  function knob(s, turn) {
     if (!s.available) return h("em", { class: "s-none" }, t(L("nur in einer Karriere", "only in a career")));
     if (s.type === "boolean") return h("i", { class: ["s-switch", s.value && "on"] });
     if (s.type === "number" && s.min !== undefined && s.max !== undefined) return h("span", { class: "s-num" }, ig.track((s.value - s.min) / (s.max - s.min || 1)), h("b", null, String(s.value)));
-    if (s.type === "select") return h("span", { class: "s-pick" }, h("i", { class: "l" }), h("b", null, valueOf(s)), h("i", { class: "r" }));
+    if (s.type === "select") return h("span", { class: "s-pick turns", onclick: turn && !s.locked ? ig.halves(turn, true) : null }, h("i", { class: "l" }), h("b", null, valueOf(s)), h("i", { class: "r" }));
     return h("span", { class: "s-pick" }, h("b", null, valueOf(s)), h("i", { class: "r" }));
   }
 
@@ -220,7 +221,7 @@ module.exports = function activate(ctx) {
             ? { art: ctx.icon(x.icon, 30), title: x.title, sub: x.sub, side: ctx.icon("chevron", 24), run: x.run }
             : x.kind === "group"
               ? { title: x.g.owner === "chat" ? x.g.title : nameOf(x.g), side: [h("em", { class: "s-none" }, String(x.g.settings.length)), ctx.icon("chevron", 24)], run: () => page.open(x.g.owner) }
-              : { title: x.s.label || x.s.key, side: knob(x.s), off: false, cls: (!x.s.available || x.s.locked) && "s-off", run: () => press(page, x) },
+              : { title: x.s.label || x.s.key, side: knob(x.s, (n) => step(page, x, n)), off: false, cls: (!x.s.available || x.s.locked) && "s-off", run: () => press(page, x) },
         detail: (x) => detail(page, x),
       });
       const restart = RLC.state.restartNeeded ? { say: [t(L("Einige Änderungen gelten nach einem Neustart", "Some changes work after a restart"))], cta: { key: "set/restart", icon: "forward", title: L("Hub neu starten", "Restart the hub"), run: () => RLC.invoke("core", "app.restart") } } : null;

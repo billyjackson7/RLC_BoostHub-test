@@ -47,6 +47,23 @@ module.exports = function activate(ctx) {
   const panel = (title, ...nodes) => h("div", { class: "g-panel g-glass mv" }, title ? h("span", { class: "g-k" }, text(title)) : null, nodes);
   const inset = (...nodes) => h("div", { class: "g-box" }, nodes);
   const line = (x, cls) => h("p", { class: ["g-line", cls] }, text(x));
+  /**
+   * "‹ value ›" at the end of a row for the mouse: the left half goes back, the right half on. The arrows are small, and a
+   * press beside one was a press on the row, which goes on: somebody who wanted less got more (issue 195).
+   * middle: a press on the value itself is still the row's (it opens the choice)
+   * @param {(n: number) => void} step @param {boolean} [middle]
+   */
+  const halves = (step, middle) => (e) => {
+    const box = e.currentTarget;
+    const value = middle && box.querySelector("b");
+    if (value) {
+      const v = value.getBoundingClientRect();
+      if (e.clientX > v.left && e.clientX < v.right) return;
+    }
+    const r = box.getBoundingClientRect();
+    e.stopPropagation();
+    step(e.clientX < r.left + r.width / 2 ? -1 : 1);
+  };
   /** one or more big numbers in a row: [{ label, value, sub, cls }] */
   const big = (list) => h("div", { class: "g-big" }, list.filter(Boolean).map((x) => h("div", { class: x.cls || "" }, h("small", null, text(x.label)), h("b", null, text(x.value)), x.sub ? h("em", null, text(x.sub)) : null)));
   /** a value from 0 to 1 with its name and number */
@@ -167,7 +184,7 @@ module.exports = function activate(ctx) {
     return { list, detail: box, at: () => o.items[at] };
   };
 
-  Object.assign(ig, { row, tile, grid, table, kv, panel, inset, line, big, meter, empty, seg, photo, scroll, listDetail });
+  Object.assign(ig, { row, tile, grid, table, kv, panel, inset, line, halves, big, meter, empty, seg, photo, scroll, listDetail });
 
   // ------------------------------------------------------------------ a page
 

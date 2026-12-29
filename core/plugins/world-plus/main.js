@@ -187,7 +187,13 @@ module.exports = function activate(ctx) {
   const portraitKey = (name) => artKey("world-plus", "portrait", PORTRAIT.VERSION, String(name || "").trim().toLowerCase());
   const portraitFor = (name) => art.registerCrest(portraitKey(name), PORTRAIT.portraitSpec(name));
   /** does this club wear one of our crests (not a real logo) */
-  const wearsCrest = (t) => !!t && (t.logo === "custom:" + crestKey(t.name) || t.logo === "custom:" + lookKey(t));
+  const wearsCrest = (t) => !!t && (t.logo === "custom:" + crestKey(t.name) || t.logo === "custom:" + lookKey(t) || numbered(t));
+  /** a crest from before 2026-12-29: a club of the game found its own tag taken, by itself ("BIG2" for BIG) */
+  function numbered(t) {
+    if (!t || !t.name || typeof t.logo !== "string" || !t.logo.startsWith("custom:")) return false;
+    const tag = CREST.crestSpec(t.name, usedTags()).tag;
+    return tag !== t.abbrev && t.logo === "custom:" + lookKey({ ...t, abbrev: tag });
+  }
   /** the crests a career's clubs wear and its players' drawn portraits (after a restart the bank knows them again; their pictures are drawn when missing) */
   function crestsOf(state) {
     for (const p of (state && state.players) || []) if (p && p.name && p.customPhoto && String(p.customPhoto).replace(/^custom:/, "") === portraitKey(p.name)) portraitFor(p.name);
@@ -265,10 +271,11 @@ module.exports = function activate(ctx) {
     const d = call("careerStartFor", year);
     return typeof d === "string" ? d : (real && real.fetched) || null;
   }
-  function usedTags() {
+  function gameTags() {
     const map = league("REAL_ABBREV");
-    return new Set(map && typeof map === "object" ? Object.values(map).map(String) : []);
+    return map && typeof map === "object" ? map : {};
   }
+  const usedTags = () => new Set(Object.values(gameTags()).map(String));
   /** does the game have this logo file (its data\logos, inside app.asar)? null when the folder is unknown */
   function logoExists() {
     const dir = ctx.game.get("main", "LOGO_SRC");
@@ -289,13 +296,50 @@ module.exports = function activate(ctx) {
   /** worlds of the World editor that were made from the merged world -> { real, report } */
   const worldMade = new WeakMap();
 
+  /** the user's own logos and the game's real ones, by club (plugin "historical"); nothing without it */
+  const NO_LOGOS = { scan() {}, stamp: () => "", own: () => null, game: () => null };
+  const clubLogos = () => (ctx.services.has("club-logos") ? ctx.services.get("club-logos") : NO_LOGOS);
+  /** clubs the packs call the game's logo wrong for */
+  const badLogos = () => new Set(loaded.packs.flatMap((e) => e.pack.orgs.filter((o) => o.badLogo).map((o) => fold(o.name))));
+  /**
+   * A career that is open: a club with a drawn crest gets its real logo when the user has one in his folder or the game
+   * has one (issue 180). The folder comes before the game's own logo too; a logo set in the editor stays.
+   */
+  function realLogos(state) {
+    const L = clubLogos();
+    L.scan();
+    const bad = badLogos();
+    let n = 0;
+    for (const t of (state && state.teams) || []) {
+      if (!t || !t.name || t.historyKey) continue;
+      const drawn = wearsCrest(t) || t.logo === "custom:" + PLACEHOLDER.logo;
+      const own = L.own(t.name);
+      const was = t.rlcOwnLogo; // { logo: ours, was: the one before }
+      if (own && t.logo !== own && (drawn || !String(t.logo || "").startsWith("custom:") || (was && t.logo === was.logo))) {
+        t.rlcOwnLogo = { logo: own, was: was && t.logo === was.logo ? was.was : t.logo || null, lum: was && t.logo === was.logo ? was.lum : t.logoLum || 0 };
+        Object.assign(t, { logo: own, logoLum: 0 });
+        n++;
+      } else if (!own && was) {
+        // the file is gone: the one before comes back
+        if (t.logo === was.logo) Object.assign(t, { logo: was.was, logoLum: was.lum });
+        delete t.rlcOwnLogo;
+      }
+      if (own || !drawn) continue;
+      const g = bad.has(fold(t.name)) ? null : L.game(t.name);
+      if (!g && numbered(t)) t.logo = "custom:" + art.registerCrest(lookKey(t), lookSpec(t));
+      if (g) Object.assign(t, { logo: g.logo, logoLum: g.logoLum || 0 }), n++;
+    }
+    if (n) ctx.log.info(`${n} club(s) wear their real logo now`);
+  }
+
   /** the merged copy of a real-data object (cached per object and settings), or null when nothing is switched on */
   function mergedFor(real) {
     if (!real || typeof real !== "object" || !Array.isArray(real.regions) || !active()) return null;
     // a world of the World editor: made from the merged world, so everything is in it already
     if (worldMade.has(real)) return worldMade.get(real);
     const onDate = startDay(real);
-    const sig = signature(onDate);
+    clubLogos().scan();
+    const sig = signature(onDate) + clubLogos().stamp();
     const hit = cache.get(real);
     if (hit && hit.sig === sig) return hit.result;
     const soften = league("softenTop");
@@ -318,8 +362,11 @@ module.exports = function activate(ctx) {
       silhouette: PLACEHOLDER.silhouette,
       hubFreeAgents: hubFreeAgents(real),
       usedTags: usedTags(),
+      tagOf: (name) => (Object.prototype.hasOwnProperty.call(gameTags(), name) ? String(gameTags()[name]) : null),
       soften: typeof soften === "function" ? (r) => soften(r) : null,
       logoExists: logoExists(),
+      ownLogo: (name) => clubLogos().own(name),
+      gameLogo: (name) => clubLogos().game(name),
     });
     cache.set(real, { sig, result });
     const r = result.report;
@@ -371,6 +418,13 @@ module.exports = function activate(ctx) {
   function useCareer(state) {
     appliedState = applied(state) ? state : null;
     yMap = null;
+    if (state && photosOn()) {
+      try {
+        realLogos(state);
+      } catch (e) {
+        ctx.log.warn("club logos:", e);
+      }
+    }
     // crests the editor gave clubs, in every career (made with packs or not)
     if (state && !appliedState) {
       crestsOf(state);
@@ -699,6 +753,8 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ service
 
   ctx.services.provide("world-plus", {
+    /** every club of today's packs, by name */
+    clubNames: () => [...new Set(loaded.packs.filter((e) => e.pack.manifest.category === "rl-active").flatMap((e) => e.pack.orgs.map((o) => o.name)))],
     /** the career setup: an org of your own ("My world"), saved like the editor saves it; { ok, error, message } */
     saveOwnOrg: (q) => saveMineOrg(q),
     /** the editor: a drawn crest in a club's own tag and colours ("custom:<key>"), and does it wear one of ours */

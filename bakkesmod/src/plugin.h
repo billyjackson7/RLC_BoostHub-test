@@ -346,6 +346,7 @@ private:
 	int64_t animLookAt_ = 0, animUsedAt_ = 0, animOut_ = 0;
 	void handleCrewLook(const Json& c);
 	void crewTick(int64_t now);               // every tick
+	void freshCar(CarWrapper& car, PriWrapper& pri);  // one new car in the same place, also for a bot
 	int dressPlayer(CarWrapper& car, PriWrapper& pri, int team, const CodeTeam& look);  // 0 not yet, 1 has it, 2 done
 
 	void matchLook(const Json& c);            // game thread

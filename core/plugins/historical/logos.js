@@ -32,7 +32,7 @@ const fold = (s) =>
 const folderName = (label) => String(label).replace(/[\\/:*?"<>|]/g, "-");
 
 /**
- * @param {{ dir: () => string, eras: () => { key: string, label: string, clubs: { name: string }[] }[], store: () => any, nativeImage?: any, log?: any }} deps
+ * @param {{ dir: () => string, eras: () => { key: string, label: string, clubs: { name: string }[] }[], store: () => any, today?: () => string[], nativeImage?: any, log?: any }} deps
  *   store: the game's picture store (worlds()); nativeImage: Electron's, makes a picture small and a JPEG a PNG
  */
 function create(deps) {
@@ -116,7 +116,7 @@ function create(deps) {
     for (const e of eras) fs.mkdirSync(path.join(root, folderName(e.label)), { recursive: true });
     const names = (e) => [...new Set(e.clubs.map((c) => c.name))].sort((a, b) => a.localeCompare(b));
     const text = [
-      "Your own club logos for RLCS History and for past seasons in Kick Off",
+      "Your own club logos: in every career, in RLCS History and for past seasons in Kick Off",
       "",
       "PNG or JPEG, square works best, 256 x 256 is enough. Name the file after the club:",
       "",
@@ -127,6 +127,7 @@ function create(deps) {
       "Kick Off or load the career. Delete a file and the club gets its old logo back.",
       "Share your logos by sending this folder. BoostHub comes with none of them.",
       "",
+      ...(deps.today && deps.today().length ? ["", "== Today ==", ...deps.today().slice().sort((a, b) => a.localeCompare(b))] : []),
       ...eras.flatMap((e) => ["", `== ${e.label} ==`, ...names(e)]),
       "",
     ];
@@ -134,7 +135,10 @@ function create(deps) {
     return root;
   }
 
-  return { scan, of, prepare };
+  /** which files are there, as one text: changes when the folder does */
+  const stamp = () => [...found].map(([k, m]) => k + ":" + [...m.values()].join("|")).join("\n");
+
+  return { scan, of, prepare, stamp };
 }
 
 module.exports = { create, fold, folderName };

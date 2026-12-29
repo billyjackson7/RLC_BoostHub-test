@@ -72,7 +72,7 @@ module.exports = function activate(ctx) {
       "button",
       { class: "g-row cr-dial", "data-focus-key": o.key, "data-focus-default": o.first ? "1" : null, disabled: o.off ? true : null, onclick: () => (o.run ? o.run() : o.step(1)) },
       h("span", { class: "g-txt" }, h("b", null, text(o.label)), o.note ? h("small", null, text(o.note)) : null),
-      h("span", { class: "cr-set" }, h("i", { class: "l", onclick: (e) => (e.stopPropagation(), o.step(-1)) }), h("b", null, text(o.value)), h("i", { onclick: (e) => (e.stopPropagation(), o.step(1)) }))
+      h("span", { class: "cr-set turns", onclick: ig.halves(o.step, !!o.run) }, h("i", { class: "l" }), h("b", null, text(o.value)), h("i"))
     );
     if (!o.off) /** @type {any} */ (el).igStep = o.step;
     return el;

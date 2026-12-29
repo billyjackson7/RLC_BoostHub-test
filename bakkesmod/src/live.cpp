@@ -356,6 +356,28 @@ void RLCareerCore::keepLook() {
 }
 
 /**
+ * One fresh car for somebody else, where the old one stands. A bot gets it the way Rocket League itself brings a player
+ * back (GameEvent.RestartPlayer): after Car_TA.RespawnInPlace a bot of RLBot stood still for the rest of the match, it
+ * only jumped (issue 196; its throttle no longer reached the car). Both put a bot on a spawn point, so it goes back.
+ */
+void RLCareerCore::freshCar(CarWrapper& car, PriWrapper& pri) {
+	void* driver = reflect_->object(reinterpret_cast<void*>(car.memory_address), "Controller");
+	if (!driver || !reflect_->isA(driver, "AIController")) return car.RespawnInPlace();
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull()) return;
+	const Vector at = car.GetLocation(), speed = car.GetVelocity();
+	const Rotator turned = car.GetRotation();
+	struct { void* who; uint32_t done; uint32_t pad; } params{driver, 0, 0};
+	// (without it the bot keeps its car; the look comes with the next kickoff)
+	if (!reflect_->call(reinterpret_cast<void*>(sw.memory_address), "RestartPlayer", &params, sizeof params)) return;
+	CarWrapper fresh = pri.GetCar();
+	if (fresh.IsNull()) return;
+	fresh.SetLocation(at);
+	fresh.SetRotation(turned);
+	fresh.SetVelocity(speed);
+}
+
+/**
  * Somebody else's car in a match this PC hosts (a team mate, a friend): what the look names goes over what they have,
  * everything else stays theirs. Then one fresh car, like the player's own. 0: their lists are not there yet, 1: they
  * have it already, 2: done.
@@ -420,7 +442,7 @@ int RLCareerCore::dressPlayer(CarWrapper& car, PriWrapper& pri, int team, const 
 			if (!slots[t][k].empty()) lists[k].data = slots[t][k].data(), lists[k].count = lists[k].max = static_cast<int32_t>(slots[t][k].size());
 		placeAttributes(*reflect_, p, p + online + t * kListSize, lists);
 	}
-	car.RespawnInPlace();
+	freshCar(car, pri);
 	return 2;
 }
 

@@ -440,10 +440,13 @@ function mergeWorld(real, packs, options = {}) {
       finish(s, team);
       if (team.players.map((p) => p.name || "?").join("|") !== before) changes.push("roster");
     }
+    if (!s.replacedBy && ownLogo(team)) changes.push("your logo");
     // no logo, a logo file the game does not have, or one a pack calls wrong: a crest, else our placeholder
     const missing = !team.logo || (typeof team.logo === "string" && !team.logo.startsWith("custom:") && typeof opts.logoExists === "function" && !opts.logoExists(team.logo));
     const wrong = !s.replacedBy && s.po && s.po.o.badLogo && !String(team.logo || "").startsWith("custom:");
-    if ((missing || wrong) && opts.photos && crestOn(team, !s.replacedBy)) {
+    if (missing && !wrong && opts.photos && (ownLogo(team) || gameLogo(team))) {
+      changes.push("logo");
+    } else if ((missing || wrong) && opts.photos && crestOn(team, !s.replacedBy)) {
       changes.push("crest");
     } else if ((missing || wrong) && opts.photos && opts.placeholderLogo) {
       setLogo(team, opts.placeholderLogo);
@@ -469,6 +472,7 @@ function mergeWorld(real, packs, options = {}) {
     finish(s, team);
     team.strength = teamStrength(team.players.map(ratingOfEntry(team)));
     // no logo of its own: a crest drawn for it (its colours and tag with it), else the placeholder
+    if (opts.photos) ownLogo(team) || (!team.logo && !c.o.badLogo && gameLogo(team));
     if (!team.logo && opts.photos && !crestOn(team) && opts.placeholderLogo) setLogo(team, opts.placeholderLogo);
     // no colours in the pack: the game picks them from the name, as for its own clubs
     if (!team.colors) delete team.colors;
@@ -503,7 +507,7 @@ function mergeWorld(real, packs, options = {}) {
    */
   function crestOn(team, keepTag) {
     if (typeof opts.crest !== "function") return false;
-    const c = opts.crest(team.name, usedTags, { abbrev: team.abbrev || null, colors: Array.isArray(team.colors) && team.colors.length >= 2 ? team.colors : null });
+    const c = opts.crest(team.name, usedTags, { abbrev: team.abbrev || (keepTag && typeof opts.tagOf === "function" ? opts.tagOf(team.name) : null), colors: Array.isArray(team.colors) && team.colors.length >= 2 ? team.colors : null });
     if (!c || !c.key) return false;
     setLogo(team, c.key);
     if (!Array.isArray(team.colors) || !team.colors.length) {
@@ -514,6 +518,20 @@ function mergeWorld(real, packs, options = {}) {
       team.abbrev = c.tag;
       usedTags.add(c.tag);
     }
+    return true;
+  }
+  /** the user's own logo of this club (a folder of theirs) */
+  function ownLogo(team) {
+    const logo = opts.photos && typeof opts.ownLogo === "function" ? opts.ownLogo(team.name) : null;
+    if (logo) setLogo(team, logo.replace(/^custom:/, ""));
+    return !!logo;
+  }
+  /** a real logo the game has for this club, though not in this season's world (issue 180) */
+  function gameLogo(team) {
+    const g = typeof opts.gameLogo === "function" ? opts.gameLogo(team.name) : null;
+    if (!g) return false;
+    team.logo = g.logo;
+    if (g.logoLum) team.logoLum = g.logoLum;
     return true;
   }
   function setLogo(team, key) {
