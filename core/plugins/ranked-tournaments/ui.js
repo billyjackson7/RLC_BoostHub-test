@@ -609,6 +609,8 @@ module.exports = function activate(ctx) {
     const nextLabel = cached
       ? tr(cached.registration ? (cached.schedule.current.slotId === cached.registration.slotId ? cached.schedule.current.label : { en: cached.registration.modeId.replace("_", " ").toUpperCase() }) : cached.schedule.current.label)
       : tr(sn?.nextLabel || "3v3 Soccar");
+    // (the bracket that runs, not the next slot of the schedule)
+    const liveLabel = String((cached && cached.bracket && cached.bracket.modeId) || sn?.liveModeId || "").replace("_heatseeker", " Heatseeker") || nextLabel;
     const targetMs = cached ? (cached.registration?.startsAtMs || cached.schedule.current.startsAtMs) : (sn?.regStartsAtMs || sn?.nextStartsAtMs || Date.now());
     const cdSpan = h("span", null, fmtMMSS(targetMs - liveNowMs()));
     const iv = setInterval(() => {
@@ -633,7 +635,7 @@ module.exports = function activate(ctx) {
       plain: true,
       lines: [
         isLive
-          ? tr({ en: `LIVE BRACKET · ${nextLabel}`, ru: `ЖИВАЯ СЕТКА · ${nextLabel}`, de: `LIVE-BRACKET · ${nextLabel}` })
+          ? tr({ en: `LIVE BRACKET · ${liveLabel}`, ru: `ЖИВАЯ СЕТКА · ${liveLabel}`, de: `LIVE-BRACKET · ${liveLabel}` })
           : h("span", null, `${nextClock} · ${nextLabel} · `, tr({ en: "in ", ru: "через ", de: "in " }), cdSpan),
         `S${seasonNum} · ${tr({ en: "Tourney Rank", ru: "Турниры", de: "Turnier" })}: ${rankShort} (${Math.round(tMmr).toLocaleString("en-US")} MMR)`,
       ],
