@@ -14,6 +14,7 @@ const LV = require("./live");
 const F = require("./forfeit");
 const makeCoop = require("./coop");
 const makeExtra = require("./extra-play");
+const makeBoost = require("./boost");
 const PL = require("./playlists");
 const makeProfiles = require("./profiles");
 const fs = require("fs");
@@ -267,9 +268,29 @@ module.exports = function activate(ctx) {
       inParty: (/** @type {any} */ state, /** @type {any} */ d) => partyIds(d).length > 0 || CO().coopMates(state, d).length > 0,
       skip: (/** @type {any} */ state, /** @type {any} */ d) => CO().skipKeys(state, d),
     }));
+  // somebody else's account (boost.js, plugin "boosting"): a queued match on it has `boost` on it
+  let boostApi = /** @type {any} */ (null);
+  const BO = () =>
+    boostApi ||
+    (boostApi = makeBoost({
+      ctx, R, W, X, data, world, userOf, playerOf, regionOf, placements, streakLevel, entryInfo, searchingShare, pendingView, userPosition, rewardWins, grindLimit,
+      inParty: (/** @type {any} */ state, /** @type {any} */ d) => partyIds(d).length > 0 || CO().coopMates(state, d).length > 0,
+      skip: (/** @type {any} */ state, /** @type {any} */ d) => CO().skipKeys(state, d),
+      load: (/** @type {any} */ state, /** @type {any} */ d, /** @type {any} */ u, /** @type {any} */ res, /** @type {number} */ streak) => {
+        /** @type {any} */ const fx = { fatigue: 0, mind: 0, followers: 0, fans: 0 };
+        if (!fxOn(state)) return fx;
+        const cost = W.grindCost(d.me.today.games, grindLimit(state), { real: res.how === "rl", strength: effects(state) });
+        fx.fatigue = cost.fatigue;
+        fx.mind = Math.round((cost.mind + W.moodAfter(res.won, streak, effects(state), false)) * 10) / 10;
+        fx.over = cost.over;
+        ctx.career.nudge(u, { fatigue: fx.fatigue, mind: fx.mind }, "ranked on another account");
+        return fx;
+      },
+      told: (/** @type {any} */ state, /** @type {any} */ ev) => (ctx.services.has("boosting") ? safe("boosting", () => ctx.services.get("boosting").played(state, ev), null) : null),
+    }));
   /** the playlist a match's MMR belongs to: 1, 2, 3, or an extra mode's id; and whose numbers it moves */
   const listOf = (/** @type {any} */ p) => p.extra || p.mode;
-  const userIn = (/** @type {any} */ d, /** @type {any} */ p) => (p.extra ? EX().mine(d) : d.me);
+  const userIn = (/** @type {any} */ d, /** @type {any} */ p) => (p.extra ? EX().mine(d) : p.boost && d.boost ? d.boost : d.me);
 
   // ------------------------------------------------------------------ our data and the world
 
@@ -454,7 +475,7 @@ module.exports = function activate(ctx) {
       for (const k of ["mmr", "peak", "seasonPeak", "was"]) if (m[k] != null) m[k] = move(Number(mode), m[k]);
     }
     if (d.me && d.me.start) for (const mode of Object.keys(d.me.start)) if (d.me.start[mode] != null) d.me.start[mode] = move(Number(mode), d.me.start[mode]);
-    if (d.pending && !d.pending.started && !d.pending.extra) {
+    if (d.pending && !d.pending.started && !d.pending.extra && !d.pending.boost) {
       const p = d.pending;
       p.userMmr = move(p.mode, p.userMmr);
       for (const e of [...(p.mates || []), ...(p.opps || [])]) if (e && e.mmr != null) e.mmr = move(p.mode, e.mmr);
@@ -1356,6 +1377,15 @@ module.exports = function activate(ctx) {
     // a broken PC or a ban (career-events)
     const closed = eventBlock(state);
     if (closed) return closed;
+    if (BO().on(data(state))) {
+      const d = data(state);
+      const road = roadCap(state);
+      if (ctx.game.matchRunning()) return X.ERR("match");
+      if (d.pending && (d.pending.started || d.pending.found)) return X.ERR(d.pending.started ? "busy" : "locked");
+      if (road && road.left <= 0) return { ...X.ERR("roadCap"), of: road.of };
+      if (o && o.how === "sim" && simsToday(state, d) >= simCap(state)) return X.ERR("simCap");
+      return BO().queue(state, d, o || {});
+    }
     if (o && o.extra) return EX().queue(state, o);
     // in a friend's party only the host searches: a search here would be a game of this career alone, with a bot
     const fp = friendParty();
@@ -1504,15 +1534,16 @@ module.exports = function activate(ctx) {
     if (!p || p.scrim != null) return [];
     const clans = clanMatch(state, p);
     const row = (e, side, k) => {
-      const plain = gameNameOf(e) || "?";
-      const name = (clans && clans[side].gameNames[k]) || plain;
+      const other = e.kind === "u" && p.boost;
+      const plain = other ? e.name : gameNameOf(e) || "?";
+      const name = (!other && clans && clans[side].gameNames[k]) || plain;
       const rank = R.rankOf(e.mmr, listOf(p));
-      return { name, show: (clans && clans[side].names[k]) || name, mmr: e.mmr, i: rank ? rank.i : -1 };
+      return { name, show: (!other && clans && clans[side].names[k]) || name, mmr: e.mmr, i: rank ? rank.i : -1 };
     };
     const u = userOf(state);
     const placed = R.placement(W.userMode(userIn(data(state), p), listOf(p)).placed, placements(state)).done && p.userMmr != null;
     return [
-      ...(u && placed ? [row({ kind: "u", name: u.name, mmr: p.userMmr }, "blue", 0)] : []),
+      ...(u && placed ? [row({ kind: "u", name: p.boost ? data(state).boost?.name || u.name : u.name, mmr: p.userMmr }, "blue", 0)] : []),
       ...p.mates.map((e, k) => row(e, "blue", k + 1)),
       ...p.opps.map((e, k) => row(e, "orange", k)),
     ];
@@ -1587,21 +1618,22 @@ module.exports = function activate(ctx) {
       id: p.id,
       mode: p.mode,
       extra: p.extra || null,
+      boost: p.boost ? BO().view(d) : null,
       me: u
         ? {
             key: "u",
             kind: "u",
             id: u.id,
-            name: clans?.blue.names[0] || u.name,
+            name: p.boost && d.boost ? d.boost.name : clans?.blue.names[0] || u.name,
             mmr: p.userMmr,
             worldPos: pl.done ? posFor(p.userMmr, null) : null,
             regionPos: pl.done && u ? posFor(p.userMmr, regionOf(state, u)) : null,
             tier: pl.done ? R.rankOf(p.userMmr, list).i : -1,
             div: pl.done ? R.rankOf(p.userMmr, list).div : 0,
             placement: pl,
-            org: ut ? ut.abbrev || ut.name : null,
-            orgName: ut ? ut.name : null,
-            region: regionOf(state, u),
+            org: ut && !p.boost ? ut.abbrev || ut.name : null,
+            orgName: ut && !p.boost ? ut.name : null,
+            region: p.boost && d.boost ? d.boost.region : regionOf(state, u),
             peak: mm.peak,
             peakRank: pl.done ? peakRank(mm.peak, list) : null,
             streak: mm.streak || 0,
@@ -1617,9 +1649,9 @@ module.exports = function activate(ctx) {
       group: p.group ? { kind: p.group.kind, club: p.group.club ? (teamOf(state, p.group.club) || {}).name || null : null, names: p.group.ids.map((id) => (playerOf(state, id) || {}).name || "?") } : null,
       userMmr: p.userMmr,
       chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
-      winGain: R.delta(mine, theirs, true, (me.modes[list] || {}).u == null ? 1 : me.modes[list].u, p.mode, pl.done ? air.gain : kMul(state)) + bonus,
+      winGain: R.delta(mine, theirs, true, (me.modes[list] || {}).u == null ? 1 : me.modes[list].u, p.mode, p.boost ? makeBoost.GAIN : pl.done ? air.gain : kMul(state)) + bonus,
       streakBonus: bonus,
-      lossCost: R.delta(mine, theirs, false, (me.modes[list] || {}).u == null ? 1 : me.modes[list].u, p.mode, pl.done ? air.loss : kMul(state)),
+      lossCost: R.delta(mine, theirs, false, (me.modes[list] || {}).u == null ? 1 : me.modes[list].u, p.mode, p.boost ? makeBoost.LOSS : pl.done ? air.loss : kMul(state)),
       air: pl.done && air.rule ? air : null,
       // the real queue near the top: the user's team is the clear favourite (few were searching at his level)
       favourite: pl.done && !air.rule && mine - theirs >= 40 && (p.pos || 1e9) <= 3000,
@@ -1699,6 +1731,7 @@ module.exports = function activate(ctx) {
   /** apply a finished ranked game: MMR, world, relations, condition, milestones */
   function resolve(state, d, res) {
     if (d.pending.extra) return EX().resolve(state, d, res);
+    if (d.pending.boost) return BO().resolve(state, d, res);
     const p = d.pending;
     const w = world(state, d);
     const u = userOf(state);
@@ -3161,7 +3194,7 @@ module.exports = function activate(ctx) {
   }
   function myRankPart(state, d, p) {
     const pl = R.placement(W.userMode(userIn(d, p), listOf(p)).placed, placements(state));
-    if (pl.done && p.userMmr != null) return { ...rankPart(R.rankOf(p.userMmr, listOf(p))), place: p.extra ? "" : safe("place", () => placeText(state, p.mode), "") };
+    if (pl.done && p.userMmr != null) return { ...rankPart(R.rankOf(p.userMmr, listOf(p))), place: p.extra || p.boost ? "" : safe("place", () => placeText(state, p.mode), "") };
     const at = `${pl.played + 1}/${pl.of}`;
     return { i: -1, div: 0, de: `Platzierung ${at}`, en: `Placement ${at}`, icon: rankIcon(null) };
   }
@@ -3179,7 +3212,7 @@ module.exports = function activate(ctx) {
     const r = pl.done && m.mmr != null ? R.rankOf(m.mmr, listOf(fx.rlcRanked)) : null;
     const clans = clanMatch(state,p);
     return { mode, title: fx.rlcRanked.extra ? modeTitle(fx.rlcRanked) : null, mine: clans?.blue.name ? [clans.blue.name] : clans?.blue.names || mine,
-      theirs: clans?.orange.name ? [clans.orange.name] : clans?.orange.names || theirs, rank: r ? [R.rankName(r, "en", true), fx.rlcRanked.extra ? "" : safe("place", () => placeText(state, mode), "")].filter(Boolean).join(" · ") : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
+      theirs: clans?.orange.name ? [clans.orange.name] : clans?.orange.names || theirs, rank: r ? [R.rankName(r, "en", true), fx.rlcRanked.extra || fx.rlcRanked.boost ? "" : safe("place", () => placeText(state, mode), "")].filter(Boolean).join(" · ") : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
   }
 
   /** an opponent club for the fixture: the club of a pro in the other line-up, else one of the region */
@@ -3343,7 +3376,7 @@ module.exports = function activate(ctx) {
       round: 0,
       botShift: { mine: shiftOf(mates), opp: shiftOf(opps) },
       // for the scoreboard in Rocket League (car-presets board.js): your rank with its division, the opponents' average
-      rlcRanked: { id: p.id, timeline: require("crypto").randomBytes(16).toString("hex"), mode: p.mode, extra: p.extra || undefined, ghosts: gs, bots, tiers, meta, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p), vs: starsIn(p.opps) },
+      rlcRanked: { id: p.id, timeline: require("crypto").randomBytes(16).toString("hex"), mode: p.mode, extra: p.extra || undefined, boost: p.boost || undefined, ghosts: gs, bots, tiers, meta, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p), vs: starsIn(p.opps) },
     };
     state.fixtures.push(fx);
     if (!installLive()) {
@@ -3771,7 +3804,7 @@ module.exports = function activate(ctx) {
   /** friends of the queue into the user's searching match, when they fit */
   function tryMerge(state, d) {
     const p = d.pending;
-    if (!pool.size || !p || p.extra || p.found || p.started || p.how === "sim" || p.failed) return false;
+    if (!pool.size || !p || p.extra || p.boost || p.found || p.started || p.how === "sim" || p.failed) return false;
     const s = CO().svc();
     if (!s) return false;
     const w = world(state, d);
@@ -4498,7 +4531,7 @@ module.exports = function activate(ctx) {
     if (!m || m.mmr == null) return { mode, mmr: null, placement: pl };
     const r = R.rankOf(m.mmr, mode);
     const pos = pl.done ? userPosition(state, d, w, mode, null) : null;
-    const region = regionOf(state, userOf(state));
+    const region = d.me.region || regionOf(state, userOf(state)); // (somebody else's account has its own)
     return {
       mode,
       mmr: m.mmr,
@@ -4530,7 +4563,8 @@ module.exports = function activate(ctx) {
     const player = !!u;
     const c = u ? ctx.career.peekCondition(u) : null;
     const modes = {};
-    if (player) for (const mode of R.MODES) modes[mode] = modeSummary(state, d, w, mode);
+    const other = player ? BO().on(d) : null;
+    if (player) for (const mode of R.MODES) modes[mode] = other && mode !== other.mode ? { mode, mmr: null, placement: R.placement(0, placements(state)), locked: true } : modeSummary(state, other ? { ...d, me: other } : d, w, mode);
     const rl = {};
     for (const mode of R.MODES) rl[mode] = d.pending && d.pending.extra && d.pending.mode === mode ? EX().status(state) : rlStatus(state, mode);
     const today = d.me.today && d.me.today.date === state.currentDate ? d.me.today : { games: 0, sims: 0, real: 0 };
@@ -4543,6 +4577,7 @@ module.exports = function activate(ctx) {
       startRanks: player && E.systemOf(w.top) ? { skill: R.rankOf(suggestedStart(state, 2), 2).i, picks: E.systemOf(w.top).picks } : null,
       starts: player ? R.MODES.reduce((o, mode) => ((o[mode] = suggestedStart(state, mode)), o), {}) : null,
       modes,
+      boost: BO().view(d),
       rl,
       games: today.games,
       sims: today.sims,
@@ -5357,6 +5392,22 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("ranked", {
+    /** somebody else's account (plugin "boosting"): signing in and out, its owner playing on it, and what is known of the ranks */
+    boost: {
+      enter: (/** @type {any} */ state, /** @type {any} */ q) => BO().enter(state, q),
+      leave: (/** @type {any} */ state) => BO().leave(state),
+      move: (/** @type {any} */ state, /** @type {number} */ by) => BO().move(state, by),
+      on: (/** @type {any} */ state) => BO().view(data(state)),
+      /** the user's own MMR per mode once placed, and his level */
+      own: (/** @type {any} */ state) => {
+        const d = data(state);
+        return Object.fromEntries(R.MODES.map((/** @type {number} */ m) => [m, W.userEntry(d.me, m, placements(state))?.mmr ?? null]));
+      },
+      mmrOf: (/** @type {number} */ tier, /** @type {number} */ mode) => R.mmrOfTier(tier, mode),
+      rankOf: (/** @type {number} */ mmr, /** @type {number} */ mode) => R.rankOf(mmr, mode),
+      nameOf: (/** @type {number} */ tier, /** @type {string} */ l) => R.rankName({ ...K.rank(tier) }, l),
+      ready: (/** @type {any} */ state) => on(state) && isPlayer(state) && !oldSystem(state, data(state)),
+    },
     /** somebody of the career asks the user to queue together (own-server): an open invite, as after a good quick chat */
     offer: (/** @type {any} */ pid, /** @type {number} */ mode) =>
       safe("offer", () => {

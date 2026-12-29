@@ -287,6 +287,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - your own YouTube and Twitch channels grow with your Y followers; in a manager career they belong to the club;
   - the Y card and "Create post" open the game's Y; closing Y brings you back to the Social Hub;
   - a red count on Y, YouTube and Twitch (and on the Socials tab) shows where something new is, until you look.
+  - 🛠️ **Boosting:** strangers in Discord pay you to play their account up to a higher rank, with career money; switch the account, play ranked on it, and do not get caught;
   - 🛠️ **One browser for all of it:** Y, YouTube, Twitch, BoosTok, Studio and Discord (every chat and invitation, your own server, the servers of Road to Pro) as tabs over the menu, looking like the real sites, in Rocket League and in the hub (B, on a controller View or the touchpad);
 - 🛠️ **YouTube videos.** Upload a video from presets that need something that really happened (latest games, champion run, MVP highlights, tutorial, rival, ranked, event vlog, settings, Q&A) or with your own title; a thumbnail with your face; views, likes, comments and new subscribers day by day; a monthly payout. Club videos in a manager career.
   - YouTube like the real thing: most views come in the first days, some videos flop, and now and then one goes viral (rare, more likely for a title, an overtime winner or a game against a famous pro; how often is a setting). Likes, dislikes and the mood of the comments follow how good and how controversial the video is.

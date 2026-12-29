@@ -19,6 +19,7 @@ const GROUPS = [
   { id: "friends", icon: "user", title: L("Freunde", "Friends") },
   // whole servers: pages of other plugins, drawn in here (o.guest)
   { id: "server", icon: "star", title: L("Mein Server", "My server"), tab: "own-server.main" },
+  { id: "boosting", icon: "medal", title: L("Boosting", "Boosting"), tab: "boosting.main" },
   { id: "road", icon: "target", title: L("Road to Pro Server", "Road to Pro servers"), tab: "road-to-pro.discord" },
 ];
 
@@ -57,7 +58,8 @@ function createBoostcord(ctx, o) {
     const scene = road();
     const at1 = guestOf(at.page) ? at.page : "home";
     const mine = guestOf("server");
-    const sig = JSON.stringify([at1, unread("all") + unread("invites"), mine && unread("server"), scene.map((x) => [x.id, x.badge, x.ping, x.on()]), ctx.i18n ? ctx.i18n.language() : ""]);
+    const boost = guestOf("boosting");
+    const sig = JSON.stringify([at1, unread("all") + unread("invites"), mine && unread("server"), boost && unread("boosting"), scene.map((x) => [x.id, x.badge, x.ping, x.on()]), ctx.i18n ? ctx.i18n.language() : ""]);
     if (sig === drawn.servers) return;
     drawn.servers = sig;
     const item = (key, title, on, n, face, run, ping) => h("button", { class: ["bc-srv", on && "on", ping && "ping"], title: t(title), "aria-label": t(title), "data-focus-key": "bc/s/" + key, onclick: run }, face, n ? h("em", { class: "bb-badge" }, n > 99 ? "99+" : String(n)) : null);
@@ -66,6 +68,7 @@ function createBoostcord(ctx, o) {
         item("home", L("Direktnachrichten", "Direct messages"), at1 === "home", unread("all") + unread("invites"), h("span", { class: "bb-fav boostcord", "aria-hidden": "true" }), () => o.onGo("")),
         h("i", { class: "bc-line" }),
         ...(mine ? [item("server", L("Mein Server", "My server"), at1 === "server", unread("server"), ctx.icon("star", 24), () => o.onGo("server"))] : []),
+        ...(boost ? [item("boosting", L("Boosting", "Boosting"), at1 === "boosting", unread("boosting"), ctx.icon("medal", 24), () => o.onGo("boosting"))] : []),
         ...scene.map((x) => item("r/" + x.id, x.title, at1 === "road" && x.on(), x.badge, x.face(), () => x.open(), x.ping))
       )
     );

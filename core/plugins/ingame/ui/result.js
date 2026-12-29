@@ -137,6 +137,7 @@ module.exports = function activate(ctx) {
         h("span", null, `Ranked • ${ig.rankedName(r.mode, r.extra)}${r.how === "sim" ? " • " + t(L("Simuliert", "Simulated")) : ""}`),
         h("h1", null, t(r.won ? L("Sieg", "Victory") : L("Niederlage", "Defeat"))),
         h("i", { class: "rk-rs-verdict", hidden: true }),
+        r.job && typeof RLC !== "undefined" && RLC.boosting ? h("p", { class: ["r-job", r.job.end && (r.job.end.how === "done" ? "g-up" : "g-down")] }, RLC.boosting.result(r.job)) : null,
         r.forfeit ? h("span", { class: "g-tag" }, t(R().bits.forfeitText(r))) : null,
         h("div", { class: "r-score" }, h("span", null, mine), h("b", { class: "blue" }, String(score[0])), h("i", null, r.ot ? t(L("n.V.", "OT")) : "–"), h("b", { class: "orange" }, String(score[1])), h("span", null, names(r.opps)))
       ),

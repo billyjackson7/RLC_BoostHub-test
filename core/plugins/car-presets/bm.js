@@ -893,7 +893,8 @@ module.exports = function bakkes(ctx, api) {
       matchKind: ranked || sixMans || (roadCup && !isProRoadCup) ? "ranked" : roadCup ? "career" : show ? "showmatch" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
       quick: qcToken ? rk?.quickChat?.(qcToken) : undefined,
       report: ranked && rk?.menuReport ? rk.menuReport(st, fx) : sixReport || cupReport || undefined,
-      playerName: clans?.blue.gameNames[0] || playerName || undefined,
+      // (somebody else's account, plugin boosting: the lobby sees its name)
+      playerName: (ranked && fx.rlcRanked.boost && rk && rk.boost && (rk.boost.on(st) || {}).name) || clans?.blue.gameNames[0] || playerName || undefined,
       clanNames: clans?.clanNames,
       clanScored: clans?.clanScored,
       clanChat: clans?.clanChat,

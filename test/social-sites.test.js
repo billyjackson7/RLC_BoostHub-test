@@ -77,7 +77,7 @@ test("the boom: up within a week, down again until its last day, and a normal da
 
 test("nothing twice: every page the browser took over is gone from the menus, whatever opens it lands in the browser", () => {
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "core", "plugins", "browser", "ui.js"), "utf8");
-  for (const id of ["creator-hub.hub", "creator-career.main", "creator-career.boostok", "creator-challenges.main", "clips.main", "own-server.main", "road-to-pro.discord"]) assert.ok(src.includes(`"${id}": () =>`), id);
+  for (const id of ["creator-hub.hub", "creator-career.main", "creator-career.boostok", "creator-challenges.main", "clips.main", "own-server.main", "boosting.main", "road-to-pro.discord"]) assert.ok(src.includes(`"${id}": () =>`), id);
 });
 
 test("BoosTok: a hashtag that fits helps, the same kind of clip again and again gets seen less, but never not at all", () => {

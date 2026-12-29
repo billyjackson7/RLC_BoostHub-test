@@ -535,12 +535,13 @@ function playerCareer(mode = "player") {
   };
 }
 
-function boot(game, settings = {}, withClan = false) {
+function boot(game, settings = {}, withClan = false, more = []) {
   const base = tempDir("rlc-ranked-");
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "ranked"), { recursive: true });
   fs.cpSync(PLUGIN_DIR, path.join(builtin, "ranked"), { recursive: true });
   if (withClan) fs.cpSync(path.join(PLUGIN_DIR, "..", "clan-tag"), path.join(builtin, "clan-tag"), { recursive: true });
+  for (const id of more) fs.cpSync(path.join(PLUGIN_DIR, "..", id), path.join(builtin, id), { recursive: true });
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: withClan ? "0.2.0-beta.68" : "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
@@ -4094,4 +4095,122 @@ test("ranked: matchmaking without free agents: club players around the user, bel
       assert.ok([...below.mates, ...below.opps].every((e) => e.kind === "a" && Math.abs(e.mmr - (low - 300)) < 150), "below the pros nobody out of reach");
     }
   }
+});
+
+test("boosting: a job from the request to the money, on an account of its own; the user's own rank does not move", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, pushed } = boot(game, { placements: 1 }, false, ["boosting", "career-events"]);
+  const b = (a, q) => kernel.invoke("boosting", a, q);
+  const s = () => game.state();
+  kernel.settings.set("boosting", "risk", "low", s());
+  assert.equal((await b("view")).able, false, "nobody asks somebody without a rank");
+  await inv("start", { tier: 20 });
+  await inv("queue", { mode: 2 });
+  assert.ok((await inv("play", { how: "sim" })).ok);
+  const v = await b("view");
+  assert.equal(v.able, true);
+  assert.equal(v.offers.length, 2, "two are there at the first look");
+  const own = kernel.services.get("ranked").boost.own(s())[2];
+  const best = kernel.services.get("ranked").boost.rankOf(own, 2).i;
+  for (const o of v.offers) {
+    assert.ok(o.from < o.to && o.to <= best && o.pay > 0 && o.mode === 2);
+    assert.doesNotMatch(o.ask + o.why, /[{}]/);
+  }
+  assert.ok(pushed.some((m) => m.name === "boosting:news" && m.data.kind === "offer"));
+
+  const o = v.offers[0];
+  assert.ok((await b("answer", { id: o.id, how: "half" })).ok);
+  let j = (await b("view")).jobs[0];
+  assert.ok(j.got > 0 && Math.abs(j.got - j.pay / 2) <= 1, "half of it before");
+  assert.equal(j.tier, o.from, "the account stands where the request says");
+  assert.match((await b("answer", { id: v.offers[1].id, how: "yes" })).error, /Finish your job/, "one at a time without a name");
+  assert.ok((await b("login", { id: j.id })).ok);
+
+  const mine = await inv("view");
+  assert.equal(mine.boost.name, j.name);
+  assert.equal(mine.modes[2].mmr, j.mmr);
+  assert.equal((await inv("queue", { mode: 1 })).error, "boostMode");
+  const q = await inv("queue", { mode: 2 });
+  assert.ok(q.ok, JSON.stringify(q));
+  assert.equal(q.match.me.name, j.name, "the lobby sees the account");
+  assert.equal(q.match.me.mmr, j.mmr);
+  const today = s().rlcCore.plugins.ranked.data.me.today.games;
+  let res = await inv("play", { how: "sim" });
+  assert.ok(res.ok && res.playerName === j.name && res.job.toName, JSON.stringify(res).slice(0, 300));
+  assert.equal(kernel.services.get("ranked").boost.own(s())[2], own, "the own MMR stays");
+  assert.equal(s().rlcCore.plugins.ranked.data.me.today.games, today + 1, "it is an evening's match all the same");
+  assert.equal(s().rlcCore.plugins.ranked.data.me.log.length, 1, "and not in the own history");
+  j = (await b("view")).jobs[0];
+  assert.equal(j.w + j.l, 1);
+  if (res.won) assert.ok(j.heat > 0);
+
+  // on to the rank: wins, as Rocket League would report them (a job that comes out is over just as well)
+  const before = s().wallet.balance;
+  for (let i = 0; i < 40 && !(res.job && res.job.end); i++) {
+    // (a fresh day every time: the quick sim has a daily cap)
+    s().currentDate = W.addDays(s().currentDate, 1);
+    await inv("queue", { mode: 2 });
+    res = await inv("play", { how: "sim" });
+    assert.ok(res.ok, JSON.stringify(res));
+  }
+  assert.ok(res.job.end, "it came to an end");
+  const end = (await b("view"));
+  assert.equal(end.jobs.length, 0);
+  assert.equal(end.on, null);
+  assert.equal((await inv("view")).boost, null, "back on the own account");
+  assert.equal((await inv("view")).modes[2].mmr, own);
+  assert.equal(end.done[0].how, res.job.end.how);
+  if (res.job.end.how === "done") assert.ok(s().wallet.balance > before);
+});
+
+test("boosting: when it comes out the account is gone, the money goes back and ranked is closed", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 1 }, false, ["boosting", "career-events"]);
+  const b = (a, q) => kernel.invoke("boosting", a, q);
+  await inv("start", { tier: 20 });
+  await inv("queue", { mode: 2 });
+  await inv("play", { how: "sim" });
+  const o = (await b("view")).offers[0];
+  await b("answer", { id: o.id, how: "half" });
+  const j = game.state().rlcCore.plugins.boosting.data.jobs[0];
+  await b("login", { id: j.id });
+  const svc = kernel.services.get("boosting");
+  let r = null;
+  for (let i = 0; i < 200 && !(r && r.end); i++) {
+    j.heat = 100;
+    j.w = i;
+    r = svc.played(game.state(), { id: j.id, won: true, score: [6, 0], after: j.mmr, tier: j.from, streak: 9, today: 9, pros: [] });
+  }
+  assert.equal(r.end.how, "caught");
+  const v = await b("view");
+  assert.match(v.block, /banned from ranked/);
+  assert.equal(v.offers.length, 0);
+  assert.equal(v.done[0].got, 0);
+  assert.equal((await inv("queue", { mode: 2 })).ok, false);
+  assert.equal((await inv("view")).boost, null);
+});
+
+test("boosting: the rules", () => {
+  const M = require("../core/plugins/boosting/model");
+  const own = { 1: null, 2: 1900, 3: 1500 };
+  const rankOf = (mmr, mode) => R.rankOf(mmr, mode);
+  let seed = 1;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const wins = [];
+  for (let i = 0; i < 800; i++) {
+    const o = M.offer({ rand, own, rankOf, rep: i % 25, taken: [] });
+    assert.ok(o.mode !== 1 && o.to <= rankOf(own[o.mode], o.mode).i && o.from >= M.FIRST && o.from < o.to && o.days >= 3 && o.pay >= 5);
+    wins.push(o.to - o.from);
+    if (o.to === M.SSL) assert.ok(o.pay >= 150, "SSL is worth something");
+  }
+  assert.equal(M.offer({ rand, own: { 1: null, 2: 500, 3: null }, rankOf, rep: 0, taken: [] }), null);
+  let slow = 0, fast = 0;
+  for (let k = 1; k <= 8; k++) {
+    fast = M.heatAfter(fast, { won: true, by: 5, streak: k, today: k, hidden: false });
+    slow = Math.max(0, M.heatAfter(slow, { won: true, by: 1, streak: 1, today: 1, hidden: true }) - M.REST);
+  }
+  assert.ok(fast > 60 && slow < 10, `${fast} ${slow}`);
+  assert.equal(M.danger(30, "high", 3), 0);
+  assert.ok(M.danger(90, "normal", 0) > 0.1 && M.danger(90, "high", 2) > M.danger(90, "low", 0));
+  assert.deepEqual([0, 1, 2, 9].map(M.banDays), [7, 14, 30, 30]);
 });

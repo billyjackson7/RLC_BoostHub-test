@@ -240,6 +240,9 @@ module.exports = function activate(ctx) {
     coopFriend: L("Du bist in einer Co-op-Party: Nur der Host startet die Suche, ihr spielt dann zusammen.", "You are in a co-op party: only the host starts the search, then you play together."),
     coopSim: L("Mit einem Co-op-Freund spielt ihr in Rocket League, nicht in der Simulation.", "With a co-op friend you play in Rocket League, not in the sim."),
     // [MEGAPACK-HOOK: ranked-tournaments]
+    boostMode: L("Auf diesem Konto spielst du nur die Playlist des Auftrags.", "On this account you only play the playlist of the job."),
+    boostParty: L("Auf einem fremden Konto spielst du allein: Verlass zuerst die Party.", "On somebody else's account you play alone: leave the party first."),
+    boostOther: L("Melde dich zuerst vom anderen Konto ab.", "Sign out of the other account first."),
     tournReg: L("Du bist für ein Ranked-Turnier angemeldet – melde dich ab, um Ranked zu spielen.", "You are registered for a Ranked Tournament — cancel registration to queue Ranked."),
   };
   /** a base game before 0.2.0-beta.38 knows no 1v1 and 2v2; the same from a newer one means that it was changed */
@@ -448,6 +451,7 @@ module.exports = function activate(ctx) {
 
   let selMode = null; // the mode on show (1, 2, 3); null: the last one played, in a party 2v2
   const pickMode = (v) => {
+    if (v.boost && v.boost.on) return v.boost.mode; // somebody else's account: the mode of the job
     if (MODES.includes(selMode)) return selMode;
     if (v.party) return 2;
     const last = v.log && v.log[0] && Number(v.log[0].mode);
@@ -464,17 +468,25 @@ module.exports = function activate(ctx) {
       .slice(0, 2)
       .toUpperCase() || "?";
 
+  /** somebody else's account is signed in (plugin boosting): whose, how far, and the way back */
+  function accountBar(v) {
+    const a = v.boost && typeof RLC !== "undefined" && RLC.boosting ? RLC.boosting.on(v) : null;
+    if (!a) return null;
+    return h("div", { class: "rk-acc" }, h("div", null, h("b", null, t(L("Du bist auf dem Konto von {n}", "You are on {n}'s account"), { n: a.name })), h("span", null, a.line || "")),
+      ctx.ui.kit.button(L("Auftrag", "The job"), { small: true, key: "ranked/acc/chat", onClick: () => RLC.boosting.open() }), ctx.ui.kit.button(L("Zurück auf mein Konto", "Back to my account"), { small: true, key: "ranked/acc/back", onClick: () => RLC.boosting.back().then(() => refresh()) }));
+  }
   function rankedHome(v) {
     const mode = pickMode(v);
     return h(
       "div",
       { class: "rk-page rk-home" },
       homeHead(v, mode),
+      accountBar(v),
       h("div", { class: "rk-stage" }, seasonCard(v, mode), stageCenter(v, mode), bonusCard(v, mode)),
-      friendsBar(v),
+      v.boost && v.boost.on ? null : friendsBar(v),
       v.scrims && v.scrims.on && (v.scrims.offers.length || v.scrims.next) ? scrimPanel(v) : null,
       // [MEGAPACK-HOOK: ranked-tournaments] Ranked Tournaments panel directly inside the Ranked Play tab
-      typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.renderWindowPanel === "function" ? RLC.rankedTournaments.renderWindowPanel(v, () => drawPlay()) : null
+      !(v.boost && v.boost.on) && typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.renderWindowPanel === "function" ? RLC.rankedTournaments.renderWindowPanel(v, () => drawPlay()) : null
     );
   }
 
@@ -3311,6 +3323,7 @@ const CSS = `
 /* the ranked home (Play): the shell's title steps aside, ours is drawn instead */
 .rk-own-head > .rlc-page-title, .rk-own-head > .rlc-page-sub { display: none; }
 .rk-page.rk-home { gap: clamp(14px, 2.6vh, 30px); padding: clamp(4px, 1.2vh, 16px) 0 8px; }
+.rk-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 18px; padding: 13px 18px; border-radius: 12px; border: 1px solid #5865f2; background: rgba(88, 101, 242, .16); } .rk-acc > div { flex: 1; min-width: 240px; } .rk-acc b { display: block; font-size: 17px; } .rk-acc span { opacity: .8; }
 .rk-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; }
 .rk-head-k { color: var(--rlc-gold, #e5b453); font-size: 13px; font-weight: 650; letter-spacing: .28em; text-transform: uppercase; }
 .rk-head h1 { margin: 4px 0 6px; font-size: clamp(40px, 5.4vh, 58px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-shadow: 0 2px 18px rgba(0,0,0,.6); }

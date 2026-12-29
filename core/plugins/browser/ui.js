@@ -66,6 +66,7 @@ module.exports = function activate(ctx) {
     "creator-challenges.main": () => ["studio", "challenges"],
     "clips.main": () => ["studio", "clips"],
     "own-server.main": () => ["boostcord", "server"],
+    "boosting.main": () => ["boostcord", "boosting"],
     "road-to-pro.discord": () => ["boostcord", "road"],
   });
   const tabThere = (id) => {
