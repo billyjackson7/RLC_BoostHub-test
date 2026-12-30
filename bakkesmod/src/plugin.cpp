@@ -294,6 +294,7 @@ void RLCareerCore::onLoad() {
 			if (scoreboardOpen_) refreshClanHud();
 		}
 	});
+	anthemHooks();
 	botChatHooks();  // the bots' chat lines in their team's colour (botchat_game.cpp)
 	// the item database is ready a moment after the game starts
 	gameWrapper->SetTimeout([this](GameWrapper*) {
@@ -652,6 +653,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBoard(c);
 	} else if (cmd == "match-length") {
 		handleMatchLength(c);
+	} else if (cmd == "lab") {
+		labAnthem(c);
 	} else if (cmd == "crowd") {
 		handleCrowd(c);
 	} else if (cmd == "rumble-items") {
