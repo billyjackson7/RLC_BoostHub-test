@@ -483,6 +483,10 @@ private:
 	bool clanDirty_ = false;
 	int64_t clanRecheckAt_ = 0;
 	void clanHudName(void* row, bool plate);
+	/** somebody else writes a name into the scoreboard's rows (another plugin): what we have for it goes in instead */
+	void foreignName(void* params);
+	void foreignNameDone(void* params);
+	void foreignNameTest();  // the tools' stand-in for such a plugin
 	void refreshClanHud();
 	// the lines of Rocket League's own scoreboard with everybody's MMR (the core's "board-names" command)
 	std::vector<botnames::BoardName> boardNames_;  // game thread
@@ -499,6 +503,14 @@ private:
 	bool boardNamed() const { return !boardNames_.empty() || (!clanNames_.empty() && !clanScored_) || coopGuestServer_; }
 	std::string careerAvatar_;
 	bool scoreboardOpen_ = false;
+	bool ownName_ = false;         // the write that is running is ours
+	int32_t nameTable_[2] = {};    // the table of the scoreboard's rows
+	unsigned char nameWas_[16] = {};  // the other's text, given back to them after the write
+	void* nameParams_ = nullptr;
+	std::wstring nameNow_;
+	int64_t nameSaidAt_ = 0;
+	int nameHeld_ = 0;
+	bool nameTest_ = false, nameRaw_ = false;  // raw: past our own guard, to see the fight
 	std::unique_ptr<ImageWrapper> careerPortrait_;
 	int portraitBoxX_ = 0, portraitBoxY_ = 0, portraitBoxSide_ = 0;
 	uint64_t portraitCheckAt_ = 0;

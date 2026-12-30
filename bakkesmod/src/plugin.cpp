@@ -163,6 +163,7 @@ void RLCareerCore::onLoad() {
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		chatFrame(now);
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
+		if (nameTest_) foreignNameTest();
 		if (lookWorn()) {  // a look's parts and colours stay on the car (live.cpp)
 			if (keepNow_) keepLook();
 			tintCar();
@@ -284,6 +285,9 @@ void RLCareerCore::onLoad() {
 			perf::Scope t(perf::Names);
 			clanHudName(reinterpret_cast<void*>(caller.memory_address), false);
 		});
+	// another plugin that writes names into the scoreboard's rows: ours go in instead (titlefx_game.cpp)
+	gameWrapper->HookEventWithCaller<ActorWrapper>("Function ProjectX.GFxDataStore_X.SetStringValue", [this](ActorWrapper, void* params, std::string) { foreignName(params); });
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function ProjectX.GFxDataStore_X.SetStringValue", [this](ActorWrapper, void* params, std::string) { foreignNameDone(params); });
 	gameWrapper->HookEventPost("Function TAGame.GFxHUD_TA.UpdatePRIData", [this](std::string) {
 		if (boardNamed()) {
 			perf::Scope t(perf::Names);

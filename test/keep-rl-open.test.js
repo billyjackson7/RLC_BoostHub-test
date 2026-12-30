@@ -397,7 +397,7 @@ test("keep-rl-open: a freshly started game comes to the front once the match is 
   }
 });
 
-test("keep-rl-open: after a series the hub's own window gets the foreground too", async () => {
+test("keep-rl-open: after a series the hub's own window gets the foreground too", async (t) => {
   const game = fakeGame();
   // the hub's window: a handle like Electron's getNativeWindowHandle (8 bytes on 64-bit Windows)
   const handle = Buffer.alloc(8);
@@ -415,6 +415,12 @@ test("keep-rl-open: after a series the hub's own window gets the foreground too"
     await game.run("seriesOver()");
     assert.deepEqual([...game.sandbox.calls], ["curtain", "hub"]);
     assert.deepEqual(asked, [String(0x2a0b14)], "the game's hubBack, then the foreground for that window");
+    // the next series: every try works, so it is two and not four: whoever goes back into the game stays there (jalon)
+    asked.length = 0;
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    await game.run("seriesOver()");
+    t.mock.timers.tick(30000);
+    assert.equal(asked.length, 2);
   } finally {
     mod.focusWindow = real;
     kernel.stop();

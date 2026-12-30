@@ -1592,7 +1592,10 @@ module.exports = function activate(ctx) {
       const was = flow.phase;
       flow.phase = ph;
       if (ph === "searching") {
-        toFront("hub", "co-op: the host searches");
+        // who drives in Rocket League stays there and sees the search in the game (the notice below): the hub in a window
+        // of its own took them out of it at every search (jalon)
+        const there = game.pluginStatus();
+        if (!(there && there.alive)) toFront("hub", "co-op: the host searches");
         nextNotice("search", { title, sub: de ? `${hostName} sucht ein Match` : `${hostName} is looking for a match`, mode, waitMs: st.view ? st.view.wait : 6000 });
       } else if (ph === "found") {
         const names = st.view ? st.view.opps.map((o) => o.name).filter(Boolean).join(" & ") : "";
