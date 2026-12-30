@@ -391,6 +391,8 @@ module.exports = function activate(ctx) {
     const clock = nowInfo(state);
     if (clock.isGuest) return;
     const peers = safe("peers", () => cs.peers(), []) || [];
+    // (who is in my party stands with the friends, not with the peers: with five friends or more nobody in it heard of the bracket)
+    const party = new Set((typeof cs.friends === "function" ? safe("friends", () => cs.friends(), []) || [] : []).filter((/** @type {any} */ f) => f && f.inParty).map((/** @type {any} */ f) => f.id));
     const slotId = d.registration?.slotId || getSchedule(state).current.slotId;
     const regsMap = peerRegs.get(slotId);
     const slotRegs = regsMap ? [...regsMap.values()] : [];
@@ -426,7 +428,7 @@ module.exports = function activate(ctx) {
     };
     const regPeerIds = new Set([...(regsMap?.keys() || [])]);
     for (const p of peers) {
-      if (p && p.online && p.id && (p.inParty || regPeerIds.has(p.id) || peers.length <= 4)) {
+      if (p && p.online && p.id && (party.has(p.id) || regPeerIds.has(p.id) || peers.length <= 4)) {
         safe("coop send", () => cs.send(p.id, "rtour:sync", payload), null);
       }
     }
@@ -705,6 +707,13 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Start Bracket Strictly at XX:00
 
+  /** the friend behind a player of the party: without it the reward of the tournament never went to their own career */
+  function friendId(/** @type {any} */ pid) {
+    const cs = coopSvc();
+    const f = cs && typeof cs.friendOfPlayer === "function" ? safe("friend", () => cs.friendOfPlayer(pid), null) : null;
+    return f && f.id ? { peerId: f.id } : {};
+  }
+
   function startTournamentBracket(/** @type {any} */ state, /** @type {{ nowMs?: number, forceForTest?: boolean }} */ opts = {}) {
     const d = data(state);
     const u = me(state);
@@ -725,7 +734,7 @@ module.exports = function activate(ctx) {
     const partyMates = getPartyMates(state).slice(0, mode.teamSize - 1);
     const userPlayers = [
       { key: `p${u.id}`, kind: "p", id: u.id, name: u.name, mmr: d.tournMmr, isPro: false, isCreator: false, isHuman: true, isUser: true },
-      ...partyMates.map((m) => ({ key: `p${m.id}`, kind: "p", id: m.id, name: m.name, mmr: m.mmr || d.tournMmr, isPro: !m.coop, isCreator: false, isHuman: !!m.coop })),
+      ...partyMates.map((m) => ({ key: `p${m.id}`, kind: "p", id: m.id, name: m.name, mmr: m.mmr || d.tournMmr, isPro: !m.coop, isCreator: false, isHuman: !!m.coop, ...(m.coop ? friendId(m.id) : {}) })),
     ];
 
     // Independent Co-op / Multiplayer friends who registered for the SAME slot as separate teams (play AGAINST them!)
@@ -949,6 +958,8 @@ module.exports = function activate(ctx) {
   function playRoundMatch(/** @type {any} */ state, /** @type {{ how?: "rl"|"sim" }} */ q = {}) {
     const d = data(state);
     const u = me(state);
+    // in a friend's party the bracket is theirs: they start the matches, for us too
+    if (d && u && !d.activeBracket && nowInfo(state).isGuest && guestSync?.activeBracket) return { ok: false, error: "host", message: tr({ en: `${guestSync.hostName || "Your friend"} starts the matches of this tournament.`, ru: `Матчи этого турнира запускает ${guestSync.hostName || "твой друг"}.`, de: `${guestSync.hostName || "Dein Freund"} startet die Matches dieses Turniers.` }) };
     if (!d || !u || !d.activeBracket) return { ok: false, error: "no-bracket" };
     const b = d.activeBracket;
     const match = M.findUserMatch(b);
@@ -979,7 +990,13 @@ module.exports = function activate(ctx) {
 
     const rk = rankedSvc();
     const top = (rk && typeof rk.topAnchor === "function" ? safe("topAnchor", () => rk.topAnchor(state, b.teamSize), null) : null) || { mmr: 2200, rating: 90, top: "compact" };
-    const botRatingOf = (/** @type {any} */ p) => Math.round(R.clamp(R.botRatingFor(p.mmr || b.targetMmr, b.teamSize, top, top.top), 40, 99) * 10) / 10;
+    // as in ranked, without a floor: below 40 every Bronze to Gold bot played alike
+    const botRatingOf = (/** @type {any} */ p) => Math.round(R.botRatingFor(p.mmr || b.targetMmr, b.teamSize, top, top.top) * 10) / 10;
+    /** a made-up player's own rating stays one the game knows; the rest goes on top as points */
+    const bodyRating = (/** @type {number} */ want) => Math.round(R.clamp(want, 40, 99));
+    const eff = league("effRating");
+    /** what is on top of how strong the player is today (rating and form, as in ranked), so nobody's form counts twice */
+    const pointsOf = (/** @type {any} */ pl, /** @type {number} */ want) => Math.round((want - ((typeof eff === "function" ? Number(safe("rating", () => eff(pl), NaN)) : NaN) || Number(pl.rating) || want)) * 10) / 10;
 
     // Co-op / Multiplayer live launch (with friends on your team AND/OR against friends on the opposing team!)
     if (hasCoopHumans) {
@@ -1007,8 +1024,8 @@ module.exports = function activate(ctx) {
       for (const p of myTeam.players) {
         if (p.isUser || p.isHuman) continue;
         const want = botRatingOf(p);
-        const plObj = (state.players || []).find((x) => x && x.id === p.id) || { id: p.id, name: p.name, rating: Math.round(want), age: 20 };
-        const car = carFor(plObj, 0, want - (Number(plObj.rating) || want), homeClub, true, diff, seat0++, 0);
+        const plObj = (state.players || []).find((x) => x && x.id === p.id) || { id: p.id, name: p.name, rating: bodyRating(want), age: 20 };
+        const car = carFor(plObj, 0, pointsOf(plObj, want), homeClub, true, diff, seat0++, 0);
         if (car) cars.push({ ...car, name: String(p.name).slice(0, 32) });
         if (Number.isInteger(Number(p.id))) pids.push(Number(p.id));
       }
@@ -1016,8 +1033,8 @@ module.exports = function activate(ctx) {
       for (const p of oppTeam.players) {
         if (p.isHuman) continue;
         const want = botRatingOf(p);
-        const plObj = (state.players || []).find((x) => x && x.id === p.id) || { id: p.id, name: p.name, rating: Math.round(want), age: 20 };
-        const car = carFor(plObj, 1, want - (Number(plObj.rating) || want), awayClub, false, diff, seat1++, 0);
+        const plObj = (state.players || []).find((x) => x && x.id === p.id) || { id: p.id, name: p.name, rating: bodyRating(want), age: 20 };
+        const car = carFor(plObj, 1, pointsOf(plObj, want), awayClub, false, diff, seat1++, 0);
         if (car) cars.push({ ...car, name: String(p.name).slice(0, 32) });
         if (Number.isInteger(Number(p.id))) pids.push(Number(p.id));
       }
@@ -1074,7 +1091,8 @@ module.exports = function activate(ctx) {
     activeGhosts.clear();
     const bots = {};
     const tiers = {};
-    const ghosts = {};
+    /** @type {any[]} */
+    const ghosts = []; // (a list, as every match with made-up players has it: titles and Set result read it)
     const meta = {};
     const regPlayer = (/** @type {any} */ p, /** @type {number} */ idx) => {
       const want = botRatingOf(p);
@@ -1090,8 +1108,8 @@ module.exports = function activate(ctx) {
       bots[gid] = want;
       tiers[gid] = M.tourneyRankOf(pMmr).i;
       meta[gid] = { mmr: pMmr, peakMmr: pMmr + 45 };
-      const gObj = { id: gid, name: String(p.name || "Player").slice(0, 20), rating: Math.round(want), age: 20, career: {}, season: {} };
-      ghosts[gid] = gObj;
+      const gObj = { id: gid, name: String(p.name || "Player").slice(0, 20), rating: bodyRating(want), age: 20, career: {}, season: {} };
+      ghosts.push(gObj);
       activeGhosts.set(gid, gObj);
       return gid;
     };
@@ -1138,6 +1156,7 @@ module.exports = function activate(ctx) {
         bots,
         tiers,
         ghosts,
+        myMmr: Math.round(d.tournMmr),
         meta,
         done: false,
       },
@@ -1345,14 +1364,6 @@ module.exports = function activate(ctx) {
             }
           }
         }
-        const cs = coopSvc();
-        if (cs && typeof cs.send === "function") {
-          for (const pl of myTeam.players || []) {
-            if (pl.isHuman && !pl.isUser && pl.peerId) {
-              safe("guest reward push", () => cs.send(pl.peerId, "rtour:reward", { slotId: b.slotId, modeId: b.modeId, seasonNum, family: famKey, tierIdx: rankAtStart.i, won: true, mmrDelta: b.mmrDeltaTotal || 0 }), null);
-            }
-          }
-        }
         // Record in MegaPack Trophy Room (B1) if installed!
         const lp = lpSvc();
         if (lp && typeof lp.awardTrophy === "function") {
@@ -1365,6 +1376,16 @@ module.exports = function activate(ctx) {
           players: [u.id],
           data: { seasonNum, family: famKey, colored: newTitles.some((x) => x.colored), heatseeker: b.heatseeker },
         });
+      }
+
+      // the friends in the team: their own careers count the tournament too, won or lost (a lost one never reached them)
+      const cs = coopSvc();
+      if (cs && typeof cs.send === "function") {
+        for (const pl of myTeam.players || []) {
+          if (pl.isHuman && !pl.isUser && pl.peerId) {
+            safe("guest reward push", () => cs.send(pl.peerId, "rtour:reward", { slotId: b.slotId, modeId: b.modeId, seasonNum, family: famKey, tierIdx: rankAtStart.i, won: !!out.userWonTournament, mmrDelta: b.mmrDeltaTotal || 0 }), null);
+          }
+        }
       }
 
       // Apply modest fame & recognition from beating Pros/Creators or deep runs
@@ -1659,7 +1680,10 @@ module.exports = function activate(ctx) {
     let bracket = sched.clock.isGuest && guestSync?.activeBracket ? guestSync.activeBracket : d.activeBracket;
     if (sched.clock.isGuest && bracket && bracket.teams) {
       // If Guest joined as separateTeam (VS Host), point Guest's view to THEIR OWN team instead of Host's!
-      const myGuestTeam = Object.values(bracket.teams).find((/** @type {any} */ t) => t && (t.players || []).some((p) => p.isHuman && String(p.name || "").toLowerCase() === String(u.name || "").toLowerCase()));
+      // (the pairing has one id on both sides; by name only for a host with an older version, whose bracket does not say it)
+      const teams = /** @type {any[]} */ (Object.values(bracket.teams));
+      const has = (/** @type {(p: any) => boolean} */ fn) => teams.find((t) => t && (t.players || []).some((/** @type {any} */ p) => p.isHuman && !p.isUser && fn(p)));
+      const myGuestTeam = has((p) => p.peerId != null && p.peerId === guestSync.hostId) || has((p) => String(p.name || "").toLowerCase() === String(u.name || "").toLowerCase());
       if (myGuestTeam && myGuestTeam.id !== bracket.userTeamId) {
         bracket = { ...bracket, userTeamId: myGuestTeam.id };
       }

@@ -510,6 +510,8 @@ module.exports = function activate(ctx) {
   const STAND = { secure: "good", fine: "good", pressure: "warn", warning: "bad", listed: "bad", leaving: "bad", free: "bad" };
   const standing = () => {
     const s = S().player && S().player.standing;
+    // (no club, no standing there: Road to Pro's free agent had a "Secure" place at nobody's)
+    if ((clubOf(C().userTeamId) || {}).rlcFreeAgent) return null;
     return s ? { s, word: safe(() => g("standingWords")()[s.level], ""), tip: safe(() => g("standingTip")(s), ""), cls: STAND[s.level] || "" } : null;
   };
   const clauses = (c) => [
@@ -616,7 +618,8 @@ module.exports = function activate(ctx) {
         const regions = [["any", tl("Any region")], ["home", tl("Only {region}", { region: regionOf(m.home) })], ...(m.regions || []).filter((x) => x.id !== m.home).map((x) => [x.id, regionOf(x.id)])];
         const at = Math.max(0, regions.findIndex((x) => x[0] === m.region));
         const where = (m.regions || []).length > 1 && m.home ? dial({ key: "mv/region", label: L("Clubs aus", "Clubs from"), value: regions[at][1], step: (n) => api(page, (hub) => hub.careerRegion(regions[(at + n + regions.length) % regions.length][0])) }) : null;
-        const leave = ig.row({ key: "mv/ask", title: L("Ich will weg", "I want to leave"), sub: m.request ? L("Der Club weiss, dass du gehen willst", "The club knows you want to go") : L("Sagst du es dem Club, kommen mehr Angebote", "Tell the club and more offers come in"), side: h("span", { class: ["s-switch", m.request && "on"] }), run: async () => (m.request || (await ask(L("Dem Club sagen, dass du weg willst?", "Tell the club you want to leave?"), L("Deinem Trainer gefällt das nicht.", "Your manager will not like it."), L("Ja, sagen", "Yes, tell them")))) && api(page, (hub) => hub.careerRequest(!m.request)) });
+        // without a club there is nobody to tell it to (Road to Pro)
+        const leave = (clubOf(C().userTeamId) || {}).rlcFreeAgent ? null : ig.row({ key: "mv/ask", title: L("Ich will weg", "I want to leave"), sub: m.request ? L("Der Club weiss, dass du gehen willst", "The club knows you want to go") : L("Sagst du es dem Club, kommen mehr Angebote", "Tell the club and more offers come in"), side: h("span", { class: ["s-switch", m.request && "on"] }), run: async () => (m.request || (await ask(L("Dem Club sagen, dass du weg willst?", "Tell the club you want to leave?"), L("Deinem Trainer gefällt das nicht.", "Your manager will not like it."), L("Ja, sagen", "Yes, tell them")))) && api(page, (hub) => hub.careerRequest(!m.request)) });
         const ld = ig.listDetail({
           id: "mv/offers",
           items: offers,
@@ -692,7 +695,7 @@ module.exports = function activate(ctx) {
                 say("ag/market", { label: tl("How is the market looking?"), detail: tl("Which clubs could take you right now.") }, send("market")),
                 // the clubs he named: he can ask them for an offer (plugin "agent-offers")
                 ...(safe(() => ctx.game.snapshot().rlcCore.plugins["agent-offers"].clubs, null) || []).map((c) => say("ag/offer/" + c.clubId, { label: t(L("Hol mir ein Angebot von {club}", "Get me an offer from {club}"), { club: c.name }), detail: t(L("Dein Agent ruft sie an. Das Angebot kommt in ein paar Tagen, dann entscheidet dein Club.", "Your agent calls them. The offer comes in a few days, then your club decides.")) }, () => chat(page, "agent", "rlc-offer", c.clubId))),
-                say("ag/renew", { label: tl("Let us talk about a new contract"), detail: tl("Set out your wage, length and bonuses - your agent takes them to the club.") }, send("renew")),
+                (clubOf(C().userTeamId) || {}).rlcFreeAgent ? null : say("ag/renew", { label: tl("Let us talk about a new contract"), detail: tl("Set out your wage, length and bonuses - your agent takes them to the club.") }, send("renew")),
                 say("ag/all", { label: t(L("Andere Agenten ansehen", "Look at other agents")), detail: t(L("Ein neuer ersetzt den alten", "A new one replaces the old one")) }, () => page.open("agent:all")),
                 say("ag/fire", { label: tl("Part ways"), detail: tl("No cut any more - and nobody working for you."), tone: "cold" }, send("fire")),
               ])),

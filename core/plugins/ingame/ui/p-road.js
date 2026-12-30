@@ -1193,7 +1193,7 @@ module.exports = function activate(ctx) {
   }
 
   const TRIAL = [L("Mit der ersten Mannschaft", "With the first team"), L("Mit der Rotation", "With the rotation"), L("Unter Druck", "Under pressure"), L("Mit der geplanten Aufstellung", "With the projected line-up")];
-  const ROWS = [["kind", L("Was es ist", "What it is")], ["sure", L("Sicher", "Guaranteed")], ["bonus", L("Bonus", "Bonus")], ["role", L("Rolle", "Role")], ["term", L("Laufzeit", "Term")], ["who", L("Wer mitkommt", "Who comes along")], ["duty", L("Bedingung", "Condition")], ["orgless", L("Cups ohne Organisation", "Cups without an organisation")]];
+  const ROWS = [["kind", L("Was es ist", "What it is")], ["evalOvr", L("Club-Einschätzung (OVR)", "Club OVR Evaluation")], ["sure", L("Sicher", "Guaranteed")], ["bonus", L("Bonus", "Bonus")], ["role", L("Rolle", "Role")], ["term", L("Laufzeit", "Term")], ["who", L("Wer mitkommt", "Who comes along")], ["duty", L("Bedingung", "Condition")], ["orgless", L("Cups ohne Organisation", "Cups without an organisation")]];
   function offersPart(v, page) {
     const b = v.scene.board;
     const items = [...(v.invite ? [{ k: "invite", invite: v.invite }] : []), ...(v.trial ? [{ k: "trial", trial: v.trial }] : []), ...b.offers.map((o) => ({ k: "o" + o.id, o }))];

@@ -1367,7 +1367,8 @@ module.exports = function activate(ctx) {
     title: L("Titel", "Titles"),
     every: 30000,
     load: () => T().call("view"),
-    parts: () => [{ id: "mine", title: L("Verdient", "Earned") }, { id: "all", title: L("Alle Titel", "All titles") }, { id: "own", title: L("Eigene", "Own") }, { id: "todo", title: L("Herausforderungen", "Challenges") }],
+    // the switches of the plugin count here as in the other menus
+    parts: (v) => [{ id: "mine", title: L("Verdient", "Earned") }, ...(!v || !v.settings || v.settings.all ? [{ id: "all", title: L("Alle Titel", "All titles") }] : []), ...(!v || !v.settings || v.settings.custom ? [{ id: "own", title: L("Eigene", "Own") }] : []), { id: "todo", title: L("Herausforderungen", "Challenges") }],
     sub: (v) => (v && v.players && v.players.length ? t(L("Für {n}", "For {n}"), { n: titleWho(v).name }) : ""),
     sig: (v) => [v, T().challenges(), tt.busy],
     view: (v, part, page) => {

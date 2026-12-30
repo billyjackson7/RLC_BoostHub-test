@@ -663,6 +663,39 @@ module.exports = function activate(ctx) {
   if (ctx.hooks.has("league:aiManages")) {
     ctx.hooks.around("league:aiManages", (next, state, tm, ...rest) => (tm && tm.rlcFreeAgent ? false : next(state, tm, ...rest)), { anyCareer: true, priority: TOP });
   }
+  // Without a club there is no contract and no manager. The free agent's team is only a stand-in, but the game took it for a
+  // club: it could be sent terms, had a manager called "-" to talk to and a "tell the club I want to leave". As soon as a
+  // real club has signed the player (sign takes the stand-in away) all of it is the game's own again.
+  const NO_CLUB = { de: "Du bist vereinslos. Unterschreib zuerst bei einem Club, über ein Probetraining oder ein Angebot.", en: "You are a free agent. Sign with a club first, through a trial or an offer." };
+  const notWithoutClub = () => ({ ok: false, error: t(NO_CLUB) });
+  /** @type {[string, (next: Function, state: any, ...rest: any[]) => any][]} */
+  const CONTRACT = [
+    ["league:careerContractView", (next, state, ...rest) => ({ ...next(state, ...rest), club: null, clubId: null, talks: null, invited: false, band: null, block: t(NO_CLUB) })],
+    ["league:proposeContract", notWithoutClub],
+    ["league:answerContractCounter", notWithoutClub],
+    ["league:careerChatView", (next, state, ...rest) => {
+      const v = next(state, ...rest);
+      return v ? { ...v, manager: null } : v;
+    }],
+    ["league:careerChatSend", (next, state, to, what, ...rest) => (to === "manager" || what === "renew" ? notWithoutClub() : next(state, to, what, ...rest))],
+    ["league:careerMoveView", (next, state, ...rest) => {
+      const v = next(state, ...rest);
+      return v ? { ...v, request: false } : v; // (what the club before was told is over with it)
+    }],
+    ["league:setTransferRequest", (next, state, wants, ...rest) => (wants ? notWithoutClub() : next(state, wants, ...rest))],
+  ];
+  for (const [id, fn] of CONTRACT)
+    if (ctx.hooks.has(id)) ctx.hooks.around(id, (/** @type {any} */ next, /** @type {any} */ state, /** @type {any[]} */ ...rest) => (onRoad(state) ? fn(next, state, ...rest) : next(state, ...rest)), { anyCareer: true, priority: TOP });
+    else log.warn(`${id} was not found: a free agent still sees a club's contract there`);
+  /** a save in which the stand-in was already sent terms, or even pays */
+  function noContract(/** @type {any} */ state) {
+    if (!onRoad(state)) return;
+    const u = user(state);
+    if (Number(u.wage) > 0) u.wage = 0;
+    const read = league("careerContract");
+    const c = typeof read === "function" ? safe("contract", () => read(state), null) : null;
+    if (c && c.talks) c.talks = null;
+  }
   // the clubs' events are drawn without the free agent's team: its Opens, Majors and Worlds are the ones of the scene
   if (ctx.hooks.has("league:eventField")) {
     ctx.hooks.around(
@@ -2811,6 +2844,7 @@ module.exports = function activate(ctx) {
     safe("road career-loaded", () => {
       syntheticPlayers.clear();
       if (!state || !isPlayerCareer(state)) return;
+      safe("no contract", () => noContract(state));
       // Sync all existing Discord friends into Ranked Party & My Stack into Squad (faTeam) on career load!
       const d = data(state);
       const r = d?.scene;

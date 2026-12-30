@@ -161,9 +161,9 @@ module.exports = function activate(ctx) {
     const id = readIdent();
     if (!id) return null;
     const badge = roadOf("roadBadge");
-    if (badge && !badge.unlocked) return null;
-    if (badge && badge.unlocked) {
-      id.ovr = String(badge.ovr);
+    if (badge) {
+      // nobody has rated them yet: what the scouts think, as in the menu inside Rocket League (the whole badge was gone)
+      id.ovr = badge.unlocked ? String(badge.ovr) : badge.estLabel || "UNRATED";
       id.club = badge.club;
     }
     return h(
@@ -184,7 +184,7 @@ module.exports = function activate(ctx) {
         h("div", { class: "cu-sep" }),
         h("div", { class: "cu-names" }, h("b", null, id.name), h("span", null, id.club))
       ),
-      id.ovr ? h("div", { class: "cu-ovr num" }, h("span", null, id.ovr)) : null
+      id.ovr ? h("div", { class: ["cu-ovr num", badge && !badge.unlocked && "est"] }, h("span", null, id.ovr)) : null
     );
   });
 
@@ -2264,8 +2264,8 @@ module.exports = function activate(ctx) {
   function contractTileBody() {
     const s = ctx.game.snapshot();
     const c = s && s.player && s.player.contract;
-    if (!c || c.clubId == null) return "";
     const tl = ctx.game.get("tl");
+    if (!c || c.clubId == null) return c ? `<div class="cu-ct-row"><span>${escHtml(tl("You have no club, so there is no contract."))}</span></div>` : "";
     const tln = ctx.game.get("tln");
     const money = (n) => ctx.ui.money(n, { full: true });
     const team = ctx.game.has("teamById") ? safeCall(() => ctx.game.get("teamById")(c.clubId)) : null;
@@ -2382,6 +2382,7 @@ const CSS = `
 .cu-names b { font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cu-names span { font-size: 11.5px; color: #a8adb8; font-weight: 600; letter-spacing: .02em; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cu-ovr { display: grid; place-items: center; min-width: 48px; padding: 0 10px; border-radius: 0 10px 10px 0; background: linear-gradient(100deg, rgba(120,126,140,.55), rgba(150,156,170,.45)); font-size: 23px; font-weight: 700; flex: none; }
+.cu-ovr.est { font-size: 15px; white-space: nowrap; }
 .cu-ovr span { display: inline-block; transform: skewX(14deg); }
 .cu-crest { overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .cu-crest img, .cu-crest svg, .cu-form-crest img, .cu-form-crest svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }

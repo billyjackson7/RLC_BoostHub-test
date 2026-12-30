@@ -78,6 +78,13 @@ module.exports = function activate(ctx) {
   };
   /** the rating as the game shows it: { text, value }; a range or a question mark while nobody has scouted him */
   function rated(p) {
+    // Road to Pro before the first contract: the number is not known to anybody, only what the scouts think
+    const own = p && p.id === (career() || {}).userPlayerId ? ((career() || {}).players || []).find((x) => x && x.id === p.id) : null;
+    const badge = own && own.roadBadge;
+    if (badge && !badge.unlocked) {
+      const [lo, hi] = (String(badge.estLabel || "").match(/\d+/g) || []).map(Number);
+      return lo ? { value: (lo + (hi || lo)) / 2, text: lo === (hi || lo) ? String(lo) : `${lo}–${hi}` } : { value: 0, text: "?" };
+    }
     let v = safe(() => get("viewOf")(p.id), null);
     // scouts have no entry for somebody who stopped, and the game answers "known, 0" for those: nobody knows it
     if (p.retired && v && v.ratingKnown && !v.rating) v = { ratingKnown: false };

@@ -493,6 +493,18 @@ test("Blocks 8–10 (#25, #44–#49, #50, #53, #54, #55, B2, B3): Package Deal b
   assert.equal(vote.ok, true);
   assert.ok(clauses.buyout <= Math.round(clauses.marketValue * 1.6), "PA anti-jail law genuinely capped contract buyout!");
 
+  // Road to Pro's stand-in team is no club: no clauses, no way out of them, no urgent offer that would leave it behind (slipz)
+  const mine = state.teams.find((t) => t.id === state.players[0].teamId);
+  mine.rlcFreeAgent = true;
+  assert.deepEqual([ops.negotiateClauses(state, { buyout: 9000 }).error, ops.escapeContractJail(state, "insider").error], ["no-club", "no-club"]);
+  const od = state.rlcCore.plugins["pro-circuit-ops"].data;
+  od.urgentOffer = null;
+  ops.triggerSillySeasonDomino(state, state.players[1], mine);
+  assert.equal(od.urgentOffer, null);
+  delete mine.rlcFreeAgent;
+  ops.triggerSillySeasonDomino(state, state.players[1], mine);
+  assert.equal(od.urgentOffer.status, "open", "with a club it comes as before");
+
   kernel.stop();
 });
 

@@ -65,6 +65,14 @@ function fakeGame(state) {
     function autoLineup(s, t) { return t.playerIds.slice(0, 3); }
     function effRating(p) { return p.rating; }
     function startNextSeason(s) { s.season++; var u = s.players.find(function (p) { return p.id === s.userPlayerId; }); u.contractSeasons = Math.max(0, (u.contractSeasons || 0) - 1); u.wage = 999; }
+    function careerContract(s) { return s.contract || (s.contract = { talks: null }); }
+    function careerContractView(s) { return { club: "x", clubId: s.userTeamId, wage: 0, talks: careerContract(s).talks, block: null }; }
+    function proposeContract(s, terms) { careerContract(s).talks = { status: "sent" }; return { ok: true }; }
+    function answerContractCounter(s, yes) { return { ok: true }; }
+    function careerChatView(s) { return { manager: { name: "-" }, agent: null, agents: [1] }; }
+    function careerChatSend(s, to, what) { return { ok: true, to: to }; }
+    function careerMoveView(s) { return { request: true, offers: [] }; }
+    function setTransferRequest(s, on) { s.wants = on; return { ok: true }; }
     function careerClubDecides(s, offer) { offer.status = "blocked"; }
     function startPlayerCareer(s) { s.mode = "player"; }
     function joinFreeAgentClub(s, id) {
@@ -185,6 +193,34 @@ test("road to pro: the start as a free agent; the game's AI leaves the Free Agen
   const v = await view(kernel);
   assert.equal(v.road, true);
   assert.deepEqual([...v.watching.map((c) => c.name)], ["Club", "Mid", "Top"], "the clubs of the region (the one he left too), by bar; not the other region");
+  kernel.stop();
+});
+
+test("road to pro: without a club there is no contract, no manager and nobody to leave; with a club all of it is back (slipz)", () => {
+  const start = career();
+  const game = fakeGame(start);
+  const { kernel, svc } = boot(game);
+  const all = () => JSON.parse(game.run(`JSON.stringify({ view: careerContractView(state), send: proposeContract(state, {}), answer: answerContractCounter(state, true), chat: careerChatView(state), move: careerMoveView(state), manager: careerChatSend(state, "manager", "payrise"), renew: careerChatSend(state, "agent", "renew"), market: careerChatSend(state, "agent", "market"), leave: setTransferRequest(state, true), stay: setTransferRequest(state, false) })`));
+  const club = all();
+  assert.deepEqual([club.view.clubId, club.view.block, club.send.ok, club.chat.manager.name, club.manager.ok, club.renew.ok, club.leave.ok], [10, null, true, "-", true, true, true]);
+  svc.startNew(game.state());
+  const s = game.state();
+  s.players[0].wage = 5000; // a save from before: the stand-in pays and has terms on its table
+  kernel.events.emit("game:career-loaded", { state: s, type: "player" });
+  assert.equal(s.players[0].wage, 0);
+  assert.equal(s.contract.talks, null);
+  const free = all();
+  assert.deepEqual([free.view.clubId, free.view.club, free.view.talks, free.chat.manager, free.chat.agents.length], [null, null, null, null, 1]);
+  for (const k of ["send", "answer", "manager", "renew", "leave"]) assert.ok(!free[k].ok && /free agent|vereinslos/.test(free[k].error), k);
+  assert.ok(/free agent|vereinslos/.test(free.view.block));
+  assert.deepEqual([club.move.request, free.move.request, free.move.offers.length], [true, false, 0]);
+  assert.ok(free.market.ok && free.stay.ok, "the agent and taking it back still work");
+  assert.equal(s.contract.talks, null);
+  // signed: the stand-in is gone
+  s.teams = s.teams.filter((t) => !t.rlcFreeAgent);
+  s.players[0].teamId = s.userTeamId = 20;
+  const again = all();
+  assert.deepEqual([again.view.clubId, again.view.block, again.send.ok, again.manager.ok, again.leave.ok], [20, null, true, true, true]);
   kernel.stop();
 });
 

@@ -1914,6 +1914,25 @@ Everything builds on the shared career system (condition, relationships, memory)
 - Scrims from ranked have the quick chat.
 - For everyone who works on BoostHub: docs/CHECKLIST.md names every system a new feature has to think of, and every kind of match there is. The tests fail when a new kind of match is not in it.
 
+**Fix: a free agent on the Road to Pro had a contract with nobody** (slipz) *(tests pass; tried with the game's own engine and in all three menus)*
+- Without a club you could send terms to a club called "Free Agent", wait for its answer, talk to a manager called "-" and tell him you want to leave. All of that is closed now and says why. The moment a real club signs you, it is the game's own again.
+- Clauses, the way out of a contract and the 72-hour offer (Pro ops) need a club too. Taking such an offer without one left the career in between two clubs.
+- Careers in which it had already happened are put right when they load.
+
+**Fix: your rating before your first contract** (slipz) *(tests pass; looked at in all three menus)*
+- The badge at the top of the classic menu was gone until a club had rated you. It shows "UNRATED" or what the scouts think, as the menu inside Rocket League does.
+- Profiles, the wiki, the match preview and your stats gave the true number away. They show the scouts' range too.
+- The offers in Rocket League's menu say how a club rates you, as in the classic menu.
+
+**Fix: ranked tournaments** (slipz) *(ranked-tournaments 1.0.2; tests pass; not played in Rocket League)*
+- Bots from Bronze to Gold no longer all play alike: their strength had a floor at 40, ranked has none.
+- With friends, a pro's form of the day no longer counts twice in how strong he plays.
+- A friend in your party gets the tournament in their own career, won or lost. Before, only a win was sent, and never to somebody who came in through the party.
+- With five friends connected or more, those in your party hear of the bracket again. A friend with a team of their own sees their own team, also when their name in your career is another one, and "Play" tells them who starts the matches.
+- "Set result" shows everybody's MMR in a ranked tournament.
+
+**Fix: "All titles" and "Own" in the menu inside Rocket League** (slipz): they are gone there too when you have switched them off in the settings.
+
 **Items in motion: see and hear what you buy** *(tests pass; seen in Rocket League in the item shop and the garage; the sounds were measured, not listened to)*
 - **Goal explosions go off in the goal.** Look at one in the item shop or the garage and the camera goes to the goal: the real explosion, again and again until you look at something else.
 - **The boost burns, the trail drives:** your car races across the arena with the trail behind it and the camera goes along.

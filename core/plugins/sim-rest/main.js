@@ -242,9 +242,9 @@ module.exports = function activate(ctx) {
       const key = plain(name);
       if (key && Number(mmr) > 100 && !by.has(key)) by.set(key, Math.round(Number(mmr)));
     };
-    const own = fixture.rlcRanked || fixture.rlcSixMans || fixture.rlcRoadCup;
+    const own = fixture.rlcRanked || fixture.rlcSixMans || fixture.rlcRoadCup || fixture.rlcTourney;
     const lineups = new Set(Object.values(fixture.lineups || {}).flat().map(String));
-    const people = [...(state.players || []), ...((own && own.ghosts) || [])];
+    const people = [...(state.players || []), ...((own && Array.isArray(own.ghosts) && own.ghosts) || [])];
     for (const p of [...((own && own.blue) || []), ...((own && own.orange) || [])]) put(p && p.name, p && p.mmr);
     for (const p of people) if (p && own && own.meta && own.meta[p.id]) put(p.name, own.meta[p.id].mmr);
     const user = (state.players || []).find((/** @type {any} */ p) => p && p.id === state.userPlayerId);

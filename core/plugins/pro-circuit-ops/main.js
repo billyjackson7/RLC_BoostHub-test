@@ -191,7 +191,8 @@ module.exports = function activate(ctx) {
     if (d.dominoes.length > 8) d.dominoes.length = 8;
 
     const u = me(state);
-    if (u && teams[0] && teams[0].id !== u.teamId) {
+    // (without a club there is nothing to be bought out of: Road to Pro and the free agency bring their own offers)
+    if (u && hasProClub(state) && teams[0] && teams[0].id !== u.teamId) {
       const expires = addDays(state.currentDate || "2026-01-01", 3);
       d.urgentOffer = { id: `urg:${chain.id}`, clubId: teams[0].id, clubName: teams[0].name, expires, wage: Math.round((Number(u.wage) || 2000) * 1.25), status: "open" };
       ctx.career.mail({
@@ -206,11 +207,16 @@ module.exports = function activate(ctx) {
     return chain;
   }
 
+  const noClubYet = () => ({ ok: false, error: "no-club", message: tr({ en: "You are a free agent. Sign with a club first, through a trial or an offer.", ru: "Ты свободный агент. Сначала подпиши контракт с клубом: через просмотр или оффер.", de: "Du bist vereinslos. Unterschreib zuerst bei einem Club, über ein Probetraining oder ein Angebot." }) });
   function respondUrgentOffer(/** @type {any} */ state, /** @type {"accept"|"decline"} */ decision) {
     const d = data(state);
     const u = me(state);
     if (!d || !u || !d.urgentOffer || d.urgentOffer.status !== "open") return { ok: false, error: "none", message: tr({ en: "No active 72h Silly Season offer.", ru: "Нет активного срочного оффера.", de: "Kein dringendes Angebot aktiv." }) };
     if (decision === "accept") {
+      if (!hasProClub(state)) {
+        d.urgentOffer.status = "expired";
+        return noClubYet();
+      }
       const oldTeam = (state.teams || []).find((/** @type {any} */ t) => t && t.id === u.teamId);
       if (oldTeam) registerFormerClub(state, oldTeam, "rival_move");
       movePlayerClub(state, u, d.urgentOffer.clubId);
@@ -277,6 +283,7 @@ module.exports = function activate(ctx) {
   }
 
   function negotiateClauses(/** @type {any} */ state, /** @type {any} */ patch) {
+    if (me(state) && !hasProClub(state)) return noClubYet();
     const c = ensureClauses(state);
     if (!c) return { ok: false, error: "career", message: tr({ en: "No active roster contract found.", ru: "Нет активного контракта.", de: "Kein aktiver Vertrag gefunden." }) };
     if (patch.buyout != null && Number.isFinite(Number(patch.buyout))) {
@@ -296,6 +303,7 @@ module.exports = function activate(ctx) {
     const u = me(state);
     const d = data(state);
     const c = ensureClauses(state);
+    if (u && !hasProClub(state)) return noClubYet();
     if (!u || !d || !c) return { ok: false, error: "career", message: tr({ en: "Player career required.", ru: "Доступно в карьере игрока.", de: "Nur in Spielerkarriere." }) };
     const jailed = M.isContractJailed({ benched: isBenched(u, state), clauses: c, rating: u.rating, scale: scaleOf(state) }) || (sync() && sync().hasTag(state, "contract_jail"));
     if (!jailed) return { ok: false, error: "not-jailed", message: tr({ en: "You are not currently in Contract Jail.", ru: "Ты сейчас не в контрактной тюрьме.", de: "Du bist nicht im Contract Jail." }) };
@@ -980,7 +988,7 @@ module.exports = function activate(ctx) {
     if (u) d.lastKnownTeamId = u.teamId;
 
     // Expire urgent Silly Season window
-    if (d.urgentOffer && d.urgentOffer.status === "open" && d.urgentOffer.expires < state.currentDate) {
+    if (d.urgentOffer && d.urgentOffer.status === "open" && (d.urgentOffer.expires < state.currentDate || (u && !hasProClub(state)))) {
       d.urgentOffer.status = "expired";
     }
 
