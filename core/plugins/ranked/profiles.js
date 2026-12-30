@@ -37,6 +37,13 @@ function avatarFile(name) {
 /** the key of a player's pictures, as RL Career Hub makes it */
 const keyOf = (name) => String(name || "").replace(/[^A-Za-z0-9]+/g, "").toLowerCase();
 
+/** letters NFD does not take apart, as our plugin writes them in Rocket League (bakkesmod/src/botnames.cpp) */
+const LETTERS = { ø: "o", Ø: "O", đ: "d", Đ: "D", ð: "d", Ð: "D", ł: "l", Ł: "L", þ: "th", Þ: "Th", ß: "ss", æ: "ae", Æ: "AE", œ: "o", Œ: "O", ħ: "h", Ħ: "H", ŧ: "t", Ŧ: "T", ı: "i", ŋ: "n", Ŋ: "N", ĸ: "k", ſ: "s", "×": "x", Ĳ: "I", ĳ: "i", Ŀ: "L", ŀ: "l", ŉ: "n" };
+/** a name in plain letters: "Aztrø" stands on the scoreboard as "Aztro", and its picture is looked for by that */
+const plainOf = (name) => String(name || "").replace(/[^\x00-\x7f]/g, (c) => LETTERS[c] || c.normalize("NFD").replace(/[^\x00-\x7f]/g, ""));
+/** every key a picture can be looked for by: the name as it is, in plain letters, and the names given in the game */
+const keysOf = (...names) => [...new Set(names.flatMap((n) => [keyOf(n), keyOf(plainOf(n))]).filter(Boolean))];
+
 function hash(text) {
   let v = 2166136261;
   for (const c of String(text)) v = Math.imul(v ^ c.charCodeAt(0), 16777619);
@@ -301,7 +308,11 @@ module.exports = function makeProfiles(io) {
     let n = 0;
     const taken = new Set();
     for (const p of all) {
-      if (p.own) continue;
+      if (p.own) {
+        // the picture the user chose; the file there is the game's own face
+        if (p.png) for (const key of keysOf(p.name)) put(dir, worn, `${key}.png`, p.png);
+        continue;
+      }
       let file = avatarFile(p.name);
       for (let k = 2; file && taken.has(file) && k < 20; k++) file = avatarFile(p.name + "#" + k);
       taken.add(file);
@@ -312,6 +323,36 @@ module.exports = function makeProfiles(io) {
       const pngs = await io.banners(all.map((p) => ({ name: p.name, title: p.title || null, look: bannerOf(p.name) })));
       if (mine !== turn) return n; // another match started meanwhile: its files are not ours any more
       all.forEach((p, i) => pngs && pngs[i] && put(dir, worn, `_banner_${p.key}.png`, pngs[i]));
+    }
+    return n;
+  }
+
+  /**
+   * Every other match: the pictures the hub shows, where RL Career Hub has none under the name in the game.
+   * @param {{ keys: string[], png: Buffer | null }[]} people  png: null to use the game's own face (under the first key that has one)
+   * @returns {number} how many files are ours
+   */
+  function faces(people) {
+    restore();
+    const dir = io.photos();
+    if (!dir || !Array.isArray(people) || !people.length) return 0;
+    const worn = { dir, files: /** @type {any[]} */ ([]) };
+    // two people whose names look alike in plain letters: each keeps the file of their own name
+    const taken = new Set(people.map((p) => p.keys[0]));
+    let n = 0;
+    for (const p of people) {
+      const at = (/** @type {string} */ k) => path.join(dir, `${k}.png`);
+      const first = p.keys[0];
+      const from = p.png ? null : p.keys.find((k) => (k === first || !taken.has(k)) && fs.existsSync(at(k)));
+      const png = p.png || (from ? fs.readFileSync(at(from)) : null);
+      if (!png) continue;
+      for (const key of p.keys) {
+        if (key !== first && taken.has(key)) continue;
+        if (fs.existsSync(at(key)) && (!p.png || fs.readFileSync(at(key)).equals(png))) continue;
+        fs.mkdirSync(io.keep(), { recursive: true });
+        put(dir, worn, `${key}.png`, png);
+        n++;
+      }
     }
     return n;
   }
@@ -344,7 +385,7 @@ module.exports = function makeProfiles(io) {
     return other;
   }
 
-  return { wear, restore, seen };
+  return { wear, faces, restore, seen };
 };
 
 /** a title on the banner: its colour, and a dark edge instead of a glow of the same colour (red on red could not be read) */
@@ -356,4 +397,4 @@ function titleOf(t) {
   return { text: String(t.text).toUpperCase(), color, glow };
 }
 
-Object.assign(module.exports, { keyOf, bannerOf, titleOf, zoomOf, drawBacks, STYLES, COLORS });
+Object.assign(module.exports, { hash, plainOf, keysOf, keyOf, bannerOf, titleOf, zoomOf, drawBacks, STYLES, COLORS });

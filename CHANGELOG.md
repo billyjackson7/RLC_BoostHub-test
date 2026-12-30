@@ -1921,6 +1921,11 @@ Everything builds on the shared career system (condition, relationships, memory)
 - Nothing is switched while Tab, Alt or the Windows key is held, and the hub never covers a browser or Discord.
 - The log says of every switch why it happened, which program was in front, and whether anything moved.
 
+**Fix: players without a picture on the scoreboard in Rocket League** (mafe, issue 210) *(ranked 0.5.50; tests pass; seen in Rocket League: the same match without and with the pictures, prepared by hand; not the whole way out of a career yet)*
+- Names with letters Rocket League cannot write are plain there ("Aztrø" is "Aztro"), and the picture was looked for under a name nobody had written it for.
+- A picture you chose for a player yourself showed in the hub only. Now it is on the scoreboard and in the goal replay too, also in ranked.
+- The same goes for the drawn portraits and the pictures from the World editor. After the match everything is as RL Career Hub had it.
+
 **Fix: after an edited tournament only the final was left of its bracket** (mafe, issue 207) *(event-formats 0.2.0; tests pass for every format; a season played with the real engine; looked at in the classic menu and in the one of Rocket League)*
 - The classic menu knows only its own four brackets, by the names of their matches. It draws every format now: before the draw, while it is played, afterwards and in past seasons. Tournaments that are over already show their whole bracket again.
 - A Swiss stage is no longer called "Group A", and the marks in the groups show who really goes through.
