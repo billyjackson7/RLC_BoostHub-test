@@ -209,6 +209,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Match found with a countdown; the first kickoff waits until you're ready.
   - Opponents can forfeit, in teams by vote; so can you (pause menu, when behind). A match that ends without a result is noticed once you are back in the menu.
   - Or a quick sim instead of playing.
+- 🛠️ **Private matches with friends, just for fun:** 1v1 to 3v3, against each other or together, with bots and mutators if you like. Nothing counts, only your record against each other stays.
+- 🛠️ **Everybody leaves right after a ranked match,** as online: whoever lost at once, some winners after the podium. Can be switched off.
 - 🛠️ **Co-op: ranked with a real friend.** Send a code once (Social panel → Co-op); your friend becomes a player of your team and you see each other online. Invite them in Ranked → Play, they join with one click, you search together, your game hosts the match, your friend joins it directly, your PC brings the bots, and the MMR counts for both. No server: the hubs find each other through public relays (sealed data only), the game runs from PC to PC.
 - ✅ **A living ranked world.** Every player in the database has their own 1v1, 2v2 and 3v3 MMR. You run into the same players again, and they keep their MMR.
   - Every pro plays all three modes; their 1v1 strength comes from real data (a pasted 1v1 leaderboard, 1v1 titles and series), otherwise their rating.

@@ -1220,6 +1220,45 @@ test("co-op career for every player: the calendar waits for a friend who is not 
   }
 });
 
+test("co-op: a private match for fun (issue 212): the friend is asked, the host sees whom it waits for, a cancel reaches the friend, the career stays as it was", async () => {
+  const relay = await fakeRelay();
+  const aGame = fakeGame(career("ikwy", 74));
+  const a = hub(aGame, relay.url);
+  const b = hub(fakeGame(career("jalon", 70)), relay.url);
+  const until2 = async (fn, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await fn()) return true;
+    return false;
+  };
+  try {
+    assert.equal((await inv(a, "privateStart", { against: [] })).error, "alone");
+    const r = await inv(a, "invite");
+    await inv(b, "redeem", { code: r.code });
+    assert.ok(await until2(async () => (await inv(a, "view")).mates.some((m) => m.online && m.name === "jalon")));
+    const id = (await inv(a, "view")).mates[0].id;
+    await inv(a, "partyInvite", { id });
+    assert.ok(await until2(async () => (await inv(b, "view")).invites.length > 0));
+    await inv(b, "answer", { id: (await inv(b, "view")).invites[0].id, yes: true });
+    assert.ok(await until2(async () => (await inv(a, "view")).mates[0].inParty));
+    // in the friend's party the host starts it
+    assert.equal((await inv(b, "privateStart", { against: ["x"] })).error, "guest");
+    const before = JSON.stringify(aGame.state().fixtures || null) + aGame.state().currentDate;
+    assert.deepEqual(await inv(a, "privateStart", { against: [id], minutes: 3 }), { ok: true });
+    assert.equal((await inv(a, "privateStart", { against: [id] })).error, "busy");
+    // his Rocket League is not there on this PC: the host waits for him by name
+    assert.ok(await until2(async () => ((await inv(a, "view")).priv.run || { waits: [] }).waits.includes("jalon")));
+    assert.equal((await inv(a, "view")).priv.run.mode, 1);
+    assert.deepEqual(await inv(a, "privateStop"), { ok: true });
+    assert.equal((await inv(a, "view")).priv.run, null);
+    assert.equal((await inv(a, "view")).hostParty.phase, "idle");
+    assert.equal((await inv(a, "view")).mates[0].inParty, true, "the party goes on");
+    assert.equal(JSON.stringify(aGame.state().fixtures || null) + aGame.state().currentDate, before);
+  } finally {
+    a.stop();
+    b.stop();
+    relay.close();
+  }
+});
+
 test("coop: the host's scoreboard travels clean (match:board)", () => {
   const P = require("../core/plugins/coop/party");
   const b = P.clean("match:board", {

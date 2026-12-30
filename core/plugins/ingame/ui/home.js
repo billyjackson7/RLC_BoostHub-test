@@ -128,7 +128,7 @@ module.exports = function activate(ctx) {
     shot: "play",
     sig: () => {
       const d = day();
-      return JSON.stringify([ig.facts(), d.choices.map((x) => [x.title, x.sub]), d.busy, d.over, ig.companySig && ig.companySig(), ig.roadToday ? (ig.roadToday() || {}).title : 0, d.s, d.d && d.d.advance && d.d.advance.days.map((x) => x.num + (x.today ? "*" : "")), (ig.groups()[0] || { tabs: [] }).tabs.map((x) => x.id), ig.entriesSig("play")]);
+      return JSON.stringify([ig.facts(), !!(ig.privateMatch && ig.privateMatch()), d.choices.map((x) => [x.title, x.sub]), d.busy, d.over, ig.companySig && ig.companySig(), ig.roadToday ? (ig.roadToday() || {}).title : 0, d.s, d.d && d.d.advance && d.d.advance.days.map((x) => x.num + (x.today ? "*" : "")), (ig.groups()[0] || { tabs: [] }).tabs.map((x) => x.id), ig.entriesSig("play")]);
     },
     draw(el) {
       const f = ig.facts();
@@ -152,6 +152,8 @@ module.exports = function activate(ctx) {
       if (cup) cards.push({ key: "play/road", on: !cards.length, first: !cards.length, art: ctx.icon("trophy", 78), title: cup.title, lines: [cup.sub], side: [ig.tag(L("Spieltag", "Match day"))], run: cup.run });
       for (const tab of (ig.groups()[0] || { tabs: [] }).tabs) cards.push({ key: "play/" + tab.id, art: ctx.icon(ICON[/** @type {keyof typeof ICON} */ (tab.id)] || (tab.ingame && tab.ingame.icon) || "medal", 78), title: ig.nameOf(tab), lines: [ig.subOf(tab)], side: [ctx.icon("chevron", 26)], run: () => ig.openPage(tab.id) });
       if (RLC.shell.sideTabs.has("coop.side")) cards.push({ key: "play/coop", art: ctx.icon("users", 78), title: L("Mit Freunden", "With friends"), lines: [t(L("Zusammen in eine Karriere", "One career together"))], side: t(L("Einladen", "Invite")), run: () => (ig.clubOn && ig.clubOn() ? ig.club("invite") : ctx.ui.openSide("coop.side")) });
+      const fun = ig.privateMatch ? ig.privateMatch() : null;
+      if (fun) cards.push({ key: "play/private", art: ctx.icon("play", 78), title: L("Privates Match", "Private match"), lines: [t(L("Zum Spass mit Freunden", "For fun with friends"))], side: ctx.icon("chevron", 26), run: fun });
       const own = cards.length;
       cards = ig.withEntries("play", cards, (x) => ({ key: "play/" + x.id, art: ctx.icon(x.icon, 78), title: x.title, lines: [x.sub], side: [x.badge ? ig.tag(x.badge === "dot" ? L("Neu", "New") : String(x.badge)) : ctx.icon("chevron", 26)], run: x.run }));
       el.classList.add("g-two");

@@ -1902,6 +1902,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ## [0.3.0-beta.39] – No more tabbing out, opponents give up everywhere, a living stream, items in motion, new Major cities (2026-12-30)
 
+**Everybody leaves right after a ranked match** (jalon, issue 211) *(ranked 0.5.51, our BakkesMod plugin; tests pass; seen in Rocket League after an overtime goal: both opponents left at once with a line in the chat, the result kept all four players; the winners leaving after the podium not seen yet)*
+- As online: once the match is decided, whoever lost is gone within a few seconds, most of them at once, and some of the winners leave after the podium. The chat says who left.
+- In ranked and in ranked tournaments with single games. In a series, a career match and a private match everybody stays. Real people are never touched.
+- The result and everybody's numbers are complete. Switch: Settings, Ranked, "Everybody leaves right after the match".
+
+**Private matches with friends, just for fun** (jalon, issue 212) *(coop 0.6.15, ingame 0.4.9; tests pass, also with two hubs talking to each other; looked at in all three menus; not played on two PCs yet)*
+- 1v1 to 3v3, against each other or together, 3 to 10 minutes. Bots take the empty seats if you want them, and your mutators work too.
+- Nothing of the career hears of it: no result, no MMR, no stats, no day. Only a small record with each friend stays: who won how often, against each other and together. "Rematch" plays the same again.
+- In the hub's Social panel under Co-op, and in the menu in Rocket League under Play, "Private match". The friend has to be in your party, and whoever hosts the party starts it.
+
 **Fix: teams in ranked tournaments give up** (Super Shad, issue 206) *(career-settings 0.2.9, ranked-tournaments 1.0.2; tests pass; with the game's own engine and a real career the made-up opponents of a tournament get their forfeit; not seen in Rocket League yet)*
 - Most opponents of a ranked tournament exist only for that match. The forfeit looked for them in the career, found nobody, and so nobody could ever give up, not even at 14:0. Now they are found, and their strength in the tournament decides how early they have had enough.
 - When somebody gave up and Rocket League recorded no result, the tournament match counts with the score it had, instead of being started again.

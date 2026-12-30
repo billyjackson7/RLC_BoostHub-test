@@ -32,7 +32,7 @@ function stage(o = {}) {
     ui: { push: (n, b) => x.pushed.push([n, b]) },
   };
   x.fire = (n, e) => on.get(n)(e);
-  x.api = makePrivate({ ctx, log: { info() {}, warn() {} }, safe: (w, f) => f(), state: () => s, isCareer: () => o.career !== false, partyFriends: () => x.friends, busy: () => !!o.busy, tell: (id, type, body) => x.told.push([id, type, body]), startMatch: async (m) => (x.started.push(m), o.fails ? { ok: false, why: "lobby" } : { ok: true }), cancelMatch: (id) => (x.cancelled.push(id), x.started.length > 0), setPhase() {}, whoIs: (id) => "pub-" + id, data: () => x.book, save: () => x.saved++, changed() {}, pollMs: 3, prepareMs: o.prepareMs || 400 });
+  x.api = makePrivate({ ctx, log: { info() {}, warn() {} }, safe: (w, f) => f(), state: () => s, isCareer: () => o.career !== false, partyFriends: () => x.friends, busy: () => !!o.busy, guest: () => !!o.guest, tell: (id, type, body) => x.told.push([id, type, body]), startMatch: async (m) => (x.started.push(m), o.fails ? { ok: false, why: "lobby" } : { ok: true }), cancelMatch: (id) => (x.cancelled.push(id), x.started.length > 0), setPhase() {}, whoIs: (id) => "pub-" + id, data: () => x.book, save: () => x.saved++, changed() {}, pollMs: 3, prepareMs: o.prepareMs || 400 });
   return x;
 }
 const soon = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 3)); return f(); };
@@ -98,5 +98,6 @@ test("private match: a game that never opens, a lobby that fails, a cancel: it e
   assert.equal(z.started.length, 0);
   assert.equal(z.api.view().error, null);
   assert.equal(stage({ career: false }).api.start({}).error, "career");
+  assert.equal(stage({ guest: true }).api.start({ against: ["f1"] }).error, "guest", "in somebody else's party: theirs to start");
   assert.equal(stage({ busy: true }).api.start({ against: ["f1"] }).error, "busy");
 });

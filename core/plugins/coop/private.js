@@ -44,7 +44,7 @@ function count(book, { with: together, won }) {
 }
 
 /**
- * @param {{ ctx: any, log: any, safe: Function, state: () => any, isCareer: (s: any) => boolean, partyFriends: () => any[], busy: () => boolean,
+ * @param {{ ctx: any, log: any, safe: Function, state: () => any, isCareer: (s: any) => boolean, partyFriends: () => any[], busy: () => boolean, guest: () => boolean,
  *   tell: (id: string, type: string, body: any) => void, startMatch: (m: any) => Promise<any>, cancelMatch: (id: string) => boolean,
  *   setPhase: (ph: string) => void, whoIs: (id: string) => string, data: () => any, save: () => void, changed: () => void, pollMs?: number, prepareMs?: number }} api
  */
@@ -162,6 +162,7 @@ function makePrivate(api) {
   function start(/** @type {any} */ q) {
     const s = api.state();
     if (!api.isCareer(s)) return { ok: false, error: "career" };
+    if (api.guest()) return { ok: false, error: "guest" };
     if (run || api.busy() || s.pendingMatch != null) return { ok: false, error: "busy" };
     const there = api.partyFriends().filter((f) => f.online);
     const plan = /** @type {any} */ (planOf(q, there.map((f) => f.id)));
@@ -192,6 +193,7 @@ function makePrivate(api) {
       const was = run;
       if (!was || !ev || ev.match !== was.id) return;
       run = null;
+      api.setPhase("idle");
       const [a, b] = ev.score || [0, 0];
       const won = a > b;
       const all = book();
@@ -211,6 +213,7 @@ function makePrivate(api) {
   ctx.events.on("coop:failed", (/** @type {any} */ ev) => {
     if (!run || !ev || ev.match !== run.id || run.stage !== "playing") return; // (a start that fails says so in play())
     run = null;
+    api.setPhase("idle");
     ctx.ui.push("private", { kind: "gone" });
     api.changed();
   });

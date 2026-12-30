@@ -53,6 +53,7 @@
     "ui/p-world.js",
     "ui/p-worlds.js",
     "ui/p-ranked.js",
+    "ui/p-private.js",
     "ui/p-extra.js",
     "ui/p-together.js",
     "ui/p-plans.js",
