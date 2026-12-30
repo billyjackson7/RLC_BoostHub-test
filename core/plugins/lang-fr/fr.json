@@ -3,6 +3,9 @@
  "core": {
   "Edit tournament": "Modifier le tournoi",
   "No formats": "Aucun format",
+  "TikTok does not let any videos play right now. Try again later.": "TikTok ne laisse lire aucune vidéo pour l'instant. Réessaie plus tard.",
+  "TikTok needs a short break, there were too many requests. It goes on by itself in about two minutes. Clips of your career keep running.": "TikTok a besoin d'une courte pause, il y a eu trop de requêtes. Ça reprend tout seul dans deux minutes environ. Les clips de ta carrière continuent.",
+  "Watch only the career": "Voir seulement la carrière",
   "On: the next match is recorded.": "Activé : le prochain match est enregistré.",
   "Goals, saves, demolitions": "Buts, arrêts, démolitions",
   "Goals and saves": "Buts et arrêts",
@@ -41,7 +44,6 @@
   "Y too": "Y aussi",
   "Everywhere": "Partout",
   "Watch on TikTok": "Regarder sur TikTok",
-  "TikTok does not let any videos play right now, maybe too many requests from your connection. Try again later.": "TikTok ne laisse lire aucune vidéo pour l'instant, peut-être trop de requêtes depuis ta connexion. Réessaie plus tard.",
   "This video cannot be played here. The next one is coming.": "Cette vidéo ne peut pas être lue ici. La suivante arrive.",
   "Restart BoostHub once, then real TikToks run here.": "Redémarre BoostHub une fois, puis de vrais TikToks passent ici.",
   "Add a TikTok": "Ajouter un TikTok",

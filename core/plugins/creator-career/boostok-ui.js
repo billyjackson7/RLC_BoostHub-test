@@ -163,6 +163,8 @@ module.exports = function activate(ctx) {
   let turned = 0;
   let order = /** @type {string[]} */ ([]); // the real ones of this evening, mixed anew every time they run out
   let failed = 0; // how many real ones in a row would not play
+  let wait = 0; // TikTok asked for a break until then
+  let loud = false; // the sound was switched on: it stays on for the next ones
   /** the page while it is there */
   let P = /** @type {any} */ (null);
 
@@ -222,22 +224,49 @@ module.exports = function activate(ctx) {
     /** TikTok's own player; it is there only while its place in the feed is seen */
     function real(x) {
       const note = h("div", { class: "bt-note" });
-      const frame = (mine.frame = h("iframe", { class: "bt-frame", src: `${PLAYER}/player/v1/${x.id}?autoplay=${lite() ? 0 : 1}&loop=${auto ? 0 : 1}&music_info=1&description=1&rel=0&controls=1`, allow: "autoplay; encrypted-media; fullscreen", sandbox: "allow-scripts allow-same-origin allow-presentation", referrerpolicy: "strict-origin-when-cross-origin", title: "TikTok" }));
+      const src = `${PLAYER}/player/v1/${x.id}?autoplay=${lite() ? 0 : 1}&loop=${auto ? 0 : 1}&music_info=1&description=1&rel=0&controls=1`;
+      const frame = (mine.frame = h("iframe", { class: "bt-frame", allow: "autoplay; encrypted-media; fullscreen", sandbox: "allow-scripts allow-same-origin allow-presentation", referrerpolicy: "strict-origin-when-cross-origin", title: "TikTok" }));
       const box = h("div", { class: "bt-phone real" }, frame, note);
       mine.words = (text, more) => note.replaceChildren(h("p", null, t(text)), more || "");
+      // (scrolled past at once: nothing is asked of TikTok, it refuses for a while after too many)
+      const load = () => {
+        if (P !== mine || mine.frame !== frame) return;
+        const left = wait - Date.now();
+        if (left > 0) {
+          pauseNote();
+          return void setTimeout(load, left + 200);
+        }
+        note.replaceChildren();
+        mine.ready = 0;
+        frame.setAttribute("src", src);
+      };
+      setTimeout(load, 300);
       // (after a click into the player the keys would stay in there)
       box.addEventListener("mouseleave", () => typeof window !== "undefined" && window.focus());
       return box;
     }
+    const outsideButton = () => kit.button(L("Auf TikTok ansehen", "Watch on TikTok"), { small: true, key: "bt/open2", onClick: () => outside() });
+    const pauseNote = () => mine.words(L("TikTok braucht eine kurze Pause, es waren zu viele Anfragen. In etwa zwei Minuten geht es von selbst weiter. Clips aus deiner Karriere laufen weiter.", "TikTok needs a short break, there were too many requests. It goes on by itself in about two minutes. Clips of your career keep running."), h("div", { class: "bt-acts" }, kit.button(L("Nur Karriere ansehen", "Watch only the career"), { small: true, key: "bt/again", onClick: () => ((mix = "career"), (at = 0), draw()) }), outsideButton()));
     function heard(e) {
       if (e.origin !== PLAYER || !mine.frame || e.source !== mine.frame.contentWindow || !e.data || typeof e.data !== "object") return;
       const { type, value } = e.data;
       if (type === "onStateChange" && value === 1) failed = 0;
+      if (type === "onPlayerReady") {
+        mine.ready = Date.now();
+        if (loud) say("unMute");
+      }
+      // (it starts without sound by itself: only what comes later is the player's own choice)
+      if (type === "onMute" && mine.ready && Date.now() - mine.ready > 1200) loud = !value;
       if (type === "onStateChange" && value === 0 && auto) move(1);
       if (type !== "onPlayerError") return;
+      if (/2005|TOO_MANY|429/i.test(JSON.stringify(value) || "")) {
+        // asking on and on only makes the break longer
+        wait = Date.now() + 110000;
+        return stage();
+      }
       failed++;
-      const open = kit.button(L("Auf TikTok ansehen", "Watch on TikTok"), { small: true, key: "bt/open2", onClick: () => outside() });
-      if (failed >= 3) return mine.words(L("TikTok lässt gerade keine Videos abspielen, vielleicht zu viele Anfragen von deinem Anschluss. Versuch es später noch einmal.", "TikTok does not let any videos play right now, maybe too many requests from your connection. Try again later."), h("div", { class: "bt-acts" }, kit.button(L("Nochmal versuchen", "Try again"), { small: true, key: "bt/again", kind: "primary", onClick: () => ((failed = 0), move(0)) }), open));
+      const open = outsideButton();
+      if (failed >= 3) return mine.words(L("TikTok lässt gerade keine Videos abspielen. Versuch es später noch einmal.", "TikTok does not let any videos play right now. Try again later."), h("div", { class: "bt-acts" }, kit.button(L("Nochmal versuchen", "Try again"), { small: true, key: "bt/again", kind: "primary", onClick: () => ((failed = 0), move(0)) }), open));
       mine.words(L("Dieses Video lässt sich hier nicht abspielen. Gleich kommt das nächste.", "This video cannot be played here. The next one is coming."), open);
       const place = at;
       setTimeout(() => P === mine && root.isConnected && place === at && site === "fy" && !one && move(1), 2600);

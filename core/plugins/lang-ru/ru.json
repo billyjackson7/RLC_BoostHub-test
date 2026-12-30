@@ -6163,6 +6163,9 @@
  "core": {
   "Edit tournament": "Изменить турнир",
   "No formats": "Нет форматов",
+  "TikTok does not let any videos play right now. Try again later.": "TikTok сейчас не даёт воспроизводить видео. Попробуй позже.",
+  "TikTok needs a short break, there were too many requests. It goes on by itself in about two minutes. Clips of your career keep running.": "TikTok нужна короткая пауза: было слишком много запросов. Примерно через две минуты всё продолжится само. Клипы из карьеры идут дальше.",
+  "Watch only the career": "Смотреть только карьеру",
   "On: the next match is recorded.": "Вкл.: следующий матч будет записан.",
   "Goals, saves, demolitions": "Голы, сейвы, демо",
   "Goals and saves": "Голы и сейвы",
@@ -6201,7 +6204,6 @@
   "Y too": "И Y",
   "Everywhere": "Везде",
   "Watch on TikTok": "Смотреть в TikTok",
-  "TikTok does not let any videos play right now, maybe too many requests from your connection. Try again later.": "TikTok сейчас не даёт воспроизводить видео, возможно, слишком много запросов с твоего подключения. Попробуй позже.",
   "This video cannot be played here. The next one is coming.": "Это видео нельзя воспроизвести здесь. Сейчас будет следующее.",
   "Restart BoostHub once, then real TikToks run here.": "Перезапусти BoostHub один раз, и здесь пойдут настоящие тиктоки.",
   "Add a TikTok": "Добавить TikTok",

@@ -3,6 +3,9 @@
  "core": {
   "Edit tournament": "Editar torneio",
   "No formats": "Nenhum formato",
+  "TikTok does not let any videos play right now. Try again later.": "O TikTok não está deixando reproduzir vídeos agora. Tente mais tarde.",
+  "TikTok needs a short break, there were too many requests. It goes on by itself in about two minutes. Clips of your career keep running.": "O TikTok precisa de uma pausa curta, foram pedidos demais. Volta sozinho em uns dois minutos. Os clipes da sua carreira continuam.",
+  "Watch only the career": "Ver só a carreira",
   "On: the next match is recorded.": "Ligado: a próxima partida será gravada.",
   "Goals, saves, demolitions": "Gols, defesas, demolições",
   "Goals and saves": "Gols e defesas",
@@ -41,7 +44,6 @@
   "Y too": "Y também",
   "Everywhere": "Em todo lugar",
   "Watch on TikTok": "Assistir no TikTok",
-  "TikTok does not let any videos play right now, maybe too many requests from your connection. Try again later.": "O TikTok não está deixando reproduzir vídeos agora, talvez sejam muitos pedidos da sua conexão. Tente mais tarde.",
   "This video cannot be played here. The next one is coming.": "Este vídeo não pode ser reproduzido aqui. O próximo já vem.",
   "Restart BoostHub once, then real TikToks run here.": "Reinicie o BoostHub uma vez e TikToks de verdade vão rodar aqui.",
   "Add a TikTok": "Adicionar um TikTok",
