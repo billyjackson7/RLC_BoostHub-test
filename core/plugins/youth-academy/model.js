@@ -256,7 +256,7 @@ function potentialCap(level, coachTier, scoutTier, talent) {
 }
 
 /** the centre of the potential bell */
-function potentialMean(o) {
+function potentialMean(o, rand) {
   const lv = clamp(Number(o.level) || 1, 1, MAX_LEVEL);
   const tier = clamp(Number(o.scoutTier) || 1, 1, 3);
   const coach = clamp(Number(o.coachTier) || 0, 0, 3);
@@ -274,6 +274,17 @@ function potentialMean(o) {
     const bonus = SCOUT_SPECIALISM_POINTS[tierKey] || 0;
     potShift += bonus;
   }
+  // Quality odds: shift potential based on scout tier and random roll
+  const tierKey = ["bad", "mid", "best"][tier - 1] || "bad";
+  const odds = SCOUT_POTENTIAL_QUALITY_ODDS[tierKey];
+  if (odds && rand) {
+    const roll = rand();
+    let qualityShift = 0;
+    if (roll < odds.prodigy) qualityShift = 8; // Prodigy: +8 potential
+    else if (roll < odds.prodigy + odds.promising) qualityShift = 3; // Promising: +3 potential
+    // Standard: no shift
+    potShift += qualityShift;
+  }
   return POTENTIAL.base + POTENTIAL.perLevel * (lv - 1) + POTENTIAL.perScout * (tier - 1) + POTENTIAL.perCoach * coach + talentShift(o.talent) + potShift;
 }
 
@@ -286,7 +297,7 @@ function attributeAnchorForTier(tier) {
 /** one potential: a bell curve (sum of four randoms), squeezed at the top, capped */
 function rollPotential(rand, o) {
   const z = (rand() + rand() + rand() + rand() - 2) / Math.sqrt(4 / 12);
-  let pot = potentialMean(o) + POTENTIAL.sd * z;
+  let pot = potentialMean(o, rand) + POTENTIAL.sd * z;
   if (pot > POTENTIAL.soft) pot = POTENTIAL.soft + (pot - POTENTIAL.soft) * POTENTIAL.squeeze;
   return clamp(Math.round(pot), POTENTIAL.floor, potentialCap(o.level, o.coachTier, o.scoutTier, o.talent));
 }
