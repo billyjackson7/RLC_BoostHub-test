@@ -39,7 +39,12 @@ const SYSTEMS = [
     },
   },
 ];
-const systemOf = (id) => SYSTEMS.find((s) => s.id === id) || null;
+/**
+ * Is the Brain offered at all? No (the owner, 2026-12-30: the original bots V1 to V3, nothing of our own). It is only there
+ * for whoever works on it, with BOOSTHUB_BRAIN=1. A career that was on it plays the hub's V3.
+ */
+const offered = () => process.env.BOOSTHUB_BRAIN === "1";
+const systemOf = (id) => (offered() && SYSTEMS.find((s) => s.id === id)) || null;
 const TIERS = require("./brain/tiers.json").tiers;
 const TRAITS = ["aggression", "ground_mechanics", "air_mechanics", "boost_greed", "defensive_discipline", "teamplay", "demolition"];
 
@@ -189,4 +194,4 @@ function decideHzFor(light) {
   return light === "lightest" ? 12 : light === "light" ? 15 : 20;
 }
 
-module.exports = { ID, NAME, DIR, SCRIPT, SYSTEMS, systemOf, TIERS, TRAITS, STYLES, FROM_PLAYSTYLE, hash, tierOf, styleOf, traitsFor, traitsFromAttrs, profileFor, tomlFor, decideHzFor };
+module.exports = { ID, NAME, DIR, SCRIPT, SYSTEMS, offered, systemOf, TIERS, TRAITS, STYLES, FROM_PLAYSTYLE, hash, tierOf, styleOf, traitsFor, traitsFromAttrs, profileFor, tomlFor, decideHzFor };

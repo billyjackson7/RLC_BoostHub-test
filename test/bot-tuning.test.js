@@ -467,7 +467,11 @@ function fakeGame(ladder, opts = {}) {
   return { league, main, pb, original, engine };
 }
 
-function start(game, settings = {}) {
+// what BoostHub changes about the bots is off by default, and the Brain is only there for whoever works on it: most of the
+// tests here are about those parts
+process.env.BOOSTHUB_BRAIN = "1";
+function start(game, given = {}) {
+  const settings = Object.fromEntries(Object.entries({ originalBots: false, ...given }).filter(([, v]) => v !== undefined));
   const base = tempDir("rlc-bt-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN, path.join(builtin, "bot-tuning"), { recursive: true });
@@ -1299,6 +1303,31 @@ test("bot-tuning: BoostHub Brain is off by default; switched on it plays its sid
     if (before === undefined) delete process.env.APPDATA;
     else process.env.APPDATA = before;
     fs.rmSync(appData, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("bots: a fresh install plays the original V1 to V3, and none of our own can be chosen", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN, "plugin.json"), "utf8"));
+  const def = (k) => manifest.settings.find((s) => s.key === k);
+  assert.equal(def("originalBots").default, true);
+  for (const k of ["brainBot", "brainTemperature", "brainReaction", "brainAim", "brainStyles"]) assert.equal(def(k).hidden, true, k);
+  delete process.env.BOOSTHUB_BRAIN;
+  const dir = tempDir("rlc-orig-");
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  // somebody had set our bot for everybody, and his career was on it
+  const kernel = start(game, { originalBots: undefined, brainBot: "all" });
+  try {
+    assert.deepEqual(plainOf(game.league.run("BOT_SYSTEMS.map(function (b) { return b.id; })")), ["classic", "players", "switching"]);
+    assert.equal(game.league.run('botSystemOf({ botSystem: "bh-brain-v1" }).id'), "switching", "such a career plays V3");
+    const car = (i, team, system) => game.main.run(`botCarFor(state.players[${i}], ${team}, 0, null, false, { id: "professional", botSystem: "${system}" }, 0)`);
+    for (const original of [true, false]) {
+      kernel.settings.set("bot-tuning", "originalBots", original);
+      for (const x of ["switching", "bh-brain-v1"]) assert.ok(!car(4, 1, x).brain && !car(1, 0, x).brain, `${x} ${original}`);
+    }
+  } finally {
+    kernel.stop();
+    process.env.BOOSTHUB_BRAIN = "1";
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

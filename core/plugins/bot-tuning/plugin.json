@@ -2,7 +2,7 @@
   "id": "bot-tuning",
   "name": "Bots",
   "title": { "de": "Bots", "en": "Bots" },
-  "version": "0.5.15",
+  "version": "0.5.16",
   "description": {
     "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel, leichte Bots für schwache PCs und Bot-Presets für alle Bots, dein Team oder die Gegner, mit Schnelltest. Alles einzeln abschaltbar.",
     "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, light bots for slow PCs, and bot presets for every bot, your team or the opponents, with a quick test. Each part can be switched off."
@@ -117,7 +117,7 @@
     {
       "key": "originalBots",
       "type": "boolean",
-      "default": false,
+      "default": true,
       "section": {
         "de": "Original-Bots",
         "en": "Original bots"
@@ -127,8 +127,8 @@
         "en": "V1 to V3 as in the original"
       },
       "description": {
-        "de": "Die Bots spielen genau so, wie RL Career Hub sie macht. Alles, was BoostHub an ihnen ändert, ist dann aus, egal was unten eingestellt ist: Bot-Presets, Stärke, Teamspiel-Regeln, Form, Team-Chemie, Attribute, Community-Bots, leichte Bots und das Warten am ersten Anstoss. Schreiben können sie trotzdem (Schalter darunter). Damit verzichtest du auch auf das, was sie zu Mitspielern macht: dir ausweichen, dir Ball und Boost lassen, auf deinen Quick-Chat hören. In Ranked bestimmt weiterhin dein MMR, wie stark sie sind. BH_BrainV1 ist nicht betroffen (Karriere-Einstellungen → Bot-System). Gilt ab dem nächsten Match.",
-        "en": "The bots play exactly as RL Career Hub makes them. Everything BoostHub changes about them is then off, whatever is set below: bot presets, strength, team play rules, form, team chemistry, attributes, community bots, light bots and the wait at the first kickoff. They can still write (switch below). You also give up what makes them team-mates: steering around you, leaving you the ball and the boost, listening to your quick chat. In ranked your MMR still decides how strong they are. BH_BrainV1 is not affected (Career settings → Bot system). From the next match."
+        "de": "Die Bots spielen genau so, wie RL Career Hub sie macht. Alles, was BoostHub an ihnen ändert, ist dann aus, egal was unten eingestellt ist: Bot-Presets, Stärke, Teamspiel-Regeln, Form, Team-Chemie, Attribute, Community-Bots, leichte Bots und das Warten am ersten Anstoss. Schreiben können sie trotzdem (Schalter darunter). Damit verzichtest du auch auf das, was sie zu Mitspielern macht: dir ausweichen, dir Ball und Boost lassen, auf deinen Quick-Chat hören. In Ranked bestimmt weiterhin dein MMR, wie stark sie sind. Gilt ab dem nächsten Match.",
+        "en": "The bots play exactly as RL Career Hub makes them. Everything BoostHub changes about them is then off, whatever is set below: bot presets, strength, team play rules, form, team chemistry, attributes, community bots, light bots and the wait at the first kickoff. They can still write (switch below). You also give up what makes them team-mates: steering around you, leaving you the ball and the boost, listening to your quick chat. In ranked your MMR still decides how strong they are. From the next match."
       }
     },
     {
@@ -298,6 +298,7 @@
     },
     {
       "key": "brainBot",
+      "hidden": true,
       "type": "select",
       "default": "off",
       "section": {
@@ -352,6 +353,7 @@
     },
     {
       "key": "brainTemperature",
+      "hidden": true,
       "type": "number",
       "default": 100,
       "min": 0,
@@ -372,6 +374,7 @@
     },
     {
       "key": "brainReaction",
+      "hidden": true,
       "type": "number",
       "default": 100,
       "min": 0,
@@ -392,6 +395,7 @@
     },
     {
       "key": "brainAim",
+      "hidden": true,
       "type": "number",
       "default": 100,
       "min": 0,
@@ -412,6 +416,7 @@
     },
     {
       "key": "brainStyles",
+      "hidden": true,
       "type": "boolean",
       "default": true,
       "section": {

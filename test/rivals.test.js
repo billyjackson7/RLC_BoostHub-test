@@ -521,7 +521,8 @@ const LIVE_GAME = `
   function nextUserSeries(s, rand, fid) { settled++; return "next"; }
   function applyUserResult(s, fx, result, rand) {
     return withIntlStats(s, fx, [fx.lineups[fx.homeId], fx.lineups[fx.awayId]], function () {
-      s.players.forEach(function (p) { if (p.season) p.season.goals += 1; });
+      var on = fx.lineups[fx.homeId].concat(fx.lineups[fx.awayId]);
+      s.players.forEach(function (p) { if (p.season && on.indexOf(p.id) >= 0) p.season.goals += 1; });
       fx.games.push({ homeGoals: result.mine, awayGoals: result.theirs, overtime: !!result.ot });
       if (result.mine > result.theirs) fx.homeWins++; else fx.awayWins++;
       var need = Math.floor(fx.bestOf / 2) + 1;

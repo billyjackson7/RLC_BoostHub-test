@@ -45,13 +45,14 @@ if (require("./tuning").fewThreads({ threads: require("os").cpus().length, memGB
  * by hand, team play and quick chat. The page's quick test arms a preset for the next Kick Off match only.
  *
  * BH_BrainV1 (brain.js SYSTEMS): BoostHub Brain as a fourth bot system, added to the hub's own list (league.js
- * BOT_SYSTEMS), so it is offered wherever V1 to V3 are. Without this plugin the hub plays its default for such a career.
+ * BOT_SYSTEMS), so it is offered wherever V1 to V3 are. Only for whoever works on it (BOOSTHUB_BRAIN=1): without that,
+ * or without this plugin, the hub plays its default for such a career.
  *
  * A well-rehearsed team (setting "rehearsedTeams", off): opponents who have played two Majors or World Championships
  * together and whose strength fits it are played by ChadGPT 3v3, one mind for the three cars (hivemind.js). The player
  * fetches it himself. The usual bots stand ready behind it (relay/standin.py).
  *
- * Original bots (setting "originalBots"): V1 to V3 exactly as RL Career Hub makes them, nothing of the above. Only the
+ * Original bots (setting "originalBots", on by default): V1 to V3 exactly as RL Career Hub makes them, nothing of the above. Only the
  * quick test of a preset and BH_BrainV1 still go through us, and ranked keeps its relay as a mere observer. With
  * "originalChat" (off) they talk all the same: a process beside the bots watches the match (watch.js), and no bot has a
  * relay in front, in ranked neither.
@@ -132,7 +133,7 @@ module.exports = function activate(ctx) {
       waitBots: on("waitBots"),
       // BoostHub Brain (brain.js): where it plays, its scales (1 = the tier's own) and the styles
       brain: {
-        mode: pick("brainBot", BRAIN_MODES, "off"),
+        mode: BR.offered() ? pick("brainBot", BRAIN_MODES, "off") : "off",
         temperature: scale100("brainTemperature"),
         reaction: scale100("brainReaction"),
         aim: scale100("brainAim"),
@@ -731,6 +732,7 @@ module.exports = function activate(ctx) {
   /** our bot systems in the hub's own list, so every screen of the hub (and the save) takes them */
   const added = [];
   function addSystems() {
+    if (!BR.offered()) return;
     const list = ctx.game.get("league", "BOT_SYSTEMS");
     if (!Array.isArray(list) || Object.isFrozen(list)) {
       log.warn(`BOT_SYSTEMS not found: ${BR.SYSTEMS.map((s) => s.name).join(", ")} cannot be chosen`);
@@ -1775,7 +1777,7 @@ module.exports = function activate(ctx) {
       communityOn: ctx.settings.get("communityBots") !== false,
       hive: hiveView(),
       difficultyNow: s && s.difficulty ? String(s.difficulty) : null,
-      brain: { mode: config().brain.mode, name: BR.NAME, system: (brainSystem(null) || { name: null }).name },
+      brain: { offered: BR.offered(), mode: config().brain.mode, name: BR.NAME, system: (brainSystem(null) || { name: null }).name },
       original: originalBots(null),
     };
   });

@@ -512,7 +512,8 @@ module.exports = function activate(ctx) {
     }
     if (st.hive) right.append(hiveCard(st.hive));
     // our own bot: what it is, whether it is on, who designed it
-    right.append(
+    if (st.brain && st.brain.offered)
+      right.append(
       kit.card({
         title: L("BoostHub Brain", "BoostHub Brain"),
         className: "rlc-list",
@@ -840,7 +841,7 @@ module.exports = function activate(ctx) {
           const r = rankById(b.rank);
           return { value: b.id, label: `${b.name} · ${fmt1(b.native)} · ~${r ? t(r.name) : ""}${b.installed === false ? ` · ${t(L("nicht installiert", "not installed"))}` : ""}` };
         }),
-        { value: BRAIN.id, label: `${BRAIN.name} · ${t(L("unser eigener Bot, bisher für tiefere Ränge", "our own bot, for the lower ranks so far"))}${brainOn() ? "" : ` · ${t(L("aus", "off"))}`}` },
+        ...(st.brain && st.brain.offered ? [{ value: BRAIN.id, label: `${BRAIN.name} · ${t(L("unser eigener Bot, bisher für tiefere Ränge", "our own bot, for the lower ranks so far"))}${brainOn() ? "" : ` · ${t(L("aus", "off"))}`}` }] : []),
       ];
       const chosen = p.bot !== "auto" ? botById(p.bot) : null;
       presetRows.push(

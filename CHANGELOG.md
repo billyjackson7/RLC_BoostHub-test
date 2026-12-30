@@ -14,6 +14,10 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Every press on the button had made all players a year older. The next start takes that back: everybody has his age and his season's numbers again.
 - A club that is gone no longer stops the new season, nor does a player without a club. When a season still cannot be started, the career stays exactly as it was and the log says why.
 
+**The original bots are the default** *(tests pass; not seen in Rocket League yet)*
+- V1 to V3 play exactly as RL Career Hub makes them, for everybody who has not chosen otherwise. Bot presets, strength and the other changes of ours wait behind one switch: Settings → Bots → "V1 to V3 as in the original".
+- Our own bot (BH_BrainV1) can no longer be chosen. A career that was on it plays V3.
+
 **Fix: Advance often did nothing, and said "This day could not be worked out"** (Darkau, Kill-You) *(tests pass; pressed in a browser with a stand-in career; not seen in the hub yet)*
 - Advance now goes through the days itself, the way "To next event" always did, and starts at once. Before, it pressed the game's own card, which waits two seconds and could be called off before the first day.
 - A day the game is not ready for is tried again by itself, so you don't have to press two or three times.
