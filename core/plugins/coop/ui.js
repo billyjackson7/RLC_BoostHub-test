@@ -72,6 +72,8 @@ module.exports = function activate(ctx) {
     .coop-step.done i { background: var(--rlc-ok); border-color: var(--rlc-ok); }
     .coop-step.now { color: var(--rlc-text); font-weight: 600; }
     .coop-step.now i { border-color: var(--rlc-gold); }
+    .coop-pv { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 4px 0; }
+    .coop-pv .sx-btns { margin: 0; } .coop-pv .sx-main > b { display: block; }
     .coop-big { font: 800 28px var(--rlc-font-num); letter-spacing: .02em; }
     .coop-big.win { color: var(--rlc-ok); }
     .coop-big.loss { color: var(--rlc-bad); }
@@ -344,6 +346,8 @@ module.exports = function activate(ctx) {
       }
     }
 
+    if (v.inCareer && (v.mates || []).some((x) => x.name)) box.append(privateCard(api));
+
     // ---- everyone you are paired with: one list, both ways (who made the code does not matter)
     const mates = v.mates || [];
     if (mates.length) {
@@ -437,6 +441,77 @@ module.exports = function activate(ctx) {
     playing: L("Im Spiel", "In a match"),
     result: L("Spiel vorbei", "Game over"),
   };
+  // ---- a private match for fun (private.js): who plays where, how long, bots, mutators
+  const PRIV_ERR = {
+    alone: L("Hol zuerst einen Freund in die Party.", "Bring a friend into the party first."),
+    nobody: L("Niemand auf der anderen Seite: Setz einen Freund auf «Gegen dich» oder nimm Bots dazu.", "Nobody on the other side: put a friend on \"Against you\" or add bots."),
+    sides: L("So passen nicht alle: Wähl mehr Spieler pro Team oder teilt euch anders auf.", "Not everybody fits like that: pick more players per team or split up differently."),
+    busy: L("Gerade läuft schon ein Match.", "A match is on already."),
+    career: L("Lade zuerst eine Karriere.", "Load a career first."),
+    offline: L("Dein Freund ist nicht mehr online.", "Your friend is not online any more."),
+    left: L("Jemand hat die Party verlassen.", "Somebody left the party."),
+    link: L("Eure beiden PCs erreichen sich nicht direkt. Oft hilft: VPN aus, BoostHub in der Firewall erlauben, UPnP im Router an.", "Your two PCs do not reach each other directly. This often helps: VPN off, allow BoostHub in the firewall, UPnP on in the router."),
+    game: L("Rocket League deines Freundes war nach drei Minuten nicht bereit.", "Your friend's Rocket League was not ready after three minutes."),
+    error: L("Das Match kam nicht zustande. Versuch es nochmals.", "The match did not come about. Try again."),
+  };
+  const privErr = (e) => ctx.t(PRIV_ERR[e] || PRIV_ERR.error);
+  const PRIV_STAGE = { wait: L("Rocket League öffnet sich bei allen …", "Rocket League is opening for everybody …"), game: L("Rocket League wird vorbereitet …", "Getting Rocket League ready …"), lobby: L("Die Lobby geht auf …", "The lobby opens …"), joining: L("Deine Freunde treten bei …", "Your friends are joining …"), bots: L("Die Bots kommen …", "The bots are coming …"), kickoff: L("Anstoss!", "Kickoff!"), playing: L("Ihr spielt.", "You are playing.") };
+  /** what is picked, kept while the hub runs: 1v1 against the first friend to begin with */
+  const pv = { mode: 0, minutes: 5, fill: false, rules: false, with: new Set(), out: new Set() };
+  function privateCard(api) {
+    const p = v.priv || {};
+    const there = (v.mates || []).filter((x) => x.inParty);
+    const head = h("div", { class: "sx-sec" }, t("Privates Match", "Private match"));
+    const act = (name, q) => async () => {
+      const r = await ctx.invoke(name, q).catch(() => null);
+      if (!r || !r.ok) ui.toast(privErr((r && r.error) || "error"), "error");
+      load(api);
+    };
+    const btn = (key, label, on, run, off) => h("button", { class: ["sx-btn", on ? "gold" : ""].filter(Boolean).join(" "), "data-focus-key": `coop/pv/${key}`, "aria-pressed": on ? "true" : "false", disabled: off || null, onclick: run }, label);
+    const line = (label, ...rest) => h("div", { class: "coop-pv" }, h("span", { class: "sx-sub" }, label), h("div", { class: "sx-btns" }, rest));
+    if (!there.length) return h("div", null, head, h("span", { class: "sx-tip" }, t("Zum Spass gegeneinander oder zusammen spielen, 1v1 bis 3v3. Hol dafür unten einen Freund in die Party.", "Play against each other or together for fun, 1v1 to 3v3. Bring a friend into the party below for it.")));
+    if (p.run)
+      return h(
+        "div",
+        null,
+        head,
+        h("div", { class: "sx-card" }, h("b", null, `${p.run.mode}v${p.run.mode}`), h("span", { class: "sx-sub" }, p.run.waits && p.run.waits.length ? t("Wartet auf {names}", "Waiting for {names}", { names: p.run.waits.join(", ") }) : ctx.t(PRIV_STAGE[p.run.stage] || PRIV_STAGE.game)), h("div", { class: "sx-btns" }, h("button", { class: "sx-btn bad", "data-focus-key": "coop/pv/stop", onclick: act("privateStop") }, icon("close"), t("Abbrechen", "Cancel"))))
+      );
+    const again = () => api.refresh();
+    const set = (k, x) => () => ((pv[k] = x), again());
+    // everybody plays against you until you put them on your side; the size follows unless you picked one
+    const side = (x) => (pv.out.has(x.id) ? "out" : pv.with.has(x.id) ? "with" : "against");
+    const move = (x, to) => () => (pv.out[to === "out" ? "add" : "delete"](x.id), pv.with[to === "with" ? "add" : "delete"](x.id), again());
+    const n = (s) => there.filter((x) => side(x) === s).length;
+    const least = Math.max(1, n("with") + 1, n("against"));
+    const mode = Math.max(pv.mode || 0, least);
+    const holes = mode * 2 - 1 - n("with") - n("against");
+    const b = p.book || {};
+    const bookOf = (x) => {
+      const k = b[x.id];
+      if (!k) return null;
+      return [k.you || k.them ? t("Gegeneinander {a}:{b}", "Against each other {a}:{b}", { a: k.you, b: k.them }) : "", k.won || k.lost ? t("Zusammen {a} Siege, {b} Niederlagen", "Together {a} wins, {b} losses", { a: k.won, b: k.lost }) : ""].filter(Boolean).join(" · ");
+    };
+    const go = { mode, minutes: pv.minutes, fill: pv.fill, rules: pv.rules && (p.rules || []).length > 0, against: there.filter((x) => side(x) === "against").map((x) => x.id), out: [...pv.out] };
+    return h(
+      "div",
+      null,
+      head,
+      h(
+        "div",
+        { class: "sx-card" },
+        there.map((x) => h("div", { class: "coop-pv" }, h("span", { class: "sx-main" }, h("b", null, x.name || "?"), bookOf(x) ? h("span", { class: "sx-sub" }, bookOf(x)) : null), h("div", { class: "sx-btns" }, btn(`a/${x.id}`, t("Gegen dich", "Against you"), side(x) === "against", move(x, "against")), btn(`w/${x.id}`, t("Mit dir", "With you"), side(x) === "with", move(x, "with")), there.length > 1 ? btn(`o/${x.id}`, t("Nicht dabei", "Not in it"), side(x) === "out", move(x, "out")) : null))),
+        line(t("Grösse", "Size"), [1, 2, 3].map((k) => btn(`m${k}`, `${k}v${k}`, mode === k, set("mode", k), k < least))),
+        line(t("Länge", "Length"), (p.minutes || [5]).map((k) => btn(`t${k}`, t("{n} Min.", "{n} min", { n: k }), pv.minutes === k, set("minutes", k)))),
+        line(t("Bots auf leere Plätze", "Bots in the empty seats"), btn("fill", pv.fill ? t("An", "On") : t("Aus", "Off"), pv.fill, set("fill", !pv.fill), holes <= 0)),
+        (p.rules || []).length ? line(t("Mutators: {list}", "Mutators: {list}", { list: p.rules.join(", ") }), btn("rules", pv.rules ? t("An", "On") : t("Aus", "Off"), pv.rules, set("rules", !pv.rules))) : null,
+        p.error ? h("span", { class: "coop-err" }, privErr(p.error)) : p.last ? h("span", { class: "sx-sub" }, p.last.won ? t("Zuletzt gewonnen {s}", "Won the last one {s}", { s: p.last.score.join(":") }) : t("Zuletzt verloren {s}", "Lost the last one {s}", { s: p.last.score.join(":") })) : null,
+        h("div", { class: "sx-btns" }, h("button", { class: "sx-btn gold", "data-focus-key": "coop/pv/go", onclick: act("privateStart", go) }, icon("play"), t("Match starten", "Start the match")), p.last ? h("button", { class: "sx-btn", "data-focus-key": "coop/pv/again", onclick: act("privateAgain") }, icon("refresh"), t("Revanche", "Rematch")) : null),
+        h("span", { class: "sx-tip" }, t("Nur zum Spass: kein Ergebnis in der Karriere, keine MMR, keine Statistik. Nur eure Bilanz gegeneinander bleibt.", "Just for fun: no result in the career, no MMR, no stats. Only your record against each other stays."))
+      )
+    );
+  }
+
   const PARTY_ERR = {
     offline: L("Der Freund ist nicht online.", "Your friend is not online."),
     inParty: L("Schon in der Party.", "In the party already."),
@@ -1048,6 +1123,13 @@ module.exports = function activate(ctx) {
       });
       return;
     }
+    // a private match is over: its score stands in the message ("fun 3:2", our own goals first)
+    const fun = m && m.kind === "over" ? /^fun (\d+):(\d+)$/.exec(String(m.why || "")) : null;
+    if (fun) {
+      const won = Number(fun[1]) > Number(fun[2]);
+      ui.notify({ kicker: L("Privates Match", "Private match"), icon: icon("trophy", 16), title: won ? t("Gewonnen {s}", "Won {s}", { s: `${fun[1]}:${fun[2]}` }) : t("Verloren {s}", "Lost {s}", { s: `${fun[1]}:${fun[2]}` }), text: t("Nur zum Spass: In der Karriere zählt es nicht.", "Just for fun: it does not count in the career."), timeout: 12000 });
+      return void load();
+    }
     if (m && m.kind === "prepare") {
       prepareNews(m);
       load();
@@ -1081,6 +1163,14 @@ module.exports = function activate(ctx) {
     }
     const n = m && PARTY_NEWS[m.kind];
     if (n) ui.toast(t(n[0], n[1], { name: (m && m.name) || "?" }), m.kind === "join" ? "ok" : m.kind === "declined" || m.kind === "leave" ? "error" : "");
+    load();
+  });
+
+  ctx.on("private", (m) => {
+    if (m && m.kind === "failed") ui.toast(privErr(m.why), "error");
+    if (m && m.kind === "gone") ui.toast(t("Das private Match endete ohne Ergebnis.", "The private match ended without a result."), "error");
+    if (m && m.kind === "result")
+      ui.notify({ kicker: L("Privates Match", "Private match"), icon: icon("trophy", 16), title: m.won ? t("Gewonnen {s}", "Won {s}", { s: m.score.join(":") }) : t("Verloren {s}", "Lost {s}", { s: m.score.join(":") }), text: t("Nur zum Spass: In der Karriere zählt es nicht.", "Just for fun: it does not count in the career."), action: { label: L("Revanche", "Rematch"), run: async () => { const r = await ctx.invoke("privateAgain").catch(() => null); if (!r || !r.ok) ui.toast(privErr((r && r.error) || "error"), "error"); } }, timeout: 20000 });
     load();
   });
 

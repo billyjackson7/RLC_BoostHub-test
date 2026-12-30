@@ -62,4 +62,5 @@ Each of these is a system that has to know the new match. The file is where it d
 | Cup in Road to Pro | `road-to-pro` | `rlcRoadCup` | both | tournaments | yes |
 | Try-out | `road-to-pro` | `rlcTrial` | both | career | yes |
 | A friend's own match on their PC | `road-to-pro`, `ranked` | | bots | tournaments, ranked | the host |
+| Private match with friends | `coop` (`private.js`) | | none: it is for fun | its own | no |
 | Team training on the pitch | `together` | | none: it is training | 3 minutes | no |

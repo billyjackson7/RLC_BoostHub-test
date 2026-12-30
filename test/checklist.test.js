@@ -85,7 +85,7 @@ test("checklist: forfeits, length and quick chat are as the table says", () => {
 
 test("checklist: a start with friends has no fixture, so each one says itself whether the opponents may give up", () => {
   for (const s of sources()) {
-    if (!/\b(?:s|c|cs|api)\.startMatch\(/.test(s.code) || s.id === "together") continue; // (training on the pitch: nobody gives up)
+    if (!/\b(?:s|c|cs|api)\.startMatch\(/.test(s.code) || s.id === "together" || /private\.js$/.test(s.file)) continue; // (training on the pitch, a private match for fun: nobody gives up)
     assert.ok(/forfeits:coop|forfeitTogether|deps\.forfeit/.test(s.code), `${s.file} starts a match with friends without the forfeit`);
   }
 });

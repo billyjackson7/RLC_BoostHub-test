@@ -5,7 +5,7 @@
     "de": "Mutators",
     "en": "Mutators"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "de": "Andere Regeln für Spass-Matches: Kick Off, Showmatches und eigene Turniere, allein oder mit Freunden. Solche Matches zählen nicht.",
     "en": "Other rules for fun matches: Kick Off, showmatches and your own tournaments, alone or with friends. Such matches do not count."

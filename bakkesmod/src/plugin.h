@@ -66,6 +66,7 @@
 #include "anthem.h"
 #include "itemshow.h"
 #include "moves.h"
+#include "leave.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -677,6 +678,14 @@ private:
 	stream::Profile stream_;                  // under mx_
 	void* streamPic(const std::string& name); // render thread: an emote or an emoji from data\rlcareercore\chat\ (null: none)
 	std::map<std::string, std::shared_ptr<ImageWrapper>> streamPics_;  // render thread
+	// the bots leave a decided ranked match (leave_game.cpp, game thread)
+	void handleLeave(const Json& c);
+	void leaveTick(int64_t now);
+	leave::Want leave_;
+	std::vector<leave::Go> leaveGo_;
+	uintptr_t leaveServer_ = 0;
+	int64_t leaveAt_ = 0, leaveEnd_ = 0, leaveSeen_ = 0;
+
 	// what the player does with the car, for the stream's chat (moves_game.cpp, game thread)
 	void movesTouch();
 	void movesTick(int64_t now);

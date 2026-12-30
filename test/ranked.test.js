@@ -4223,6 +4223,44 @@ test("boosting: the rules", () => {
   assert.deepEqual([0, 1, 2, 9].map(M.banDays), [7, 14, 30, 30]);
 });
 
+test("ranked: everybody leaves after a ranked match, never in a series, a career match or a private one (issue 211)", async () => {
+  const game = fakeGame(playerCareer());
+  const bm = tempDir("rlc-leave-");
+  fs.mkdirSync(path.join(bm, "data", "rlcareercore", "to-core"), { recursive: true });
+  game.sandbox.__dir = (n) => path.join(bm, "data", "rlcareermode", n);
+  game.run("bmRoot = __v", bm);
+  game.run("var bmDataFile = (n) => __dir(n); 1");
+  const { kernel } = boot(game, { placements: 1 });
+  const state = game.state();
+  const root = path.join(bm, "data", "rlcareercore", "to-game");
+  const last = () => {
+    const all = fs.existsSync(root) ? fs.readdirSync(root).filter((n) => n.endsWith(".json")).map((n) => JSON.parse(fs.readFileSync(path.join(root, n), "utf8"))).filter((c) => c.cmd === "insta-leave") : [];
+    for (const n of fs.existsSync(root) ? fs.readdirSync(root) : []) fs.rmSync(path.join(root, n));
+    return all.length ? all.at(-1) : null;
+  };
+  const [a, b] = state.teams;
+  const go = (mark) => {
+    const fx = { id: 990100 + state.fixtures.length, homeId: a.id, awayId: b.id, date: state.currentDate, played: false, ...mark };
+    state.fixtures.push(fx);
+    kernel.events.emit("game:match-starting", { state, args: [fx.id] });
+    return last();
+  };
+  const first = go({ rlcRanked: { mode: 2 } });
+  assert.ok(first, "the command goes out");
+  assert.equal(first.on, true);
+  assert.ok(first.said);
+  assert.equal(go({ rlcTourney: { id: 1 } }).on, true);
+  assert.equal(go({ rlcTourney: { id: 1 }, bestOf: 3 }).on, false, "they are needed for the next game");
+  assert.equal(go({}).on, false, "a career match");
+  kernel.services.get("ranked").leaves(5, true);
+  assert.equal(last().on, true);
+  kernel.services.get("ranked").leaves(6, false);
+  assert.equal(last().on, false);
+  kernel.settings.set("ranked", "instaLeave", false);
+  assert.equal(go({ rlcRanked: { mode: 2 } }).on, false, "switched off");
+  kernel.stop();
+});
+
 test("ranked: a club's match gives Rocket League the pictures under the names it shows (issue 210)", async () => {
   const game = fakeGame(playerCareer());
   const bm = tempDir("rlc-faces-");

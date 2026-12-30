@@ -4353,6 +4353,17 @@ module.exports = function activate(ctx) {
       );
     })
   );
+  /** once a ranked match is decided the bots leave, as people do online (the setting "instaLeave"); every other match: they stay */
+  const sendLeave = (/** @type {number} */ match, /** @type {boolean} */ on) =>
+    safe("insta-leave", () => bmSend({ cmd: "insta-leave", on: on && ctx.settings.get("instaLeave") !== false, match, said: lang() === "de" ? "hat das Match verlassen" : "left the match" }), false);
+  ctx.events.on("game:match-starting", ({ state, args }) =>
+    safe("insta-leave", () => {
+      const fid = Array.isArray(args) ? Number(args[0]) : NaN;
+      const fx = isCareer(state) ? (state.fixtures || []).find((f) => f && f.id === fid) : null;
+      // (in a series they are needed again for the next game)
+      sendLeave(Number.isFinite(fid) ? fid : -1, !!fx && !!(fx.rlcRanked || fx.rlcTourney) && !(Number(fx.bestOf) > 1));
+    })
+  );
   /** Rocket League's process while our plugin answers from it, else 0 */
   const gamePid = () => {
     const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
@@ -5457,6 +5468,8 @@ module.exports = function activate(ctx) {
     },
     /** does anybody have a profile picture in Rocket League (the setting "pictures") */
     picturesOn: () => ctx.settings.get("pictures") !== false,
+    /** the "insta-leave" command for a match with friends (coop sends it with every start: off when it is not ranked) */
+    leaves: (/** @type {number} */ match, /** @type {boolean} */ on) => sendLeave(match, on),
     /** somebody of the career asks the user to queue together (own-server): an open invite, as after a good quick chat */
     offer: (/** @type {any} */ pid, /** @type {number} */ mode) =>
       safe("offer", () => {

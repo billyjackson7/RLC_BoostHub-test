@@ -461,6 +461,7 @@ void RLCareerCore::tick() {
 	step("streamTick"), streamTick();
 	step("casterTick"), casterTick(now);
 	step("movesTick"), movesTick(now);
+	step("leaveTick"), leaveTick(now);
 	step("panelsTick"), panelsTick(now);
 	step("teamNamesTick"), teamNamesTick();
 	step("botNamesTick"), botNamesTick();
@@ -654,6 +655,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleMatchBinds(c);
 	} else if (cmd == "board") {
 		handleBoard(c);
+	} else if (cmd == "insta-leave") {
+		handleLeave(c);
 	} else if (cmd == "match-length") {
 		handleMatchLength(c);
 	} else if (cmd == "goal-music") {

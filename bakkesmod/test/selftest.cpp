@@ -61,6 +61,7 @@
 #include "anim_gpu.h"
 #include "itemshow.h"
 #include "moves.h"
+#include "leave.h"
 
 #include <process.h>
 
@@ -2561,6 +2562,27 @@ static void testAnthem() {
 	CHECK(!ours(b, key));
 }
 
+static void testLeave() {
+	using namespace leave;
+	Want w = parse(Json::parse(R"({"cmd":"insta-leave","on":true,"match":614,"said":"hat das Match verlassen"})"));
+	CHECK(w.on && w.match == 614 && w.said == "hat das Match verlassen");
+	CHECK(!parse(Json::parse("{}")).on);
+	// not before it is decided: level in overtime, ahead in normal time
+	CHECK(decided(false, false, 3, 1) == -1 && decided(false, true, 2, 2) == -1 && decided(true, false, -1, 0) == -1);
+	CHECK(decided(true, false, 3, 1) == 0 && decided(true, false, 1, 3) == 1 && decided(false, true, 2, 3) == 1);
+	const std::vector<Bot> bots = {{1, "a", 0}, {2, "b", 1}, {3, "c", 1}, {4, "d", 1}};
+	int k = 0;
+	// whoever lost goes at once, the winner's bot after the podium
+	const std::vector<Go> list = plan(bots, 0, [&k] { return (k++ % 2) ? 0.5 : 0.1; });
+	CHECK(list.size() == 4 && list.back().id == 1 && list.back().at >= 13000 && list.back().won && list.front().at < 2600);
+	for (size_t i = 1; i < list.size(); i++) CHECK(list[i - 1].at <= list[i].at && !list[i - 1].won);
+	// some of the winners stay, every loser goes
+	const std::vector<Go> late = plan(bots, 0, [] { return 0.9; });
+	CHECK(late.size() == 3);
+	for (const Go& g : late) CHECK(g.id != 1 && g.at >= 3200 && g.at < 8000);
+	CHECK(plan(bots, -1, [] { return 0.0; }).empty() && plan({}, 1, [] { return 0.0; }).empty());
+}
+
 static void testMoves() {
 	using namespace moves;
 	Watch w;
@@ -2772,6 +2794,7 @@ int main(int argc, char** argv) {
 	testTitleFx();
 	testItemShow();
 	testMoves();
+	testLeave();
 	testStreamPieces();
 	testAnthem();
 	testStill();
