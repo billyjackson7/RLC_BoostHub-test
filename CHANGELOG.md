@@ -9,20 +9,6 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Fix: "The next season could not be started"** (Ripss, issue 201) *(tests pass; the same message made and gone again with the game's own engine and the hub's own button; not confirmed on Ripss' save yet)*
-- Talents from the regional youth grants (Lifestyle) had no career numbers, and the game broke off on them at the end of the season. It happened in every kind of career. Talents made before are put right when the career loads.
-- Every press on the button had made all players a year older. The next start takes that back: everybody has his age and his season's numbers again.
-- A club that is gone no longer stops the new season, nor does a player without a club. When a season still cannot be started, the career stays exactly as it was and the log says why.
-
-**The original bots are the default** *(tests pass; not seen in Rocket League yet)*
-- V1 to V3 play exactly as RL Career Hub makes them, for everybody who has not chosen otherwise. Bot presets, strength and the other changes of ours wait behind one switch: Settings → Bots → "V1 to V3 as in the original".
-- Our own bot (BH_BrainV1) can no longer be chosen. A career that was on it plays V3.
-
-**Fix: Advance often did nothing, and said "This day could not be worked out"** (Darkau, Kill-You) *(tests pass; pressed in a browser with a stand-in career; not seen in the hub yet)*
-- Advance now goes through the days itself, the way "To next event" always did, and starts at once. Before, it pressed the game's own card, which waits two seconds and could be called off before the first day.
-- A day the game is not ready for is tried again by itself, so you don't have to press two or three times.
-- The message about a failed day only comes when the game really had an error; a stop says "Stopped on" and the date (career UI 0.1.28).
-
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).
@@ -1913,6 +1899,22 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Plugin browser** in game.
 
 ---
+
+## [0.3.0-beta.37] – The next season, Advance and the original bots (2026-12-30)
+
+**Fix: "The next season could not be started"** (Ripss, issue 201) *(tests pass; the same message made and gone again with the game's own engine and the hub's own button; not confirmed on Ripss' save yet)*
+- Talents from the regional youth grants (Lifestyle) had no career numbers, and the game broke off on them at the end of the season. It happened in every kind of career. Talents made before are put right when the career loads.
+- Every press on the button had made all players a year older. The next start takes that back: everybody has his age and his season's numbers again.
+- A club that is gone no longer stops the new season, nor does a player without a club. When a season still cannot be started, the career stays exactly as it was and the log says why.
+
+**The original bots are the default** *(tests pass; not seen in Rocket League yet)*
+- V1 to V3 play exactly as RL Career Hub makes them, for everybody who has not chosen otherwise. Bot presets, strength and the other changes of ours wait behind one switch: Settings → Bots → "V1 to V3 as in the original".
+- Our own bot (BH_BrainV1) can no longer be chosen. A career that was on it plays V3.
+
+**Fix: Advance often did nothing, and said "This day could not be worked out"** (Darkau, Kill-You) *(tests pass; pressed in a browser with a stand-in career; not seen in the hub yet)*
+- Advance now goes through the days itself, the way "To next event" always did, and starts at once. Before, it pressed the game's own card, which waits two seconds and could be called off before the first day.
+- A day the game is not ready for is tried again by itself, so you don't have to press two or three times.
+- The message about a failed day only comes when the game really had an error; a stop says "Stopped on" and the date (career UI 0.1.28).
 
 ## [0.3.0-beta.36] – Ranked opens again after a tournament (2026-12-29)
 
