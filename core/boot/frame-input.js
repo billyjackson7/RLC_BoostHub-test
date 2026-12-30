@@ -25,10 +25,18 @@ const WHEEL = `((x, y, d) => {
   return true;
 })`;
 
+/** an answer, or null when none comes in time: nothing in here may wait for ever, the whole mouse would stand still */
+const soon = (/** @type {Promise<any>} */ p, ms = 250) => {
+  let late = /** @type {any} */ (0);
+  return Promise.race([p, new Promise((ok) => (late = setTimeout(ok, ms, null)))]).finally(() => clearTimeout(late));
+};
+
 /** @param {{ wc: any, log: any, sites: string[] }} o wc: the menu's page, its debugger attached */
 function createFrameInput({ wc, log, sites }) {
-  /** the frames of those sites that are there: session → true, the newest last */
+  /** the frames that are there: session → { id, url }, the newest last */
   const frames = new Map();
+  const ours = (/** @type {any} */ f) => sites.some((s) => String(f.url).startsWith(s + "/"));
+  const newest = () => [...frames].filter(([, f]) => ours(f)).map(([s]) => s).pop();
   let line = Promise.resolve();
   let moving = false;
   let on = false;
@@ -37,7 +45,9 @@ function createFrameInput({ wc, log, sites }) {
     if (on) return;
     on = true;
     wc.debugger.on("message", (/** @type {any} */ _e, /** @type {string} */ method, /** @type {any} */ p) => {
-      if (method === "Target.attachedToTarget" && p.targetInfo.type === "iframe" && sites.some((s) => String(p.targetInfo.url).startsWith(s + "/"))) frames.set(p.sessionId, true);
+      if (method === "Target.attachedToTarget" && p.targetInfo.type === "iframe") frames.set(p.sessionId, { id: p.targetInfo.targetId, url: p.targetInfo.url });
+      // (a new frame comes without an address and gets it a moment later)
+      if (method === "Target.targetInfoChanged") for (const f of frames.values()) if (f.id === p.targetInfo.targetId) f.url = p.targetInfo.url;
       if (method === "Target.detachedFromTarget") frames.delete(p.sessionId);
     });
   }
@@ -55,14 +65,17 @@ function createFrameInput({ wc, log, sites }) {
     const y = e.y / zoom;
     if (e.type === "mouseWheel") {
       // (up is positive here, down is positive in a page)
-      if (await wc.executeJavaScript(`${WHEEL}(${x}, ${y}, ${-e.deltaY})`)) return;
+      if (await soon(wc.executeJavaScript(`${WHEEL}(${x}, ${y}, ${-e.deltaY})`))) return;
       return void wc.sendInputEvent(e);
     }
-    const at = await wc.executeJavaScript(`${HIT}(${x}, ${y})`);
-    const session = [...frames.keys()].pop();
+    const at = await soon(wc.executeJavaScript(`${HIT}(${x}, ${y})`));
+    const session = newest();
     if (!at || !session) return void wc.sendInputEvent(e);
     const type = { mouseMove: "mouseMoved", mouseDown: "mousePressed", mouseUp: "mouseReleased" }[/** @type {"mouseMove"} */ (e.type)];
-    await wc.debugger.sendCommand("Input.dispatchMouseEvent", { type, x: x - at[0], y: y - at[1], button: e.button || "none", clickCount: e.clickCount || 0 }, session);
+    const give = () => wc.debugger.sendCommand("Input.dispatchMouseEvent", { type, x: x - at[0], y: y - at[1], button: e.button || "none", clickCount: e.clickCount || 0 }, newest());
+    // (the player drops its connection and makes a new one now and then. What it answers is not waited for: a press on a
+    // frame that goes away is never answered. They still arrive in the order they were sent)
+    give().catch(() => setTimeout(() => newest() && give().catch(() => {}), 60));
   }
 
   /**
@@ -70,7 +83,7 @@ function createFrameInput({ wc, log, sites }) {
    * @param {any} e
    */
   function mouse(e) {
-    if (!frames.size) return false;
+    if (!newest()) return false;
     if (e.type === "mouseMove") {
       if (moving) return true; // (the page is slower than the mouse: the next one counts)
       moving = true;

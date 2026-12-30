@@ -15,7 +15,7 @@ module.exports = function activate(ctx) {
   const NOSCENE = L("Noch keine Szenen. Tore, Paraden und Titel aus deinen Matches erscheinen hier.", "No scenes yet. Goals, saves and titles of your matches show up here.");
 
   const load = async () => {
-    const v = await ctx.invoke("view");
+    const v = await Promise.race([ctx.invoke("view"), new Promise((_ok, no) => setTimeout(no, 6000, new Error("no answer")))]);
     return v && v.ok && v.boostok ? v : null;
   };
   /** an action of the main side; says what came of it, or why not */
@@ -373,7 +373,15 @@ module.exports = function activate(ctx) {
       h("div", { class: "bt-acts" }, kit.button(L("Einschalten", "Switch on"), { kind: "primary", key: "bt/on", onClick: run(() => act("tiktok", { on: true })) }), kit.button(L("Nur meine Karriere", "Only my career"), { key: "bt/off", onClick: () => ((mix = "career"), draw()) })));
 
     function draw() {
-      return load().catch(() => null).then((v) => {
+      if (!root.childNodes.length) root.append(h("p", { class: "bt-dim" }, t(L("Lädt …", "Loading …"))));
+      // (a page that cannot be drawn says so: it stayed black)
+      const sorry = (/** @type {any} */ e) => {
+        ctx.log.warn("BoosTok:", (e && (e.stack || e.message)) || e);
+        if (P !== mine) return;
+        mine.frame = null;
+        root.replaceChildren(h("div", { class: "bt-ask" }, h("p", null, t(L("Das konnte gerade nicht geladen werden.", "This could not be loaded right now."))), h("div", { class: "bt-acts" }, kit.button(L("Nochmal versuchen", "Try again"), { key: "bt/retry", kind: "primary", onClick: () => go("fy") }))));
+      };
+      return load().then((v) => {
         if (!root.isConnected) return;
         mine.v = v;
         if (!v) return void root.replaceChildren(kit.empty({ size: "inline", text: L("Dafür braucht es das Plugin Social Hub.", "This needs the Social Hub plugin.") }));
@@ -393,7 +401,7 @@ module.exports = function activate(ctx) {
         if (ctx.dom.keepFocus) ctx.dom.keepFocus(root, put);
         else put();
         if (feed && body === mine.mid) stage();
-      });
+      }).catch(sorry);
     }
     /** nothing plays on that nobody sees */
     function hush() {
