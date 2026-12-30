@@ -106,6 +106,12 @@ function rlPack() {
   };
 }
 
+/** a pack that only says "this logo is wrong", as the shipped one did before it had the right ones */
+function wrongLogosPack() {
+  const p = correctionsPack();
+  for (const o of p.orgs) (delete o.logo, delete o.logoCredit);
+  return p;
+}
 function correctionsPack() {
   return JSON.parse(fs.readFileSync(path.join(PLUGIN, "packs", "rl-corrections.json"), "utf8"));
 }
@@ -130,7 +136,7 @@ const BASE_OPTS = {
   placeholderLogo: PLACEHOLDER_LOGO,
   silhouette: SILHOUETTE,
 };
-const allPacks = () => [entry(rlPack()), entry(correctionsPack())];
+const allPacks = () => [entry(rlPack()), entry(wrongLogosPack())];
 const findTeam = (real, name) => real.regions.flatMap((r) => r.teams).find((t) => t.name === name);
 const names = (t) => t.players.map((p) => p.name);
 
@@ -180,6 +186,11 @@ test("validatePack: the shipped corrections pack is fine", () => {
   const heretics = r.pack.orgs.find((o) => o.name === "Team Heretics");
   assert.equal(heretics.badLogo, true);
   assert.equal(heretics.statusGiven, false);
+  // the three logos players missed (issue 180): there, and marked as the clubs' own
+  for (const o of r.pack.orgs) {
+    assert.ok(o.badLogo && o.logo && fs.existsSync(path.join(PLUGIN, "packs", "rl-corrections", o.logo)), o.name);
+    assert.match(o.logoCredit.licence, /Trademark/, o.name);
+  }
   const breezi = r.pack.players.find((p) => p.handle === "Breezi");
   assert.equal(breezi.status, "creator");
 });

@@ -301,9 +301,18 @@ module.exports = function activate(ctx) {
   const clubLogos = () => (ctx.services.has("club-logos") ? ctx.services.get("club-logos") : NO_LOGOS);
   /** clubs the packs call the game's logo wrong for */
   const badLogos = () => new Set(loaded.packs.flatMap((e) => e.pack.orgs.filter((o) => o.badLogo).map((o) => fold(o.name))));
+  /** the logo a pack has for a club, the last pack first; only for its open career, a new one gets it from the merge */
+  const packLogo = (name) => {
+    if (!photosOn()) return null;
+    for (const e of [...loaded.packs].reverse()) {
+      const o = e.pack.orgs.find((x) => x.logo && x.badLogo && fold(x.name) === fold(name));
+      if (o) return "custom:" + art.register(e, o.logo);
+    }
+    return null;
+  };
   /**
-   * A career that is open: a club with a drawn crest gets its real logo when the user has one in his folder or the game
-   * has one (issue 180). The folder comes before the game's own logo too; a logo set in the editor stays.
+   * A career that is open: a club with a drawn crest gets its real logo when the user has one in his folder, or the game or
+   * a pack has one (issue 180). The folder comes before the game's own logo too; a logo set in the editor stays.
    */
   function realLogos(state) {
     const L = clubLogos();
@@ -325,6 +334,11 @@ module.exports = function activate(ctx) {
         delete t.rlcOwnLogo;
       }
       if (own || !drawn) continue;
+      const p = packLogo(t.name);
+      if (p) {
+        if (t.logo !== p) Object.assign(t, { logo: p, logoLum: 0 }), n++;
+        continue;
+      }
       const g = bad.has(fold(t.name)) ? null : L.game(t.name);
       if (!g && numbered(t)) t.logo = "custom:" + art.registerCrest(lookKey(t), lookSpec(t));
       if (g) Object.assign(t, { logo: g.logo, logoLum: g.logoLum || 0 }), n++;

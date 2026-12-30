@@ -165,6 +165,8 @@ release; the SDK's terms are those of the BakkesMod project (https://github.com/
 - Community pictures in world packs carry their own free licence (CC0, CC-BY, CC-BY-SA or public domain), with
   author and source in the pack. The pictures of the built-in Liquipedia pack: `core/plugins/world-plus/packs/rl-liquipedia/CREDITS.md`.
   Club names and logos are trademarks of their owners; BoostHub is not affiliated with them.
+  Three club logos (BIG, Team Heretics, PCS Stride) have no free licence and are not covered by any licence here:
+  `core/plugins/world-plus/packs/rl-corrections/CREDITS.md`.
 - **Player photos** (`core/plugins/player-photos/photos/`): only pictures with a free licence (CC0, CC-BY, CC-BY-SA
   or public domain) from Liquipedia, made smaller. Author, licence and source of each one are in
   `core/plugins/player-photos/CREDITS.md` and `photos.json`, which ship with them. Built with

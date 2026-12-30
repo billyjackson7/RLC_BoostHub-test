@@ -5,24 +5,24 @@
     "id": "rl-corrections",
     "name": { "de": "Korrekturen aus der Community", "en": "Corrections from the community" },
     "category": "rl-active",
-    "version": "0.1.0",
-    "date": "2026-12-12",
+    "version": "0.2.0",
+    "date": "2026-12-30",
     "priority": 10,
     "description": {
-      "de": "Fehler in der Welt des Spiels, die Spieler gemeldet haben: Content Creator in Profi-Kadern, falsche oder fehlende Logos. Klein und ohne Bilder; das Liquipedia-Pack bringt den Rest.",
-      "en": "Mistakes in the game's world that players reported: content creators on pro rosters, wrong or missing logos. Small and without pictures; the Liquipedia pack brings the rest."
+      "de": "Fehler in der Welt des Spiels, die Spieler gemeldet haben: Content Creator in Profi-Kadern, falsche oder fehlende Logos. Klein; das Liquipedia-Pack bringt den Rest.",
+      "en": "Mistakes in the game's world that players reported: content creators on pro rosters, wrong or missing logos. Small; the Liquipedia pack brings the rest."
     },
     "source": {
       "name": "BoostHub community reports",
       "licence": "CC0-1.0",
       "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "attribution": "Collected from player reports about RL Career Hub's data."
+      "attribution": "Collected from player reports about RL Career Hub's data. The logos are not under this licence: they are trademarks of their clubs, shown only to name them."
     }
   },
   "orgs": [
-    { "name": "Team Heretics", "badLogo": true },
-    { "name": "PCS Stride", "badLogo": true },
-    { "name": "BIG", "badLogo": true }
+    { "name": "Team Heretics", "badLogo": true, "logo": "logos/team-heretics.png", "logoCredit": { "licence": "Trademark, all rights reserved", "author": "Team Heretics", "source": "https://teamheretics.com" } },
+    { "name": "PCS Stride", "badLogo": true, "logo": "logos/pcs-stride.png", "logoCredit": { "licence": "Trademark, all rights reserved", "author": "PCS Stride", "source": "https://liquipedia.net/rocketleague/PCS_Stride" } },
+    { "name": "BIG", "badLogo": true, "logo": "logos/big.png", "logoCredit": { "licence": "Trademark, all rights reserved", "author": "BIG", "source": "https://bigclan.gg" } }
   ],
   "players": [
     { "handle": "Breezi", "status": "creator", "role": "creator" }

@@ -1913,6 +1913,9 @@ Everything builds on the shared career system (condition, relationships, memory)
 **Fix: tournaments could not be edited in the old window** (mafe, issue 200) *(tests pass; clicked through in a browser with a real career)*
 - Season calendar → an RLCS event or the Esports World Cup → "Edit tournament", or "Event formats" for all of them: format, teams, series, places per region, from now on or from the next season. The same as in the other two menus.
 
+**BIG, Team Heretics and PCS Stride have their logos** (mafe, issue 180) *(tests pass)*
+- Instead of our drawn crests, in careers that are running too. They belong to the clubs and have no free licence (packs/rl-corrections/CREDITS.md).
+
 **The window no longer stands still after a career opens** (mafe, issue 183) *(measured with the processor slowed down six times: opening the editor right after loading blocked for 0.65 instead of 1.2 seconds)*
 - The drawn portraits of hundreds of players are made beside the menu's own work now, one after the other.
 - For slow PCs: Settings → Performance → "High" or lower also switches the menu's animations off (since v0.3.0-beta.35).
