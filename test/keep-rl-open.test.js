@@ -96,7 +96,7 @@ test("keep-rl-open: after a series the game stays open, the curtain still goes d
   game.run("calls.length = 0; state.pendingMatch = null");
   kernel.settings.set("keep-rl-open", "afterSeries", false);
   await game.run("seriesOver()");
-  assert.deepEqual([...game.sandbox.calls], ["exit"]);
+  assert.deepEqual([...game.sandbox.calls], ["exit", "hub"], "Rocket League is closed first, then the hub is there");
 
   game.run("calls.length = 0");
   kernel.settings.set("keep-rl-open", "afterSeries", true);
@@ -340,9 +340,17 @@ test("keep-rl-open: a player who is in the game already is left there, whichever
     cp.execFile = real;
     Object.defineProperty(process, "platform", os);
   }
-  const asks = script.indexOf('if ($o -eq $p.Id) { "ok"; exit }');
+  const at = (x) => script.indexOf(x);
+  const asks = at("if ($front -eq $mine) { Say 'ok' 0; exit }");
   assert.ok(script.includes("GetWindowThreadProcessId(System.IntPtr h, out uint p)"));
-  assert.ok(asks > 0 && asks < script.indexOf("::keybd_event(") && asks < script.indexOf("::SetForegroundWindow("), "asked before anything is moved");
+  const presses = at("[RlcCore.Win]::keybd_event(");
+  assert.ok(asks > 0 && asks < presses && asks < at("[RlcCore.Win]::SetForegroundWindow("), "asked before anything is moved");
+  // Tab, Alt or the Windows key held: not even a minimised window is brought back
+  const held = at("if (Held @(0x09, 0x12, 0x5B, 0x5C))");
+  assert.ok(held > asks && held < at("ShowWindowAsync($h, 9)") && held < presses);
+  // and no Alt together with Enter, Escape, Space or F4
+  const alt = at("if (Held @(0x09, 0x12, 0x0D, 0x1B, 0x20, 0x73, 0x5B, 0x5C))");
+  assert.ok(alt > held && alt < presses);
 });
 
 test("keep-rl-open: a freshly started game comes to the front once the match is loaded", async () => {
@@ -372,25 +380,25 @@ test("keep-rl-open: a freshly started game comes to the front once the match is 
     assert.equal(game.run(`sendStatus("waiting", "Match loaded!", "tracking")`), "sent");
     assert.equal(focused, 1, "at once");
     await wait(1700);
-    assert.equal(focused, 2, "and again a moment later");
+    assert.equal(focused, 1, "it worked: the player is not touched again");
     assert.deepEqual([...game.sandbox.statuses], ["tracking", "connect", "tracking"]);
 
-    // it worked twice: nothing more happens in the countdown, though the match is still on
+    // nothing more happens in the countdown, though the match is still on
     await wait(2500);
-    assert.equal(focused, 2);
+    assert.equal(focused, 1);
 
     // the match was cancelled meanwhile: the later try leaves the focus alone
     game.run(`sendStatus("waiting", "Match loaded!", "tracking")`);
-    assert.equal(focused, 3);
+    assert.equal(focused, 2);
     game.run("state.pendingMatch = null");
     await wait(1700);
-    assert.equal(focused, 3);
+    assert.equal(focused, 2);
 
     // switched off
     game.run("state.pendingMatch = 6");
     kernel.settings.set("keep-rl-open", "gameToFront", false);
     game.run(`sendStatus("waiting", "Match loaded!", "tracking")`);
-    assert.equal(focused, 3);
+    assert.equal(focused, 2);
   } finally {
     mod.focusRocketLeague = real;
     kernel.stop();
@@ -413,14 +421,14 @@ test("keep-rl-open: after a series the hub's own window gets the foreground too"
   };
   try {
     await game.run("seriesOver()");
-    assert.deepEqual([...game.sandbox.calls], ["curtain", "hub"]);
-    assert.deepEqual(asked, [String(0x2a0b14)], "the game's hubBack, then the foreground for that window");
-    // the next series: every try works, so it is two and not four: whoever goes back into the game stays there (jalon)
+    assert.deepEqual([...game.sandbox.calls], ["curtain"], "not the game's own way: it knows no held key");
+    assert.deepEqual(asked, [String(0x2a0b14)], "the foreground for that window");
+    // the next series: the first try works, so it is one: whoever goes back into the game stays there (jalon)
     asked.length = 0;
     t.mock.timers.enable({ apis: ["setTimeout"] });
     await game.run("seriesOver()");
     t.mock.timers.tick(30000);
-    assert.equal(asked.length, 2);
+    assert.equal(asked.length, 1);
   } finally {
     mod.focusWindow = real;
     kernel.stop();
@@ -804,4 +812,144 @@ test("after a crash in the middle of a match Rocket League is opened once the ma
   let n = 0;
   assert.equal(await calledOff(() => (n++, true), 3, 1), false, "a match that really starts opens the game itself");
   assert.equal(n, 4, "and nobody waits for ever");
+});
+
+// ---- being thrown out of Rocket League (jalon, 2026-12-30)
+
+/** a hub with a window, a Rocket League that is open, and front.js answering what the test says */
+function windows(o = {}) {
+  const game = fakeGame();
+  const handle = Buffer.alloc(8);
+  handle.writeBigUInt64LE(77n);
+  Object.assign(game.sandbox, { __h: handle, __focused: false });
+  vm.runInContext(
+    `var win = { isDestroyed() { return false; }, isFocused() { return __focused; }, getNativeWindowHandle() { return __h; }, focus() {} };
+     function sendStatus(phase) { if (phase === "error" || phase === null) hubBack(); }
+     function tryApplyResultFile(p) { state.pendingMatch = null; hubBack(); return true; }
+     function closeCareer() { hubBack(); }`,
+    game.sandbox
+  );
+  const kernel = start(game);
+  const mod = require(path.join(kernel.plugins.get("keep-rl-open").dir, "main.js"));
+  const real = [mod.focusWindow, mod.focusRocketLeague];
+  const asked = [];
+  const answer = (to) => (...a) => {
+    const [done, how] = to === "hub" ? [a[1], a[2]] : a;
+    asked.push({ to, how });
+    const x = (o.say && o.say.shift()) || ["ok", { from: "RocketLeague", moved: true, input: 5 }];
+    done(...x);
+  };
+  mod.focusWindow = answer("hub");
+  mod.focusRocketLeague = answer("game");
+  return { game, kernel, asked, calls: game.sandbox.calls, stop: () => (([mod.focusWindow, mod.focusRocketLeague] = real), kernel.stop()) };
+}
+
+test("keep-rl-open: at the final whistle the base game no longer throws the player out of Rocket League", async (t) => {
+  const w = windows({ say: [["ok", { from: "RocketLeague", moved: true, input: 5 }], ["left", { from: "RocketLeague", input: 9 }]] });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    w.game.run("state.pendingMatch = 4");
+    w.game.run("tryApplyResultFile()");
+    assert.deepEqual([...w.calls], [], "the game's own hubBack is held back");
+    assert.equal(w.asked.length, 0);
+    await w.game.run("closeGameAfterSeries()"); // the series card is done
+    assert.equal(w.asked.length, 1, "now, and once");
+    assert.equal(w.asked[0].how.polite, true, "never over a browser or Discord");
+    t.mock.timers.tick(60000);
+    // one look a moment later: only if nobody touched anything meanwhile
+    assert.deepEqual(w.asked.slice(1).map((x) => x.how), [{ input: 5 }]);
+    assert.deepEqual([...w.calls], ["curtain"]);
+  } finally {
+    w.stop();
+  }
+});
+
+test("keep-rl-open: with 'back to the career menu' off nothing pulls the hub to the front after a match, an error still does", async (t) => {
+  const w = windows();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    w.kernel.settings.set("keep-rl-open", "hubToFront", false);
+    w.game.run("state.pendingMatch = 4");
+    w.game.run("tryApplyResultFile()");
+    await w.game.run("closeGameAfterSeries()");
+    w.game.run("sendStatus(null)");
+    t.mock.timers.tick(60000);
+    assert.equal(w.asked.length, 0);
+    assert.deepEqual([...w.calls], ["curtain"]);
+    w.game.run('sendStatus("error")');
+    assert.deepEqual(w.asked.map((x) => x.to), ["hub"], "the player has to see what went wrong");
+  } finally {
+    w.stop();
+  }
+});
+
+test("keep-rl-open: the series card never comes: the hub is there after a while all the same", async (t) => {
+  const w = windows();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    w.game.run("state.pendingMatch = 4");
+    w.game.run("tryApplyResultFile()");
+    t.mock.timers.tick(8000);
+    assert.equal(w.asked.length, 0);
+    t.mock.timers.tick(2000);
+    assert.equal(w.asked.length, 1);
+    t.mock.timers.tick(5000);
+    const seen = w.asked.length;
+    // another match in between: it stays away
+    w.game.run("state.pendingMatch = 4");
+    w.game.run("tryApplyResultFile()");
+    w.game.run("state.pendingMatch = 5");
+    t.mock.timers.tick(30000);
+    assert.equal(w.asked.length, seen);
+    assert.ok(w.asked.every((x) => x.to === "hub"));
+  } finally {
+    w.stop();
+  }
+});
+
+test("keep-rl-open: the hub's own window in front, or a call that has nothing to do with a match: as the game does it", () => {
+  const w = windows();
+  try {
+    w.game.run("closeCareer()");
+    w.game.sandbox.__focused = true;
+    w.game.run("sendStatus(null)");
+    assert.deepEqual([...w.calls], ["hub", "hub"]);
+    assert.equal(w.asked.length, 0);
+    // the plugin switched off: everything as without it
+    w.game.sandbox.__focused = false;
+    w.kernel.settings.set("keep-rl-open", "enabled", false);
+    w.game.run("tryApplyResultFile()");
+    assert.equal(w.calls.length, 3);
+  } finally {
+    w.stop();
+  }
+});
+
+test("keep-rl-open: one wish for a window: a held Tab waits, another program is left alone, a success ends it", (t) => {
+  const { wish, read } = require("../core/plugins/keep-rl-open/front");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const go = (say, how = { polite: true }) => {
+    const asked = [];
+    const lines = [];
+    let failed = 0;
+    wish({ name: "the hub", why: "x", delays: [0, 1000, 2000, 3000], how, may: () => true, timers: [], log: { info: (l) => lines.push(l) }, failed: () => failed++, ask: (done, h) => (asked.push(h), done(...(say.shift() || ["ok", { moved: false }]))) });
+    t.mock.timers.tick(20000);
+    return { n: asked.length, lines, failed, asked };
+  };
+  const held = go([["held", { from: "RocketLeague" }], ["held", { from: "RocketLeague" }], ["ok", { from: "RocketLeague", moved: true, input: 0 }]]);
+  assert.equal(held.n, 3);
+  assert.equal(held.lines.length, 2, "said once, then that it worked");
+  assert.match(held.lines[1], /RocketLeague was/);
+  const other = go([["other", { from: "Discord" }]]);
+  assert.equal(other.n, 1);
+  assert.match(other.lines[0], /another program \(Discord\)/);
+  assert.equal(go([["busy", { from: "RocketLeague" }]]).n, 1);
+  assert.match(go([["ok", { from: "RocketLeague", moved: false }]]).lines[0], /nothing moved/);
+  assert.equal(go([["fail", {}], ["fail", {}], ["fail", {}], ["fail", {}]]).failed, 4);
+  // Rocket League took it back by itself (nobody touched anything): once more, and that is all
+  const twice = go([["ok", { from: "RocketLeague", moved: true, input: 7 }], ["ok", { from: "RocketLeague", moved: true, input: 7 }]]);
+  assert.equal(twice.n, 2);
+  assert.deepEqual(twice.asked[1], { input: 7 });
+  assert.deepEqual(read("noise\r\nok|RocketLeague|1|123\r\n"), ["ok", { from: "RocketLeague", moved: true, input: 123 }]);
+  assert.equal(read("")[0], "fail");
 });

@@ -29,8 +29,11 @@
  * the hub to the front again, so the career menu is what you see. The game's own way (`hubBack`: show, "always
  * on top" for a moment, focus) is not enough while Rocket League holds the foreground: Windows refuses the
  * focus, and when "always on top" goes off the hub drops behind the game again (it flashes up and is gone).
- * So the hub's window also gets the foreground the way the game gets it at a match start (focusWindow).
+ * So the hub's window gets the foreground the way the game gets it at a match start. front.js has every switch of
+ * windows and the moments in which there is none; the game's own calls of hubBack go through it too.
  */
+
+const FRONT = require("./front");
 
 const CLOSING_POLL_MS = 100;
 /** an interrupted match is called off some seconds after the start: looked at this often, this many times */
@@ -148,7 +151,11 @@ module.exports = function activate(ctx) {
   // ---- after a series ----
   if (mainFn("closeGameAfterSeries")) {
     ctx.hooks.around("main:closeGameAfterSeries", async (/** @type {Function} */ next, /** @type {any[]} */ ...args) => {
-      if (!keepAfter("afterSeries")) return next(...args);
+      if (!keepAfter("afterSeries")) {
+        const done = await next(...args);
+        if (setting("enabled") && setting("hubToFront")) toHub();
+        return done;
+      }
       const state = ctx.game.state();
       // the game's own guard: nothing to do while a series is still going (or without a career)
       if (!state || state.pendingMatch != null) return undefined;
@@ -375,7 +382,7 @@ module.exports = function activate(ctx) {
     else trust("open and ready for every match");
     if (then === "game") return void svcFocus("game", "the player asked for it", [500, 3000], true);
     // the hub is where the player is now: back in front of the game that just opened
-    if (setting("hubToFront") !== false) setTimeout(() => toHub(), 1500);
+    if (setting("hubToFront") !== false) setTimeout(() => toHub("Rocket League is open behind the hub", { quiet: true }), 1500);
   }
   /**
    * The hub's page gets the keyboard focus too. Windows puts the window in front (focusWindow), but the page inside
@@ -399,31 +406,19 @@ module.exports = function activate(ctx) {
 
   // Bring the hub window to the front immediately (e.g. "Back to the hub" or "Next match" search in hub)
   function bringHubFront(reason) {
-    const back = mainFn("hubBack");
-    try {
-      if (back) back();
-    } catch (e) {
-      /* the window is gone */
-    }
-    const w = ctx.game.get("main", "win");
-    try {
-      const b = w && typeof w.getNativeWindowHandle === "function" ? w.getNativeWindowHandle() : null;
-      const n = b && b.length >= 8 ? b.readBigUInt64LE(0) : b ? BigInt(b.readUInt32LE(0)) : 0n;
-      if (n > 0n) module.exports.focusWindow(n.toString(), (/** @type {string} */ res) => res === "ok" && focusHubPage());
-    } catch (e) {
-      /* the focus is a nicety */
-    }
-    ctx.log.info(reason);
+    leaveHub();
+    if (!(ctx.menu && ctx.menu.inGame)) hubBack(); // at once, the player just pressed it; Windows' yes follows
+    askHub({ why: reason, may: () => true, delays: [0, 1200] });
   }
   // "Back to the hub" in our menu in Rocket League: the hub to the front at once (the player asked for it)
   ctx.events.on("bm:game-menu", (ev) => {
     if (!ev || ev.action !== "hub") return;
-    bringHubFront("the game menu asked for the hub: it comes to the front");
+    bringHubFront("the game menu asked for the hub");
   });
   // "Next match" in our ranked post-match menu: start searching and bring the hub to the front so the search screen shows there
   ctx.events.on("bm:next-match", (ev) => {
     if (!ev || ev.action !== "queue") return;
-    bringHubFront("next match search started from game menu: the hub comes to the front");
+    bringHubFront("the next match is searched from the game menu");
   });
 
   const startTimer = setTimeout(() => openWithHub().catch((e) => ctx.log.warn("Rocket League with the hub:", e)), 6000);
@@ -643,21 +638,71 @@ module.exports = function activate(ctx) {
   // ---- back to the hub after a series ----
   /** @type {any[]} */
   const hubTimers = [];
-  const toHub = () => {
+  /** the hub's window handle as a number string (null: no window, drawn inside Rocket League, or not on Windows) */
+  const hubHandle = () => {
+    try {
+      const w = ctx.game.get("main", "win");
+      if (!w || typeof w.getNativeWindowHandle !== "function" || (w.isDestroyed && w.isDestroyed())) return null;
+      const b = w.getNativeWindowHandle();
+      if (!b || !b.length) return null;
+      const n = b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0));
+      return n > 0n ? n.toString() : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  /** our own call of the game's hubBack: it runs as it is (see main:hubBack below) */
+  let ours = false;
+  const hubBack = () => {
     const back = mainFn("hubBack");
-    if (!back) return;
+    ours = true;
+    try {
+      if (back) back();
+    } catch (e) {
+      /* the window is gone */
+    } finally {
+      ours = false;
+    }
+    return !!back;
+  };
+  /** the hub asked for once (front.js). alone: a second way when Windows says no, at most one time */
+  const askHub = (/** @type {any} */ o) => {
+    let alone = false;
+    return FRONT.wish({
+      name: "the hub",
+      log: ctx.log,
+      timers: hubTimers,
+      ...o,
+      ask: (/** @type {any} */ done, /** @type {any} */ how) => {
+        const h = hubHandle();
+        if (h) return module.exports.focusWindow(h, done, how);
+        // no window of its own: the menu inside Rocket League opens, or this is no Windows
+        hubBack();
+        if (!(ctx.menu && ctx.menu.inGame)) done("ok");
+      },
+      got: () => hubHandle() && focusHubPage(),
+      // the game's own way (on top for a moment) sometimes works where Windows refused ours
+      failed: () => {
+        if (!alone) hubBack();
+        alone = true;
+      },
+    });
+  };
+  const leaveHub = () => {
     for (const t of hubTimers.splice(0)) clearTimeout(t);
-    let told = false;
-    let missed = false;
+  };
+  /** @param {string} [why] @param {any} [how] */
+  const toHub = (why = "series over", how = {}) => {
+    if (!mainFn("hubBack")) return;
+    leaveHub();
     let held = false;
-    let worked = 0;
-    const show = () => {
-      // it worked, and once more in case Rocket League took it back: enough. Whoever goes back into the game stays there
-      // (jalon: pulled out of the game again and again, up to four times in ten seconds)
-      if (worked >= 2) return;
+    const may = () => {
       const st = ctx.game.state();
       // a new match was started in the meantime: Rocket League is where the player wants to be
-      if (!st || st.pendingMatch != null) return;
+      if (!st || st.pendingMatch != null) return false;
+      // or they play something else there already
+      const bm = bmStatus();
+      if (bm && bm.alive && /^(online|training)$/.test(String(bm.where))) return false;
       // the game shows the next ranked match (hold to search again) or searches it: the player stays in the game
       const ranked = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
       let holds = false;
@@ -666,59 +711,15 @@ module.exports = function activate(ctx) {
       } catch (e) {
         holds = false;
       }
-      if (holds) {
-        if (!held) ctx.log.info("series over: the next ranked match shows in the game, the hub stays behind it");
-        held = true;
-        return;
-      }
-      try {
-        back();
-      } catch (e) {
-        return; /* the window is gone */
-      }
-      const h = hubWindowHandle();
-      if (!h) {
-        if (!told) ctx.log.info("series over: the hub comes to the front");
-        told = true;
-        return;
-      }
-      module.exports.focusWindow(h, (/** @type {string} */ res) => {
-        const now = ctx.game.state();
-        if (!now || now.pendingMatch != null) return;
-        if (res === "ok") worked++, focusHubPage();
-        if (res === "ok" && !told) {
-          told = true;
-          ctx.log.info("series over: the hub comes to the front");
-        } else if (res !== "ok" && !missed) {
-          missed = true;
-          ctx.log.info(`series over: the hub did not get the focus yet (${res}), tries again`);
-        }
-      });
-    };
-    /** the hub's window handle as a number string (null: no window, or not on Windows) */
-    const hubWindowHandle = () => {
-      try {
-        const w = ctx.game.get("main", "win");
-        if (!w || typeof w.getNativeWindowHandle !== "function" || (w.isDestroyed && w.isDestroyed())) return null;
-        const b = w.getNativeWindowHandle();
-        if (!b || !b.length) return null;
-        const n = b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0));
-        return n > 0n ? n.toString() : null;
-      } catch (e) {
-        return null;
-      }
+      if (holds && !held) ctx.log.info(`${why}: the next ranked match shows in the game, the hub stays behind it`);
+      if (holds) held = true;
+      return !holds;
     };
     // Not at once: after the final whistle Rocket League has its own moment (the winners celebrate and drive
-    // around, then the scoreboard), and it takes the focus back while that runs. The hub comes after it, and
-    // asks again a few times in case the podium (longer after a forfeit or a goal at 0:00) is still on.
+    // around, then the scoreboard). The hub comes after it, once. The later moments are for a try that did not work:
+    // Windows refused it, or the player holds Tab and reads the scoreboard.
     const delay = hubDelayMs();
-    if (delay <= 0) show();
-    for (const ms of [delay, delay + 2500, delay + 5500, delay + 9500]) {
-      if (ms <= 0) continue;
-      const t = setTimeout(show, ms);
-      if (t && typeof t.unref === "function") t.unref();
-      hubTimers.push(t);
-    }
+    askHub({ why, may, how: { polite: true, ...how }, delays: [delay, delay + 2500, delay + 5500, delay + 9500] });
   };
   undo.push(() => {
     for (const t of hubTimers.splice(0)) clearTimeout(t);
@@ -739,43 +740,25 @@ module.exports = function activate(ctx) {
   const bringGame = (delays, why) => {
     if (!setting("enabled") || !setting("gameToFront")) return;
     for (const t of gameTimers.splice(0)) clearTimeout(t);
-    for (const t of hubTimers.splice(0)) clearTimeout(t);
+    leaveHub();
     const seq = ++focusSeq;
-    let worked = 0;
-    let told = false;
-    let missed = false;
-    const bring = () => {
-      // it worked, and once more a moment later: enough. The last try would run into the countdown
-      if (seq !== focusSeq || worked >= 2) return;
-      const st = ctx.game.state();
-      if (!st || st.pendingMatch == null) return; // the match is over or was cancelled: leave the focus alone
-      // the intro before a final runs in the hub's window while the match loads (walkout): Rocket League comes to the
-      // front when it is through, at the latest with "match loaded"
-      const intro = ctx.services.has("walkout") ? ctx.services.get("walkout") : null;
-      if (intro && intro.covers()) return;
-      const focus = module.exports.focusRocketLeague;
-      focus((/** @type {string} */ res) => {
-        if (seq !== focusSeq) return;
-        if (res === "ok") worked++;
-        if (told) return;
-        if (res === "ok") {
-          told = true;
-          ctx.log.info(`${why}: Rocket League comes to the front`);
-        } else if (!missed) {
-          missed = true;
-          ctx.log.debug(`${why}: Rocket League not brought to the front (${res})`);
-        }
-      });
-    };
-    for (const ms of delays) {
-      if (ms <= 0) {
-        bring();
-        continue;
-      }
-      const t = setTimeout(bring, ms);
-      if (t && typeof t.unref === "function") t.unref();
-      gameTimers.push(t);
-    }
+    FRONT.wish({
+      name: "Rocket League",
+      why,
+      delays,
+      log: ctx.log,
+      timers: gameTimers,
+      may: () => {
+        if (seq !== focusSeq) return false;
+        const st = ctx.game.state();
+        if (!st || st.pendingMatch == null) return false; // the match is over or was cancelled: leave the focus alone
+        // the intro before a final runs in the hub's window while the match loads (walkout): Rocket League comes to the
+        // front when it is through, at the latest with "match loaded"
+        const intro = ctx.services.has("walkout") ? ctx.services.get("walkout") : null;
+        return !(intro && intro.covers());
+      },
+      ask: (done, how) => module.exports.focusRocketLeague(done, how),
+    });
   };
   // ---- the windows for other plugins (co-op: the search on every hub, then the game on every PC) ----
   // toGame: Rocket League to the front (a few tries while it loads: it may take the focus back once); toHub: the hub
@@ -784,60 +767,74 @@ module.exports = function activate(ctx) {
   /** @type {any[]} */
   const svcTimers = [];
   let svcSeq = 0;
-  const hubHandle = () => {
-    try {
-      const w = ctx.game.get("main", "win");
-      if (!w || typeof w.getNativeWindowHandle !== "function" || (w.isDestroyed && w.isDestroyed())) return null;
-      const b = w.getNativeWindowHandle();
-      if (!b || !b.length) return null;
-      const n = b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0));
-      return n > 0n ? n.toString() : null;
-    } catch (e) {
-      return null;
-    }
-  };
+  let endSeq = 0;
   /** @param {"game"|"hub"} to @param {string} why @param {number[]} delays @param {boolean} [asked] by the player */
   /** Rocket League is being closed to be opened again: nobody takes it for "the player closed it" */
   let again = false;
   const svcFocus = (to, why, delays, asked = false) => {
     if (!asked && (!setting("enabled") || (to === "game" && !setting("gameToFront")))) return false;
     for (const t of svcTimers.splice(0)) clearTimeout(t);
-    if (to === "game") {
-      for (const t of hubTimers.splice(0)) clearTimeout(t);
-    } else for (const t of gameTimers.splice(0)) clearTimeout(t);
+    leaveHub();
+    if (to !== "game") for (const t of gameTimers.splice(0)) clearTimeout(t);
     const seq = ++svcSeq;
-    let told = false;
-    const once = () => {
-      if (seq !== svcSeq || told) return;
-      const done = (/** @type {string} */ res) => {
-        if (seq !== svcSeq || told || res !== "ok") return;
-        told = true;
-        if (to !== "game") focusHubPage();
-        ctx.log.info(`${why}: ${to === "game" ? "Rocket League" : "the hub"} comes to the front`);
-      };
-      if (to === "game") module.exports.focusRocketLeague(done);
-      else {
-        const back = mainFn("hubBack");
-        try {
-          if (back) back();
-        } catch (e) {
-          /* the window is gone */
-        }
-        const h = hubHandle();
-        if (h) module.exports.focusWindow(h, done);
-      }
-    };
-    for (const ms of delays) {
-      if (ms <= 0) {
-        once();
-        continue;
-      }
-      const t = setTimeout(once, ms);
-      if (t && typeof t.unref === "function") t.unref();
-      svcTimers.push(t);
-    }
+    const o = { why, delays, may: () => seq === svcSeq, timers: svcTimers };
+    if (to === "game") FRONT.wish({ ...o, name: "Rocket League", log: ctx.log, ask: (done, how) => module.exports.focusRocketLeague(done, how) });
+    else askHub({ ...o, how: { polite: !asked } });
     return true;
   };
+
+  // ---- the base game's own "hub to the front" ----
+  // The game calls its hubBack the moment a result is read, right at the final whistle, and whenever a match start is
+  // called off or fails. That is a window on top of a full-screen Rocket League: the player is thrown out while the
+  // winners still celebrate, whatever "Back to the career menu afterwards" says and whatever key is held (jalon, after
+  // two fixes of ours that only looked at our own switches). With Rocket League open these go our way.
+  /** what the game is doing while it calls hubBack: a status it sends, a result it reads */
+  let status = /** @type {{ phase: any } | null} */ (null);
+  let result = /** @type {{ paused: boolean } | null} */ (null);
+  const during = (/** @type {string} */ id, /** @type {(args: any[]) => void} */ set, /** @type {() => void} */ reset) => {
+    if (!ctx.hooks.has(id)) return;
+    ctx.hooks.around(id, (/** @type {Function} */ next, /** @type {any[]} */ ...args) => {
+      set(args);
+      try {
+        return next(...args);
+      } finally {
+        reset();
+      }
+    });
+  };
+  during("main:sendStatus", (a) => (status = { phase: a[0] }), () => (status = null));
+  during("main:tryApplyResultFile", (a) => (result = { paused: !!(a[0] && a[0].paused) }), () => (result = null));
+  const gameOpen = () => {
+    const bm = bmStatus();
+    return !!(bm && bm.alive) || running !== false;
+  };
+  if (ctx.hooks.has("main:hubBack")) {
+    ctx.hooks.around("main:hubBack", (/** @type {Function} */ next, /** @type {any[]} */ ...args) => {
+      const w = ctx.game.get("main", "win");
+      const there = !!(w && typeof w.isFocused === "function" && w.isFocused());
+      if (ours || there || !(status || result) || (ctx.menu && ctx.menu.inGame) || !setting("enabled") || !gameOpen()) return next(...args);
+      if (status && status.phase === "error") {
+        // the hub says what went wrong: the player has to see it
+        leaveHub();
+        askHub({ why: "the match has a problem", may: () => true, how: { polite: true }, delays: [0, 2500, 5500] });
+      } else if (!setting("hubToFront")) ctx.log.info("the game wanted the hub in front: it stays behind (switched off in the settings)");
+      else if (status || (result && result.paused)) toHubSoon("the match was called off");
+      else {
+        // the series is over: its card and the celebration come first, then closeGameAfterSeries brings the hub. If that
+        // does not come, the hub does after a while
+        ctx.log.info("result read: the hub waits behind Rocket League for the series card");
+        const seq = ++endSeq;
+        const t = setTimeout(() => seq === endSeq && toHub(), hubDelayMs() + 9000);
+        if (t && typeof t.unref === "function") t.unref();
+        hubTimers.push(t);
+      }
+      return undefined;
+    });
+  } else ctx.log.warn("hubBack not found in this game version: the game brings the hub to the front by itself after a match");
+  function toHubSoon(/** @type {string} */ why) {
+    leaveHub();
+    askHub({ why, may: () => (ctx.game.state() || {}).pendingMatch == null, how: { polite: true }, delays: [0, 2500, 5500] });
+  }
   ctx.services.provide("rl-window", {
     toGame: (/** @type {string} */ why) => svcFocus("game", String(why || "asked"), [0, 1500, 4000]),
     /** the player pressed a button for it: also when "Rocket League to the front" is off */
@@ -1053,23 +1050,19 @@ module.exports = function activate(ctx) {
   const drillTimers = [];
   const bringDrill = () => {
     for (const t of drillTimers.splice(0)) clearTimeout(t);
-    let told = false;
-    const bring = () => {
-      const drills = ctx.game.get("main", "drills");
-      const st = drills && typeof drills.status === "function" ? drills.status() : null;
-      if (!st || st.phase !== "ready") return; // the drill ended or was cancelled: leave the focus alone
-      module.exports.focusRocketLeague((/** @type {string} */ res) => {
-        if (res === "ok" && !told) {
-          told = true;
-          ctx.log.info("drill ready: Rocket League comes to the front");
-        }
-      });
-    };
-    for (const ms of [0, 1200, 3000]) {
-      const t = setTimeout(bring, ms);
-      if (t && typeof t.unref === "function") t.unref();
-      drillTimers.push(t);
-    }
+    FRONT.wish({
+      name: "Rocket League",
+      why: "drill ready",
+      delays: [0, 1200, 3000],
+      log: ctx.log,
+      timers: drillTimers,
+      may: () => {
+        const drills = ctx.game.get("main", "drills");
+        const st = drills && typeof drills.status === "function" ? drills.status() : null;
+        return !!st && st.phase === "ready"; // else the drill ended or was cancelled: leave the focus alone
+      },
+      ask: (done, how) => module.exports.focusRocketLeague(done, how),
+    });
   };
   const drillWatch = setInterval(() => {
     try {
@@ -1452,93 +1445,13 @@ function isMatchLoadedStatus(args) {
   return step === "tracking" && (phase === "waiting" || phase === "starting");
 }
 
-/**
- * Bring the Rocket League window to the front (Windows). Does nothing when the game is not running or is
- * minimised away on purpose by nobody: a minimised window is restored first. Calls back with "ok", "none"
- * (no game window) or "fail".
- * @param {(res: string) => void} [done]
- */
-function focusRocketLeague(done) {
-  focusBy(GAME_WINDOW, done, [GAME_IN_FRONT]);
-}
-const GAME_WINDOW = [
-  "$p = Get-Process RocketLeague -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1",
-  "if (-not $p) { \"none\"; exit }",
-  "$h = $p.MainWindowHandle",
-];
-
-/**
- * The player is in the game already: any window of its process in front counts. MainWindowHandle is only one of them,
- * and with another one in front the switch would take the focus out of the game (jalon: tabbed out at every countdown).
- */
-const GAME_IN_FRONT =
-  "$o = [uint32]0; [void][RlcCore.Win]::GetWindowThreadProcessId([RlcCore.Win]::GetForegroundWindow(), [ref]$o); if ($o -eq $p.Id) { \"ok\"; exit }";
-
-/** the same, but only when it is minimised: calls back with "shown" when there is nothing to do */
-function showRocketLeague(done) {
-  focusBy(GAME_WINDOW, done, ["if (-not [RlcCore.Win]::IsIconic($h)) { \"shown\"; exit }"]);
-}
-
-/**
- * Bring a window of this app (its handle as a number string, from getNativeWindowHandle) to the front the same
- * way. Calls back with "ok", "none" (no such window) or "fail".
- * @param {string} handle
- * @param {(res: string) => void} [done]
- */
-function focusWindow(handle, done) {
-  if (!/^[1-9][0-9]{0,19}$/.test(String(handle))) {
-    if (done) done("none");
-    return;
-  }
-  focusBy([`$h = [System.IntPtr]::new([Int64]${handle})`], done, ["if (-not [RlcCore.Win]::IsWindow($h)) { \"none\"; exit }"]);
-}
-
-/** the focus script: `find` sets $h (or says "none"), `check` runs once the helpers are there */
-function focusBy(find, done, check = []) {
-  if (process.platform !== "win32") {
-    if (done) done("none");
-    return;
-  }
-  const script = [
-    ...find.slice(0, -1),
-    "Add-Type -Namespace RlcCore -Name Win -MemberDefinition @\"",
-    "[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(System.IntPtr h);",
-    "[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);",
-    "[DllImport(\"user32.dll\")] public static extern bool IsIconic(System.IntPtr h);",
-    "[DllImport(\"user32.dll\")] public static extern System.IntPtr GetForegroundWindow();",
-    "[DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);",
-    "[DllImport(\"user32.dll\")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);",
-    "[DllImport(\"user32.dll\")] public static extern bool IsWindow(System.IntPtr h);",
-    "[DllImport(\"user32.dll\")] public static extern short GetAsyncKeyState(int k);",
-    "\"@",
-    find[find.length - 1],
-    ...check,
-    // already in front: nothing to do, and above all no key press (it could start a held kickoff)
-    "if ([RlcCore.Win]::GetForegroundWindow() -eq $h) { \"ok\"; exit }",
-    "if ([RlcCore.Win]::IsIconic($h)) { [void][RlcCore.Win]::ShowWindowAsync($h, 9) }",
-    // Tab is held (the scoreboard): with our Alt it would be Alt+Tab, and out of the game. The next try comes later
-    "if ([RlcCore.Win]::GetAsyncKeyState(9) -lt 0) { \"tab\"; exit }",
-    // a released Alt key lets Windows accept the focus change even when the hub lost the foreground meanwhile
-    "[RlcCore.Win]::keybd_event(0x12, 0, 0, [System.UIntPtr]::Zero); [RlcCore.Win]::keybd_event(0x12, 0, 2, [System.UIntPtr]::Zero)",
-    "if ([RlcCore.Win]::SetForegroundWindow($h)) { \"ok\" } else { \"fail\" }",
-  ].join("\n");
-  try {
-    const { execFile } = require("child_process");
-    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-      { windowsHide: true, timeout: 8000 },
-      (err, out) => { if (done) done(err ? "fail" : String(out || "").trim().split(/\s+/).pop() || "fail"); });
-  } catch (e) {
-    if (done) done("fail");
-  }
-}
-
 module.exports.wrapWatchGame = wrapWatchGame;
 module.exports.sizeOf = sizeOf;
 module.exports.closeRocketLeague = closeRocketLeague;
 module.exports.quitRocketLeague = quitRocketLeague;
-module.exports.focusRocketLeague = focusRocketLeague;
-module.exports.showRocketLeague = showRocketLeague;
-module.exports.focusWindow = focusWindow;
+module.exports.focusRocketLeague = FRONT.game;
+module.exports.showRocketLeague = FRONT.shown;
+module.exports.focusWindow = FRONT.window;
 module.exports.isMatchLoadedStatus = isMatchLoadedStatus;
 module.exports.waitingFor = waitingFor;
 module.exports.WAIT_LOG_S = WAIT_LOG_S;
