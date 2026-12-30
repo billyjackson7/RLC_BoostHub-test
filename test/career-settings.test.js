@@ -349,6 +349,42 @@ test("forfeits: the profile goes to the plugin before every game, and is cleared
   assert.equal(f.sent.slice(n).filter((x) => x.cmd === "forfeit-profile").length, 0, "both off: nothing");
 });
 
+test("forfeits: opponents who exist only for the match give up too (ranked tournaments, issue 206)", () => {
+  const state = ffCareer();
+  const made = { 2800001: { id: 2800001, name: "Drifty", rating: 71 }, 2800002: { id: 2800002, name: "Crewz", rating: 71 } };
+  const fx = { id: 900, kickoff: true, teamSize: 2, homeId: 10, awayId: 20, lineups: { 10: [1, 2], 20: [2800001, 2800002] }, games: [], rlcTourney: { gameMode: "Soccar", bots: { 2800001: 66, 2800002: 68 } } };
+  const o = { playerById: (_s, id) => made[id] || null };
+  const r = FF.profileFor(state, fx, o);
+  assert.deepEqual(r.cmd.teams.orange.names, ["Drifty", "Crewz"]);
+  // 14:0 down they are gone within minutes (it was 14:0 in the report)
+  assert.ok(require("../core/plugins/ranked/forfeit").oddsAfter(r.cmd.teams.orange, 8, 4, 0.5) > 0.9);
+  // the strength they play at in the tournament counts, not the one of the career
+  const pros = { ...fx, lineups: { 10: [1, 2], 20: [21, 22] }, rlcTourney: { gameMode: "Soccar", bots: { 21: 62, 22: 62 } } };
+  assert.ok(FF.profileFor(state, pros, o).orange.tolerance < FF.profileFor(state, { ...pros, rlcTourney: { bots: { 21: 98, 22: 98 } } }, o).orange.tolerance);
+  // Heatseeker: goals come fast, only the user may give up; a failing function costs nobody the match
+  const heat = FF.profileFor(state, { ...fx, rlcTourney: { ...fx.rlcTourney, gameMode: "Heatseeker" } }, o);
+  assert.ok(heat.cmd.teams.orange === null && heat.cmd.you);
+  assert.equal(FF.profileFor(state, fx, { playerById: () => { throw new Error("x"); } }).cmd.teams.orange, null);
+});
+
+test("forfeits: a tournament match with friends gets the opponents' nerve and loses it when it is over (issue 206)", () => {
+  const state = ffCareer();
+  const f = fakeCtx(state);
+  plugin(f.ctx);
+  const m = { id: "rtour:x:g1", mode: 2, players: [{ id: 21, name: "Vatira", rating: 80 }, { id: null, name: "Drifty", rating: 64 }] };
+  f.emit("forfeits:coop", m);
+  const sent = f.sent.at(-1);
+  assert.deepEqual([sent.cmd, sent.teams.orange.names, sent.you], ["forfeit-profile", ["Vatira", "Drifty"], undefined]);
+  f.emit("coop:result", { match: "another" });
+  assert.equal(f.sent.at(-1), sent);
+  f.emit("coop:result", { match: m.id });
+  assert.deepEqual([f.sent.at(-1).match, JSON.stringify(f.sent.at(-1).teams)], [sent.match, "{}"]);
+  f.ctx.settings.set("forfeitBots", false);
+  const n = f.sent.length;
+  f.emit("forfeits:coop", m);
+  assert.equal(f.sent.length, n);
+});
+
 test("career settings: the first season keeps its pre-season window shut until the first split is over", () => {
   // the game's window: pre-season until 2025-10-10, the season, mid-season 2026-02-01 .. 2026-02-20
   const game = (state, date) => {

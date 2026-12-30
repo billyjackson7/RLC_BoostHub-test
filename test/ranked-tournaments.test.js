@@ -100,6 +100,11 @@ function bootTournaments(state, opts = {}) {
     seasonYear: () => 2026,
     keyOf: (n) => String(n || "").toLowerCase(),
   };
+  if (opts.playMatch) {
+    const league = { playerById: () => null };
+    for (const n of ["withIntlStats", "applySeriesResult", "adjustUserStrength", "socialAfterMatch", "openUserPostPrompt", "nextUserSeries", "applyUserResult"]) league[n] = () => null;
+    kernel.addHookResolver("league", (n) => (league[n] ? objectTarget(league, n) : null));
+  }
   kernel.addHookResolver("titles", (n) => (typeof fakeTitlesObj[n] === "function" ? objectTarget(fakeTitlesObj, n) : null));
   kernel.game = {
     state: () => state,
@@ -108,6 +113,7 @@ function bootTournaments(state, opts = {}) {
     scopeGet: (scope, name) => {
       if (name === "isPlayerCareer") return (s) => s.mode === "player";
       if (scope === "titles" && name in fakeTitlesObj) return fakeTitlesObj[name];
+      if (scope === "main" && name === "playMatch" && opts.playMatch) return opts.playMatch;
       if (scope === "main" && name === "botCarFor") return (pl, team, _d, _c, _h, _df, seat) => ({ name: pl.name, team, seat });
       return null;
     },
@@ -453,6 +459,54 @@ test("Co-op & Multiplayer sync: Host clock sync, playing WITH friend (shared tit
   assert.ok(host.coopStarted[0].friends.some((f) => f.pid === 50 && f.team === 0), "Co-op teammate sent on Team 0!");
 
   host.kernel.stop();
+});
+
+/** a bracket whose mode is (not) Heatseeker, started, with the friend 50 in the team when asked for */
+function startedBracket(opts = {}) {
+  const state = makeCareer();
+  const t = bootTournaments(state, { peers: [{ id: "peer-mate", online: true }], friendsByPid: { 50: { id: "peer-mate", name: "CoopBuddy" } }, ...opts });
+  const rt = t.kernel.services.get("ranked-tournaments");
+  let now = Date.UTC(2026, 9, 15, 14, 10, 0);
+  for (let h = 0; h < 48 && rt.getSchedule(state, now).current.heatseeker; h++) now += 3600000;
+  assert.equal(rt.registerForTournament(state, { nowMs: now }).ok, true);
+  const d = state.rlcCore.plugins["ranked-tournaments"].data;
+  if (opts.friend) t.kernel.events.emit("coop:message", { id: "peer-mate", type: "rtour:reg", body: { slotId: d.registration.slotId, pid: 50, name: "CoopBuddy", mmr: 1550, separateTeam: false } });
+  assert.equal(rt.startTournamentBracket(state, { nowMs: d.registration.startsAtMs }).ok, true);
+  return { ...t, state, rt, d };
+}
+
+test("with friends the opponents' names go out for their forfeit, before the match starts (issue 206)", () => {
+  const t = startedBracket({ friend: true });
+  const seen = [];
+  t.kernel.events.on("forfeits:coop", (m) => seen.push(m));
+  assert.equal(t.rt.playRoundMatch(t.state, { how: "rl" }).coop, true);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].id, t.coopStarted[0].id);
+  assert.equal(seen[0].players.length, seen[0].mode);
+  assert.ok(seen[0].players.every((p) => p.name && p.rating >= 40 && p.rating <= 99));
+  t.kernel.stop();
+});
+
+test("a tournament match somebody gave up counts, also when the game recorded no result (issue 206)", async () => {
+  for (const [team, score, won, first] of [["orange", [6, 0], true, true], ["blue", [1, 7], false, true], ["orange", [6, 0], true, false]]) {
+    const t = startedBracket({ playMatch: () => Promise.resolve({ ok: true }) });
+    const r = t.rt.playRoundMatch(t.state, { how: "rl" });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const b = t.d.activeBracket;
+    const id = t.d.activeMatch.matchId;
+    const report = () => t.kernel.events.emit("bm:forfeit", { match: r.fixtureId, team, score });
+    const ended = () => t.kernel.events.emit("game:match-finished", { state: t.state, ok: false });
+    if (first) report(), ended();
+    else ended(), assert.ok(t.d.activeMatch, "it waits a moment for the report"), report(); // the report comes a moment later
+    const m = b.rounds.flat().find((x) => x && x.id === id);
+    const mine = m.aId === b.userTeamId ? m.aId : m.bId;
+    assert.equal(m.winnerId === mine, won, JSON.stringify(m));
+    assert.equal(t.d.activeMatch, null);
+    assert.equal(t.state.fixtures.some((f) => f.rlcTourney), false);
+    report(), ended();
+    assert.equal(t.d.tournGames, 1, "counted once");
+    t.kernel.stop();
+  }
 });
 
 test("Rare Pro/Creator fame & collab invites stay genuinely rare (not every run!) and collab acceptance pays out", () => {

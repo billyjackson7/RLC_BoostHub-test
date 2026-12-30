@@ -9,6 +9,12 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: teams in ranked tournaments give up** (Super Shad, issue 206) *(tests pass; not seen in Rocket League yet)*
+- Most opponents of a ranked tournament exist only for that match. The forfeit looked for them in the career, found nobody, and so nobody could ever give up, not even at 14:0. Now they are found, and their strength in the tournament decides how early they have had enough. The same goes for made-up opponents in 6Mans and cups of Road to Pro.
+- With friends in your team the opponents may give up too. Not with a friend among the opponents, and not in Heatseeker, where goals come fast (as in ranked's extra modes).
+- When somebody gave up and Rocket League recorded no result, the tournament match counts with the score it had, as in ranked, instead of being started again.
+- The switch is the one for every match: Settings, Career settings, Forfeits, "Opponents give up".
+
 **The Majors go to other cities every season** (mafe, issue 204) *(major-hosts 0.1.0, new; tests pass; played through three seasons with the real engine; looked at in all three menus)*
 - 92 cities in all seven regions instead of six, drawn anew in every career.
 - One Major per region and year, and a city waits three years before it hosts again. The real Majors of 2024 to 2026 count too.

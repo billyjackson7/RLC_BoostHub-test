@@ -47,7 +47,7 @@ function sidesOf(state, fx, userSideId) {
 /**
  * The "forfeit-profile" command for the next game of `fx`, or null (ranked, a match the user only watches,
  * both switched off). o: { bots, mine (booleans), lineupFor(state, team, fx), rating(player), mind(player), and the
- * game's userSideId(state, fx), teamById(state, id), teamSizeOf(fx) }
+ * game's userSideId(state, fx), teamById(state, id), teamSizeOf(fx), playerById(state, id) }
  */
 function profileFor(state, fx, o = {}) {
   if (!state || !fx || fx.rlcRanked || fx.spectating) return null;
@@ -58,7 +58,7 @@ function profileFor(state, fx, o = {}) {
   if (!sides) return null;
   const players = Array.isArray(state.players) ? state.players : [];
   const teams = Array.isArray(state.teams) ? state.teams : [];
-  const byId = (id) => players.find((p) => p && p.id === id) || null;
+  const own = (id) => players.find((p) => p && p.id === id) || null;
   /** one of the game's functions, null when it is missing or fails */
   const ask = (fn, ...args) => {
     try {
@@ -67,10 +67,15 @@ function profileFor(state, fx, o = {}) {
       return null;
     }
   };
+  // opponents who exist only for this match (ranked tournaments, 6Mans) are not in the career: the game's own function
+  // finds them (their plugin answers there). Without them nobody was left to give up (issue 206)
+  const byId = (id) => own(id) || ask(o.playerById, state, id) || null;
+  // a ranked tournament says how strong each one plays in it; in Heatseeker goals come fast: nobody gives up over them
+  const cup = fx.rlcTourney || null;
   const size = Math.max(1, Math.min(4, num(fx.teamSize || ask(o.teamSizeOf, fx) || 3, 3)));
   const lineupOf = (teamId) => {
-    const own = fx.lineups && Array.isArray(fx.lineups[teamId]) ? fx.lineups[teamId] : null;
-    if (own && own.length) return own.slice(0, size);
+    const set = fx.lineups && Array.isArray(fx.lineups[teamId]) ? fx.lineups[teamId] : null;
+    if (set && set.length) return set.slice(0, size);
     const team = teams.find((t) => t && t.id === teamId) || ask(o.teamById, state, teamId) || null;
     let ids = team ? ask(o.lineupFor, state, team, fx) : null;
     if (!Array.isArray(ids) || !ids.length) ids = team && Array.isArray(team.playerIds) ? team.playerIds : [];
@@ -79,16 +84,18 @@ function profileFor(state, fx, o = {}) {
   const theirs = lineupOf(sides.theirs).map(byId).filter(Boolean);
   const ours = lineupOf(sides.mine).map(byId).filter(Boolean);
   let orange = null;
-  if (bots && theirs.length) {
+  if (bots && theirs.length && !(cup && cup.gameMode === "Heatseeker")) {
     const rows = theirs.map((p) => {
       let rating = num(p.rating, 70);
-      if (typeof o.rating === "function") rating = num(o.rating(p), rating);
+      const plays = cup && cup.bots ? cup.bots[p.id] : null;
+      if (plays != null) rating = num(plays, rating);
+      else if (typeof o.rating === "function") rating = num(o.rating(p), rating);
       let mind = null;
       if (typeof o.mind === "function") {
         const m = o.mind(p);
         mind = m == null ? null : num(m, null);
       }
-      return { name: String(p.name || p.nick || "?"), rating, pro: true, mind, form: num(p.form) };
+      return { name: String(p.name || p.nick || "?"), rating, pro: !!own(p.id), mind, form: num(p.form) };
     });
     orange = F.teamProfile(rows, { seed: `${fx.id}:${Array.isArray(fx.games) ? fx.games.length : 0}:${state.currentDate || ""}` });
   }
@@ -103,4 +110,14 @@ function profileFor(state, fx, o = {}) {
   return { cmd, orange };
 }
 
-module.exports = { sidesOf, profileFor };
+/**
+ * The command for a match with friends (the host's game serves it, there is no fixture): the opponents' nerve only,
+ * the user's own forfeit stays off (a party would have to vote together), as in ranked with friends.
+ * m: { id: string, mode, players: [{ name, rating, pro, mind, form }], date }
+ */
+function coopProfile(m) {
+  const orange = m && Array.isArray(m.players) ? F.teamProfile(m.players, { seed: `${m.id}:coop:${m.date || ""}` }) : null;
+  return orange ? { cmd: F.command(100000 + (F.seedOf(m.id) % 1900000000), m.mode, { orange, blue: null }, null), orange } : null;
+}
+
+module.exports = { sidesOf, profileFor, coopProfile };

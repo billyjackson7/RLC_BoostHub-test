@@ -6,7 +6,7 @@
     "ru": "Ранкед-турниры",
     "de": "Ranked-Turniere"
   },
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": {
     "en": "Authentic hourly Rocket League Ranked Tournaments (2v2, 3v3, Heatseeker) with independent Tournament MMR, real XX:00 schedule synced to Host clock in Co-op/Multiplayer, 32-team brackets (Bo3 Semis/Finals), season-synced colored titles (S26 Pink SSL, Red GC, Lime), and rare pro/creator fame & SSL org scouting.",
     "ru": "Настоящие почасовые Ранкед-турниры Rocket League (2v2, 3v3, Heatseeker) с независимым Tournament MMR, расписанием строго в XX:00 (по времени хоста в Co-op), сетками на 32 команды (Bo3 полуфинал и финал), окрашенными титулами по сезону (розовый SSL, красный GC, зелёный), редкими коллабами и скаутингом орг.",

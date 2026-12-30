@@ -1026,6 +1026,9 @@ module.exports = function activate(ctx) {
       const rDef = M.ROUNDS[b.round] || M.ROUNDS[0];
       const label = `${tr(M.MODES[b.modeId]?.label || b.modeId)} · ${tr(rDef.label)}`;
       d.activeMatch = { id: mid, matchId: match.id, mode: b.teamSize, gameMode: b.gameMode, coop: true, startedAt: Date.now() };
+      // the opponents may give up here too (career-settings asks the setting and tells our BakkesMod plugin); not with a
+      // friend among them, and not in Heatseeker, where goals come fast
+      if (!humanOpps.length && !b.heatseeker) ctx.events.emit("forfeits:coop", { id: mid, mode: b.teamSize, players: oppTeam.players.map((/** @type {any} */ p) => ({ id: p.id, name: p.name, rating: botRatingOf(p) })) });
       const tags = b.heatseeker ? "Heatseeker,UnlimitedBooster,Max7" : undefined;
       Promise.resolve(cs.startMatch({
         id: mid,
@@ -1167,13 +1170,60 @@ module.exports = function activate(ctx) {
     if (d && d.activeMatch) d.activeMatch = null;
     uninstallLiveHooks();
   }
+  // somebody gave up and the game recorded no result (as in ranked): it counts with our BakkesMod plugin's score
+  /** @type {any} */
+  let gaveUp = null; // the plugin's last report { match, team, score }
+  /** @type {any} */
+  let gaveUpWait = null;
+  const GAVE_UP_MS = 2000; // the plugin's events are read every 0.8 s
+  /** the solo match that is open, its fixture not played @param {any} s */
+  const openSolo = (s) => {
+    const d = data(s);
+    if (!s || !d || !d.activeMatch || d.activeMatch.coop) return null;
+    return (s.fixtures || []).find((/** @type {any} */ f) => isTourneyFx(f) && f.id === d.activeMatch.fixtureId && !f.played) || null;
+  };
+  function countGaveUp(/** @type {any} */ s) {
+    const fx = openSolo(s);
+    if (!fx || !gaveUp || gaveUp.match !== fx.id || !Array.isArray(gaveUp.score) || s.pendingMatch != null) return false;
+    const [mine, theirs] = gaveUp.score.map((/** @type {any} */ n) => Math.max(0, Math.round(Number(n) || 0)));
+    if (gaveUp.team === "orange" ? mine <= theirs : theirs <= mine) return false; // (only a side that is behind can)
+    ctx.log.info(`ranked tournament: ${gaveUp.team === "orange" ? "the opponents" : "you"} gave up and the game recorded no result: counted ${mine}:${theirs} (fixture ${fx.id})`);
+    const id = fx.rlcTourney.matchId;
+    fx.rlcTourney.done = true;
+    gaveUp = null;
+    resolveMatchGame(s, id, { userGoals: mine, oppGoals: theirs, how: "rl" });
+    purgeOrphanTourneyFixtures(s);
+    saveQuietly();
+    return true;
+  }
+  const dropWait = () => {
+    if (gaveUpWait) clearTimeout(gaveUpWait);
+    gaveUpWait = null;
+  };
+  ctx.events.on("bm:forfeit", (/** @type {any} */ ev) => {
+    if (!ev || ev.match == null) return;
+    gaveUp = { match: Number(ev.match), team: ev.team, score: ev.score };
+    if (gaveUpWait && countGaveUp(ctx.game.state())) dropWait();
+  });
   ctx.events.on("game:match-finished", (/** @type {any} */ ev) => {
     const s = ev?.state || ctx.game.state();
     const d = data(s);
     if (!s || !d || !d.activeMatch || d.activeMatch.coop) return;
     if (ev && ev.ok === false) {
-      purgeOrphanTourneyFixtures(s);
-      ctx.ui.push("updated", { matchAborted: true });
+      if (countGaveUp(s)) return;
+      const fx = openSolo(s);
+      const failed = () => {
+        gaveUpWait = null;
+        // (closed, another career or another match since then: nothing of it is ours to clear)
+        if (ctx.game.state() !== s || (fx && openSolo(s) !== fx)) return;
+        if (countGaveUp(s)) return;
+        purgeOrphanTourneyFixtures(s);
+        ctx.ui.push("updated", { matchAborted: true });
+      };
+      dropWait();
+      if (!fx) return failed();
+      gaveUpWait = setTimeout(failed, GAVE_UP_MS);
+      if (typeof gaveUpWait.unref === "function") gaveUpWait.unref();
     }
   });
   ctx.events.on("coop:failed", () => {
@@ -1190,6 +1240,7 @@ module.exports = function activate(ctx) {
     purgeOrphanTourneyFixtures(ev?.state || ctx.game.state());
   });
   ctx.events.on("game:career-closed", () => {
+    dropWait();
     peerRegs.clear();
     guestSync = null;
     uninstallLiveHooks();

@@ -186,6 +186,7 @@ module.exports = function activate(ctx) {
       userSideId: ctx.game.get("league", "userSideId"),
       teamById: ctx.game.get("league", "teamById"),
       teamSizeOf: ctx.game.get("league", "teamSizeOf"),
+      playerById: ctx.game.get("league", "playerById"),
       rating: typeof matchRating === "function" ? (p) => matchRating(p) : null,
       mind: (p) => {
         const c = ctx.career && typeof ctx.career.peekCondition === "function" ? ctx.career.peekCondition(p) : null;
@@ -199,6 +200,31 @@ module.exports = function activate(ctx) {
     const o = r.orange;
     log.info(`forfeits for fixture ${fx.id}, game ${(fx.games || []).length + 1}: ${o ? `${o.names.join("/")} from ${o.tolerance} goals down` : "the bots never give up"}${r.cmd.you ? ", you may give up (pause menu)" : ""}`);
   }
+  // a match with friends that another plugin starts (ranked tournaments): it says who the opponents are, and when it is over
+  let ffCoop = null;
+  const coopOver = (/** @type {any} */ id) => {
+    if (!ffCoop || (id != null && ffCoop.id !== id)) return;
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (bm && typeof bm.send === "function") bm.send("forfeit-profile", { match: ffCoop.match, mode: null, teams: {} });
+    ffCoop = null;
+  };
+  ctx.events.on("forfeits:coop", (m) => {
+    const state = ctx.game.state();
+    if (!m || !m.id || !state || !ffSetting("forfeitBots", state)) return;
+    coopOver(null);
+    const mind = (/** @type {any} */ id) => {
+      const p = id != null && (state.players || []).find((/** @type {any} */ x) => x && x.id === id);
+      const c = p && ctx.career && typeof ctx.career.peekCondition === "function" ? ctx.career.peekCondition(p) : null;
+      return { pro: !!p, mind: c ? c.mind : null, form: p ? Number(p.form) || 0 : 0 };
+    };
+    const r = FF.coopProfile({ ...m, date: state.currentDate, players: (m.players || []).map((/** @type {any} */ p) => ({ name: p.name, rating: p.rating, ...mind(p.id) })) });
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (!r || !bm || typeof bm.send !== "function" || !bm.send("forfeit-profile", r.cmd)) return;
+    ffCoop = { id: m.id, match: r.cmd.match };
+    log.info(`forfeits for the match with friends ${m.id}: ${r.orange.names.join("/")} from ${r.orange.tolerance} goals down`);
+  });
+  for (const over of ["coop:result", "coop:failed"]) ctx.events.on(over, (/** @type {any} */ e) => coopOver(e ? e.match : null));
+
   ctx.events.on("game:match-finished", (e) => {
     if (ffOpen == null) return;
     // the game says this as soon as the match is started, too: cleared then, nobody could give up in the first game of
