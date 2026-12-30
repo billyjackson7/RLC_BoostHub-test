@@ -5744,6 +5744,7 @@ module.exports = function activate(ctx) {
                 followers: 120,
                 titles: [],
                 season: { games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 },
+                career: { games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 },
               };
             }
             p.home = reg;

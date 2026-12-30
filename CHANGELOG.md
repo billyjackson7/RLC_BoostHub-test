@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: "The next season could not be started"** (Ripss, issue 201) *(tests pass; the same message made and gone again with the game's own engine and the hub's own button; not confirmed on Ripss' save yet)*
+- Talents from the regional youth grants (Lifestyle) had no career numbers, and the game broke off on them at the end of the season. It happened in every kind of career. Talents made before are put right when the career loads.
+- Every press on the button had made all players a year older. The next start takes that back: everybody has his age and his season's numbers again.
+- A club that is gone no longer stops the new season, nor does a player without a club. When a season still cannot be started, the career stays exactly as it was and the log says why.
+
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).

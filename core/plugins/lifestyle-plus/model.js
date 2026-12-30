@@ -395,7 +395,11 @@ function grantImpact(/** @type {number} */ totalPoints) {
   return { points: pts, extraRegens, ratingBoost, ambassador, legend, fanGainBonusPct, hateShield, heroRank };
 }
 
+/** a player's numbers before his first match */
+const noStats = () => ({ games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 });
+
 module.exports = {
+  noStats,
   clamp,
   r1,
   HOST_TIERS,

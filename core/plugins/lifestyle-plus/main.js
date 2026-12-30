@@ -592,7 +592,20 @@ module.exports = function activate(ctx) {
         playstyle: focusDef.playstyle,
         retired: false,
         originGrant: benefactor,
-        season: {},
+        // (all of what the game gives a player: without the career's numbers the next season could not begin)
+        ratingExact: ovr,
+        form: 0,
+        isUser: false,
+        absence: null,
+        morale: 72,
+        moraleStage: "happy",
+        wantsOut: false,
+        refusing: false,
+        benchedRun: 0,
+        peakAge: 24,
+        contractSeasons: 0,
+        season: M.noStats(),
+        career: M.noStats(),
       };
       state.players.push(regen);
       d.grants.graduateIds.unshift(regen.id);
