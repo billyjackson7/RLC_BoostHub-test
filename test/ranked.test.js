@@ -625,6 +625,21 @@ test("ranked: a player career: start rank, queue, quick sim, the ladder, profile
     const all = [...deep.rows, ...((deep.me && deep.me.around) || [])].filter((r) => r.worldPos != null).sort((a, b) => b.mmr - a.mmr);
     for (let i = 1; i < all.length; i++) assert.ok(all[i].mmr === all[i - 1].mmr || all[i].worldPos >= all[i - 1].worldPos, `${all[i].name} (${all[i].mmr}) after ${all[i - 1].name} (${all[i - 1].mmr})`);
   }
+  // the user among the best (Ripss: number 8 and 9 of the list were both "#8 world": the user was not counted for the
+  // ones behind them)
+  {
+    const m = game.state().rlcCore.plugins.ranked.data.me.modes[2];
+    const was = m.mmr;
+    const before = await inv("leaderboard", { mode: 2 });
+    const others = before.rows.filter((r) => r.kind !== "u");
+    m.mmr = others[6].mmr - 1 > others[7].mmr ? others[6].mmr - 1 : others[6].mmr + 1;
+    const top = (await inv("leaderboard", { mode: 2 })).rows.slice(0, 20);
+    assert.ok(top.slice(0, 10).some((r) => r.kind === "u"), "the user is among the best");
+    assert.deepEqual(top.map((r) => r.worldPos), top.map((_r, i) => i + 1), "every place once");
+    const next = top[top.findIndex((r) => r.kind === "u") + 1];
+    assert.equal((await inv("profile", { key: next.key })).modes[2].pos, next.worldPos, "the profile says the same");
+    m.mmr = was;
+  }
   // the search keeps everybody's place
   const who = lb.rows.find((r) => r.kind === "p");
   const found = await inv("leaderboard", { mode: 2, search: who.name.toUpperCase().slice(0, 6) });

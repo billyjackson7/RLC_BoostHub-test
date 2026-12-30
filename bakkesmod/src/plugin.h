@@ -63,6 +63,7 @@
 #include "still_rule.h"
 #include "coop.h"
 #include "photos.h"
+#include "anthem.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -952,8 +953,6 @@ private:
 	// ------------------------------------------------------------ crowd_game.cpp: how loud Rocket League's crowd is
 	void handleCrowd(const Json& c);          // the core's "crowd" command (game thread)
 	void crowdTick(int64_t now);              // from tick()
-	void anthemHooks();
-	void labAnthem(const Json& c);
 	void crowdGiveBack();                     // the volume the player set in Rocket League, at once
 	bool crowdManager(ServerWrapper sw, int64_t now);
 	float crowdOwn();
@@ -964,6 +963,21 @@ private:
 	int crowdSeeks_ = 0, crowdScore_ = -1;    // looks for the manager; the goals of the match so far
 	int64_t crowdAt_ = 0, crowdSeekAt_ = 0, crowdAskedAt_ = 0, crowdToldAt_ = 0, crowdLoudUntil_ = 0;
 	int64_t crowdGoneSince_ = 0;              // no match since (the want goes after a while)
+
+	// ------------------------------------------------------------ anthem_game.cpp: the player's own song after a goal
+	void handleGoalMusic(const Json& c);      // the core's "goal-music" command (game thread, like all of it)
+	void anthemHooks();                       // from onLoad(): the goal, the kickoff after it, the song of the last time
+	void anthemTick();                        // from tick(): a match that was left takes its song along
+	bool anthemLoad();
+	void anthemPlay(const char* why);
+	void anthemStop(int ms);
+	void anthemDrop();                        // the plugin unloads, or another song comes: nothing of it stays
+	anthem::Song song_;
+	anthem::Who songWho_ = anthem::Who::Mine;
+	uint32_t songBank_ = 0;                   // in Rocket League's sound system, 0: not yet
+	std::string songSaid_;
+	uintptr_t songScorer_ = 0;                // who scored, as the game's sound manager was just told
+	int64_t songAt_ = 0;                      // since when it plays, 0: it does not
 
 	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)
 	void handleHoldKickoff(const Json& c);

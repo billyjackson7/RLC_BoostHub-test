@@ -27,6 +27,8 @@ Song read(const Json& j) {
 	return s;
 }
 
+Who who(const std::string& s) { return s == "all" ? Who::All : s == "team" ? Who::Team : Who::Mine; }
+
 std::string startEvent(const std::string& key, Piece piece) {
 	return "Play_" + bankName(key) + (piece == Piece::Goal ? "_Goal" : piece == Piece::Save ? "_Save" : "_MVP");
 }

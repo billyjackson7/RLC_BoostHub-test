@@ -112,6 +112,7 @@ module.exports = function activate(ctx) {
     "youth-academy.main": L("Talente von morgen", "Tomorrow's talents"),
     "car-presets.editor": L("Karosserie, Lack, Räder, Boost", "Body, paint, wheels, boost"),
     "titles.pick": L("Steht unter deinem Namen", "Shows below your name"),
+    "goal-music.main": L("Dein Lied nach deinen Toren", "Your song after your goals"),
     "clan-tag.garage": L("Vor deinem Namen im Spiel", "In front of your name in the game"),
     "hub.season": L("Kalender, Tabelle, Turnierbaum", "Calendar, table, bracket"),
     "ewc.view": L("Das grosse Sommerturnier", "The big summer event"),

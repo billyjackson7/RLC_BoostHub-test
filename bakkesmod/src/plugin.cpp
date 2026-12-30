@@ -313,6 +313,7 @@ void RLCareerCore::onUnload() {
 	ingameUnload();  // Rocket League's own interface: back
 	clearForfeit("plugin unloaded");
 	clearKickoffHold("plugin unloaded");  // a held kickoff: the game runs again
+	anthemDrop();                         // the song after a goal: out of Rocket League's sound system
 	crowdGiveBack();                      // the crowd as loud as the player set it
 	endMatchBinds("plugin unloaded");     // the keys we changed for a match: back
 	if (scorebugHidden_) hubScorebug(false);  // the hub's score line: back
@@ -452,6 +453,7 @@ void RLCareerCore::tick() {
 	step("bindsTick"), bindsTick();
 	step("matchLengthTick"), matchLengthTick();
 	step("crowdTick"), crowdTick(now);
+	step("anthemTick"), anthemTick();
 	step("rumbleTick"), rumbleTick(now);
 	step("careerNameTick"), careerNameTick(now);
 	step("overtimeTick"), overtimeTick(now);
@@ -653,8 +655,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBoard(c);
 	} else if (cmd == "match-length") {
 		handleMatchLength(c);
-	} else if (cmd == "lab") {
-		labAnthem(c);
+	} else if (cmd == "goal-music") {
+		handleGoalMusic(c);
 	} else if (cmd == "crowd") {
 		handleCrowd(c);
 	} else if (cmd == "rumble-items") {

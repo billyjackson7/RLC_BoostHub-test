@@ -594,7 +594,12 @@ module.exports = function activate(ctx) {
    */
   function placer(state, w, mode) {
     const reg = regionMap(state, w);
-    const all = W.ladder(w, mode).map((e) => ({ ...e, mode }));
+    // the user stands on the ladder too: without them everybody behind them was one place too high, so two players had
+    // the same place (at the same MMR the user comes first, as userPosition counts it)
+    const me = isPlayer(state) ? userLadderEntry(state, data(state), mode) : null;
+    const all = W.ladder(w, mode, { extra: me ? [me] : [] })
+      .map((e) => ({ ...e, mode }))
+      .sort((a, b) => b.mmr - a.mmr || (b.kind === "u") - (a.kind === "u"));
     const lists = new Map();
     const listOf = (r) => {
       if (!lists.has(r)) {
@@ -1535,7 +1540,9 @@ module.exports = function activate(ctx) {
       if (!mmrCache.has(key)) mmrCache.set(key, sortedMmrs(state, w, p.mode, reg || null));
       const res = R.position(Number(mmrVal), mmrCache.get(key), p.mode, { dense: W.denseOf(w), top: w.top, usual: usualFor(w, p.mode), share: reg ? W.REGION_SHARE[reg] || 0.1 : 1 });
       const n = typeof res === "number" ? res : res && typeof res.pos === "number" ? res.pos : NaN;
-      return Number.isFinite(n) ? Math.round(n) : null;
+      // the user stands on the ladder as well, for everybody behind them (as in placer)
+      const behind = pl.done && Number(p.userMmr) > Number(mmrVal) && (!reg || (u && regionOf(state, u) === reg)) ? 1 : 0;
+      return Number.isFinite(n) ? Math.round(n) + behind : null;
     };
     // for the match screen: each player's rank, region, peak, trend and the record with the user (the form stays hidden)
     const show = (e, rec) => {

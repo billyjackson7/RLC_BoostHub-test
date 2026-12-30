@@ -2538,6 +2538,26 @@ static void testMovingDecals() {
 	CHECK(wraps::paintOf(&skin, false)[5000] == 255);
 }
 
+static void testAnthem() {
+	using namespace anthem;
+	const std::string key = "abcdef0123456789abcd";
+	const Song s = read(Json::parse("{\"key\":\"" + key + "\",\"file\":\"C:\\\\x.bnk\"}"));
+	CHECK(s.on() && s.file == "C:\\x.bnk");
+	CHECK(!read(Json::parse("{\"key\":\"../x\",\"file\":\"a\"}")).on() && !read(Json()).on());
+	// the names and numbers of anthem-bank.js (test/goal-music.test.js has the same ones)
+	CHECK(startEvent(key, Piece::Goal) == "Play_BoostHub_Anthem_abcdef0123456789abcd_Goal");
+	CHECK(idOf("BoostHub_Anthem_" + key) == 2922346044u);
+	CHECK(who("team") == Who::Team && who("all") == Who::All && who("x") == Who::Mine);
+	CHECK(plays(Who::Mine, true, true) && !plays(Who::Mine, false, true) && plays(Who::Team, false, true) && !plays(Who::Team, false, false) && plays(Who::All, false, false));
+	// a bank: every part says how long it is, and it is this song's
+	std::vector<uint8_t> b(64, 0);
+	const uint32_t version = 150, id = 2922346044u, len = 56;
+	std::memcpy(b.data(), "BKHD", 4), std::memcpy(b.data() + 4, &len, 4), std::memcpy(b.data() + 8, &version, 4), std::memcpy(b.data() + 12, &id, 4);
+	CHECK(ours(b, key) && !ours(b, "00000000000000000000"));
+	b.pop_back();
+	CHECK(!ours(b, key));
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -2637,6 +2657,7 @@ int main(int argc, char** argv) {
 	testUObj();
 	testGameMenu();
 	testTitleFx();
+	testAnthem();
 	testStill();
 	{  // the scene behind the menu: the car stands, drives off or drives in, and never slides
 		using namespace scene;

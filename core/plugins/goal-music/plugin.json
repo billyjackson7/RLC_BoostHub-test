@@ -1,0 +1,42 @@
+{
+  "id": "goal-music",
+  "name": "Tor-Musik",
+  "title": { "de": "Tor-Musik", "en": "Goal music" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Dein eigenes Lied nach deinen Toren, wie die Spieler-Hymnen in Rocket League.",
+    "en": "Your own song after your goals, like the player anthems in Rocket League."
+  },
+  "features": [
+    { "de": "Eigene Musikdatei wählen (MP3, OGG, WAV, M4A, FLAC, OPUS)", "en": "Choose a music file of your own (MP3, OGG, WAV, M4A, FLAC, OPUS)" },
+    { "de": "Die Stelle und die Länge selbst bestimmen und gleich anhören", "en": "Set the part and the length yourself and listen to it at once" },
+    { "de": "Nach deinen Toren, denen deines Teams oder nach allen", "en": "After your goals, those of your team or after all of them" },
+    { "de": "Läuft in Rocket League selbst und hört beim Anstoss auf", "en": "Plays in Rocket League itself and stops at the kickoff" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "on",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Eigene Tor-Musik", "en": "Goal music of your own" },
+      "description": { "de": "Spielt dein Lied nach Toren. Du wählst es in der Garage unter Tor-Musik.", "en": "Plays your song after goals. You choose it in the garage under Goal music." }
+    },
+    {
+      "key": "who",
+      "type": "select",
+      "default": "mine",
+      "options": [
+        { "value": "mine", "label": { "de": "Meine Tore", "en": "My goals" } },
+        { "value": "team", "label": { "de": "Tore meines Teams", "en": "My team's goals" } },
+        { "value": "all", "label": { "de": "Alle Tore", "en": "All goals" } }
+      ],
+      "label": { "de": "Tor-Musik spielt nach", "en": "Goal music plays after" }
+    }
+  ]
+}
