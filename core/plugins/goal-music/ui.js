@@ -64,8 +64,7 @@ module.exports = function activate(ctx) {
   let music = null;
   let reading = null;
   function read() {
-    rest();
-    if (music) return Promise.resolve(music);
+    if (music) return rest(), Promise.resolve(music);
     reading =
       reading ||
       (async () => {
@@ -76,6 +75,7 @@ module.exports = function activate(ctx) {
           const buf = await new OfflineAudioContext(2, R.RATE, R.RATE).decodeAudioData(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
           const channels = Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, i) => buf.getChannelData(i));
           secs = buf.length / R.RATE;
+          rest();
           return (music = { channels });
         } catch (e) {
           ctx.log.warn("goal music: the file could not be read: " + (e && e.message));

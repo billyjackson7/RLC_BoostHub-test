@@ -53,6 +53,18 @@ module.exports = function activate(ctx) {
     ctx.game.render();
     ctx.ui.update();
   }
+  const contract = (m) => (m.left == null ? t("Unbefristet", "Open-ended") : m.left === 1 ? t("Vertrag bis Saisonende", "Contract to the end of the season") : t("Vertrag: noch {n} Saisons", "Contract: {n} more seasons", { n: m.left }));
+  /** a new contract in its last season: for how long, at the wage the person asks for */
+  async function renew(m) {
+    const s = cache.seasons;
+    const list = Array.from({ length: s.max - s.min + 1 }, (_, i) => s.min + i);
+    const years = await ctx.ui.choice({
+      title: t("{name}: neuer Vertrag", "{name}: new contract", { name: m.name }),
+      text: t("{money} pro Woche. So lange bleibt der Lohn gleich.", "{money} a week. The wage stays the same that long.", { money: money(m.ask) }),
+      options: list.map((n) => ({ label: n === 1 ? t("1 Saison", "1 season") : t("{n} Saisons", "{n} seasons", { n }), value: n })),
+    });
+    if (years) run("renew", { id: m.id, seasons: years }, () => t("Verlängert", "Renewed"));
+  }
   async function run(action, payload, ok) {
     if (busy) return;
     busy = true;
@@ -218,7 +230,7 @@ module.exports = function activate(ctx) {
               "div",
               { class: "stf-member" },
               h("span", { class: "stf-tier num" }, TIER[m.tier - 1]),
-              h("div", { class: "stf-member-text" }, h("b", null, m.name), h("span", null, ctx.t(m.effect)), away ? h("span", { class: "stf-busy" }, away) : null),
+              h("div", { class: "stf-member-text" }, h("b", null, m.name), h("span", null, ctx.t(m.effect)), h("span", null, contract(m)), away ? h("span", { class: "stf-busy" }, away) : null),
               h("span", { class: "stf-wage num" }, money(m.wage)),
               next
                 ? kit.button(next.locked ? t("Stufe {n}: HQ fehlt", "Tier {n}: no HQ", { n: TIER[next.tier - 1] }) : t("Auf Stufe {n}", "To tier {n}", { n: TIER[next.tier - 1] }), {
@@ -228,10 +240,22 @@ module.exports = function activate(ctx) {
                     onClick: () => hire(r, next, m.id),
                   })
                 : null,
+              m.left === 1 && !v.autoRenew
+                ? kit.button(t("Verlängern", "Renew"), { small: true, key: "stf/renew/" + m.id, disabled: busy, onClick: () => renew(m) })
+                : null,
               kit.button(t("Entlassen", "Let go"), { small: true, kind: "ghost", key: "stf/fire/" + m.id, disabled: busy || !!m.busy, onClick: () => fire(m) })
             );
           })
         )
+      );
+    // (as in the menu inside Rocket League: contracts could only be renewed there)
+    if (r.hired.some((m) => m.left != null))
+      left.append(
+        kit.field({
+          label: t("Von selbst verlängern", "Renew automatically"),
+          text: t("Gilt für alle Mitarbeiter", "Counts for all staff"),
+          control: kit.toggle({ value: v.autoRenew, key: "stf/autorenew", disabled: busy, onChange: () => run("autoRenew", { on: !v.autoRenew }, () => t("Gespeichert", "Saved")) }),
+        })
       );
 
     if (key === "assistant_coach" && r.hired.length) {

@@ -2,7 +2,7 @@
   "id": "browser",
   "name": "Browser",
   "title": { "de": "Browser", "en": "Browser" },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": {
     "de": "Y, YouTube, Twitch und Discord in einem Fenster mit vier Tabs, über dem Menü in Rocket League und im Hub. B öffnet es, am Controller View oder das Touchpad, L1/R1 wechselt den Tab.",
     "en": "Y, YouTube, Twitch and Discord in one window with four tabs, over the menu inside Rocket League and in the hub. B opens it, on a controller View or the touchpad, L1/R1 switches the tab."

@@ -9,15 +9,6 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Pulled out of Rocket League again and again** (jalon) *(tests pass; three causes found in the code, not confirmed on jalon's PC)*
-- With the menu in a window of its own, the hub came to the front up to four times in ten seconds after a series, also when you were back in the game already. Now it is twice at the most.
-- **With friends:** whoever drives in Rocket League stays there when the host searches a match, and sees the search in the game.
-- To bring Rocket League to the front, BoostHub presses Alt for a moment. With Tab held for the scoreboard that was Alt+Tab. It waits now while Tab is held (keep-rl-open 0.5.11, coop 0.6.12).
-
-**Profile pictures in Rocket League can be switched off completely** *(tests and the plugin's self test pass; not seen in Rocket League yet)*
-- Settings → Ranked → "Profile pictures in Rocket League": off, nobody has a picture on the scoreboard and in the goal replay, in ranked and in every other match. The banners stay, they have their own switch below it.
-- Until now only our own ranked pictures could be switched off, and the players' photos came back in their place.
-
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).
@@ -1908,6 +1899,57 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Plugin browser** in game.
 
 ---
+
+## [0.3.0-beta.38] – Goal music, boosting, a scoreboard for every competition (2026-12-30)
+
+**Goal music: your own song after your goals** (issue 198) *(goal-music 0.1.0, new; tests pass; heard in Rocket League after bot goals and after a goal of the player's car, stops at the kickoff; choosing the song looked at in all three menus)*
+- Garage → Goal music: pick a music file, set where it starts, how long it plays and how loud, and listen to it at once. The loudest part is chosen to begin with.
+- It plays in Rocket League itself, like the player anthems: after your goals, your team's or all of them, until the kickoff. Only you hear it for now, friends do not.
+- The song goes through Rocket League's own sound system, so its volume for player anthems counts. No file of the game is changed.
+
+**Two players with the same place in the world** (Ripss) *(tests pass)*
+- You were not counted for the players behind you, so number 8 and 9 of the leaderboard both said "#8 world". Every place is there once now, on the leaderboard, in the profiles and on the match screen (ranked 0.5.49).
+
+**Names twice on the scoreboard** (jalon) *(tests pass; shown in Rocket League with a stand-in for the other plugin; what writes on jalon's PC is not known)*
+- When another plugin writes its own names onto the scoreboard, the two took turns with every picture. Ours stay now, and the log says that somebody else writes there too.
+
+**Staff contracts in the classic menu:** the page shows how long a contract runs, a contract in its last season can be renewed there, and "Renew automatically" has its switch. Only the menu inside Rocket League had that (staff 0.3.1).
+
+**The clip editor, laid out like one on a PC** (slipz) *(clips 0.2.0; tests pass; looked at with 40 made-up clips in a browser; the cut with trims, zoom, colours and both formats made real films out of test videos; not tried with clips of Rocket League yet)*
+- **Everything on one page:** the clips on the left with their own scroll bar, the monitor in the middle, the settings on the right, the timeline below. With hundreds of clips you never scroll back up to see the one you started.
+- **Double click opens a clip big** over the whole screen, with the next and the previous one. A click no longer jumps to the top of the page.
+- **A real timeline:** the scenes of your montage in their length, moved by dragging or with buttons. Each one has its own start and end, zoom, slow motion and text. "Preview" plays the whole montage before it is cut, and it is still there after a restart.
+- **New for the film:** upright (9:16), colours, and up to 30 scenes instead of 12.
+- **What becomes a clip:** goals, saves and demolitions, goals and saves, only goals, or only saves. The clips can be looked at by kind too.
+
+**BoosTok is an app now** (slipz) *(creator-career 0.2.0; tests pass; clicked through in a browser; real TikToks played one after the other in the hub's own program, not seen in Rocket League yet)*
+- **A feed without an end,** by wheel, keys or controller: "For you", the ones you follow, activity, and profiles with all their posts.
+- **Real TikToks about Rocket League,** if you switch them on, mixed with the clips of your career. They run in TikTok's own player. Add your own with a link, hide the ones you do not like, or let it scroll by itself. Off, nothing is loaded from TikTok.
+- The mouse works in TikTok's player inside Rocket League too (its cookie question could not be answered). When TikTok asks for a break after too many videos, the feed waits and goes on by itself.
+- **Your posts show your real clip,** upright, when the match was recorded.
+- **Post to several apps at once:** BoosTok, YouTube Shorts and Y.
+- Only one video runs at a time, it stops when nobody sees it, and with animations switched off it waits for your press.
+
+**A scoreboard of its own for every competition** (slipz, Kill-You) *(tests pass; not seen in Rocket League yet)*
+- Settings → Rocket League → "Different scoreboards per competition": pick one each for RLCS, Esports World Cup, other tournaments and cups, 6Mans, ranked and everything else. Off, one board counts everywhere as before.
+- Switched on, the RLCS start with RL Career's own score line, ranked with Rocket League's, everything else with ours. slipz had built this before; it was lost when we took his work over.
+
+**Boosting: play other people's accounts up, for career money** (Plxityyyy) *(boosting 1.0.0, new; tests pass; clicked through in a browser in both menus and in the classic one; not seen in Rocket League yet)*
+- **A server in Discord, "Boosting".** Strangers write you the rank, the price and the deadline: "Boost me to Supersonic Legend for $200?" Accept, ask for half up front, ask for more or decline. Nobody asks for a rank above your own.
+- **Switch the account** and play ranked on it, in Rocket League or simulated: its own rank and MMR, lobbies of its level, its name on the scoreboard. Your own MMR, titles and history do not move. "Back to my account" at any time.
+- **Do not get caught.** Many wins on one day, long streaks and big scores stand out; a VPN and a day of rest help. When it comes out, the account and the money are gone and you are banned from ranked for 7 days, then 14, then 30.
+- **The clients are people:** they get nervous, want it faster or higher, play on the account themselves, and some never pay. Pros in the lobby may know your playstyle.
+- **A good name** brings more clients, higher ranks, better prices and up to three jobs at once.
+- Settings: how often somebody asks (or never), and how dangerous it is. The old "forbidden offer" among the events rests while boosting is on.
+
+**Pulled out of Rocket League again and again** (jalon) *(tests pass; three causes found in the code, not confirmed on jalon's PC)*
+- With the menu in a window of its own, the hub came to the front up to four times in ten seconds after a series, also when you were back in the game already. Now it is twice at the most.
+- **With friends:** whoever drives in Rocket League stays there when the host searches a match, and sees the search in the game.
+- To bring Rocket League to the front, BoostHub presses Alt for a moment. With Tab held for the scoreboard that was Alt+Tab. It waits now while Tab is held (keep-rl-open 0.5.11, coop 0.6.13).
+
+**Profile pictures in Rocket League can be switched off completely** *(tests and the plugin's self test pass; not seen in Rocket League yet)*
+- Settings → Ranked → "Profile pictures in Rocket League": off, nobody has a picture on the scoreboard and in the goal replay, in ranked and in every other match. The banners stay, they have their own switch below it.
+- Until now only our own ranked pictures could be switched off, and the players' photos came back in their place.
 
 ## [0.3.0-beta.37] – Bug fixes, and the original bots (2026-12-30)
 

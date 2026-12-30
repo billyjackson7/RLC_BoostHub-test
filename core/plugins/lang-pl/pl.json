@@ -6161,6 +6161,8 @@
   "✍️ {player} is one of us. Welcome to {club}.": "✍️ {player} jest jednym z nas. Witamy w {club}."
  },
  "core": {
+  "{money} a week. The wage stays the same that long.": "{money} tygodniowo. Przez ten czas pensja się nie zmienia.",
+  "{name}: new contract": "{name}: nowy kontrakt",
   "{n} seconds": "{n} s",
   "Goal music": "Muzyka po golu",
   "Your own song after your goals, like the player anthems in Rocket League.": "Twoja własna piosenka po twoich golach, jak hymny graczy w Rocket League.",

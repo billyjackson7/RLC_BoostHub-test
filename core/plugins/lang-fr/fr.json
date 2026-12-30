@@ -1,6 +1,8 @@
 {
  "game": {},
  "core": {
+  "{money} a week. The wage stays the same that long.": "{money} par semaine. Le salaire reste le même pendant ce temps.",
+  "{name}: new contract": "{name} : nouveau contrat",
   "{n} seconds": "{n} secondes",
   "Goal music": "Musique de but",
   "Your own song after your goals, like the player anthems in Rocket League.": "Ta propre chanson après tes buts, comme les hymnes de joueur dans Rocket League.",
