@@ -105,12 +105,18 @@ test("every page shows a rating as the game does: hidden until the player was sc
   const own = read("plugins", "ingame", "ui", "own.js").replace(/\r/g, "");
   const body = /ig\.rated = (\(p\) => \{[^]*?\n {2}\});/.exec(own)[1];
   const views = { 1: { ratingKnown: true }, 2: { ratingKnown: false }, 3: { ratingKnown: false, est: { ratingLo: 60, ratingHi: 70 } } };
-  const rated = new Function("safe", "ctx", "return " + body)((f, d) => { try { return f(); } catch (e) { return d; } }, { game: { get: () => (id) => views[id] } });
+  /** @type {any} */
+  let career = null;
+  const rated = new Function("safe", "ctx", "ig", "return " + body)((f, d) => { try { return f(); } catch (e) { return d; } }, { game: { get: () => (id) => views[id] } }, { career: () => career, list: (x) => x || [] });
   assert.equal(rated({ id: 1, rating: 85.4 }), "85");
   assert.equal(rated({ id: 2, rating: 68 }), "?");
   assert.equal(rated({ id: 3, rating: 68 }), "60–70");
   assert.equal(rated({ id: 2, rating: 97, isUser: true }), "97");
   assert.equal(rated(null), "?");
+  // Road to Pro before the first contract: your own number is not known either, only what the scouts think
+  const mine = (estLabel, unlocked = false) => ((career = { userPlayerId: 1, players: [{ id: 1, roadBadge: { unlocked, estLabel } }] }), rated({ id: 1, rating: 82, isUser: true }));
+  assert.deepEqual([mine("UNRATED"), mine("EST 57–66"), mine("EST 60–60"), mine(null, true)], ["?", "57–66", "60", "82"]);
+  assert.equal(rated({ id: 3, rating: 68 }), "60–70", "everybody else as before");
   // no page writes one without asking (the draft's list does: one picks by it)
   assert.ok(!/String\(p\.rating\)/.test(read("plugins", "ingame", "ui", "match.js")));
   const comp = read("plugins", "ingame", "ui", "p-comp.js");
