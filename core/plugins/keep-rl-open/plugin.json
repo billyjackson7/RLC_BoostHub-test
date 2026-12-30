@@ -2,7 +2,7 @@
   "id": "keep-rl-open",
   "name": "Rocket League offen lassen",
   "title": { "de": "Rocket League offen lassen", "en": "Keep Rocket League open" },
-  "version": "0.5.11",
+  "version": "0.6.0",
   "description": {
     "de": "Rocket League bleibt nach einer Serie und nach dem Training offen; das nächste Match oder Training startet im schon offenen Spiel.",
     "en": "Rocket League stays open after a series and after training; the next match or drill starts in the game that is already open."
@@ -124,6 +124,19 @@
       "description": {
         "de": "Nach der Serie holt der Hub sich den Vordergrund zurück, sobald die Serienkarte vorbei ist. Rocket League läuft im Hintergrund weiter.",
         "en": "After a series the hub comes back to the front once the series card is done. Rocket League keeps running behind it."
+      }
+    },
+    {
+      "key": "searchInGame",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Nächstes Ranked-Match im Spiel suchen",
+        "en": "Search the next ranked match in the game"
+      },
+      "description": {
+        "de": "Suchst du nach einem Ranked-Match direkt in Rocket League weiter, bleibst du im Spiel: Die Suche und der gefundene Gegner stehen dort. Aus: Der Hub kommt dafür nach vorne. In einer Gruppe mit Freunden kommt er weiterhin bei allen.",
+        "en": "When you search again right from Rocket League after a ranked match, you stay in the game: the search and the opponent found show there. Off: the hub comes to the front for it. In a party with friends it still does for everybody."
       }
     },
     {

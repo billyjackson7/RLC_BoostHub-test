@@ -415,9 +415,36 @@ module.exports = function activate(ctx) {
     if (!ev || ev.action !== "hub") return;
     bringHubFront("the game menu asked for the hub");
   });
-  // "Next match" in our ranked post-match menu: start searching and bring the hub to the front so the search screen shows there
+  /**
+   * The hub's page searches the next match and starts it. Behind a Rocket League in full screen Windows calls it covered,
+   * and Chromium lets the clocks of a page that was covered for minutes tick once a minute: awake while it searches.
+   */
+  /** @type {any} */
+  let awakeTimer = null;
+  const pageSleeps = (/** @type {boolean} */ on) => {
+    const w = ctx.game.get("main", "win");
+    try {
+      if (w && !(w.isDestroyed && w.isDestroyed()) && w.webContents && typeof w.webContents.setBackgroundThrottling === "function") w.webContents.setBackgroundThrottling(on);
+    } catch (e) {
+      /* the window is gone */
+    }
+  };
+  function stayAwake(ms = 120000) {
+    if (ctx.menu && ctx.menu.inGame) return; // (drawn inside Rocket League it never sleeps)
+    clearTimeout(awakeTimer);
+    pageSleeps(false);
+    awakeTimer = setTimeout(() => pageSleeps(true), ms);
+    if (awakeTimer.unref) awakeTimer.unref();
+  }
+  undo.push(() => {
+    if (awakeTimer) clearTimeout(awakeTimer), pageSleeps(true);
+  });
+  // "Next match" on our screen after a ranked match, or the hold for it: the search and "match found" show in the game.
+  // It used to fetch the hub each time: out of a full-screen Rocket League, and back in as the match started (jalon)
   ctx.events.on("bm:next-match", (ev) => {
     if (!ev || ev.action !== "queue") return;
+    stayAwake();
+    if (setting("searchInGame")) return ctx.log.info("the next match is searched from the game: the hub stays behind it");
     bringHubFront("the next match is searched from the game menu");
   });
 

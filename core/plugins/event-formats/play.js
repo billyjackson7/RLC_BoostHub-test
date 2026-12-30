@@ -107,6 +107,22 @@ function atOnce(ev, decide, strength) {
   return order;
 }
 
+/** what an event will look like before it is drawn: { size, groups: how many, each, swiss, slots: the playoffs without clubs } */
+function shapeOf(c) {
+  const ev = { id: 0, field: Array.from({ length: c.size }, (_, i) => i), startDate: "2000-01-01", endDate: "2000-01-05", slots: [] };
+  draw(ev, c, false);
+  S.run(ev, { today: "9999-12-31", dateOf: () => "", fixture: () => null, create: () => null, internal: () => true, simulate: (m) => ({ winner: Math.min(m.teamA, m.teamB), score: [1, 0] }) });
+  const first = ev.stages[0];
+  const last = ev.stages[ev.stages.length - 1];
+  const ref = (x) => (x && x.from ? { from: x.from, take: x.take } : x && x.seed != null ? { seed: x.seed } : null);
+  return {
+    size: c.size,
+    groups: S.isBracket(first) && first.t !== "gsl" ? 0 : list(first.parts).length,
+    swiss: first.t === "swiss",
+    slots: S.isBracket(last) ? S.matchesOf(ev, last).filter((m) => !m.bye).map((m) => ({ id: m.id, stage: m.stage, a: ref(m.a), b: ref(m.b), bestOf: m.bestOf, round: m.round, teamA: null, teamB: null, winner: null })) : [],
+  };
+}
+
 /** the career's series lengths changed: the stages that are still to come follow, unless the event has its own */
 function relength(ev, c) {
   if (!ev.fmt || ev.fmt.bo || ev.stage === "done") return;
@@ -140,4 +156,4 @@ function undraw(ev) {
   for (const k of ["fmt", "stages", "at", "order", "tiers", "bo"]) delete ev[k];
 }
 
-module.exports = { draw, progress, atOnce, relength, dateOf, undraw, gone, daysOf, mark };
+module.exports = { shapeOf, draw, progress, atOnce, relength, dateOf, undraw, gone, daysOf, mark };

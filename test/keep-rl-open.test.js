@@ -953,3 +953,27 @@ test("keep-rl-open: one wish for a window: a held Tab waits, another program is 
   assert.deepEqual(read("noise\r\nok|RocketLeague|1|123\r\n"), ["ok", { from: "RocketLeague", moved: true, input: 123 }]);
   assert.equal(read("")[0], "fail");
 });
+
+test("keep-rl-open: searching the next match from the game leaves the player in the game, and the hub's page awake", (t) => {
+  const w = windows();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const sleeps = [];
+  w.game.sandbox.__s = (on) => sleeps.push(on);
+  w.game.run("win.webContents = { setBackgroundThrottling: __s, focus() {} }");
+  try {
+    w.kernel.events.emit("bm:next-match", { action: "queue", mode: 2 });
+    t.mock.timers.tick(5000);
+    assert.equal(w.asked.length, 0, "jalon: tabbed out at every game start");
+    assert.deepEqual([...w.calls], []);
+    assert.deepEqual(sleeps, [false], "it searches behind the game, at full speed");
+    t.mock.timers.tick(130000);
+    assert.deepEqual(sleeps, [false, true]);
+    // whoever wants the hub for it gets it
+    w.kernel.settings.set("keep-rl-open", "searchInGame", false);
+    w.kernel.events.emit("bm:next-match", { action: "queue", mode: 2 });
+    t.mock.timers.tick(5000);
+    assert.ok(w.asked.some((x) => x.to === "hub"));
+  } finally {
+    w.stop();
+  }
+});

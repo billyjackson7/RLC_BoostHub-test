@@ -2,13 +2,15 @@
   "id": "event-formats",
   "name": "Event-Formate",
   "title": { "de": "Event-Formate", "en": "Event formats" },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
     "de": "Opens, Majors, Last Chance Qualifier, Weltmeisterschaft und Esports World Cup selbst einstellen: Format, Playoffs, Serienlängen, Anzahl Teams und die Startplätze jeder Region, von Hand oder nach Stärke.",
     "en": "Set up the Opens, Majors, Last Chance Qualifier, World Championship and Esports World Cup yourself: format, playoffs, series lengths, number of teams and the places of every region, by hand or by strength."
   },
   "features": [
     { "de": "Dieselben Formate wie beim Ausrichten eines Turniers, dazu das RLCS-Bracket", "en": "The same formats as when you host a tournament, and the RLCS bracket" },
+    { "de": "Majors von Anfang an im Format der echten RLCS 2026: vier Vierergruppen, dann Playoffs mit zwölf Teams", "en": "Majors in the format of the real RLCS 2026 from the start: four groups of four, then playoffs with twelve teams" },
+    { "de": "In jedem Baum die möglichen nächsten Gegner", "en": "The possible next opponents in every bracket" },
     { "de": "Startplätze pro Region, von Hand oder nach den Ergebnissen der letzten Saison", "en": "Places per region, by hand or by the results of the last season" },
     { "de": "Gilt ab der nächsten Saison oder für Events, die noch nicht ausgelost sind", "en": "Counts from the next season on, or for events that are not drawn yet" }
   ],
@@ -17,8 +19,17 @@
   "core": ">=0.1.0",
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
-  "renderer": ["ui.js"],
+  "renderer": ["tree.js", "ui.js"],
   "provides": ["event-formats"],
   "careers": ["player", "manager"],
-  "defaultEnabled": true
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "realMajors",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Majors wie in der echten RLCS", "en": "Majors as in the real RLCS" },
+      "description": { "de": "Vier Gruppen mit vier Teams, jeder gegen jeden in Best of 5, danach die Playoffs mit zwölf Teams. Gilt für jeden Major, der noch nicht ausgelost ist. Aus: zwei Achtergruppen wie im Grundspiel. Ein Format, das du selbst eingestellt hast, bleibt.", "en": "Four groups of four, everybody plays everybody in best of 5, then the playoffs with twelve teams. Counts for every Major that is not drawn yet. Off: two groups of eight as in the base game. A format you set yourself stays." }
+    }
+  ]
 }

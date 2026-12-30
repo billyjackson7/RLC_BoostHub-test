@@ -183,6 +183,11 @@ module.exports = function activate(ctx) {
   const is = (/** @type {any} */ e) => !!(e && (e.key || e.fmt) && H() && !e.duel && !e.rlcEvent);
   const roundName = (/** @type {any} */ col, /** @type {number} */ i) => t(H().text.ROUND[col.key] || H().text.ROUND.round, { n: i + 1 });
 
+  const EF = () => (RLC.eventFormats && RLC.eventFormats.groupsOf ? RLC.eventFormats : null);
+  /** are the groups of this event brackets (GSL), not tables */
+  const inGroups = (/** @type {any} */ e) => !!(EF() && EF().groupsOf(e).length);
+  /** which places of a group go on, for an event of today with a format of its own */
+  const zones = (/** @type {any} */ e, /** @type {string} */ key) => (EF() && e.fmt && !e.key && ((e.stages || [])[0] || {}).key === key ? (/** @type {number} */ i) => EF().zoneOf(e, i) : null);
   /**
    * The pages of an event: a part for every stage, then the standings.
    * @param {any} p the season's page @param {any} e the event
@@ -191,22 +196,30 @@ module.exports = function activate(ctx) {
   function eventPage(p, e, src2) {
     const ev = () => (src2.now && src2.now()) || e;
     const fixtures = () => (typeof src2.fixtures === "function" ? src2.fixtures() : src2.fixtures);
-    const stages = () => H().stages(ev(), fixtures());
+    // (with the playoffs that are still to come, in an event of today with a format of its own)
+    const whole = () => (EF() && EF().whole ? EF().whole(ev()) : ev());
+    const stages = () => H().stages(whole(), fixtures());
     const word = (/** @type {any} */ s, /** @type {number} */ i, /** @type {any[]} */ all) => {
       const same = all.filter((x) => (x.name || x.kind) === (s.name || s.kind));
       return t(H().text.STAGE[s.name] || H().text.STAGE[s.kind]) + (same.length > 1 ? " " + (same.indexOf(s) + 1) : "");
     };
+    // an empty place says who comes: "Winner M8 / GEN"
+    const waits = (/** @type {any} */ m, /** @type {number} */ k) => {
+      const raw = (whole().slots || []).find((/** @type {any} */ x) => x.id === m.id);
+      const ref = raw && (k ? raw.b : raw.a);
+      return (ref && (X().feed(ev(), ref) || (ref.seed != null && ev().fmt && !ev().key && X().seedName(ev(), ref)))) || "–";
+    };
     const box = (/** @type {any} */ m) => {
-      const side = (/** @type {any} */ id, /** @type {number} */ k) => ({ team: id == null ? null : src2.team(id), me: id != null && id === src2.me ? id : null, label: "–", score: m.score ? m.score[k] : null, win: m.winner != null && m.winner === id });
+      const side = (/** @type {any} */ id, /** @type {number} */ k) => ({ team: id == null ? null : src2.team(id), me: id != null && id === src2.me ? id : null, label: id == null ? waits(m, k) : "–", score: m.score ? m.score[k] : null, win: m.winner != null && m.winner === id });
       const fx = m.fixtureId == null ? null : fixtures().find((/** @type {any} */ x) => x.id === m.fixtureId);
       return { key: "comp/hm/" + m.id, id: m.id, from: m.from || [], done: m.winner != null, a: side(m.a, 0), b: side(m.b, 1), meta: [m.sets ? t(L("Sätze", "Sets")) : `Bo${m.bestOf || 5}`, m.date ? X().day(m.date) : null].filter(Boolean).join(" · "), run: fx && fx.played ? () => p.open(X().matchPage(fx)) : null };
     };
-    const table = (/** @type {any[]} */ rows, /** @type {boolean} */ short) =>
+    const table = (/** @type {any[]} */ rows, /** @type {boolean} */ short, /** @type {any} */ zone) =>
       ig.table(
         [{ label: "#", w: "34px" }, { label: L("Team", "Team"), left: true, w: "1fr" }, { label: L("Serien", "Series"), w: "84px" }, ...(short ? [] : [{ label: L("Spiele", "Games"), w: "84px" }])],
         rows.map((r, i) => {
           const x = src2.team(r.id) || {};
-          return { me: r.id === src2.me, first: r.id === src2.me, key: "comp/hg/" + r.id, run: () => X().showClub(r.id), cells: [i + 1, h("span", null, X().mark(x), X().nameOf(x)), `${r.w}:${r.l}`, ...(short ? [] : [`${r.gw}:${r.gl}`])] };
+          return { me: r.id === src2.me, first: r.id === src2.me, key: "comp/hg/" + r.id, run: () => X().showClub(r.id), cells: [zone && zone(i) ? h("b", { class: "c-in" + (zone(i) === "up" ? " c-up" : "") }, String(i + 1)) : i + 1, h("span", null, X().mark(x), X().nameOf(x)), `${r.w}:${r.l}`, ...(short ? [] : [`${r.gw}:${r.gl}`])] };
         })
       );
     const mine = (/** @type {any[]} */ list) => list.filter((m) => m.a === src2.me || m.b === src2.me);
@@ -214,7 +227,8 @@ module.exports = function activate(ctx) {
       title: e.name,
       parts: () => {
         const all = stages();
-        return [...all.map((s, i) => ({ id: s.key, title: word(s, i, all) })), (ev().standings || []).length || (ev().field || []).length ? { id: "table", title: ev().stage === "done" ? L("Endstand", "Final standings") : L("Teilnehmer", "Field") } : null].filter(Boolean);
+        const trees = inGroups(ev());
+        return [...all.flatMap((s, i) => [{ id: s.key, title: word(s, i, all) }, s.kind === "groups" && trees ? { id: s.key + "-tree", title: L("Gruppen-Baum", "Group bracket") } : null]).filter(Boolean), (ev().standings || []).length || (ev().field || []).length ? { id: "table", title: ev().stage === "done" ? L("Endstand", "Final standings") : L("Teilnehmer", "Field") } : null].filter(Boolean);
       },
       part: (() => {
         const all = stages();
@@ -224,6 +238,10 @@ module.exports = function activate(ctx) {
       view: (/** @type {any} */ v, /** @type {string} */ part) => {
         const now = ev();
         const sub = X().days(now.startDate, now.endDate);
+        if (/-tree$/.test(part)) {
+          const all = stages().flatMap((x) => (x.groups || []).flatMap((/** @type {any} */ g) => g.matches));
+          return { title: e.name, sub, full: X().groupBracket(p, now, (/** @type {any} */ m) => box(all.find((x) => x.id === m.id) || { id: m.id, a: m.teamA, b: m.teamB, winner: m.winner, bestOf: m.bestOf })) || [] };
+        }
         const s = stages().find((x) => x.key === part);
         if (part === "table" || !s) {
           if (!(now.standings || []).length && !(now.field || []).length) return { title: e.name, sub, left: { nodes: [ig.empty("bracket", L("Noch nicht ausgelost", "Not drawn yet"), sub)] }, right: { nodes: about(now, src2) } };
@@ -232,7 +250,7 @@ module.exports = function activate(ctx) {
         if (s.kind === "groups") {
           const n = s.groups.length;
           const own = mine(s.groups.flatMap((/** @type {any} */ x) => x.matches));
-          return { title: e.name, sub, full: [ig.scroll("comp/hg/" + part, h("div", { class: ["c-groups", n > 2 && "four"] }, s.groups.map((/** @type {any} */ x) => ig.panel(n > 1 ? t(L("Gruppe {g}", "Group {g}"), { g: x.name }) : null, table(x.table, n > 2)))), own.length ? h("div", { class: "c-mine mv" }, h("span", { class: "g-k" }, t(L("Deine Spiele", "Your matches"))), h("div", null, own.slice(0, 7).map((m) => X().match(box(m))))) : null)] };
+          return { title: e.name, sub, full: [ig.scroll("comp/hg/" + part, h("div", { class: ["c-groups", n > 2 && "four"] }, s.groups.map((/** @type {any} */ x) => ig.panel(n > 1 ? t(L("Gruppe {g}", "Group {g}"), { g: x.name }) : null, table(x.table, n > 2, zones(now, part))))), own.length ? h("div", { class: "c-mine mv" }, h("span", { class: "g-k" }, t(L("Deine Spiele", "Your matches"))), h("div", null, own.slice(0, 7).map((m) => X().match(box(m))))) : null)] };
         }
         if (s.kind === "swiss") {
           const own = mine(s.rounds.flatMap((/** @type {any} */ r) => r.list));
