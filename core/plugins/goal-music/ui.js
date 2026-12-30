@@ -4,9 +4,9 @@
  * The page "Goal music" in the garage (issue 198), in the hub's window and in the menu inside Rocket League: choose a
  * song, set the part of it, listen. Every change is cut and sent on its own (main.js), nothing has to be saved.
  */
-const R = require("./rules");
 
 module.exports = function activate(ctx) {
+  const R = ctx.goalMusic;
   const { h } = ctx.dom;
   const kit = ctx.ui.kit;
   const L = (de, en) => ({ de, en });

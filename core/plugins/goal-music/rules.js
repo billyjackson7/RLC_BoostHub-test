@@ -1,6 +1,9 @@
 "use strict";
 
-/** The goal music's numbers and the cut itself: pure, for the window, the main process and the tests. */
+/**
+ * The goal music's numbers and the cut itself: pure. In the game window this file hands its functions to ui.js as
+ * ctx.goalMusic; the main process and the tests load it directly.
+ */
 
 /** samples a second, as Rocket League plays */
 const RATE = 48000;
@@ -68,4 +71,9 @@ function best(/** @type {Float32Array[]} */ channels, /** @type {number} */ leng
 /** seconds as 1:05 */
 const clock = (/** @type {number} */ s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-module.exports = { RATE, LENGTH, cut, best, clock };
+const RULES = { RATE, LENGTH, cut, best, clock };
+
+module.exports = function activate(ctx) {
+  ctx.goalMusic = RULES;
+};
+Object.assign(module.exports, RULES);

@@ -2,7 +2,7 @@
 
 /**
  * A montage as a project: what the editor works on, what is saved, and what the studio cuts. One format for everything,
- * so that the coming editor inside Rocket League (docs/MONTAGE-EDITOR.md) puts its scenes onto the same timeline.
+ * so that the coming editor inside Rocket League puts its scenes onto the same timeline.
  *
  *   { v: 1, title, format: "wide" | "tall", size, fps, music, sound, cinema, slow, look, items: [item, ...] }
  *   item { kind: "clip", id, in, out, slow, zoom, text }        a recorded clip; in and out in seconds of the clip
