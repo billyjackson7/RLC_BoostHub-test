@@ -296,9 +296,9 @@ function makeProspects(rand, o) {
   const focus = FOCUS[o.focus] || FOCUS.balanced;
   const tier = clamp(Number(o.scoutTier) || 1, 1, 3);
   const level = clamp(Number(o.level) || 1, 1, MAX_LEVEL);
-  const days = o.days == null ? SEARCH_DAYS : Number(o.days) || 0;
-  const full = clamp((days - MIN_SEARCH_DAYS) / (SEARCH_DAYS - MIN_SEARCH_DAYS), 0, 1);
-  let count = 1 + (rand() < 0.25 + 0.35 * full ? 1 : 0) + (rand() < 0.05 * (level - 1) ? 1 : 0);
+  const duration = o.duration == null ? 2 : Number(o.duration) || 2;
+  const counts = SCOUT_PROSPECT_COUNTS_BY_DURATION[duration] || SCOUT_PROSPECT_COUNTS_BY_DURATION[2];
+  const count = between(rand, counts[0], counts[1]);
   const out = [];
   while (count-- > 0) {
     const potential = rollPotential(rand, { ...o, level, scoutTier: tier, eyeForTalent: o.eyeForTalent });

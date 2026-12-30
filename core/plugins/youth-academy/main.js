@@ -418,7 +418,7 @@ module.exports = function activate(ctx) {
       focus: entry.focus,
       scoutTier: entry.tier,
       width: entry.width,
-      days: entry.days == null ? M.SEARCH_DAYS : entry.days,
+      duration: entry.duration,
       coachTier: coachTier(state),
       talent: ctx.settings.get("talent", state),
       name: (r) => prospectName(state, r, taken),
