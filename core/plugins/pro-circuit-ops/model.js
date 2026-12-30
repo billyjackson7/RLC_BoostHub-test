@@ -348,6 +348,33 @@ const TEAMHOUSE_EVENTS = [
   },
 ];
 
+/**
+ * The same evenings as a manager sees them: he does not play and does not live there, so it is about two of his players, and
+ * the answers are a manager's. The choices keep their ids and what they do.
+ */
+const TEAMHOUSE_FOR_MANAGERS = {
+  late_grind_noise: {
+    body: { en: "{mate} is tilting loudly in 2v2 voice comms at 2 AM. {other} in the next room cannot sleep before scrim day.", ru: "{mate} орёт в войсе в 2 ночи. {other} за стенкой не может уснуть накануне скрим-дня.", de: "{mate} schreit um 2 Uhr morgens im Ranked. {other} im Zimmer nebenan findet vor dem Scrim-Tag keinen Schlaf." },
+    choices: { confront: { en: "Give a warning", ru: "Сделать выговор", de: "Verwarnen" }, talk_calm: { en: "Talk to both tomorrow", ru: "Поговорить с обоими утром", de: "Morgen mit beiden reden" }, join_q: { en: "Let them play it off together", ru: "Пусть сыграют вместе", de: "Zusammen spielen lassen" } },
+  },
+  vod_argument: {
+    body: { en: "{mate} blames the rotations of {other} for the last scrim loss in front of everyone.", ru: "{mate} при всех обвиняет ротации {other} в последнем поражении на скриме.", de: "{mate} gibt vor allen den Rotationen von {other} die Schuld an der letzten Scrim-Niederlage." },
+    choices: { clap_back: { en: "Let them argue it out", ru: "Пусть разберутся сами", de: "Ausstreiten lassen" }, own_it: { en: "Step in & look at it calmly", ru: "Вмешаться и спокойно разобрать", de: "Eingreifen und ruhig anschauen" } },
+  },
+  kitchen_chores: {
+    choices: { fight: { en: "Lay down house rules", ru: "Жёстко ввести правила дома", de: "Hausregeln durchsetzen" }, cleaner: { en: "Pay for a cleaner", ru: "Оплатить клининг", de: "Eine Reinigung bezahlen" } },
+  },
+  team_dinner: {
+    choices: { join: { en: "Give them the evening off", ru: "Дать команде свободный вечер", de: "Den Abend freigeben" }, grind: { en: "No, training comes first", ru: "Нет, тренировка важнее", de: "Nein, Training geht vor" } },
+  },
+};
+/** an evening for this career @param {any} ev @param {boolean} manager */
+function teamhouseEvent(ev, manager) {
+  const own = manager ? /** @type {any} */ (TEAMHOUSE_FOR_MANAGERS)[ev.id] : null;
+  if (!own) return ev;
+  return { ...ev, body: own.body || ev.body, choices: ev.choices.map((/** @type {any} */ c) => ({ ...c, label: own.choices[c.id] || c.label })) };
+}
+
 module.exports = {
   clamp,
   r1,
@@ -368,4 +395,5 @@ module.exports = {
   evaluateAiSecretTryout,
   orgCrisisRisk,
   TEAMHOUSE_EVENTS,
+  teamhouseEvent,
 };

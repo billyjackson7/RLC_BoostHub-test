@@ -210,3 +210,23 @@ test("a cancelled scrim or festival does not stay in the calendar; one between t
   look();
   assert.equal(state.fixtures.length, 1);
 });
+
+test("teamhouse: a manager hears about two of his players, never about himself (mafe, issue 202)", () => {
+  const state = career({ mode: "manager" });
+  state.players[0].isUser = true; // the manager's own entry among the players
+  const kernel = boot(state, ["career-sync", "pro-circuit-ops"]);
+  const ops = kernel.services.get("pro-circuit-ops");
+  assert.deepEqual(kernel.services.get("career-sync").clubSquad(state).map((p) => p.id), [2, 3]);
+  assert.equal(ops.setHousingMode(state, "teamhouse").ok, true);
+  const M = require("../core/plugins/pro-circuit-ops/model.js");
+  for (const e of M.TEAMHOUSE_EVENTS) {
+    const ev = ops.triggerTeamhouseEvent(state, e.id);
+    assert.deepEqual([ev.mateId, ev.otherId].sort(), [2, 3], e.id);
+    for (const l of ["en", "de"]) assert.doesNotMatch(ev.body[l], /\byour?\b|\bdeinen?\b/i, `${e.id} ${l}: he does not play`);
+    assert.deepEqual(ev.choices.map((c) => c.id), e.choices.map((c) => c.id), "the same choices do the same");
+    assert.equal(ops.resolveTeamhouseEvent(state, ev.choices[0].id).ok, true);
+  }
+  // a player's own evenings stay as they were
+  assert.equal(M.teamhouseEvent(M.TEAMHOUSE_EVENTS[1], false), M.TEAMHOUSE_EVENTS[1]);
+  kernel.stop();
+});

@@ -158,8 +158,11 @@ module.exports = function activate(ctx) {
     if (!s || !Array.isArray(s.players)) return [];
     const u = me(s);
     const excludeId = opts.excludeUser && u ? u.id : null;
+    // a manager's own entry among the players never is one of his squad: nobody argues with it, nobody films it
+    const manager = !ctx.career.isPlayer(s);
+    const hidden = (/** @type {any} */ p) => manager && (p.isUser || p.id === s.userPlayerId);
     if (s.userTeamId != null && Number(s.userTeamId) >= 0) {
-      return s.players.filter((/** @type {any} */ p) => p && !p.retired && p.teamId === s.userTeamId && p.id !== excludeId);
+      return s.players.filter((/** @type {any} */ p) => p && !p.retired && p.teamId === s.userTeamId && p.id !== excludeId && !hidden(p));
     }
     const r = rtpData(s);
     if (r && Array.isArray(r.stack) && r.stack.length) {

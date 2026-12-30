@@ -425,6 +425,18 @@ module.exports = function activate(ctx) {
         : Promise.resolve(false);
     return fontReady;
   }
+  /** the canvas as a PNG, made beside the window's own work: with hundreds of portraits a slow PC stood still (mafe) */
+  const png = (/** @type {HTMLCanvasElement} */ canvas) =>
+    new Promise((done) => {
+      if (typeof canvas.toBlob !== "function" || typeof FileReader !== "function") return done(canvas.toDataURL("image/png"));
+      canvas.toBlob((blob) => {
+        if (!blob) return done(null);
+        const r = new FileReader();
+        r.onload = () => done(String(r.result));
+        r.onerror = () => done(null);
+        r.readAsDataURL(blob);
+      }, "image/png");
+    });
   let crestQueue = [];
   let crestBusy = false;
   async function drawCrests() {
@@ -447,11 +459,13 @@ module.exports = function activate(ctx) {
             if (it.spec.kind === "portrait") {
               if (!PORTRAIT) continue;
               PORTRAIT.drawPortrait(small2, it.spec, PORTRAIT_SIDE, family);
-              list.push({ key: it.key, url: small.toDataURL("image/png") });
+              const face = await png(small);
+              if (face) list.push({ key: it.key, url: face });
               continue;
             }
             CREST.drawCrest(c2, it.spec, 256, family);
-            list.push({ key: it.key, url: canvas.toDataURL("image/png") });
+            const crest = await png(canvas);
+            if (crest) list.push({ key: it.key, url: crest });
           } catch (e) {
             /* the next one */
           }

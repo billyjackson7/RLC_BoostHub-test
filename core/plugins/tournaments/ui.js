@@ -2448,8 +2448,14 @@ module.exports = function activate(ctx) {
 
   const SEASON = ctx.tourSeasonUi || (typeof require === "function" ? require("./season-ui") : null);
   const SEASON_PAGE = "tournaments.season";
+  // the formats of the season's fixed events: a page inside the calendar's (formats-ui.js)
+  const FORMATS_UI = ctx.tourFormatsUi || (typeof require === "function" ? require("./formats-ui") : null);
+  const formatsUi = FORMATS_UI
+    ? FORMATS_UI.createFormats({ ctx, h, t, L, icon, btn, headBtn, pageHead, emptyState, stepper, toggle, tiles, seg, section, cols, text: { FORMAT, FORMAT_SHORT }, refresh: () => ui.refresh() })
+    : null;
   const seasonUi = SEASON
     ? SEASON.createSeason({
+        formats: () => formatsUi,
         ctx, h, t, L, icon, btn, money, place, shortDate, headBtn, pageHead, emptyState,
         open: (id, tab) => open(id, tab, SEASON_PAGE),
         refresh: () => ui.refresh(),
@@ -2494,6 +2500,7 @@ module.exports = function activate(ctx) {
   });
   if (seasonUi) {
     ui.addStyle(SEASON.CSS);
+    if (FORMATS_UI) ui.addStyle(FORMATS_UI.CSS);
     ui.addTab({
       id: SEASON_PAGE,
       section: "competitions",

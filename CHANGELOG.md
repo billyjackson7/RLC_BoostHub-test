@@ -1900,12 +1900,22 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
-## [0.3.0-beta.37] – The next season, Advance and the original bots (2026-12-30)
+## [0.3.0-beta.37] – Bug fixes, and the original bots (2026-12-30)
 
 **Fix: "The next season could not be started"** (Ripss, issue 201) *(tests pass; the same message made and gone again with the game's own engine and the hub's own button; not confirmed on Ripss' save yet)*
 - Talents from the regional youth grants (Lifestyle) had no career numbers, and the game broke off on them at the end of the season. It happened in every kind of career. Talents made before are put right when the career loads.
 - Every press on the button had made all players a year older. The next start takes that back: everybody has his age and his season's numbers again.
 - A club that is gone no longer stops the new season, nor does a player without a club. When a season still cannot be started, the career stays exactly as it was and the log says why.
+
+**Fix: a manager was spoken to as if he played** (mafe, issue 202) *(tests pass; tried with the game's own engine in a manager career)*
+- The evenings in the teamhouse are about two of the manager's players now, with a manager's answers. His own name is no longer among the squad, in none of the scenes that use it.
+
+**Fix: tournaments could not be edited in the old window** (mafe, issue 200) *(tests pass; clicked through in a browser with a real career)*
+- Season calendar → an RLCS event or the Esports World Cup → "Edit tournament", or "Event formats" for all of them: format, teams, series, places per region, from now on or from the next season. The same as in the other two menus.
+
+**The window no longer stands still after a career opens** (mafe, issue 183) *(measured with the processor slowed down six times: opening the editor right after loading blocked for 0.65 instead of 1.2 seconds)*
+- The drawn portraits of hundreds of players are made beside the menu's own work now, one after the other.
+- For slow PCs: Settings → Performance → "High" or lower also switches the menu's animations off (since v0.3.0-beta.35).
 
 **The original bots are the default** *(tests pass; not seen in Rocket League yet)*
 - V1 to V3 play exactly as RL Career Hub makes them, for everybody who has not chosen otherwise. Bot presets, strength and the other changes of ours wait behind one switch: Settings → Bots → "V1 to V3 as in the original".

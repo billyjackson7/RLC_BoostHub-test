@@ -6,7 +6,7 @@
     "ru": "Единый синхронизатор мира",
     "de": "Welt-Sync & Drama-Engine"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": {
     "en": "Unified synchronization bus keeping chemistry, relationships, active conflicts, NPC loyalty archetypes, and tactical modifiers strictly consistent across Discord, Road to Pro Discord, Y, squad cards, commentators, and RLBot tuning.",
     "ru": "Единая шина синхронизации: химия, отношения, конфликты, архетипы лояльности NPC и тактические модификаторы мгновенно синхронизируются между Discord, Road to Pro Discord, Y, карточками состава, комментаторами и ботами.",

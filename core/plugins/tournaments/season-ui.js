@@ -175,6 +175,8 @@ function createSeason(kit) {
       actions.push(btn(t(L("Absagen", "Decline")), () => answer(e, false), { big: true, key: "season/no", disabled: P.working }));
     } else if (e.turn) actions.push(btn(t(L("Zum Draft", "To the draft")), () => open(e.open, "teams"), { kind: "gold", big: true, key: "season/draft" }));
     if (e.open && !e.turn && !invited) actions.push(btn(t(L("Ansehen", "View")), () => open(e.open), { big: true, key: "season/open" }));
+    const FM = kit.formats && kit.formats();
+    if (FM && FM.isFixed(e)) actions.push(btn(t(L("Turnier bearbeiten", "Edit tournament")), () => FM.open(e), { big: true, key: "season/format" }));
     if (e.tier === "free" && kit.host) actions.push(btn(t(L("Turnier hosten", "Host a tournament")), kit.host, { big: true, key: "season/host" }));
     return h(
       "section",
@@ -306,6 +308,8 @@ function createSeason(kit) {
   }
 
   function render(el, api) {
+    const FM = kit.formats && kit.formats();
+    if (FM && FM.on()) return FM.render(el, api);
     const sig = kit.signature();
     if (P.sig !== sig) load(sig);
     const d = P.data;
@@ -315,7 +319,7 @@ function createSeason(kit) {
         ? t(L("Der Kalender ist gerade nicht da.", "The calendar is not available right now."))
         : t(L("Wird geladen …", "Loading …"))
       : [t(L("Saison {y}", "Season {y}"), { y: d.year }), t(L("{n} Events", "{n} events"), { n: T0.events }), T0.played ? t(L("{n} gespielt", "{n} played"), { n: T0.played }) : null, T0.titles ? t(T0.titles === 1 ? L("1 Titel", "1 title") : L("{n} Titel", "{n} titles"), { n: T0.titles }) : T0.best ? t(L("bester Platz: {p}", "best place: {p}"), { p: place(T0.best) }) : null].filter(Boolean).join(" · ");
-    const head = pageHead(api, { sub, action: d && ctx.ui.overlay ? headBtn("Midweek Series", midweek, "season/midweek", "chart") : null });
+    const head = pageHead(api, { sub, action: d ? h("div", { class: "tf-btns" }, FM && FM.canOpen() ? headBtn(t(L("Event-Formate", "Event formats")), () => FM.open(null), "season/formats", "edit") : null, ctx.ui.overlay ? headBtn("Midweek Series", midweek, "season/midweek", "chart") : null) : null });
     const root = h("div", { class: "ts-page" }, head);
     if (d) {
       const list = events();
@@ -324,6 +328,7 @@ function createSeason(kit) {
       else root.append(...[e ? focusBlock(e) : null, acts(d)].filter(Boolean));
     }
     el.append(root);
+    return undefined;
   }
 
   // ------------------------------------------------------------------ the draft and the rosters (a tab of an event)

@@ -891,16 +891,21 @@ module.exports = function activate(ctx) {
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
     if ((!u && !isMgr) || !d || d.housingMode !== "teamhouse") return null;
-    const mates = squadOf(state, !isMgr);
-    if (!mates.length) return null;
+    // (a manager's own entry among the players is not one of the squad)
+    const mates = squadOf(state, !isMgr).filter((m) => !isMgr || (!m.isUser && m.id !== state.userPlayerId));
+    if (mates.length < (isMgr ? 2 : 1)) return null;
     const rand = ctx.career.rand(`th:${state.currentDate}:${u?.id || state.userTeamId}`);
     const mate = mates[Math.floor(rand() * mates.length)];
-    const evDef = forcedEventId ? M.TEAMHOUSE_EVENTS.find((e) => e.id === forcedEventId) : M.TEAMHOUSE_EVENTS[Math.floor(rand() * M.TEAMHOUSE_EVENTS.length)];
-    if (!evDef) return null;
+    const others = mates.filter((m) => m.id !== mate.id);
+    const other = isMgr ? others[Math.floor(rand() * others.length)] : null;
+    const evBase = forcedEventId ? M.TEAMHOUSE_EVENTS.find((e) => e.id === forcedEventId) : M.TEAMHOUSE_EVENTS[Math.floor(rand() * M.TEAMHOUSE_EVENTS.length)];
+    if (!evBase) return null;
+    const evDef = M.teamhouseEvent(evBase, !!isMgr);
     d.activeHouseEvent = {
       id: evDef.id,
       mateId: mate.id,
       mateName: mate.name,
+      ...(other ? { otherId: other.id, otherName: other.name } : {}),
       date: state.currentDate,
       title: evDef.title,
       body: evDef.body,
@@ -993,6 +998,8 @@ module.exports = function activate(ctx) {
       d.loan = null;
     }
 
+    // (an evening from before v0.3.0-beta.37 spoke to a manager as if he played)
+    if (!u && d.activeHouseEvent && d.activeHouseEvent.otherId == null) d.activeHouseEvent = null;
     // Periodic Teamhouse living event (#28 — works in BOTH Player & Manager careers!)
     if (d.housingMode === "teamhouse" && setting("teamhouseEvents", state) && !d.activeHouseEvent && myTeamId >= 0) {
       const gap = d.lastHouseEventDate ? daysBetween(d.lastHouseEventDate, state.currentDate) : 99;

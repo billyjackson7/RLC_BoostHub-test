@@ -6161,6 +6161,8 @@
   "✍️ {player} is one of us. Welcome to {club}.": "✍️ {player} — один из нас. Добро пожаловать в {club}."
  },
  "core": {
+  "Edit tournament": "Изменить турнир",
+  "No formats": "Нет форматов",
   "Weekly": "Неделя",
   "A code gives you a special decal or a drop of ours.": "Код даёт тебе особую наклейку или наш дроп.",
   "Open it now": "Открыть сейчас",

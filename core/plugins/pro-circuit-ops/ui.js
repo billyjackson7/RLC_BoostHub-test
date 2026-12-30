@@ -152,7 +152,7 @@ module.exports = function activate(ctx) {
         : d.activeHouseEvent
           ? h("div", null,
               h("b", null, tr(d.activeHouseEvent.title)),
-              h("p", { class: "mp-sub" }, tr(d.activeHouseEvent.body, { mate: d.activeHouseEvent.mateName })),
+              h("p", { class: "mp-sub" }, tr(d.activeHouseEvent.body, { mate: d.activeHouseEvent.mateName, other: d.activeHouseEvent.otherName || "" })),
               h("div", { class: "mp-actions" }, ...d.activeHouseEvent.choices.map((c) => btn(c.label, () => run("houseChoice", { choiceId: c.id }, { en: "Decision synced across Discord & bots!", ru: "Решение синхронизировано в Discord и боты!", de: "Entscheidung überall synchronisiert!" }), { kind: c.conflict ? "danger" : "gold", key: `ops/th/${c.id}` })))
             )
           : h("div", { class: "mp-actions" },
@@ -293,7 +293,7 @@ module.exports = function activate(ctx) {
                   : v.activeHouseEvent
                     ? [
                         ui.line(tr(v.activeHouseEvent.title), "g-warn"),
-                        ui.line(tr(v.activeHouseEvent.body, { mate: v.activeHouseEvent.mateName }), "dim"),
+                        ui.line(tr(v.activeHouseEvent.body, { mate: v.activeHouseEvent.mateName, other: v.activeHouseEvent.otherName || "" }), "dim"),
                         ...v.activeHouseEvent.choices.map((c, i) =>
                           ui.row({
                             key: `ig-ops/th/${c.id}`,
