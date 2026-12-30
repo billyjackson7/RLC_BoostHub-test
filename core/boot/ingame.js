@@ -14,6 +14,8 @@
 
 const fs = require("fs");
 const path = require("path");
+const { withFrames, SITES } = require("./open-frames");
+const { createFrameInput } = require("./frame-input");
 
 const net = require("net");
 
@@ -226,7 +228,7 @@ class Ingame {
     // pictures could then only go through the memory, which costs a slow PC a whole core
     if (app && app.commandLine) app.commandLine.appendSwitch("force_high_performance_gpu");
     // the game's own window, made off-screen: same page, same preload, never shown
-    class HubWindow extends BrowserWindow {
+    class HubWindow extends withFrames(BrowserWindow, { dir: this.file ? path.join(path.dirname(this.file), "cache") : require("os").tmpdir(), log: this.log }) {
       constructor(/** @type {any} */ opts) {
         const [w, h] = (process.env.BOOSTHUB_INGAME_SIZE || "1920x1080").split("x").map(Number);
         super({
@@ -436,6 +438,7 @@ class Ingame {
   /** @param {any} win */
   take(win) {
     this.win = win;
+    this.framed = null;
     const wc = win.webContents;
     wc.setFrameRate(FPS);
     this.pace();
@@ -449,6 +452,8 @@ class Ingame {
       try {
         if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
         wc.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+        if (!this.framed) this.framed = createFrameInput({ wc, log: this.log, sites: SITES });
+        void this.framed.watch();
       } catch (e) {
         this.log.warn("ingame: focus:", /** @type {Error} */ (e).message);
       }
@@ -653,11 +658,13 @@ class Ingame {
     const button = ["left", "right", "middle"][e.b] || "left";
     // a move says which buttons are down, else the page takes a drag for over (sliders, marking text)
     const down = this.buttons || (this.buttons = new Set());
-    if (e.t === "move") wc.sendInputEvent({ type: "mouseMove", modifiers: [...down].map((b) => b + "ButtonDown"), ...at });
+    // (a video of TikTok gets its presses itself)
+    const mouse = (/** @type {any} */ x) => (this.framed && this.framed.mouse(x)) || wc.sendInputEvent(x);
+    if (e.t === "move") mouse({ type: "mouseMove", modifiers: [...down].map((b) => b + "ButtonDown"), ...at });
     else if (e.t === "button") {
       if (e.down) down.add(button);
       else down.delete(button);
-      wc.sendInputEvent({ type: e.down ? "mouseDown" : "mouseUp", button, clickCount: e.n || 1, ...at });
+      mouse({ type: e.down ? "mouseDown" : "mouseUp", button, clickCount: e.n || 1, ...at });
     }
     else if (e.t === "done") {
       const t = this.out.get(e.n);
@@ -686,7 +693,7 @@ class Ingame {
         this.win.setContentSize(to[0], to[1]);
         this.zoom();
       }
-    } else if (e.t === "wheel") wc.sendInputEvent({ type: "mouseWheel", deltaX: 0, deltaY: e.d * 120, canScroll: true, ...at });
+    } else if (e.t === "wheel") mouse({ type: "mouseWheel", deltaX: 0, deltaY: e.d * 120, canScroll: true, ...at });
     else if (e.t === "key") {
       // Alt only goes along with the other keys, never as a key of its own: the page cannot miss that it came up
       if (ALT.has(e.k)) this.altAt = e.down ? Date.now() : 0;

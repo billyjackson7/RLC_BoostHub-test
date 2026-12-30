@@ -26,7 +26,9 @@ module.exports = function activate(ctx) {
       ig.sync();
     });
   }
-  const modeOf = (v) => (mode ? mode : (mode = v.party ? 2 : (v.log && v.log[0] && Number(v.log[0].mode)) || 2));
+  /** somebody else's account is signed in (plugin boosting): { name, mode, job, line, heat }, else null */
+  const other = (v) => (typeof RLC !== "undefined" && RLC.boosting && v ? safe(() => RLC.boosting.on(v), null) : null);
+  const modeOf = (v) => (v.boost && v.boost.on ? v.boost.mode : mode ? mode : (mode = v.party ? 2 : (v.log && v.log[0] && Number(v.log[0].mode)) || 2));
   const placed = (m) => !!(m && m.placement && m.placement.done);
   const n0 = (n) => (n == null || !Number.isFinite(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
 
@@ -37,6 +39,7 @@ module.exports = function activate(ctx) {
     // [MEGAPACK-HOOK: ranked-tournaments] Hard Ranked lock while registered for or playing in a Ranked Tournament
     const rtBlock = (typeof RLC !== "undefined" && RLC.careerEvents && RLC.careerEvents.blockReason()) || (typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.blockReason === "function" ? safe(() => RLC.rankedTournaments.blockReason(), "") : "");
     if (rtBlock) return rtBlock;
+    if (v.boost && v.boost.on && m !== v.boost.mode) return R().errText("boostMode");
     if (capped(v)) return R().errText("roadCap", { n: v.road.of });
     const mates = v.party ? v.party.mates.filter((x) => x.coop) : [];
     if (v.party && m === 1) return R().errText("party1");
@@ -152,6 +155,20 @@ module.exports = function activate(ctx) {
     return h("div", { class: "g-party g-glass" }, h("span", { class: "g-k" }, t(L("Squad", "Party queue"))), h("div", null, cells));
   }
 
+  /** whose account this is, what is still to do on it, and the way back to the own one */
+  function account(a, live) {
+    const btn = (key, icon, title, run) => h("button", { class: "g-who add", "data-focus-key": key, disabled: live ? true : null, onclick: run }, ctx.icon(icon, 20), " ", t(title));
+    return h("div", { class: "g-party g-glass rk-acc" }, h("span", { class: "g-k" }, t(L("Fremdes Konto", "Somebody else's account"))),
+      h("div", null, h("div", { class: "g-who" }, h("span", { class: "g-pic" }, ctx.icon("user", 24)), h("span", null, h("b", null, a.name), h("small", { class: a.heat >= 70 ? "g-down" : "" }, a.short || ""))),
+        btn("ranked/acc/chat", "chat", L("Auftrag", "The job"), () => RLC.boosting.open()), btn("ranked/acc/back", "back", L("Mein Konto", "My account"), () => RLC.boosting.back().then(() => ((asked = 0), load())))));
+  }
+
+  /** the job in numbers, under the playlist */
+  const jobPanel = (j) =>
+    h("div", { class: "g-panel g-glass mv rk-job", style: { "--i": 2 } }, h("span", { class: "g-k g-kk" }, `${j.fromName} → ${j.toName}`),
+      ig.meter(L("Fortschritt", "Progress"), j.share, t(L("Noch {n} MMR", "{n} MMR to go"), { n: j.left })), ig.meter(L("Auffälligkeit", "Attention"), j.heat / 100, RLC.boosting.heatName(j.heat), true),
+      ig.kv([[L("Bezahlung", "Payment"), RLC.boosting.pay(j.pay), "good"], [L("Frist", "Deadline"), t(j.days === 1 ? L("1 Tag", "1 day") : L("{n} Tage", "{n} days"), { n: j.days }), j.days <= 1 ? "bad" : ""], [L("Siege – Niederlagen", "Wins – losses"), `${j.w} – ${j.l}`]]));
+
   const find = (v) => R().queue(modeOf(v), null, "rl");
   const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
@@ -171,10 +188,11 @@ module.exports = function activate(ctx) {
     const region = (v.modes[m] || {}).region;
     el.classList.add("g-two");
     el.append(ig.head("Ranked", s ? [`${t(L("Saison", "Season"))} ${R().noOf(s)}`, R().seasonEnds(s)].join(" • ") : "", () => (live ? R().leaveQueue() : ig.goBack()), live ? L("Suche abbrechen", "Cancel search") : null));
-    el.append(party(v));
-    const rt = typeof RLC !== "undefined" ? RLC.rankedTournaments : null;
+    const acc = other(v);
+    el.append(acc ? account(acc, live) : party(v));
+    const rt = typeof RLC !== "undefined" && !acc ? RLC.rankedTournaments : null;
     const rtCard = rt && typeof rt.renderIngameCard === "function" ? safe(() => rt.renderIngameCard(ig, v, live), null) : null;
-    el.append(h("div", { class: "g-left" }, ig.sec(L("Playlist wählen", "Choose playlist")), h("div", { class: ["g-cards", rtCard && "g-tight", rtCard && "g-4pack"] }, [...MODES.map((x, i) => playlist(v, x, i, live, !!rtCard)), rtCard]), !live && (v.extras || []).length && ig.extrasPage ? extraBtn() : null));
+    el.append(h("div", { class: "g-left" }, ig.sec(L("Playlist wählen", "Choose playlist")), h("div", { class: ["g-cards", rtCard && "g-tight", rtCard && "g-4pack"] }, [...(acc ? [acc.mode] : MODES).map((x, i) => playlist(v, x, i, live, !!rtCard)), rtCard]), acc && acc.job ? jobPanel(acc.job) : null, !live && !acc && (v.extras || []).length && ig.extrasPage ? extraBtn() : null));
     el.append(h("div", { class: "g-right" }, ig.sec(L("Deine Übersicht", "Competitive overview")), overview(v)));
     const time = h("span", null, live ? clock(Date.now() - live.t0) : "");
     if (live) {
@@ -229,6 +247,8 @@ module.exports = function activate(ctx) {
     );
   }
 
+  // another account was signed in or out (plugin boosting): not in five seconds, now
+  RLC.ingame = Object.assign(RLC.ingame || {}, { rankedAgain: () => load() });
   ig.screens.set("tab/ranked.play", {
     shot: "ranked",
     bare: true,
@@ -236,7 +256,7 @@ module.exports = function activate(ctx) {
     sig: () => {
       if (!ctx.ig.away && Date.now() - asked > 5000) load();
       const rtSig = typeof RLC !== "undefined" && RLC.rankedTournaments && typeof RLC.rankedTournaments.sig === "function" ? safe(() => RLC.rankedTournaments.sig(), "") : "";
-      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras], mode, ig.worn(), ctx.settings.get("showPing"), rtSig, typeof RLC !== "undefined" && RLC.careerEvents ? RLC.careerEvents.blockReason() : ""]);
+      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn, view.extras, view.boost && view.boost.id, (other(view) || {}).line, (other(view) || {}).heat], mode, ig.worn(), ctx.settings.get("showPing"), rtSig, typeof RLC !== "undefined" && RLC.careerEvents ? RLC.careerEvents.blockReason() : ""]);
     },
     draw(el) {
       const v = view;

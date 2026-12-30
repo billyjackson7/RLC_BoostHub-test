@@ -15,7 +15,8 @@
 namespace rlcc {
 
 namespace {
-constexpr const char* kPhotos = "rlcareer_photos";  // its pictures on the scoreboard and in the goal replay (on/off)
+constexpr const char* kPhotos = "rlcareer_photos";  // its pictures on the scoreboard (on/off)
+constexpr const char* kReplayPhoto = "rlcareer_replay_photo";  // the scorer's in the goal replay
 constexpr const char* kProbe = kPhotos;             // there while the plugin is loaded
 constexpr int64_t kBackMs = 400, kGiveUpMs = 8000;
 }  // namespace
@@ -133,27 +134,47 @@ void RLCareerCore::giveBack(owner::Give what) {
 
 // ------------------------------------------------------------------ its pictures on a guest's scoreboard (photos.h)
 
+/** the user's own choice: no profile pictures in any match (the core's ranked setting "pictures") */
+void RLCareerCore::handleProfilePictures(const Json& c) {
+	const bool off = !c["on"].asBool(true);
+	if (off != picturesOff_) logLine(off ? "profile pictures: off, as the player wants it" : "profile pictures: on");
+	picturesOff_ = off, picturesRead_ = true;
+	// kept for the next Rocket League: a friend's match may start before the core has said anything
+	const fs::path file = box_.dir() / L"pictures-off.txt";
+	if (off) writeTextAtomic(file, "1");
+	else removeFile(file);
+}
+
 void RLCareerCore::hubPhotosTick(int64_t now) {
 	if (hubAgainAt_) return;  // it is being loaded anew: its settings come back first
-	CVarWrapper cv = cvarManager->getCvar(kPhotos);
-	if (cv.IsNull()) return;
-	const fs::path keep = box_.dir() / L"photos-was.txt";
-	if (!hubPhotos_.begun()) hubPhotos_.begin(readText(keep), now);
+	if (!picturesRead_) picturesRead_ = true, picturesOff_ = readText(box_.dir() / L"pictures-off.txt").has_value();
+	const auto one = [&](photos::Switch& sw, const char* name, const wchar_t* file, bool hide) {
+		CVarWrapper cv = cvarManager->getCvar(name);
+		if (cv.IsNull()) return;
+		const fs::path keep = box_.dir() / file;
+		if (!sw.begun()) sw.begin(readText(keep), now);
+		const photos::Step s = sw.look(hide, cv.getStringValue(), now);
+		if (s.keep) writeTextAtomic(keep, *s.keep);
+		if (s.set) {
+			cv.setValue(*s.set);
+			logLine(std::string(name) + (*s.set != "0" ? ": as it was (" + *s.set + ")" : picturesOff_ ? ": off" : ": off in a friend's match, RL Career Hub's plugin draws them on the names there"));
+		}
+		if (s.forget) removeFile(keep);
+	};
 	// (coopGuestServer_ stays until the match is left: the scoreboard after the end counts too)
-	const photos::Step s = hubPhotos_.look(coopGuestServer_ != 0, cv.getStringValue(), now);
-	if (s.keep) writeTextAtomic(keep, *s.keep);
-	if (s.set) {
-		cv.setValue(*s.set);
-		logLine(*s.set == "0" ? "scoreboard pictures: off in a friend's match, RL Career Hub's plugin draws them on the names there"
-		                      : "scoreboard pictures: as they were (" + *s.set + ")");
-	}
-	if (s.forget) removeFile(keep);
+	one(hubPhotos_, kPhotos, L"photos-was.txt", picturesOff_ || coopGuestServer_ != 0);
+	one(hubReplayPhoto_, kReplayPhoto, L"replay-photo-was.txt", picturesOff_);
 }
 
 void RLCareerCore::hubPhotosLeave() {
-	CVarWrapper cv = cvarManager->getCvar(kPhotos);
-	if (hubAgainAt_ || cv.IsNull()) return;  // (the file is there: the next start puts it back)
-	if (const auto was = hubPhotos_.leave(cv.getStringValue())) cv.setValue(*was);
+	if (hubAgainAt_) return;  // (the file is there: the next start puts it back)
+	const auto one = [&](const photos::Switch& sw, const char* name) {
+		CVarWrapper cv = cvarManager->getCvar(name);
+		if (cv.IsNull()) return;
+		if (const auto was = sw.leave(cv.getStringValue())) cv.setValue(*was);
+	};
+	one(hubPhotos_, kPhotos);
+	one(hubReplayPhoto_, kReplayPhoto);
 }
 
 }  // namespace rlcc

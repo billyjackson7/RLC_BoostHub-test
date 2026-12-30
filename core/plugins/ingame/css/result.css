@@ -26,3 +26,4 @@
 .prm-skip { position: absolute; bottom: 60px; display: inline-flex; align-items: center; gap: 10px; font-size: 19px; color: var(--dim); } .prm-skip .ig-key { zoom: .8; }
 /* calm: both side by side, nothing moves */
 .r-promo.calm, .r-promo.calm * { animation: none !important; transition: none !important; } .r-promo.calm .prm-light { left: 580px; opacity: .5; } .r-promo.calm .prm-pics { width: 760px; } .r-promo.calm .prm-old { left: 0; opacity: .75; transform: scale(.72); } .r-promo.calm .prm-new { left: 430px; } .prm-to { position: absolute; left: 335px; top: 135px; color: var(--dim); }
+.r-top .r-job { margin: 4px 0 8px; padding: 7px 20px; border-radius: 9px; background: rgba(8, 12, 22, .62); font-size: 21px; color: #dfe8f1; } .r-top .r-job.g-up { color: #80d8a2; } .r-top .r-job.g-down { color: #ff9a94; }

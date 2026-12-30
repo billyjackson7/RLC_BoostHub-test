@@ -63,6 +63,7 @@
 #include "still_rule.h"
 #include "coop.h"
 #include "photos.h"
+#include "anthem.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -483,6 +484,10 @@ private:
 	bool clanDirty_ = false;
 	int64_t clanRecheckAt_ = 0;
 	void clanHudName(void* row, bool plate);
+	/** somebody else writes a name into the scoreboard's rows (another plugin): what we have for it goes in instead */
+	void foreignName(void* params);
+	void foreignNameDone(void* params);
+	void foreignNameTest();  // the tools' stand-in for such a plugin
 	void refreshClanHud();
 	// the lines of Rocket League's own scoreboard with everybody's MMR (the core's "board-names" command)
 	std::vector<botnames::BoardName> boardNames_;  // game thread
@@ -492,13 +497,24 @@ private:
 	std::vector<std::pair<std::string, std::string>> hubSettings_;
 	void handleHubPictures();
 	void hubPicturesTick(int64_t now);
-	photos::Switch hubPhotos_;                // rlcareer_photos: off while we are the guest of a co-op match
+	photos::Switch hubPhotos_;                // rlcareer_photos: off while we are the guest of a co-op match, or for good
+	photos::Switch hubReplayPhoto_;           // rlcareer_replay_photo: off only when the player wants no pictures
+	bool picturesOff_ = false, picturesRead_ = false;  // the player's choice, kept in pictures-off.txt
+	void handleProfilePictures(const Json& c);
 	void hubPhotosTick(int64_t now);
 	void hubPhotosLeave();
 	/** does an open scoreboard show other names than the game has? */
 	bool boardNamed() const { return !boardNames_.empty() || (!clanNames_.empty() && !clanScored_) || coopGuestServer_; }
 	std::string careerAvatar_;
 	bool scoreboardOpen_ = false;
+	bool ownName_ = false;         // the write that is running is ours
+	int32_t nameTable_[2] = {};    // the table of the scoreboard's rows
+	unsigned char nameWas_[16] = {};  // the other's text, given back to them after the write
+	void* nameParams_ = nullptr;
+	std::wstring nameNow_;
+	int64_t nameSaidAt_ = 0;
+	int nameHeld_ = 0;
+	bool nameTest_ = false, nameRaw_ = false;  // raw: past our own guard, to see the fight
 	std::unique_ptr<ImageWrapper> careerPortrait_;
 	int portraitBoxX_ = 0, portraitBoxY_ = 0, portraitBoxSide_ = 0;
 	uint64_t portraitCheckAt_ = 0;
@@ -950,6 +966,21 @@ private:
 	int crowdSeeks_ = 0, crowdScore_ = -1;    // looks for the manager; the goals of the match so far
 	int64_t crowdAt_ = 0, crowdSeekAt_ = 0, crowdAskedAt_ = 0, crowdToldAt_ = 0, crowdLoudUntil_ = 0;
 	int64_t crowdGoneSince_ = 0;              // no match since (the want goes after a while)
+
+	// ------------------------------------------------------------ anthem_game.cpp: the player's own song after a goal
+	void handleGoalMusic(const Json& c);      // the core's "goal-music" command (game thread, like all of it)
+	void anthemHooks();                       // from onLoad(): the goal, the kickoff after it, the song of the last time
+	void anthemTick();                        // from tick(): a match that was left takes its song along
+	bool anthemLoad();
+	void anthemPlay(const char* why);
+	void anthemStop(int ms);
+	void anthemDrop();                        // the plugin unloads, or another song comes: nothing of it stays
+	anthem::Song song_;
+	anthem::Who songWho_ = anthem::Who::Mine;
+	uint32_t songBank_ = 0;                   // in Rocket League's sound system, 0: not yet
+	std::string songSaid_;
+	uintptr_t songScorer_ = 0;                // who scored, as the game's sound manager was just told
+	int64_t songAt_ = 0;                      // since when it plays, 0: it does not
 
 	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)
 	void handleHoldKickoff(const Json& c);

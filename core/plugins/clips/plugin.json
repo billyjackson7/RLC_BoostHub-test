@@ -2,7 +2,7 @@
   "id": "clips",
   "name": "Clips & Montagen",
   "title": { "de": "Clips & Montagen", "en": "Clips & montages" },
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": {
     "de": "Nimmt auf Wunsch deine Matches in Rocket League im Hintergrund auf, behält Tore, Paraden und Zerstörungen als kurze Clips und schneidet daraus Montagen als Videodatei. Alles bleibt auf deinem PC.",
     "en": "Records your matches in Rocket League in the background if you want, keeps goals, saves and demolitions as short clips and cuts them into montages as a video file. Everything stays on your PC."
@@ -17,7 +17,7 @@
   "license": "BoostHub License",
   "core": ">=0.1.0",
   "main": "main.js",
-  "renderer": ["ui.js"],
+  "renderer": ["project.js", "ui.js"],
   "provides": ["clips"],
   "defaultEnabled": true,
   "settings": [
@@ -41,6 +41,19 @@
         { "value": "mine", "label": { "de": "Nur meine", "en": "Only mine" } },
         { "value": "team", "label": { "de": "Mein Team", "en": "My team" } },
         { "value": "all", "label": { "de": "Alle Tore, auch Gegentore", "en": "Every goal, theirs too" } }
+      ]
+    },
+    {
+      "key": "kinds",
+      "type": "select",
+      "default": "all",
+      "label": { "de": "Was zum Clip wird", "en": "What becomes a clip" },
+      "description": { "de": "Nur Tore, nur Paraden, beides oder auch Zerstörungen.", "en": "Only goals, only saves, both, or demolitions too." },
+      "options": [
+        { "value": "all", "label": { "de": "Tore, Paraden und Zerstörungen", "en": "Goals, saves and demolitions" } },
+        { "value": "both", "label": { "de": "Tore und Paraden", "en": "Goals and saves" } },
+        { "value": "goals", "label": { "de": "Nur Tore", "en": "Only goals" } },
+        { "value": "saves", "label": { "de": "Nur Paraden", "en": "Only saves" } }
       ]
     },
     {

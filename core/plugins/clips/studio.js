@@ -152,7 +152,7 @@
     document.body.append(canvas);
     const g = canvas.getContext("2d", { alpha: false });
     g.imageSmoothingQuality = "high";
-    const u = o.h / 1080; // sizes are thought for 1080
+    const u = o.tall ? o.w / 900 : o.h / 1080; // sizes are thought for 1080 (an upright picture: for its width)
     const font = (px, w = 600) => `${w} ${Math.round(px * u)}px "Bahnschrift","Segoe UI",sans-serif`;
     const audio = new AudioContext({ sampleRate: 48000 });
     const mix = audio.createMediaStreamDestination();
@@ -285,19 +285,21 @@
               if (v.currentTime !== seen) (seen = v.currentTime), (movedAt = performance.now());
               else if (performance.now() - movedAt > 8000) throw new Error("a clip stopped playing");
               const at = past + (v.currentTime - part.in);
-              const slow = o.slow && at > c.peak - M.slowFrom && at < c.peak + M.slowTo;
+              const slow = (c.slow == null ? o.slow : c.slow) && at > c.peak - M.slowFrom && at < c.peak + M.slowTo;
               const rate = slow ? M.slow : 1;
               if (v.playbackRate !== rate) v.playbackRate = rate;
               if (v.currentTime >= part.out - 0.02 || v.ended) break;
               // a small push towards the moment
-              const near = o.cinema ? 1 + 0.06 * ease(1 - Math.min(1, Math.abs(at - c.peak) / 1.6)) : 1;
+              const near = (o.cinema ? 1 + 0.06 * ease(1 - Math.min(1, Math.abs(at - c.peak) / 1.6)) : 1) * (c.zoom || 1);
               black();
               const k = Math.max(o.w / v.videoWidth, o.h / v.videoHeight) * near;
               const w = v.videoWidth * k, h = v.videoHeight * k;
               g.globalAlpha = Math.min(ease(at / M.fade), ease((c.dur - at) / M.fade));
+              if (o.look && o.look !== "none") g.filter = o.look;
               g.drawImage(v, (o.w - w) / 2, (o.h - h) / 2, w, h);
+              g.filter = "none";
               const a = ease((at - 0.3) / 0.4) * ease((Math.min(c.dur, 4.5) - at) / 0.4);
-              const y = o.h * (o.cinema ? 0.79 : 0.89);
+              const y = o.h * (o.tall ? 0.8 : o.cinema ? 0.79 : 0.89);
               if (a > 0) {
                 g.globalAlpha = a * 0.55;
                 g.fillStyle = "#07080c";

@@ -858,7 +858,7 @@ module.exports = function activate(ctx) {
     const bm = bmSvc();
     const sh = bm && typeof bm.sharedBoard === "function" ? safe("shared board", () => bm.sharedBoard(), null) : null;
     if (!sh || !sh.profile || sh.at < run.at - 2 * 60 * 1000) return;
-    const body = { match: run.id, board: sh.profile, logos: sh.logos || [], people: sh.people || [] };
+    const body = { match: run.id, board: sh.profile, logos: sh.logos || [], people: sh.people || [], kind: sh.mode || "" };
     const text = JSON.stringify(body);
     for (const f of run.friends) {
       if (run.boardSent.get(f.id) === text) continue;
@@ -1441,7 +1441,7 @@ module.exports = function activate(ctx) {
       // the host's scoreboard in our Rocket League too (car-presets checks it and takes the crests from our game)
       if (friend.party !== id || friend.done.has(b.match)) return;
       const bm = bmSvc();
-      if (bm && typeof bm.showHostBoard === "function") safe("host board", () => bm.showHostBoard({ profile: b.board, logos: b.logos, people: b.people }), false);
+      if (bm && typeof bm.showHostBoard === "function") safe("host board", () => bm.showHostBoard({ profile: b.board, logos: b.logos, people: b.people, mode: b.kind }), false);
     } else if (type === "match:titles") {
       if (friend.party !== id) return;
       const T = titlesSvc();
@@ -1592,7 +1592,10 @@ module.exports = function activate(ctx) {
       const was = flow.phase;
       flow.phase = ph;
       if (ph === "searching") {
-        toFront("hub", "co-op: the host searches");
+        // who drives in Rocket League stays there and sees the search in the game (the notice below): the hub in a window
+        // of its own took them out of it at every search (jalon)
+        const there = game.pluginStatus();
+        if (!(there && there.alive)) toFront("hub", "co-op: the host searches");
         nextNotice("search", { title, sub: de ? `${hostName} sucht ein Match` : `${hostName} is looking for a match`, mode, waitMs: st.view ? st.view.wait : 6000 });
       } else if (ph === "found") {
         const names = st.view ? st.view.opps.map((o) => o.name).filter(Boolean).join(" & ") : "";

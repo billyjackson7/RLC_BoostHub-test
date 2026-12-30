@@ -85,6 +85,7 @@ function create(ctx, io) {
   const { tr, days, playerOf, teamOf } = io;
   const box = (/** @type {any} */ d) => {
     if (!d.bt) d.bt = { bio: "", feed: [], follow: [], back: [], liked: [], said: {}, acts: null, day: null, seq: 0 };
+    if (!Array.isArray(d.bt.inbox)) d.bt.inbox = [];
     return d.bt;
   };
   const fansOf = (/** @type {any} */ p) => Math.round(Math.max(60, (Number(p.followers) || 0) * 0.6));
@@ -94,6 +95,12 @@ function create(ctx, io) {
   const isPlayer = (/** @type {any} */ x) => x.n.owner.kind === "player";
   const relate = (/** @type {any} */ s, /** @type {any} */ x, /** @type {number} */ pid, /** @type {number} */ by, /** @type {string} */ why) => isPlayer(x) && by && ctx.career.relate(pid, x.n.owner.id, by, `boostok: ${why}`, s);
 
+  /** what others did with the user: his inbox, the newest first; pid: who (null: the app itself) */
+  function note(/** @type {any} */ s, /** @type {any} */ d, /** @type {any} */ pid, /** @type {string} */ text, icon = "heart") {
+    const b = box(d);
+    b.inbox.unshift({ date: s.currentDate, pid, text, icon, seen: false });
+    b.inbox.length = Math.min(b.inbox.length, 30);
+  }
   /** today's new posts of the others */
   function day(/** @type {any} */ s, /** @type {any} */ x) {
     const b = box(x.d);
@@ -189,6 +196,7 @@ function create(ctx, io) {
     const back = mate || known >= 20 || ctx.career.rand(`boostok:back:${p.id}`)() < Math.min(0.85, size);
     if (back && !b.back.includes(p.id)) {
       b.back.push(p.id);
+      note(s, x.d, p.id, tr(L("folgt dir zurück", "follows you back")), "user");
       relate(s, x, p.id, 0.6, "follow each other");
     }
     return { ok: true, text: tr(back ? L("{name} folgt dir zurück", "{name} follows you back") : L("Du folgst {name}", "You follow {name}"), { name: p.name }) };
@@ -234,13 +242,16 @@ function create(ctx, io) {
           const more = Math.max(3, Math.round(fansOf(p) * 0.002));
           x.d.tiktok.followers += more;
           relate(s, x, p.id, 0.8, "tagged in a clip");
+          note(s, x.d, p.id, tr(L("hat deinen Clip geteilt: +{n} Follower", "shared your clip: +{n} followers"), { n: more }), "forward");
           return tr(L("{name} teilt deinen Clip: +{n} Follower", "{name} shares your clip: +{n} followers"), { name: p.name, n: more });
         }
         if (r < 0.5) {
           relate(s, x, p.id, 1, "laughed about a clip");
+          note(s, x.d, p.id, tr(L("lacht über deinen Clip mit", "laughs along about your clip")), "heart");
           return tr(L("{name} lacht mit: «Den nehm ich auf mich.»", "{name} laughs along: \"That one is on me.\""), { name: p.name });
         }
         relate(s, x, p.id, -2.5, "shown up in a clip");
+        note(s, x.d, p.id, tr(L("fühlt sich von deinem Clip vorgeführt", "feels shown up by your clip")), "alert");
         return tr(L("{name} fühlt sich vorgeführt", "{name} feels shown up"), { name: p.name });
       },
     };
@@ -275,6 +286,9 @@ function create(ctx, io) {
       // for every scene that waits: how fresh it is, and the hashtags that say what is to be seen
       scenes: Object.fromEntries((x.d.moments || []).map((/** @type {any} */ m) => [m.id, { fresh: Math.round((sceneOf({ kind: m.kind, last: lastKinds(x.d) }).fresh - 1) * 100), fits: TAGS.filter((t) => (FITS[t] || []).includes(m.kind)) }])),
       trend: run,
+      inbox: b.inbox.map((/** @type {any} */ y) => ({ ...y, name: y.pid != null ? (playerOf(s, y.pid) || {}).name || "?" : "BoosTok" })),
+      news: b.inbox.filter((/** @type {any} */ y) => !y.seen).length,
+      likes: (x.d.posts || []).filter((/** @type {any} */ y) => y.platform === "tiktok").reduce((/** @type {number} */ n, /** @type {any} */ y) => n + (y.likes || 0), 0),
       tags: TAGS,
       left: { like: Math.max(0, ACTS.like - today(s, b).like), comment: Math.max(0, ACTS.comment - today(s, b).comment) },
       comments: Object.entries(COMMENTS).map(([id, c]) => ({ id, text: tr(c.text) })),
@@ -292,7 +306,12 @@ function create(ctx, io) {
     box(x.d).bio = String(q.text || "").replace(/[\u0000-\u001f\u007f<>]+/g, " ").trim().slice(0, 120);
     return { ok: true };
   }
-  return { day, like, comment, follow, boost, view, bio };
+  /** the user looked into his inbox */
+  function seen(/** @type {any} */ _s, /** @type {any} */ x) {
+    for (const y of box(x.d).inbox) y.seen = true;
+    return { ok: true };
+  }
+  return { day, like, comment, follow, boost, view, bio, seen, note };
 }
 
 module.exports = { create, sceneOf, FITS, kindOf, trendOf, pushOf, TAGS, TREND, CAPTIONS, COMMENTS };

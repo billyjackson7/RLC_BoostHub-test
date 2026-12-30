@@ -650,7 +650,11 @@ module.exports = function activate(ctx) {
     let told = false;
     let missed = false;
     let held = false;
+    let worked = 0;
     const show = () => {
+      // it worked, and once more in case Rocket League took it back: enough. Whoever goes back into the game stays there
+      // (jalon: pulled out of the game again and again, up to four times in ten seconds)
+      if (worked >= 2) return;
       const st = ctx.game.state();
       // a new match was started in the meantime: Rocket League is where the player wants to be
       if (!st || st.pendingMatch != null) return;
@@ -681,7 +685,7 @@ module.exports = function activate(ctx) {
       module.exports.focusWindow(h, (/** @type {string} */ res) => {
         const now = ctx.game.state();
         if (!now || now.pendingMatch != null) return;
-        if (res === "ok") focusHubPage();
+        if (res === "ok") worked++, focusHubPage();
         if (res === "ok" && !told) {
           told = true;
           ctx.log.info("series over: the hub comes to the front");
@@ -1505,12 +1509,15 @@ function focusBy(find, done, check = []) {
     "[DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);",
     "[DllImport(\"user32.dll\")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);",
     "[DllImport(\"user32.dll\")] public static extern bool IsWindow(System.IntPtr h);",
+    "[DllImport(\"user32.dll\")] public static extern short GetAsyncKeyState(int k);",
     "\"@",
     find[find.length - 1],
     ...check,
     // already in front: nothing to do, and above all no key press (it could start a held kickoff)
     "if ([RlcCore.Win]::GetForegroundWindow() -eq $h) { \"ok\"; exit }",
     "if ([RlcCore.Win]::IsIconic($h)) { [void][RlcCore.Win]::ShowWindowAsync($h, 9) }",
+    // Tab is held (the scoreboard): with our Alt it would be Alt+Tab, and out of the game. The next try comes later
+    "if ([RlcCore.Win]::GetAsyncKeyState(9) -lt 0) { \"tab\"; exit }",
     // a released Alt key lets Windows accept the focus change even when the hub lost the foreground meanwhile
     "[RlcCore.Win]::keybd_event(0x12, 0, 0, [System.UIntPtr]::Zero); [RlcCore.Win]::keybd_event(0x12, 0, 2, [System.UIntPtr]::Zero)",
     "if ([RlcCore.Win]::SetForegroundWindow($h)) { \"ok\" } else { \"fail\" }",

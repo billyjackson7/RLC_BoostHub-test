@@ -1,0 +1,55 @@
+{
+  "id": "boosting",
+  "name": "Boosting",
+  "title": { "de": "Boosting", "en": "Boosting" },
+  "version": "1.0.0",
+  "description": {
+    "de": "Fremde bieten dir in Discord Geld, wenn du ihr Konto auf einen höheren Rang spielst. Nimm an, wechsle das Konto, spiel darauf Ranked und lass dich nicht erwischen. Nur mit Karriere-Geld.",
+    "en": "Strangers in Discord offer you money for playing their account up to a higher rank. Accept, switch the account, play ranked on it and do not get caught. Career money only."
+  },
+  "features": [
+    { "de": "Anfragen in Discord: Rang, Preis und Frist stehen drin. Annehmen, verhandeln oder die Hälfte vorab verlangen", "en": "Requests in Discord with the rank, the price and the deadline. Accept, haggle or ask for half up front" },
+    { "de": "Konto wechseln und echte Ranked-Matches darauf spielen: Deine eigene MMR bleibt, wie sie ist", "en": "Switch the account and play real ranked matches on it: your own MMR stays as it is" },
+    { "de": "Wer zu schnell steigt, fällt auf: Das Konto wird gesperrt, und du bekommst eine Ranked-Sperre", "en": "Whoever climbs too fast gets noticed: the account is banned, and so are you from ranked" },
+    { "de": "Mit gutem Ruf kommen mehr Kunden, höhere Ränge und bessere Preise", "en": "A good name brings more clients, higher ranks and better prices" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["boosting"],
+  "dependsOn": { "ranked": ">=0.1.0", "career-events": "^1.0.0" },
+  "careers": ["player"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "offers",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "label": { "de": "Boosting-Anfragen", "en": "Boosting requests" },
+      "description": { "de": "Wie oft dir jemand Geld bietet, damit du sein Konto hochspielst.", "en": "How often somebody offers you money for playing their account up." },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    },
+    {
+      "key": "risk",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "label": { "de": "Gefahr, erwischt zu werden", "en": "Danger of being caught" },
+      "description": { "de": "Wie schnell ein fremdes Konto auffällt, wenn du darauf gewinnst.", "en": "How fast somebody else's account gets noticed when you win on it." },
+      "options": [
+        { "value": "low", "label": { "de": "Klein", "en": "Small" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "high", "label": { "de": "Gross", "en": "Big" } }
+      ]
+    }
+  ]
+}

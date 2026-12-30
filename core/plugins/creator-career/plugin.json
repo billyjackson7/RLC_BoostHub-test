@@ -2,7 +2,7 @@
   "id": "creator-career",
   "name": "Creator-Karriere",
   "title": { "de": "Creator-Karriere", "en": "Creator career" },
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": {
     "de": "Aus deinen Matches werden Clips: poste sie auf BoosTok, YouTube Shorts und Y, mach Montagen, erreiche Wochenziele und Meilensteine und nimm Werbedeals an.",
     "en": "Your matches become clips: post them on BoosTok, YouTube Shorts and Y, make montages, reach weekly goals and milestones and take brand deals."
@@ -23,6 +23,13 @@
   "dependsOn": { "creator-hub": ">=0.1.0" },
   "defaultEnabled": true,
   "settings": [
+    {
+      "key": "tiktok",
+      "type": "boolean",
+      "default": false,
+      "label": { "de": "Echte TikToks in BoosTok", "en": "Real TikToks in BoosTok" },
+      "description": { "de": "Mischt echte TikToks über Rocket League in deinen Feed, mit dem offiziellen Player von TikTok. TikTok sieht dann deine Internet-Adresse und kann Cookies setzen.", "en": "Mixes real TikToks about Rocket League into your feed, with TikTok's official player. TikTok then sees your internet address and may set cookies." }
+    },
     {
       "key": "deals",
       "type": "boolean",

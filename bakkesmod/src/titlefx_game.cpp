@@ -85,9 +85,72 @@ void RLCareerCore::clanHudName(void* row, bool plate) {
 		static const int col = gameWrapper->GetFNameIndexByString("PlayerName");
 		if (col <= 0) return;
 		sp.column = {col, 0};
+		if (!plate) nameTable_[0] = sp.table.index, nameTable_[1] = sp.table.number;
 		uobj::TempString text(fromUtf8(*want));
 		text.fill(sp.value);
+		ownName_ = true;
 		reflect_->call(store, "SetStringValue", &sp, sizeof sp);
+		ownName_ = false;
+	}
+}
+
+// Another plugin that writes names into the same rows fights with ours: both texts change places picture by picture, and
+// the eye (and a camera) sees them on top of each other (jalon). Every such write goes through the store's own function:
+// there the name becomes what the row is to show. The other one gets its text back afterwards, it may free it.
+void RLCareerCore::foreignName(void* params) {
+	nameParams_ = nullptr;
+	if (ownName_ || !params || boardNames_.empty() || !nameTable_[0]) return;
+	StrParams sp{};
+	if (!uobj::read(params, &sp, sizeof sp) || sp.table.index != nameTable_[0] || sp.table.number != nameTable_[1]) return;
+	static const int col = gameWrapper->GetFNameIndexByString("PlayerName");
+	if (col <= 0 || sp.column.index != col) return;
+	struct Text {
+		wchar_t* data;
+		int32_t count, max;
+	} was{};
+	std::memcpy(&was, sp.value, sizeof was);
+	if (!was.data || was.count <= 1 || was.count > 200) return;
+	std::wstring w(static_cast<size_t>(was.count - 1), 0);
+	if (!uobj::read(was.data, w.data(), w.size() * sizeof(wchar_t))) return;
+	const botnames::BoardName* b = botnames::boardName(boardNames_, toUtf8(w), clanNames_);
+	if (!b) return;
+	nameNow_ = fromUtf8(b->shown);
+	Text now{nameNow_.data(), static_cast<int32_t>(nameNow_.size() + 1), static_cast<int32_t>(nameNow_.size() + 1)};
+	std::memcpy(nameWas_, &was, sizeof was);
+	std::memcpy(static_cast<unsigned char*>(params) + offsetof(StrParams, value), &now, sizeof now);
+	nameParams_ = params;
+	nameHeld_++;
+	const int64_t t = nowMs();
+	if (scoreboardOpen_ && nameHeld_ > 40 && t - nameSaidAt_ > 60000) {
+		nameSaidAt_ = t;
+		logLine("scoreboard names: another plugin writes them too (\"" + toUtf8(w) + "\", " + std::to_string(nameHeld_) + " times so far): ours stay");
+	}
+}
+void RLCareerCore::foreignNameDone(void* params) {
+	if (nameParams_ && params == nameParams_) std::memcpy(static_cast<unsigned char*>(params) + offsetof(StrParams, value), nameWas_, sizeof nameWas_);
+	nameParams_ = nullptr;
+}
+
+// the tools' stand-in: plain names into the rows in every picture, as such a plugin does (command game-menu, test "names")
+void RLCareerCore::foreignNameTest() {
+	void* hud = nameTest_ && gameWrapper->IsInGame() && !gameWrapper->IsInOnlineGame() ? hudNow() : nullptr;
+	const int off = hud ? reflect_->property(hud, "PRIData") : -1;
+	TArrayRaw rows{};
+	if (off < 0 || !uobj::get(hud, off, &rows) || !rows.data || rows.count <= 0 || rows.count > 16) return;
+	for (int i = 0; i < rows.count; ++i) {
+		void* row = nullptr;
+		if (!uobj::read(rows.data + i, &row, sizeof row) || !row) continue;
+		void* shell = reflect_->object(row, "Shell");
+		void* store = shell ? reflect_->object(shell, "DataStore") : nullptr;
+		const int t = reflect_->property(row, "TableName"), r = reflect_->property(row, "RowIndex");
+		StrParams sp{};
+		if (!store || t < 0 || r < 0 || !uobj::get(row, t, &sp.table) || !uobj::get(row, r, &sp.row) || sp.row < 0) continue;
+		sp.column = {gameWrapper->GetFNameIndexByString("PlayerName"), 0};
+		uobj::TempString text(fromUtf8(reflect_->string(row, "PlayerName")));
+		text.fill(sp.value);
+		ownName_ = nameRaw_;
+		reflect_->call(store, "SetStringValue", &sp, sizeof sp);
+		ownName_ = false;
 	}
 }
 

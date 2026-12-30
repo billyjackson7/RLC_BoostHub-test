@@ -302,6 +302,8 @@ module.exports = function activate(/** @type {any} */ ctx) {
     return `${Number(d)} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m) - 1]} ${y}`;
   }
 
+  const TK = require("./tiktok");
+  const TT = TK.create(ctx);
   const BT = require("./boostok").create(ctx, { data, tr, days: daysBetween, playerOf, teamOf });
   // the channel for others: how big it is, and people who come from somewhere else (own-server: fan clips)
   ctx.services.provide("boostok", {
@@ -362,6 +364,19 @@ module.exports = function activate(/** @type {any} */ ctx) {
       take(state, d, out);
     }
     if (n.owner.kind === "player") safe("fatigue", () => ctx.career.nudge(playerOf(state, n.owner.id), { fatigue: platform === "montage" ? 3 : 0.6 }, "creator-career: edited a clip"), null);
+    // the same clip on the other apps too: it gets seen less there, everybody knows it already
+    if (platform === "tiktok")
+      for (const where of [...new Set(Array.isArray(p.also) ? p.also : [])]) {
+        if (where === "y") yPost(state, n, title);
+        else if (where === "shorts") {
+          d.seq += 1;
+          const again = C.makePost({ id: d.seq, platform: "shorts", date: state.currentDate, moments, title, followers: reachOf(n, d).youtube, fame: fameOf(state, n), postsToday: today.length + 1, edit: false, montage: null }, ctx.career.rand(`cc:post:${d.owner}:${state.currentDate}:${d.seq}`));
+          again.total = Math.round(again.total * 0.6);
+          d.posts.unshift(again);
+          d.posts.length = Math.min(d.posts.length, C.POSTS_KEPT);
+          take(state, d, again);
+        }
+      }
     did(state, x, platform === "montage" ? "videos" : "clips", 1);
     milestones(state, x);
     return { ok: true, title, said, post: out ? postOut(state, x, out) : null };
@@ -412,6 +427,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
       if (p.fate === "viral" && !p.told && p.age >= 1) {
         p.told = true;
         // everybody saw it: a drop for whoever has an inventory of their own, and the other channels feel it
+        if (p.platform === "tiktok") safe("inbox", () => BT.note(state, d, null, tr(L("«{t}» geht viral", "\"{t}\" is going viral"), { t: p.title }), "star"), null);
         safe("a drop for a viral clip", () => ctx.services.has("drops") && ctx.services.get("drops").give(state, "rare", "viral"), null);
         safe("a viral clip elsewhere", () => p.platform === "tiktok" && hub().add(state, { youtube: Math.round(d.tiktok.followers * 0.02) + 3, twitch: Math.round(d.tiktok.followers * 0.015) + 2 }), null);
         mail(state, L("Dein Clip geht viral", "Your clip is going viral"), L("«{title}» läuft gerade überall: schon {n} Aufrufe auf {where}.", '"{title}" is everywhere right now: {n} views on {where} already.'), { title: p.title, n: nice(p.views), where: C.PLATFORMS[/** @type {keyof typeof C.PLATFORMS} */ (p.platform)].name });
@@ -457,7 +473,8 @@ module.exports = function activate(/** @type {any} */ ctx) {
 
   const push = (/** @type {any} */ state) => safe("push", () => ctx.ui.push("changed", { moments: (store.get(state).moments || []).length }), null);
   const postOut = (/** @type {any} */ state, /** @type {any} */ x, /** @type {any} */ p) => ({
-    id: p.id, platform: p.platform, where: C.PLATFORMS[/** @type {keyof typeof C.PLATFORMS} */ (p.platform)].name, title: p.title, date: p.date, dateText: dateText(p.date), views: p.views, likes: p.likes, comments: p.comments, gained: p.gained, fate: p.age >= 1 ? p.fate : "normal", clip: p.clip, montage: p.montage, tag: p.tag || "", who: p.who || "", fresh: p.age < C.SHARE.length - 1,
+    id: p.id, platform: p.platform, where: C.PLATFORMS[/** @type {keyof typeof C.PLATFORMS} */ (p.platform)].name, title: p.title, date: p.date, dateText: dateText(p.date), views: p.views, likes: p.likes, comments: p.comments, gained: p.gained, fate: p.age >= 1 ? p.fate : "normal", clip: p.clip, film: filmOf(p.clip), montage: p.montage, tag: p.tag || "", who: p.who || "", fresh: p.age < C.SHARE.length - 1,
+    kind: p.kind || "goal",
     texts: C.commentsOf(p, german() ? "de" : "en", ctx.career.rand(`cc:comments:${p.id}`), x.n.owner.name),
   });
   function view() {
@@ -476,7 +493,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
       name: n.owner.name,
       reach: r,
       total: totalOf(r),
-      moments: d.moments.slice().sort((/** @type {any} */ a, /** @type {any} */ b) => C.KINDS[/** @type {keyof typeof C.KINDS} */ (b.kind)].q - C.KINDS[/** @type {keyof typeof C.KINDS} */ (a.kind)].q || b.id - a.id).map((/** @type {any} */ m) => ({ ...m, title: titleFor([m], "tiktok", ""), stars: Math.max(1, Math.round(C.qualityOf([m], today) * 5)), dateText: dateText(m.date), daysLeft: C.MOMENT_DAYS - daysBetween(m.date, today) })),
+      moments: d.moments.slice().sort((/** @type {any} */ a, /** @type {any} */ b) => C.KINDS[/** @type {keyof typeof C.KINDS} */ (b.kind)].q - C.KINDS[/** @type {keyof typeof C.KINDS} */ (a.kind)].q || b.id - a.id).map((/** @type {any} */ m) => ({ ...m, film: filmOf(m.clip), title: titleFor([m], "tiktok", ""), stars: Math.max(1, Math.round(C.qualityOf([m], today) * 5)), dateText: dateText(m.date), daysLeft: C.MOMENT_DAYS - daysBetween(m.date, today) })),
       posts: d.posts.map((/** @type {any} */ p) => postOut(state, x, p)),
       week: { goals: d.week.goals, done: d.week.done, paid: d.week.paid, daysLeft: Math.max(0, 7 - daysBetween(d.week.from, today)), streak: Number(d.streak) || 0 },
       deals: d.deals.filter((/** @type {any} */ y) => y.status === "offer" || y.status === "open").map((/** @type {any} */ y) => ({ ...y, untilText: dateText(y.status === "open" ? y.due : y.until) })),
@@ -488,13 +505,30 @@ module.exports = function activate(/** @type {any} */ ctx) {
       rules: { montageMin: C.MONTAGE_MIN, montageMax: C.MONTAGE_MAX, perDay: C.PER_DAY },
       postsToday: d.posts.filter((/** @type {any} */ p) => p.date === today).length,
       tasks: C.TASKS,
-      boostok: safe("boostok", () => BT.view(state, x), null),
+      boostok: safe("boostok", () => ({ ...BT.view(state, x), tiktok: TT.view() }), null),
     };
   }
+  /** a recorded clip of Rocket League as the window can play it, or null */
+  const filmOf = (/** @type {any} */ id) => {
+    const svc = id && ctx.services.has("clips") ? ctx.services.get("clips") : null;
+    const c = svc && typeof svc.info === "function" ? safe("film", () => svc.info(id), null) : null;
+    return c ? { parts: c.parts, thumb: c.thumb } : null;
+  };
+  ctx.actions.register("tiktok", (/** @type {any} */ q) => {
+    if (q && typeof q.on === "boolean") return { ok: TT.set(q.on) };
+    if (q && q.hide) return { ok: TT.hide(q.hide) };
+    if (q && q.link) return TT.add(q.link) ? { ok: true, text: tr(L("Steht jetzt in deinem Feed", "It is in your feed now")) } : fail(L("Das ist kein Link zu einem TikTok-Video.", "That is no link to a TikTok video."));
+    if (q && TK.isId(q.open)) {
+      const e = safe("electron", () => require("electron"), null);
+      if (e && e.shell) void e.shell.openExternal(`https://www.tiktok.com/@${/^[\w.]+$/.test(q.by || "") ? q.by : "_"}/video/${q.open}`);
+      return { ok: true };
+    }
+    return ERR();
+  }, { duringMatch: true });
   const ERR = () => fail(L("Das hat nicht geklappt.", "That did not work."));
   ctx.actions.register("view", () => safe("view", view, { ok: false }));
   ctx.actions.register("post", (/** @type {any} */ p) => safe("post", () => post(ctx.game.state(), p || {}), ERR()), { saves: true });
-  for (const name of /** @type {const} */ (["like", "comment", "follow", "bio"]))
+  for (const name of /** @type {const} */ (["like", "comment", "follow", "bio", "seen"]))
     ctx.actions.register(name, (/** @type {any} */ q) => safe(name, () => {
       const state = ctx.game.state();
       const x = data(state);

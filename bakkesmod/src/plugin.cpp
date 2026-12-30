@@ -163,6 +163,7 @@ void RLCareerCore::onLoad() {
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		chatFrame(now);
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
+		if (nameTest_) foreignNameTest();
 		if (lookWorn()) {  // a look's parts and colours stay on the car (live.cpp)
 			if (keepNow_) keepLook();
 			tintCar();
@@ -284,12 +285,16 @@ void RLCareerCore::onLoad() {
 			perf::Scope t(perf::Names);
 			clanHudName(reinterpret_cast<void*>(caller.memory_address), false);
 		});
+	// another plugin that writes names into the scoreboard's rows: ours go in instead (titlefx_game.cpp)
+	gameWrapper->HookEventWithCaller<ActorWrapper>("Function ProjectX.GFxDataStore_X.SetStringValue", [this](ActorWrapper, void* params, std::string) { foreignName(params); });
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function ProjectX.GFxDataStore_X.SetStringValue", [this](ActorWrapper, void* params, std::string) { foreignNameDone(params); });
 	gameWrapper->HookEventPost("Function TAGame.GFxHUD_TA.UpdatePRIData", [this](std::string) {
 		if (boardNamed()) {
 			perf::Scope t(perf::Names);
 			if (scoreboardOpen_) refreshClanHud();
 		}
 	});
+	anthemHooks();
 	botChatHooks();  // the bots' chat lines in their team's colour (botchat_game.cpp)
 	// the item database is ready a moment after the game starts
 	gameWrapper->SetTimeout([this](GameWrapper*) {
@@ -308,6 +313,7 @@ void RLCareerCore::onUnload() {
 	ingameUnload();  // Rocket League's own interface: back
 	clearForfeit("plugin unloaded");
 	clearKickoffHold("plugin unloaded");  // a held kickoff: the game runs again
+	anthemDrop();                         // the song after a goal: out of Rocket League's sound system
 	crowdGiveBack();                      // the crowd as loud as the player set it
 	endMatchBinds("plugin unloaded");     // the keys we changed for a match: back
 	if (scorebugHidden_) hubScorebug(false);  // the hub's score line: back
@@ -447,6 +453,7 @@ void RLCareerCore::tick() {
 	step("bindsTick"), bindsTick();
 	step("matchLengthTick"), matchLengthTick();
 	step("crowdTick"), crowdTick(now);
+	step("anthemTick"), anthemTick();
 	step("rumbleTick"), rumbleTick(now);
 	step("careerNameTick"), careerNameTick(now);
 	step("overtimeTick"), overtimeTick(now);
@@ -648,6 +655,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBoard(c);
 	} else if (cmd == "match-length") {
 		handleMatchLength(c);
+	} else if (cmd == "goal-music") {
+		handleGoalMusic(c);
 	} else if (cmd == "crowd") {
 		handleCrowd(c);
 	} else if (cmd == "rumble-items") {
@@ -684,6 +693,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBoardNames(c);
 	} else if (cmd == "hub-pictures") {
 		handleHubPictures();
+	} else if (cmd == "profile-pictures") {
+		handleProfilePictures(c);
 	} else if (cmd == "bot-names") {
 		handleBotNames(c);
 	} else if (cmd == "training") {

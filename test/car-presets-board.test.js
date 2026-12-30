@@ -224,6 +224,7 @@ test("board: a ranked match shows your rank with its division and the rank emble
 
 test("bot names per side: the user's mates and the other club's line-up, as the game names its bots", () => {
   assert.ok(link.COMMANDS.includes("bot-names"));
+  assert.ok(link.COMMANDS.includes("profile-pictures"));
   const st = {
     userPlayerId: 1,
     userTeamId: 10,
@@ -404,4 +405,33 @@ test("matches without one of the game's events: their own competition's name, a 
   };
   const events = st.fixtures.map((f) => board.profile(st, f.id, { setting: "auto", lang: "en" }).event);
   assert.deepEqual(events, ["RLCS", "Esports World Cup", "Garage Cup", "World Cup 2026", "1v1 Open Europe", undefined, undefined]);
+});
+
+test("a board of its own for every competition, when it is switched on (slipz, Kill-You)", () => {
+  const st = {
+    ...state,
+    events: [{ id: 1, kind: "open" }, { id: 2, kind: "worlds" }, { id: 3, kind: "cup" }],
+    fixtures: [
+      { id: 1, eventId: 1 }, { id: 2, eventId: 2 }, { id: 3, eventId: 3 }, { id: 4, homeId: 10, awayId: 13 }, { id: 5, rlcEvent: { owner: "ewc" } }, { id: 6, rlcEvent: { owner: "tournaments" } }, { id: 7, wcId: 1 },
+      { id: 8, rlcSixMans: {} }, { id: 9, kickoff: true, rlcRanked: {} }, { id: 10, rlcRoadCup: { tier: "S", official: true } }, { id: 11, rlcRoadCup: { ewc: true, official: true } }, { id: 12, rlcRoadCup: { tier: "G" } }, { id: 13, kickoff: true }, { id: 14, duelId: 3 },
+    ],
+  };
+  assert.deepEqual(st.fixtures.map((f) => board.modeOf(st, f.id)), ["rlcs", "rlcs", "cups", "rlcs", "ewc", "cups", "cups", "sixmans", "ranked", "rlcs", "ewc", "cups", "other", "rlcs"]);
+  assert.equal(board.modeOf(st, 99), "other");
+  const def = Object.fromEntries(require("../core/plugins/car-presets/plugin.json").settings.map((x) => [x.key, x]));
+  const get = (more) => (k) => (k in more ? more[k] : def[k].default);
+  for (const [mode, key] of Object.entries(board.MODES)) {
+    assert.ok(board.DESIGNS.includes(def[key].default), key);
+    assert.deepEqual(def[key].showIf, { key: board.PER });
+    assert.equal(board.settingFor(get({}), mode), "ivory", "off: one board everywhere, as before");
+    assert.equal(board.settingFor(get({ [board.PER]: true }), mode), def[key].default);
+  }
+  assert.equal(def.scoreboardRlcs.default, "hub", "the RLCS keep RL Career's own line");
+  // the hub's line stays for the RLCS and goes for a cup
+  const on = get({ [board.PER]: true });
+  assert.equal(board.profile(st, 4, { setting: board.settingFor(on, board.modeOf(st, 4)) }).hubLine, true);
+  assert.equal(board.profile(st, 9, { setting: board.settingFor(on, "ranked") }).hubLine, false);
+  // a friend's hub hears what kind of match it is
+  const { clean } = require("../core/plugins/coop/party");
+  assert.equal(clean("match:board", { match: "m1", board: { blue: { name: "A" } }, kind: "ewc" }).kind, "ewc");
 });

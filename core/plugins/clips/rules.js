@@ -19,11 +19,13 @@ const kindOf = (type) => (type === "goal" ? "goal" : type === "save" || type ===
 
 /**
  * Does this event become a clip? which: "mine" (the user's own plays), "team" (his team's), "all" (goals against too).
+ * kinds: "all", or only "goals", only "saves", or "both" of them (slipz).
  * @returns {{ kind: string, before: number, after: number, q: number } | null}
  */
-function wanted(ev, which, isMine) {
+const ONLY = { goals: ["goal"], saves: ["save"], both: ["goal", "save"] };
+function wanted(ev, which, isMine, kinds) {
   const kind = kindOf(ev && ev.type);
-  if (!kind) return null;
+  if (!kind || (ONLY[kinds] && !ONLY[kinds].includes(kind))) return null;
   if (which === "mine" ? !(ev.my && isMine(ev.player, ev.you)) : which === "team" ? !ev.my : false) return null;
   // ordinary saves and demolitions only of one's own: there are many of them
   if (ev.type !== "goal" && ev.type !== "epic-save" && !(ev.my && isMine(ev.player, ev.you))) return null;
@@ -90,7 +92,7 @@ function montageQuality(o, pc) {
   const auto = qualityFor("auto", pc);
   const size = SIZES[o && o.size] ? Number(o.size) : auto.h;
   const fps = RATES.includes(Number(o && o.fps)) ? Number(o.fps) : auto.fps;
-  const [w, h] = SIZES[size];
+  const [w, h] = o && o.format === "tall" ? SIZES[size].slice().reverse() : SIZES[size];
   // more picture, more data: about 0.1 bit per pixel and picture, between 6 and 60 Mbit
   const mbit = Math.round(Math.min(60, Math.max(6, (w * h * fps * 0.1) / 1e6)));
   return { size, w, h, fps, mbit };
@@ -98,7 +100,7 @@ function montageQuality(o, pc) {
 
 // ------------------------------------------------------------------ montages
 
-const MONTAGE = { min: 2, max: 12, titleS: 2.6, endS: 2.2, slow: 0.4, slowFrom: 0.7, slowTo: 0.5, fade: 0.35 };
+const MONTAGE = { min: 2, max: 30, titleS: 2.6, endS: 2.2, slow: 0.4, slowFrom: 0.7, slowTo: 0.5, fade: 0.35 };
 /** the clips a montage picks by itself: the best, not only goals, in the order they happened */
 function pickBest(clips, n = 6) {
   const count = {};
@@ -152,6 +154,6 @@ function fileName(title) {
   return !s || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s) ? "Montage" : s;
 }
 
-const isId = (x) => typeof x === "string" && /^[a-z0-9]{6,32}$/.test(x);
+const isId = (/** @type {any} */ x) => typeof x === "string" && /^[a-z0-9]{6,32}$/.test(x);
 
 module.exports = { WINDOW, JOIN_S, NAMES, kindOf, wanted, join, cut, QUALITY, qualityFor, SIZES, RATES, montageQuality, MONTAGE, pickBest, lengthOf, montageLength, tooMany, fileName, isId, L };

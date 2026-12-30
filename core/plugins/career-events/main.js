@@ -198,11 +198,11 @@ module.exports = function activate(/** @type {any} */ ctx) {
   }
 
   /** the boosting came out */
-  function caught(/** @type {any} */ s, /** @type {any} */ d) {
+  function caught(/** @type {any} */ s, /** @type {any} */ d, days = BAN_DAYS) {
     if (!ctx.career.isPlayer(s)) return;
     const x = tools(s, d, `caught:${s.currentDate}`);
     const me = x.player();
-    d.ban = { until: x.plus(BAN_DAYS) };
+    d.ban = { until: x.plus(days) };
     const lost = Math.round(x.fans() * 0.04);
     me.followers = Math.max(0, x.fans() - lost);
     x.me({ mind: -7 }, "banned");
@@ -256,7 +256,9 @@ module.exports = function activate(/** @type {any} */ ctx) {
     const rand = ctx.career.rand(`career-events:day:${today}`);
     if (rand() >= (OFTEN[often(s)] || OFTEN.normal)[1]) return;
     const before = d.list.slice(0, 2).map((/** @type {any} */ y) => y.kind);
-    const kinds = Object.keys(EVENTS).filter((k) => EVENTS[k].weight > 0 && !before.includes(k) && EVENTS[k].who.includes(ctx.career.isPlayer(s) ? "player" : "manager"));
+    // (with the plugin "boosting" these offers come in Discord, with a whole job behind them)
+    const boosting = ctx.services.has("boosting") ? ctx.services.get("boosting") : null;
+    const kinds = Object.keys(EVENTS).filter((k) => EVENTS[k].weight > 0 && !(k === "boost" && boosting && boosting.active(s)) && !before.includes(k) && EVENTS[k].who.includes(ctx.career.isPlayer(s) ? "player" : "manager"));
     // the drawn one may have no reason today: then the next
     for (const k of kinds.map((id) => ({ id, r: Math.pow(rand(), 1 / EVENTS[id].weight) })).sort((a, b) => b.r - a.r).map((y) => y.id))
       if (begin(s, d, k)) return void (d.next = plus(today, (OFTEN[often(s)] || OFTEN.normal)[0]));
@@ -349,5 +351,5 @@ module.exports = function activate(/** @type {any} */ ctx) {
   });
   ctx.actions.register("view", () => view(ctx.game.state()), { duringMatch: true });
   ctx.actions.register("choose", (/** @type {any} */ q) => choose(ctx.game.state(), { id: q && q.id, choice: q && q.choice }), { saves: true });
-  ctx.services.provide("career-events", { rankedBlock, view, begin: (/** @type {any} */ s, /** @type {string} */ kind, /** @type {any} */ data) => (boxOf(s) ? begin(s, boxOf(s), kind, data) : null) });
+  ctx.services.provide("career-events", { rankedBlock, ban: (/** @type {any} */ s, /** @type {number} */ days) => boxOf(s) && caught(s, boxOf(s), days), view, begin: (/** @type {any} */ s, /** @type {string} */ kind, /** @type {any} */ data) => (boxOf(s) ? begin(s, boxOf(s), kind, data) : null) });
 };

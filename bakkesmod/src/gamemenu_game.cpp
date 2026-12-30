@@ -128,6 +128,15 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 			void* hud = hudNow();
 			const bool ok = hud && reflect_->call(hud, "OpenMidgameMenu", none, sizeof none);
 			logLine(std::string("game menu test: pause ") + (ok ? "opened" : !hud ? "not opened (no HUD yet)" : "not opened (the HUD " + reflect_->className(hud) + (reflect_->function(hud, "OpenMidgameMenu") ? " refused OpenMidgameMenu)" : " has no OpenMidgameMenu)")));
+		} else if (test == "board" || test == "board-off") {
+			// Rocket League's own scoreboard, as with Tab held
+			uint8_t none[64] = {};
+			void* hud = hudNow();
+			const bool ok = hud && reflect_->call(hud, test == "board" ? "OpenScoreboard" : "CloseScoreboard", none, sizeof none);
+			logLine("game menu test: " + test + (ok ? " done" : " not possible"));
+		} else if (test == "names" || test == "names-raw" || test == "names-off") {
+			nameTest_ = test != "names-off", nameRaw_ = test == "names-raw";
+			logLine("game menu test: " + test);
 		} else if (test == "end") {
 			ServerWrapper sw = gameWrapper->GetGameEventAsServer();
 			if (!sw.IsNull()) sw.SetGameTimeRemaining(3.f), sw.SetSecondsRemaining(3);

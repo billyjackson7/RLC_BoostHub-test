@@ -317,7 +317,7 @@ function clean(type, body) {
       });
       // everybody with their MMR, for the Tab scoreboard (an older host sends none)
       const people = (Array.isArray(b.people) ? b.people : []).slice(0, 8).map((x) => obj(x)).filter((x) => x && str(x.name, 48)).map((x) => ({ name: str(x.name, 48), show: str(x.show, 64), mmr: int(x.mmr, 0, 9999, 0), i: int(x.i, -1, 63, -1) }));
-      return { match: str(b.match, 24), board, logos, people };
+      return { match: str(b.match, 24), board, logos, people, kind: str(b.kind, 12) };
     }
     case "q:enter":
       // the friend searches ranked on their own in the host's career (the shared queue): the mode, their game
