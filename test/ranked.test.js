@@ -4222,3 +4222,30 @@ test("boosting: the rules", () => {
   assert.ok(M.danger(90, "normal", 0) > 0.1 && M.danger(90, "high", 2) > M.danger(90, "low", 0));
   assert.deepEqual([0, 1, 2, 9].map(M.banDays), [7, 14, 30, 30]);
 });
+
+test("ranked: a club's match gives Rocket League the pictures under the names it shows (issue 210)", async () => {
+  const game = fakeGame(playerCareer());
+  const bm = tempDir("rlc-faces-");
+  const dir = path.join(bm, "data", "rlcareermode", "photos");
+  fs.mkdirSync(dir, { recursive: true });
+  game.sandbox.__dir = (n) => path.join(bm, "data", "rlcareermode", n);
+  game.run("bmRoot = __v", bm);
+  game.run("var bmDataFile = (n) => __dir(n); 1");
+  const { kernel } = boot(game, { placements: 1 });
+  const state = game.state();
+  const team = state.teams.find((t) => t.id === state.userTeamId);
+  const mate = state.players.find((p) => team.playerIds.includes(p.id) && p.id !== state.userPlayerId);
+  mate.name = "Aztrø";
+  fs.writeFileSync(path.join(dir, "aztr.png"), "face");
+  const fx = { id: 990001, homeId: team.id, awayId: state.teams.find((t) => t.id !== team.id).id, date: state.currentDate, played: false };
+  state.fixtures.push(fx);
+  const files = () => fs.readdirSync(dir).filter((n) => /^aztr/.test(n)).sort();
+  kernel.events.emit("game:match-starting", { state, args: [fx.id] });
+  assert.deepEqual(files(), ["aztr.png", "aztro.png"]);
+  assert.equal(fs.readFileSync(path.join(dir, "aztro.png"), "utf8"), "face");
+  // no pictures wanted, or a match without him: only what was there
+  kernel.settings.set("ranked", "pictures", false);
+  kernel.events.emit("game:match-starting", { state, args: [fx.id] });
+  assert.deepEqual(files(), ["aztr.png"]);
+  kernel.stop();
+});
