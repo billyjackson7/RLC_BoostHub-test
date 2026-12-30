@@ -37,6 +37,7 @@
 #include "binds.h"
 #include "owner.h"
 #include "photos.h"
+#include "anthem.h"
 #include "json.h"
 #include "loadout_code.h"
 #include "local-portrait.h"
