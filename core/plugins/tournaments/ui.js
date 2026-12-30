@@ -2474,6 +2474,8 @@ module.exports = function activate(ctx) {
   // another button and without scrolling; up and down move on as usual (steps above, "Next" below)
   if (typeof ui.onAction === "function") {
     ui.onAction((action) => {
+      // the formats are a page inside the calendar's: back leaves them first, one step at a time
+      if (action === "back" && ui.page === SEASON_PAGE && formatsUi && formatsUi.on()) return formatsUi.close(), true;
       if ((action !== "left" && action !== "right") || mode !== "wizard" || ui.page !== PAGE || !car.root || !car.root.isConnected) return false;
       const cur = ctx.focus && ctx.focus.current;
       const key = cur && cur.getAttribute ? String(cur.getAttribute("data-focus-key") || "") : "";
