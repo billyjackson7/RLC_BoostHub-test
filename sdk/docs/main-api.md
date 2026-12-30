@@ -45,6 +45,7 @@ ctx.events.emit("my-plugin:goal", { goal: 10 });   // your own: prefix with your
 | `game:match-starting` | `{ state, args }` | a match is about to be played in Rocket League |
 | `game:match-finished` | `{ state, ok, result }` / `{ state, ok: false, error }` | the match is over |
 | `game:snapshot` | `{ state, snapshot, core }` | the game sends its state to the window (prefer `ctx.ui.snapshot`) |
+| `action:done` | `{ plugin, action, payload, result }` | an action of a plugin worked: something was bought, opened, put on |
 | `career:condition` | `{ playerId, before, after, why, by }` | a player's condition changed (`ctx.career.nudge`) |
 | `career:relation` | `{ from, to, before, after, why, by }` | an opinion changed (`ctx.career.relate`) |
 | `career:remember` | the timeline entry | something was written into the career memory |

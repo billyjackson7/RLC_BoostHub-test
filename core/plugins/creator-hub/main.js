@@ -9,6 +9,7 @@ const W = require("./world");
 const S = require("./streams");
 const AI = require("./chat-ai");
 const LIFE = require("./life");
+const CH = require("./channel");
 const LT = require("./life-texts");
 const PICS = require("./pics");
 const PR = require("./pr");
@@ -788,6 +789,11 @@ module.exports = function activate(ctx) {
       name: () => (live() || { me: { name: "" } }).me.name,
       viewers: () => (live() || { s: { viewers: 0 } }).s.viewers,
       level: () => String(setting("streamEvents") || "normal"),
+      status: () => {
+        const x = live();
+        return x ? CH.levelOf(channels(x.st).twitch) : "new";
+      },
+      plays: () => (live() || { me: { kind: "" } }).me.kind === "player",
       emotes: () => setting("chatEmotes") !== false,
       cast: () => c.cast || [],
       used: c.used,
@@ -807,7 +813,7 @@ module.exports = function activate(ctx) {
         if (!x) return;
         const t = channels(x.st).twitch;
         const follows = Math.max(0, Math.round(Number(g.follows) || 0));
-        const subs = Math.max(0, Math.round(Number(g.subs) || 0));
+        const subs = CH.levelOf(t) === "new" ? 0 : Math.max(0, Math.round(Number(g.subs) || 0));
         t.followers = (Number(t.followers) || 0) + follows;
         t.subs = (Number(t.subs) || 0) + subs;
         x.s.follows += follows;
@@ -913,15 +919,41 @@ module.exports = function activate(ctx) {
   /** the channel's regulars: the same people every stream (seeded by the channel's owner), more on a bigger channel */
   function castOf(state, me, stream) {
     const c = chatOf(stream);
-    if (!c.cast) c.cast = S.regulars(ctx.career.rand(`tw:regulars:${me.kind}:${me.id}`), Number(channels(state).twitch.followers) || 0);
+    if (!c.cast) {
+      const tw = channels(state).twitch;
+      const followers = Number(tw.followers) || 0;
+      c.cast = CH.staff(S.regulars(ctx.career.rand(`tw:regulars:${me.kind}:${me.id}`), followers), { followers, level: CH.levelOf(tw), folk: tw.folk });
+    }
     return c.cast;
+  }
+  /** the channel got bigger while live: a new level, new regulars, a new mod */
+  function grow(state, me, stream) {
+    const tw = channels(state).twitch;
+    const c = chatOf(stream);
+    const up = CH.rise(tw);
+    const size = `${CH.regularsFor(tw.followers)}:${CH.modsFor(tw.followers)}:${tw.status}`;
+    if (c.size === size) return;
+    const first = !c.size;
+    c.size = size;
+    if (first && !up) return;
+    const before = new Set((c.cast || []).filter((x) => x.role === "mod").map((x) => x.name));
+    c.cast = null;
+    const life = lifeOf(state, stream);
+    const cast = castOf(state, me, stream);
+    if (up) {
+      life.grew(up);
+      log.info(`the Twitch channel is ${up} now`);
+    }
+    for (const x of cast) if (x.role === "mod" && !before.has(x.name)) life.grew("newMod", { who: x.name });
   }
   let randSeq = 0;
   const randFor = (stream, what) => ctx.career.rand(`tw:${stream.id}:${what}:${++randSeq}`);
   function say(stream, line) {
     const c = chatOf(stream);
     c.seq += 1;
-    c.lines.push({ id: c.seq, ...line });
+    // (no sub badges on a channel that has no subs yet)
+    const badges = line.badges && line.badges.length && CH.levelOf(channels(ctx.game.state()).twitch) === "new" ? line.badges.filter((b) => b !== "sub" && b !== "vip") : line.badges;
+    c.lines.push({ id: c.seq, ...line, ...(badges ? { badges } : null) });
     if (c.lines.length > CHAT_KEPT) c.lines.splice(0, c.lines.length - CHAT_KEPT);
   }
   const sys = (stream, text, kind) => say(stream, { name: "", text, kind: kind || "system" });
@@ -1019,6 +1051,7 @@ module.exports = function activate(ctx) {
     if (trigger === "idle" && !smart.length && c.rl && !c.rl.ended && rand() < 0.85 && life.chatter(c.rl.my, c.rl.their, c.rl.vars)) return;
     const lines = smart.length ? smart : S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: c.recent, used: c.used, cast: castOf(state, me, stream).filter((x) => x.name !== life.muted()), visitors: c.visitors, stakes, emotes: setting("chatEmotes", state) !== false }, rand);
     for (const l of lines) say(stream, l);
+    grow(state, me, stream);
     queueWave(state, me, stream, trigger, opts);
     if (!QUIET.has(trigger)) {
       stream.viewers = S.moveViewers(stream.viewers, trigger, rand, stream.floor);
@@ -1227,6 +1260,7 @@ module.exports = function activate(ctx) {
   /** new followers and subs: on the channel at once, a few named in the chat */
   function grant(state, stream, g, rand) {
     const tw = channels(state).twitch;
+    if (CH.levelOf(tw) === "new") g = { ...g, subs: 0 };
     tw.followers = (Number(tw.followers) || 0) + g.follows;
     tw.subs = (Number(tw.subs) || 0) + g.subs;
     stream.follows += g.follows;
@@ -1515,6 +1549,11 @@ module.exports = function activate(ctx) {
       ai: aiMode(state),
       bits: Math.round(Number(stream.bits) || 0),
       ...(c.life ? c.life.view() : null),
+      level: CH.levelOf(channels(state).twitch),
+      way: CH.next(channels(state).twitch),
+      goal: CH.goalOf(channels(state).twitch.followers),
+      people: c.life ? c.life.people() : [],
+      bets: LT.BETS.filter((b) => !b.self || (owner(state) || {}).kind === "player").map((b) => ({ id: b.id, text: X.fill(deEn(b.de, b.en), { name: (owner(state) || { name: "" }).name }) })),
       quick: LT.QUICK.map((x) => ({ id: x.id, text: deEn(x.de, x.en) })),
       seq: c.seq,
     };
@@ -1557,6 +1596,7 @@ module.exports = function activate(ctx) {
     }
     const rl = c.rl;
     const score = `${my}:${their}`;
+    if (rl.first == null && (my > 0) !== (their > 0)) rl.first = my > 0;
     // the goals since the last word, one by one (ours first, then theirs: a word comes on every change)
     for (let m = rl.my + 1; m <= my; m++) {
       // an overtime goal ends it: a goal that only levels the score came before overtime
@@ -1578,7 +1618,7 @@ module.exports = function activate(ctx) {
       stream.games += 1;
       if (my > their) stream.wins += 1;
       moment(state, me, stream, S.resultTrigger(my, their), { ...rl.vars, score });
-      lifeOf(state, stream).end({ my, their, forfeit: rl.gaveUp });
+      lifeOf(state, stream).end({ my, their, forfeit: rl.gaveUp, ot: rl.ot, first: rl.first });
       // a series: the games already in the fixture and this one
       if (f && Number(f.bestOf) > 1) {
         const home = f.homeId === me.teamId;
@@ -1853,6 +1893,8 @@ module.exports = function activate(ctx) {
           const x = alive();
           if (!x) return ERR(tr("Du bist gerade nicht live.", "You are not live right now."));
           const what = p && p.what;
+          if (CH.levelOf(channels(x.state).twitch) === "new") return ERR(tr("Das gibt es auf Twitch erst ab Affiliate: 50 Follower und 3 Streams.", "Twitch opens that with Affiliate: 50 followers and 3 streams."));
+          if (what === "bet" && !x.life.bet(String((p && p.id) || ""))) return ERR(tr("Gerade läuft schon eine Wette, oder das Match ist schon zu weit.", "A prediction is running already, or the match is too far in."));
           if (what === "poll" && !x.life.poll()) return ERR(tr("Gerade läuft schon eine Umfrage, oder es schauen zu wenige zu.", "A poll is running already, or too few are watching."));
           if (what === "ask" && !x.life.ask()) return ERR(tr("Wünsche gibt es nur in einem laufenden Match.", "Wishes only come while a match runs."));
           pushOverlay(true);
@@ -1978,6 +2020,9 @@ module.exports = function activate(ctx) {
     return {
       followers: Number(tw.followers) || 0,
       subs: Number(tw.subs) || 0,
+      level: CH.levelOf(tw),
+      way: CH.next(tw),
+      mods: CH.modsFor(tw.followers),
       streams: Number(tw.count) || 0,
       earned: Number(tw.earned) || 0,
       unpaid: Math.round((Number(tw.subs) || 0) * S.SUB_DOLLARS + (Number(tw.unpaid) || 0)),

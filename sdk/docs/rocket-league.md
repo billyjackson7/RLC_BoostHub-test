@@ -57,7 +57,10 @@ the bottom right and the chat at the top left already.
 | `clock` | `left` | 60 and 30 seconds are left |
 | `overtime` | | |
 | `end` | `ot`, `score` | the match is over |
-| `*` | `type` and the above | every one of them |
+| `aerial`, `air-dribble`, `flip-reset`, `post` | `practice` | your player's car, in the hub's matches and in free play (`practice`) |
+| `big-shot` | `kph`, `practice` | your player hit the ball harder than 100 km/h |
+| `demoed`, `round` | | your player was blown up; the ball is in play again after a goal |
+| `*` | `type` and the above | every moment of the match, without the player's own moves (`aerial` to `round`) |
 | `report` | `score`, `players` (score, goals, assists, saves, shots), `goals`, `heat` | the numbers at the end of a match |
 
 `score` is `[yours, theirs]`. The moments come from the hub's own matches (offline). The career is locked while a match

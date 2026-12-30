@@ -11,6 +11,9 @@ const LT = require("../core/plugins/creator-hub/life-texts");
 const T = require("../core/plugins/creator-hub/texts");
 const P = require("../core/plugins/creator-hub/pics");
 
+const CH = require("../core/plugins/creator-hub/channel");
+const GERMAN = /[äöüÄÖÜß]|\b(nicht|und|ist|das|ich|wir|ein|eine|mit|auch|dein|schon|kein|jetzt|Punkte|Zuschauer|Wette)\b/i;
+
 const DIR = path.join(__dirname, "..", "core", "plugins", "creator-hub");
 
 /** an evening without waiting: time moves when it is told to */
@@ -24,7 +27,7 @@ function stage(o = {}) {
   };
   const s = { t: 1e6, lines: [], sys: [], grants: [], notices: [], viewers: o.viewers ?? 800, level: o.level || "normal", lang: o.lang || "de", folk: o.folk || {}, mem: o.mem || {} };
   const cast = o.cast || [{ name: "modi", role: "mod", badges: ["mod", "sub"] }, { name: "hypi", role: "hype", badges: ["vip", "sub"] }, { name: "besser", role: "backseat", badges: ["sub"] }, { name: "troll99", role: "troll", badges: [] }, { name: "leise", role: "lurker", badges: [] }];
-  s.life = createLife({ now: () => s.t, rand, lang: () => s.lang, name: () => "ikwy", viewers: () => s.viewers, level: () => s.level, emotes: () => o.emotes !== false, cast: () => cast, used: new Set(), folk: s.folk, mem: s.mem, say: (l) => s.lines.push({ ...l, at: s.t }), sys: (text, kind) => s.sys.push({ text, kind, at: s.t }), grant: (g) => s.grants.push(g), notice: (n) => s.notices.push(n) });
+  s.life = createLife({ now: () => s.t, rand, lang: () => s.lang, name: () => "ikwy", viewers: () => s.viewers, level: () => s.level, emotes: () => o.emotes !== false, status: () => o.status || "affiliate", cast: () => cast, used: new Set(), folk: s.folk, mem: s.mem, say: (l) => s.lines.push({ ...l, at: s.t }), sys: (text, kind) => s.sys.push({ text, kind, at: s.t }), grant: (g) => s.grants.push(g), notice: (n) => s.notices.push(n) });
   s.go = (ms, where) => {
     for (const end = s.t + ms; s.t < end; ) {
       s.t += 1000;
@@ -126,9 +129,11 @@ test("a wish for channel points: Rocket League decides it, done or not", () => {
 });
 
 test("the regulars bet, are right or wrong, and the career keeps it; the next stream remembers", () => {
-  let s = null;
-  for (let seed = 1; seed < 40 && !(s && s.life.view().bet); seed++) ((s = stage({ viewers: 900, seed })), s.life.start({ opp: "KC", chance: 0.6 }));
-  assert.ok(s.life.view().bet.yes > 0);
+  const s = stage({ viewers: 900, level: "rare" });
+  assert.equal(s.life.bet("win"), true, "for the next match");
+  assert.equal(s.life.bet("win"), false, "one at a time");
+  assert.ok(s.life.view().bet.yes > 0 && s.life.view().bet.next);
+  s.life.start({ opp: "KC", chance: 0.6 });
   s.life.end({ my: 1, their: 4 });
   s.go(8000, "menu");
   assert.ok(s.sys.concat(s.lines).some((x) => /Wette vorbei: Nein/.test(x.text)));
@@ -164,12 +169,118 @@ test("an hour of stream: things happen, talks go to and fro, never a flood, noth
     assert.ok(s.lines.some((l) => /^@/.test(l.text)), "they answer each other");
     for (const l of s.lines) assert.ok(!/[{}]|undefined|NaN/.test(l.text), l.text);
     for (const l of s.sys) assert.ok(!/[{}]|undefined|NaN/.test(l.text), l.text);
+    // an English career reads no German word
+    if (lang === "en") for (const l of s.lines.concat(s.sys)) assert.ok(!GERMAN.test(l.text), l.text);
     // (an emote combo is fast on purpose)
     const per = new Map();
     for (const l of s.lines) if (l.kind !== "emote") per.set(Math.floor(l.at / 10000), (per.get(Math.floor(l.at / 10000)) || 0) + 1);
     assert.ok(Math.max(...per.values()) <= 26, `${lang}: ${Math.max(...per.values())} lines in ten seconds`);
     assert.ok(s.life.waiting() < 80);
   }
+});
+
+test("every line of the chat is there in English too, and none is German in an English career", () => {
+  const S = require("../core/plugins/creator-hub/streams");
+  const walk = (/** @type {any} */ x, /** @type {string} */ at) => {
+    if (!x || typeof x !== "object" || x instanceof RegExp) return;
+    if (x.de != null || x.en != null) {
+      const list = (/** @type {any} */ y) => (Array.isArray(y) ? y : typeof y === "string" ? [y] : null);
+      const de = list(x.de);
+      const en = list(x.en);
+      if (de || en) {
+        assert.ok(de && en && en.length, `${at}: both languages`);
+        for (const l of en) if (typeof l === "string") assert.ok(!GERMAN.test(l), `${at}: ${l}`);
+        return;
+      }
+    }
+    for (const [k, y] of Object.entries(x)) walk(y, `${at}.${k}`);
+  };
+  walk(LT, "life-texts");
+  walk(T, "texts");
+  walk(S, "streams");
+});
+
+test("predictions: channel points on yes or no, closed with the first goal, paid by the odds, back when nobody can tell", () => {
+  const s = stage({ viewers: 2000, level: "rare" });
+  s.life.start({ opp: "KC" });
+  if (!s.life.view().bet) assert.equal(s.life.bet("yourGoal"), true);
+  s.life.end({ my: 0, their: 1, ot: false });
+  s.life.start({ opp: "KC" });
+  if (s.life.view().bet) (s.life.end({ my: 1, their: 0 }), s.life.start({}));
+  while (s.life.view().bet) (s.life.end({ my: 1, their: 0 }), s.life.start({}));
+  assert.equal(s.life.bet("first"), true);
+  s.go(12000, "match");
+  const open = s.life.view().bet;
+  assert.ok(open.open && open.points > 1000 && open.people > 100 && open.secs > 0);
+  assert.equal(open.sides[0].part + open.sides[1].part, 100);
+  assert.ok(open.sides.every((x) => x.pays >= 1));
+  const before = new Map(s.life.people().map((p) => [p.name, p]));
+  s.life.event(goal({ player: "Zen" }));
+  assert.equal(s.life.view().bet.open, false, "the first goal closes it");
+  s.life.end({ my: 1, their: 0, ot: false, first: true });
+  assert.equal(s.life.view().bet, null);
+  for (const p of s.life.people()) {
+    const was = before.get(p.name);
+    assert.ok(p.points >= 0 && Number.isInteger(p.points));
+    if (p.right > was.right) assert.ok(p.points >= was.points, `${p.name} won`);
+    if (p.wrong > was.wrong) assert.ok(p.points < was.points + 60, `${p.name} lost`);
+  }
+  // given up before the end: only who won counts
+  s.lines.length = 0;
+  while (s.life.view().bet || !s.life.bet("clean")) (s.life.end({ my: 1, their: 0 }), s.life.start({}));
+  s.life.start({});
+  s.life.end({ my: 0, their: 0, forfeit: "them" });
+  s.go(3000, "menu");
+  assert.ok(s.lines.some((x) => /Punkte gehen zurück/.test(x.text)));
+});
+
+test("the channel grows as on Twitch: a new one has no mods, subs, points or predictions; more follow, more of it", () => {
+  const S = require("../core/plugins/creator-hub/streams");
+  assert.deepEqual([0, 49, 50, 999, 1000, 10000, 100000, 900000].map(CH.modsFor), [0, 0, 1, 1, 2, 3, 4, 5]);
+  let i = 0;
+  const rand = () => ((i = (i * 1103515245 + 12345) % 2147483648), i / 2147483648);
+  const list = S.regulars(rand, 1e6);
+  const cast = (followers, level, folk) => CH.staff(list, { followers, level, folk });
+  assert.equal(cast(8, "new").length, 1);
+  assert.ok(cast(40, "new").every((c) => !c.badges.length && c.role !== "mod"));
+  assert.equal(cast(60, "affiliate").filter((c) => c.role === "mod").length, 1);
+  assert.equal(cast(200000, "partner").filter((c) => c.role === "mod").length, Math.min(4, 1 + list.slice(2).filter((c) => /hype|backseat/.test(c.role)).length));
+  assert.ok(cast(60, "affiliate", { [list[2].name]: { v: 1 } })[2].badges.includes("vip"));
+  // the way up, and it stays
+  const tw = { followers: 40, subs: 0, count: 3, streams: [{ avg: 5 }, { avg: 4 }] };
+  assert.equal(CH.levelOf(tw), "new");
+  assert.equal(CH.rise(tw), "");
+  tw.followers = 50;
+  assert.equal(CH.rise(tw), "affiliate");
+  tw.followers = 10;
+  assert.equal(CH.levelOf(tw), "affiliate");
+  Object.assign(tw, { count: 12, streams: Array(10).fill({ avg: 90 }) });
+  assert.equal(CH.rise(tw), "partner");
+  assert.equal(CH.next(tw), null);
+  assert.equal(CH.levelOf({ followers: 80000 }), "partner", "a known player's channel is big from the start");
+  assert.equal(CH.levelOf({ followers: 30, subs: 4 }), "affiliate", "a career from before keeps its subs");
+  // a new channel: nothing that costs points, gives subs or needs a mod
+  const s = stage({ viewers: 40, level: "wild", status: "new", cast: [{ name: "erster", role: "hype", badges: [] }] });
+  for (let m = 0; m < 8; m++) (s.go(60000, "menu"), s.life.start({}), s.go(60000, "match"), s.life.end({ my: 2, their: 1 }));
+  assert.ok(!s.sys.some((x) => ["sub", "bits", "poll", "ask", "bet", "hype", "mod"].includes(x.kind)), s.sys.map((x) => x.text).join(" | "));
+  assert.equal(s.life.bet("win"), false);
+  assert.equal(s.life.people()[0].points, null);
+  assert.ok(s.lines.length > 0, "but somebody is there");
+});
+
+test("a career from nothing: few people first, Affiliate after some weeks of streams, never in one evening", () => {
+  const S = require("../core/plugins/creator-hub/streams");
+  let x = 5;
+  const rand = () => ((x = (x * 1103515245 + 12345) % 2147483648), x / 2147483648);
+  let f = 8;
+  let games = 0;
+  assert.ok(S.startViewers({ followers: f, y: 200, rating: 60 }, rand) <= 6);
+  while (f < 50 && games < 500) {
+    const v = S.startViewers({ followers: f, y: 200, rating: 60 }, rand);
+    f += S.gains(rand() < 0.5 ? "win" : "loss", v, rand).follows;
+    games++;
+  }
+  assert.ok(games >= 15 && games <= 120, String(games));
 });
 
 test("the hype train starts with enough going on, climbs, and arrives", () => {
@@ -215,7 +326,8 @@ test("pictures for Rocket League: names, lines, drawn once and only what is new"
   assert.equal(P.nameOf("❤️"), P.nameOf("❤"));
   const have = new Set(["KEKW", "e_1f525"]);
   assert.equal(P.drawn("what KEKW a goal🔥🔥 😂 kekw", have), "what :KEKW: a goal :e_1f525: :e_1f525: kekw");
-  assert.ok(P.emojisIn(LT.all()).length > 20);
+  const all = P.emojisIn(LT.all());
+  for (const e of Object.values(LT.EMOJI).flat()) assert.ok(all.includes(e), `${e} gets its picture`);
   const root = tempDir("rlc-pics-");
   const src = path.join(root, "KEKW.svg");
   fs.writeFileSync(src, "<svg xmlns='http://www.w3.org/2000/svg'/>");
@@ -245,6 +357,8 @@ test("main: moments of the match, actions in the hub and the streamer's words re
   main.services.set("bm-plugin", { state: () => ({ alive: true, streamPics: true }), send: (cmd, p) => (sent.push({ cmd, p }), true) });
   assert.equal((await main.invoke("tw.live", { title: "x" })).ok, true);
   const api = main.instance;
+  assert.equal((await main.invoke("tw.do", { what: "poll" })).ok, false, "a new channel has no polls");
+  api.channels(state).twitch.status = "affiliate";
   api.channels(state).twitch.live.viewers = 4000;
   api.onScore({ start: true, my: 0, their: 0 });
   api.onMoment({ type: "goal", my: true, you: true, player: "Me", left: 100, score: [1, 0] });

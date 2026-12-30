@@ -27,8 +27,10 @@ const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
  */
 function startViewers(o, rand) {
   const star = Math.max(0, num(o.rating) - 65);
-  const fame = num(o.y) * 0.006 + star * star * 1.6 + num(o.club) * 0.0008;
-  const base = num(o.followers) * 0.03 + fame + 4;
+  // (nobody finds a channel that is new, whoever plays there: the fame counts more the more people follow, here or on Y)
+  const fame = (num(o.y) * 0.006 + star * star * 1.6 + num(o.club) * 0.0008) * Math.min(1, 0.06 + num(o.followers) / 2500 + num(o.y) / 200000);
+  // (and never many more than know about it)
+  const base = Math.min(num(o.followers) * 0.03 + fame + 4, num(o.followers) * 0.8 + num(o.y) * 0.02 + 6);
   return Math.max(3, Math.round(base * (0.75 + rand() * 0.5) * (o.hype || 1)));
 }
 
@@ -542,8 +544,11 @@ function gains(trigger, viewers, rand) {
   const v = Math.max(0, num(viewers));
   const base = T.baseOf(trigger);
   const k = base === "win" ? 1.4 : base === "comeback" ? 1.6 : base === "loss" ? 0.6 : base === "raid" ? 2.5 : 1;
-  const follows = Math.round(v * 0.015 * k * (0.6 + rand() * 0.8));
-  const subs = Math.round(v * 0.002 * k * (0.5 + rand()));
+  // in a small stream far more of the people follow, and a part of one is one now and then: a small channel grows too
+  const near = 1 + 12 * Math.exp(-v / 40);
+  const whole = (/** @type {number} */ x) => Math.floor(x) + (rand() < x - Math.floor(x) ? 1 : 0);
+  const follows = whole(v * 0.015 * near * k * (0.6 + rand() * 0.8));
+  const subs = whole(v * 0.002 * k * (0.5 + rand()));
   return { follows, subs };
 }
 

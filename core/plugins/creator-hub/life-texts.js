@@ -300,6 +300,13 @@ const MEMORY = {
       en: ["CALLED IT", "does anybody listen to me", "my points please", "prophet"] },
   wrongBet: { de: ["da gehen meine Punkte", "ich wette nie wieder (bis zum nächsten Spiel)", "alles verloren, sogar die Würde", "{name} du schuldest mir Punkte"],
       en: ["there go my points", "never betting again (until next game)", "lost it all, dignity too", "{name} you owe me points"] },
+  // ({n}: channel points)
+  allIn: { de: ["ALLES REIN, {n} Punkte", "{n} Punkte, mehr hab ich nicht", "wenn das schiefgeht bin ich weg, {n} Punkte"],
+      en: ["ALL IN, {n} points", "{n} points, that's all i have", "if this goes wrong i'm out, {n} points"] },
+  broke: { de: ["ich hab noch {n} Punkte, kann mir wer was leihen", "pleite. komplett.", "meine Frau darf das mit den {n} Punkten nie erfahren"],
+      en: ["{n} points left, can somebody lend me some", "broke. completely.", "my wife can never know about the {n} points"] },
+  rich: { de: ["{n} Punkte, ich kauf bald den Kanal", "ich lebe von Kanalpunkten", "{n} Punkte und keine Freunde"],
+      en: ["{n} points, i'm buying this channel soon", "i live off channel points", "{n} points and no friends"] },
   freed: { de: ["bin wieder da, was hab ich verpasst", "Knast war ok, das Essen naja", "ich hab mich geändert"],
       en: ["i'm back, what did i miss", "prison was ok, food was meh", "i'm a changed person"] },
 };
@@ -311,7 +318,7 @@ const EVENTS = {
   resub: { ...P("{who} ist seit {n} Monaten dabei: «{text}»", "{who} subscribed for {n} months: \"{text}\"") },
   bits: { ...P("{who} jubelt mit {n} Bits: «{text}»", "{who} cheered {n} bits: \"{text}\"") },
   first: { ...P("{who} schreibt zum ersten Mal im Chat 👋", "{who} is a first-time chatter 👋") },
-  timeout: { ...P("{who} wurde für 60 Sekunden stummgeschaltet", "{who} was timed out for 60 seconds") },
+  timeout: { ...P("{mod} schaltet {who} für 60 Sekunden stumm", "{mod} timed out {who} for 60 seconds") },
   emoteOnly: { ...P("Der Chat ist jetzt im Emote-Modus", "The chat is now in emote-only mode") },
   emoteOnlyOff: { ...P("Der Emote-Modus ist vorbei", "Emote-only mode is over") },
   milestone: { ...P("{n} Zuschauer gleichzeitig! 🎉", "{n} viewers at once! 🎉") },
@@ -320,10 +327,18 @@ const EVENTS = {
   hypeEnd: { ...P("Der Hype Train ist angekommen: Level {n}", "The hype train arrived: level {n}") },
   poll: { ...P("Umfrage: {q} ({a})", "Poll: {q} ({a})") },
   pollEnd: { ...P("Umfrage vorbei: «{a}» gewinnt mit {n} %", "Poll over: \"{a}\" wins with {n}%") },
-  bet: { ...P("Wette offen: Gewinnt {name} dieses Spiel? {n} % sagen Ja", "Prediction open: does {name} win this one? {n}% say yes") },
-  betYes: { ...P("Wette vorbei: Ja! {n} % lagen richtig", "Prediction over: yes! {n}% were right") },
-  betNo: { ...P("Wette vorbei: Nein! {n} % lagen richtig", "Prediction over: no! {n}% were right") },
-  ask: { ...P("{who} löst Kanalpunkte ein: {text}", "{who} redeemed channel points: {text}") },
+  bet: { ...P("Wette offen: {q} {n} % sagen Ja", "Prediction open: {q} {n}% say yes") },
+  betLock: { ...P("Wetten geschlossen: {n} Kanalpunkte von {k} Zuschauern", "Predictions locked: {n} channel points from {k} viewers") },
+  betYes: { ...P("Wette vorbei: Ja! {n} Punkte gehen an {k} Zuschauer", "Prediction over: yes! {n} points go to {k} viewers") },
+  betNo: { ...P("Wette vorbei: Nein! {n} Punkte gehen an {k} Zuschauer", "Prediction over: no! {n} points go to {k} viewers") },
+  betTop: { ...P("{who} gewinnt {n} Kanalpunkte 🤑", "{who} wins {n} channel points 🤑") },
+  betBack: { ...P("Die Wette zählt nicht, alle Punkte gehen zurück", "The prediction does not count, all points go back") },
+  ask: { ...P("{who} löst {n} Kanalpunkte ein: {text}", "{who} redeemed {n} channel points: {text}") },
+  redeem: { ...P("{who} löst {n} Kanalpunkte ein: {text}", "{who} redeemed {n} channel points: {text}") },
+  vip: { ...P("{who} hat sich den VIP-Rang geholt: {n} Kanalpunkte 💎", "{who} got the VIP badge for {n} channel points 💎") },
+  newMod: { ...P("{who} ist jetzt Mod in deinem Kanal 🛡️", "{who} is now a mod of your channel 🛡️") },
+  affiliate: { ...P("Dein Kanal ist jetzt Affiliate! Abos, Bits, Kanalpunkte und Wetten sind offen 🎉", "Your channel is an Affiliate now! Subs, bits, channel points and predictions are open 🎉") },
+  partner: { ...P("Dein Kanal ist jetzt Twitch-Partner! 💜", "Your channel is a Twitch Partner now! 💜") },
   askOk: { ...P("Geschafft: {text} ✅", "Done: {text} ✅") },
   askNo: { ...P("Nicht geschafft: {text} ❌", "Not done: {text} ❌") },
   combo: { ...P("{n}x {e} Combo", "{n}x {e} combo") },
@@ -353,6 +368,18 @@ const AFTER = {
       en: ["democracy is overrated", "knew it", "recount", "chat has spoken"] },
   bet: { de: ["alles auf Ja", "alles auf Nein, sorry", "meine Kanalpunkte zittern", "sichere Sache"],
       en: ["all in on yes", "all in on no, sorry", "my channel points are shaking", "safe bet"] },
+  modBet: { de: ["Wette ist offen, setzt eure Punkte", "wer jetzt nicht wettet, darf nachher nicht jammern", "Wetten sind offen bis kurz nach dem Kickoff"],
+      en: ["prediction is up, place your points", "no bet now, no crying later", "predictions are open until just after the kickoff"] },
+  redeem: { de: ["die Punkte hätte ich auch gern", "beste Investition des Tages", "und wehe du machst es nicht", "dafür spart man wochenlang"],
+      en: ["wish i had those points", "best investment of the day", "you have to do it now", "weeks of saving for that"] },
+  vip: { de: ["{who} mit dem Diamanten 💎", "VIP {who}, darf ich deine Tasche tragen", "W {who}", "jetzt redet {who} nicht mehr mit uns"],
+      en: ["{who} with the diamond 💎", "VIP {who}, may i carry your bag", "W {who}", "{who} won't talk to us anymore"] },
+  newMod: { de: ["Glückwunsch {who}!", "oh nein, {who} hat Macht", "ich war immer nett zu dir {who}", "verdient {who} 💜"],
+      en: ["congrats {who}!", "oh no, {who} has power", "i was always nice to you {who}", "deserved {who} 💜"] },
+  affiliate: { de: ["AFFILIATE!!!", "ich war von Anfang an dabei", "endlich Kanalpunkte", "verdient {name} 💜", "nächster Halt Partner"],
+      en: ["AFFILIATE!!!", "i was here from day one", "finally channel points", "deserved {name} 💜", "next stop partner"] },
+  partner: { de: ["PARTNER!!! 💜", "der Haken ist da", "von 5 Zuschauern zum Partner, ich heul", "wir haben es geschafft", "{name} für immer"],
+      en: ["PARTNER!!! 💜", "the checkmark is real", "from 5 viewers to partner, i'm crying", "we made it", "{name} forever"] },
   ask: { de: ["mach es mach es", "das schafft er nie", "endlich Content", "wehe du schaffst das nicht"],
       en: ["do it do it", "no way he does it", "finally some content", "you better do it"] },
   askOk: { de: ["ER HAT ES GEMACHT", "Respekt", "Punkte gut investiert", "auf Kommando 😳"],
@@ -401,18 +428,49 @@ const POLLS = [
       en: ["Easy win", "Overtime", "We won't talk about it"] } },
 ];
 /**
+ * Predictions, as on Twitch: yes or no, paid in channel points, decided by the match. chance: how likely a yes is;
+ * self: about the streamer's own play (not for a club's channel)
+ */
+const BETS = [
+  { id: "win", chance: 0.55, w: 6, ...P("Gewinnt {name} dieses Match?", "Will {name} win this match?") },
+  { id: "yourGoal", chance: 0.6, w: 3, self: true, ...P("Schiesst {name} ein Tor?", "Will {name} score a goal?") },
+  { id: "goals5", chance: 0.5, w: 2, ...P("Fallen fünf Tore oder mehr?", "Will there be five goals or more?") },
+  { id: "ot", chance: 0.15, w: 1.5, ...P("Geht es in die Overtime?", "Will it go to overtime?") },
+  { id: "first", chance: 0.5, w: 2, ...P("Schiesst dein Team das erste Tor?", "Will your team score first?") },
+  { id: "clean", chance: 0.2, w: 1, ...P("Bleibt dein Team ohne Gegentor?", "Will your team keep a clean sheet?") },
+];
+/** what else channel points buy: nothing the game can check, only fun */
+const REDEEMS = [
+  { cost: 100, ...P("Trink einen Schluck Wasser", "Take a sip of water") },
+  { cost: 150, ...P("Sitz gerade hin", "Sit up straight") },
+  { cost: 250, ...P("Sag meinen Namen", "Say my name") },
+  { cost: 400, ...P("Erzähl einen Witz", "Tell a joke") },
+  { cost: 500, ...P("Zeig dein Auto von allen Seiten", "Show your car from all sides") },
+  { cost: 700, ...P("Ein Match lang nichts Negatives sagen", "Nothing negative for a whole match") },
+  { cost: 900, ...P("Nächstes Match mit einem anderen Auto", "Another car for the next match") },
+  { cost: 1200, ...P("Such dir ein neues Tor-Lied aus", "Pick a new goal song") },
+  { cost: 2000, ...P("Grüss meine Mutter", "Say hi to my mum") },
+];
+const VIP_COST = 5000;
+/** a channel nobody knows yet: who finds it, and stays */
+const SMALL = {
+  de: ["bin zufällig hier gelandet, bleib mal", "wieso schauen hier so wenige zu, das ist gut", "ich folg dir mal", "kleiner Stream, beste Stimmung", "hier wird man wenigstens gelesen", "irgendwann sag ich, ich war dabei als hier drei Leute waren", "hast du einen Plan für den Kanal?", "gemütlich hier"],
+  en: ["ended up here by accident, i'll stay", "why are so few people watching, this is good", "i'll follow you", "small stream, best vibe", "at least you read the chat here", "one day i'll say i was here when it was three people", "do you have a plan for the channel?", "cozy in here"],
+};
+
+/**
  * What viewers ask for with their channel points, and Rocket League tells whether it was done. need: the moment that
- * does it, n: how often, secs: the time for it (0: until the match ends); "clean" and "win" are told by the end
+ * does it, n: how often, cost: the channel points, secs: the time for it (0: until the match ends); "clean" and "win" are told by the end
  */
 const ASKS = [
-  { id: "goal", need: "youScored", n: 1, secs: 90, ...P("Schiess ein Tor in den nächsten 90 Sekunden", "Score a goal within 90 seconds") },
-  { id: "save", need: "yourSave", n: 1, secs: 90, ...P("Halte einen Ball in den nächsten 90 Sekunden", "Make a save within 90 seconds") },
-  { id: "demo", need: "yourDemo", n: 1, secs: 75, ...P("Zerstör jemanden in den nächsten 75 Sekunden", "Demolish somebody within 75 seconds") },
-  { id: "assist", need: "yourAssist", n: 1, secs: 0, ...P("Leg heute einem Mitspieler ein Tor auf", "Set up a goal for a team-mate this match") },
-  { id: "aerial", need: "aerial", n: 2, secs: 60, ...P("Triff den Ball zweimal hoch in der Luft, 60 Sekunden", "Hit the ball high in the air twice, 60 seconds") },
-  { id: "bigShot", need: "bigShot", n: 1, secs: 75, ...P("Schiess den Ball härter als 100 km/h", "Hit the ball harder than 100 kph") },
-  { id: "reset", need: "flipReset", n: 1, secs: 0, rare: true, ...P("Flip Reset, egal wie", "Flip reset, no matter how") },
-  { id: "clean", need: "clean", n: 1, secs: 0, early: true, ...P("Kein Gegentor in diesem Match", "Don't concede in this match") },
+  { id: "goal", cost: 800, need: "youScored", n: 1, secs: 90, ...P("Schiess ein Tor in den nächsten 90 Sekunden", "Score a goal within 90 seconds") },
+  { id: "save", cost: 700, need: "yourSave", n: 1, secs: 90, ...P("Halte einen Ball in den nächsten 90 Sekunden", "Make a save within 90 seconds") },
+  { id: "demo", cost: 500, need: "yourDemo", n: 1, secs: 75, ...P("Zerstör jemanden in den nächsten 75 Sekunden", "Demolish somebody within 75 seconds") },
+  { id: "assist", cost: 1500, need: "yourAssist", n: 1, secs: 0, ...P("Leg heute einem Mitspieler ein Tor auf", "Set up a goal for a team-mate this match") },
+  { id: "aerial", cost: 700, need: "aerial", n: 2, secs: 60, ...P("Triff den Ball zweimal hoch in der Luft, 60 Sekunden", "Hit the ball high in the air twice, 60 seconds") },
+  { id: "bigShot", cost: 600, need: "bigShot", n: 1, secs: 75, ...P("Schiess den Ball härter als 100 km/h", "Hit the ball harder than 100 kph") },
+  { id: "reset", cost: 5000, need: "flipReset", n: 1, secs: 0, rare: true, ...P("Flip Reset, egal wie", "Flip reset, no matter how") },
+  { id: "clean", cost: 3000, need: "clean", n: 1, secs: 0, early: true, ...P("Kein Gegentor in diesem Match", "Don't concede in this match") },
 ];
 
 /** the streamer writes something himself: what it is, and what the chat answers (without an AI) */
@@ -456,8 +514,8 @@ function all() {
     else if (Array.isArray(x)) x.forEach(eat);
     else if (x && typeof x === "object" && !(x instanceof RegExp)) Object.values(x).forEach(eat);
   };
-  for (const x of [REACT, MATCH, TALKS, MEMORY, EVENTS, CHEERS, AFTER, PASTA, POLLS, ASKS, SAID, QUICK]) eat(x);
+  for (const x of [REACT, MATCH, EMOJI, TALKS, MEMORY, EVENTS, CHEERS, AFTER, PASTA, POLLS, BETS, REDEEMS, SMALL, ASKS, SAID, QUICK]) eat(x);
   return out;
 }
 
-module.exports = { REACT, MATCH, MOOD, EMOTES, EMOJI, TALKS, MEMORY, EVENTS, CHEERS, AFTER, PASTA, POLLS, ASKS, SAID, QUICK, all };
+module.exports = { REACT, MATCH, MOOD, EMOTES, EMOJI, TALKS, MEMORY, EVENTS, CHEERS, AFTER, PASTA, POLLS, BETS, REDEEMS, VIP_COST, SMALL, ASKS, SAID, QUICK, all };

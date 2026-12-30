@@ -1900,7 +1900,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
-## [0.3.0-beta.39] – Opponents give up everywhere, items in motion, new Major cities (2026-12-30)
+## [0.3.0-beta.39] – Opponents give up everywhere, a living stream, items in motion, new Major cities (2026-12-30)
 
 **Fix: teams in ranked tournaments give up** (Super Shad, issue 206) *(career-settings 0.2.9, ranked-tournaments 1.0.2; tests pass; with the game's own engine and a real career the made-up opponents of a tournament get their forfeit; not seen in Rocket League yet)*
 - Most opponents of a ranked tournament exist only for that match. The forfeit looked for them in the career, found nobody, and so nobody could ever give up, not even at 14:0. Now they are found, and their strength in the tournament decides how early they have had enough.
@@ -1940,6 +1940,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - An item out of a drop shows itself the same way. "Items in motion" in the settings switches it off.
 - In the menu's own window these items are a big picture where your car stands: Rocket League is not behind it.
 - Rocket League no longer crashes when BoostHub's plugin is updated while the game is open behind the menu.
+
+**Your Twitch stream comes alive** *(creator-hub 0.8.0; tests pass, German and English; looked at in all three menus; emotes in the overlay, aerials, the post and the kickoff seen in Rocket League; hard shots and flip resets only in tests)*
+- **The chat reacts to what you do yourself:** your goal, your assist, a save on the line, an own goal, a demolition, being blown up, an aerial, an air dribble, a flip reset, a hard shot with its speed, the post, the last 30 seconds. Also to free play, a new car, a drop you open, a new title, a video, a forfeit.
+- **The regulars are people:** everybody writes in a way of their own, likes you more or less, remembers the last stream and talks with the others. That stays with your career.
+- **Your channel grows as on Twitch.** At the start a handful of people watch, nobody moderates, and there are no subs. With 50 followers, 3 streams and 3 viewers on average it becomes an Affiliate: subs, bits, channel points, polls and predictions open. With 12 streams and 75 viewers on average it is a Twitch Partner. Mods come with the followers: one at 50, two at 1,000, up to five. A small channel wins followers more easily than before, and even a good player starts small on a channel nobody knows. Careers from before start where their numbers put them.
+- **Predictions with channel points.** "Will you win this match?", yes or no; or whether you score, five goals fall, it goes to overtime, your team scores first or keeps a clean sheet. A mod starts one, or you do, also before the match. Open until shortly after the kickoff or the first goal, then paid by how much was on each side. Matches given up before the end pay back, unless the question was who wins.
+- **Your viewers collect channel points** by watching, go all in, end up broke or buy a VIP badge. The stream page lists your regulars with their points and how often they were right.
+- **Things happen:** gifted subs, bits, a hype train, polls, wishes that Rocket League checks ("Make a save within 90 seconds"), emote combos, a troll in timeout. Settings: off, rarely, normal, wild.
+- **You can write back,** also during a match and without an AI: with your own words or a button.
+- **Emotes and emojis are pictures in Rocket League too.** Can be switched off.
 
 **The Majors go to other cities every season** (mafe, issue 204) *(major-hosts 0.1.0, new; tests pass; played through three seasons with the real engine; looked at in all three menus)*
 - 92 cities in all seven regions instead of six, drawn anew in every career.

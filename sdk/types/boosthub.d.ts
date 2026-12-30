@@ -387,9 +387,15 @@ export interface RlPanel {
 
 /** a moment of the hub's match; which fields come with which type: docs/rocket-league.md */
 export interface RlMoment {
-  type: "kickoff" | "goal" | "save" | "epic-save" | "demo" | "clock" | "overtime" | "end";
+  type: "kickoff" | "goal" | "save" | "epic-save" | "demo" | "clock" | "overtime" | "end" | "aerial" | "air-dribble" | "flip-reset" | "big-shot" | "post" | "demoed" | "round";
   /** the user's team did it */
   my?: boolean;
+  /** the user did it */
+  you?: boolean;
+  /** the ball's speed (goal, big-shot) */
+  kph?: number;
+  /** in free play */
+  practice?: boolean;
   player?: string;
   assister?: string;
   /** seconds on the clock */

@@ -42,7 +42,8 @@ void shadowText(ImDrawList* dl, ImFont* f, float px, ImVec2 p, ImU32 col, const 
 }
 
 uint32_t kindColor(const std::string& kind) {
-	if (kind == "follow" || kind == "sub") return 0xB18CFFu;
+	if (kind == "follow" || kind == "sub" || kind == "bits" || kind == "hype") return 0xB18CFFu;
+	if (kind == "ask" || kind == "poll" || kind == "bet" || kind == "event" || kind == "combo") return 0xFFD88Au;
 	if (kind == "raid") return 0xFFB35Cu;
 	if (kind == "live" || kind == "end") return 0xFF7A7Au;
 	return 0xC8CCD4u;
