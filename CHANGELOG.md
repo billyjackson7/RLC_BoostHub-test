@@ -1900,7 +1900,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
-## [0.3.0-beta.39] – Opponents give up everywhere, a living stream, items in motion, new Major cities (2026-12-30)
+## [0.3.0-beta.39] – No more tabbing out, opponents give up everywhere, a living stream, items in motion, new Major cities (2026-12-30)
 
 **Fix: teams in ranked tournaments give up** (Super Shad, issue 206) *(career-settings 0.2.9, ranked-tournaments 1.0.2; tests pass; with the game's own engine and a real career the made-up opponents of a tournament get their forfeit; not seen in Rocket League yet)*
 - Most opponents of a ranked tournament exist only for that match. The forfeit looked for them in the career, found nobody, and so nobody could ever give up, not even at 14:0. Now they are found, and their strength in the tournament decides how early they have had enough.
@@ -1913,6 +1913,27 @@ Everything builds on the shared career system (condition, relationships, memory)
 - Ranked and ranked tournaments with friends: the match length chosen for ranked counts (it was always five minutes), and a tournament with friends has its own scoreboard.
 - Scrims from ranked have the quick chat.
 - For everyone who works on BoostHub: docs/CHECKLIST.md names every system a new feature has to think of, and every kind of match there is. The tests fail when a new kind of match is not in it.
+
+**Fix: nobody is pulled out of Rocket League any more** (jalon) *(keep-rl-open 0.6.0; tests pass; the switch itself tried on Windows with Rocket League open: another program in front, a held Tab, once and not again; not played through a whole ranked evening in full screen, and not confirmed by jalon yet)*
+- **At the start of a match:** whoever searched the next ranked match right from Rocket League was fetched into the hub for the search, and thrown back in as the match started. You stay in the game now: the search and the opponent show there. Settings has a switch for the old way. In a party with friends the hub still comes for everybody.
+- **At the end of a match:** the base game put the hub on top the moment the result was read, right at the final whistle, also with "Back to the career menu afterwards" switched off. That goes through our own switch now: after the series card, and once.
+- One switch is one switch: when it worked, it is not done again, unless Rocket League took the front back by itself.
+- Nothing is switched while Tab, Alt or the Windows key is held, and the hub never covers a browser or Discord.
+- The log says of every switch why it happened, which program was in front, and whether anything moved.
+
+**Fix: after an edited tournament only the final was left of its bracket** (mafe, issue 207) *(event-formats 0.2.0; tests pass for every format; a season played with the real engine; looked at in the classic menu and in the one of Rocket League)*
+- The classic menu knows only its own four brackets, by the names of their matches. It draws every format now: before the draw, while it is played, afterwards and in past seasons. Tournaments that are over already show their whole bracket again.
+- A Swiss stage is no longer called "Group A", and the marks in the groups show who really goes through.
+
+**Majors as in the real RLCS** (mafe, issue 209) *(event-formats 0.2.0; tests pass; several Majors played with the real engine; not seen in Rocket League yet)*
+- Four groups of four, everybody plays everybody in best of 5, the last of each group goes home. Then the playoffs with twelve teams, where the group winners may lose once. As at the Paris Major of 2026.
+- It counts for every Major that is not drawn yet, also in a running career. A format you set yourself stays, and so do the seasons of RLCS History. Whoever plays the shortest series keeps short groups.
+- "Majors as in the real RLCS" in the settings switches back to the two groups of eight of the base game.
+
+**Whom you can meet next** (mafe, issue 208) *(tests pass; looked at in the classic menu and in the one of Rocket League)*
+- A running event says it in words: your opponent now, who comes if you win, and who if you lose.
+- Groups of eight have a bracket like the one on Liquipedia: upper rounds, lower rounds, and who is through. An empty place says who it waits for ("Loser KC / GK").
+- The playoffs show before they are drawn: "Winner, Group A" against "Winner, Group D".
 
 **Fix: a free agent on the Road to Pro had a contract with nobody** (slipz) *(tests pass; tried with the game's own engine and in all three menus)*
 - Without a club you could send terms to a club called "Free Agent", wait for its answer, talk to a manager called "-" and tell him you want to leave. All of that is closed now and says why. The moment a real club signs you, it is the game's own again.
