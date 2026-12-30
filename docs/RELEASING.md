@@ -3,6 +3,9 @@
 A release is a ZIP on GitHub that players download, unpack and start with one double-click on `Install.bat`. These are the steps, in
 order. Run them on a PC with RL Career Hub installed and **the game closed**.
 
+Big updates come out on Tuesday and Friday, small ones on the other days, and a fix for a broken game within 30 minutes, but not
+at night: [When updates come out](../AGENTS.md#when-updates-come-out).
+
 ## 1. Pick the version
 
 Versions are `MAJOR.MINOR.PATCH`, with `-beta.N` for test builds: `0.2.0-beta.1`, `0.2.0-beta.2`, ..., `0.2.0`.
