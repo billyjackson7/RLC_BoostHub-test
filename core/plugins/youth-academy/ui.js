@@ -27,6 +27,7 @@ module.exports = function activate(ctx) {
   let country = "";
   let region = "";
   let playstyle = "any";
+  let duration = "2";
   let confirm = null;
   let busy = false;
   /** scroll position of the prospect list per filter, kept over redraws */
@@ -366,7 +367,7 @@ module.exports = function activate(ctx) {
       },
     });
     c.append(pills);
-  // country / region / playstyle filters
+  // country / region / playstyle / duration filters
   c.append(
     h(
       "div",
@@ -420,6 +421,28 @@ module.exports = function activate(ctx) {
           });
           return psPills;
         })()
+      ),
+      h(
+        "div",
+        { class: "ya-filter ya-duration" },
+        h("label", null, t("Dauer", "Duration")),
+        (() => {
+          const durPills = kit.pills({
+            key: "ya/duration",
+            className: "ya-pills",
+            value: duration,
+            items: v.durations.map((d) => ({ id: String(d.months), title: t("{n} Monate", "{n} months", { n: d.months }) })),
+            onSelect: (id) => {
+              duration = id;
+              for (const b of durPills.children) {
+                const on = b.getAttribute("data-focus-key") === "ya/duration/" + id;
+                b.classList.toggle("active", on);
+                b.setAttribute("aria-selected", String(on));
+              }
+            },
+          });
+          return durPills;
+        })()
       )
     )
   );
@@ -441,7 +464,7 @@ module.exports = function activate(ctx) {
                     small: true,
                     key: "ya/search/" + s.id,
                     disabled: busy || !!s.busy || !open,
-                    onClick: () => run("search", { scoutId: s.id, focus, country, region, playstyle }, (r) => t("{name} sucht bis zur Sichtung am {date}", "{name} searches until the intake on {date}", { name: s.name, date: fmtDate(r.search.endDate) })),
+                    onClick: () => run("search", { scoutId: s.id, focus, country, region, playstyle, duration }, (r) => t("{name} sucht für {months} Monate bis zur Sichtung am {date}", "{name} searches for {months} months until the intake on {date}", { name: s.name, months: duration, date: fmtDate(r.search.endDate) })),
                   })
             )
           )

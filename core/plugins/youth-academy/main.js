@@ -248,7 +248,12 @@ module.exports = function activate(ctx) {
     if (base == null) return null;
     return money(state, base * (1 - discount(state)), 1000);
   }
-  const searchFee = (state) => money(state, M.SEARCH_FEE, 100);
+  const searchFee = (state, duration, isSameRegion) => {
+    const months = M.SCOUT_DURATIONS.includes(Number(duration)) ? Number(duration) : 2;
+    const costs = M.SCOUT_SEARCH_COSTS[months];
+    const base = isSameRegion ? costs.same : costs.different;
+    return money(state, base, 100);
+  };
   /** what the next extra place costs right now (with the engineer), or null at the limit */
   function placeCost(state, d) {
     const base = M.placePrice(d.extraPlaces);
@@ -338,19 +343,21 @@ module.exports = function activate(ctx) {
       );
     }
     const team = teamOf(state);
-    const fee = searchFee(state);
+    const country = String(p.country || "").trim();
+    const region = CR.regionForCountry(country) || (team && team.region ? String(team.region) : null);
+    const playstyle = String(p.playstyle || "any");
+    const duration = M.SCOUT_DURATIONS.includes(Number(p.duration)) ? Number(p.duration) : 2;
+    const isSameRegion = region === (team && team.region ? String(team.region) : null);
+    const fee = searchFee(state, duration, isSameRegion);
     if (!team || (Number(team.budget) || 0) < fee) return fail("Zu wenig Budget für die Suche.", "Not enough budget for the search.");
     const end = plan.intake;
     const r = s.reserveScout(state, scout.id, "youth-academy", end);
     if (!r || !r.ok) return r || fail("Der Scout ist nicht frei.", "The scout is not free.");
     team.budget = Math.round((Number(team.budget) || 0) - fee);
     ledger(state, -fee, say(L(`Talentsuche: ${scout.name}`, `Talent search: ${scout.name}`)));
-    const country = String(p.country || "").trim();
-    const region = CR.regionForCountry(country) || (team && team.region ? String(team.region) : null);
-    const playstyle = String(p.playstyle || "any");
     const eyeForTalent = scout && scout.attributes && Number.isFinite(Number(scout.attributes.eye_for_talent))
       ? Number(scout.attributes.eye_for_talent) : null;
-    const entry = { id: d.nextId++, scoutId: scout.id, scoutName: scout.name, tier: scout.tier, width: scout.academy, focus, country, region, playstyle, eyeForTalent, startDate: state.currentDate, endDate: end, days: plan.days };
+    const entry = { id: d.nextId++, scoutId: scout.id, scoutName: scout.name, tier: scout.tier, width: scout.academy, focus, country, region, playstyle, duration, eyeForTalent, startDate: state.currentDate, endDate: end, days: plan.days };
     d.searches.push(entry);
     return { ok: true, search: entry, fee };
   }
@@ -1358,7 +1365,7 @@ module.exports = function activate(ctx) {
     const lv = d.level ? M.LEVELS[d.level - 1] : null;
     const coach = s ? s.youthCoach(state) : null;
     const lm = s ? s.loanManager(state) : null;
-    const fee = searchFee(state);
+    const fee = searchFee(state, 2, true);
     const searching = new Map(d.searches.map((x) => [String(x.scoutId), x]));
     const scouts = s
       ? s.scouts(state).map((sc) => ({ ...sc, search: searching.get(String(sc.id)) || null }))
@@ -1455,6 +1462,11 @@ module.exports = function activate(ctx) {
       searchFee: fee,
       searchDays: M.SEARCH_DAYS,
       minSearchDays: M.MIN_SEARCH_DAYS,
+      durations: M.SCOUT_DURATIONS.map((months) => ({
+        months,
+        sameRegion: money(state, M.SCOUT_SEARCH_COSTS[months].same, 100),
+        differentRegion: money(state, M.SCOUT_SEARCH_COSTS[months].different, 100),
+      })),
       intakes: dates.map((x) => ({ date: x, past: x <= state.currentDate })),
       intakeCount: intakeSetting(state),
       plan,
