@@ -1255,7 +1255,8 @@ test("co-op: a private match for fun (issue 212): the friend is asked, the host 
   } finally {
     a.stop();
     b.stop();
-    relay.close();
+    await wait(400);
+    await relay.close();
   }
 });
 

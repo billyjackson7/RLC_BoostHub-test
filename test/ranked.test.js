@@ -2264,7 +2264,7 @@ test("ranked: forfeits in Rocket League: the profile goes to our BakkesMod plugi
   kernel.settings.set("ranked", "forfeits", false);
   kernel.settings.set("ranked", "forfeitMine", false);
   kernel.settings.set("ranked", "holdKickoff", false);
-  const other = () => commands().filter((c) => c.cmd !== "profile-pictures").length; // (that one goes out before every match)
+  const other = () => commands().filter((c) => c.cmd !== "profile-pictures" && c.cmd !== "insta-leave").length; // (these go out before every match)
   const n = other();
   await inv("queue", { mode: 1 });
   await inv("play", { how: "rl" });
