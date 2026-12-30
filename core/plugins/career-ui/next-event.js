@@ -80,20 +80,6 @@ function seasonOver(S) {
   return !!(S && (S.seasonComplete === true || (S.advance && S.advance.stopped === "season-end")));
 }
 
-/**
- * Why a press on Advance did not move the date, for the note under it.
- * Training is only named when the game said a drill is running; the end of the season comes first.
- * @param {{ S?: any, popup?: boolean }} o S: the game window's state after the press; popup: a dialog is open
- * @returns {"season-end" | "decision" | "drill" | "none"}
- */
-function stuckReason(o) {
-  const S = (o && o.S) || {};
-  if (seasonOver(S)) return "season-end";
-  if (o && o.popup) return "decision";
-  if (S.advance && S.advance.stopped === "drill") return "drill";
-  return "none";
-}
-
 /** the Road to Pro cup match of today as a key, or null */
 const roadKey = (day) => (day && day.eventId != null ? `${day.eventId}:${day.stage}` : null);
 /**
@@ -105,6 +91,6 @@ const roadStops = (running, before, now) => Boolean(running && now && now !== be
 /** a note is only shown while it is true: "your training is still running" goes with the training @param {string} note @param {boolean} drill @param {any} S */
 const noteNow = (note, drill, S) => (drill && !((S && S.drills) || {}).running ? "" : note);
 
-module.exports = { noteNow, roadKey, roadStops, MAX_DAYS, MODES, modeOf, stopsAtTraining, simsMatches, marks, trainingBecameDue, stopReason, seasonOver, stuckReason };
+module.exports = { noteNow, roadKey, roadStops, MAX_DAYS, MODES, modeOf, stopsAtTraining, simsMatches, marks, trainingBecameDue, stopReason, seasonOver };
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.careerNextEvent = module.exports;

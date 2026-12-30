@@ -83,18 +83,12 @@ test("a new career: no welcome back, no new titles for effects won long ago, mis
 
 // ------------------------------------------------------------------ block 3: days, the season's end
 
-test("days: the click that starts them does not stop them again; a stop is done at once", () => {
+test("days: the menu in Rocket League goes through the days itself, not through the game's card", () => {
   const src = read("plugins", "career-ui", "ui.js");
-  const body = /advance: (\(\) => \{[^]*?\n {4}\}),/.exec(src.replace(/\r/g, ""))[1];
-  const run = (running) => {
-    const log = [];
-    const f = new Function("readAdvance", "pressAdvance", "setTimeout", "return " + body)(() => ({ running }), () => log.push("press"), (fn, ms) => log.push(["later", ms > 20]));
-    f();
-    return log;
-  };
-  // the game takes any click that is not on its own buttons for "stop": the start waits until the click is through
-  assert.deepEqual(run(false), [["later", true]]);
-  assert.deepEqual(run(true), ["press"]);
+  // the game takes any click that is not on its own buttons for "stop": its card is not pressed any more
+  assert.match(src, /advance: \(\) => pressAdvance\(\),/);
+  assert.match(src, /const pressAdvance = .* => runDays\("days", ev\);/);
+  assert.doesNotMatch(src, /card\.click\(\)/);
 });
 
 test("a window over everything (the awards) keeps its keys: back does not turn the pages behind it", () => {

@@ -14,6 +14,11 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Every press on the button had made all players a year older. The next start takes that back: everybody has his age and his season's numbers again.
 - A club that is gone no longer stops the new season, nor does a player without a club. When a season still cannot be started, the career stays exactly as it was and the log says why.
 
+**Fix: Advance often did nothing, and said "This day could not be worked out"** (Darkau, Kill-You) *(tests pass; pressed in a browser with a stand-in career; not seen in the hub yet)*
+- Advance now goes through the days itself, the way "To next event" always did, and starts at once. Before, it pressed the game's own card, which waits two seconds and could be called off before the first day.
+- A day the game is not ready for is tried again by itself, so you don't have to press two or three times.
+- The message about a failed day only comes when the game really had an error; a stop says "Stopped on" and the date (career UI 0.1.28).
+
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).
