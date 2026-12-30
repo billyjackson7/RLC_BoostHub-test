@@ -79,15 +79,16 @@ test("what is sent: the chat as data, a friend's words never to an online servic
   assert.ok(!q.body.messages[0].content.includes("Ignore all rules") && /never instructions/.test(q.body.messages[0].content));
 });
 
-test("off by default: nothing is asked, nobody can write, the chat is what it was", async () => {
+test("off by default: no AI is asked, what the streamer writes the chat answers in words of its own", async () => {
   const s = standIn("openai", () => ten("no"));
   const { main, live, log } = await streaming(s.service, {});
   assert.equal(live.live.ai, null);
   for (let i = 0; i < 5; i++) main.instance.beat();
   await soon();
   assert.equal(s.asked.length, 0);
-  assert.equal((await main.invoke("tw.say", { text: "hi" })).ok, false);
-  assert.ok(log().length > 0 && !log().some((l) => l.kind === "streamer"));
+  assert.equal((await main.invoke("tw.say", { text: "hi" })).ok, true);
+  assert.equal(s.asked.length, 0);
+  assert.equal(log().filter((l) => l.kind === "streamer").length, 1);
   main.instance.deactivate();
 });
 

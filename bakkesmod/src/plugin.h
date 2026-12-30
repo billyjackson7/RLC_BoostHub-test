@@ -65,6 +65,7 @@
 #include "photos.h"
 #include "anthem.h"
 #include "itemshow.h"
+#include "moves.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -674,6 +675,16 @@ private:
 	void streamTick();                        // from tick(): where it shows, the score of the hub's match (game thread)
 	void renderStream();                      // render thread, under mx_
 	stream::Profile stream_;                  // under mx_
+	void* streamPic(const std::string& name); // render thread: an emote or an emoji from data\rlcareercore\chat\ (null: none)
+	std::map<std::string, std::shared_ptr<ImageWrapper>> streamPics_;  // render thread
+	// what the player does with the car, for the stream's chat (moves_game.cpp, game thread)
+	void movesTouch();
+	void movesTick(int64_t now);
+	moves::Watch moves_;
+	bool movesOn_ = false;
+	int64_t movesAt_ = 0;
+	uintptr_t movesServer_ = 0;
+	int movesTeam_ = 0, movesSent_ = 0;
 	std::map<int, int64_t> streamSeen_;       // chat line id -> when it came (under mx_)
 	int64_t streamAt_ = 0;                    // the last "stream" command (under mx_): without one for long, it hides
 	bool streamShow_ = false;                 // under mx_

@@ -211,6 +211,32 @@
       ]
     },
     {
+      "key": "streamEvents",
+      "type": "select",
+      "default": "normal",
+      "label": { "de": "Was im Stream passiert", "en": "What happens on stream" },
+      "description": {
+        "de": "Geschenkte Abos, Bits, Hype Train, Umfragen, Wetten, Wünsche mit Kanalpunkten und Gespräche im Chat. Selten: ruhiger. Wild: ständig etwas los. Aus: der Chat reagiert nur auf dich und deine Spiele.",
+        "en": "Gifted subs, bits, a hype train, polls, predictions, wishes for channel points and talks in the chat. Rarely: calmer. Wild: something is always going on. Off: the chat only reacts to you and your games."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "wild", "label": { "de": "Wild", "en": "Wild" } }
+      ]
+    },
+    {
+      "key": "streamNotices",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Wünsche der Zuschauer im Match zeigen", "en": "Show the viewers' wishes in the match" },
+      "description": {
+        "de": "Wünscht sich jemand mit Kanalpunkten etwas von dir (ein Tor, eine Parade, einen Flip Reset), steht es kurz oben im Bild.",
+        "en": "When somebody asks something of you with channel points (a goal, a save, a flip reset), it shows at the top of the screen for a moment."
+      }
+    },
+    {
       "key": "chatAi",
       "type": "boolean",
       "default": false,
@@ -473,6 +499,17 @@
       "description": {
         "de": "Aus: nur LIVE und die Zuschauer.",
         "en": "Off: only LIVE and the viewers."
+      }
+    },
+    {
+      "key": "overlayEmotes",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "LIVE in Rocket League", "en": "LIVE in Rocket League" },
+      "label": { "de": "Emotes und Emojis als Bild in Rocket League", "en": "Emotes and emojis as pictures in Rocket League" },
+      "description": {
+        "de": "KEKW, PogU, 🔥 und 😂 stehen auch im Chat in Rocket League als Bild. Aus: Emotes als Wort, Emojis gar nicht.",
+        "en": "KEKW, PogU, 🔥 and 😂 are pictures in the chat inside Rocket League too. Off: emotes as words, no emojis."
       }
     },
     {

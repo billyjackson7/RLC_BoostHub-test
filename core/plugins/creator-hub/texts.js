@@ -648,15 +648,19 @@ function pick(pack, trigger, lang, rand, o = {}) {
   const { recent, used } = o;
   const taken = (line) => (recent && recent.has(line)) || (used && used.has(lineKey(line)));
   const make = (base) => fill(fillSlots(base, L, rand), o.vars);
+  // a line with places to fill ("greetings from ...") rests for a while, whatever was put in
+  /** @type {string[]} */ const shapes = used ? /** @type {any} */ (used).shapes || (/** @type {any} */ (used).shapes = []) : [];
   const start = Math.floor(rand() * list.length) % list.length;
   let line = "";
   for (let i = 0; i < list.length && !line; i++) {
     const base = list[(start + i) % list.length];
+    if (hasSlots(base) && shapes.includes(base)) continue;
     // a line with slots gets a few draws: its shapes are many
     for (let k = hasSlots(base) ? 3 : 1; k > 0 && !line; k--) {
       const cand = make(base);
       if (!taken(cand)) line = cand;
     }
+    if (line && used && hasSlots(base) && shapes.push(base) > 9) shapes.shift();
   }
   if (!line && used) {
     const d = DECO[L];

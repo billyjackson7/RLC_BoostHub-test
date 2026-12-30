@@ -123,6 +123,45 @@ float lineAlpha(int64_t ageMs, int lifeSeconds) {
 	return static_cast<float>((life - ageMs) / fade);
 }
 
+std::vector<Piece> pieces(const std::string& text) {
+	std::vector<Piece> out;
+	size_t at = 0;
+	while (at < text.size()) {
+		const size_t from = text.find_first_not_of(' ', at);
+		if (from == std::string::npos) break;
+		const size_t end = std::min(text.find(' ', from), text.size());
+		const std::string word = text.substr(from, end - from);
+		at = end;
+		Piece p;
+		p.text = word;
+		if (word.size() >= 4 && word.size() <= 42 && word.front() == ':' && word.back() == ':') {
+			const std::string name = word.substr(1, word.size() - 2);
+			bool ok = true;
+			for (unsigned char c : name) ok = ok && ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '-');
+			if (ok) p.text = name, p.pic = true;
+		}
+		out.push_back(p);
+	}
+	return out;
+}
+
+std::vector<Spot> layout(const std::vector<float>& widths, float from, float wrap, float space, float row, float* w, float* h) {
+	std::vector<Spot> out;
+	float x = from, y = 0.f, widest = from;
+	bool first = true;
+	for (float each : widths) {
+		if (!first && x + each > wrap) x = 0.f, y += row;
+		out.push_back({x, y});
+		x += each;
+		widest = std::max(widest, x);
+		x += space;
+		first = false;
+	}
+	if (w) *w = std::min(std::max(widest, 0.f), std::max(wrap, widest));
+	if (h) *h = y + row;
+	return out;
+}
+
 Json scoreEvent(const Score& s, bool start) {
 	Json p = Json::object();
 	p.set("my", s.my);

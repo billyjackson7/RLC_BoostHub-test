@@ -455,6 +455,9 @@ module.exports = function bakkes(ctx, api) {
       // a moment of the hub's offline match as it happens (kickoff, goal, save, demo, clock, overtime, end): the
       // commentator plugin checks and calls it (its README.md has the fields); passed on as it came
       ctx.events.emit("bm:match-event", { ...ev, at: Date.now() });
+    } else if (ev.event === "move") {
+      // what the player at this PC does with the car, in the hub's match and in free play (moves.h)
+      ctx.events.emit("bm:move", { type: String(ev.type || ""), my: true, you: true, practice: ev.practice === true, ...(Number(ev.kph) > 0 ? { kph: Math.min(300, Math.round(Number(ev.kph))) } : {}), at: Date.now() });
     } else if (ev.event === "kickoff-released") {
       // the held first kickoff of the hub's match goes on: a key or button ("input"), the "timeout", or "failed"
       const how = typeof ev.how === "string" ? ev.how : "";

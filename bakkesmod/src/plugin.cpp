@@ -460,6 +460,7 @@ void RLCareerCore::tick() {
 	step("boardTick"), boardTick();
 	step("streamTick"), streamTick();
 	step("casterTick"), casterTick(now);
+	step("movesTick"), movesTick(now);
 	step("panelsTick"), panelsTick(now);
 	step("teamNamesTick"), teamNamesTick();
 	step("botNamesTick"), botNamesTick();
@@ -781,6 +782,7 @@ void RLCareerCore::writeStatus(bool force) {
 		st.set("notices", notices::name(noticePos_));
 		st.set("queueSpot", nmSpot_);
 		st.set("stream", stream_.on);
+		st.set("streamPics", true);  // the chat's emotes and emojis as pictures: ":KEKW:" in a line (stream.h)
 		// the core sends "caster" only to a plugin that knows it (core plugin commentator)
 		st.set("caster", true);
 		st.set("casterFeed", casterOn_);  // the moment feed is on (a reloaded plugin starts with it off)

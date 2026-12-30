@@ -293,7 +293,10 @@ class Kernel {
     // the game locks the career during a match: plugin actions wait for it, unless they are made for it
     if (!entry.duringMatch && this.matchRunning()) throw new Error(`locked: ${target}.${name} is not available during a match`);
     const out = await entry.fn(payload);
-    if (entry.saves && out !== false && !(out && out.ok === false)) this.saveCareer();
+    const worked = out !== false && !(out && out.ok === false);
+    if (entry.saves && worked) this.saveCareer();
+    // something the user did: whoever wants to react to it hears it (the stream's chat); pages that only look say nothing
+    if (worked && name !== "view" && name !== "tick") this.events.emit("action:done", { plugin: target, action: name, payload, result: out });
     return out;
   }
 

@@ -60,6 +60,7 @@
 #include "anim.h"
 #include "anim_gpu.h"
 #include "itemshow.h"
+#include "moves.h"
 
 #include <process.h>
 
@@ -2560,6 +2561,94 @@ static void testAnthem() {
 	CHECK(!ours(b, key));
 }
 
+static void testMoves() {
+	using namespace moves;
+	Watch w;
+	Look l;
+	l.car = true, l.round = true, l.bz = 93.f;
+	std::string got;
+	int64_t t = 1000;
+	auto go = [&](int64_t ms, bool practice = false) {
+		l.now = t += ms;
+		std::string s;
+		for (const Move& m : w.look(l, practice)) s += (s.empty() ? "" : " ") + m.type;
+		return s;
+	};
+	auto touch = [&] { w.touch(t + 1); };
+	CHECK(go(0).empty() && go(30).empty());
+	// high in the air: once a flight; the third touch of the same flight is an air dribble
+	l.ground = false, l.cz = 700.f, l.gap = 150.f;
+	go(30);
+	touch();
+	CHECK(go(30) == "aerial");
+	go(200), touch();
+	CHECK(go(30).empty());
+	go(200), touch();
+	CHECK(go(30) == "air-dribble");
+	go(200), touch();
+	CHECK(go(30).empty());
+	// the flip is gone and comes back at the ball; far from it, or on the ground, it is no reset
+	l.flip = false, go(100), go(100);
+	l.flip = true;
+	CHECK(go(30) == "flip-reset");
+	l.flip = false, go(2000), l.gap = 900.f, l.flip = true;
+	CHECK(go(30).empty());
+	l.flip = false, go(100), l.ground = true, l.flip = true, l.cz = 17.f;
+	CHECK(go(30).empty());
+	// a touch on the floor that sends the ball off hard; one that only keeps it fast is none
+	l.gap = 120.f, l.vx = 200.f, go(500), touch(), go(20), l.vx = 3100.f;
+	CHECK(go(60) == "big-shot");
+	go(400), touch(), go(20);
+	CHECK(go(60).empty());
+	l.vx = 0.f, go(500);
+	// the post: at their goal and back; our own goal, the net and the wall are none
+	l.vy = 2500.f, l.by = 4980.f, l.bx = 880.f, l.bz = 200.f, go(30);
+	l.vy = -900.f;
+	CHECK(go(30) == "post");
+	go(2000), l.vy = 2500.f, l.bx = 0.f, l.bz = 640.f, go(30), l.vy = -600.f;
+	CHECK(go(30) == "post");
+	go(2000), l.vy = 2500.f, l.bx = 2600.f, l.bz = 300.f, go(30), l.vy = -900.f;
+	CHECK(go(30).empty());
+	go(2000), l.vy = -2500.f, l.by = -4980.f, l.bx = 880.f, l.bz = 200.f, go(30), l.vy = 900.f;
+	CHECK(go(30).empty());
+	l.vy = 0.f, l.by = 0.f, go(30);
+	// blown up: once, and only while the ball is in play
+	l.car = false;
+	CHECK(go(30).empty() && go(200) == "demoed" && go(200).empty());
+	l.car = true, go(30), l.round = false, go(30), l.car = false;
+	CHECK(go(30).empty() && go(400).empty());
+	l.car = true, l.round = true;
+	CHECK(go(30) == "round");
+	// free play: no rounds, nobody is blown up
+	Watch f;
+	Look p;
+	p.round = true, p.car = true, p.now = 1;
+	f.look(p, true);
+	p.car = false, p.now = 1000, f.look(p, true), p.now = 2000;
+	CHECK(f.look(p, true).empty());
+	const Json e = event({"big-shot", 111.6f}, true);
+	CHECK(e["type"].str() == "big-shot" && e["kph"].asInt() == 112 && e["practice"].asBool());
+	CHECK(!event({"post", 0.f}, false).has("practice"));
+}
+
+static void testStreamPieces() {
+	using namespace stream;
+	const auto p = pieces("what a goal :KEKW: :e_1f525:  12:30 :a b: ::");
+	CHECK(p.size() == 9);
+	CHECK(!p[0].pic && p[3].pic && p[3].text == "KEKW" && p[4].pic && p[4].text == "e_1f525");
+	CHECK(!p[5].pic && p[5].text == "12:30" && !p[6].pic && !p[7].pic && !p[8].pic);
+	CHECK(!pieces(":../x:")[0].pic && !pieces(":a.b:")[0].pic);  // never a way out of the folder
+	CHECK(pieces("").empty() && pieces("   ").empty());
+	float w = 0, h = 0;
+	const auto s = layout({40.f, 40.f, 40.f}, 30.f, 120.f, 5.f, 20.f, &w, &h);
+	CHECK(s.size() == 3 && s[0].x == 30.f && s[1].x == 75.f && s[2].x == 0.f && s[2].y == 20.f && h == 40.f && w <= 120.f);
+	const auto one = layout({500.f}, 30.f, 120.f, 5.f, 20.f, &w, &h);  // a word longer than the row stays in it
+	CHECK(one[0].y == 0.f && h == 20.f);
+	const Json g = caster::goalEvent(true, "A", "B", 100, false, 1, 0, false, true, 131);
+	CHECK(g["assisterYou"].asBool() && g["kph"].asInt() == 131);
+	CHECK(!caster::goalEvent(true, "A", "A", 100, false, 1, 0, true, true, 0).has("assisterYou"));
+}
+
 static void testItemShow() {
 	using namespace itemshow;
 	CHECK(what("goal") == What::Goal && what("trail") == What::Trail && what("wheels") == What::None && what("") == What::None);
@@ -2682,6 +2771,8 @@ int main(int argc, char** argv) {
 	testGameMenu();
 	testTitleFx();
 	testItemShow();
+	testMoves();
+	testStreamPieces();
 	testAnthem();
 	testStill();
 	{  // the scene behind the menu: the car stands, drives off or drives in, and never slides

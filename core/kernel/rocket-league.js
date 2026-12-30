@@ -14,6 +14,8 @@ const SIZES = ["small", "medium", "large"];
 const WHERE = ["all", "matches"];
 /** the moments of a match, by the name a plugin listens to; what each brings is in sdk/docs/rocket-league.md */
 const MOMENTS = ["kickoff", "goal", "save", "epic-save", "demo", "clock", "overtime", "end"];
+/** what the player at this PC does with the car, in the hub's matches and in free play; never part of "*" */
+const MOVES = ["aerial", "air-dribble", "flip-reset", "big-shot", "post", "demoed", "round"];
 const MAX = { panelsPerPlugin: 4, panels: 12, lines: 12, title: 60, text: 120, value: 40, notices: 3 };
 /** the plugin takes a panel down when it hears nothing for 20 s (the hub was closed): said again well before */
 const AGAIN_MS = 5000;
@@ -225,12 +227,14 @@ class RocketLeague {
       },
       /**
        * fn(moment) as it happens in the hub's matches: "goal", "save", "demo", "end" ... ("*": all of them);
-       * "report": everybody's numbers at the end of any match
+       * "report": everybody's numbers at the end of any match. What the player does with the car comes by its name only,
+       * in free play too ({ practice: true }): "aerial", "air-dribble", "flip-reset", "big-shot" ({ kph }), "post",
+       * "demoed", and "round" (every kickoff)
        */
       on(/** @type {string} */ name, /** @type {(moment: any) => void} */ fn) {
         if (name === "report") return rl.kernel.events.on("bm:match-report", fn, { owner });
-        if (name !== "*" && !MOMENTS.includes(name)) throw new Error(`ctx.rl.on: unknown moment "${name}" (${MOMENTS.join(", ")}, report or *)`);
-        const off = rl.kernel.events.on("bm:match-event", (/** @type {any} */ e) => (e && (name === "*" || e.type === name) ? fn(e) : undefined), { owner });
+        if (name !== "*" && !MOMENTS.includes(name) && !MOVES.includes(name)) throw new Error(`ctx.rl.on: unknown moment "${name}" (${[...MOMENTS, ...MOVES].join(", ")}, report or *)`);
+        const off = rl.kernel.events.on(MOVES.includes(name) ? "bm:move" : "bm:match-event", (/** @type {any} */ e) => (e && (name === "*" || e.type === name) ? fn(e) : undefined), { owner });
         rl.ears.set(owner, (rl.ears.get(owner) || 0) + 1);
         rl.changed();
         let on = true;
@@ -247,4 +251,4 @@ class RocketLeague {
     };
   }
 }
-module.exports = { RocketLeague, panelOf, POSITIONS, MOMENTS, MAX };
+module.exports = { RocketLeague, panelOf, POSITIONS, MOMENTS, MOVES, MAX };
