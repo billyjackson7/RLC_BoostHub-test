@@ -1002,15 +1002,4 @@ module.exports = function activate(ctx) {
   ctx.actions.register("train", guard(train), { saves: true });
 
   return { hire, fire, renew, newSeason, worked, tick, view, styleSeries, processTrainingReadyMails, train, autoPayRentArrears, youthWeek, autoTrain, fillSlots, scouts, reserveScout, releaseScout, engineerDiscount, youthCoach, loanManager, effect, effectBy, grows, wageFor, feeFor, requiredHq, freeScouts, scoutStatus, candidatesFor, best, members, staffList, severity: severance, askOf };
-
-  function staff() {
-    return {
-      scouts,
-      reserveScout,
-      releaseScout,
-      engineerDiscount,
-      youthCoach,
-      loanManager,
-    };
-  }
 };
