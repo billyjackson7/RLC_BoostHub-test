@@ -1,320 +1,322 @@
 {
-  "id": "staff",
-  "name": "Staff",
-  "title": { "de": "Staff", "en": "Staff" },
-  "version": "0.3.1",
-  "description": {
-    "de": "Staff für Manager: zwölf Rollen mit je drei Stufen, von Scouts, Trainern und Physio bis Spielstil-Coach, Finanzdirektor und Datenanalyst, verbunden mit Training, Scouting, Verträgen und Leihen des Spiels.",
-    "en": "Staff for manager careers: twelve roles with three tiers each, from scouts, coaches and physio to playstyle coach, financial director and data analyst, hooked into the game's training, scouting, contracts and loans."
-  },
-  "features": [
-    {
-      "de": "Scouts, Co-Trainer, Mentaltrainer, Spielstil-Coach, Physio, Medientrainer, Ingenieur, Finanzdirektor, Datenanalyst, Nachwuchstrainer, Leihmanager und Social-Media-Manager",
-      "en": "Scouts, assistant coach, mental coach, playstyle coach, physio, media trainer, engineer, financial director, data analyst, youth coach, loan manager and social media manager"
-    },
-    {
-      "de": "Drei Stufen pro Rolle, höhere brauchen das HQ",
-      "en": "Three tiers per role, higher ones need the HQ"
-    },
-    {
-      "de": "Wirkt auf Training, Scouting, Form, Medienjobs, Lohnforderungen und Leihen des Spiels",
-      "en": "Works on the game's training, scouting, form, media jobs, wage demands and loans"
-    },
-    {
-      "de": "Spielstil-Coach: Spieler seines Stils verbessern sich nach Serien",
-      "en": "Playstyle coach: players of his style improve after series"
-    },
-    {
-      "de": "Berichte per Mail: Monatsanalyse, Gegner-Analyse vor jeder Serie, Finanzbericht",
-      "en": "Reports by mail: monthly analysis, opponent report before every series, finance report"
-    },
-    {
-      "de": "Kleiner Start: neue Manager-Karrieren beginnen mit einem Scout",
-      "en": "Small start: new manager careers begin with one scout"
-    },
-    {
-      "de": "Drei Kandidaten zur Wahl, Verträge über 1 bis 5 Saisons, die sich von selbst verlängern",
-      "en": "Three candidates to choose from, contracts of 1 to 5 seasons that renew themselves"
-    },
-    {
-      "de": "Erfahrung: wer länger bei dir arbeitet, wirkt bis zu 20 % stärker",
-      "en": "Experience: whoever works for you longer does up to 20% more"
-    },
-    {
-      "de": "Löhne und Handgelder im Club-Budget",
-      "en": "Wages and signing fees in the club budget"
-    },
-    {
-      "de": "Attribute pro Rolle mit Stufen-Ankern: jeder Punkt über dem Anker wirkt +3 % stärker",
-      "en": "Attributes per role with tier anchors: every point above the anchor makes the effect +3% stronger"
-    },
-    {
-      "de": "Erfahrungsbalken 100/150/200: ein voller Balken gibt einen Trainingspunkt für +1 Attribut",
-      "en": "XP bars 100/150/200: a full bar gives one training point for +1 attribute"
-    },
-    {
-      "de": "Attribute-Kappen: Stufe I 8, Stufe II 14, Stufe III 20",
-      "en": "Attribute caps: Tier I 8, Tier II 14, Tier III 20"
-    }
-  ],
-  "author": "BoostHub",
-  "license": "BoostHub License",
-  "core": ">=0.1.0",
-  "game": ">=0.2.0-beta.38",
-  "main": "main.js",
-  "renderer": [
-    "ui.js"
-  ],
-  "provides": [
-    "staff"
-  ],
-  "careers": [
-    "manager"
-  ],
-  "defaultEnabled": true,
-  "settings": [
-    {
-      "key": "difficulty",
-      "type": "select",
-      "default": "normal",
-      "scope": "save",
-      "section": "staff.section.difficulty",
-      "label": {
-        "de": "Wirkung des Staffs",
-        "en": "Staff strength"
-      },
-      "description": {
-        "de": "Leicht: alle Prozent-Effekte +25 %. Schwer: −25 %.",
-        "en": "Easy: every percentage effect +25%. Hard: −25%."
-      },
-      "options": [
-        {
-          "value": "easy",
-          "label": {
-            "de": "Leicht",
-            "en": "Easy"
-          }
-        },
-        {
-          "value": "normal",
-          "label": {
-            "de": "Normal",
-            "en": "Normal"
-          }
-        },
-        {
-          "value": "hard",
-          "label": {
-            "de": "Schwer",
-            "en": "Hard"
-          }
-        }
-      ]
-    },
-    {
-      "key": "hqUnlocks",
-      "type": "boolean",
-      "default": true,
-      "scope": "save",
-      "section": "staff.section.difficulty",
-      "label": {
-        "de": "Höhere Stufen brauchen das HQ",
-        "en": "Higher tiers need the HQ"
-      },
-      "description": {
-        "de": "Stufe II und III einer Rolle lassen sich erst mit einem bestimmten Hauptquartier einstellen.",
-        "en": "Tier II and III of a role can only be hired with a certain headquarters."
-      }
-    },
-    {
-      "key": "costs",
-      "type": "number",
-      "default": 100,
-      "min": 50,
-      "max": 200,
-      "step": 10,
-      "scope": "save",
-      "section": "staff.section.costs",
-      "label": {
-        "de": "Löhne und Handgelder (%)",
-        "en": "Wages and signing fees (%)"
-      },
-      "description": {
-        "de": "100 = normal. Gilt für neue Verträge.",
-        "en": "100 = normal. Applies to new contracts."
-      }
-    },
-    {
-      "key": "keepEmpty",
-      "type": "boolean",
-      "default": true,
-      "scope": "save",
-      "section": "staff.section.costs",
-      "label": {
-        "de": "Entlassene Scouts nicht ersetzen",
-        "en": "Do not replace fired scouts"
-      },
-      "description": {
-        "de": "Das Spiel stellt beim Laden sonst wieder drei Scouts ein, wenn keiner mehr da ist.",
-        "en": "Otherwise the game hires three scouts again on load when none are left."
-      }
-    },
-    {
-      "key": "autoRenew",
-      "type": "boolean",
-      "default": true,
-      "scope": "save",
-      "section": "staff.section.costs",
-      "label": {
-        "de": "Verträge von selbst verlängern",
-        "en": "Renew contracts automatically"
-      },
-      "description": {
-        "de": "Läuft der Vertrag eines Mitarbeiters aus, bleibt er zwei weitere Saisons, mit mehr Erfahrung etwas teurer. Aus: Du verlängerst selbst, sonst geht er nach der Saison.",
-        "en": "When a staff member's contract ends he stays for two more seasons, a little dearer with more experience. Off: you renew it yourself, or he leaves after the season."
-      }
-    },
-    {
-      "key": "reports",
-      "type": "boolean",
-      "default": true,
-      "scope": "save",
-      "section": "staff.section.reports",
-      "label": {
-        "de": "Berichte per Mail",
-        "en": "Reports by mail"
-      },
-      "description": {
-        "de": "Datenanalyst, Finanzdirektor und Spielstil-Coach schicken ihre Berichte in den Posteingang. Aus: Ihre Wirkung bleibt, nur die Mails fallen weg.",
-        "en": "The data analyst, financial director and playstyle coach send their reports to the inbox. Off: their effects stay, only the mails go."
-      }
-    },
-    {
-      "key": "smallStart",
-      "type": "boolean",
-      "default": true,
-      "scope": "save",
-      "section": "staff.section.costs",
-      "label": {
-        "de": "Kleiner Start: ein Scout",
-        "en": "Small start: one scout"
-      },
-      "description": {
-        "de": "Eine neue Manager-Karriere beginnt mit einem Scout statt drei, damit die Löhne am Anfang tragbar sind. Den Rest stellst du selbst ein.",
-        "en": "A new manager career begins with one scout instead of three, so wages are affordable at the start. You hire the rest yourself."
-      }
-    },
-    {
-      "key": "autoPayArrears",
-      "type": "boolean",
-      "default": false,
-      "scope": "save",
-      "section": "staff.section.costs",
-      "label": {
-        "de": "Finanzdirektor zahlt Mietrückstände automatisch",
-        "en": "Financial Director pays rent arrears automatically"
-      },
-      "description": {
-        "de": "Wenn aktiv, begleicht der Finanzdirektor ausstehende Mieten für Hauptquartier und Nachwuchs-Akademie gemeinsam, sobald das Budget ausreicht.",
-        "en": "When on, the Financial Director settles outstanding facility and Youth Academy rent together whenever the budget covers it."
-      }
-    },
-    {
-      "key": "sendMonthlyExpenseReport",
-      "type": "boolean",
-      "default": false,
-      "scope": "save",
-      "section": "staff.section.reports",
-      "label": {
-        "de": "Monatliche Ausgabenberichte",
-        "en": "Monthly expense reports"
-      },
-      "description": {
-        "de": "Der Finanzdirektor schickt jeden Monat einen optionalen Bericht über Einnahmen und Ausgaben.",
-        "en": "The Financial Director sends an optional monthly report on income and spending."
-      }
-    },
-    {
-      "key": "kickoffTrainingEnabled",
-      "type": "boolean",
-      "default": false,
-      "scope": "save",
-      "section": "staff.section.difficulty",
-      "label": {
-        "de": "Anstoß-Taktik-Training (Co-Trainer Stufe III)",
-        "en": "Kickoff-strategy training (Assistant Coach Tier III)"
-      },
-      "description": {
-        "de": "Der Co-Trainer der Stufe III priorisiert das Erlernen von Anstoß-Taktiken (Verzögerung, Finte, Richtung, Spanische Wand, Mauer).",
-        "en": "The Tier III Assistant Coach prioritises learning kickoff strategies (Delay, Fake, Directional, Spanish, Wall)."
-      }
-    },
-    {
-      "key": "kickoffTrainingStrategy",
-      "type": "select",
-      "default": "delay",
-      "scope": "save",
-      "section": "staff.section.difficulty",
-      "label": {
-        "de": "Bevorzugte Anstoß-Taktik",
-        "en": "Preferred kickoff strategy"
-      },
-      "description": {
-        "de": "Welche Anstoß-Taktik der Co-Trainer der Stufe III zuerst lehren soll.",
-        "en": "Which kickoff strategy the Tier III Assistant Coach should teach first."
-      },
-      "options": [
-        {
-          "value": "delay",
-          "label": { "de": "Verzögerung", "en": "Delay" }
-        },
-        {
-          "value": "fake",
-          "label": { "de": "Finte", "en": "Fake" }
-        },
-        {
-          "value": "directional",
-          "label": { "de": "Richtung", "en": "Directional" }
-        },
-        {
-          "value": "spanish",
-          "label": { "de": "Spanische Wand", "en": "Spanish" }
-        },
-        {
-          "value": "wall",
-          "label": { "de": "Mauer", "en": "Wall" }
-        }
-      ]
-    },
-    {
-      "key": "mediaAutoAcceptSafeOffers",
-      "type": "boolean",
-      "default": false,
-      "scope": "save",
-      "section": "staff.section.reports",
-      "label": {
-        "de": "Sichere Medienangebote automatisch annehmen",
-        "en": "Auto-accept schedule-safe media offers"
-      },
-      "description": {
-        "de": "Nimmt Medienangebote automatisch an, wenn sie nicht mit Spielen oder Ereignissen kollidieren.",
-        "en": "Automatically accepts media offers when they do not conflict with fixtures or events."
-      }
-    },
-    {
-      "key": "mediaRecommendSafeOffers",
-      "type": "boolean",
-      "default": false,
-      "scope": "save",
-      "section": "staff.section.reports",
-      "label": {
-        "de": "Sichere Medienangebote empfehlen",
-        "en": "Recommend schedule-safe media offers"
-      },
-      "description": {
-        "de": "Empfiehlt Medienangebote, die nicht mit Spielen oder Ereignissen kollidieren.",
-        "en": "Recommends media offers that do not conflict with fixtures or events."
-      }
-    }
-  ]
+    "id":  "staff",
+    "name":  "Staff",
+    "title":  {
+                  "de":  "Staff",
+                  "en":  "Staff"
+              },
+    "version":  "1.0.0",
+    "description":  {
+                        "de":  "Staff für Manager-Karrieren: elf Rollen mit je drei Stufen und trainierbaren Attributen — Scouts, Mentaltrainer, Medientrainer, Co-Trainer, Ingenieur, Physio, Nachwuchstrainer, Spielstil-Coach, Leihmanager, Finanzdirektor und Datenanalyst.",
+                        "en":  "Staff for manager careers: eleven roles with three tiers and trainable attributes each — scouts, mental coach, media trainer, assistant coach, engineer, physio, youth coach, playstyle coach, loan manager, financial director and data analyst."
+                    },
+    "features":  [
+                     {
+                         "en":  "Eleven roles with three tiers each (Tier I–III), from scouts to data analyst",
+                         "de":  "Elf Rollen mit je drei Stufen (Stufe I–III), von Scouts bis Datenanalyst"
+                     },
+                     {
+                         "en":  "Attributes per role: XP from fixtures, scouting and loans fills the bar, training points give +1 attribute",
+                         "de":  "Attribute pro Rolle: Erfahrung aus Spielen, Scouts und Leihen füllt den Balken, Trainingspunkte geben +1 Attribut"
+                     },
+                     {
+                         "en":  "Attribute caps: Tier I 8, Tier II 14, Tier III 20; every point above the tier anchor makes the effect +3% stronger",
+                         "de":  "Attribute-Kappen: Stufe I 8, Stufe II 14, Stufe III 20; jeder Punkt über dem Stufen-Anker wirkt +3 % stärker"
+                     },
+                     {
+                         "en":  "Scouts search for talents for the youth academy, with specialism bonus and quality odds",
+                         "de":  "Scouts suchen Talente für die Nachwuchs-Akademie, mit Sondergebiet-Bonus und Qualitätswürfeln"
+                     },
+                     {
+                         "en":  "Contracts of 1 to 5 seasons, renewal window, severance pay when fired",
+                         "de":  "Verträge über 1 bis 5 Saisons, Verlängerungsfenster, Ablösesummen bei Entlassung"
+                     },
+                     {
+                         "en":  "Wired into the game\u0027s training, scouting, form, media jobs, rent and loans",
+                         "de":  "Wird in Training, Scouting, Form, Medienjobs, Mieten und Leihen des Spiels eingebaut"
+                     },
+                     {
+                         "en":  "Tier upgrades through training: Tier II for 25,000, Tier III for 100,000",
+                         "de":  "Stufen-Upgrades durch Training: Stufe II für 25.000, Stufe III für 100.000"
+                     },
+                     {
+                         "en":  "Data analyst is XP-exempt and works through pure reporting effects",
+                         "de":  "Datenanalyst ist von der Erfahrung ausgenommen und arbeitet mit reinen Berichteffekten"
+                     }
+                 ],
+    "author":  "BoostHub",
+    "license":  "BoostHub License",
+    "core":  "\u003e=0.1.0",
+    "game":  "\u003e=0.2.0-beta.38",
+    "main":  "main.js",
+    "renderer":  [
+                     "ui.js"
+                 ],
+    "provides":  [
+                     "staff"
+                 ],
+    "careers":  [
+                    "manager"
+                ],
+    "defaultEnabled":  true,
+    "settings":  [
+                     {
+                         "key":  "difficulty",
+                         "type":  "select",
+                         "default":  "normal",
+                         "scope":  "save",
+                         "section":  "staff.section.difficulty",
+                         "label":  {
+                                       "de":  "Wirkung des Staffs",
+                                       "en":  "Staff strength"
+                                   },
+                         "description":  {
+                                             "de":  "Leicht: alle Prozent-Effekte +25 %. Schwer: âˆ’25 %.",
+                                             "en":  "Easy: every percentage effect +25%. Hard: âˆ’25%."
+                                         },
+                         "options":  [
+                                         {
+                                             "value":  "easy",
+                                             "label":  {
+                                                           "de":  "Leicht",
+                                                           "en":  "Easy"
+                                                       }
+                                         },
+                                         {
+                                             "value":  "normal",
+                                             "label":  {
+                                                           "de":  "Normal",
+                                                           "en":  "Normal"
+                                                       }
+                                         },
+                                         {
+                                             "value":  "hard",
+                                             "label":  {
+                                                           "de":  "Schwer",
+                                                           "en":  "Hard"
+                                                       }
+                                         }
+                                     ]
+                     },
+                     {
+                         "key":  "hqUnlocks",
+                         "type":  "boolean",
+                         "default":  true,
+                         "scope":  "save",
+                         "section":  "staff.section.difficulty",
+                         "label":  {
+                                       "de":  "HÃ¶here Stufen brauchen das HQ",
+                                       "en":  "Higher tiers need the HQ"
+                                   },
+                         "description":  {
+                                             "de":  "Stufe II und III einer Rolle lassen sich erst mit einem bestimmten Hauptquartier einstellen.",
+                                             "en":  "Tier II and III of a role can only be hired with a certain headquarters."
+                                         }
+                     },
+                     {
+                         "key":  "costs",
+                         "type":  "number",
+                         "default":  100,
+                         "min":  50,
+                         "max":  200,
+                         "step":  10,
+                         "scope":  "save",
+                         "section":  "staff.section.costs",
+                         "label":  {
+                                       "de":  "LÃ¶hne und Handgelder (%)",
+                                       "en":  "Wages and signing fees (%)"
+                                   },
+                         "description":  {
+                                             "de":  "100 = normal. Gilt fÃ¼r neue VertrÃ¤ge.",
+                                             "en":  "100 = normal. Applies to new contracts."
+                                         }
+                     },
+                     {
+                         "key":  "keepEmpty",
+                         "type":  "boolean",
+                         "default":  true,
+                         "scope":  "save",
+                         "section":  "staff.section.costs",
+                         "label":  {
+                                       "de":  "Entlassene Scouts nicht ersetzen",
+                                       "en":  "Do not replace fired scouts"
+                                   },
+                         "description":  {
+                                             "de":  "Das Spiel stellt beim Laden sonst wieder drei Scouts ein, wenn keiner mehr da ist.",
+                                             "en":  "Otherwise the game hires three scouts again on load when none are left."
+                                         }
+                     },
+                     {
+                         "key":  "autoRenew",
+                         "type":  "boolean",
+                         "default":  true,
+                         "scope":  "save",
+                         "section":  "staff.section.costs",
+                         "label":  {
+                                       "de":  "VertrÃ¤ge von selbst verlÃ¤ngern",
+                                       "en":  "Renew contracts automatically"
+                                   },
+                         "description":  {
+                                             "de":  "LÃ¤uft der Vertrag eines Mitarbeiters aus, bleibt er zwei weitere Saisons, mit mehr Erfahrung etwas teurer. Aus: Du verlÃ¤ngerst selbst, sonst geht er nach der Saison.",
+                                             "en":  "When a staff member\u0027s contract ends he stays for two more seasons, a little dearer with more experience. Off: you renew it yourself, or he leaves after the season."
+                                         }
+                     },
+                     {
+                         "key":  "reports",
+                         "type":  "boolean",
+                         "default":  true,
+                         "scope":  "save",
+                         "section":  "staff.section.reports",
+                         "label":  {
+                                       "de":  "Berichte per Mail",
+                                       "en":  "Reports by mail"
+                                   },
+                         "description":  {
+                                             "de":  "Datenanalyst, Finanzdirektor und Spielstil-Coach schicken ihre Berichte in den Posteingang. Aus: Ihre Wirkung bleibt, nur die Mails fallen weg.",
+                                             "en":  "The data analyst, financial director and playstyle coach send their reports to the inbox. Off: their effects stay, only the mails go."
+                                         }
+                     },
+                     {
+                         "key":  "smallStart",
+                         "type":  "boolean",
+                         "default":  true,
+                         "scope":  "save",
+                         "section":  "staff.section.costs",
+                         "label":  {
+                                       "de":  "Kleiner Start: ein Scout",
+                                       "en":  "Small start: one scout"
+                                   },
+                         "description":  {
+                                             "de":  "Eine neue Manager-Karriere beginnt mit einem Scout statt drei, damit die LÃ¶hne am Anfang tragbar sind. Den Rest stellst du selbst ein.",
+                                             "en":  "A new manager career begins with one scout instead of three, so wages are affordable at the start. You hire the rest yourself."
+                                         }
+                     },
+                     {
+                         "key":  "autoPayArrears",
+                         "type":  "boolean",
+                         "default":  false,
+                         "scope":  "save",
+                         "section":  "staff.section.costs",
+                         "label":  {
+                                       "de":  "Finanzdirektor zahlt MietrÃ¼ckstÃ¤nde automatisch",
+                                       "en":  "Financial Director pays rent arrears automatically"
+                                   },
+                         "description":  {
+                                             "de":  "Wenn aktiv, begleicht der Finanzdirektor ausstehende Mieten fÃ¼r Hauptquartier und Nachwuchs-Akademie gemeinsam, sobald das Budget ausreicht.",
+                                             "en":  "When on, the Financial Director settles outstanding facility and Youth Academy rent together whenever the budget covers it."
+                                         }
+                     },
+                     {
+                         "key":  "sendMonthlyExpenseReport",
+                         "type":  "boolean",
+                         "default":  false,
+                         "scope":  "save",
+                         "section":  "staff.section.reports",
+                         "label":  {
+                                       "de":  "Monatliche Ausgabenberichte",
+                                       "en":  "Monthly expense reports"
+                                   },
+                         "description":  {
+                                             "de":  "Der Finanzdirektor schickt jeden Monat einen optionalen Bericht Ã¼ber Einnahmen und Ausgaben.",
+                                             "en":  "The Financial Director sends an optional monthly report on income and spending."
+                                         }
+                     },
+                     {
+                         "key":  "kickoffTrainingEnabled",
+                         "type":  "boolean",
+                         "default":  false,
+                         "scope":  "save",
+                         "section":  "staff.section.difficulty",
+                         "label":  {
+                                       "de":  "AnstoÃŸ-Taktik-Training (Co-Trainer Stufe III)",
+                                       "en":  "Kickoff-strategy training (Assistant Coach Tier III)"
+                                   },
+                         "description":  {
+                                             "de":  "Der Co-Trainer der Stufe III priorisiert das Erlernen von AnstoÃŸ-Taktiken (VerzÃ¶gerung, Finte, Richtung, Spanische Wand, Mauer).",
+                                             "en":  "The Tier III Assistant Coach prioritises learning kickoff strategies (Delay, Fake, Directional, Spanish, Wall)."
+                                         }
+                     },
+                     {
+                         "key":  "kickoffTrainingStrategy",
+                         "type":  "select",
+                         "default":  "delay",
+                         "scope":  "save",
+                         "section":  "staff.section.difficulty",
+                         "label":  {
+                                       "de":  "Bevorzugte AnstoÃŸ-Taktik",
+                                       "en":  "Preferred kickoff strategy"
+                                   },
+                         "description":  {
+                                             "de":  "Welche AnstoÃŸ-Taktik der Co-Trainer der Stufe III zuerst lehren soll.",
+                                             "en":  "Which kickoff strategy the Tier III Assistant Coach should teach first."
+                                         },
+                         "options":  [
+                                         {
+                                             "value":  "delay",
+                                             "label":  {
+                                                           "de":  "VerzÃ¶gerung",
+                                                           "en":  "Delay"
+                                                       }
+                                         },
+                                         {
+                                             "value":  "fake",
+                                             "label":  {
+                                                           "de":  "Finte",
+                                                           "en":  "Fake"
+                                                       }
+                                         },
+                                         {
+                                             "value":  "directional",
+                                             "label":  {
+                                                           "de":  "Richtung",
+                                                           "en":  "Directional"
+                                                       }
+                                         },
+                                         {
+                                             "value":  "spanish",
+                                             "label":  {
+                                                           "de":  "Spanische Wand",
+                                                           "en":  "Spanish"
+                                                       }
+                                         },
+                                         {
+                                             "value":  "wall",
+                                             "label":  {
+                                                           "de":  "Mauer",
+                                                           "en":  "Wall"
+                                                       }
+                                         }
+                                     ]
+                     },
+                     {
+                         "key":  "mediaAutoAcceptSafeOffers",
+                         "type":  "boolean",
+                         "default":  false,
+                         "scope":  "save",
+                         "section":  "staff.section.reports",
+                         "label":  {
+                                       "de":  "Sichere Medienangebote automatisch annehmen",
+                                       "en":  "Auto-accept schedule-safe media offers"
+                                   },
+                         "description":  {
+                                             "de":  "Nimmt Medienangebote automatisch an, wenn sie nicht mit Spielen oder Ereignissen kollidieren.",
+                                             "en":  "Automatically accepts media offers when they do not conflict with fixtures or events."
+                                         }
+                     },
+                     {
+                         "key":  "mediaRecommendSafeOffers",
+                         "type":  "boolean",
+                         "default":  false,
+                         "scope":  "save",
+                         "section":  "staff.section.reports",
+                         "label":  {
+                                       "de":  "Sichere Medienangebote empfehlen",
+                                       "en":  "Recommend schedule-safe media offers"
+                                   },
+                         "description":  {
+                                             "de":  "Empfiehlt Medienangebote, die nicht mit Spielen oder Ereignissen kollidieren.",
+                                             "en":  "Recommends media offers that do not conflict with fixtures or events."
+                                         }
+                     }
+                 ]
 }

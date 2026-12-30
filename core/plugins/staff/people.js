@@ -1,179 +1,282 @@
-// @ts-check
 "use strict";
+
+/**
+ * Staff people management: XP system, contracts, and candidates.
+ * Based on the Staff Rework addon (v4.0.1) by Billy.
+ * 
+ * XP bars fill from work events. A full bar = 1 training point.
+ * Training points can be spent to increase attributes (capped by tier).
+ * Contracts run 1-5 seasons with auto-renew option.
+ */
 
 const R = require("./roles");
 
-/**
- * The people behind the staff roles: experience, contracts and the candidates one can choose from. Pure.
- *
- * Experience (0 to 5) is the one value of a person: each point makes what he does 4 % stronger, and his next contract 4 %
- * dearer. It comes by itself with the work (every series of the club, a finished scouting report), so nobody has to hand
- * out points. Whoever is hired without a word about it starts at 0, which is exactly the tier's effect as it always was.
- *
- * Contracts count seasons, like the players': `ends` is the last season they are for. A member without one (from before
- * there were contracts, or the game's own first scout) stays for as long as the club wants him, at his wage.
- *
- * The idea of values, experience and staff contracts and the bars of 100, 150 and 200 come from the add-on "Staff Rework"
- * for the Addon Manager (issue 149, THIRD_PARTY_NOTICES.md). There a point is 3 %, which nobody sees at the first tier.
- */
+const L = (de, en) => ({ de, en });
 
-const MAX = 5;
-const PER_POINT = 0.04;
-/** experience a point costs, by tier */
-const BAR = [100, 150, 200];
-const XP = { series: 5, report: 15 };
-const SEASONS = { min: 1, max: 5, default: 2 };
-/** letting somebody go before his contract ends: weeks of wage for every season left, at most */
-const SEVERANCE = { perSeason: 4, max: 12 };
-/** candidates per role and tier, new ones every month */
-const CANDIDATES = 3;
-
-/** XP bar sizes by tier key (bad/mid/best) */
+// ------------------------------------------------------------------ XP System
 const XP_BAR_SIZES = { bad: 100, mid: 150, best: 200 };
-/** attribute caps by tier key */
 const XP_TIER_CAPS = { bad: 8, mid: 14, best: 20 };
-/** roles exempt from XP training (no attributes to train) */
-const XP_EXEMPT_ROLES = ["data_analyst", "social_media"];
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-/** his experience, 0 for everybody who has none written down @param {any} m */
-const expOf = (m) => clamp(Math.floor(Number(m && m.exp) || 0), 0, MAX);
-/** how much stronger (and dearer) that makes him @param {number} exp */
-const factor = (exp) => 1 + PER_POINT * clamp(Number(exp) || 0, 0, MAX);
-const barOf = (tier) => BAR[clamp(tier, 1, 3) - 1];
-const seasonsOf = (n) => (n == null || !Number.isFinite(Number(n)) ? SEASONS.default : clamp(Math.round(Number(n)), SEASONS.min, SEASONS.max));
+// XP sources
+const XP_FIXTURE = 5;           // Per club fixture
+const XP_SCOUT_REPORT = 15;     // Per scouting report
+const XP_ACADEMY_GROWTH_WEEK = 5; // Per academy growth week (Youth Dev Coach)
+const XP_LOAN_DEVELOPMENT = 5;  // Per successful loan roll (Loan Manager)
+
+// Roles exempt from XP system (no attributes to train)
+const XP_EXEMPT_ROLES = ["data_analyst"];
+
+// Training costs (flat, charged from club budget)
+const UPGRADE_TRAINING_COSTS = { mid: 25000, best: 100000 };
+
+// ------------------------------------------------------------------ Contract System
+const MIN_CONTRACT_SEASONS = 1;
+const MAX_CONTRACT_SEASONS = 5;
+const DEFAULT_CONTRACT_SEASONS = 2;
+
+// Renewal window: opens in the final ~11 months of a contract
+const CONTRACT_RENEWAL_WINDOW_DAYS = 335;
+const CONTRACT_WARN_1W_DAYS = 7;
+
+// Severance pay cap
+const SEVERANCE_CAP_WEEKS = 52;
+
+// ------------------------------------------------------------------ Helper Functions
 
 /**
- * Work done. Changes the member; true when he gained a point.
- * @param {any} m @param {number} tier @param {number} xp
+ * Clamp a value between min and max.
  */
-function work(m, tier, xp) {
-  if (expOf(m) >= MAX) return false;
-  m.xp = (Number(m.xp) || 0) + xp;
-  if (m.xp < barOf(tier)) return false;
-  m.xp -= barOf(tier);
-  m.exp = expOf(m) + 1;
-  if (m.exp >= MAX) m.xp = 0;
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Get the XP bar size for a tier.
+ */
+function xpBarOf(tier) {
+  return XP_BAR_SIZES[tier] || 100;
+}
+
+/**
+ * Get the XP cap for a tier.
+ */
+function xpCapOf(tier) {
+  return XP_TIER_CAPS[tier] || 8;
+}
+
+/**
+ * Check if a role is exempt from XP system.
+ */
+function isXpExempt(role) {
+  return XP_EXEMPT_ROLES.includes(role);
+}
+
+/**
+ * Check if a member's attributes are all maxed out.
+ */
+function staffAttributesMaxed(member) {
+  if (!member || !member.attributes) return false;
+  const roleAttrs = R.ROLES[member.role]?.attributes || [];
+  if (roleAttrs.length === 0) return true; // No attributes to train
+  
+  const cap = xpCapOf(member.tier);
+  for (const attr of roleAttrs) {
+    if ((member.attributes[attr] || 0) < cap) return false;
+  }
   return true;
 }
 
-/** seasons left on his contract with this one, null without a contract @param {any} m @param {number} season */
-const left = (m, season) => (m && Number.isFinite(m.ends) ? Math.max(0, m.ends - season + 1) : null);
-
-/** what letting him go costs in weeks of his wage @param {any} m @param {number} season */
-function severanceWeeks(m, season) {
-  const n = left(m, season);
-  // (the season that is on is paid by the week anyway; what counts is the time after it)
-  return n == null ? 0 : Math.min(SEVERANCE.max, Math.max(0, n - 1) * SEVERANCE.perSeason);
+/**
+ * Get trainable attribute keys for a member.
+ */
+function trainableAttributeKeys(member) {
+  if (!member || !member.attributes) return [];
+  const roleAttrs = R.ROLES[member.role]?.attributes || [];
+  const cap = xpCapOf(member.tier);
+  
+  return roleAttrs.filter(attr => (member.attributes[attr] || 0) < cap);
 }
 
 /**
- * The people one can hire for a role and tier this month.
- * @param {() => number} rand the same for the same month
- * @param {{ name: () => string }} o
- * @returns {{ name: string, exp: number, ask: number }[]} ask: what he wants, as a factor of the tier's wage
+ * Get the attribute title for display.
  */
-function candidates(rand, o) {
-  const out = [];
-  for (let i = 0; i < CANDIDATES; i++) {
-    const r = rand();
-    const exp = r < 0.35 ? 0 : r < 0.65 ? 1 : r < 0.87 ? 2 : 3;
-    const mood = 0.95 + rand() * 0.1;
-    out.push({ name: o.name(), exp, ask: Math.round(factor(exp) * mood * 1000) / 1000 });
-  }
-  return out;
+function attributeTitle(key) {
+  const titles = {
+    efficiency: L("Effizienz", "Efficiency"),
+    eye_for_talent: L("Talentauge", "Eye for Talent"),
+    composure: L("Fassung", "Composure"),
+    marketing: L("Marketing", "Marketing"),
+    training: L("Training", "Training"),
+    cost_control: L("Kostenkontrolle", "Cost Control"),
+    treatment: L("Behandlung", "Treatment"),
+    teaching: L("Unterrichten", "Teaching"),
+    tactics: L("Taktik", "Tactics"),
+    mentoring: L("Mentoring", "Mentoring"),
+    negotiation: L("Verhandlung", "Negotiation")
+  };
+  return titles[key] || { de: key, en: key };
 }
 
-/** tier key from a member's tier string (bad/mid/best) */
-function staffXpTier(member) {
-  const t = member && member.tier;
-  if (t === "bad") return "bad";
-  if (t === "mid") return "mid";
-  if (t === "best") return "best";
-  const n = Number(t);
-  return n >= 3 ? "best" : n >= 2 ? "mid" : "bad";
+/**
+ * Ensure a member has the required XP fields.
+ */
+function ensureMemberXp(member) {
+  if (!member) return;
+  if (!Number.isFinite(Number(member.xp))) member.xp = 0;
+  if (!Number.isFinite(Number(member.xpPoints))) member.xpPoints = 0;
 }
 
-/** bar size for a member's tier */
-function xpBarOf(member) {
-  return XP_BAR_SIZES[staffXpTier(member)] || 100;
-}
-
-/** attribute cap for a tier key */
-function xpCapOf(tierKey) {
-  return XP_TIER_CAPS[tierKey] || 8;
-}
-
-/** initialize a member's attributes to their tier anchor (neutral values) */
+/**
+ * Ensure a member has attributes initialized.
+ */
 function ensureMemberAttributes(member) {
   if (!member) return;
-  const roleAttrs = R.ROLE_ATTRIBUTES[member.role] || [];
+  const roleAttrs = R.ROLES[member.role]?.attributes || [];
+  
   if (!member.attributes || typeof member.attributes !== "object") {
     const attributes = {};
-    for (const attribute of roleAttrs) {
-      attributes[attribute] = R.attributeAnchorFor(member.tier);
+    for (const attr of roleAttrs) {
+      attributes[attr] = R.attributeAnchorFor(member.tier);
     }
     member.attributes = attributes;
   }
-  if (!Number.isFinite(Number(member.personalFactor))) member.personalFactor = 1;
 }
 
-/** initialize a member's XP progress to zero */
-function ensureMemberXp(member) {
-  if (!member) return;
-  if (!Number.isFinite(Number(member.xp)) || Number(member.xp) < 0) member.xp = 0;
-  const bar = xpBarOf(member);
-  member.xp = Math.min(Number(member.xp), bar);
-  member.xpPoints = Number(member.xp) >= bar ? 1 : 0;
-}
-
-/** true when every role attribute already sits at the tier cap: XP accrual pauses until trained up */
-function staffAttributesMaxed(member) {
-  if (!member) return false;
-  const roleAttrs = R.ROLE_ATTRIBUTES[member.role] || [];
-  if (!roleAttrs.length) return false;
-  const tierKey = staffXpTier(member);
-  const cap = xpCapOf(tierKey);
-  const attrs = member.attributes && typeof member.attributes === "object" ? member.attributes : {};
-  return roleAttrs.every((key) => Number(attrs[key]) >= cap);
-}
-
-/** grant XP to a member. Returns true when a training point becomes ready (bar filled). */
+/**
+ * Grant XP to a member.
+ * Returns true if XP was granted, false if exempt or already maxed.
+ */
 function grantStaffXp(member, amount) {
   if (!member || !(Number(amount) > 0)) return false;
-  if (XP_EXEMPT_ROLES.includes(member.role)) return false;
+  if (isXpExempt(member.role)) return false;
+  
   ensureMemberAttributes(member);
   ensureMemberXp(member);
-  const tierKey = staffXpTier(member);
-  const bar = xpBarOf(member);
+  
+  // If attributes are maxed, bar stays full but no points are granted
   if (staffAttributesMaxed(member)) {
-    member.xp = bar;
-    member.xpPoints = 1;
+    member.xp = xpBarOf(member.tier);
     return false;
   }
-  const xp = Number(member.xp) + Number(amount);
-  member.xp = Math.min(xp, bar);
-  const justFilled = Number(member.xp) >= bar && Number(member.xpPoints) !== 1;
-  member.xpPoints = Number(member.xp) >= bar ? 1 : 0;
-  return justFilled;
+  
+  const bar = xpBarOf(member.tier);
+  member.xp = Math.min(bar, (member.xp || 0) + amount);
+  
+  // If bar is full, grant a training point
+  if (member.xp >= bar) {
+    member.xp = bar; // Hold at full
+    member.xpPoints = (member.xpPoints || 0) + 1;
+    return true;
+  }
+  
+  return false;
 }
 
-/** which of a member's attributes can still be trained at their tier cap */
-function trainableAttributeKeys(member) {
-  if (!member) return [];
-  const tierKey = staffXpTier(member);
-  const cap = xpCapOf(tierKey);
-  const attrs = member.attributes && typeof member.attributes === "object" ? member.attributes : {};
-  return (R.ROLE_ATTRIBUTES[member.role] || []).filter((key) => Number(attrs[key]) < cap);
+/**
+ * Spend a training point to increase an attribute.
+ * Returns true if successful, false if no points or attribute at cap.
+ */
+function trainAttribute(member, attributeKey) {
+  if (!member || !attributeKey) return false;
+  if ((member.xpPoints || 0) < 1) return false;
+  
+  ensureMemberAttributes(member);
+  
+  const roleAttrs = R.ROLES[member.role]?.attributes || [];
+  if (!roleAttrs.includes(attributeKey)) return false;
+  
+  const cap = xpCapOf(member.tier);
+  const current = member.attributes[attributeKey] || 0;
+  if (current >= cap) return false;
+  
+  // Spend the point
+  member.xpPoints = (member.xpPoints || 0) - 1;
+  member.attributes[attributeKey] = current + 1;
+  
+  return true;
 }
 
-/** display label for a role attribute key ("eye_for_talent" -> "Eye for Talent") */
-function attributeTitle(key) {
-  return String(key == null ? "" : key).split("_").map((word, index) => {
-    if (!word) return word;
-    if (index > 0) return word;
-    return word.charAt(0).toUpperCase() + word.slice(1);
-  }).join(" ");
+/**
+ * Get the tier for XP purposes (based on member's tier).
+ */
+function staffXpTier(member) {
+  return member?.tier || "bad";
 }
 
-module.exports = { MAX, PER_POINT, BAR, XP, SEASONS, SEVERANCE, CANDIDATES, XP_BAR_SIZES, XP_TIER_CAPS, XP_EXEMPT_ROLES, expOf, factor, barOf, seasonsOf, work, left, severanceWeeks, candidates, staffXpTier, xpBarOf, xpCapOf, ensureMemberAttributes, ensureMemberXp, grantStaffXp, staffAttributesMaxed, trainableAttributeKeys, attributeTitle };
+/**
+ * Parse contract seasons from a value.
+ */
+function parseContractSeasons(value, fallback) {
+  if ((value === undefined || value === null || value === "") && fallback !== undefined) {
+    return fallback;
+  }
+  const seasons = Number(value);
+  return Number.isInteger(seasons) && seasons >= MIN_CONTRACT_SEASONS && seasons <= MAX_CONTRACT_SEASONS
+    ? seasons
+    : null;
+}
+
+/**
+ * Add years to a date string.
+ */
+function addYearsToDate(dateStr, years) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ""))) return null;
+  const date = new Date(String(dateStr) + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime())) return null;
+  
+  const month = date.getUTCMonth();
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCFullYear(date.getUTCFullYear() + years);
+  date.setUTCMonth(month);
+  
+  const daysInMonth = new Date(Date.UTC(date.getUTCFullYear(), month + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, daysInMonth));
+  
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Calculate severance pay for a member.
+ */
+function severanceWeeks(member) {
+  if (!member || !Number.isFinite(Number(member.wage))) return 0;
+  const weeks = Math.min(SEVERANCE_CAP_WEEKS, Number(member.contractSeasons) * 52);
+  return Math.round(Number(member.wage) * weeks);
+}
+
+// ------------------------------------------------------------------ Exports
+module.exports = {
+  // Constants
+  XP_BAR_SIZES,
+  XP_TIER_CAPS,
+  XP_FIXTURE,
+  XP_SCOUT_REPORT,
+  XP_ACADEMY_GROWTH_WEEK,
+  XP_LOAN_DEVELOPMENT,
+  XP_EXEMPT_ROLES,
+  UPGRADE_TRAINING_COSTS,
+  MIN_CONTRACT_SEASONS,
+  MAX_CONTRACT_SEASONS,
+  DEFAULT_CONTRACT_SEASONS,
+  CONTRACT_RENEWAL_WINDOW_DAYS,
+  CONTRACT_WARN_1W_DAYS,
+  SEVERANCE_CAP_WEEKS,
+  
+  // Functions
+  clamp,
+  xpBarOf,
+  xpCapOf,
+  isXpExempt,
+  staffAttributesMaxed,
+  trainableAttributeKeys,
+  attributeTitle,
+  ensureMemberXp,
+  ensureMemberAttributes,
+  grantStaffXp,
+  trainAttribute,
+  staffXpTier,
+  parseContractSeasons,
+  addYearsToDate,
+  severanceWeeks
+};
