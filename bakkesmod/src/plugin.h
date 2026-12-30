@@ -940,6 +940,8 @@ private:
 	// ------------------------------------------------------------ crowd_game.cpp: how loud Rocket League's crowd is
 	void handleCrowd(const Json& c);          // the core's "crowd" command (game thread)
 	void crowdTick(int64_t now);              // from tick()
+	void anthemHooks();
+	void labAnthem(const Json& c);
 	void crowdGiveBack();                     // the volume the player set in Rocket League, at once
 	bool crowdManager(ServerWrapper sw, int64_t now);
 	float crowdOwn();

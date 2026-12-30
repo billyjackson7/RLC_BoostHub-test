@@ -56,6 +56,7 @@ add_library(rlcc_core STATIC
   src/gamemenu.cpp
   src/titlefx.cpp
   src/wraps.cpp
+  src/anthem.cpp
   src/anim.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
@@ -120,6 +121,7 @@ if(RLCC_PLUGIN)
     src/ingame_game.cpp
     src/matchlen_game.cpp
     src/crowd_game.cpp
+    src/anthem_game.cpp
     src/rumble_game.cpp
     src/botchat_game.cpp
     src/report_game.cpp
