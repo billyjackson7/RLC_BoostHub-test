@@ -9,6 +9,12 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**The Majors go to other cities every season** (mafe, issue 204) *(major-hosts 0.1.0, new; tests pass; played through three seasons with the real engine; looked at in all three menus)*
+- 92 cities in all seven regions instead of six, drawn anew in every career.
+- One Major per region and year, and a city waits three years before it hosts again. The real Majors of 2024 to 2026 count too.
+- The stronger a region's clubs, the more often it hosts. One of the two is always in Europe or North America; Settings has "every region as often" and "only Europe and North America" too.
+- A running career keeps its cities until the next season. The seasons of RLCS History keep the places of their time.
+
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).

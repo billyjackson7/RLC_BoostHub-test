@@ -29,7 +29,7 @@ const OWN = ["rating", "ratingExact", "strengthProgress", "potential", "follower
 /** what they decide themselves about their own player (a new contract, asking for a move); the host carries it out */
 const SELF = ["wage", "contractSeasons", "asking", "wantsOut", "refusing", "signedDate"];
 /** BoostHub's own data in a save that is about the world, not about one person */
-const WORLD_PLUGINS = ["records", "awards", "tournaments", "nations", "ewc", "profiles", "event-formats"];
+const WORLD_PLUGINS = ["records", "awards", "tournaments", "nations", "ewc", "profiles", "event-formats", "major-hosts"];
 
 const Prizes = require("./prizes");
 const copy = (/** @type {any} */ v) => (v === undefined ? undefined : structuredClone(v));

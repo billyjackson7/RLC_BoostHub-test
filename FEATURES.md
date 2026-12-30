@@ -436,6 +436,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 🛠️ **Well-rehearsed teams.** ChadGPT 3v3 by Cosmic Skye plays strong opponents as one mind. Fetched on wish, off by default.
 - 🛠️ **Living transfer market.** Other clubs rebuild and spend, new organisations come in. On in new careers.
 - 🛠️ **Formats of the big events.** Opens, Majors, LCQ, Worlds and EWC with your own format, playoffs, series lengths, number of teams and places per region.
+- 🛠️ **Major host cities.** 92 cities in all seven regions, other ones every season and in every career. One Major per region and year, three years of rest for a city, and strong regions host more often.
 - 🛠️ **Analysis.** Your matches in numbers and charts, and a talk about them with the assistant coach.
 - 🛠️ **Staff contracts and loans.** Candidates, contracts and experience for staff; loans for the whole squad.
 - 🛠️ **Forfeits in every match.** The same in career series, tournaments, showmatches and Kick Off: weak and shaky players give up sooner, pros rarely, everybody at 10:0. The game ends with its score and counts as normal. Both sides can be switched off.

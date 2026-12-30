@@ -1,0 +1,36 @@
+{
+  "id": "major-hosts",
+  "name": "Austragungsorte der Majors",
+  "title": { "de": "Austragungsorte der Majors", "en": "Major host cities" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Die Majors gehen jede Saison in andere Städte, in jeder Karriere anders. Starke Regionen bekommen öfter eines.",
+    "en": "The Majors go to other cities every season, different in every career. Strong regions host more often."
+  },
+  "features": [
+    { "de": "Über 90 Städte in allen sieben Regionen", "en": "More than 90 cities in all seven regions" },
+    { "de": "Höchstens ein Major pro Region und Jahr", "en": "One Major per region and year at the most" },
+    { "de": "Eine Stadt ist nach ihrem Major drei Jahre lang nicht wieder dran", "en": "A city waits three years after its Major before it hosts again" },
+    { "de": "Je stärker die Clubs einer Region, desto eher findet dort ein Major statt", "en": "The stronger a region's clubs, the more likely a Major goes there" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "where",
+      "type": "select",
+      "default": "strength",
+      "options": [
+        { "value": "strength", "label": { "de": "Überall, nach Stärke der Regionen", "en": "Everywhere, by the regions' strength" } },
+        { "value": "even", "label": { "de": "Überall, alle Regionen gleich oft", "en": "Everywhere, every region as often" } },
+        { "value": "west", "label": { "de": "Nur Europa und Nordamerika", "en": "Only Europe and North America" } }
+      ],
+      "label": { "de": "Majors finden statt", "en": "Majors take place" },
+      "description": { "de": "Gilt ab der nächsten Saison. Ist das Plugin aus, wechseln wie bisher nur sechs Städte.", "en": "Counts from the next season on. With the plugin off, only six cities take turns as before." }
+    }
+  ]
+}
