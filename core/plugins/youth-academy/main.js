@@ -413,6 +413,8 @@ module.exports = function activate(ctx) {
   function finishSearch(state, d, entry) {
     const rand = M.rng(`${d.seed}:search:${entry.id}`);
     const taken = takenNames(state, d);
+    const scout = staff() && staff().scouts(state).find((x) => String(x.id) === String(entry.scoutId));
+    const specialismRegion = scout && scout.specialismRegion ? String(scout.specialismRegion) : null;
     const found = M.makeProspects(rand, {
       level: d.level,
       focus: entry.focus,
@@ -425,6 +427,8 @@ module.exports = function activate(ctx) {
       nation: (r) => nationFor(state, r, entry.region),
       nextId: nextId(d),
       eyeForTalent: entry.eyeForTalent,
+      specialismRegion,
+      region: entry.region,
     });
     for (const p of found) Object.assign(p, { foundOn: state.currentDate, scoutName: entry.scoutName, focus: entry.focus });
     d.prospects.push(...found);

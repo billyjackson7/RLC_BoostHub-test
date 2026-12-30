@@ -268,6 +268,12 @@ function potentialMean(o) {
     const shift = (Number(o.eyeForTalent) - anchor) * 0.1;
     potShift += shift;
   }
+  // Scout specialism: searching in the scout's specialism region adds points
+  if (o.specialismRegion && o.region === o.specialismRegion) {
+    const tierKey = ["bad", "mid", "best"][tier - 1] || "bad";
+    const bonus = SCOUT_SPECIALISM_POINTS[tierKey] || 0;
+    potShift += bonus;
+  }
   return POTENTIAL.base + POTENTIAL.perLevel * (lv - 1) + POTENTIAL.perScout * (tier - 1) + POTENTIAL.perCoach * coach + talentShift(o.talent) + potShift;
 }
 
