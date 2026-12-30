@@ -9,12 +9,12 @@
   },
   "features": [
     {
-      "de": "Eigene Nachwuchs-Akademie bauen: 8 Stufen, Plätze nach Budget dazukaufen",
-      "en": "Build your own youth academy: 8 levels, buy as many places as the budget allows"
+      "de": "Eigene Nachwuchs-Akademie bauen: 10 Stufen, monatliche Miete, Spezialisierungen, Plätze nach Budget dazukaufen",
+      "en": "Build your own youth academy: 10 levels, monthly rent, specialisations, buy as many places as the budget allows"
     },
     {
-      "de": "Scouts finden Talente an festen Sichtungstagen der Saison",
-      "en": "Scouts find prospects on fixed intake days of the season"
+      "de": "Scouts suchen Talente in Landern und Regionen nach Spielstil an festen Sichtungstagen der Saison",
+      "en": "Scouts find prospects by country, region and playstyle on fixed intake days of the season"
     },
     {
       "de": "Junge Talente von 7 bis 12 Jahren in Ranked beobachten, bis sie alt genug für die RLCS sind",
@@ -27,6 +27,18 @@
     {
       "de": "Absolventen und Spieler aus dem Kader über den Leihmanager ausleihen: Spielpraxis bringt sie voran",
       "en": "Loan graduates and players from the squad out through the loan manager: game time makes them better"
+    },
+    {
+      "de": "Spezialisierungen ab Stufe 5 (Rang I) und Stufe 10 (Rang II): Trainingsgelande, Performance-Labor, Zweite-Chance-Programm, Offene Deutungen, Scouting-Hub",
+      "en": "Specialisations from Level 5 (Rank I) and Level 10 (Rank II): Training Ground, Performance Lab, Second Chance Programme, Open Trials, Scouting Hub"
+    },
+    {
+      "de": "Monatliche Miete (1,5 % der Ausbaukosten), 3 ausbleibende Zahlungen setzen die Akademie aus",
+      "en": "Monthly rent (1.5% of total upgrade cost), 3 missed payments suspend the academy"
+    },
+    {
+      "de": "Eye for Talent verschiebt die Filter Rohdiamant, Allrounder, Sofort bereit",
+      "en": "Eye for Talent shifts the Raw Talent, All-rounder and Ready now filters"
     }
   ],
   "author": "BoostHub",
@@ -188,6 +200,57 @@
       "description": {
         "de": "Mails zu Talentsuchen, Abgängen und zurückkehrenden Leihspielern.",
         "en": "Mails about talent searches, departures and returning loan players."
+      }
+    },
+    {
+      "key": "rentRate",
+      "type": "number",
+      "default": 1.5,
+      "min": 0,
+      "max": 10,
+      "step": 0.5,
+      "scope": "save",
+      "section": "academy.section.costs",
+      "label": {
+        "de": "Monatliche Miete (% der Ausbaukosten)",
+        "en": "Monthly rent (% of upgrade cost)"
+      },
+      "description": {
+        "de": "1,5 = 1,5 % der gesamten Ausbaukosten pro Monat. 0 deaktiviert die Miete.",
+        "en": "1.5 = 1.5% of total upgrade cost per month. 0 disables rent."
+      }
+    },
+    {
+      "key": "suspendAfterMissedMonths",
+      "type": "number",
+      "default": 3,
+      "min": 1,
+      "max": 12,
+      "step": 1,
+      "scope": "save",
+      "section": "academy.section.costs",
+      "label": {
+        "de": "Ausbleibende Zahlungen bis zur Sperre",
+        "en": "Missed payments before suspension"
+      },
+      "description": {
+        "de": "Nach wie vielen ausbleibenden Monatsmieten die Akademie ausgesetzt wird.",
+        "en": "After how many consecutive missed monthly rents the academy is suspended."
+      }
+    },
+    {
+      "key": "eyeForTalentShift",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "academy.section.difficulty",
+      "label": {
+        "de": "Eye for Talent verandert die Suchfilter",
+        "en": "Eye for Talent changes search filters"
+      },
+      "description": {
+        "de": "Das Attribut Eye for Talent des Scouts verschiebt die Filter Rohdiamant / Allrounder / Sofort bereit.",
+        "en": "The scout's Eye for Talent attribute shifts the Raw Talent / All-rounder / Ready now search filters."
       }
     }
   ]

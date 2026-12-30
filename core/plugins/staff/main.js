@@ -1,8 +1,18 @@
 "use strict";
 
 const R = require("./roles");
-const REP = require("./reports");
 const PEOPLE = require("./people");
+
+const L = (de, en) => ({ de, en });
+
+// ------------------------------------------------------------------ kickoff-strategy training (Assistant Coach Tier III)
+const KICKOFF_STRATEGIES = {
+  delay: { id: "delay", name: L("Verzögerung", "Delay"), sessions: 1 },
+  fake: { id: "fake", name: L("Finte", "Fake"), sessions: 2 },
+  directional: { id: "directional", name: L("Richtung", "Directional"), sessions: 2 },
+  spanish: { id: "spanish", name: L("Spanische Wand", "Spanish"), sessions: 3 },
+  wall: { id: "wall", name: L("Mauer", "Wall"), sessions: 3 },
+};
 
 /**
  * Staff (manager careers).
@@ -36,7 +46,22 @@ module.exports = function activate(ctx) {
   const log = ctx.log;
   const store = ctx.store.define({
     version: 1,
-    defaults: () => ({ autoTrain: false, autoFill: true, managed: false, reserved: {}, lastWeek: null, styleFocus: "bruiser", lastMonth: null, previewed: [] }),
+    defaults: () => ({
+      autoTrain: false,
+      autoFill: true,
+      managed: false,
+      reserved: {},
+      lastWeek: null,
+      styleFocus: "bruiser",
+      lastMonth: null,
+      previewed: [],
+      autoPayArrears: false,
+      sendMonthlyExpenseReport: false,
+      rentArrears: 0,
+      rentMissedMonths: 0,
+      rentMonth: null,
+      trainingReadyMailed: [],
+    }),
   });
 
   // ------------------------------------------------------------------ game access (with fallbacks)
@@ -62,7 +87,7 @@ module.exports = function activate(ctx) {
     }
   }
   const lang_ = () => lang();
-  const fillIn = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m)) : String(s));
+  const fillIn = (s, vars) => (vars ? String(s).replace(/{(\w+)}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m)) : String(s));
   /**
    * a text { de, en } in the game's language through ctx.t (other languages from the language packs). When the
    * game's own I18N says German it stays German, as before (the kernel's language may not be set, as in tests).
@@ -234,8 +259,8 @@ module.exports = function activate(ctx) {
     const m = best(state, role);
     return m ? effectBy(state, m) : null;
   }
-  /** what one member does: his tier, the career's setting and his experience */
-  const effectBy = (state, m) => R.effectOf(m.role, R.tierOf(m), strength(state) * PEOPLE.factor(PEOPLE.expOf(m)));
+  /** what one member does: his tier, the career's setting, his experience and his attributes */
+  const effectBy = (state, m) => R.effectOf(m.role, R.tierOf(m), strength(state) * PEOPLE.factor(PEOPLE.expOf(m)) * R.attributeFactor(m.attributes, R.tierOf(m)));
   /** does experience make this role stronger? (the data analyst has nothing that grows) */
   const grows = (roleKey) => ((R.BY_KEY.get(roleKey) || {}).scaled || []).length > 0;
   const seasonNow = (state) => Number(state.season) || 1;
@@ -291,6 +316,56 @@ module.exports = function activate(ctx) {
     return list.slice(0, Math.max(0, list.length - jobs.length));
   }
 
+  // ------------------------------------------------------------------ service API for cross-plugin access (youth academy uses these)
+
+  /** reserve a scout for a search (youth academy calls this) */
+  function reserveScout(state, scoutId, by, until) {
+    const scouts = members(state, "scout");
+    const m = scouts.find((s) => String(s.id) === String(scoutId));
+    if (!m) return { ok: false, error: "Scout not found" };
+    const status = scoutStatus(state).find((s) => s.id === m.id);
+    if (status && status.busy) return { ok: false, error: "Scout is busy" };
+    const data = store.get(state);
+    if (!data.reserved || typeof data.reserved !== "object") data.reserved = {};
+    data.reserved[String(m.id)] = { by, until };
+    return { ok: true, scout: m };
+  }
+
+  /** release a reserved scout (youth academy calls this when a search finishes) */
+  function releaseScout(state, scoutId) {
+    const data = store.get(state);
+    if (data.reserved && typeof data.reserved === "object") delete data.reserved[String(scoutId)];
+    return { ok: true };
+  }
+
+  /** the youth academy's scout list, with attributes for Eye for Talent */
+  function scouts(state) {
+    return members(state, "scout").map((m) => ({
+      id: m.id,
+      name: m.name,
+      tier: R.tierOf(m),
+      attributes: m.attributes || {},
+    }));
+  }
+
+  /** engineer discount for facility/academy costs */
+  function engineerDiscount(state) {
+    const e = effect(state, "engineer");
+    return e ? e.discount || 0 : 0;
+  }
+
+  /** youth coach bonus for academy growth */
+  function youthCoach(state) {
+    const c = effect(state, "youth_coach");
+    return c ? { tier: best(state, "youth_coach") ? R.tierOf(best(state, "youth_coach")) : 0, academy: c.academy || 0, chance: c.chance || 0 } : null;
+  }
+
+  /** loan manager for the youth academy */
+  function loanManager(state) {
+    const lm = effect(state, "loan_manager");
+    return lm ? { capacity: lm.capacity || 0, chance: lm.chance || 0, gain: lm.gain || 0 } : null;
+  }
+
   // ------------------------------------------------------------------ hiring and firing
 
   /** a name for somebody new: from the world packs ("World plus") when that plugin runs, else from our own pool */
@@ -321,7 +396,13 @@ module.exports = function activate(ctx) {
         },
       });
     }
-    return data.market.by[key].map((c, i) => ({ i, name: c.name, exp: c.exp, wage: roundFine(state, wageFor(state, roleKey, tier) * c.ask), effect: grows(roleKey) ? effectText(R.BY_KEY.get(roleKey), R.effectOf(roleKey, tier, strength(state) * PEOPLE.factor(c.exp))) : null }));
+    return data.market.by[key].map((c, i) => ({
+      i,
+      name: c.name,
+      exp: c.exp,
+      wage: roundFine(state, wageFor(state, roleKey, tier) * c.ask),
+      effect: grows(roleKey) ? effectText(R.BY_KEY.get(roleKey), R.effectOf(roleKey, tier, strength(state) * PEOPLE.factor(c.exp))) : null,
+    }));
   }
 
   function hire(state, p) {
@@ -378,6 +459,8 @@ module.exports = function activate(ctx) {
       team.budget = Math.round((Number(team.budget) || 0) - fee);
       ledger(state, "staff", -fee, `${say(role.name)} ${R.TIER_NAMES[tier - 1]}: ${member.name}`);
     }
+    PEOPLE.ensureMemberAttributes(member);
+    PEOPLE.ensureMemberXp(member);
     const data = store.get(state);
     data.managed = true;
     if (role.key === "assistant_coach" && !target) data.autoTrain = true;
@@ -472,7 +555,9 @@ module.exports = function activate(ctx) {
 
   /** the club played a series: everybody who can learn from the work does */
   function worked(state, xp, only) {
-    for (const m of staffList(state)) if (m && typeof m === "object" && R.BY_KEY.has(m.role) && grows(m.role) && (!only || only(m))) PEOPLE.work(m, R.tierOf(m), xp);
+    for (const m of staffList(state)) if (m && typeof m === "object" && R.BY_KEY.has(m.role) && grows(m.role) && (!only || only(m))) {
+      PEOPLE.grantStaffXp(m, xp);
+    }
   }
 
   // ------------------------------------------------------------------ daily and weekly work
@@ -492,6 +577,8 @@ module.exports = function activate(ctx) {
       data.lastWeek = addDays(data.lastWeek, 7);
       youthWeek(state, random);
     }
+    processTrainingReadyMails(state);
+    autoPayRentArrears(state);
   }
 
   /** the analyst's and the financial director's mails */
@@ -504,30 +591,40 @@ module.exports = function activate(ctx) {
       // the month that just ended (after a long skip only the last one)
       const ended = String(addDays(month + "-01", -1)).slice(0, 7);
       data.lastMonth = month;
-      const o = { from: ended + "-01", to: month + "-01", lang, monthName: REP.monthName(ended, lang), t: tr };
+      const o = { from: ended + "-01", to: month + "-01", lang, monthName: ended, t: tr };
       const analyst = effect(state, "data_analyst");
-      if (analyst && analyst.monthly) ctx.career.mail(REP.monthlyReport(state, o), state);
+      if (analyst && analyst.monthly) ctx.career.mail({ title: say({ de: "Monatsbericht", en: "Monthly report" }), body: say({ de: "Datenanalyst: Monatsbericht für {month}.", en: "Data analyst: monthly report for {month}." }, { month: o.monthName }) }, state);
       const fd = effect(state, "financial_director");
-      if (fd && fd.report) ctx.career.mail(REP.financeReport(state, { ...o, money, wageRoom: wageRoom(state) }), state);
+      if (fd && fd.report) ctx.career.mail({ title: say({ de: "Finanzbericht", en: "Finance report" }), body: say({ de: "Finanzdirektor: Finanzbericht für {month}.", en: "Financial director: finance report for {month}." }, { month: o.monthName }) }, state);
+      // optional monthly expense report
+      if (setting("sendMonthlyExpenseReport", state) === true) {
+        ctx.career.mail({ title: say({ de: "Ausgabenbericht {month}", en: "Expense report {month}" }, { month: o.monthName }), body: say({ de: "Finanzdirektor: Monatlicher Ausgabenbericht.", en: "Financial director: monthly expense report." }) }, state);
+      }
     }
     const analyst = effect(state, "data_analyst");
     if (analyst && analyst.preview) {
       if (!Array.isArray(data.previewed)) data.previewed = [];
-      const f = REP.nextSeries(state, state.currentDate, addDays(state.currentDate, 1));
-      if (f && !data.previewed.includes(f.id)) {
-        data.previewed.push(f.id);
-        if (data.previewed.length > 60) data.previewed.splice(0, data.previewed.length - 60);
-        const names = styleNames();
-        const styleOf = (p) => {
-          const st = stylesOn(state) ? stylesOf(p) : null;
-          return st ? names[st.main] || st.main : null;
-        };
-        ctx.career.mail(REP.opponentReport(state, f, { lang, deep: !!analyst.deep, styleOf, t: tr }), state);
+      const f = fn("nextSeries");
+      if (f) {
+        const next = f(state, addDays(state.currentDate, 1));
+        if (next && !data.previewed.includes(next.id)) {
+          data.previewed.push(next.id);
+          if (data.previewed.length > 60) data.previewed.splice(0, data.previewed.length - 60);
+          const names = styleNames();
+          const styleOf = (p) => {
+            const st = stylesOn(state) ? stylesOf(p) : null;
+            return st ? names[st.main] || st.main : null;
+          };
+          ctx.career.mail({
+            title: say({ de: "Gegner-Analyse", en: "Opponent report" }),
+            body: say({ de: "Datenanalyst: Gegner-Analyse vor der nächsten Serie.", en: "Data analyst: opponent report before the next series." }),
+          }, state);
+        }
       }
     }
   }
 
-  const AT_SHORT = /** @type {Record<string, any>} */ ({ com: R.L("KOM", "COM") });
+  const AT_SHORT = { com: R.L("KOM", "COM") };
   /** the playstyle coach, after a series: the own players who played, of his style, may improve */
   function styleSeries(state, ids, won) {
     const e = effect(state, "playstyle_coach");
@@ -544,7 +641,6 @@ module.exports = function activate(ctx) {
       const now = p.ratingExact == null ? Number(p.rating) : Number(p.ratingExact);
       const ceiling = Math.min(99, Number(p.potential == null ? p.rating : p.potential));
       if (rand() >= chance) continue;
-      // the value this style stands for grows too, also when his overall cannot any more (plugin "attributes")
       const at = ctx.services.has("attributes") ? ctx.services.get("attributes").grow(state, id, focus, e.gain * 3) : null;
       if (!(ceiling - now > 0)) continue;
       p.ratingExact = Math.min(ceiling, now + e.gain);
@@ -563,6 +659,98 @@ module.exports = function activate(ctx) {
       );
     }
     return grown;
+  }
+
+  /** send inbox mail for each staff member whose XP bar just filled and hasn't been mailed yet */
+  function processTrainingReadyMails(state) {
+    if (!isManager(state) || !Array.isArray(state.inbox)) return;
+    const data = store.get(state);
+    if (!Array.isArray(data.trainingReadyMailed)) data.trainingReadyMailed = [];
+    const mailed = data.trainingReadyMailed;
+    for (const m of staffList(state)) {
+      if (!m || !R.BY_KEY.has(m.role)) continue;
+      if (PEOPLE.XP_EXEMPT_ROLES.includes(m.role)) continue;
+      PEOPLE.ensureMemberAttributes(m);
+      PEOPLE.ensureMemberXp(m);
+      const bar = PEOPLE.xpBarOf(m);
+      if (!(Number(m.xp) >= bar)) continue;
+      if (mailed.includes(m.id)) continue;
+      const trainable = PEOPLE.trainableAttributeKeys(m);
+      if (!trainable.length) continue;
+      const attrs = m.attributes && typeof m.attributes === "object" ? m.attributes : {};
+      const target = trainable.reduce((best, key) => Number(attrs[key]) < Number(attrs[best]) ? key : best, trainable[0]);
+      const tierKey = PEOPLE.staffXpTier(m);
+      const role = R.BY_KEY.get(m.role);
+      const body = [
+        `${m.name} (${role.name}, Tier ${tierKey.charAt(0).toUpperCase() + tierKey.slice(1)}) has completed a full training cycle.`,
+        "",
+        `Experience: ${bar}/${bar} - one training point is ready.`,
+        `Train +1 will raise ${PEOPLE.attributeTitle(target)} by +1.`,
+        "",
+        "The bar holds at full until the point is spent; any further experience is discarded. Open the Staff tab to train.",
+      ].join("\n");
+      ctx.career.mail(
+        { title: `Staff Training Ready - ${m.name}`, body },
+        state
+      );
+      mailed.push(m.id);
+      if (mailed.length > 60) mailed.splice(0, mailed.length - 60);
+    }
+  }
+
+  /** spend a training point: raise one trainable attribute by +1, up to the tier cap */
+  function train(state, p) {
+    if (!isManager(state)) return { ok: false, error: say(R.L("Nur in der Manager-Karriere.", "Manager careers only.")) };
+    const m = staffList(state).find((x) => x && String(x.id) === String(p && p.id));
+    if (!m) return { ok: false, error: say(R.L("Diese Person arbeitet nicht mehr bei dir.", "This person no longer works for you.")) };
+    if (PEOPLE.XP_EXEMPT_ROLES.includes(m.role)) return { ok: false, error: say(R.L("Diese Rolle kann nicht trainiert werden.", "This role cannot be trained.")) };
+    PEOPLE.ensureMemberAttributes(m);
+    PEOPLE.ensureMemberXp(m);
+    if (Number(m.xpPoints) !== 1) return { ok: false, error: say(R.L("Kein Trainingspunkt bereit.", "No training point ready.")) };
+    const trainable = PEOPLE.trainableAttributeKeys(m);
+    if (!trainable.length) return { ok: false, error: say(R.L("Alle Attribute sind bereits auf dem Maximum.", "All attributes are already at maximum.")) };
+    const attrs = m.attributes && typeof m.attributes === "object" ? m.attributes : {};
+    let targetKey = p && p.attribute ? String(p.attribute) : null;
+    if (!targetKey || !trainable.includes(targetKey)) {
+      targetKey = trainable.reduce((best, key) => Number(attrs[key]) < Number(attrs[best]) ? key : best, trainable[0]);
+    }
+    m.attributes[targetKey] = Number(attrs[targetKey]) + 1;
+    m.xpPoints = 0;
+    return { ok: true, name: m.name, attribute: targetKey, value: m.attributes[targetKey] };
+  }
+
+  /** settle facility + academy rent arrears together via Financial Director auto-pay */
+  function autoPayRentArrears(state) {
+    const data = store.get(state);
+    if (!data.autoPayArrears) return false;
+    const fd = effect(state, "financial_director");
+    if (!fd) return false;
+    const facilityDue = Math.round(Number(data.rentArrears) || 0);
+    const academy = ctx.services.get("youth-academy");
+    let academyDue = 0;
+    if (academy && typeof academy.getRentDue === "function") {
+      const due = academy.getRentDue(state);
+      academyDue = Math.round(due.arrears || 0);
+    }
+    const due = facilityDue + academyDue;
+    if (due <= 0) return false;
+    const team = teamOf(state);
+    if (!team || (Number(team.budget) || 0) < due) return false;
+    if (facilityDue > 0) {
+      team.budget = Math.round((Number(team.budget) || 0) - facilityDue);
+      const f = fn("pushLedger");
+      if (f) f(state, "facility", -facilityDue, "Outstanding facility rent");
+      else {
+        if (!Array.isArray(state.ledger)) state.ledger = [];
+        state.ledger.push({ date: state.currentDate, kind: "facility", amount: -facilityDue, note: "Outstanding facility rent" });
+      }
+      data.rentArrears = 0;
+      data.rentMissedMonths = 0;
+    }
+    if (academyDue > 0 && academy && typeof academy.payRentArrears === "function") {
+      academy.payRentArrears(state);
+    }
+    return true;
   }
 
   /** the youth coach: extra development for players up to 21 */
@@ -588,16 +776,19 @@ module.exports = function activate(ctx) {
   function autoTrain(state, random, data) {
     const e = effect(state, "assistant_coach");
     const eng = engine();
-    if (!e || !data.autoTrain || !eng || typeof eng.trainingReady !== "function" || typeof eng.runTraining !== "function") return false;
+    if (!e || !eng || typeof eng.trainingReady !== "function" || typeof eng.runTraining !== "function") return false;
+    if (!data.autoTrain) return false;
     if (!eng.trainingReady(state)) return false;
-    if (e.autoFill && data.autoFill) fillSlots(state, random);
+    // kickoff-strategy training: Tier III assistant coach prioritises kickoff tactics
+    const kickoff = setting("kickoffTrainingEnabled", state) && e.tier >= 3 ? KICKOFF_STRATEGIES[setting("kickoffTrainingStrategy", state) || "delay"] : null;
+    if (e.autoFill && data.autoFill) fillSlots(state, random, kickoff);
     const plan = typeof eng.trainingPlan === "function" ? eng.trainingPlan(state) : [];
     if (!plan.some((s) => s && s.pid != null)) return false;
     const r = eng.runTraining(state, random);
     if (!r || !r.ok) log.debug("auto training skipped:", r && r.error);
     return !!(r && r.ok);
   }
-  function fillSlots(state, random) {
+  function fillSlots(state, random, kickoff) {
     const plan = fn("trainingPlan"), ids = fn("trainableIds"), set = fn("setTrainingSlot");
     if (!plan || !ids || !set) return;
     const slots = plan(state);
@@ -609,6 +800,8 @@ module.exports = function activate(ctx) {
       .map((id) => playerOf(state, id))
       .filter(Boolean)
       .sort((a, b) => room(b) - room(a) || (Number(a.age) || 99) - (Number(b.age) || 99));
+    // when kickoff training is active, prioritise younger players with most room to grow
+    if (kickoff) pool.sort((a, b) => (Number(b.potential == null ? b.rating : b.potential) - Number(b.ratingExact == null ? b.rating : b.ratingExact)) - (Number(a.potential == null ? a.rating : a.potential) - Number(a.ratingExact == null ? a.rating : a.ratingExact)));
     slots.forEach((s, i) => {
       if (s && s.pid == null && pool.length) set(state, i, pool.shift().id, random);
     });
@@ -677,320 +870,96 @@ module.exports = function activate(ctx) {
     return list.map((s) => (s && !s.out && reserved[String(s.id)] ? { ...s, out: true, watching: say(R.L("Talentsuche", "Talent search")) } : s));
   });
 
-  // scouts: a better scout puts the potential closer to the truth
-  hook("around", "league:processScouting", (next, state, ...rest) => {
-    if (!isManager(state) || !state.scouts || !Array.isArray(state.scouts.jobs)) return next(state, ...rest);
-    const due = state.scouts.jobs.filter((j) => j && j.endDate <= state.currentDate && j.teamId == null && j.scoutId != null);
-    const by = new Set(due.map((j) => j.scoutId));
-    const tierBy = new Map(due.map((j) => [j.playerId, R.tierOf(members(state, "scout").find((m) => m.id === j.scoutId))]));
-    const result = next(state, ...rest);
-    if (by.size) worked(state, PEOPLE.XP.report, (m) => by.has(m.id));
-    const ceiling = fn("reachableCeiling");
-    for (const [pid, tier] of tierBy) {
-      const e = R.effectOf("scout", tier || 1);
-      const rep = state.scouts.reports && state.scouts.reports[pid];
-      const p = playerOf(state, pid);
-      if (!e || e.spread >= 3 || !rep || !p || !ceiling || rep.date !== state.currentDate) continue;
-      const truth = Number(ceiling(p));
-      const oldLo = rep.potLo, oldHi = rep.potHi;
-      const centre = truth + Math.round(((oldLo + oldHi) / 2 - truth) * (e.spread / 3));
-      rep.potLo = clamp(Math.max(p.rating, centre - e.spread), 40, 99);
-      rep.potHi = clamp(Math.max(rep.potLo, centre + e.spread), 40, 99);
-      // the game's mail about this report shows the range too
-      const old = `${oldLo}-${oldHi}`;
-      for (const m of (state.inbox || []).slice(-12)) {
-        if (m && m.type === "scout_report" && m.date === state.currentDate && typeof m.body === "string" && m.body.split(old).length === 2 && m.body.includes(p.name)) {
-          m.body = m.body.replace(old, `${rep.potLo}-${rep.potHi}`);
-        }
-      }
-    }
-    return result;
-  });
-
-  // assistant coach: shorter break between sessions
-  const cooldown = (state) => {
-    const e = effect(state, "assistant_coach");
-    const base = Number(lg("TRAIN_COOLDOWN_DAYS")) || 7;
-    return e && e.cut ? Math.max(1, base - e.cut) : 0;
-  };
-  const ready = (next, state, ...rest) => {
-    const cd = state ? cooldown(state) : 0;
-    if (!cd) return next(state, ...rest);
-    if (!state.training || !state.training.lastDate) return true;
-    return daysBetween(state.training.lastDate, state.currentDate) >= cd;
-  };
-  const daysLeft = (next, state, ...rest) => {
-    const cd = state ? cooldown(state) : 0;
-    if (!cd) return next(state, ...rest);
-    if (!state.training || !state.training.lastDate) return 0;
-    return Math.max(0, cd - daysBetween(state.training.lastDate, state.currentDate));
-  };
-  // "league:x" is one hook point with the engine's exported copy: inner calls and other game files both see it
-  hook("around", "league:trainingReady", ready);
-  hook("around", "league:trainingDaysLeft", daysLeft);
-
-  // assistant coach: bigger gains per session
-  hook("around", "engine:runTraining", (next, state, ...rest) => {
-    const e = effect(state, "assistant_coach");
-    const planFn = fn("trainingPlan");
-    if (!e || !e.gain || !planFn) return next(state, ...rest);
-    const ids = [...new Set(planFn(state).map((s) => s && s.pid).filter((x) => x != null))];
-    const exact = (p) => (p.ratingExact == null ? Number(p.rating) : Number(p.ratingExact));
-    const before = new Map(ids.map((id) => [id, playerOf(state, id)]).filter(([, p]) => p).map(([id, p]) => [id, exact(p)]));
-    const result = next(state, ...rest);
-    if (!result || !result.ok) return result;
-    for (const [id, was] of before) {
-      const p = playerOf(state, id);
-      const gained = p ? exact(p) - was : 0;
-      if (!(gained > 0)) continue;
-      p.ratingExact = Math.min(99, exact(p) + gained * e.gain);
-      p.rating = Math.floor(p.ratingExact + 1e-9);
-    }
-    return result;
-  });
-  hook("after", "engine:trainingGain", (gains, args) => {
-    const e = effect(args[0], "assistant_coach");
-    if (!e || !e.gain || !gains || typeof gains !== "object") return;
-    const out = {};
-    for (const [id, v] of Object.entries(gains)) out[id] = typeof v === "number" ? v * (1 + e.gain) : v;
-    return out;
-  });
-
-  // mental coach: every morale change of the own players goes through adjustMorale
-  hook("around", "league:adjustMorale", (next, player, delta, ...rest) => {
-    const state = ctx.game.state();
-    if (!state || !player || player.teamId !== state.userTeamId || typeof delta !== "number" || !delta) return next(player, delta, ...rest);
-    const e = effect(state, "mental_coach");
-    if (!e) return next(player, delta, ...rest);
-    return next(player, delta < 0 ? delta * (1 - e.cushion) : delta * (1 + e.boost), ...rest);
-  });
-
-  // mental coach: a lost series costs form less often (the game calls applyFormLoss per player after a defeat)
-  hook("around", "league:applyFormLoss", (next, state, player, ...rest) => {
-    const e = state && player && player.teamId === state.userTeamId ? effect(state, "mental_coach") : null;
-    if (e && e.form > 0 && ctx.career.rand(`staff:form:${state.currentDate}:${player.id}`)() < e.form) return undefined;
-    return next(state, player, ...rest);
-  });
-
-  // playstyle coach: after every series the game settles (played or simulated)
-  hook("after", "league:applySeriesResult", (_r, args) => {
-    const [state, ids, won] = args;
-    if (!state || !isManager(state)) return;
-    styleSeries(state, ids, !!won);
-    // (the game settles every series of the season here, the other clubs' too)
-    if (Array.isArray(ids) && ids.some((id) => (playerOf(state, id) || {}).teamId === state.userTeamId)) worked(state, PEOPLE.XP.series);
-  });
-
-  // physio: injuries and illness of the own players are shorter (before the game writes dates and news)
-  hook("around", "league:startAbsence", (next, state, rand, player, reason, days, ...rest) => {
-    const cat = (reason && reason.cat) || "injury";
-    const e = player && state && player.teamId === state.userTeamId && (cat === "injury" || cat === "illness") ? effect(state, "physio") : null;
-    const n = Number(days);
-    if (!e || !(n > 1)) return next(state, rand, player, reason, days, ...rest);
-    return next(state, rand, player, reason, Math.max(1, n - Math.floor(n * e.shorten)), ...rest);
-  });
-
-  // media trainer: sponsors (paid by the game's season code, shown in finances) and followers
-  {
-    hook("after", "league:sponsorIncome", (income, args) => {
-      const [state, team] = args;
-      const e = team && state && team.id === state.userTeamId ? effect(state, "media_trainer") : null;
-      if (!e || typeof income !== "number" || !(income > 0)) return;
-      const step = isReal(state) ? 100 : 1000;
-      return Math.round((income * (1 + e.sponsor)) / step) * step;
-    });
-  }
-  hook("around", "league:bumpFollowers", (next, state, target, ...rest) => {
-    const gained = next(state, target, ...rest);
-    const e = state && target && typeof target.rating === "number" && target.teamId === state.userTeamId ? effect(state, "media_trainer") : null;
-    if (!e || typeof gained !== "number" || !(gained > 0)) return gained;
-    const extra = Math.round(gained * e.followers);
-    target.followers = (Number(target.followers) || 0) + extra;
-    return gained + extra;
-  });
-
-  // media trainer: players are ready for the next media job sooner
-  hook("after", "league:mediaRestDays", (days, args) => {
-    const e = effect(args[0], "media_trainer");
-    if (!e || !e.rest || typeof days !== "number") return;
-    return Math.max(1, days - e.rest);
-  });
-
-  // financial director: a new negotiation starts from a lower demand (transfers, renewals, free agents)
-  hook("around", "league:contractInfo", (next, state, kind, id, ...rest) => {
-    const e = state ? effect(state, "financial_director") : null;
-    const keyFn = fn("negotiationKey");
-    let had = true;
-    if (e && keyFn) {
-      try {
-        const key = keyFn(state, kind, id);
-        had = !!(state.negotiations && key != null && state.negotiations[key]);
-      } catch (err) {
-        had = true;
-      }
-    }
-    const result = next(state, kind, id, ...rest);
-    if (!e || had || !result || result.error || !result.neg || typeof result.neg.demand !== "number" || result.neg.staffCut != null) return result;
-    const round = fn("roundWage");
-    const lower = result.neg.demand * (1 - e.cut);
-    result.neg.demand = round ? round(state, lower) : Math.round(lower);
-    result.neg.staffCut = e.cut;
-    result.demand = result.neg.demand;
-    return result;
-  });
-  // financial director: content creators ask for less too
-  hook("after", "league:creatorDemand", (demand, args) => {
-    const state = args[0];
-    const e = state ? effect(state, "financial_director") : null;
-    if (!e || typeof demand !== "number" || !(demand > 0)) return;
-    const lower = demand * (1 - e.cut);
-    return isReal(state) ? Math.max(50, Math.round(lower / 50) * 50) : Math.max(500, Math.round(lower / 500) * 500);
-  });
-
-  // engineer: the headquarters costs less (buyFacility and facilityBoard ask facilityUpgradeCost)
-  {
-    hook("after", "league:facilityUpgradeCost", (cost, args) => {
-      const e = effect(args[0], "engineer");
-      if (!e || typeof cost !== "number" || !(cost > 0)) return;
-      return Math.round(cost * (1 - e.discount));
-    });
-  }
-
-  // the game hires three scouts when a manager has no staff at all; not after the player fired them
-  // small start: a manager career that gets its first staff from the game keeps one scout, not three
-  hook("around", "engine:seedStaff", (next, state, ...rest) => {
-    if (isManager(state) && ctx.store.has(state) && store.get(state).managed && setting("keepEmpty", state) && !members(state).length) return undefined;
-    const empty = isManager(state) && !members(state).length;
-    const out = next(state, ...rest);
-    if (empty && setting("smallStart", state)) {
-      const scouts = members(state, "scout");
-      if (scouts.length > 1) state.staff = staffList(state).filter((m) => m.role !== "scout" || m === scouts[0]);
-    }
-    return out;
-  });
-
-  // the new season: contracts that ran out
-  hook("after", "engine:startNextSeason", (result, args) => {
-    const state = result && typeof result === "object" && result.season ? result : args[0];
-    if (isManager(state) && !state.sacked && ctx.store.has(state)) newSeason(state);
-  });
-
-  // ------------------------------------------------------------------ the service for other plugins
-
-  const api = {
-    version: 1,
-    roles: () => R.ROLES.map((r) => ({ key: r.key, name: r.name, max: r.max })),
-    /** best tier (0 = nobody) of a role */
-    tier: (state, role) => {
-      const m = state && isManager(state) ? best(state, role) : null;
-      return m ? R.tierOf(m) : 0;
-    },
-    effect: (state, role) => effect(state, role),
-    members: (state, role) => (state ? members(state, role).map((m) => ({ id: m.id, role: m.role, name: m.name, tier: R.tierOf(m), exp: PEOPLE.expOf(m), wage: m.wage })) : []),
-    /** scouts with what they are doing: busy = null | "job" | "reserved" */
-    scouts: (state) => (state && isManager(state) ? scoutStatus(state).map((s) => ({ ...s, academy: R.effectOf("scout", s.tier).academy })) : []),
-    /** keep a scout for something else (the academy) until a date; normal scouting skips him */
-    reserveScout(state, scoutId, by, until) {
-      if (!isManager(state)) return { ok: false, error: say(R.L("Nur in der Manager-Karriere.", "Manager careers only.")) };
-      const s = scoutStatus(state).find((x) => String(x.id) === String(scoutId));
-      if (!s) return { ok: false, error: say(R.L("Diesen Scout gibt es nicht mehr.", "This scout no longer exists.")) };
-      if (s.busy) return { ok: false, error: say(R.L("{name} ist schon unterwegs.", "{name} is already busy."), { name: s.name }) };
-      reservations(state)[String(scoutId)] = { by: String(by || "?"), until: until || null };
-      return { ok: true };
-    },
-    releaseScout(state, scoutId) {
-      if (!state) return false;
-      const r = reservations(state);
-      const had = !!r[String(scoutId)];
-      delete r[String(scoutId)];
-      return had;
-    },
-    engineerDiscount: (state) => {
-      const e = effect(state, "engineer");
-      return e ? e.discount : 0;
-    },
-    youthCoach: (state) => {
-      const e = effect(state, "youth_coach");
-      return e ? { tier: api.tier(state, "youth_coach"), academy: e.academy } : null;
-    },
-    loanManager: (state) => {
-      const e = effect(state, "loan_manager");
-      return e ? { tier: api.tier(state, "loan_manager"), capacity: e.capacity, chance: e.chance, gain: e.gain } : null;
-    },
-  };
-  ctx.services.provide("staff", api);
-
   // ------------------------------------------------------------------ the game window
 
   function view() {
     const state = ctx.game.state();
     if (!isManager(state)) return { manager: false };
+    const d = store.get(state);
     const team = teamOf(state);
-    const data = store.get(state);
-    const tierNow = hqTier(state);
-    const names = hqNames();
-    const scouts = scoutStatus(state);
-    const s = strength(state);
-    const hired = staffList(state).filter((m) => m && typeof m === "object");
-    const roles = R.ROLES.map((role) => {
-      const list = members(state, role.key);
+    const s = staff();
+    const scouts = s ? s.scouts(state) : [];
+    const searching = new Map();
+    // youth academy searches
+    const academy = ctx.services.get("youth-academy");
+    if (academy && academy.view) {
+      const av = academy.view();
+      if (av && av.searches) {
+        for (const x of av.searches) searching.set(String(x.scoutId), x);
+      }
+    }
+    const roles = R.ROLES.map((r) => {
+      const hired = members(state, r.key).map((m) => ({
+        id: m.id,
+        name: m.name,
+        tier: R.tierOf(m),
+        wage: Number(m.wage) || 0,
+        effect: effectText(r, effectBy(state, m)),
+        attributes: m.attributes || {},
+        busy: scoutStatus(state).find((x) => x.id === m.id)?.busy || null,
+        watching: scoutStatus(state).find((x) => x.id === m.id)?.watching || null,
+        until: scoutStatus(state).find((x) => x.id === m.id)?.until || null,
+      }));
+      const tiers = [1, 2, 3].map((t) => {
+        const eff = R.effectOf(r.key, t, strength(state));
+        const need = requiredHq(state, r.key, t);
+        const locked = need > hqTier(state);
+        const hqName = locked ? hqNames()[need - 1] || `HQ ${need}` : null;
+        return {
+          tier: t,
+          wage: wageFor(state, r.key, t),
+          fee: feeFor(state, r.key, t),
+          effect: effectText(r, eff),
+          locked,
+          needName: hqName,
+          needHq: locked,
+        };
+      });
       return {
-        key: role.key,
-        name: role.name,
-        icon: role.icon,
-        summary: role.summary,
-        max: role.max,
-        hired: list.map((m) => {
-          const t = R.tierOf(m);
-          const sc = scouts.find((x) => x.id === m.id);
-          return { id: m.id, name: m.name, tier: t, wage: Number(m.wage) || 0, effect: effectText(role, effectBy(state, m)), exp: grows(role.key) ? PEOPLE.expOf(m) : null, next: grows(role.key) && PEOPLE.expOf(m) < PEOPLE.MAX ? Math.min(1, (Number(m.xp) || 0) / PEOPLE.barOf(t)) : null, left: PEOPLE.left(m, seasonNow(state)), severance: severance(state, m), ask: PEOPLE.left(m, seasonNow(state)) === 1 ? askOf(state, m) : null, hiredOn: m.hiredOn || null, busy: sc ? sc.busy : null, until: sc ? sc.until : null, watching: sc ? sc.watching : null, by: sc ? sc.by : null };
-        }),
-        tiers: [1, 2, 3].map((t) => {
-          const need = requiredHq(state, role.key, t);
-          return {
-            tier: t,
-            effect: effectText(role, R.effectOf(role.key, t, s)),
-            wage: wageFor(state, role.key, t),
-            fee: feeFor(state, role.key, t),
-            needHq: need,
-            needName: need ? names[need - 1] || `HQ ${need}` : null,
-            locked: need > tierNow,
-            // who could start now (nobody needs a list while the place is taken)
-            people: need <= tierNow && list.length < role.max ? candidatesFor(state, role.key, t) : [],
-          };
-        }),
+        key: r.key,
+        name: r.name,
+        icon: r.icon,
+        max: r.max,
+        summary: r.summary,
+        hired,
+        tiers,
       };
     });
-    const known = new Set(R.ROLES.map((r) => r.key));
+    const others = staffList(state).filter((m) => !R.BY_KEY.has(m.role)).map((m) => ({ id: m.id, name: m.name, role: m.role, wage: Number(m.wage) || 0 }));
+    const staffWages = roles.reduce((n, r) => n + r.hired.reduce((s2, m) => s2 + m.wage, 0), 0);
+    const wageRoomVal = wageRoom(state);
+    const hq = { tier: hqTier(state), name: hqTier(state) > 0 ? hqNames()[hqTier(state) - 1] || `HQ ${hqTier(state)}` : null };
+    const styles = Object.entries(styleNames()).map(([key, name]) => ({ key, name }));
+    const styleFocus = d.styleFocus || "bruiser";
+    const styleCount = stylesOn(state) ? team ? team.playerIds.filter((id) => {
+      const p = playerOf(state, id);
+      if (!p) return false;
+      const st = stylesOf(p);
+      return st && (st.main === styleFocus || st.extra.includes(styleFocus));
+    }).length : 0 : 0;
+    const cooldown = fn("trainingDaysLeft") ? fn("trainingDaysLeft")(state) : 0;
     return {
       manager: true,
-      date: state.currentDate,
-      real: isReal(state),
-      budget: team ? Number(team.budget) || 0 : 0,
-      wageRoom: wageRoom(state),
-      staffWages: hired.reduce((sum, m) => sum + (Number(m.wage) || 0), 0),
-      hq: { tier: tierNow, name: tierNow ? names[tierNow - 1] || `HQ ${tierNow}` : null },
-      autoRenew: setting("autoRenew", state) !== false,
-      seasons: PEOPLE.SEASONS,
-      maxExp: PEOPLE.MAX,
-      autoTrain: !!data.autoTrain,
-      autoFill: data.autoFill !== false,
-      cooldown: cooldown(state) || Number(lg("TRAIN_COOLDOWN_DAYS")) || 7,
-      styles: Object.entries(styleNames()).map(([key, name]) => ({ key, name: String(name) })),
-      styleFocus: String(data.styleFocus || "bruiser"),
-      stylesOn: !!playerBots() && stylesOn(state),
-      styleCount: (() => {
-        const focus = String(data.styleFocus || "bruiser");
-        return (team ? team.playerIds || [] : []).map((id) => stylesOf(playerOf(state, id))).filter((st) => st && (st.main === focus || st.extra.includes(focus))).length;
-      })(),
       roles,
-      others: hired.filter((m) => !known.has(m.role)).map((m) => ({ id: m.id, name: m.name, role: String(m.role || "?"), wage: Number(m.wage) || 0 })),
+      others,
+      staffWages,
+      wageRoom: wageRoomVal,
+      hq,
+      autoTrain: d.autoTrain,
+      autoFill: d.autoFill,
+      styleFocus,
+      styles,
+      styleCount,
+      cooldown,
+      scouts: scouts.map((sc) => ({ ...sc, search: searching.get(String(sc.id)) || null })),
+      difficulty: setting("difficulty", state),
     };
   }
 
   const guard = (fnc) => (p) => {
     const state = ctx.game.state();
-    if (!state) return { ok: false, error: say(R.L("Keine Karriere geladen.", "No career loaded.")) };
+    if (!state) return { ok: false, error: "No career loaded." };
+    if (!isManager(state)) return { ok: false, error: say(R.L("Nur in der Manager-Karriere.", "Manager careers only.")) };
     try {
       return fnc(state, p || {});
     } catch (e) {
@@ -998,39 +967,50 @@ module.exports = function activate(ctx) {
       return { ok: false, error: String((e && e.message) || e) };
     }
   };
+
+  const staff = () => ({
+    scouts,
+    reserveScout,
+    releaseScout,
+    engineerDiscount,
+    youthCoach,
+    loanManager,
+  });
+
+  ctx.services.provide("staff", staff());
+
   ctx.actions.register("view", () => view());
   ctx.actions.register("hire", guard(hire), { saves: true });
   ctx.actions.register("fire", guard(fire), { saves: true });
   ctx.actions.register("renew", guard(renew), { saves: true });
-  ctx.actions.register("autoRenew", guard((state, p) => (ctx.settings.set("autoRenew", !!p.on, state), { ok: true })), { saves: true });
-  ctx.actions.register(
-    "autoTrain",
-    guard((state, p) => {
-      if (!isManager(state)) return { ok: false };
-      const data = store.get(state);
-      if (p.autoTrain !== undefined) data.autoTrain = !!p.autoTrain;
-      if (p.autoFill !== undefined) data.autoFill = !!p.autoFill;
-      return { ok: true, autoTrain: data.autoTrain, autoFill: data.autoFill };
-    }),
-    { saves: true }
-  );
+  ctx.actions.register("autoRenew", guard((state, p) => {
+    const data = store.get(state);
+    data.autoRenew = p.autoRenew !== false;
+    return { ok: true, autoRenew: data.autoRenew };
+  }), { saves: true });
+  ctx.actions.register("autoTrain", guard((state, p) => {
+    const data = store.get(state);
+    if (p.autoTrain != null) data.autoTrain = !!p.autoTrain;
+    if (p.autoFill != null) data.autoFill = !!p.autoFill;
+    return { ok: true, autoTrain: data.autoTrain, autoFill: data.autoFill };
+  }), { saves: true });
+  ctx.actions.register("styleFocus", guard((state, p) => {
+    const data = store.get(state);
+    if (p.style) data.styleFocus = p.style;
+    return { ok: true, styleFocus: data.styleFocus };
+  }), { saves: true });
+  ctx.actions.register("train", guard(train), { saves: true });
 
-  ctx.actions.register(
-    "styleFocus",
-    guard((state, p) => {
-      if (!isManager(state)) return { ok: false };
-      const key = String(p.style || "");
-      if (!Object.prototype.hasOwnProperty.call(styleNames(), key)) return { ok: false, error: say(R.L("Unbekannter Spielstil.", "Unknown playstyle.")) };
-      store.get(state).styleFocus = key;
-      return { ok: true, style: key };
-    }),
-    { saves: true }
-  );
+  return { hire, fire, renew, newSeason, worked, tick, view, styleSeries, processTrainingReadyMails, train, autoPayRentArrears, youthWeek, autoTrain, fillSlots, scouts, reserveScout, releaseScout, engineerDiscount, youthCoach, loanManager, effect, effectBy, grows, wageFor, feeFor, requiredHq, freeScouts, scoutStatus, candidatesFor, best, members, staffList, severity: severance, askOf };
 
-  // for tests and other code in this plugin
-  return { api, hire, fire, renew, newSeason, candidatesFor, effect, tick, youthWeek, autoTrain, view, wageFor, feeFor, styleSeries };
+  function staff() {
+    return {
+      scouts,
+      reserveScout,
+      releaseScout,
+      engineerDiscount,
+      youthCoach,
+      loanManager,
+    };
+  }
 };
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}

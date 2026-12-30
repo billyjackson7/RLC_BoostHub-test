@@ -214,11 +214,19 @@ module.exports = function activate(ctx) {
           r.hired.map((m) => {
             const next = r.max > 1 && m.tier < 3 ? r.tiers[m.tier] : null;
             const away = busyText(m);
+            const attrs = m.attributes && typeof m.attributes === "object" ? m.attributes : {};
             return h(
               "div",
               { class: "stf-member" },
               h("span", { class: "stf-tier num" }, TIER[m.tier - 1]),
-              h("div", { class: "stf-member-text" }, h("b", null, m.name), h("span", null, ctx.t(m.effect)), away ? h("span", { class: "stf-busy" }, away) : null),
+              h(
+                "div",
+                { class: "stf-member-text" },
+                h("b", null, m.name),
+                h("span", null, ctx.t(m.effect)),
+                Object.keys(attrs).length ? h("span", { class: "stf-attrs" }, attributeLine(attrs)) : null,
+                away ? h("span", { class: "stf-busy" }, away) : null
+              ),
               h("span", { class: "stf-wage num" }, money(m.wage)),
               next
                 ? kit.button(next.locked ? t("Stufe {n}: HQ fehlt", "Tier {n}: no HQ", { n: TIER[next.tier - 1] }) : t("Auf Stufe {n}", "To tier {n}", { n: TIER[next.tier - 1] }), {
@@ -359,6 +367,15 @@ module.exports = function activate(ctx) {
     if (m.busy === "reserved") return t("Talentsuche bis {date}", "Talent search until {date}", { date: fmtDate(m.until) });
     return null;
   }
+  /** "efficiency: 12 · eye_for_talent: 15" from a member's attributes object */
+  function attributeLine(attrs) {
+    if (!attrs || typeof attrs !== "object") return "";
+    const parts = Object.entries(attrs).map(([key, value]) => {
+      const label = String(key).split("_").map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ");
+      return `${label}: ${value}`;
+    });
+    return parts.join(" · ");
+  }
 
   function hire(role, tier, memberId) {
     const fee = tier.fee ? t(" · Handgeld {money}", " · signing fee {money}", { money: money(tier.fee) }) : "";
@@ -440,8 +457,9 @@ const CSS = `
 .stf-member-text b { font-weight: 650; font-size: 15px; }
 .stf-member-text span { color: var(--rlc-text-dim); font-size: 13px; }
 .stf-wage { color: var(--rlc-text-dim); font-size: 14px; min-width: 76px; text-align: right; }
+.stf-attrs { color: var(--rlc-text-faint); font-size: 11.5px; margin-top: 2px; display: block; }
 .stf-tierrow.now { box-shadow: inset 3px 0 0 var(--rlc-gold); padding-left: 14px; background: rgba(229,180,83,.06); border-radius: 10px; }
 .stf-tierrow.locked .stf-member-text { opacity: .6; }
 @media (max-width: 1500px) { .stf-roles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 1300px) { .stf-roles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .stf-cols { grid-template-columns: 1fr; } }
+@media (max-width: 1300px) { .stf-roles { grid-template-columns: repeat(3, minmax(0, 1fr)); .stf-cols { grid-template-columns: 1fr; } }
 `;

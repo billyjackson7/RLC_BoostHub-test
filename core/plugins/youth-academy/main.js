@@ -2,6 +2,43 @@
 
 const M = require("./model");
 const P = require("./prodigies");
+const CR = require("./country-regions");
+
+const L = (de, en) => ({ de, en });
+
+// ------------------------------------------------------------------ academy specialisations (Level 5 unlock, Rank II at Level 10, Residence excluded)
+const SPEC_UNLOCK_LEVEL = 5;
+const SPEC_UPGRADE_LEVEL = 10;
+const SPEC_SWITCH_COST = 2000000;
+const ACADEMY_SPECS = {
+  training_ground: {
+    name: L("Trainingsgelande", "Training Ground"),
+    prices: [1500000, 2500000],
+    chancePercentPoints: [5, 10],
+  },
+  performance_lab: {
+    name: L("Performance-Labor", "Performance Lab"),
+    prices: [1500000, 2500000],
+    amountHundredths: [10, 15],
+  },
+  second_chance: {
+    name: L("Zweite-Chance-Programm", "Second Chance Programme"),
+    prices: [1500000, 2500000],
+    retryChance: [0.25, 0.5],
+  },
+  open_trials: {
+    name: L("Offene Deutungen", "Open Trials"),
+    prices: [500000, 1000000],
+    prospects: [[1, 2], [2, 3]],
+    scoutTier: ["bad", "mid"],
+  },
+  scouting_hub: {
+    name: L("Scouting-Hub", "Scouting Hub"),
+    prices: [1500000, 2500000],
+    globalReach: [true, true],
+  },
+};
+const SPEC_IDS = Object.keys(ACADEMY_SPECS);
 
 /**
  * Youth academy (manager careers).
@@ -27,12 +64,51 @@ const P = require("./prodigies");
 module.exports = function activate(ctx) {
   const log = ctx.log;
   const store = ctx.store.define({
-    version: 2,
-    defaults: () => ({ level: 0, extraPlaces: 0, builtOn: null, seed: null, nextId: 1, searches: [], prospects: [], graduates: [], loans: [], history: [], lastWeek: null, seasonStart: null, seasonOf: null, kids: [], kidsMonth: null }),
+    version: 3,
+    defaults: () => ({ level: 0, extraPlaces: 0, builtOn: null, paid: 0, seed: null, nextId: 1, searches: [], prospects: [], graduates: [], loans: [], history: [], lastWeek: null, seasonStart: null, seasonOf: null, kids: [], kidsMonth: null, rentMonth: null, rentArrears: 0, rentMissedMonths: 0, spec: null, specRank: 0, specSeason: null, nonYouthLoans: [], nonYouthLoanOffers: [], nonYouthLoanSeed: null }),
     // v2: levels 1-8 and bought places (the old places stay as free extra places)
-    migrations: { 2: (d) => M.migrateV1(d) },
+    // v3: levels 1-10 and monthly rent fields
+    migrations: { 2: (d) => M.migrateV1(d), 3: (d) => M.migrateV2(d) },
   });
   const staff = () => ctx.services.get("staff");
+
+  // ------------------------------------------------------------------ service API for cross-plugin access (staff plugin pays academy arrears)
+
+  const academyService = {
+    /** what rent is due this month: { rent, arrears, missedMonths, suspended } */
+    getRentDue(state) {
+      const d = data(state);
+      if (!d.level) return { rent: 0, arrears: 0, missedMonths: 0, suspended: false };
+      const team = teamOf(state);
+      const paid = Number(d.paid || 0);
+      const rent = Math.round(paid * M.RENT_RATE * (1 - discount(state)));
+      const arrears = Math.round(Number(d.rentArrears) || 0);
+      const missed = Number(d.rentMissedMonths) || 0;
+      const suspended = d.level > 0 && arrears > 0 && missed >= M.RENT_SUSPEND_AFTER_MISSED_MONTHS;
+      return { rent, arrears, missedMonths: missed, suspended };
+    },
+    /** settle all outstanding academy rent at once. Returns { ok, paid } */
+    payRentArrears(state) {
+      const d = data(state);
+      if (!d.level) return { ok: true, paid: 0 };
+      const due = Math.round(Number(d.rentArrears) || 0);
+      if (due <= 0) return { ok: true, paid: 0 };
+      const team = teamOf(state);
+      if (!team || (Number(team.budget) || 0) < due) {
+        return { ok: false, error: "The club cannot cover the outstanding Youth Academy rent." };
+      }
+      const wasSuspended = d.level > 0 && due > 0 && (Number(d.rentMissedMonths) || 0) >= M.RENT_SUSPEND_AFTER_MISSED_MONTHS;
+      team.budget = Math.round((Number(team.budget) || 0) - due);
+      const f = fn("pushLedger");
+      if (f) f(state, "facility", -due, "Youth Academy rent and upkeep (arrears)");
+      else if (!Array.isArray(state.ledger)) state.ledger = [];
+      state.ledger.push({ date: state.currentDate, kind: "facility", amount: -due, note: "Youth Academy rent and upkeep (arrears)" });
+      d.rentArrears = 0;
+      d.rentMissedMonths = 0;
+      return { ok: true, paid: due };
+    },
+  };
+  ctx.services.provide("youth-academy", academyService);
 
   // ------------------------------------------------------------------ game access (with fallbacks)
 
@@ -125,7 +201,8 @@ module.exports = function activate(ctx) {
   function data(state) {
     const d = store.get(state);
     if (d.seed == null) d.seed = M.hash(`${state.userTeamId}:${state.startDate || ""}:${state.currentDate || ""}`);
-    for (const k of ["searches", "prospects", "graduates", "loans", "history", "kids"]) if (!Array.isArray(d[k])) d[k] = [];
+    if (!/^[0-9a-f]{32}$/i.test(String(d.nonYouthLoanSeed || ""))) d.nonYouthLoanSeed = M.hash(`${d.seed}:nyl`);
+    for (const k of ["searches", "prospects", "graduates", "loans", "history", "kids", "nonYouthLoans", "nonYouthLoanOffers"]) if (!Array.isArray(d[k])) d[k] = [];
     d.level = M.clamp(Math.floor(Number(d.level) || 0), 0, M.MAX_LEVEL);
     d.extraPlaces = Math.max(0, Math.floor(Number(d.extraPlaces) || 0));
     return d;
@@ -171,48 +248,7 @@ module.exports = function activate(ctx) {
     if (base == null) return null;
     return money(state, base * (1 - discount(state)), 1000);
   }
-  const searchFee = (state, only) => money(state, M.SEARCH_FEE * M.feeFactor(only || {}, (teamOf(state) || {}).region), 100);
-
-  // ------------------------------------------------------------------ who a search looks for (issue 193)
-
-  /** every country of a region the game has players from, once */
-  function nationsOf(state, region) {
-    const pool = fn("nationPool");
-    try {
-      const list = pool ? pool(state, region) : null;
-      return Array.isArray(list) ? [...new Set(list.filter(Boolean))].sort() : [];
-    } catch (e) {
-      return [];
-    }
-  }
-  /** the game's playstyle of somebody with this name (its player-bots module works it out from the name) */
-  let bots;
-  function styleOf(name) {
-    if (bots === undefined) {
-      const req = ctx.game.get("main", "require");
-      try {
-        bots = typeof req === "function" ? req("./setup/player-bots") : null;
-      } catch (e) {
-        bots = null;
-      }
-    }
-    try {
-      const s = bots && typeof bots.playstyleFor === "function" ? bots.playstyleFor({ name }) : null;
-      return (s && s.main) || null;
-    } catch (e) {
-      return null;
-    }
-  }
-  /** what the window asked for, checked: { region, nation, style }, only what narrows the search */
-  function wanted(state, p) {
-    const out = {};
-    const home = (teamOf(state) || {}).region;
-    const region = M.REGIONS.includes(p.region) ? p.region : home;
-    if (region !== home) out.region = region;
-    if (p.nation && nationsOf(state, region).includes(p.nation)) out.nation = p.nation;
-    if (M.STYLES.includes(p.style)) out.style = p.style;
-    return out;
-  }
+  const searchFee = (state) => money(state, M.SEARCH_FEE, 100);
   /** what the next extra place costs right now (with the engineer), or null at the limit */
   function placeCost(state, d) {
     const base = M.placePrice(d.extraPlaces);
@@ -261,6 +297,7 @@ module.exports = function activate(ctx) {
     if ((Number(team.budget) || 0) < price) return fail("Zu wenig Budget.", "Not enough budget.");
     team.budget = Math.round((Number(team.budget) || 0) - price);
     d.level += 1;
+    d.paid = Math.round((Number(d.paid) || 0) + price);
     if (d.level === 1) d.builtOn = state.currentDate || null;
     ledger(state, -price, say(L(`Nachwuchs-Akademie Stufe ${d.level}`, `Youth academy level ${d.level}`)));
     return { ok: true, level: d.level, price };
@@ -278,6 +315,7 @@ module.exports = function activate(ctx) {
     if ((Number(team.budget) || 0) < price) return fail("Zu wenig Budget.", "Not enough budget.");
     team.budget = Math.round((Number(team.budget) || 0) - price);
     d.extraPlaces += 1;
+    d.paid = Math.round((Number(d.paid) || 0) + price);
     ledger(state, -price, say(L("Nachwuchs-Akademie: ein Platz mehr", "Youth academy: one more place")));
     return { ok: true, places: places(d), price };
   }
@@ -300,15 +338,19 @@ module.exports = function activate(ctx) {
       );
     }
     const team = teamOf(state);
-    const only = wanted(state, p);
-    const fee = searchFee(state, only);
+    const fee = searchFee(state);
     if (!team || (Number(team.budget) || 0) < fee) return fail("Zu wenig Budget für die Suche.", "Not enough budget for the search.");
     const end = plan.intake;
     const r = s.reserveScout(state, scout.id, "youth-academy", end);
     if (!r || !r.ok) return r || fail("Der Scout ist nicht frei.", "The scout is not free.");
     team.budget = Math.round((Number(team.budget) || 0) - fee);
     ledger(state, -fee, say(L(`Talentsuche: ${scout.name}`, `Talent search: ${scout.name}`)));
-    const entry = { id: d.nextId++, scoutId: scout.id, scoutName: scout.name, tier: scout.tier, width: scout.academy, focus, ...only, startDate: state.currentDate, endDate: end, days: plan.days };
+    const country = String(p.country || "").trim();
+    const region = CR.regionForCountry(country) || (team && team.region ? String(team.region) : null);
+    const playstyle = String(p.playstyle || "any");
+    const eyeForTalent = scout && scout.attributes && Number.isFinite(Number(scout.attributes.eye_for_talent))
+      ? Number(scout.attributes.eye_for_talent) : null;
+    const entry = { id: d.nextId++, scoutId: scout.id, scoutName: scout.name, tier: scout.tier, width: scout.academy, focus, country, region, playstyle, eyeForTalent, startDate: state.currentDate, endDate: end, days: plan.days };
     d.searches.push(entry);
     return { ok: true, search: entry, fee };
   }
@@ -323,18 +365,7 @@ module.exports = function activate(ctx) {
     return { ok: true };
   }
 
-  /** a name nobody has; style: one whose player has that playstyle in the game */
-  function prospectName(state, rand, taken, style) {
-    if (style) {
-      // one name in six fits, so this is nearly always found
-      for (let i = 0; i < 80; i++) {
-        const trial = new Set(taken);
-        const name = prospectName(state, rand, trial);
-        if (styleOf(name) !== style) continue;
-        taken.add(name.toLowerCase());
-        return name;
-      }
-    }
+  function prospectName(state, rand, taken) {
     const pro = fn("proHandle");
     for (let i = 0; i < 30; i++) {
       let name = null;
@@ -360,12 +391,12 @@ module.exports = function activate(ctx) {
     for (const p of d.kids) if (p && p.name) set.add(String(p.name).toLowerCase());
     return set;
   }
-  function nationFor(state, rand, only) {
-    if (only && only.nation) return only.nation;
+  function nationFor(state, rand, region) {
     const pool = fn("nationPool");
     const team = teamOf(state);
+    const searchRegion = region || (team && team.region ? String(team.region) : null);
     try {
-      const list = pool && team ? pool(state, (only && only.region) || team.region) : null;
+      const list = pool && searchRegion ? pool(state, searchRegion) : null;
       return Array.isArray(list) && list.length ? list[Math.floor(rand() * list.length)] : null;
     } catch (e) {
       return null;
@@ -383,9 +414,10 @@ module.exports = function activate(ctx) {
       days: entry.days == null ? M.SEARCH_DAYS : entry.days,
       coachTier: coachTier(state),
       talent: ctx.settings.get("talent", state),
-      name: (r) => prospectName(state, r, taken, entry.style),
-      nation: (r) => nationFor(state, r, entry),
+      name: (r) => prospectName(state, r, taken),
+      nation: (r) => nationFor(state, r, entry.region),
       nextId: nextId(d),
+      eyeForTalent: entry.eyeForTalent,
     });
     for (const p of found) Object.assign(p, { foundOn: state.currentDate, scoutName: entry.scoutName, focus: entry.focus });
     d.prospects.push(...found);
@@ -433,7 +465,7 @@ module.exports = function activate(ctx) {
         month,
         talent: ctx.settings.get("talent", state),
         name: (r) => prospectName(state, r, taken),
-        nation: (r) => nationFor(state, r),
+        nation: (r) => nationFor(state, r, null),
         nextId: nextId(d),
         // the first look finds a few more than one month brings
         count: first ? P.PER_MONTH + 4 : P.PER_MONTH,
@@ -623,7 +655,7 @@ module.exports = function activate(ctx) {
   function canLoan(state, d, playerId) {
     const lm = staff() && staff().loanManager(state);
     if (!lm) return fail("Stelle einen Leihmanager ein (Team → Staff).", "Hire a loan manager (Team → Staff).");
-    if (d.loans.length >= lm.capacity) return fail(`Dein Leihmanager betreut schon ${lm.capacity} ${lm.capacity === 1 ? "Leihe" : "Leihen"}.`, `Your loan manager already handles ${lm.capacity} loan${lm.capacity === 1 ? "" : "s"}.`);
+    if (sharedActiveLoanCount(d) >= lm.capacity) return fail(`Dein Leihmanager betreut schon ${lm.capacity} ${lm.capacity === 1 ? "Leihe" : "Leihen"}.`, `Your loan manager already handles ${lm.capacity} loan${lm.capacity === 1 ? "" : "s"}.`);
     const p = playerOf(state, playerId);
     const team = teamOf(state);
     if (p && p.isUser) return fail("Dich selbst kannst du nicht verleihen.", "You cannot loan yourself out.");
@@ -775,12 +807,210 @@ module.exports = function activate(ctx) {
     }
   }
 
+  // ------------------------------------------------------------------ non-youth loans (shared capacity with youth loans)
+
+  const nonYouthLoanOf = (d, playerId) => d.nonYouthLoans.find((l) => String(l.playerId) === String(playerId)) || null;
+  const nonYouthLoanOfferOf = (d, playerId) => d.nonYouthLoanOffers.find((o) => String(o.playerId) === String(playerId)) || null;
+
+  /** active loans across both youth and non-youth, against the loan manager's shared capacity */
+  function sharedActiveLoanCount(d) {
+    const youth = (d.loans || []).filter((l) => l && l.status !== "returned").length;
+    const nonYouth = (d.nonYouthLoans || []).filter((l) => l && l.status !== "returned").length;
+    return youth + nonYouth;
+  }
+
+  /** wage split: parent club share and host club share, 0..100 in 10-point steps */
+  function wageSplit(parentPercent) {
+    const p = Math.max(0, Math.min(100, Math.round(Number(parentPercent) / 10) * 10));
+    return { parentPercent: p, hostPercent: 100 - p };
+  }
+
+  /** candidate host clubs for a non-youth loan: not the user's club, has room, import limit respected */
+  function nonYouthHostClubs(state, player) {
+    const me = teamOf(state);
+    const clubs = (state.teams || []).filter((t) => t && !t.national && t.id !== state.userTeamId && Array.isArray(t.playerIds) && t.playerIds.length < rosterMax());
+    const local = clubs.filter((t) => me && t.region === me.region);
+    const list = (local.length >= 3 ? local : clubs).map((t) => ({
+      id: t.id,
+      name: t.name,
+      ratings: t.playerIds.map((id) => playerOf(state, id)).filter((x) => x && !x.retired).map((x) => Number(x.rating) || 0),
+    }));
+    return list.length ? list : [];
+  }
+
+  /** generate up to 3 non-youth loan offers with wage splits and fixture-based durations */
+  function generateNonYouthLoanOffers(state, d, playerId) {
+    const p = playerOf(state, playerId);
+    if (!p) return [];
+    const rand = M.rng(`${d.nonYouthLoanSeed || d.seed}:nyloffers:${playerId}:${Math.floor(daysBetween(state.startDate || state.currentDate, state.currentDate) / 7)}`);
+    const clubs = nonYouthHostClubs(state, p);
+    if (!clubs.length) return [];
+    const weeks = M.shuffle(rand, M.LOAN_WEEKS.slice());
+    const out = [];
+    for (let i = 0; i < Math.min(3, clubs.length); i++) {
+      const c = clubs[i];
+      const hostRatings = c.ratings.slice().sort((a, b) => b - a);
+      const third = hostRatings[2] == null ? 0 : hostRatings[2];
+      const rating = Number(p.rating) || 0;
+      const playtime = rating >= third ? "starter" : rating >= third - 5 ? "rotation" : "bench";
+      const parentPercent = 50 + Math.floor(rand() * 11) * 10; // 50..100 in 10-pt steps, bias toward parent paying more
+      const split = wageSplit(parentPercent);
+      out.push({
+        hostId: c.id,
+        hostName: c.name,
+        weeks: weeks[i % weeks.length],
+        playtime,
+        wageSplit: split,
+        fixtures: (Number(weeks[i % weeks.length]) || 4) * 7, // approx fixtures
+      });
+    }
+    return out;
+  }
+
+  function canNonYouthLoan(state, d, playerId) {
+    const lm = staff() && staff().loanManager(state);
+    if (!lm) return fail("Stelle einen Leihmanager ein (Team → Staff).", "Hire a loan manager (Team → Staff).");
+    if (sharedActiveLoanCount(d) >= lm.capacity) return fail(`Dein Leihmanager betreut schon ${lm.capacity} ${lm.capacity === 1 ? "Leihe" : "Leihen"}.`, `Your loan manager already handles ${lm.capacity} loan${lm.capacity === 1 ? "" : "s"}.`);
+    const p = playerOf(state, playerId);
+    const team = teamOf(state);
+    if (!p || p.retired || !team || !team.playerIds.includes(p.id)) return fail("Der Spieler ist nicht mehr in deinem Kader.", "The player is no longer in your squad.");
+    if (p.youthAcademy || p.isUser) return fail("Nur Spieler aus dem ersten Kader konnen verliehen werden.", "Only first-team squad players can be loaned.");
+    if (nonYouthLoanOf(d, p.id)) return fail("Der Spieler ist schon verliehen.", "The player is already on loan.");
+    if (nonYouthLoanOfferOf(d, p.id)) return fail("Es liegt schon ein Angebot fur diesen Spieler vor.", "There is already an offer pending for this player.");
+    if (absentToday(state, p)) return fail("Der Spieler fallt gerade aus.", "The player is out at the moment.");
+    const sc = fn("seasonComplete");
+    if (sc && sc(state)) return fail("Die Saison ist vorbei. Leihen gibt es wieder in der neuen Saison.", "The season is over. Loans open again next season.");
+    const available = team.playerIds.map((id) => playerOf(state, id)).filter((x) => x && !x.retired && x.id !== p.id && !absentToday(state, x)).length;
+    if (available < M.MIN_AVAILABLE) return fail(`Ohne ihn hattenest du keine ${M.MIN_AVAILABLE} einsatzbereiten Spieler mehr.`, `Without him you would not have ${M.MIN_AVAILABLE} available players.`);
+    return { ok: true, player: p, lm };
+  }
+
+  function startNonYouthLoan(state, p) {
+    if (!isManager(state)) return fail("Nur in der Manager-Karriere.", "Manager careers only.");
+    const d = data(state);
+    const check = canNonYouthLoan(state, d, p.playerId);
+    if (!check.ok) return check;
+    const offer = generateNonYouthLoanOffers(state, d, p.playerId).find((o) => String(o.hostId) === String(p.hostId) && Number(o.weeks) === Number(p.weeks));
+    if (!offer) return fail("Dieses Angebot gilt nicht mehr.", "This offer is no longer valid.");
+    const player = check.player;
+    const days = offer.weeks * 7;
+    const end = addDays(state.currentDate, days);
+    player.absence = {
+      reason: say(L(`Leihe bei ${offer.hostName}`, `On loan at ${offer.hostName}`)),
+      cat: "loan",
+      since: state.currentDate,
+      until: end,
+      days,
+    };
+    const loan = {
+      playerId: player.id,
+      name: player.name,
+      hostId: offer.hostId,
+      hostName: offer.hostName,
+      playtime: offer.playtime,
+      wageSplit: offer.wageSplit,
+      startDate: state.currentDate,
+      endDate: end,
+      startRating: exact(player),
+      games: 0,
+      wins: 0,
+      gained: 0,
+      seen: [],
+      nonYouth: true,
+    };
+    d.nonYouthLoans.push(loan);
+    // remove any pending offer for this player
+    d.nonYouthLoanOffers = (d.nonYouthLoanOffers || []).filter((o) => String(o.playerId) !== String(player.id));
+    return { ok: true, loan: { ...loan, seen: undefined } };
+  }
+
+  function recallNonYouthLoan(state, p) {
+    const d = data(state);
+    const loan = nonYouthLoanOf(d, p.playerId);
+    if (!loan) return fail("Der Spieler ist nicht verliehen.", "The player is not on loan.");
+    endNonYouthLoan(state, d, loan, "recall");
+    return { ok: true };
+  }
+
+  function endNonYouthLoan(state, d, loan, reason) {
+    d.nonYouthLoans = d.nonYouthLoans.filter((l) => l !== loan);
+    const p = playerOf(state, loan.playerId);
+    if (p && p.absence && p.absence.cat === "loan") p.absence = null;
+    const end = p ? exact(p) : loan.startRating;
+    content(p, loan);
+    d.history.unshift({
+      name: loan.name,
+      hostName: loan.hostName,
+      startDate: loan.startDate,
+      endDate: state.currentDate,
+      games: loan.games,
+      wins: loan.wins,
+      from: Math.round(loan.startRating * 100) / 100,
+      to: Math.round(end * 100) / 100,
+      reason: reason === "recall" ? "recall" : reason === "season" ? "season" : "done",
+    });
+    if (d.history.length > 12) d.history.length = 12;
+    if (reason === "gone") return;
+    const why = reason === "recall" ? L("zurückgeholt", "recalled") : reason === "season" ? L("zum Saisonende zurück", "back for the new season") : L("zurück", "back");
+    mail(
+      state,
+      L(`${loan.name} ist ${why.de}`, `${loan.name} is ${why.en}`),
+      L(
+        `Leihe bei ${loan.hostName}: ${loan.games} Spiele, ${loan.wins} Siege. Rating ${loan.startRating.toFixed(2)} → ${end.toFixed(2)}.`,
+        `Loan at ${loan.hostName}: ${loan.games} games, ${loan.wins} wins. Rating ${loan.startRating.toFixed(2)} → ${end.toFixed(2)}.`
+      )
+    );
+  }
+
+  /** process non-youth loan development: host-club fixtures count as development rolls */
+  function nonYouthLoanDay(state, d, rand) {
+    const lm = staff() && staff().loanManager(state);
+    if (!lm) return;
+    const chance = lm.chance;
+    const gain = lm.gain * growth(state);
+    for (const loan of (d.nonYouthLoans || []).slice()) {
+      const p = playerOf(state, loan.playerId);
+      if (!p || p.retired || p.teamId !== state.userTeamId) {
+        endNonYouthLoan(state, d, loan, "gone");
+        continue;
+      }
+      const host = (state.teams || []).find((t) => t && t.id === loan.hostId);
+      if (!host || host.rlcClosed) {
+        endNonYouthLoan(state, d, loan, "done");
+        continue;
+      }
+      const seen = new Set(loan.seen || []);
+      for (const f of state.fixtures || []) {
+        if (!f || !f.played || seen.has(f.id) || (f.homeId !== loan.hostId && f.awayId !== loan.hostId)) continue;
+        if (!f.date || f.date < loan.startDate || f.date > state.currentDate) continue;
+        seen.add(f.id);
+        (loan.seen || (loan.seen = [])).push(f.id);
+        const won = hostWon(f, loan.hostId);
+        loan.games++;
+        if (won) loan.wins++;
+        const pt = M.PLAYTIME[loan.playtime] || M.PLAYTIME.rotation;
+        const c = chance * pt.mult * (won ? 1 : M.LOAN_LOSS);
+        if (rand() < c) {
+          const now = exact(p);
+          const cap = Math.min(99, Math.max(now, Number(p.potential == null ? p.rating : p.potential)));
+          const g = Math.max(0, Math.min(gain, cap - now));
+          if (g > 0) {
+            p.ratingExact = now + g;
+            p.rating = Math.floor(p.ratingExact + 1e-9);
+            loan.gained = (Number(loan.gained) || 0) + g;
+          }
+        }
+      }
+      if (state.currentDate >= loan.endDate) endNonYouthLoan(state, d, loan, "done");
+    }
+  }
+
   // ------------------------------------------------------------------ the day and the week
 
   function tick(state, rand) {
     if (!isManager(state) || !state.currentDate || !ctx.store.has(state)) return;
     const d = data(state);
-    if (!d.level && !d.loans.length && !d.searches.length) return;
+    if (!d.level && !d.loans.length && !d.searches.length && !d.nonYouthLoans.length && !d.nonYouthLoanOffers.length) return;
     const random = typeof rand === "function" ? rand : Math.random;
     for (const entry of d.searches.slice()) {
       if (entry.endDate > state.currentDate) continue;
@@ -789,6 +1019,7 @@ module.exports = function activate(ctx) {
     }
     kidsTick(state, d);
     loanDay(state, d, random);
+    nonYouthLoanDay(state, d, random);
     if (!d.lastWeek) d.lastWeek = state.currentDate;
     for (let n = 0; n < 60 && daysBetween(d.lastWeek, state.currentDate) >= 7; n++) {
       d.lastWeek = addDays(d.lastWeek, 7);
@@ -816,12 +1047,35 @@ module.exports = function activate(ctx) {
     if (!d.level || d.idle) return; // (taken over from the add-on and not touched yet: no training, no bill)
     const coach = staff() && staff().youthCoach(state);
     for (const pr of enrolled(d)) {
-      const g = M.growWeek(pr, d.level, coach ? coach.academy : 0, mult, random);
+      const baseChance = M.academyChance(d.level, coach ? coach.academy : 0);
+      const effChance = Math.min(0.95, baseChance + specChanceBonus(d));
+      let g = 0;
+      if (pr.potential - pr.rating > 0 && random() < effChance) {
+        const lv = M.LEVELS[M.clamp(d.level, 1, M.MAX_LEVEL) - 1];
+        const gain = lv.gain * mult + specGainBonus(d);
+        const room = pr.potential - pr.rating;
+        const g0 = M.step(pr, gain);
+        g = g0;
+      }
+      // Second Chance: retry a failed growth roll
+      if (g === 0 && pr.potential - pr.rating > 0) {
+        const retry = specRetryChance(d);
+        if (retry > 0 && random() < retry) {
+          const effChance2 = Math.min(0.95, baseChance + specChanceBonus(d));
+          if (random() < effChance2) {
+            const lv = M.LEVELS[M.clamp(d.level, 1, M.MAX_LEVEL) - 1];
+            const gain = lv.gain * mult + specGainBonus(d);
+            const room = pr.potential - pr.rating;
+            g = M.step(pr, gain);
+          }
+        }
+      }
       pr.lastGain = Math.round(g * 1000) / 1000;
       pr.gained = Math.round(((Number(pr.gained) || 0) + g) * 1000) / 1000;
       pr.week = (Number(pr.week) || 0) + 1;
     }
     payUpkeep(state, d);
+    processMonthlyRent(state, d);
   }
 
   /** the weekly bill: facility, extra places and every prospect in the academy */
@@ -834,11 +1088,195 @@ module.exports = function activate(ctx) {
     d.lastUpkeep = { date: state.currentDate, amount: u.total };
   }
 
-  /** new season: loans end before the game's rollover; afterwards prospects are a year older */
+  /** process monthly rent: 1.5% of total purchase+upgrade cost, 3-missed-payment suspension */
+  function processMonthlyRent(state, d) {
+    const team = teamOf(state);
+    if (!team || !d.level) return;
+    const currentMonth = String(state.currentDate || "").slice(0, 7);
+    if (!currentMonth || !/^\d{4}-\d{2}$/.test(currentMonth)) return;
+    if (!d.rentMonth) {
+      d.rentMonth = currentMonth;
+      return;
+    }
+    let dueMonth = addMonths(d.rentMonth, 1);
+    let guard = 0;
+    while (dueMonth <= currentMonth && guard++ < M.MAX_RENT_MONTHS) {
+      const rent = Math.round((Number(d.paid || 0) * M.RENT_RATE) * (1 - discount(state)));
+      const arrears = Math.round(Number(d.rentArrears) || 0);
+      const totalDue = rent + arrears;
+      const budget = Number(team.budget) || 0;
+      if (totalDue > 0 && budget >= totalDue) {
+        const wasSuspended = d.level > 0 && arrears > 0 && (Number(d.rentMissedMonths) || 0) >= M.RENT_SUSPEND_AFTER_MISSED_MONTHS;
+        team.budget = Math.round(budget - totalDue);
+        const f = fn("pushLedger");
+        const note = "Youth Academy rent and upkeep";
+        if (f) f(state, "facility", -totalDue, note);
+        else {
+          if (!Array.isArray(state.ledger)) state.ledger = [];
+          state.ledger.push({ date: state.currentDate, kind: "facility", amount: -totalDue, note });
+        }
+        d.rentArrears = 0;
+        d.rentMissedMonths = 0;
+        if (wasSuspended) {
+          mail(state, L("Die Nachwuchs-Akademie ist wieder da", "Your youth academy is back"), L("Die ausstehende Miete der Nachwuchs-Akademie wurde bezahlt. Die Entwicklung, Suchen und Upgrades haben wieder aufgenommen.", "The outstanding Youth Academy rent has been paid. Prospect development, searches and upgrades have resumed."));
+        }
+      } else if (rent > 0) {
+        d.rentArrears = arrears + rent;
+        d.rentMissedMonths = (Number(d.rentMissedMonths) || 0) + 1;
+        if (d.rentMissedMonths <= M.RENT_SUSPEND_AFTER_MISSED_MONTHS) {
+          const owed = Math.round(d.rentArrears).toLocaleString("en-US");
+          mail(state,
+            L("Nachwuchs-Akademie: Miete nicht bezahlt ({n} von {m})", "Youth Academy rent unpaid ({n} of {m})", { n: d.rentMissedMonths, m: M.RENT_SUSPEND_AFTER_MISSED_MONTHS }),
+            L("Der Club konnte die diesmonatige Miete der Nachwuchs-Akademie nicht decken (offen: {owed}). Nach {m} aufeinanderfolgenden ausbleibenden Zahlungen werden Entwicklung, Suchen und Upgrades ausgesetzt, bis die Miete bezahlt ist.", "The club could not cover this month's Youth Academy rent (outstanding: {owed}). After {m} consecutive missed payments, Academy development, searches and upgrades are suspended until the rent is paid.", { owed, m: M.RENT_SUSPEND_AFTER_MISSED_MONTHS }));
+        }
+      }
+      d.rentMonth = dueMonth;
+      dueMonth = addMonths(dueMonth, 1);
+    }
+  }
+
+  /** add months to a YYYY-MM string */
+  function addMonths(ym, n) {
+    const [y, m] = ym.split("-").map(Number);
+    const date = new Date(y, m - 1 + n, 1);
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+  }
+
+  // ------------------------------------------------------------------ academy specialisations
+
+  function specOf(d) {
+    return d.spec && ACADEMY_SPECS[d.spec] ? d.spec : null;
+  }
+  function specRank(d) {
+    return Math.max(0, Math.min(2, Number(d.specRank) || 0));
+  }
+  function specPrice(d, rank) {
+    const spec = specOf(d);
+    if (!spec) return null;
+    const prices = ACADEMY_SPECS[spec].prices;
+    return rank >= 0 && rank < prices.length ? prices[rank] : null;
+  }
+  function specUnlocked(d) {
+    return d.level >= SPEC_UNLOCK_LEVEL;
+  }
+  function specUpgradeUnlocked(d) {
+    return d.level >= SPEC_UPGRADE_LEVEL;
+  }
+  function specCanSwitch(state, d) {
+    if (!specOf(d)) return { ok: false, error: say(L("Wahlen Sie zuerst eine Spezialisierung.", "Choose a specialisation first.")) };
+    const now = String(state.currentDate || "").slice(0, 7);
+    if (d.specSeason && d.specSeason === now) return { ok: false, error: say(L("Die Spezialisierung kann erst zur nachsten Saison gewechselt werden.", "The specialisation can be changed again when the next season starts.")) };
+    return { ok: true };
+  }
+  function specChanceBonus(d) {
+    const s = specOf(d);
+    if (!s) return 0;
+    const r = specRank(d);
+    const bonus = ACADEMY_SPECS[s].chancePercentPoints;
+    return bonus && bonus[r] ? bonus[r] / 100 : 0;
+  }
+  function specGainBonus(d) {
+    const s = specOf(d);
+    if (!s) return 0;
+    const r = specRank(d);
+    const amount = ACADEMY_SPECS[s].amountHundredths;
+    return amount && amount[r] ? amount[r] / 100 : 0;
+  }
+  function specRetryChance(d) {
+    const s = specOf(d);
+    if (!s) return 0;
+    const r = specRank(d);
+    const chance = ACADEMY_SPECS[s].retryChance;
+    return chance && chance[r] ? chance[r] : 0;
+  }
+  function specGlobalReach(d) {
+    const s = specOf(d);
+    if (!s) return false;
+    const r = specRank(d);
+    const gr = ACADEMY_SPECS[s].globalReach;
+    return gr && gr[r] === true;
+  }
+  function specOpenTrialsProspects(d) {
+    const s = specOf(d);
+    if (!s || s !== "open_trials") return [0, 0];
+    const r = specRank(d);
+    const p = ACADEMY_SPECS[s].prospects;
+    return p && p[r] ? p[r] : [0, 0];
+  }
+
+  function chooseSpecialisation(state, p) {
+    if (!isManager(state)) return fail("Nur in der Manager-Karriere.", "Manager careers only.");
+    const d = data(state);
+    if (!d.level) return fail("Baue zuerst die Akademie.", "Build the academy first.");
+    if (!specUnlocked(d)) return fail(`Spezialisierungen schalten sich ab Akademie-Stufe ${SPEC_UNLOCK_LEVEL} frei.`, `Specialisations unlock at Academy Level ${SPEC_UNLOCK_LEVEL}.`);
+    if (specOf(d)) return fail("Die Akademie hat bereits eine Spezialisierung.", "The Academy already has a specialisation.");
+    const id = String(p && p.id);
+    if (!ACADEMY_SPECS[id]) return fail("Unbekannte Akademie-Spezialisierung.", "Unknown Academy specialisation.");
+    const price = specPrice(d, 0);
+    const team = teamOf(state);
+    if (!team) return fail("Kein Club gefunden.", "No club found.");
+    if ((Number(team.budget) || 0) < price) return fail("Zu wenig Budget.", "Not enough budget.");
+    team.budget = Math.round((Number(team.budget) || 0) - price);
+    d.spec = id;
+    d.specRank = 1;
+    d.specSeason = String(state.currentDate || "").slice(0, 7);
+    ledger(state, -price, say(L(`Nachwuchs-Akademie: Spezialisierung ${ACADEMY_SPECS[id].name.de} (Rang I)`, `Youth academy: specialisation ${ACADEMY_SPECS[id].name.en} (Rank I)`)));
+    mail(state, L(`Spezialisierung gewahlt: ${ACADEMY_SPECS[id].name.de}`, `Specialisation chosen: ${ACADEMY_SPECS[id].name.en}`), say(L(`Deine Akademie hat nun die Spezialisierung ${ACADEMY_SPECS[id].name.de} (Rang I).`, `Your academy now has the ${ACADEMY_SPECS[id].name.en} specialisation (Rank I).`)));
+    return { ok: true, spec: id, rank: 1, price };
+  }
+
+  function upgradeSpecialisation(state, p) {
+    if (!isManager(state)) return fail("Nur in der Manager-Karriere.", "Manager careers only.");
+    const d = data(state);
+    const id = specOf(d);
+    if (!id) return fail("Wahlen Sie zuerst eine Spezialisierung.", "Choose a specialisation first.");
+    if (specRank(d) >= 2) return fail("Die Spezialisierung ist schon auf Rang II.", "The specialisation is already at Rank II.");
+    if (!specUpgradeUnlocked(d)) return fail(`Rang II schaltet sich ab Akademie-Stufe ${SPEC_UPGRADE_LEVEL} frei.`, `Rank II unlocks at Level ${SPEC_UPGRADE_LEVEL}.`);
+    const price = specPrice(d, 1);
+    const team = teamOf(state);
+    if (!team) return fail("Kein Club gefunden.", "No club found.");
+    if ((Number(team.budget) || 0) < price) return fail("Zu wenig Budget.", "Not enough budget.");
+    team.budget = Math.round((Number(team.budget) || 0) - price);
+    d.specRank = 2;
+    ledger(state, -price, say(L(`Nachwuchs-Akademie: ${ACADEMY_SPECS[id].name.de} Rang II`, `Youth academy: ${ACADEMY_SPECS[id].name.en} Rank II`)));
+    mail(state, L(`Spezialisierung verbessert: ${ACADEMY_SPECS[id].name.de}`, `Specialisation upgraded: ${ACADEMY_SPECS[id].name.en}`), say(L(`Deine ${ACADEMY_SPECS[id].name.de} ist jetzt auf Rang II.`, `Your ${ACADEMY_SPECS[id].name.en} is now at Rank II.`)));
+    return { ok: true, spec: id, rank: 2, price };
+  }
+
+  function switchSpecialisation(state, p) {
+    if (!isManager(state)) return fail("Nur in der Manager-Karriere.", "Manager careers only.");
+    const d = data(state);
+    const check = specCanSwitch(state, d);
+    if (!check.ok) return check;
+    const current = specOf(d);
+    const id = String(p && p.id);
+    if (!ACADEMY_SPECS[id]) return fail("Unbekannte Akademie-Spezialisierung.", "Unknown Academy specialisation.");
+    if (id === current) return fail("Die Akademie hat schon diese Spezialisierung.", "The Academy already has this specialisation.");
+    const price = SPEC_SWITCH_COST;
+    const team = teamOf(state);
+    if (!team) return fail("Kein Club gefunden.", "No club found.");
+    if ((Number(team.budget) || 0) < price) return fail("Zu wenig Budget.", "Not enough budget.");
+    if (current === "residence") {
+      const enrolledCount = enrolled(d).length;
+      const basePlaces = d.level ? M.LEVELS[d.level - 1].places : 0;
+      if (enrolledCount > basePlaces + d.extraPlaces) return fail(`Liberen Sie ${enrolledCount - (basePlaces + d.extraPlaces)} Akademie-Platze, bevor Sie weg von Residence wechseln.`, `Free up ${enrolledCount - (basePlaces + d.extraPlaces)} Academy places before switching away from Residence.`);
+    }
+    team.budget = Math.round((Number(team.budget) || 0) - price);
+    d.spec = id;
+    d.specRank = 1;
+    d.specSeason = String(state.currentDate || "").slice(0, 7);
+    ledger(state, -price, say(L(`Nachwuchs-Akademie: Spezialisierung gewechselt auf ${ACADEMY_SPECS[id].name.de}`, `Youth academy: specialisation switched to ${ACADEMY_SPECS[id].name.en}`)));
+    mail(state, L(`Spezialisierung gewechselt: ${ACADEMY_SPECS[id].name.de}`, `Specialisation switched: ${ACADEMY_SPECS[id].name.en}`), say(L(`Deine Akademie hat jetzt die Spezialisierung ${ACADEMY_SPECS[id].name.de} (Rang I). Rang II muss neu gekauft werden.`, `Your academy now has the ${ACADEMY_SPECS[id].name.en} specialisation (Rank I). Rank II must be bought again.`)));
+    return { ok: true, spec: id, rank: 1, price };
+  }
+
+  // ------------------------------------------------------------------ new season: loans end before the game's rollover; afterwards prospects are a year older */
   function newSeason(state) {
     const d = data(state);
     d.seasonStart = state.currentDate || null;
     d.seasonOf = state.season == null ? null : state.season;
+    // recall all active non-youth loans at season end (7 days before season)
+    for (const loan of (d.nonYouthLoans || []).slice()) endNonYouthLoan(state, d, loan, "season");
     d.prospects = d.prospects.filter((p) => p.status === "academy");
     kidsYear(state, d);
     const leaving = [];
@@ -897,6 +1335,14 @@ module.exports = function activate(ctx) {
     const result = next(state, ...rest);
     if (isManager(state) && ctx.store.has(state) && !state.sacked) newSeason(state);
     return result;
+  });
+  // non-youth loans block transfers while active
+  hook("around", "league:completeTransfer", (next, state, playerId, ...rest) => {
+    if (!isManager(state)) return next(state, playerId, ...rest);
+    const d = data(state);
+    const loan = nonYouthLoanOf(d, playerId);
+    if (loan) return { ok: false, error: say(L("{name} ist verliehen und kann nicht transferiert werden.", "{name} is on loan and cannot be transferred."), { name: loan.name }) };
+    return next(state, playerId, ...rest);
   });
 
   // ------------------------------------------------------------------ the game window
@@ -1007,8 +1453,6 @@ module.exports = function activate(ctx) {
       nextPrice: nextPrice(state, d),
       discount: discount(state),
       searchFee: fee,
-      /** the filters of a search: every region with its countries, the playstyles, and what each makes dearer */
-      filters: { home: (teamOf(state) || {}).region, regions: M.REGIONS.map((id) => ({ id, nations: nationsOf(state, id) })), styles: M.STYLES, extra: M.FEE },
       searchDays: M.SEARCH_DAYS,
       minSearchDays: M.MIN_SEARCH_DAYS,
       intakes: dates.map((x) => ({ date: x, past: x <= state.currentDate })),
@@ -1019,7 +1463,7 @@ module.exports = function activate(ctx) {
       searches: d.searches,
       // the true potential stays hidden; a report also hides the exact rating
       prospects: d.prospects.map((p) => {
-        const out = { ...p, style: styleOf(p.name), potential: undefined, wage: p.status === "academy" ? wageOf(state, p) : null, expectedWeek: Math.round(expWeek(p) * 1000) / 1000 };
+        const out = { ...p, potential: undefined, wage: p.status === "academy" ? wageOf(state, p) : null, expectedWeek: Math.round(expWeek(p) * 1000) / 1000 };
         if (p.status !== "academy") out.rating = undefined;
         return out;
       }),
@@ -1028,6 +1472,15 @@ module.exports = function activate(ctx) {
       squadLoans,
       loans: d.loans.map((l) => ({ ...l, seen: undefined, playtimeName: (M.PLAYTIME[l.playtime] || M.PLAYTIME.rotation).name })),
       loanManager: lm,
+      spec: specOf(d),
+      specRank: specRank(d),
+      specUnlocked: specUnlocked(d),
+      specUpgradeUnlocked: specUpgradeUnlocked(d),
+      specSwitchCost: SPEC_SWITCH_COST,
+      specChanceBonus: specChanceBonus(d),
+      specGainBonus: specGainBonus(d),
+      specRetryChance: specRetryChance(d),
+      specGlobalReach: specGlobalReach(d),
       history: d.history,
       leaveAge: M.LEAVE_AGE,
       /** children of 7 to 12 (and pinned ones up to 14): the followed ones first, then by MMR */
@@ -1067,8 +1520,18 @@ module.exports = function activate(ctx) {
   ctx.actions.register("loan", guard(startLoan), { saves: true });
   ctx.actions.register("recall", guard(recall), { saves: true });
   ctx.actions.register("pin", guard(pin), { saves: true });
+  ctx.actions.register("chooseSpecialisation", guard(chooseSpecialisation), { saves: true });
+  ctx.actions.register("upgradeSpecialisation", guard(upgradeSpecialisation), { saves: true });
+  ctx.actions.register("switchSpecialisation", guard(switchSpecialisation), { saves: true });
+  ctx.actions.register("nonYouthLoanOffers", guard((state, p) => {
+    const d = data(state);
+    const offers = generateNonYouthLoanOffers(state, d, p.playerId);
+    return { ok: true, offers };
+  }), { saves: true });
+  ctx.actions.register("startNonYouthLoan", guard(startNonYouthLoan), { saves: true });
+  ctx.actions.register("recallNonYouthLoan", guard(recallNonYouthLoan), { saves: true });
 
-  return { build, addPlace, search, cancelSearch, enroll, release, sign, startLoan, recall, offers, tick, newSeason, view, data, intakes, pin };
+  return { build, addPlace, search, cancelSearch, enroll, release, sign, startLoan, recall, offers, tick, newSeason, view, data, intakes, pin, chooseSpecialisation, upgradeSpecialisation, switchSpecialisation, specOf, specRank, specChanceBonus, specGainBonus, specRetryChance, specGlobalReach, specOpenTrialsProspects, ACADEMY_SPECS, SPEC_UNLOCK_LEVEL, SPEC_UPGRADE_LEVEL, canNonYouthLoan, startNonYouthLoan, recallNonYouthLoan, generateNonYouthLoanOffers, sharedActiveLoanCount, wageSplit };
 };
 
 const SYL = ["ze", "ka", "ri", "vo", "lu", "mi", "ty", "ro", "ne", "sa", "ki", "do", "va", "ly", "jo", "fe"];

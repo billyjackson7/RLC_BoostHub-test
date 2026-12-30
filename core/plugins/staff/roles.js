@@ -12,7 +12,7 @@
 
 const L = (de, en) => ({ de, en });
 const fillIn = (s, vars, lang) =>
-  String(s).replace(/\{(\w+)\}/g, (m, k) => {
+  String(s).replace(/{(\w+)}/g, (m, k) => {
     const v = vars && vars[k];
     if (v == null) return m;
     return String(v && typeof v === "object" ? v[lang] : v);
@@ -28,6 +28,56 @@ const X = (t, de, en, vars) => (typeof t === "function" ? t({ de, en }, vars) : 
 const TIER_WAGE = [1, 1.8, 3.2];
 const TIER_FEE_WEEKS = [0, 4, 12];
 const TIER_NAMES = ["I", "II", "III"];
+
+/** role attributes per role (empty array = no attributes, no XP training) */
+const ROLE_ATTRIBUTES = {
+  scout: ["efficiency", "eye_for_talent"],
+  mental_coach: ["composure"],
+  media_trainer: ["marketing"],
+  assistant_coach: ["training"],
+  physio: ["treatment"],
+  youth_coach: ["teaching"],
+  playstyle_coach: ["tactics"],
+  loan_manager: ["mentoring"],
+  financial_director: ["negotiation"],
+  engineer: ["cost_control"],
+  data_analyst: [],
+  social_media: [],
+};
+
+/** attribute bands by tier: band floor is the neutral anchor (x1.00 multiplier) */
+const ATTRIBUTE_BANDS = {
+  bad: { min: 3, max: 8 },
+  mid: { min: 9, max: 14 },
+  best: { min: 15, max: 20 },
+};
+
+/** the neutral anchor for a tier: its band floor. A member at the anchor delivers exactly the documented tier values.
+ * Accepts either a tier key ("bad"/"mid"/"best") or a tier number (1/2/3). */
+function attributeAnchorFor(tier) {
+  const key = typeof tier === "number" ? (tier >= 3 ? "best" : tier >= 2 ? "mid" : "bad") : tier;
+  const band = ATTRIBUTE_BANDS[key];
+  return band ? band.min : 10;
+}
+
+/** multiplier for one member's attribute: 1 + (attr - anchor) * 0.03, anchored at the member's tier band floor (x1.00 at the floor, x1.15 five points above it). Missing attribute counts as 1 (neutral). */
+function memberAttributeMultiplier(member, attribute) {
+  const attrs = member && member.attributes && typeof member.attributes === "object" ? member.attributes : null;
+  const value = attrs && Number.isFinite(Number(attrs[attribute])) ? Number(attrs[attribute]) : null;
+  if (value == null) return 1;
+  const anchor = attributeAnchorFor(member && member.tier);
+  return 1 + (value - anchor) * 0.03;
+}
+
+/** combined multiplier for all of a member's attributes: average of (attr - anchor) * 0.03 across all role attributes */
+function attributeFactor(attributes, tier) {
+  const keys = Object.keys(attributes || {});
+  if (keys.length === 0) return 1.0;
+  const anchor = attributeAnchorFor(tier);
+  const sum = keys.reduce((total, key) => total + (Number(attributes[key]) || 10), 0);
+  const avg = sum / keys.length;
+  return 1 + (avg - anchor) * 0.03;
+}
 
 const pct = (x) => `${Math.round(x * 100)} %`;
 
@@ -355,4 +405,4 @@ function pickName(used, rand = Math.random) {
   return `${FIRST[0]} ${LAST[0]} ${taken.size + 1}`;
 }
 
-module.exports = { ROLES, BY_KEY, TIER_WAGE, TIER_FEE_WEEKS, TIER_NAMES, L, strengthOf, effectOf, tierOf, clampTier, pickName };
+module.exports = { ROLES, BY_KEY, TIER_WAGE, TIER_FEE_WEEKS, TIER_NAMES, L, strengthOf, effectOf, tierOf, clampTier, pickName, ROLE_ATTRIBUTES, ATTRIBUTE_BANDS, attributeAnchorFor, memberAttributeMultiplier, attributeFactor };

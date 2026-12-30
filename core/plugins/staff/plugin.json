@@ -43,6 +43,18 @@
     {
       "de": "Löhne und Handgelder im Club-Budget",
       "en": "Wages and signing fees in the club budget"
+    },
+    {
+      "de": "Attribute pro Rolle mit Stufen-Ankern: jeder Punkt über dem Anker wirkt +3 % stärker",
+      "en": "Attributes per role with tier anchors: every point above the anchor makes the effect +3% stronger"
+    },
+    {
+      "de": "Erfahrungsbalken 100/150/200: ein voller Balken gibt einen Trainingspunkt für +1 Attribut",
+      "en": "XP bars 100/150/200: a full bar gives one training point for +1 attribute"
+    },
+    {
+      "de": "Attribute-Kappen: Stufe I 8, Stufe II 14, Stufe III 20",
+      "en": "Attribute caps: Tier I 8, Tier II 14, Tier III 20"
     }
   ],
   "author": "BoostHub",
@@ -190,6 +202,118 @@
       "description": {
         "de": "Eine neue Manager-Karriere beginnt mit einem Scout statt drei, damit die Löhne am Anfang tragbar sind. Den Rest stellst du selbst ein.",
         "en": "A new manager career begins with one scout instead of three, so wages are affordable at the start. You hire the rest yourself."
+      }
+    },
+    {
+      "key": "autoPayArrears",
+      "type": "boolean",
+      "default": false,
+      "scope": "save",
+      "section": "staff.section.costs",
+      "label": {
+        "de": "Finanzdirektor zahlt Mietrückstände automatisch",
+        "en": "Financial Director pays rent arrears automatically"
+      },
+      "description": {
+        "de": "Wenn aktiv, begleicht der Finanzdirektor ausstehende Mieten für Hauptquartier und Nachwuchs-Akademie gemeinsam, sobald das Budget ausreicht.",
+        "en": "When on, the Financial Director settles outstanding facility and Youth Academy rent together whenever the budget covers it."
+      }
+    },
+    {
+      "key": "sendMonthlyExpenseReport",
+      "type": "boolean",
+      "default": false,
+      "scope": "save",
+      "section": "staff.section.reports",
+      "label": {
+        "de": "Monatliche Ausgabenberichte",
+        "en": "Monthly expense reports"
+      },
+      "description": {
+        "de": "Der Finanzdirektor schickt jeden Monat einen optionalen Bericht über Einnahmen und Ausgaben.",
+        "en": "The Financial Director sends an optional monthly report on income and spending."
+      }
+    },
+    {
+      "key": "kickoffTrainingEnabled",
+      "type": "boolean",
+      "default": false,
+      "scope": "save",
+      "section": "staff.section.difficulty",
+      "label": {
+        "de": "Anstoß-Taktik-Training (Co-Trainer Stufe III)",
+        "en": "Kickoff-strategy training (Assistant Coach Tier III)"
+      },
+      "description": {
+        "de": "Der Co-Trainer der Stufe III priorisiert das Erlernen von Anstoß-Taktiken (Verzögerung, Finte, Richtung, Spanische Wand, Mauer).",
+        "en": "The Tier III Assistant Coach prioritises learning kickoff strategies (Delay, Fake, Directional, Spanish, Wall)."
+      }
+    },
+    {
+      "key": "kickoffTrainingStrategy",
+      "type": "select",
+      "default": "delay",
+      "scope": "save",
+      "section": "staff.section.difficulty",
+      "label": {
+        "de": "Bevorzugte Anstoß-Taktik",
+        "en": "Preferred kickoff strategy"
+      },
+      "description": {
+        "de": "Welche Anstoß-Taktik der Co-Trainer der Stufe III zuerst lehren soll.",
+        "en": "Which kickoff strategy the Tier III Assistant Coach should teach first."
+      },
+      "options": [
+        {
+          "value": "delay",
+          "label": { "de": "Verzögerung", "en": "Delay" }
+        },
+        {
+          "value": "fake",
+          "label": { "de": "Finte", "en": "Fake" }
+        },
+        {
+          "value": "directional",
+          "label": { "de": "Richtung", "en": "Directional" }
+        },
+        {
+          "value": "spanish",
+          "label": { "de": "Spanische Wand", "en": "Spanish" }
+        },
+        {
+          "value": "wall",
+          "label": { "de": "Mauer", "en": "Wall" }
+        }
+      ]
+    },
+    {
+      "key": "mediaAutoAcceptSafeOffers",
+      "type": "boolean",
+      "default": false,
+      "scope": "save",
+      "section": "staff.section.reports",
+      "label": {
+        "de": "Sichere Medienangebote automatisch annehmen",
+        "en": "Auto-accept schedule-safe media offers"
+      },
+      "description": {
+        "de": "Nimmt Medienangebote automatisch an, wenn sie nicht mit Spielen oder Ereignissen kollidieren.",
+        "en": "Automatically accepts media offers when they do not conflict with fixtures or events."
+      }
+    },
+    {
+      "key": "mediaRecommendSafeOffers",
+      "type": "boolean",
+      "default": false,
+      "scope": "save",
+      "section": "staff.section.reports",
+      "label": {
+        "de": "Sichere Medienangebote empfehlen",
+        "en": "Recommend schedule-safe media offers"
+      },
+      "description": {
+        "de": "Empfiehlt Medienangebote, die nicht mit Spielen oder Ereignissen kollidieren.",
+        "en": "Recommends media offers that do not conflict with fixtures or events."
       }
     }
   ]

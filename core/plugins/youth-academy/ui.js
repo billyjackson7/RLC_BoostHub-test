@@ -24,8 +24,9 @@ module.exports = function activate(ctx) {
   let filter = "academy";
   let pick = null;
   let focus = "balanced";
-  /** the filters of the next search: "" = anything */
-  const only = { region: "", nation: "", style: "" };
+  let country = "";
+  let region = "";
+  let playstyle = "any";
   let confirm = null;
   let busy = false;
   /** scroll position of the prospect list per filter, kept over redraws */
@@ -262,6 +263,73 @@ module.exports = function activate(ctx) {
             })
           : null
       ),
+      // academy specialisations
+      v.specUnlocked
+        ? (() => {
+            const specPrice = (id, rank) => {
+              const s = v.ACADEMY_SPECS && v.ACADEMY_SPECS[id];
+              return s && s.prices && s.prices[rank] != null ? s.prices[rank] : null;
+            };
+            const rows = [];
+            rows.push(h("div", { class: "ya-sec" }, t("Spezialisierung", "Specialisation")));
+            if (!v.spec) {
+              rows.push(
+                h("p", { class: "ya-line" }, t("Wählen Sie eine Akademie-Spezialisierung.", "Choose an academy specialisation.")),
+                h("div", { class: "ya-rows" },
+                  Object.entries(v.ACADEMY_SPECS || {}).map(([id, spec]) =>
+                    h("div", { class: "ya-row" },
+                      h("div", { class: "ya-row-text" },
+                        h("b", null, ctx.t(spec.name)),
+                        h("span", null, t("ab Stufe {n} · {money}", "from level {n} · {money}", { n: v.SPEC_UNLOCK_LEVEL, money: money(specPrice(id, 0)) }))
+                      ),
+                      kit.button(t("Wählen", "Choose"), {
+                        key: "ya/spec/choose/" + id,
+                        disabled: busy || v.budget < specPrice(id, 0),
+                        onClick: () => run("chooseSpecialisation", { id }, () => t("Spezialisierung gewählt: {name}", "Specialisation chosen: {name}", { name: ctx.t(spec.name) }))
+                      })
+                    )
+                  )
+                )
+              );
+            } else {
+              const current = v.ACADEMY_SPECS && v.ACADEMY_SPECS[v.spec];
+              const rankLabel = v.specRank === 1 ? t("Rang I", "Rank I") : t("Rang II", "Rank II");
+              rows.push(
+                h("div", { class: "ya-row" },
+                  h("div", { class: "ya-row-text" },
+                    h("b", null, ctx.t(current.name)),
+                    h("span", null, rankLabel)
+                  ),
+                  h("span", { class: "ya-est num" }, t("Aktiv", "Active"))
+                )
+              );
+              const bonuses = [];
+              if (v.specChanceBonus > 0) bonuses.push(t("+{n}% Wachstumschance", "+{n}% growth chance", { n: (v.specChanceBonus * 100).toFixed(0) }));
+              if (v.specGainBonus > 0) bonuses.push(t("+{n} Gewinn", "+{n} gain", { n: v.specGainBonus.toFixed(2) }));
+              if (v.specRetryChance > 0) bonuses.push(t("Zweite Chance: {n}%", "Second chance: {n}%", { n: (v.specRetryChance * 100).toFixed(0) }));
+              if (v.specGlobalReach) bonuses.push(t("Weltweite Suche", "Global search"));
+              if (bonuses.length) rows.push(h("p", { class: "ya-line" }, bonuses.join(" · ")));
+              const act = [];
+              if (v.specUpgradeUnlocked && v.specRank < 2) {
+                act.push(kit.button(t("Rang II · {money}", "Rank II · {money}", { money: money(specPrice(v.spec, 1)) }), {
+                  key: "ya/spec/upgrade",
+                  disabled: busy || v.budget < specPrice(v.spec, 1),
+                  onClick: () => run("upgradeSpecialisation", {}, () => t("Spezialisierung auf Rang II verbessert", "Specialisation upgraded to Rank II"))
+                }));
+              }
+              Object.entries(v.ACADEMY_SPECS || {}).forEach(([id, spec]) => {
+                if (id === v.spec) return;
+                act.push(kit.button(t("Auf {name} wechseln · {money}", "Switch to {name} · {money}", { name: ctx.t(spec.name), money: money(v.specSwitchCost) }), {
+                  key: "ya/spec/switch/" + id,
+                  disabled: busy || v.budget < v.specSwitchCost,
+                  onClick: () => run("switchSpecialisation", { id }, () => t("Spezialisierung gewechselt: {name}", "Specialisation switched: {name}", { name: ctx.t(spec.name) }))
+                }));
+              });
+              if (act.length) rows.push(h("div", { class: "ya-act" }, ...act));
+            }
+            return rows;
+          })()
+        : null,
       h(
         "p",
         { class: "ya-hint" },
@@ -280,36 +348,9 @@ module.exports = function activate(ctx) {
     return c;
   }
 
-  /** the game's own words for a region and a playstyle */
-  const word = (name, id) => {
-    try {
-      const f = ctx.game.get(name);
-      return (typeof f === "function" && f(id)) || id;
-    } catch (e) {
-      return id;
-    }
-  };
-  function feeNow(v) {
-    const f = v.filters;
-    if (!f) return v.searchFee;
-    const x = 1 + (only.region && only.region !== f.home ? f.extra.abroad : 0) + (only.nation ? f.extra.nation : 0) + (only.style ? f.extra.style : 0);
-    return Math.round((v.searchFee * x) / 100) * 100;
-  }
-  /** region, country and playstyle a search looks for */
-  function filterRow(v, again) {
-    const f = v.filters;
-    const at = f.regions.find((r) => r.id === (only.region || f.home)) || f.regions[0];
-    const pick = (key, label, items, set) =>
-      h("label", { class: "ya-filter" }, h("span", null, label), h("select", { "data-focus-key": "ya/only/" + key, onchange: (e) => (set(e.target.value), again()) }, items.map(([id, name]) => h("option", { value: id, selected: only[key] === id ? true : null }, name))));
-    return h("div", { class: "ya-filters" },
-      pick("region", t("Region", "Region"), f.regions.map((r) => [r.id === f.home ? "" : r.id, word("regionName", r.id) + (r.id === f.home ? "" : " (+" + Math.round(f.extra.abroad * 100) + " %)")]), (x) => ((only.region = x), (only.nation = ""))),
-      pick("nation", t("Land", "Country"), [["", t("Alle", "All")], ...at.nations.map((n) => [n, word("nationText", n)])], (x) => (only.nation = x)),
-      pick("style", t("Spielstil", "Playstyle"), [["", t("Alle", "All")], ...f.styles.map((x) => [x, word("playstyleName", x)])], (x) => (only.style = x)));
-  }
-
   function searchCard(v) {
     const open = !!(v.plan && v.plan.open);
-    const c = card("target", t("Talentsuche", "Talent search"), t("{money} pro Suche", "{money} a search", { money: money(feeNow(v)) }));
+    const c = card("target", t("Talentsuche", "Talent search"), t("{money} pro Suche", "{money} a search", { money: money(v.searchFee) }));
     const pills = kit.pills({
       key: "ya/focus",
       className: "ya-pills",
@@ -325,7 +366,63 @@ module.exports = function activate(ctx) {
       },
     });
     c.append(pills);
-    if (v.filters) c.append(filterRow(v, () => c.replaceWith(searchCard(v))));
+  // country / region / playstyle filters
+  c.append(
+    h(
+      "div",
+      { class: "ya-filters" },
+      h(
+        "div",
+        { class: "ya-filter" },
+        h("label", null, t("Land / Country", "Country")),
+        h("input", {
+          type: "text",
+          placeholder: t("z. B. Deutschland / e. g. Germany", "e. g. Germany"),
+          value: country,
+          oninput: (e) => {
+            country = String(e.target.value || "").trim();
+            region = ""; // cleared; backend derives region from country or falls back to team region
+          },
+        })
+      ),
+      h(
+        "div",
+        { class: "ya-filter" },
+        h("label", null, t("Region", "Region")),
+        h("span", { class: "ya-region" }, region || t("aus Club-Region", "from club region"))
+      ),
+      h(
+        "div",
+        { class: "ya-filter ya-playstyle" },
+        h("label", null, t("Spielstil / Playstyle", "Playstyle")),
+        (() => {
+          const psPills = kit.pills({
+            key: "ya/playstyle",
+            className: "ya-pills",
+            value: playstyle,
+            items: [
+              { id: "any", title: t("Beliebig", "Any") },
+              { id: "bruiser", title: "Bruiser" },
+              { id: "relentless", title: "Relentless" },
+              { id: "tiki_taka", title: "Tiki Taka" },
+              { id: "anticipate", title: "Anticipate" },
+              { id: "technical", title: "Technical" },
+              { id: "trickster", title: "Trickster" },
+            ],
+            onSelect: (id) => {
+              playstyle = id;
+              for (const b of psPills.children) {
+                const on = b.getAttribute("data-focus-key") === "ya/playstyle/" + id;
+                b.classList.toggle("active", on);
+                b.setAttribute("aria-selected", String(on));
+              }
+            },
+          });
+          return psPills;
+        })()
+      )
+    )
+  );
     if (!v.scouts.length) c.append(h("p", { class: "ya-line" }, t("Du hast keine Scouts. Stelle unter Team › Staff welche ein.", "You have no scouts. Hire some under Team › Staff.")));
     else
       c.append(
@@ -344,7 +441,7 @@ module.exports = function activate(ctx) {
                     small: true,
                     key: "ya/search/" + s.id,
                     disabled: busy || !!s.busy || !open,
-                    onClick: () => run("search", { scoutId: s.id, focus, ...only }, (r) => t("{name} sucht bis zur Sichtung am {date}", "{name} searches until the intake on {date}", { name: s.name, date: fmtDate(r.search.endDate) })),
+                    onClick: () => run("search", { scoutId: s.id, focus, country, region, playstyle }, (r) => t("{name} sucht bis zur Sichtung am {date}", "{name} searches until the intake on {date}", { name: s.name, date: fmtDate(r.search.endDate) })),
                   })
             )
           )
@@ -517,7 +614,6 @@ module.exports = function activate(ctx) {
     const row = (k, val) => rows.push([k, val]);
     row(t("Alter", "Age"), t("{n} Jahre · verlässt die Akademie mit {max}", "{n} · leaves the academy at {max}", { n: p.age, max: v.leaveAge }));
     if (p.nation) row(t("Nation", "Nation"), String(p.nation));
-    if (p.style) row(t("Spielstil", "Playstyle"), String(word("playstyleName", p.style)));
     row(t("Rating", "Rating"), p.status === "report" ? `${p.ratingLo}–${p.ratingHi}` : fmtRating(p.rating));
     row(t("Potenzial (Schätzung)", "Potential (estimate)"), `${p.estLo}–${p.estHi}`);
     row(t("Gefunden von", "Found by"), `${p.scoutName || "–"} · ${fmtDate(p.foundOn)}`);
@@ -720,8 +816,6 @@ const CSS = `
 .ya-card .rlc-kv dt, .ya-card .rlc-kv dd { padding: 9px 0; }
 .ya-card .rlc-kv dd { font-size: 15px; padding-left: 14px; }
 .ya-pills.rlc-pills { margin: 2px 0 6px; align-self: flex-start; }
-.ya-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 2px 0 10px; }
-.ya-filter { display: grid; gap: 3px; font-size: 12.5px; opacity: .92; } .ya-filter select { min-width: 0; width: 100%; height: 34px; padding: 0 8px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .07); color: inherit; font: inherit; } .ya-filter option { background: #15181f; color: #e9edf3; }
 .ya-pills .rlc-pill { min-width: 0; height: 34px; padding: 0 14px; font-size: 13.5px; }
 .ya-text { margin: 0 0 6px; color: var(--rlc-text-dim); font-size: 14.5px; line-height: 1.5; }
 .ya-line { margin: 4px 0; color: var(--rlc-text-dim); font-size: 13.5px; line-height: 1.45; }
@@ -763,6 +857,12 @@ const CSS = `
 .ya-d-head { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 8px; }
 .ya-d-head b { font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 .ya-d-head span { color: var(--rlc-text-dim); font-size: 13.5px; }
+.ya-filters { display: flex; gap: 10px; margin: 8px 0 4px; flex-wrap: wrap; }
+.ya-filter { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+.ya-filter label { font-size: 11.5px; font-weight: 650; color: var(--rlc-text-dim); text-transform: uppercase; letter-spacing: .04em; }
+.ya-filter input { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.04); color: var(--rlc-text); font: inherit; font-size: 13px; }
+.ya-region { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.04); color: var(--rlc-text-faint); font-size: 13px; }
+.ya-playstyle .ya-pills { margin: 0; }
 @media (max-width: 1500px) { .ya-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ya-prospects { grid-column: 1 / -1; grid-row: 1; } }
 @media (max-width: 1100px) { .ya-stage { grid-template-columns: 1fr; } }
 `;

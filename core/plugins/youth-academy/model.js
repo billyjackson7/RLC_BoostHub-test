@@ -5,7 +5,7 @@
  * Pure functions (no game, no ctx), so they can be tested on their own. Money is real money
  * (legacy economy: × the game's scale, see main.js).
  *
- *  - The facility (levels 1-8) gives quality: weekly growth, better finds, a few base places, weekly upkeep.
+ *  - The facility (levels 1-10) gives quality: weekly growth, better finds, a few base places, weekly upkeep.
  *  - More places are bought one by one (each dearer than the last) and cost upkeep too, as does every
  *    prospect in the academy: the budget is the only limit on how many prospects a club keeps.
  *  - New prospects only come on the intake days of the season (2-4, setting): scouts search in the
@@ -16,21 +16,85 @@
 
 const L = (de, en) => ({ de, en });
 
-/**
- * level 1..8: price of the step, facility upkeep a week, base places, weekly growth chance, gain per success.
- * Scouting quality also rises with the level (see POTENTIAL).
- */
+/** level 1..10: price of the step, facility upkeep a week, base places, weekly growth chance, gain per success.
+ * Scouting quality also rises with the level (see POTENTIAL). */
 const LEVELS = [
-  { price: 60000, upkeep: 400, places: 3, chance: 0.22, gain: 0.3 },
-  { price: 120000, upkeep: 600, places: 3, chance: 0.24, gain: 0.315 },
-  { price: 220000, upkeep: 900, places: 4, chance: 0.26, gain: 0.33 },
-  { price: 380000, upkeep: 1300, places: 4, chance: 0.28, gain: 0.345 },
-  { price: 620000, upkeep: 1800, places: 5, chance: 0.3, gain: 0.36 },
-  { price: 1000000, upkeep: 2500, places: 5, chance: 0.32, gain: 0.375 },
-  { price: 1600000, upkeep: 3400, places: 6, chance: 0.34, gain: 0.39 },
-  { price: 2500000, upkeep: 4500, places: 6, chance: 0.36, gain: 0.405 },
+  { price: 200000, upkeep: 400, places: 2, chance: 0.22, gain: 0.3 },
+  { price: 500000, upkeep: 600, places: 3, chance: 0.24, gain: 0.315 },
+  { price: 1000000, upkeep: 900, places: 4, chance: 0.26, gain: 0.33 },
+  { price: 1200000, upkeep: 1300, places: 5, chance: 0.28, gain: 0.345 },
+  { price: 1400000, upkeep: 1800, places: 6, chance: 0.3, gain: 0.36 },
+  { price: 1600000, upkeep: 2500, places: 7, chance: 0.32, gain: 0.375 },
+  { price: 1800000, upkeep: 3400, places: 8, chance: 0.34, gain: 0.39 },
+  { price: 2000000, upkeep: 4500, places: 9, chance: 0.36, gain: 0.405 },
+  { price: 3000000, upkeep: 6000, places: 10, chance: 0.38, gain: 0.42 },
+  { price: 5000000, upkeep: 8000, places: 11, chance: 0.40, gain: 0.435 },
 ];
 const MAX_LEVEL = LEVELS.length;
+/** initial cost to build the academy (level 0 -> 1) */
+const INITIAL_COST = 200000;
+/** upgrade costs: index = level (1..10), value = cost to reach that level */
+const UPGRADE_COSTS = [0, 500000, 1000000, 1200000, 1400000, 1600000, 1800000, 2000000, 3000000, 5000000];
+/** capacity for prospects: level's base places plus bought ones */
+const CAPACITY_BY_TIER = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+/** weekly growth chance at level 1, in percent */
+const ACADEMY_LEVEL_ONE_WEEKLY_CHANCE_PERCENT = 10.25;
+/** weekly growth chance per additional tier, in percent */
+const ACADEMY_WEEKLY_CHANCE_PER_TIER_PERCENT = 0.75;
+/** gain per success, in hundredths of a rating point, per tier */
+const ACADEMY_AMOUNT_HUNDREDTHS_PER_TIER = 1;
+/** specialisation unlocks at level 5 (Rank I), Rank II at level 10 */
+const SPEC_UNLOCK_TIER = 5;
+const SPEC_UPGRADE_TIER = 10;
+/** base (real-economy) price of switching to a different specialisation. Allowed once per season. */
+const SPEC_SWITCH_COST = 2000000;
+/** Prices are base (real-economy) values; they get the same legacy scaling and Engineer
+ * discount as every other Academy price. Index 0 is Rank I, index 1 is Rank II. */
+const ACADEMY_SPECS = {
+  training_ground: {
+    name: L("Trainingsgelände", "Training Ground"),
+    prices: [1500000, 2500000],
+    chancePercentPoints: [5, 10],
+  },
+  performance_lab: {
+    name: L("Performance-Labor", "Performance Lab"),
+    prices: [1500000, 2500000],
+    amountHundredths: [10, 15],
+  },
+  second_chance: {
+    name: L("Zweite-Chance-Programm", "Second Chance Programme"),
+    prices: [1500000, 2500000],
+    retryChance: [0.25, 0.5],
+  },
+  residence: {
+    name: L("Residenz", "Residence"),
+    prices: [3000000, 5000000],
+    places: [2, 5],
+  },
+  open_trials: {
+    name: L("Offene Deutungen", "Open Trials"),
+    prices: [500000, 1000000],
+    prospects: [[1, 2], [2, 3]],
+    scoutTier: ["bad", "mid"],
+  },
+  scouting_hub: {
+    name: L("Scouting-Hub", "Scouting Hub"),
+    prices: [1500000, 2500000],
+    globalReach: [true, true],
+    durationReduction: [0, 1],
+  },
+};
+const SPEC_IDS = Object.keys(ACADEMY_SPECS);
+/** maximum squad size */
+const ROSTER_MAX = 7;
+/** youth contract wages (real economy) */
+const YOUTH_CONTRACT_WAGES = { starter: 200, sub: 100 };
+/** monthly rent = 1.5% of total purchase+upgrade cost (real money) */
+const RENT_RATE = 0.015;
+/** suspend academy after this many consecutive missed rent payments */
+const RENT_SUSPEND_AFTER_MISSED_MONTHS = 3;
+/** maximum months of rent to process in one catch-up pass */
+const MAX_RENT_MONTHS = 60;
 /** extra places: the first costs `price`, each further one `grow` times more; every place costs `upkeep` a week */
 const PLACE = { price: 25000, grow: 1.3, upkeep: 200, max: 30 };
 /** board, coaching and pocket money of one prospect in the academy, a week */
@@ -39,23 +103,18 @@ const PROSPECT_UPKEEP = 350;
 const SEARCH_DAYS = 28;
 /** ... and no later than this many days before it */
 const MIN_SEARCH_DAYS = 7;
+/** search fee (real money) */
 const SEARCH_FEE = 4000;
-/** the regions scouts can go to, the six playstyles of the game, and what looking for something special costs on top (issue 193) */
-const REGIONS = ["eu", "na", "sam", "mena", "oce", "apac", "ssa"];
-const STYLES = ["bruiser", "relentless", "tiki_taka", "anticipate", "technical", "trickster"];
-const FEE = { abroad: 0.75, nation: 0.25, style: 0.35 };
-/**
- * What one search costs, as a factor of the plain one: away from home it is a journey, and one country or one kind of
- * player is more work. @param {{ region?: string, nation?: string, style?: string }} f @param {string} home the club's region
- */
-const feeFactor = (f, home) => 1 + (f.region && f.region !== home ? FEE.abroad : 0) + (f.nation ? FEE.nation : 0) + (f.style ? FEE.style : 0);
 /** intake days: the first this many days after the season start, then spread over the season */
 const FIRST_INTAKE_DAYS = 28;
 const MIN_INTAKE_GAP = 42;
 const SEASON_FALLBACK_DAYS = 330;
 const INTAKES = { min: 2, max: 4, default: 3 };
+/** prospects leave the academy at this age if unsigned */
 const LEAVE_AGE = 19;
+/** loan durations in weeks */
 const LOAN_WEEKS = [4, 8, 12];
+/** minimum available players needed before a loan can start */
 const MIN_AVAILABLE = 3;
 
 /** what a search looks for: rating bounds, room below the potential and a small shift of the potential */
@@ -89,13 +148,80 @@ const SHARES = [0, 0.25, 0.5, 0.75, 1];
 const HAPPY = 70;
 /** a lost game of the host counts this much of a won one */
 const LOAN_LOSS = 0.5;
-
-const growthMult = (setting) => (setting === "slow" ? 0.75 : setting === "fast" ? 1.3 : 1);
-const talentShift = (setting) => (setting === "low" ? -3 : setting === "high" ? 3 : 0);
-const intakeCount = (v) => {
-  const n = Math.round(Number(v));
-  return Number.isFinite(n) ? Math.max(INTAKES.min, Math.min(INTAKES.max, n)) : INTAKES.default;
+/** scout search durations in months */
+const SCOUT_DURATIONS = [2, 4, 6];
+/** scout search costs by duration: same region vs different region */
+const SCOUT_SEARCH_COSTS = {
+  2: { same: 20000, different: 40000 },
+  4: { same: 35000, different: 70000 },
+  6: { same: 50000, different: 100000 },
 };
+/** prospect counts by search duration */
+const SCOUT_PROSPECT_COUNTS_BY_DURATION = {
+  2: [0, 1],
+  4: [1, 2],
+  6: [1, 3],
+};
+/** quality odds for prospects found by scout tier */
+const SCOUT_POTENTIAL_QUALITY_ODDS = {
+  bad: { standard: 0.70, promising: 0.25, prodigy: 0.05 },
+  mid: { standard: 0.55, promising: 0.35, prodigy: 0.10 },
+  best: { standard: 0.45, promising: 0.40, prodigy: 0.15 },
+};
+/** scout regional specialism: academy searches in the scout's specialism region add points
+ * from Standard to Promising by scout tier */
+const SCOUT_SPECIALISM_POINTS = { bad: 0.03, mid: 0.04, best: 0.05 };
+const SCOUT_SPECIALISM_REGION_LABELS = {
+  eu: "EU", na: "NA", sam: "SAM", oce: "OCE", mena: "MENA", apac: "APAC", ssa: "SSA",
+};
+/** loan development odds by loan manager tier */
+const LOAN_DEVELOPMENT_ODDS = {
+  bad: { win: 0.30, loss: 0.15 },
+  mid: { win: 0.40, loss: 0.20 },
+  best: { win: 0.50, loss: 0.25 },
+};
+/** scout estimate range width by tier */
+const SCOUT_RANGE_WIDTHS = { bad: 30, mid: 20, best: 15 };
+/** scout rating range width by tier */
+const SCOUT_RATING_RANGE_WIDTHS = { bad: 15, mid: 10, best: 5 };
+/** youth coach bonuses by tier */
+const YOUTH_COACH_BONUSES = { bad: 1, mid: 2, best: 3 };
+/** youth coach weekly growth by tier */
+const YOUTH_COACH_WEEKLY_GROWTH = {
+  bad: { chancePercent: 10, minimumChancePercent: 5, amountHundredths: 25 },
+  mid: { chancePercent: 15, minimumChancePercent: 10, amountHundredths: 25 },
+  best: { chancePercent: 20, minimumChancePercent: 15, amountHundredths: 25 },
+};
+const YOUTH_COACH_AGE_BASE = 15;
+const YOUTH_COACH_AGE_REDUCTION = 5;
+const YOUTH_COACH_AGE_BAND_YEARS = 3;
+const YOUTH_COACH_MINIMUM_AMOUNT_HUNDREDTHS = 5;
+/** engineer discounts by tier */
+const ENGINEER_DISCOUNTS = { bad: 0.15, mid: 0.25, best: 0.40 };
+
+const STYLE_IDS = ["bruiser", "relentless", "tiki_taka", "anticipate", "technical", "trickster"];
+const STYLE_NAMES = {
+  bruiser: "Bruiser",
+  relentless: "Relentless",
+  tiki_taka: "Tiki Taka",
+  anticipate: "Anticipate",
+  technical: "Technical",
+  trickster: "Trickster",
+};
+const PLAYSTYLE_PROFILES = [
+  { botId: "ripple-1.1", botName: "Ripple 1.1", main: "bruiser", plus: true, extra: ["relentless"] },
+  { botId: "ripple-1.0", botName: "Ripple 1.0", main: "bruiser", plus: false, extra: [] },
+  { botId: "galactus", botName: "GalactusV2", main: "trickster", plus: true, extra: ["technical"] },
+  { botId: "fury", botName: "Fury", main: "anticipate", plus: true, extra: ["technical"] },
+  { botId: "megabyte", botName: "Megabyte", main: "tiki_taka", plus: false, extra: ["technical"] },
+  { botId: "rain", botName: "Rain", main: "tiki_taka", plus: true, extra: [] },
+  { botId: "chronos", botName: "ChronosV2", main: "technical", plus: true, extra: ["trickster", "bruiser"] },
+  { botId: "dice", botName: "Dice", main: "bruiser", plus: false, extra: [] },
+  { botId: "ducky", botName: "Ducky", main: "relentless", plus: true, extra: ["anticipate"] },
+  { botId: "seerv6", botName: "SeerV6", main: "tiki_taka", plus: false, extra: [] },
+];
+
+const countryRegions = require("./country-regions");
 
 /** a small seeded random generator (0 <= x < 1) */
 function rng(seed) {
@@ -135,7 +261,20 @@ function potentialMean(o) {
   const tier = clamp(Number(o.scoutTier) || 1, 1, 3);
   const coach = clamp(Number(o.coachTier) || 0, 0, 3);
   const focus = FOCUS[o.focus] || FOCUS.balanced;
-  return POTENTIAL.base + POTENTIAL.perLevel * (lv - 1) + POTENTIAL.perScout * (tier - 1) + POTENTIAL.perCoach * coach + talentShift(o.talent) + focus.pot;
+  let potShift = focus.pot;
+  // Eye for Talent: each attribute point above the tier anchor shifts the focus potential by +0.1
+  if (o.eyeForTalent != null && Number.isFinite(Number(o.eyeForTalent))) {
+    const anchor = attributeAnchorForTier(clamp(Number(o.scoutTier) || 1, 1, 3));
+    const shift = (Number(o.eyeForTalent) - anchor) * 0.1;
+    potShift += shift;
+  }
+  return POTENTIAL.base + POTENTIAL.perLevel * (lv - 1) + POTENTIAL.perScout * (tier - 1) + POTENTIAL.perCoach * coach + talentShift(o.talent) + potShift;
+}
+
+/** the tier anchor for the attribute band (shared with staff/roles.js) */
+function attributeAnchorForTier(tier) {
+  const bands = { 1: 3, 2: 9, 3: 15 };
+  return bands[tier] || 10;
 }
 
 /** one potential: a bell curve (sum of four randoms), squeezed at the top, capped */
@@ -162,7 +301,7 @@ function makeProspects(rand, o) {
   let count = 1 + (rand() < 0.25 + 0.35 * full ? 1 : 0) + (rand() < 0.05 * (level - 1) ? 1 : 0);
   const out = [];
   while (count-- > 0) {
-    const potential = rollPotential(rand, { ...o, level, scoutTier: tier });
+    const potential = rollPotential(rand, { ...o, level, scoutTier: tier, eyeForTalent: o.eyeForTalent });
     const room = between(rand, focus.room[0], focus.room[1]);
     const rating = Math.min(potential - 3, clamp(potential - room, focus.rating[0], focus.rating[1]));
     const w = Math.max(1, Number(o.width) || 8);
@@ -207,7 +346,7 @@ function step(p, gain) {
 /**
  * One week in the academy for one prospect. Changes `p.rating` and returns the gain.
  * @param {{ rating: number, potential: number }} p
- * @param {number} level 1..8
+ * @param {number} level 1..10
  * @param {number} coachBonus the youth coach's academy bonus (0.1 = +10 % chance)
  * @param {number} mult growth setting
  * @param {() => number} rand
@@ -351,74 +490,22 @@ function migrateV1(d) {
 }
 
 /**
- * What a save kept from the Addon Manager's "Youth Academy" add-on (Billy, MIT; state.hubPlusData["youth-academy"]),
- * read only: its facility, everybody in it and its open reports. Its levels go up to 10, ours to 8; places are bought
- * here, so everybody who is in keeps a place. Players it signed are players of the game already: they become
- * graduates. Its loans stay with the game (who is out on loan there comes back by his own absence).
- * @param {any} old @param {{ date: string|null, players: any[], teamId: any, nextId: () => number }} o
- * @returns {{ level: number, extraPlaces: number, prospects: any[], graduates: any[] } | null} null: nothing to take over
+ * Save data v2 (levels 1-8, bought places) -> v3 (levels 1-10, monthly rent fields).
+ * The level keeps its number on the new 10-level ladder. Rent fields are initialized:
+ * rentMonth = null (first rent charged next month), rentArrears = 0, rentMissedMonths = 0.
+ * All existing arrays (searches, prospects, graduates, loans, history, kids) are preserved.
  */
-function fromAddon(old, o) {
-  const a = old && typeof old === "object" ? old.youthAcademy : null;
-  if (!a || typeof a !== "object") return null;
-  const level = clamp(Math.floor(Number(a.tier) || 0), 0, MAX_LEVEL);
-  if (!level) return null;
-  const n = (v, d) => (v != null && Number.isFinite(Number(v)) ? Number(v) : d);
-  const one = (p, status, scout, found) => {
-    if (!p || typeof p !== "object" || !p.name || p.rating == null) return null;
-    const rating = clamp(n(p.ratingExact, n(p.rating, 50)), 40, 98);
-    const potential = clamp(Math.round(n(p.potential, rating + 10)), Math.ceil(rating), 99);
-    const lo = Math.max(Math.floor(rating) + 1, Math.round(n(p.potentialMin, potential - 6)));
-    const out = {
-      id: o.nextId(), name: String(p.name).slice(0, 24), nation: p.nation || null, age: clamp(Math.round(n(p.age, 15)), 15, LEAVE_AGE - 1), rating, potential,
-      estLo: Math.min(lo, 98), estHi: clamp(Math.round(n(p.potentialMax, potential + 6)), Math.min(lo, 98) + 1, 99),
-      ratingLo: Math.round(n(p.ratingMin, rating - 2)), ratingHi: Math.round(n(p.ratingMax, rating + 2)),
-      status, foundOn: found || o.date || null, scoutName: scout || "", focus: "balanced",
-    };
-    if (status === "academy") Object.assign(out, { joinedOn: p.signedDate || o.date || null, startRating: rating, gained: 0, week: 0 });
-    return out;
-  };
-  const list = (x) => (Array.isArray(x) ? x : []);
-  const inside = list(a.academyProspects).map((p) => one(p, "academy", p && p.scoutName, p && p.signedDate)).filter(Boolean);
-  const open = list(a.reports)
-    .flatMap((r) => list(r && r.prospects).filter((p) => p && p.status === "available").map((p) => one(p, "report", r.scoutName, r.date)))
-    .filter(Boolean)
-    .slice(-12);
-  const byId = new Map(list(o.players).map((p) => [p && p.id, p]));
-  const graduates = list(a.youthIds)
-    .map((id) => byId.get(id))
-    .filter((p) => p && !p.retired && p.teamId === o.teamId)
-    .map((p) => ({ playerId: p.id, name: p.name, signedOn: p.signedDate || o.date || null, fromRating: p.ratingExact == null ? Number(p.rating) || 0 : Number(p.ratingExact) }));
-  return { level, extraPlaces: Math.min(PLACE.max, Math.max(0, inside.length - LEVELS[level - 1].places)), prospects: inside.concat(open), graduates };
-}
-
-/** how much the player would play at a club: by the club's third best rating */
-function playtimeAt(rating, hostRatings) {
-  const top = hostRatings.slice().sort((a, b) => b - a);
-  const third = top[2] == null ? 0 : top[2];
-  if (rating >= third) return "starter";
-  if (rating >= third - 5) return "rotation";
-  return "bench";
-}
-
-/**
- * Three loan offers for a player (the same all week).
- * @param {() => number} rand
- * @param {{ id: number, name: string, ratings: number[] }[]} clubs candidate clubs (same region first)
- * @param {number} rating the player's rating
- */
-function loanOffers(rand, clubs, rating) {
-  const pool = shuffle(rand, clubs.slice());
-  const weeks = shuffle(rand, LOAN_WEEKS.slice());
-  return pool.slice(0, 3).map((c, i) => ({ hostId: c.id, hostName: c.name, weeks: weeks[i % weeks.length], playtime: playtimeAt(rating, c.ratings) }));
-}
-
-function shuffle(rand, list) {
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [list[i], list[j]] = [list[j], list[i]];
+function migrateV2(d) {
+  const out = d && typeof d === "object" ? d : {};
+  out.level = clamp(Math.floor(Number(out.level) || 0), 0, MAX_LEVEL);
+  out.extraPlaces = Math.max(0, Math.floor(Number(out.extraPlaces) || 0));
+  if (!/^\d{4}-\d{2}$/.test(String(out.rentMonth || ""))) out.rentMonth = null;
+  if (!Number.isFinite(out.rentArrears) || out.rentArrears < 0) out.rentArrears = 0;
+  if (!Number.isInteger(out.rentMissedMonths) || out.rentMissedMonths < 0) out.rentMissedMonths = 0;
+  for (const k of ["searches", "prospects", "graduates", "loans", "history", "kids"]) {
+    if (!Array.isArray(out[k])) out[k] = [];
   }
-  return list;
+  return out;
 }
 
 /** price of the next level (real money), or null at the top */
@@ -426,11 +513,38 @@ function priceOf(level) {
   return level >= 0 && level < MAX_LEVEL ? LEVELS[level].price : null;
 }
 
+const growthMult = (setting) => (setting === "slow" ? 0.75 : setting === "fast" ? 1.3 : 1);
+const talentShift = (setting) => (setting === "low" ? -3 : setting === "high" ? 3 : 0);
+const intakeCount = (v) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(INTAKES.min, Math.min(INTAKES.max, n)) : INTAKES.default;
+};
+
 module.exports = {
-  L, LEVELS, MAX_LEVEL, PLACE, PROSPECT_UPKEEP, SEARCH_DAYS, MIN_SEARCH_DAYS, SEARCH_FEE, REGIONS, STYLES, FEE, feeFactor, FIRST_INTAKE_DAYS, MIN_INTAKE_GAP, INTAKES,
-  LEAVE_AGE, LOAN_WEEKS, LOAN_GAIN, SQUAD_GAIN, SHARES, HAPPY, MIN_AVAILABLE, FOCUS, POTENTIAL, PLAYTIME,
-  growthMult, talentShift, intakeCount, rng, hash, makeProspects, potentialCap, potentialMean, rollPotential,
-  growWeek, academyChance, expectedAcademyWeek, loanWeek, loanGameChance, expectedLoan, roomFactor,
-  playtimeAt, loanOffers, priceOf, placesOf, placePrice, upkeepOf, intakeDates, searchPlan, migrateV1, fromAddon,
-  addDaysIso, daysIso, clamp,
+  L, LEVELS, MAX_LEVEL, INITIAL_COST, UPGRADE_COSTS, CAPACITY_BY_TIER,
+  ACADEMY_LEVEL_ONE_WEEKLY_CHANCE_PERCENT, ACADEMY_WEEKLY_CHANCE_PER_TIER_PERCENT, ACADEMY_AMOUNT_HUNDREDTHS_PER_TIER,
+  SPEC_UNLOCK_TIER, SPEC_UPGRADE_TIER, SPEC_SWITCH_COST, ACADEMY_SPECS, SPEC_IDS,
+  ROSTER_MAX, YOUTH_CONTRACT_WAGES,
+  RENT_RATE, RENT_SUSPEND_AFTER_MISSED_MONTHS, MAX_RENT_MONTHS,
+  PLACE, PROSPECT_UPKEEP,
+  SEARCH_DAYS, MIN_SEARCH_DAYS, SEARCH_FEE,
+  FIRST_INTAKE_DAYS, MIN_INTAKE_GAP, SEASON_FALLBACK_DAYS, INTAKES,
+  LEAVE_AGE, LOAN_WEEKS, LOAN_GAIN, SQUAD_GAIN, SHARES, HAPPY, MIN_AVAILABLE,
+  FOCUS, POTENTIAL, PLAYTIME,
+  SCOUT_DURATIONS, SCOUT_SEARCH_COSTS, SCOUT_PROSPECT_COUNTS_BY_DURATION,
+  SCOUT_POTENTIAL_QUALITY_ODDS, SCOUT_SPECIALISM_POINTS, SCOUT_SPECIALISM_REGION_LABELS,
+  LOAN_DEVELOPMENT_ODDS, SCOUT_RANGE_WIDTHS, SCOUT_RATING_RANGE_WIDTHS,
+  YOUTH_COACH_BONUSES, YOUTH_COACH_WEEKLY_GROWTH,
+  YOUTH_COACH_AGE_BASE, YOUTH_COACH_AGE_REDUCTION, YOUTH_COACH_AGE_BAND_YEARS, YOUTH_COACH_MINIMUM_AMOUNT_HUNDREDTHS,
+  ENGINEER_DISCOUNTS,
+  STYLE_IDS, STYLE_NAMES, PLAYSTYLE_PROFILES,
+  countryRegions,
+  growthMult, talentShift, intakeCount, rng, hash, between, clamp,
+  potentialCap, potentialMean, attributeAnchorForTier, rollPotential,
+  makeProspects, roomFactor, academyChance, step, growWeek, expectedAcademyWeek,
+  loanWeek, loanGameChance, expectedLoan,
+  placesOf, placePrice, upkeepOf,
+  intakeDates, searchPlan,
+  migrateV1, migrateV2,
+  priceOf,
 };
