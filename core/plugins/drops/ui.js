@@ -133,6 +133,8 @@ module.exports = function activate(ctx) {
     try {
       const x = await carLook(it);
       if (!x || mine !== change) return;
+      const demo = RLC.ingame && RLC.ingame.demo;
+      if (demo) demo(it && it.kind !== "decal" ? it : null);
       // (without a preset the car in Rocket League is the player's own there)
       if (!it && x.none) await RLC.invoke("car-presets", "liveStop");
       else await RLC.invoke("car-presets", "live", x.look);

@@ -87,7 +87,7 @@ function world(o = {}) {
     talkBoostFor: () => 0,
     fixtureById: () => fx,
   };
-  const calls = { applied: [], status: [], paused: [], gameStart: 0, nextGame: 0, tells: [], started: [], cancelled: [], you: 0, boards: [], lengths: [], exports: [], rcon: [], elsewhere: [] };
+  const calls = { applied: [], status: [], paused: [], gameStart: 0, nextGame: 0, tells: [], started: [], cancelled: [], you: 0, boards: [], lengths: [], forfeits: [], exports: [], rcon: [], elsewhere: [] };
   const hooks = new Map();
   const listeners = new Map();
   const hooked = {
@@ -134,7 +134,7 @@ function world(o = {}) {
     // car-presets' service: the scoreboard of each game (its number in the series as the save has it then)
     services: {
       has: (n) => n === "bm-plugin" || n === "career-settings",
-      get: (n) => (n === "bm-plugin" ? { sendBoard: (id) => calls.boards.push([id, fx.games.length + 1]) } : { beforeGame: (id) => (calls.lengths.push([id, fx.games.length + 1]), fx.games.length ? 60 : 0) }),
+      get: (n) => (n === "bm-plugin" ? { sendBoard: (id) => calls.boards.push([id, fx.games.length + 1]) } : { beforeGame: (id) => (calls.lengths.push([id, fx.games.length + 1]), fx.games.length ? 60 : 0), forfeitTogether: (id, against) => calls.forfeits.push([id, against]) }),
     },
     hooks: { has: () => true, around: (id, fn) => hooks.set(id, fn) },
     events: {
@@ -235,6 +235,7 @@ test("co-op career: a match of the club with a friend of the party: played toget
   // the length too, and the kickoff starts with it: game 1 the game's own five minutes, then changed to one
   assert.deepEqual(w.calls.lengths, [[500, 1], [500, 2]]);
   assert.deepEqual(w.calls.started.map((x) => x.seconds), [300, 60]);
+  assert.deepEqual(w.calls.forfeits, [[500, false], [500, false]], "the opponents may give up in every game");
   w.ctx.events.emit("coop:result", { match: w.calls.started[1].id, won: true, score: [3, 0], ot: false, me: {}, friends: {}, bots: [] });
   await until(() => w.calls.applied.length === 2);
   await tick(20);
@@ -491,6 +492,7 @@ test("co-op career: a friend at the opposing club plays against the host (orange
   w.main.engine.lineupFor = (st, team, f) => opp(st, team, f);
   const p = w.main.playMatchRlbot(500, w.fx);
   await until(() => w.calls.started.length === 1);
+  assert.deepEqual(w.calls.forfeits, [[500, true]], "nobody gives up for a friend");
   const m = w.calls.started[0];
   assert.deepEqual(m.friends, [{ id: "f1", name: "Zen", team: 1 }]);
   // our club's three (the user is human, 5 and 6 bots), theirs without the friend

@@ -67,4 +67,7 @@ prices take the game's own factor (`FACILITY_LEGACY_SCALE`), else 30, as the sta
   never locked.
 - An item of the shop is on the car while its page is seen (`RLC.ingame.tryOn`, ingame/ui/p-garage.js, in the clock that
   dresses the car anyway); nothing of that is saved.
+- What does nothing on a standing car is set going there (`RLC.ingame`, the setting "Items in motion" of the plugin ingame):
+  goal explosions go off in the goal (places shopGoal, garageGoal in ingame/scene.js), the trail drives (shopRun,
+  garageRun), the boost burns, engines and anthems are heard. In the menu's own window they are a big picture instead.
 - In a career together the host's choice counts (together/world.js); everybody has their own items.

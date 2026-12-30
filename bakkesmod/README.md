@@ -13,6 +13,10 @@ inside Rocket League:
   grid, plus paints, team colours and Save / Cancel. It works with a controller too.
 - **Showroom stage**: in freeplay the car stands on a round, lit turntable on the left of the screen while you
   edit it on the right (see [Showroom](#showroom)).
+- **Items in motion**: behind the hub's menu (the item shop, the garage, a drop that was opened) a goal explosion goes
+  off in the goal, a boost burns, a trail is drawn by a car that really drives, an engine revs and an anthem plays, again
+  and again until another item is looked at (`itemshow.h`, `itemshow_game.cpp`). The order comes from the page:
+  `{ "t": "item", "what": "goal"|"boost"|"trail"|"engine"|"anthem"|"", "id": <product> }`.
 - **Bots give up**: in the hub's offline match a bot team that is far behind may forfeit, by a profile the core
   sends (see [Bots give up](#bots-give-up)).
 - **Hold the first kickoff**: the hub's offline match waits at its first kickoff until you press a key or

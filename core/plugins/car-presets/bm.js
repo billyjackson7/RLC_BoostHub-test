@@ -1045,6 +1045,8 @@ module.exports = function bakkes(ctx, api) {
     quietCareerPlus(f);
     // a stand-in fixture for board.profile's ranked branch (no club, no event: only the rank parts and the size)
     const fx = { id: 0, teamSize: Number(m.mode) || 2, bestOf: 1, games: [], rlcRanked: { rank: m.rank || null, opp: m.opp || null } };
+    // a match beside the season (a ranked tournament): two teams without a club, m.side as a fixture's rlcSide
+    if (m.side) (delete fx.rlcRanked), (fx.rlcSide = m.side);
     const st = { ...(ctx.game.state() || {}), fixtures: [fx] };
     const named = (p) => {
       for (const side of ["blue", "orange"]) {

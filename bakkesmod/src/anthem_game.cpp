@@ -20,6 +20,7 @@ namespace rlcc {
 namespace {
 constexpr const char* kManager = "Function TAGame.ArenaSoundManager_TA.";
 constexpr uint64_t kObject = 0x0B005741B0057ull;  // what the song is played on: a number of our own
+constexpr uint64_t kItem = 0x0B005741B0058ull;    // an anthem that is only listened to (itemshow_game.cpp)
 constexpr uint64_t kEverything = ~0ull;           // every object of the game
 constexpr int kOk = 1;                            // AK_Success
 constexpr int64_t kStingerMs = 3000;              // the arena's own music for this goal comes within this time
@@ -100,6 +101,49 @@ void RLCareerCore::anthemPlay(const char* why) {
 	logLine(std::string("goal music: ") + (id ? "plays after " : "did not start after ") + why);
 }
 
+/**
+ * An anthem somebody asked to hear is as loud as the sounds of their game, also when the music of theirs is nearly off.
+ * The game's own function for it changes nothing in the player's settings; off: what they set again.
+ */
+void RLCareerCore::cueLoud(bool on) {
+	if (on == cueLoud_) return;
+	ServerWrapper sw = on ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
+	if (on && (sw.IsNull() || !crowdManager(sw, nowMs()))) return;
+	cueLoud_ = false;
+	void* save = crowdManager_ && uobjReady() && reflect_->className(crowdManager_) == "SoundSettingsManager_TA" ? reflect_->object(crowdManager_, "SoundSave") : nullptr;
+	const auto set = [&](const char* name) {  // what the player set, below 0: not to be read
+		const int at = save ? reflect_->property(save, name) : -1;
+		float v = -1.f;
+		return at >= 0 && uobj::get(save, static_cast<size_t>(at), &v) && v >= 0.f && v <= 1.f ? v : -1.f;
+	};
+	const float loud = set("SoundVolume");
+	for (const char* name : {"MusicVolume", "GameplayMusicVolume"}) {  // both count for an anthem (measured 2026-12-30)
+		const float own = set(name);
+		if (own < 0.f || (on && loud <= own)) continue;
+		float v = on ? loud : own;
+		if (reflect_->call(crowdManager_, std::string("Set") + name, &v, sizeof v) && on) cueLoud_ = true;
+	}
+}
+
+/** a sound of the game's own (an AkSoundCue whose item is loaded), once, on an object of ours; the game's volumes count */
+bool RLCareerCore::cuePlay(void* cue) {
+	cueStop(0);
+	const std::string start = cue && sound().all ? reflect_->string(cue, "StartEvent") : "";
+	if (start.empty()) return false;
+	sound().add(kItem, "BoostHub item");
+	cueEvent_ = anthem::idOf(start);
+	cueLoud(true);
+	if (sound().post(cueEvent_, kItem, 0, nullptr, nullptr, 0, nullptr, 0)) return true;
+	cueStop(0);
+	return false;
+}
+void RLCareerCore::cueStop(int ms) {
+	if (!cueEvent_) return;
+	stopEvent(cueEvent_, kItem, ms);
+	cueEvent_ = 0;
+	cueLoud(false);
+}
+
 void RLCareerCore::anthemStop(int ms) {
 	if (!songAt_ || !songBank_) return;
 	songAt_ = 0;
@@ -107,6 +151,7 @@ void RLCareerCore::anthemStop(int ms) {
 }
 
 void RLCareerCore::anthemDrop() {
+	cueStop(0);
 	if (!songBank_) return;
 	sound().stopAll(kObject);
 	sound().unload(songBank_, nullptr, 0);

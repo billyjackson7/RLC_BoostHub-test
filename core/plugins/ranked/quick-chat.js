@@ -33,7 +33,7 @@ function matchToken(state, fx, pro) {
   if (!fx || fx.spectating || (pro === false && proEvent(state, fx))) return null;
   const own = (fx.rlcRanked && fx.rlcRanked.timeline) || (fx.rlcSixMans && fx.rlcSixMans.timeline) || (fx.rlcRoadCup && fx.rlcRoadCup.timeline);
   if (own) return TOKEN.test(own) ? own : null;
-  if (fx.rlcRanked) return null;
+  if (fx.rlcRanked && fx.rlcRanked.scrim == null) return null; // (a scrim is a series like the others)
   const key = [state && state.season, state && state.userPlayerId, fx.id, fx.date, fx.homeId, fx.awayId];
   return crypto.createHash("sha256").update("boosthub-qc:" + JSON.stringify(key)).digest("hex").slice(0, 32);
 }

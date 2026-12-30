@@ -47,6 +47,12 @@ const PLACES = {
   shopSide: { at: [1300, 3300], to: [-2300, -5120], turn: -38, elevation: 4, fov: 50, zoom: 0.99, carX: 0.62, carY: -0.1, front: 90, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1100, sway: 0.3 },
   shopRear: { at: [1300, 3300], to: [-2300, -5120], turn: -96, elevation: 8, fov: 54, zoom: 1.17, carX: 0.62, carY: -0.1, front: 148, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1200, sway: 0.4 },
   shopTop: { at: [1300, 3300], to: [-2300, -5120], turn: 6, elevation: 21, fov: 50, zoom: 1.02, carX: 0.62, carY: -0.1, front: 46, tint: 0.9, ink: "#05070d", glow: "#f4f7ff", ms: 1100, sway: 0.3 },
+  // a goal explosion: the car looks at the goal it goes off in (bakkesmod/src/itemshow.h)
+  garageGoal: { at: [0, 1500], to: [0, 5120], elevation: 8, fov: 84, zoom: 1.2, far: 2.2, carX: 0.06, carY: 0.34, front: 165, tint: 0.1, ink: "#05070d", glow: "#f4f7ff", ms: 1200, sway: 0.3 },
+  shopGoal: { at: [0, 500], to: [0, 5120], elevation: 9, fov: 88, zoom: 1.2, far: 2, carX: 0.66, carY: 0.06, front: 165, tint: 0.1, ink: "#05070d", glow: "#f4f7ff", ms: 1200, sway: 0.3 },
+  // a trail: the car drives across the arena and the camera goes along
+  garageRun: { at: [0, -2700], to: [-4096, 170], elevation: 9, fov: 66, zoom: 1.15, carX: 0.06, carY: 0.12, front: 145, tint: 0, ink: "#05070d", glow: "#f4f7ff", ms: 1200, sway: 0.2 },
+  shopRun: { at: [0, -2700], to: [-4096, 170], elevation: 9, fov: 66, zoom: 1.6, carX: 0.6, carY: -0.1, front: 145, tint: 0, ink: "#05070d", glow: "#f4f7ff", ms: 1200, sway: 0.2 },
   cups: { at: [-900, -2700], to: [700, -5120], elevation: 7, fov: 78, zoom: 1, carX: 0.28, carY: 0.28, front: 30, tint: 0.32, ink: "#2a1c04", glow: "#ffc94f", ms: 1800, sway: 0.9, ball: 1, ballX: -300, ballB: 640 },
   money: { at: [-2600, -2900], to: [2100, 5120], elevation: 5, fov: 72, zoom: 0.9, carX: 0.32, carY: 0.26, front: 60, tint: 0.38, ink: "#04251a", glow: "#5fd38d", ms: 1800, sway: 0.8 },
   social: { at: [-1500, 1500], to: [4096, 300], elevation: 4, fov: 74, zoom: 0.92, carX: 0.3, carY: 0.3, front: 26, tint: 0.34, ink: "#2a0a33", glow: "#e36bff", ms: 1800, sway: 1.2 },
@@ -88,6 +94,14 @@ function shotOf(p, arena) {
   return { t: "shot", ...lit(s, arena), ...mid, glow, in: p.in ? 1 : 0 };
 }
 
+/** what an item does while it is looked at (bakkesmod/src/itemshow.h); everything else is seen on the standing car */
+const SHOWS = new Set(["goal", "boost", "trail", "engine", "anthem"]);
+/** the order for the plugin; nothing to show ends the one that runs @param {any} p { slot, id } */
+function itemOf(p) {
+  const id = Math.floor(Number(p && p.id));
+  return p && SHOWS.has(p.slot) && id > 0 ? { t: "item", what: p.slot, id } : { t: "item", what: "" };
+}
+
 /** the arena after the last one @param {string} set the setting @param {string} last */
 const arenaAfter = (set, last) => (set !== "auto" ? set : ARENAS[(ARENAS.indexOf(last) + 1) % ARENAS.length]);
 
@@ -123,4 +137,4 @@ function next(s) {
   return "";
 }
 
-module.exports = { VIEW, SHOTS, ARENAS, shotOf, ownPlace, arenaAfter, sceneOf, next, MENU_MS, LOAD_MS };
+module.exports = { VIEW, SHOTS, ARENAS, shotOf, itemOf, ownPlace, arenaAfter, sceneOf, next, MENU_MS, LOAD_MS };

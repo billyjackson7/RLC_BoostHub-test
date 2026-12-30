@@ -2,6 +2,8 @@
 #include "depth.h"
 
 #include <algorithm>
+#include <atomic>
+#include <iterator>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -57,7 +59,6 @@ void drop1(void*& p) {
 
 constexpr int kSlots = 6;
 struct Look {
-	void** table = nullptr;                // the context's functions, while ours stands among them
 	std::vector<std::pair<ID3D11Texture2D*, int>> seen;  // while searching: every depth and how often
 	bool search = false;
 	ID3D11Texture2D* tex = nullptr;        // the arena's depth (not ours to release)
@@ -68,7 +69,20 @@ struct Look {
 } g;
 constexpr int kSetTargets = 33;  // ID3D11DeviceContext::OMSetRenderTargets
 using SetTargets = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
-SetTargets g_setTargets = nullptr;
+// the runtime can hand the context another table of functions: every one ours stood in is remembered with what was
+// there, so none keeps a way into this DLL once it is gone (as in pictures_game.cpp)
+struct Table {
+	void** at = nullptr;
+	std::atomic<SetTargets> was{nullptr};
+};
+Table g_tables[8];
+std::atomic<int> g_tableCount{0};
+SetTargets wasIn(void** table) {
+	const int n = g_tableCount.load(std::memory_order_acquire);
+	for (int i = 0; i < n; i++)
+		if (g_tables[i].at == table) return g_tables[i].was.load();
+	return n ? g_tables[0].was.load() : nullptr;
+}
 
 void STDMETHODCALLTYPE onSetTargets(ID3D11DeviceContext* c, UINT n, ID3D11RenderTargetView* const* rt, ID3D11DepthStencilView* ds) {
 	ID3D11Texture2D* t = nullptr;
@@ -85,7 +99,7 @@ void STDMETHODCALLTYPE onSetTargets(ID3D11DeviceContext* c, UINT n, ID3D11Render
 		if (it != g.seen.end()) it->second++;
 		else t->AddRef(), g.seen.push_back({t, 1});  // kept until the picture is over
 	}
-	g_setTargets(c, n, rt, ds);
+	if (const SetTargets was = wasIn(*reinterpret_cast<void***>(c))) was(c, n, rt, ds);
 	const bool ours = t && t == g.tex;
 	if (g.tex && g.bound && !ours) {
 		if (g.turn < kSlots && g.copy[g.turn]) c->CopyResource(g.copy[g.turn], g.tex), g.fresh[g.turn] = true;
@@ -105,14 +119,18 @@ bool setEntry(void** table, void* to) {
 bool look(ID3D11DeviceContext* c) {
 	void** table = *reinterpret_cast<void***>(c);
 	if (table[kSetTargets] == reinterpret_cast<void*>(&onSetTargets)) return true;
-	g_setTargets = reinterpret_cast<SetTargets>(table[kSetTargets]);
-	if (!setEntry(table, reinterpret_cast<void*>(&onSetTargets))) return false;
-	g.table = table;
-	return true;
+	const int n = g_tableCount.load();
+	int i = 0;
+	while (i < n && g_tables[i].at != table) i++;
+	if (i == static_cast<int>(std::size(g_tables))) return false;
+	g_tables[i].was = reinterpret_cast<SetTargets>(table[kSetTargets]);
+	if (i == n) g_tables[i].at = table, g_tableCount.store(n + 1, std::memory_order_release);
+	return setEntry(table, reinterpret_cast<void*>(&onSetTargets));
 }
 void lookAway() {
-	if (g.table && g.table[kSetTargets] == reinterpret_cast<void*>(&onSetTargets)) setEntry(g.table, reinterpret_cast<void*>(g_setTargets));
-	g.table = nullptr;
+	const int n = g_tableCount.load();
+	for (int i = 0; i < n; i++)
+		if (g_tables[i].at[kSetTargets] == reinterpret_cast<void*>(&onSetTargets)) setEntry(g_tables[i].at, reinterpret_cast<void*>(g_tables[i].was.load()));
 }
 void forgetSeen() {
 	for (auto& s : g.seen) s.first->Release();
@@ -298,7 +316,7 @@ void Mask::lost(float share) {
 }
 
 bool Mask::ready(void* anyTexture, float w, float h, const Floor& floor, const Floor& top) {
-	if (!anyTexture || w < 64 || h < 64) return false;
+	if (closed_ || !anyTexture || w < 64 || h < 64) return false;
 	ID3D11Device* dev = nullptr;
 	static_cast<ID3D11ShaderResourceView*>(anyTexture)->GetDevice(&dev);
 	if (!dev) return false;

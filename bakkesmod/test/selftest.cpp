@@ -59,6 +59,7 @@
 #include "freeze.h"
 #include "anim.h"
 #include "anim_gpu.h"
+#include "itemshow.h"
 
 #include <process.h>
 
@@ -2559,6 +2560,28 @@ static void testAnthem() {
 	CHECK(!ours(b, key));
 }
 
+static void testItemShow() {
+	using namespace itemshow;
+	CHECK(what("goal") == What::Goal && what("trail") == What::Trail && what("wheels") == What::None && what("") == What::None);
+	CHECK(!at(What::None, 500).boost && at(What::Goal, -5).round == 0);
+	// each goes round after round
+	for (What w : {What::Goal, What::Boost, What::Trail, What::Engine, What::Anthem}) {
+		CHECK(roundMs(w) > 2000);
+		CHECK(at(w, roundMs(w) - 1).round == 0 && at(w, roundMs(w)).round == 1);
+		for (int t = 0; t < roundMs(w); t += 10) {
+			const Now n = at(w, t);
+			CHECK(n.dip >= 0.f && n.dip <= 1.f && n.throttle >= 0.f && n.throttle <= 1.f && n.bench >= 0.f && n.bench <= kBenchSpeed);
+			CHECK(n.run == (w == What::Trail));
+		}
+	}
+	CHECK(at(What::Boost, 1000).boost && !at(What::Boost, 3000).boost);
+	CHECK(at(What::Engine, 1500).bench > 800.f && at(What::Engine, 5000).bench == 0.f && at(What::Engine, 1500).move.along == 0.f);
+	// a trail: fast enough for it all the way, inside the arena (it starts at y -2700 and drives up the pitch), black while it goes back
+	CHECK(at(What::Trail, 1000).move.speed > 2200.f && at(What::Trail, 1000).dip == 0.f);
+	CHECK(at(What::Trail, 0).dip == 1.f && at(What::Trail, roundMs(What::Trail) - 1).dip == 1.f);
+	CHECK(kRunFrom > -2300.f && kRunFrom + kRunSpeed * kRunMs / 1000.f < 6500.f);
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -2658,6 +2681,7 @@ int main(int argc, char** argv) {
 	testUObj();
 	testGameMenu();
 	testTitleFx();
+	testItemShow();
 	testAnthem();
 	testStill();
 	{  // the scene behind the menu: the car stands, drives off or drives in, and never slides

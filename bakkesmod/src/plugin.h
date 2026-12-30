@@ -64,6 +64,7 @@
 #include "coop.h"
 #include "photos.h"
 #include "anthem.h"
+#include "itemshow.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -749,9 +750,21 @@ private:
 	std::atomic<float> igDip_{0.f};           // the blink between two places (render thread draws it)
 	float igOrbit_ = 0.f, igLift_ = 0.f;      // game thread: the camera's own turn and lift (the car stands still)
 	int64_t igBoostTill_ = 0;
+	// an item in motion: a goal explosion, a boost, a trail, an engine, an anthem (itemshow_game.cpp, game thread)
+	void itemShow(const Json& c);             // what the menu looks at
+	void itemShowTick(int64_t now);           // from sceneTick(), every frame
+	void itemShowStop();
+	void* showAsset(const char* slot);        // what the car brought along, once it is the item looked at
+	void showGoal();
+	itemshow::Order show_;
+	itemshow::Now showNow_;
+	int64_t showAsked_ = 0, showWorn_ = 0, showAt_ = 0;  // asked for, on the car, and going on
+	int64_t showCut_ = 0;                     // the car came back from a run: the blink over that
+	int showRound_ = -1;
 	float igWide_ = 1.f;                      // the screen really shows this much of the angle asked for (measured)
 	std::atomic<uint32_t> igGlow_{0x59c8ff}, igInk_{0x0a1236};  // the render thread's colours
 	std::atomic<float> igTint_{0.3f};
+	void ingameCommand(const Json& c, int64_t now);
 	void ingameCommands(int64_t now);         // game thread: what the menu asked of the scene
 	void sceneTick(int64_t now, float dt);    // game thread, every frame: flies
 	float camYawNow() const;
@@ -974,6 +987,11 @@ private:
 	bool anthemLoad();
 	void anthemPlay(const char* why);
 	void anthemStop(int ms);
+	bool cuePlay(void* cue);                  // an anthem of the shop, listened to (itemshow_game.cpp)
+	void cueStop(int ms);
+	void cueLoud(bool on);                    // the game's music as loud as its sounds, as long as it plays
+	bool cueLoud_ = false;
+	uint32_t cueEvent_ = 0;
 	void anthemDrop();                        // the plugin unloads, or another song comes: nothing of it stays
 	anthem::Song song_;
 	anthem::Who songWho_ = anthem::Who::Mine;

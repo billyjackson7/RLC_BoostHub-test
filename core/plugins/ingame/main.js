@@ -10,7 +10,7 @@
  */
 
 const os = require("os");
-const { next, sceneOf, shotOf, arenaAfter, ARENAS } = require("./scene");
+const { next, sceneOf, shotOf, itemOf, arenaAfter, ARENAS } = require("./scene");
 const FILES = require("./files");
 const inWindow = require("./window");
 const design = require("./design");
@@ -154,6 +154,8 @@ module.exports = function activate(ctx) {
   /** does the camera fly on this PC (a slow one goes to every place at once: the plugin says so) */
   ctx.actions.register("glides", () => !(bm() && (bm().state() || {}).still === true), { duringMatch: true });
   ctx.actions.register("car", (/** @type {any} */ p) => host.send({ t: "car", what: String((p && p.what) || "") }), { duringMatch: true });
+  // an item in motion: a goal explosion in the goal, a boost that burns, a trail, an engine, an anthem
+  ctx.actions.register("item", (/** @type {any} */ p) => host.send(itemOf(p)), { duringMatch: true });
   ctx.actions.register("rumble", (/** @type {any} */ p) => {
     const part = (/** @type {any} */ v) => Math.max(0, Math.min(1, Number(v) || 0));
     return host.send({ t: "rumble", big: part(p && p.big), small: part(p && p.small), ms: Math.max(0, Math.min(1000, Number(p && p.ms) || 0)) });

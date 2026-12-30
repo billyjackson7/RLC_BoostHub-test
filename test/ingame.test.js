@@ -266,6 +266,11 @@ test("ingame: every arena of the setting is a plain map name", () => {
   assert.equal(seen.size, S.ARENAS.length, "every arena comes round");
 });
 
+test("ingame: an item in motion is one of the five that do something, anything else ends it", () => {
+  assert.deepEqual(S.itemOf({ slot: "goal", id: 1903 }), { t: "item", what: "goal", id: 1903 });
+  for (const x of [null, {}, { slot: "goal" }, { slot: "goal", id: -1 }, { slot: "wheels", id: 5 }]) assert.deepEqual(S.itemOf(x), { t: "item", what: "" });
+});
+
 test("ingame: every place of the menu is inside the arena and every page asks for one that exists", () => {
   for (const [id, s] of Object.entries(S.SHOTS)) {
     assert.ok(Math.abs(s.x) < 3600 && Math.abs(s.y) < 4600, id);

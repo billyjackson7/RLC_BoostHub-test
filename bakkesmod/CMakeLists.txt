@@ -34,7 +34,7 @@ add_library(rlcc_core STATIC
   src/util.cpp
   src/protocol.cpp
   src/catalog.cpp
-  src/stage.cpp src/scene.cpp
+  src/stage.cpp src/scene.cpp src/itemshow.cpp
   src/forfeit.cpp
   src/kickoff.cpp
   src/binds.cpp
@@ -119,6 +119,7 @@ if(RLCC_PLUGIN)
     src/still.cpp
     src/depth.cpp
     src/ingame_game.cpp
+    src/itemshow_game.cpp
     src/matchlen_game.cpp
     src/crowd_game.cpp
     src/anthem_game.cpp

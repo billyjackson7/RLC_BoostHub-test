@@ -1041,6 +1041,8 @@ module.exports = function activate(ctx) {
     const cup = b.kind === "cup";
     const run = { id: b.match, num: M.numOf(b.match), mode: b.mode, friends, cars, seconds: b.seconds, kind: "ranked", host: hostId, cancelled: false, names: null, stage: "game", watch: null, joined: new Map(), failed: new Map(), askedJoin: false };
     friend.qRun = run;
+    // the opponents may give up, as in the host's own matches; not with somebody on their side
+    if (!friends.some((x) => Number(x.team) === 1)) ctx.events.emit("forfeits:coop", { id: b.match, mode: b.mode, players: b.bots.filter((x) => Number(x.team) === 1).map((x) => ({ name: x.player.name, rating: (Number(x.player.rating) || 70) + (Number(x.points) || 0) })) });
     if (!cup) friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
     // hosted here: our own preset on our car, as in every other match (the usual start goes around the garage)
     if (bmSvc() && typeof bmSvc().wearPreset === "function") safe("your preset", () => bmSvc().wearPreset(null));
@@ -1081,6 +1083,7 @@ module.exports = function activate(ctx) {
     if (friend.qRun !== run) return;
     if (!r.ok) {
       friend.qRun = null;
+      ctx.events.emit("forfeits:over", null);
       friend.q = null;
       log.warn(`co-op: our own ranked match ${run.id} did not start: ${r.why}`);
       report("failed", { why: r.why });
@@ -1104,6 +1107,7 @@ module.exports = function activate(ctx) {
       if (gone < 6 && left < 3) return;
       clearInterval(run.watch);
       friend.qRun = null;
+      ctx.events.emit("forfeits:over", null);
       friend.q = null;
       bmSend({ cmd: "coop", action: "stop", match: run.num });
       for (const f of friends) if (link) safe("match link", () => link.forget(f.link));
@@ -1379,6 +1383,7 @@ module.exports = function activate(ctx) {
       runOwnMatch(id, b).catch((e) => {
         log.error("co-op: own ranked match:", e);
         friend.qRun = null;
+        ctx.events.emit("forfeits:over", null);
         tell(id, "q:run", { match: b.match, kind: "failed", why: "error" });
       });
     } else if (type === "q:go") {
@@ -2227,6 +2232,7 @@ module.exports = function activate(ctx) {
         const res = M.readResult(ev, own.names);
         clearInterval(own.watch);
         friend.qRun = null;
+        ctx.events.emit("forfeits:over", null);
         if (friend.q && friend.q.host === own.host) friend.q.phase = "playing";
         bmSend({ cmd: "coop", action: "stop", match: own.num });
         log.info(`co-op: our own ranked match ${own.id} ended ${res.score[0]}-${res.score[1]}: to the host to count`);

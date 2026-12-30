@@ -99,10 +99,17 @@ module.exports = function activate(ctx) {
   let tried = null;
   const SHOP = "tab/inventory.shop";
   RLC.ingame = Object.assign(RLC.ingame || {}, {
+    /** an item of another page (a drop that was opened) that is on the car already: what it does, null when it is over */
+    demo(/** @type {any} */ x) {
+      const at = x && moves() && SHOWN[/** @type {keyof typeof SHOWN} */ (x.slot)];
+      if (!at && extra && ig.state.front !== SHOP && !here()) ig.aim();
+      extra = x && x.id > 0 ? { slot: x.slot, id: x.id } : null;
+      if (at) ig.shot("garage" + at);
+    },
     tryOn(/** @type {any} */ x) {
       if (JSON.stringify(x) === JSON.stringify(wanted)) return;
       wanted = x;
-      if (ig.state.front === SHOP) cameraTo(x ? x.slot : "", "shop");
+      if (ig.state.front === SHOP) cameraTo(x ? x.slot : "", "shop", true);
     },
   });
   /** a decal shows only on a car it is made for: that one comes with it */
@@ -210,6 +217,7 @@ module.exports = function activate(ctx) {
   let dressedAt = 0;
   let dressedFor = "";
   setInterval(() => {
+    inMotion();
     const shown = ig.state.front === SHOP && !ig.away ? wanted : null;
     if (shown !== tried) (tried = shown), (dressedAt = 0); // another item, or the shop was left: their own car again
     const c = ig.career();
@@ -223,7 +231,52 @@ module.exports = function activate(ctx) {
   }, 400);
 
   const CAMERA = { wheels: "garageSide", boost: "garageRear", trail: "garageRear", engine: "garageRear", goal: "garageRear", topper: "garageTop", antenna: "garageTop" };
-  const cameraTo = (/** @type {string} */ key, where = "garage") => ig.shot((CAMERA[/** @type {keyof typeof CAMERA} */ (key)] || "garage").replace("garage", where), null);
+  /** where one sees what these do: the goal it goes off in, a way across the arena */
+  const SHOWN = { goal: "Goal", trail: "Run" };
+  /** the setting "Items in motion" */
+  const moves = () => !(ctx.settings && ctx.settings.get("items") === false);
+  /** shown: the part is looked at itself, not only its name in the list of parts */
+  const cameraTo = (/** @type {string} */ key, where = "garage", shown = false) => {
+    const at = shown && moves() ? SHOWN[/** @type {keyof typeof SHOWN} */ (key)] : "";
+    ig.shot(at ? where + at : (CAMERA[/** @type {keyof typeof CAMERA} */ (key)] || "garage").replace("garage", where), null);
+  };
+
+  // ------------------------------------------------------------------ what an item does: the plugin in Rocket League
+  // lets a goal explosion go off, a boost burn, a trail run, an engine rev and an anthem play (scene.js, itemOf)
+
+  /** @type {any} */
+  let extra = null;
+  const MOVING = new Set(["goal", "boost", "trail", "engine", "anthem"]);
+  /** the item somebody looks at now @returns {{ slot: string, id: number } | null} */
+  function looked() {
+    if (ig.away || !moves()) return null;
+    let x = extra;
+    if (ig.state.front === SHOP) x = wanted;
+    else if (here()) {
+      const slot = st.peek && st.peek.slot ? st.peek.slot : typeof garage.sub === "string" ? garage.sub : "";
+      if (!st.v || !st.cat || !MOVING.has(slot)) return null;
+      const id = st.peek && st.peek.slot ? st.peek.id : current(slot).id;
+      const blue = preset().items[slot];
+      const own = mine()[slot];
+      x = { slot, id: id === "same" ? blue && blue.id : id || (own && own.id) };
+    }
+    return x && MOVING.has(x.slot) && Number(x.id) > 0 ? { slot: x.slot, id: Number(x.id) } : null;
+  }
+  let going = "";
+  let toldAt = 0;
+  /** what is looked at goes on; asked in the clock that dresses the car */
+  function inMotion() {
+    const x = looked();
+    const key = x ? x.slot + x.id : "";
+    // (said again now and then: Rocket League may have been opened again, one that knows it goes on as it is)
+    if (key === going && (!x || Date.now() - toldAt < 5000)) return;
+    const music = RLC.menuMusic;
+    if (music && key !== going) x && (x.slot === "anthem" || x.slot === "engine") ? music.hold("item") : music.free("item");
+    if (key === going && ig.backdrop) return;
+    going = key;
+    toldAt = Date.now();
+    ig.item(x);
+  }
 
   // ------------------------------------------------------------------ the page
 
@@ -292,7 +345,7 @@ module.exports = function activate(ctx) {
     st.shown = 0;
     st.peek = null;
     page.open(x);
-    cameraTo(typeof x === "string" ? x : "");
+    cameraTo(typeof x === "string" ? x : "", "garage", true);
   };
   const dot = (hex) => h("i", { class: "gr-dot", style: { background: hex || "#6d7f93" } });
   const sw = (on) => h("i", { class: ["s-switch", on && "on"] });

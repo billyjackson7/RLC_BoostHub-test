@@ -500,6 +500,7 @@ test("the car in the arena: an item of the shop is on it while the shop is seen,
   const was = { RLC: g.RLC, document: g.document, setInterval: g.setInterval };
   const ticks = /** @type {Function[]} */ ([]);
   const worn = /** @type {any[]} */ ([]);
+  const shots = /** @type {string[]} */ ([]), moving = /** @type {any[]} */ ([]);
   let asked = 0;
   g.setInterval = (/** @type {Function} */ fn) => ticks.push(fn);
   g.document = { hidden: false };
@@ -509,7 +510,7 @@ test("the car in the arena: an item of the shop is on it while the shop is seen,
     invoke: async (/** @type {string} */ _id, /** @type {string} */ a, /** @type {any} */ p) => (asked++, a === "live" ? (worn.push(p.preset.items), { ok: true }) : answers[a]),
     carPresets: { catalogue: async () => ({ slots: M.SLOTS.map((key) => ({ key, list: key, paint: true })) }), LOOK: { sideItems: (/** @type {any} */ p) => ({ ...p.items }) } },
   };
-  const ig = { L: () => "", t: String, state: { front: "tab/inventory.shop" }, away: false, career: () => ({ id: 1 }), own: () => ({}), shot() {} };
+  const ig = { L: () => "", t: String, state: { front: "tab/inventory.shop" }, away: false, career: () => ({ id: 1 }), own: () => ({}), shot: (/** @type {string} */ x) => shots.push(x), item: (/** @type {any} */ x) => moving.push(x), aim() {} };
   const file = path.join(DIR, "..", "ingame", "ui", "p-garage.js");
   const step = async () => (ticks[0](), await beat());
   try {
@@ -524,9 +525,20 @@ test("the car in the arena: an item of the shop is on it while the shop is seen,
     g.RLC.ingame.tryOn({ slot: "wheels", id: 10099, bodies: [] });
     await step();
     assert.equal(worn.at(-1).wheels.id, 10099);
+    assert.deepEqual([shots.at(-1), moving], ["shopSide", []], "wheels are seen on the standing car");
+    // what does nothing on a standing car is set going, where one sees it, and ends with the next item
+    g.RLC.ingame.tryOn({ slot: "goal", id: 10360, bodies: [] });
+    await step();
+    assert.deepEqual([shots.at(-1), moving.at(-1), worn.at(-1).goal.id], ["shopGoal", { slot: "goal", id: 10360 }, 10360]);
+    await step();
+    assert.equal(moving.length, 1, "said once");
+    g.RLC.ingame.tryOn({ slot: "trail", id: 10340, bodies: [] });
+    await step();
+    assert.deepEqual([shots.at(-1), moving.at(-1)], ["shopRun", { slot: "trail", id: 10340 }]);
     g.RLC.ingame.tryOn({ slot: "decal", id: 10050, bodies: [4284] });
     await step();
     assert.deepEqual([worn.at(-1).decal.id, worn.at(-1).body.id], [10050, 4284], "on the car it is made for");
+    assert.deepEqual([shots.at(-1), moving.at(-1)], ["shop", null], "and the show is over");
     ig.away = true; // the menu is closed, or a match runs
     await step();
     assert.deepEqual(worn.at(-1), { body: { id: 23, paint: 0 } });

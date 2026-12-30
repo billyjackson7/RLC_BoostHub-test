@@ -9,18 +9,6 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Fix: teams in ranked tournaments give up** (Super Shad, issue 206) *(tests pass; not seen in Rocket League yet)*
-- Most opponents of a ranked tournament exist only for that match. The forfeit looked for them in the career, found nobody, and so nobody could ever give up, not even at 14:0. Now they are found, and their strength in the tournament decides how early they have had enough. The same goes for made-up opponents in 6Mans and cups of Road to Pro.
-- With friends in your team the opponents may give up too. Not with a friend among the opponents, and not in Heatseeker, where goals come fast (as in ranked's extra modes).
-- When somebody gave up and Rocket League recorded no result, the tournament match counts with the score it had, as in ranked, instead of being started again.
-- The switch is the one for every match: Settings, Career settings, Forfeits, "Opponents give up".
-
-**The Majors go to other cities every season** (mafe, issue 204) *(major-hosts 0.1.0, new; tests pass; played through three seasons with the real engine; looked at in all three menus)*
-- 92 cities in all seven regions instead of six, drawn anew in every career.
-- One Major per region and year, and a city waits three years before it hosts again. The real Majors of 2024 to 2026 count too.
-- The stronger a region's clubs, the more often it hosts. One of the two is always in Europe or North America; Settings has "every region as often" and "only Europe and North America" too.
-- A running career keeps its cities until the next season. The seasons of RLCS History keep the places of their time.
-
 **A real item shop: Limited, Weekly, Daily and Drops** *(tests pass; looked at in a browser in the window and in both menus with Rocket League's own pictures; not seen in Rocket League yet)*
 - **Limited:** five exotic and black market items of five different kinds for two weeks, 30 % off, and you get only one of them. The one you take gets its own moment.
 - **Weekly:** eight items every Monday. **Daily:** eight others every career day, and a new selection for career money as often as you like (dearer each time that day).
@@ -1911,6 +1899,34 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Plugin browser** in game.
 
 ---
+
+## [0.3.0-beta.39] – Opponents give up everywhere, items in motion, new Major cities (2026-12-30)
+
+**Fix: teams in ranked tournaments give up** (Super Shad, issue 206) *(career-settings 0.2.9, ranked-tournaments 1.0.2; tests pass; with the game's own engine and a real career the made-up opponents of a tournament get their forfeit; not seen in Rocket League yet)*
+- Most opponents of a ranked tournament exist only for that match. The forfeit looked for them in the career, found nobody, and so nobody could ever give up, not even at 14:0. Now they are found, and their strength in the tournament decides how early they have had enough.
+- When somebody gave up and Rocket League recorded no result, the tournament match counts with the score it had, instead of being started again.
+- The switch is the one for every match: Settings, Career settings, Forfeits, "Opponents give up".
+
+**The same in every other match that had forgotten it** *(tests pass; not played with two PCs)*
+- The opponents may give up now in ranked tournaments with friends, career matches, cups and 6Mans with friends, a friend's own matches on their PC, scrims from ranked, and against made-up opponents in Road to Pro and at creator festivals.
+- They never do with a friend on their side, in Heatseeker, where goals come fast, and in a creator's video, whose tasks need the whole match.
+- Ranked and ranked tournaments with friends: the match length chosen for ranked counts (it was always five minutes), and a tournament with friends has its own scoreboard.
+- Scrims from ranked have the quick chat.
+- For everyone who works on BoostHub: docs/CHECKLIST.md names every system a new feature has to think of, and every kind of match there is. The tests fail when a new kind of match is not in it.
+
+**Items in motion: see and hear what you buy** *(tests pass; seen in Rocket League in the item shop and the garage; the sounds were measured, not listened to)*
+- **Goal explosions go off in the goal.** Look at one in the item shop or the garage and the camera goes to the goal: the real explosion, again and again until you look at something else.
+- **The boost burns, the trail drives:** your car races across the arena with the trail behind it and the camera goes along.
+- **Engines rev and anthems play.** An anthem is as loud as your game's sounds, also when your music is turned down; the menu music waits meanwhile, and your settings stay as they are.
+- An item out of a drop shows itself the same way. "Items in motion" in the settings switches it off.
+- In the menu's own window these items are a big picture where your car stands: Rocket League is not behind it.
+- Rocket League no longer crashes when BoostHub's plugin is updated while the game is open behind the menu.
+
+**The Majors go to other cities every season** (mafe, issue 204) *(major-hosts 0.1.0, new; tests pass; played through three seasons with the real engine; looked at in all three menus)*
+- 92 cities in all seven regions instead of six, drawn anew in every career.
+- One Major per region and year, and a city waits three years before it hosts again. The real Majors of 2024 to 2026 count too.
+- The stronger a region's clubs, the more often it hosts. One of the two is always in Europe or North America; Settings has "every region as often" and "only Europe and North America" too.
+- A running career keeps its cities until the next season. The seasons of RLCS History keep the places of their time.
 
 ## [0.3.0-beta.38] – Goal music, boosting, a scoreboard for every competition (2026-12-30)
 

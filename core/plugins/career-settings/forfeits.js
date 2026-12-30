@@ -44,13 +44,22 @@ function sidesOf(state, fx, userSideId) {
   return { mine, theirs: mine === fx.homeId ? fx.awayId : fx.homeId };
 }
 
+/** a ranked match has its own forfeits (ranked/main.js); a scrim planned in ranked is a series like any other */
+const ownForfeits = (fx) => !!(fx && fx.rlcRanked && fx.rlcRanked.scrim == null);
 /**
- * The "forfeit-profile" command for the next game of `fx`, or null (ranked, a match the user only watches,
- * both switched off). o: { bots, mine (booleans), lineupFor(state, team, fx), rating(player), mind(player), and the
- * game's userSideId(state, fx), teamById(state, id), teamSizeOf(fx), playerById(state, id) }
+ * Matches in which the opponents never give up: Heatseeker, where goals come fast (as ranked's extra modes), and a
+ * creator's video, whose tasks ("score five goals") need the whole match. The user may still give up.
+ */
+const staysToTheEnd = (fx) => !!((fx.rlcTourney && fx.rlcTourney.gameMode === "Heatseeker") || (fx.rlcFestival && fx.rlcFestival.heatseeker) || fx.rlcChallenge);
+
+/**
+ * The "forfeit-profile" command for the next game of `fx`, or null (ranked, which sends its own, but not a scrim from
+ * ranked; a match the user only watches; both switched off). o: { bots, mine (booleans), lineupFor(state, team, fx),
+ * rating(player), mind(player), and the game's userSideId(state, fx), teamById(state, id), teamSizeOf(fx),
+ * playerById(state, id) }
  */
 function profileFor(state, fx, o = {}) {
-  if (!state || !fx || fx.rlcRanked || fx.spectating) return null;
+  if (!state || !fx || ownForfeits(fx) || fx.spectating) return null;
   const bots = o.bots !== false;
   const mineOn = o.mine !== false;
   if (!bots && !mineOn) return null;
@@ -70,7 +79,7 @@ function profileFor(state, fx, o = {}) {
   // opponents who exist only for this match (ranked tournaments, 6Mans) are not in the career: the game's own function
   // finds them (their plugin answers there). Without them nobody was left to give up (issue 206)
   const byId = (id) => own(id) || ask(o.playerById, state, id) || null;
-  // a ranked tournament says how strong each one plays in it; in Heatseeker goals come fast: nobody gives up over them
+  // a ranked tournament says how strong each one plays in it
   const cup = fx.rlcTourney || null;
   const size = Math.max(1, Math.min(4, num(fx.teamSize || ask(o.teamSizeOf, fx) || 3, 3)));
   const lineupOf = (teamId) => {
@@ -84,7 +93,7 @@ function profileFor(state, fx, o = {}) {
   const theirs = lineupOf(sides.theirs).map(byId).filter(Boolean);
   const ours = lineupOf(sides.mine).map(byId).filter(Boolean);
   let orange = null;
-  if (bots && theirs.length && !(cup && cup.gameMode === "Heatseeker")) {
+  if (bots && theirs.length && !staysToTheEnd(fx)) {
     const rows = theirs.map((p) => {
       let rating = num(p.rating, 70);
       const plays = cup && cup.bots ? cup.bots[p.id] : null;
@@ -120,4 +129,4 @@ function coopProfile(m) {
   return orange ? { cmd: F.command(100000 + (F.seedOf(m.id) % 1900000000), m.mode, { orange, blue: null }, null), orange } : null;
 }
 
-module.exports = { sidesOf, profileFor, coopProfile };
+module.exports = { sidesOf, ownForfeits, staysToTheEnd, profileFor, coopProfile };

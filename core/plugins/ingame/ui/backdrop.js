@@ -14,7 +14,7 @@ module.exports = function activate(ctx) {
   const VIEW = {
     title: [50, 42, 1.12], menu: [30, 44, 1.3], arena: [50, 50, 1], club: [72, 46, 1.35], home: [36, 48, 1.22], homeTiles: [36, 48, 1.22], play: [50, 56, 1.16],
     ranked: [62, 50, 1.4], search: [50, 46, 1.6], versus: [50, 50, 1.08], won: [66, 38, 1.3], lost: [26, 34, 1.35], training: [50, 62, 1.45],
-    career: [76, 50, 1.3], team: [22, 56, 1.35], garage: [50, 66, 1.9], garageSide: [44, 66, 1.95], garageRear: [57, 66, 1.95], garageTop: [50, 74, 2], shop: [50, 66, 1.9], shopSide: [44, 66, 1.95], shopRear: [57, 66, 1.95], shopTop: [50, 74, 2],
+    career: [76, 50, 1.3], team: [22, 56, 1.35], garage: [50, 66, 1.9], garageSide: [44, 66, 1.95], garageRear: [57, 66, 1.95], garageTop: [50, 74, 2], shop: [50, 66, 1.9], shopSide: [44, 66, 1.95], shopRear: [57, 66, 1.95], shopTop: [50, 74, 2], garageGoal: [66, 38, 1.5], shopGoal: [66, 38, 1.5], garageRun: [40, 60, 1.6], shopRun: [40, 60, 1.6],
     cups: [60, 40, 1.45], money: [82, 58, 1.45], social: [18, 40, 1.4], stats: [50, 46, 1.02], settings: [68, 60, 1.4], page: [40, 54, 1.25],
   };
   const picture = ctx.ui.asset("ranked/postmatch/arena.jpg");
@@ -59,6 +59,7 @@ module.exports = function activate(ctx) {
     // carX, carY count from the middle (-1 to 1), as in the game; a bigger zoom is a camera further away
     car.style.setProperty("--x", String(Math.round((50 + (stands.carX || 0) * 50) * 10) / 10) + "%");
     // (never so near that it stands behind the columns: the gap between them is 500 wide)
+    el.style.setProperty("--ix", String(Math.round((50 + (stands.carX || 0) * 50) * 10) / 10) + "%");
     car.style.setProperty("--s", String(Math.round(Math.max(0.6, Math.min(1.08, 1 / Math.max(0.6, stands.zoom || 1))) * 100) / 100));
     el.style.setProperty("--glow", stands.glow || "#59c8ff");
   }
@@ -71,7 +72,17 @@ module.exports = function activate(ctx) {
   window.addEventListener("pointerup", () => (held = false));
   window.addEventListener("pointermove", (e) => held && RLC.carPresets.turnCar(e.movementX * 0.011, e.movementY * 0.009));
 
-  ig.backdrop = { el, car, show, turn };
+  // what does nothing on a standing car (a goal explosion, an anthem ...) is only a picture here: big, in its place
+  const pic = h("div", { class: "ig-bd-item" });
+  el.append(pic);
+  const item = (/** @type {any} */ x) => {
+    const cp = RLC.carPresets;
+    const on = !!(x && x.slot && cp && cp.bigPic);
+    el.classList.toggle("item", on);
+    pic.replaceChildren(...(on ? [cp.bigPic(h("i"), x.slot, x.id)] : []));
+  };
+
+  ig.backdrop = { el, car, show, turn, item };
   /** @param {string} what "go": it drives off and comes back at the next place */
   ig.backdrop.drive = (what) => {
     if (what !== "go" || ig.lite) return;

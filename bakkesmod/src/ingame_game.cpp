@@ -309,50 +309,55 @@ void RLCareerCore::ingameTick(int64_t now, bool ready) {
 	}
 }
 
+void RLCareerCore::ingameCommand(const Json& c, int64_t now) {
+	const std::string t = c["t"].str("");
+	if (t == "shot") {
+		// every shot says all it needs: what it leaves out is the scene's normal
+		// a slow PC goes there at once: a flight is the whole arena again, for two seconds each time
+		if (igStillOn()) igDirector_.start(scene::safe(readPose(c, scene::Pose{})));
+		else igDirector_.shot(readPose(c, scene::Pose{}), now, static_cast<int>(c["ms"].asNumber(1200)), c["in"].asNumber(0) > 0);
+		igMoves(450);
+	} else if (t == "car" && c["what"].str("") == "go") {
+		igDirector_.go(now);
+		igMoves(1500);
+	} else if (t == "car" && c["what"].str("") == "boost") {
+		igBoostTill_ = now + 700;
+		igMoves(1200);
+	} else if (t == "item") {
+		itemShow(c);
+	} else if (t == "rumble") {
+		ingameRumble(c["big"].asNumber(0), c["small"].asNumber(0), static_cast<int>(c["ms"].asNumber(0)));
+	} else if (t == "free") {
+		const bool on = c["on"].asBool(false);
+		if (on) {
+			Lock lk(mx_);
+			Json n = Json::object();
+			n.set("stage", "search");
+			n.set("title", c["title"].str(""));
+			n.set("sub", c["sub"].str(""));
+			n.set("mode", static_cast<int>(c["mode"].asNumber(0)));
+			nm_ = nextmatch::parse(n);
+			nmAt_ = now - static_cast<int64_t>(std::max(0.0, std::min(3.6e6, c["since"].asNumber(0))));
+			igFreeBack_ = c["back"].str("").substr(0, 120);
+			igFreeDrive_ = c["drive"].asBool(false);
+		}
+		igFreeAsk_ = on ? 1 : 0;
+	} else if (t == "rlmenu") {
+		// closed from the hub: the tick sees it gone, as when the player closes it
+		if (!c["on"].asBool(true)) {
+			uint32_t paused = 0;
+			gameMenuPop(gmTop_);
+			if (!(gmShell_ && reflect_->call(gmShell_, "SetGamePaused", &paused, sizeof paused))) setGamePaused(false, false);
+		} else {
+			ingameAside(true);
+		}
+	}
+}
+
 void RLCareerCore::ingameCommands(int64_t now) {
 	for (const std::string& line : igView_.takeCommands()) {
 		std::string err;
-		const Json c = Json::parse(line, &err);
-		const std::string t = c["t"].str("");
-		if (t == "shot") {
-			// every shot says all it needs: what it leaves out is the scene's normal
-			// a slow PC goes there at once: a flight is the whole arena again, for two seconds each time
-			if (igStillOn()) igDirector_.start(scene::safe(readPose(c, scene::Pose{})));
-			else igDirector_.shot(readPose(c, scene::Pose{}), now, static_cast<int>(c["ms"].asNumber(1200)), c["in"].asNumber(0) > 0);
-			igMoves(450);
-		} else if (t == "car" && c["what"].str("") == "go") {
-			igDirector_.go(now);
-			igMoves(1500);
-		} else if (t == "car" && c["what"].str("") == "boost") {
-			igBoostTill_ = now + 700;
-			igMoves(1200);
-		} else if (t == "rumble") {
-			ingameRumble(c["big"].asNumber(0), c["small"].asNumber(0), static_cast<int>(c["ms"].asNumber(0)));
-		} else if (t == "free") {
-			const bool on = c["on"].asBool(false);
-			if (on) {
-				Lock lk(mx_);
-				Json n = Json::object();
-				n.set("stage", "search");
-				n.set("title", c["title"].str(""));
-				n.set("sub", c["sub"].str(""));
-				n.set("mode", static_cast<int>(c["mode"].asNumber(0)));
-				nm_ = nextmatch::parse(n);
-				nmAt_ = now - static_cast<int64_t>(std::max(0.0, std::min(3.6e6, c["since"].asNumber(0))));
-				igFreeBack_ = c["back"].str("").substr(0, 120);
-				igFreeDrive_ = c["drive"].asBool(false);
-			}
-			igFreeAsk_ = on ? 1 : 0;
-		} else if (t == "rlmenu") {
-			// closed from the hub: the tick sees it gone, as when the player closes it
-			if (!c["on"].asBool(true)) {
-				uint32_t paused = 0;
-				gameMenuPop(gmTop_);
-				if (!(gmShell_ && reflect_->call(gmShell_, "SetGamePaused", &paused, sizeof paused))) setGamePaused(false, false);
-			} else {
-				ingameAside(true);
-			}
-		}
+		ingameCommand(Json::parse(line, &err), now);
 	}
 }
 
@@ -366,6 +371,10 @@ void RLCareerCore::sceneTick(int64_t now, float dt) {
 	igPose_ = f.pose;
 	igMove_ = f.move;
 	igDip_ = f.dip;
+	itemShowTick(now);
+	if (showNow_.run) igMove_ = showNow_.move;
+	igDip_ = std::max({f.dip, showNow_.dip, showCut_ ? 1.f - static_cast<float>(now - showCut_) / 350.f : 0.f});
+	if (igMove_.speed == 0.f && (showNow_.bench > 0.f || showNow_.throttle > 0.f)) igMove_.throttle = showNow_.throttle, igMove_.speed = showNow_.bench;
 	if (f.cut) igOrbit_ = 0.f;
 	// the game's rule for the screen's width is measured where the car is off the middle and the camera rests; it is
 	// the same share for every angle
@@ -382,7 +391,7 @@ void RLCareerCore::sceneTick(int64_t now, float dt) {
 	igTint_ = igPose_.tint;
 	const auto pack = [](const float (&c)[3]) { return static_cast<uint32_t>(c[0]) << 16 | static_cast<uint32_t>(c[1]) << 8 | static_cast<uint32_t>(c[2]); };
 	igGlow_ = pack(igPose_.glow), igInk_ = pack(igPose_.ink);
-	const bool boost = now < igBoostTill_ || f.move.boost;
+	const bool boost = now < igBoostTill_ || igMove_.boost || showNow_.boost;
 	if (boost != showroomBoost_) {
 		showroomBoost_ = boost;
 		CarWrapper car = gameWrapper->GetLocalCar();
@@ -414,7 +423,10 @@ void RLCareerCore::hideBallArrow(CarWrapper& car, bool hidden) {
 }
 
 void RLCareerCore::ingameUnload() {
-	igMask_.release();  // also the car editor's stage uses it
+	{
+		Lock lk(mx_);  // (the thread that draws is not in the middle of it)
+		igMask_.close();  // also the car editor's stage uses it
+	}
 	if (cardHidden_) hubMatchCard(false);
 	if (!igWant_) return;
 	igWant_ = false;

@@ -1029,6 +1029,14 @@ module.exports = function activate(ctx) {
       // the opponents may give up here too (career-settings asks the setting and tells our BakkesMod plugin); not with a
       // friend among them, and not in Heatseeker, where goals come fast
       if (!humanOpps.length && !b.heatseeker) ctx.events.emit("forfeits:coop", { id: mid, mode: b.teamSize, players: oppTeam.players.map((/** @type {any} */ p) => ({ id: p.id, name: p.name, rating: botRatingOf(p) })) });
+      // the scoreboard of this match (a start with friends has no fixture, so nobody sent one), and the length for ranked
+      safe("coop board", () => {
+        const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+        const event = `${tr(M.MODES[b.modeId]?.label || b.modeId)} · ${tr({ en: "Tournament", ru: "Турнир", de: "Turnier" })}`;
+        if (bm && typeof bm.sendRankedBoard === "function") bm.sendRankedBoard({ mode: b.teamSize, people: [], side: { event, round: tr(rDef.label), my: myTeam.name, opp: oppTeam.name } });
+      }, null);
+      const cs2 = ctx.services.has("career-settings") ? ctx.services.get("career-settings") : null;
+      const seconds = (cs2 && typeof cs2.togetherSeconds === "function" && safe("match length", () => cs2.togetherSeconds({ rlcSide: true }, null), 0)) || 300;
       const tags = b.heatseeker ? "Heatseeker,UnlimitedBooster,Max7" : undefined;
       Promise.resolve(cs.startMatch({
         id: mid,
@@ -1037,7 +1045,7 @@ module.exports = function activate(ctx) {
         label,
         friends,
         cars,
-        seconds: 300,
+        seconds,
         pids,
         blueName: myTeam.name,
         orangeName: oppTeam.name,
