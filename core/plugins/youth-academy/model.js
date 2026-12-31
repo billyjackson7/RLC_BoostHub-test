@@ -231,7 +231,7 @@ function youthCoachTeachingMultiplier(teachingAttr) {
   return 1 + (Number(teachingAttr) - anchor) * 0.03;
 }
 
-const STYLE_IDDS = ["bruiser", "relentless", "tiki_taka", "anticipate", "technical", "trickster"];
+const STYLE_IDS = ["bruiser", "relentless", "tiki_taka", "anticipate", "technical", "trickster"];
 const STYLE_NAMES = {
   bruiser: "Bruiser",
   relentless: "Relentless",
