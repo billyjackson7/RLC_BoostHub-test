@@ -565,3 +565,16 @@ test("ranked: the rest goes by the lobby's win chance, and only a match of the p
   assert.equal(s.offers({}, null).sim, false);
   kernel.stop();
 });
+
+test("set result in a ranked tournament: everybody's MMR stands in the match, not a guess from the ratings (slipz)", async () => {
+  const game = fakeGame();
+  game.main.run(`state.players = [{ id: 1, name: "You", rating: 80 }, { id: 2, name: "Mate A", rating: 70 }]; state.userPlayerId = 1;`);
+  game.league.run(`fixtures[0].rlcTourney = { myMmr: 1433, ghosts: [{ id: 2800001, name: "Opp A", rating: 60 }], meta: { 2: { mmr: 1500 }, 2800001: { mmr: 1466 } } };`);
+  const { kernel } = start(game, packet());
+  const by = async () => Object.fromEntries((await kernel.invoke("sim-rest", "read")).players.map((p) => [p.name, p.mmr]));
+  assert.deepEqual(await by(), { You: 1433, "Mate A": 1500, "Mate B": null, "Opp A": 1466, "Opp B": null, "Opp C": null });
+  // a match that was started before this version has them as an object: read without them, never an error
+  game.league.run(`fixtures[0].rlcTourney.ghosts = { 2800001: { id: 2800001, name: "Opp A" } };`);
+  assert.equal((await by())["Opp A"], null);
+  kernel.stop();
+});

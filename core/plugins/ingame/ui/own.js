@@ -116,6 +116,10 @@ module.exports = function activate(ctx) {
    */
   ig.rated = (p) => {
     if (!p) return "?";
+    // Road to Pro before the first contract: nobody knows the number, only what the scouts think
+    const c = ig.career();
+    const me = c && p.id != null && p.id === c.userPlayerId ? ig.list(c.players).find((/** @type {any} */ x) => x && x.id === p.id) : null;
+    if (me && me.roadBadge && !me.roadBadge.unlocked) return (String(me.roadBadge.estLabel || "").match(/\d+/g) || []).filter((x, i, all) => !i || x !== all[0]).join("–") || "?";
     const v = safe(() => ctx.game.get("viewOf")(p.id), null);
     if (!v || p.isUser || v.ratingKnown !== false) return p.rating == null ? "?" : String(Math.round(Number(p.rating)));
     return v.est ? `${v.est.ratingLo}–${v.est.ratingHi}` : "?";

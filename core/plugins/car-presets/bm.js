@@ -29,7 +29,7 @@ const { matchToken } = require("../ranked/quick-chat");
 /** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
 /** how long the look at the installed plugin counts */
 const INSTALLED_MS = 5000;
-const FOR_MATCH = new Set(["board", "match-length", "crowd", "mutators", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "crew-look", "title-fx"]);
+const FOR_MATCH = new Set(["board", "match-length", "crowd", "mutators", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "crew-look", "title-fx", "insta-leave"]);
 
 /**
  * @param {any} ctx the plugin's ctx
@@ -455,6 +455,9 @@ module.exports = function bakkes(ctx, api) {
       // a moment of the hub's offline match as it happens (kickoff, goal, save, demo, clock, overtime, end): the
       // commentator plugin checks and calls it (its README.md has the fields); passed on as it came
       ctx.events.emit("bm:match-event", { ...ev, at: Date.now() });
+    } else if (ev.event === "move") {
+      // what the player at this PC does with the car, in the hub's match and in free play (moves.h)
+      ctx.events.emit("bm:move", { type: String(ev.type || ""), my: true, you: true, practice: ev.practice === true, ...(Number(ev.kph) > 0 ? { kph: Math.min(300, Math.round(Number(ev.kph))) } : {}), at: Date.now() });
     } else if (ev.event === "kickoff-released") {
       // the held first kickoff of the hub's match goes on: a key or button ("input"), the "timeout", or "failed"
       const how = typeof ev.how === "string" ? ev.how : "";
@@ -1045,6 +1048,8 @@ module.exports = function bakkes(ctx, api) {
     quietCareerPlus(f);
     // a stand-in fixture for board.profile's ranked branch (no club, no event: only the rank parts and the size)
     const fx = { id: 0, teamSize: Number(m.mode) || 2, bestOf: 1, games: [], rlcRanked: { rank: m.rank || null, opp: m.opp || null } };
+    // a match beside the season (a ranked tournament): two teams without a club, m.side as a fixture's rlcSide
+    if (m.side) (delete fx.rlcRanked), (fx.rlcSide = m.side);
     const st = { ...(ctx.game.state() || {}), fixtures: [fx] };
     const named = (p) => {
       for (const side of ["blue", "orange"]) {

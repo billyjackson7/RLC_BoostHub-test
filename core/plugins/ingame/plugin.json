@@ -5,7 +5,7 @@
     "de": "Menü",
     "en": "Menu"
   },
-  "version": "0.4.8",
+  "version": "0.4.9",
   "description": {
     "de": "Das Menü von BoostHub, direkt in Rocket League oder in einem eigenen Fenster. Mit Controller, Tastatur und Maus. In Rocket League braucht es BakkesMod.",
     "en": "BoostHub's menu, right inside Rocket League or in a window of its own. With controller, keyboard and mouse. Inside Rocket League it needs BakkesMod."
@@ -53,6 +53,7 @@
     "ui/p-world.js",
     "ui/p-worlds.js",
     "ui/p-ranked.js",
+    "ui/p-private.js",
     "ui/p-extra.js",
     "ui/p-together.js",
     "ui/p-plans.js",
@@ -405,6 +406,19 @@
           }
         }
       ]
+    },
+    {
+      "key": "items",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Items in Bewegung",
+        "en": "Items in motion"
+      },
+      "description": {
+        "de": "In Shop und Garage: Torexplosionen explodieren im Tor, der Boost brennt, die Spur fährt vor, Motoren und Hymnen sind zu hören. So laut wie in Rocket League eingestellt.",
+        "en": "In the shop and the garage: goal explosions go off in the goal, the boost burns, the trail drives past, engines and anthems are heard. As loud as Rocket League is set."
+      }
     },
     {
       "key": "still",

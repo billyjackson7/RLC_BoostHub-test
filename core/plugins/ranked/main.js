@@ -4323,9 +4323,11 @@ module.exports = function activate(ctx) {
       const p = fx && fx.rlcRanked ? data(state).pending : null;
       const pid = gamePid();
       if (!p || p.fixtureId !== fid || ctx.settings.get("profilePictures") === false) {
-        profiles.restore();
-        // the faces again: also for whoever had a profile picture in a ranked match before
-        anew = profiles.seen(pid, playersOf(state, fx).map((name) => ({ name, kind: "face" })));
+        const people = ctx.settings.get("pictures") === false ? [] : facesOf(state, fx);
+        const n = profiles.faces(people);
+        if (n) ctx.log.info(`pictures: ${n} file(s) for Rocket League that RL Career Hub has not (own pictures, drawn portraits, names with other letters)`);
+        // the faces again: also for whoever had a profile picture in a ranked match before, or got another picture
+        anew = profiles.seen(pid, people.length ? people.map((x) => ({ name: x.shown, kind: x.png ? `face#${makeProfiles.hash(x.png.toString("base64")).toString(36)}` : "face" })) : playersOf(state, fx).map((name) => ({ name, kind: "face" })));
         return;
       }
       const clans = clanMatch(state, p);
@@ -4338,6 +4340,7 @@ module.exports = function activate(ctx) {
         return {
           name: (clans && clans[side].gameNames[k]) || gameNameOf(e),
           own: !!(portrait && portrait.forPlayer(e.name)),
+          png: portrait ? pictureOf(portrait.forPlayer(e.name)) : null,
           title: makeProfiles.titleOf(t),
         };
       };
@@ -4348,6 +4351,17 @@ module.exports = function activate(ctx) {
         (n) => void (n && ctx.log.info(`ranked: ${n} profile picture(s) and the player banners for this match`)),
         (e) => ctx.log.warn("ranked: profile pictures:", e)
       );
+    })
+  );
+  /** once a ranked match is decided the bots leave, as people do online (the setting "instaLeave"); every other match: they stay */
+  const sendLeave = (/** @type {number} */ match, /** @type {boolean} */ on) =>
+    safe("insta-leave", () => bmSend({ cmd: "insta-leave", on: on && ctx.settings.get("instaLeave") !== false, match, said: lang() === "de" ? "hat das Match verlassen" : "left the match" }), false);
+  ctx.events.on("game:match-starting", ({ state, args }) =>
+    safe("insta-leave", () => {
+      const fid = Array.isArray(args) ? Number(args[0]) : NaN;
+      const fx = isCareer(state) ? (state.fixtures || []).find((f) => f && f.id === fid) : null;
+      // (in a series they are needed again for the next game)
+      sendLeave(Number.isFinite(fid) ? fid : -1, !!fx && !!(fx.rlcRanked || fx.rlcTourney) && !(Number(fx.bestOf) > 1));
     })
   );
   /** Rocket League's process while our plugin answers from it, else 0 */
@@ -4362,6 +4376,45 @@ module.exports = function activate(ctx) {
     const squads = [fx.homeId, fx.awayId].map((id) => (state.teams || []).find((t) => t && t.id === id)).flatMap((t) => (t && t.playerIds) || []);
     const ids = new Set([].concat(...Object.values(fx.lineups || {}), squads));
     return state.players.filter((x) => x && ids.has(x.id)).map((x) => gameNameOf({ kind: "p", id: x.id, name: x.name }));
+  }
+  /** a picture as RL Career Hub's plugin wants it: 128 x 128, the middle cut out. src: a data URL, a file URL or a path */
+  function pictureOf(src) {
+    if (!src || typeof src !== "string") return null;
+    return safe("picture", () => {
+      const { nativeImage } = require("electron");
+      if (!nativeImage) return null;
+      const img = src.startsWith("data:") ? nativeImage.createFromDataURL(src) : nativeImage.createFromPath(src.startsWith("file:") ? require("url").fileURLToPath(src.replace(/[?#].*$/, "")) : src);
+      if (!img || img.isEmpty()) return null;
+      const { width, height } = img.getSize();
+      const side = Math.min(width, height);
+      // (a face is in the upper part of a tall picture)
+      const cut = width === height ? img : img.crop({ x: Math.round((width - side) / 2), y: Math.round((height - side) * 0.3), width: side, height: side });
+      return cut.resize({ width: 128, height: 128, quality: "best" }).toPNG();
+    }, null);
+  }
+  /**
+   * Everybody of a match who is no human, with the picture the hub shows for them: the one the user chose, else the
+   * game's own face, else the one of the World editor or the drawn portrait. RL Career Hub gives Rocket League its own
+   * faces only, by the name as it is written: "Aztrø" is "Aztro" there, and nobody was found (mafe, issue 210).
+   */
+  function facesOf(state, fx) {
+    if (!fx || !Array.isArray(state.players)) return [];
+    const portrait = ctx.services.has("career-portrait") ? ctx.services.get("career-portrait") : null;
+    const known = mainFn("playerPhotos");
+    const photos = (known && safe("photos", () => known(), null)) || {};
+    const worlds = mainFn("worlds");
+    const squads = [fx.homeId, fx.awayId].map((id) => (state.teams || []).find((t) => t && t.id === id)).flatMap((t) => (t && t.playerIds) || []);
+    const ids = new Set([].concat(...Object.values(fx.lineups || {}), squads));
+    return state.players
+      .filter((x) => x && x.name && ids.has(x.id) && !x.isUser && x.id !== state.userPlayerId && !x.rlcCoop)
+      .map((x) => {
+        const shown = gameNameOf({ kind: "p", id: x.id, name: x.name });
+        const own = portrait && safe("own picture", () => portrait.forPlayer(x.name), null);
+        let png = pictureOf(own);
+        if (!png && !photos[makeProfiles.keyOf(x.name)] && x.customPhoto && worlds) png = pictureOf(safe("portrait", () => worlds().artFile(String(x.customPhoto).replace(/^custom:/, "")), null));
+        return { shown: makeProfiles.plainOf(shown), keys: makeProfiles.keysOf(x.name, shown), png };
+      })
+      .filter((x) => x.keys.length);
   }
   let anew = false; // RL Career Hub's plugin still has another picture of somebody in this match
   let wearing = Promise.resolve();
@@ -5415,6 +5468,8 @@ module.exports = function activate(ctx) {
     },
     /** does anybody have a profile picture in Rocket League (the setting "pictures") */
     picturesOn: () => ctx.settings.get("pictures") !== false,
+    /** the "insta-leave" command for a match with friends (coop sends it with every start: off when it is not ranked) */
+    leaves: (/** @type {number} */ match, /** @type {boolean} */ on) => sendLeave(match, on),
     /** somebody of the career asks the user to queue together (own-server): an open invite, as after a good quick chat */
     offer: (/** @type {any} */ pid, /** @type {number} */ mode) =>
       safe("offer", () => {

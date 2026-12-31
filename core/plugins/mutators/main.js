@@ -197,6 +197,8 @@ module.exports = function activate(/** @type {any} */ ctx) {
     chosen: (/** @type {"kickoff"|"show"|"cup"} */ kind) => (kind === "cup" && !canCup ? null : chosen(kind)),
     /** the set a fixture is played by, null: a normal match */
     of: (/** @type {any} */ fx) => R.setOf(fx),
+    /** the game tags of a set (a private match with friends has no fixture) */
+    tagsOf: (/** @type {any} */ set) => R.tagsOf(R.clean(set)) || "",
     /** the game tags for a lobby with friends, "" for a normal match (and for every match that must be one) */
     tagsFor: (/** @type {any} */ state, /** @type {any} */ fx) => (R.kindOf(state, fx) ? R.tagsOf(R.setOf(fx)) : ""),
     /** what a friend's hub sends or got, made safe */

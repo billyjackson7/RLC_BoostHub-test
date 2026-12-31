@@ -342,6 +342,48 @@ module.exports = function activate(ctx) {
             : tl("The end of the season. The ranking plus whoever came through the LCQ.");
   const shareOf = (e) => (S().player && S().player.prizes && S().player.prizes[e.kind]) || null;
 
+  /** whom you can meet next in a running event: this match, after a win, after a defeat (plugin event-formats) */
+  const EF = () => (window.RLC && RLC.eventFormats && RLC.eventFormats.aheadOf ? RLC.eventFormats : null);
+  const aheadPanel = (x) => {
+    // (this match stands above already)
+    const rows = (EF() ? EF().aheadOf(x, me()) : []).filter((r) => r.key !== "now");
+    if (!rows.length) return null;
+    return ig.panel(
+      L("So geht es weiter", "What comes next"),
+      h("div", { class: "c-ahead" }, rows.map((r) => h("div", { class: r.key }, h("small", null, r.title + (r.bestOf ? ` · Bo${r.bestOf}` : "")), h("span", null, r.opp.slice(0, 4).map((id, i) => [i ? h("i", null, t(L("oder", "or"))) : null, mark(club(id)), h("b", null, nameOf(club(id)))]), r.text ? h("em", null, r.text) : null))))
+    );
+  };
+  /** the brackets inside the groups of an event, one at a time: your own first */
+  const groupPick = new Map();
+  const groupBracket = (page, ev, boxOf) => {
+    const all = EF() ? EF().groupsOf(ev) : [];
+    if (!all.length) return null;
+    const own = all.find((g) => g.seeds.includes(me())) || all[0];
+    const trees = all.map((g) => EF().groupTree(ev, g.prefix));
+    // two groups with two rounds each: side by side, nothing to switch
+    const both = all.length === 2 && trees.every((x) => x.cols === 2);
+    const now = all.find((g) => g.letter === groupPick.get(ev.id)) || own;
+    const cols = [];
+    const marks = [];
+    for (const g of both ? all : [now]) {
+      const tree = trees[all.indexOf(g)];
+      const high = Math.max(1, tree.rows - 1);
+      const at = cols.length;
+      for (const a of tree.matches) {
+        const c = (cols[at + a.col] = cols[at + a.col] || { title: (both ? t(L("Gruppe {g}", "Group {g}"), { g: g.letter }) + ", " : "") + t(L("Runde {n}", "Round {n}"), { n: a.col + 1 }), list: [] });
+        const m = boxOf(a.m);
+        c.list.push({ ...m, meta: a.on ? `${text(m.meta)} · ${t(L("Sieger ist weiter", "Winner is through"))}` : m.meta, y: Math.min(1, a.row / high), from: [a.m.a, a.m.b].filter((r) => r && r.from && r.take === "winner").map((r) => r.from) });
+      }
+      const low = tree.matches.filter((a) => a.low).map((a) => a.row);
+      if (low.length && !marks.length) marks.push({ y: Math.min(...low) / high, title: L("Lower Bracket", "Lower bracket") });
+    }
+    for (const c of cols) c.list.sort((a, b) => a.y - b.y);
+    return [
+      all.length > 1 && !both ? h("div", { class: "g-btns c-gpick" }, all.map((g) => ig.btn2(`comp/gt/${g.letter}`, g === now ? "check" : "bracket", t(L("Gruppe {g}", "Group {g}"), { g: g.letter }), () => (groupPick.set(ev.id, g.letter), page.draw())))) : null,
+      bracket({ id: `comp/gtree/${ev.id}${now.letter}`, cols: cols.filter(Boolean), marks }),
+    ].filter(Boolean);
+  };
+
   const eventDetail = (e) => {
     const x = live(e);
     const mine = myPlace(x);
@@ -352,6 +394,7 @@ module.exports = function activate(ctx) {
     const semis = x.stage === "playoffs" ? slotsOf(x).filter((s) => s.teamA != null && s.teamB != null).slice(-4) : [];
     const past = x.key && ig.history && ig.history.is(x);
     const w = !e.duel && x.stage === "pending" && !past ? wayTo() : null;
+    const ahead = !e.duel && running(x) ? aheadPanel(x) : null;
     return [
       ig.panel(
         null,
@@ -363,6 +406,7 @@ module.exports = function activate(ctx) {
         share && share.win ? ig.kv([[L("Dein Anteil beim Sieg", "Your share for winning"), cash(share.win)], share.top4 ? [L("Dein Anteil in den Top 4", "Your share in the top 4"), cash(share.top4)] : null]) : null,
         e.duel ? ig.kv([[L("Meldung", "Entry"), e.m.entryName || t(L("Nicht gemeldet", "Not entered"))], x.pool ? [L("Preisgeld", "Prize money"), cash(x.pool)] : (e.m[x.kind] || {}).pool ? [L("Preisgeld", "Prize money"), cash(e.m[x.kind].pool)] : null]) : null
       ),
+      ahead,
       group ? ig.panel(x.fmt && x.stages[x.at].t === "swiss" ? "Swiss" : t(L("Gruppe {g}", "Group {g}"), { g: letter(group) }), groupTable(x, group, 0, 8, true)) : null,
       semis.length ? ig.panel(L("Playoffs", "Playoffs"), h("div", { class: "c-mini" }, semis.map((s) => miniMatch(x, s)))) : null,
       w ? wayPanel(w) : null,
@@ -391,6 +435,7 @@ module.exports = function activate(ctx) {
         const fin = both.find((x) => x !== ev);
         return [
           (ev.groups || []).length ? { id: "groups", title: L("Gruppen", "Groups") } : null,
+          !e.duel && EF() && EF().groupsOf(ev).length ? { id: "gtree", title: L("Gruppen-Baum", "Group bracket") } : null,
           // (another format's bracket is drawn by p-history.js; with RLCS History switched off the tables are what is left)
           ev.fmt ? null : { id: "tree", title: L("Playoffs", "Playoffs") },
           (ev.standings || []).length || (ev.placings || []).length || (ev.field || []).length ? { id: "table", title: ev.stage === "done" ? L("Endstand", "Final standings") : L("Teilnehmer", "Field") } : null,
@@ -413,6 +458,7 @@ module.exports = function activate(ctx) {
             ],
           };
         }
+        if (part === "gtree") return { title: e.name, sub, full: groupBracket(page, ev, (s) => slotMatch(page, ev, s, [])) || [] };
         if (part === "table") return { title: e.name, sub, left: { nodes: [ig.scroll("comp/ev/table", standing(ev))] }, right: { nodes: ev.stage === "done" ? podium(ev) : [] } };
         if (part === "champs") return { title: e.name, sub, left: { nodes: [ig.panel(null, ig.table([{ label: L("Region", "Region"), left: true }, { label: e.mode === 1 ? L("Spieler", "Player") : L("Team", "Team"), left: true }, { label: L("Finals", "Finals"), w: "90px" }], e.m.winners.map((w) => ({ cells: [tl(w.region), w.name, w.toWorlds ? ctx.icon("check", 22) : "–"] }))))] } };
         const plan = call("bracketPlanFor", ev) || [];
@@ -424,7 +470,7 @@ module.exports = function activate(ctx) {
   };
   /** "Winner M8 / GEN": the two that play for the place, when they are known */
   const feed = (ev, ref) => {
-    const from = ref && ref.from && slotsOf(ev).find((x) => x.id === ref.from);
+    const from = ref && ref.from && ((ev.slots || []).find((x) => x.id === ref.from) || slotsOf(ev).find((x) => x.id === ref.from));
     if (!from || from.teamA == null || from.teamB == null) return "";
     const n = [from.teamA, from.teamB].map((id) => club(id).abbrev || nameOf(club(id))).join(" / ");
     return t(ref.take === "winner" ? L("Sieger {n}", "Winner {n}") : L("Verlierer {n}", "Loser {n}"), { n });
@@ -476,7 +522,7 @@ module.exports = function activate(ctx) {
   };
 
   ig.comp = {
-    bracket, match, mark, nameOf, day, days, place, standing, showClub, seasonCup, tag, btns, matchPage: (/** @type {any} */ f) => matchPage(f),
+    bracket, groupBracket, feed, seedName: (/** @type {any} */ ev, /** @type {any} */ ref) => call("slotSourceLabel", ev, ref, []) || "", match, mark, nameOf, day, days, place, standing, showClub, seasonCup, tag, btns, matchPage: (/** @type {any} */ f) => matchPage(f),
     // hosting's controls, for the fixed events of the season (p-formats.js)
     form: { edit: (/** @type {any} */ page, /** @type {any} */ m) => formatEdit(page, m), step: (/** @type {any[]} */ ...a) => stepRow(...a), opts: (/** @type {any[]} */ ...a) => optRow(...a), sw: (/** @type {any[]} */ ...a) => swRow(...a) },
   };
@@ -1367,7 +1413,8 @@ module.exports = function activate(ctx) {
     title: L("Titel", "Titles"),
     every: 30000,
     load: () => T().call("view"),
-    parts: () => [{ id: "mine", title: L("Verdient", "Earned") }, { id: "all", title: L("Alle Titel", "All titles") }, { id: "own", title: L("Eigene", "Own") }, { id: "todo", title: L("Herausforderungen", "Challenges") }],
+    // the switches of the plugin count here as in the other menus
+    parts: (v) => [{ id: "mine", title: L("Verdient", "Earned") }, ...(!v || !v.settings || v.settings.all ? [{ id: "all", title: L("Alle Titel", "All titles") }] : []), ...(!v || !v.settings || v.settings.custom ? [{ id: "own", title: L("Eigene", "Own") }] : []), { id: "todo", title: L("Herausforderungen", "Challenges") }],
     sub: (v) => (v && v.players && v.players.length ? t(L("Für {n}", "For {n}"), { n: titleWho(v).name }) : ""),
     sig: (v) => [v, T().challenges(), tt.busy],
     view: (v, part, page) => {

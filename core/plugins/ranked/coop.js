@@ -232,7 +232,10 @@ module.exports = function makeCoop(api) {
       const side = (c) => (c && c.name ? { name: c.name, tag: c.tag } : null);
       if (bm && typeof bm.sendRankedBoard === "function") bm.sendRankedBoard({ mode: p.mode, people: deps.boardPeople ? deps.boardPeople(state, p) : [], ...(deps.rankParts || {}), clans: { blue: side(clans && clans.blue), orange: side(clans && clans.orange) } });
     });
-    Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name, team: f.team, playerName: f.playerName })), playerName: clans?.blue.gameNames[0], clanNames: clans?.clanNames, clanScored: clans?.clanScored, blueName: clans?.blue.name, orangeName: clans?.orange.name, cars, seconds: 300, pids })).then(
+    // the length chosen for ranked counts with friends too
+    const cs = ctx.services.has("career-settings") ? ctx.services.get("career-settings") : null;
+    const seconds = (cs && typeof cs.togetherSeconds === "function" && safe("match length", () => cs.togetherSeconds({ rlcRanked: true }, null))) || 300;
+    Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name, team: f.team, playerName: f.playerName })), playerName: clans?.blue.gameNames[0], clanNames: clans?.clanNames, clanScored: clans?.clanScored, blueName: clans?.blue.name, orangeName: clans?.orange.name, cars, seconds, pids })).then(
       (r) => deps.started(id, r || { ok: false, why: "error" }),
       (e) => deps.started(id, { ok: false, why: (e && e.message) || "error" })
     );

@@ -1602,10 +1602,10 @@ test("the stream page: the chat's position in Rocket League is chosen there, a n
   }
 });
 
-test("the stream page: writing in the chat is only there with an AI of the player's own", async () => {
+test("the stream page: writing in the chat, with an AI of the player's own or without; what runs on the stream", async () => {
   for (const ai of [null, "setup", "on", "rests"]) {
     const data = viewData();
-    data.twitch.live = { title: "Grind", viewers: 40, chat: [], ai };
+    data.twitch.live = { title: "Grind", viewers: 40, chat: [], ai, quick: [{ id: "thanks", text: "Thank you" }], train: { level: 2, part: 0.4, secs: 60 }, ask: { who: "zed", text: "Score a goal", done: 0, n: 1, secs: 40 }, poll: { q: "Best car?", votes: 12, secs: 9, a: [{ text: "Octane", part: 60 }, { text: "Fennec", part: 40 }] }, bet: null };
     const calls = [];
     const mine = { id: 7, name: "ikwy", text: "<b>hi</b> chat", kind: "streamer" };
     const answer = (action) => (action === "tw.tick" || action === "tw.say" ? { ok: true, live: { ...data.twitch.live, chat: calls.some((c) => c.action === "tw.say") ? [mine] : [] } } : data);
@@ -1617,7 +1617,9 @@ test("the stream page: writing in the chat is only there with an AI of the playe
       win.headerItems.get("creator-hub.live").render().click();
       const page = win.render("creator-hub.hub");
       const input = byKey(page, "creator-hub.hub/say")[0];
-      assert.equal(!!input && !/send/.test(input.getAttribute("data-focus-key")), ai === "on" || ai === "rests", String(ai));
+      assert.equal(!!input && !/send/.test(input.getAttribute("data-focus-key")), ai !== "setup", String(ai));
+      assert.equal(/Hype train, level 2/.test(text(page)) && /Score a goal/.test(text(page)) && /Octane/.test(text(page)), true);
+      assert.equal(byKey(page, "creator-hub.hub/quick-").length, ai === "setup" ? 0 : 1);
       assert.equal(/set up the AI writer of Y/.test(text(page)), ai === "setup");
       assert.equal(/does not answer right now/.test(text(page)), ai === "rests");
       if (ai !== "on") continue;

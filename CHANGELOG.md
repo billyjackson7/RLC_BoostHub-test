@@ -1900,6 +1900,99 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.3.0-beta.39] – No more tabbing out, opponents give up everywhere, a living stream, items in motion, new Major cities (2026-12-30)
+
+**Everybody leaves right after a ranked match** (jalon, issue 211) *(ranked 0.5.51, our BakkesMod plugin; tests pass; seen in Rocket League after an overtime goal: both opponents left at once with a line in the chat, the result kept all four players; the winners leaving after the podium not seen yet)*
+- As online: once the match is decided, whoever lost is gone within a few seconds, most of them at once, and some of the winners leave after the podium. The chat says who left.
+- In ranked and in ranked tournaments with single games. In a series, a career match and a private match everybody stays. Real people are never touched.
+- The result and everybody's numbers are complete. Switch: Settings, Ranked, "Everybody leaves right after the match".
+
+**Private matches with friends, just for fun** (jalon, issue 212) *(coop 0.6.15, ingame 0.4.9; tests pass, also with two hubs talking to each other; looked at in all three menus; not played on two PCs yet)*
+- 1v1 to 3v3, against each other or together, 3 to 10 minutes. Bots take the empty seats if you want them, and your mutators work too.
+- Nothing of the career hears of it: no result, no MMR, no stats, no day. Only a small record with each friend stays: who won how often, against each other and together. "Rematch" plays the same again.
+- In the hub's Social panel under Co-op, and in the menu in Rocket League under Play, "Private match". The friend has to be in your party, and whoever hosts the party starts it.
+
+**Fix: teams in ranked tournaments give up** (Super Shad, issue 206) *(career-settings 0.2.9, ranked-tournaments 1.0.2; tests pass; with the game's own engine and a real career the made-up opponents of a tournament get their forfeit; not seen in Rocket League yet)*
+- Most opponents of a ranked tournament exist only for that match. The forfeit looked for them in the career, found nobody, and so nobody could ever give up, not even at 14:0. Now they are found, and their strength in the tournament decides how early they have had enough.
+- When somebody gave up and Rocket League recorded no result, the tournament match counts with the score it had, instead of being started again.
+- The switch is the one for every match: Settings, Career settings, Forfeits, "Opponents give up".
+
+**The same in every other match that had forgotten it** *(tests pass; not played with two PCs)*
+- The opponents may give up now in ranked tournaments with friends, career matches, cups and 6Mans with friends, a friend's own matches on their PC, scrims from ranked, and against made-up opponents in Road to Pro and at creator festivals.
+- They never do with a friend on their side, in Heatseeker, where goals come fast, and in a creator's video, whose tasks need the whole match.
+- Ranked and ranked tournaments with friends: the match length chosen for ranked counts (it was always five minutes), and a tournament with friends has its own scoreboard.
+- Scrims from ranked have the quick chat.
+- For everyone who works on BoostHub: docs/CHECKLIST.md names every system a new feature has to think of, and every kind of match there is. The tests fail when a new kind of match is not in it.
+
+**Fix: nobody is pulled out of Rocket League any more** (jalon) *(keep-rl-open 0.6.0; tests pass; the switch itself tried on Windows with Rocket League open: another program in front, a held Tab, once and not again; not played through a whole ranked evening in full screen, and not confirmed by jalon yet)*
+- **At the start of a match:** whoever searched the next ranked match right from Rocket League was fetched into the hub for the search, and thrown back in as the match started. You stay in the game now: the search and the opponent show there. Settings has a switch for the old way. In a party with friends the hub still comes for everybody.
+- **At the end of a match:** the base game put the hub on top the moment the result was read, right at the final whistle, also with "Back to the career menu afterwards" switched off. That goes through our own switch now: after the series card, and once.
+- One switch is one switch: when it worked, it is not done again, unless Rocket League took the front back by itself.
+- Nothing is switched while Tab, Alt or the Windows key is held, and the hub never covers a browser or Discord.
+- The log says of every switch why it happened, which program was in front, and whether anything moved.
+
+**Fix: players without a picture on the scoreboard in Rocket League** (mafe, issue 210) *(ranked 0.5.50; tests pass; seen in Rocket League: the same match without and with the pictures, prepared by hand; not the whole way out of a career yet)*
+- Names with letters Rocket League cannot write are plain there ("Aztrø" is "Aztro"), and the picture was looked for under a name nobody had written it for.
+- A picture you chose for a player yourself showed in the hub only. Now it is on the scoreboard and in the goal replay too, also in ranked.
+- The same goes for the drawn portraits and the pictures from the World editor. After the match everything is as RL Career Hub had it.
+
+**Fix: after an edited tournament only the final was left of its bracket** (mafe, issue 207) *(event-formats 0.2.0; tests pass for every format; a season played with the real engine; looked at in the classic menu and in the one of Rocket League)*
+- The classic menu knows only its own four brackets, by the names of their matches. It draws every format now: before the draw, while it is played, afterwards and in past seasons. Tournaments that are over already show their whole bracket again.
+- A Swiss stage is no longer called "Group A", and the marks in the groups show who really goes through.
+
+**Majors as in the real RLCS** (mafe, issue 209) *(event-formats 0.2.0; tests pass; several Majors played with the real engine; not seen in Rocket League yet)*
+- Four groups of four, everybody plays everybody in best of 5, the last of each group goes home. Then the playoffs with twelve teams, where the group winners may lose once. As at the Paris Major of 2026.
+- It counts for every Major that is not drawn yet, also in a running career. A format you set yourself stays, and so do the seasons of RLCS History. Whoever plays the shortest series keeps short groups.
+- "Majors as in the real RLCS" in the settings switches back to the two groups of eight of the base game.
+
+**Whom you can meet next** (mafe, issue 208) *(tests pass; looked at in the classic menu and in the one of Rocket League)*
+- A running event says it in words: your opponent now, who comes if you win, and who if you lose.
+- Groups of eight have a bracket like the one on Liquipedia: upper rounds, lower rounds, and who is through. An empty place says who it waits for ("Loser KC / GK").
+- The playoffs show before they are drawn: "Winner, Group A" against "Winner, Group D".
+
+**Fix: a free agent on the Road to Pro had a contract with nobody** (slipz) *(tests pass; tried with the game's own engine and in all three menus)*
+- Without a club you could send terms to a club called "Free Agent", wait for its answer, talk to a manager called "-" and tell him you want to leave. All of that is closed now and says why. The moment a real club signs you, it is the game's own again.
+- Clauses, the way out of a contract and the 72-hour offer (Pro ops) need a club too. Taking such an offer without one left the career in between two clubs.
+- Careers in which it had already happened are put right when they load.
+
+**Fix: your rating before your first contract** (slipz) *(tests pass; looked at in all three menus)*
+- The badge at the top of the classic menu was gone until a club had rated you. It shows "UNRATED" or what the scouts think, as the menu inside Rocket League does.
+- Profiles, the wiki, the match preview and your stats gave the true number away. They show the scouts' range too.
+- The offers in Rocket League's menu say how a club rates you, as in the classic menu.
+
+**Fix: ranked tournaments** (slipz) *(ranked-tournaments 1.0.2; tests pass; not played in Rocket League)*
+- Bots from Bronze to Gold no longer all play alike: their strength had a floor at 40, ranked has none.
+- With friends, a pro's form of the day no longer counts twice in how strong he plays.
+- A friend in your party gets the tournament in their own career, won or lost. Before, only a win was sent, and never to somebody who came in through the party.
+- With five friends connected or more, those in your party hear of the bracket again. A friend with a team of their own sees their own team, also when their name in your career is another one, and "Play" tells them who starts the matches.
+- "Set result" shows everybody's MMR in a ranked tournament.
+
+**Fix: "All titles" and "Own" in the menu inside Rocket League** (slipz): they are gone there too when you have switched them off in the settings.
+
+**Items in motion: see and hear what you buy** *(tests pass; seen in Rocket League in the item shop and the garage; the sounds were measured, not listened to)*
+- **Goal explosions go off in the goal.** Look at one in the item shop or the garage and the camera goes to the goal: the real explosion, again and again until you look at something else.
+- **The boost burns, the trail drives:** your car races across the arena with the trail behind it and the camera goes along.
+- **Engines rev and anthems play.** An anthem is as loud as your game's sounds, also when your music is turned down; the menu music waits meanwhile, and your settings stay as they are.
+- An item out of a drop shows itself the same way. "Items in motion" in the settings switches it off.
+- In the menu's own window these items are a big picture where your car stands: Rocket League is not behind it.
+- Rocket League no longer crashes when BoostHub's plugin is updated while the game is open behind the menu.
+
+**Your Twitch stream comes alive** *(creator-hub 0.8.0; tests pass, German and English; looked at in all three menus; emotes in the overlay, predictions as lines in the chat, aerials, hard shots, the post and the kickoff seen in Rocket League; flip resets, air dribbles and being blown up only in tests; no whole match with a running stream played yet)*
+- **The chat reacts to what you do yourself:** your goal, your assist, a save on the line, an own goal, a demolition, being blown up, an aerial, an air dribble, a flip reset, a hard shot with its speed, the post, the last 30 seconds. Also to free play, a new car, a drop you open, a new title, a video, a forfeit.
+- **The regulars are people:** everybody writes in a way of their own, likes you more or less, remembers the last stream and talks with the others. That stays with your career.
+- **Your channel grows as on Twitch.** At the start a handful of people watch, nobody moderates, and there are no subs. With 50 followers, 3 streams and 3 viewers on average it becomes an Affiliate: subs, bits, channel points, polls and predictions open. With 12 streams and 75 viewers on average it is a Twitch Partner. Mods come with the followers: one at 50, two at 1,000, up to five. A small channel wins followers more easily than before, and even a good player starts small on a channel nobody knows. Careers from before start where their numbers put them.
+- **Predictions with channel points.** "Will you win this match?", yes or no; or whether you score, five goals fall, it goes to overtime, your team scores first or keeps a clean sheet. A mod starts one, or you do, also before the match. Open until shortly after the kickoff or the first goal, then paid by how much was on each side. Matches given up before the end pay back, unless the question was who wins.
+- **Your viewers collect channel points** by watching, go all in, end up broke or buy a VIP badge. The stream page lists your regulars with their points and how often they were right.
+- **Things happen:** gifted subs, bits, a hype train, polls, wishes that Rocket League checks ("Make a save within 90 seconds"), emote combos, a troll in timeout. Settings: off, rarely, normal, wild.
+- **You can write back,** also during a match and without an AI: with your own words or a button.
+- **Emotes and emojis are pictures in Rocket League too.** Can be switched off.
+
+**The Majors go to other cities every season** (mafe, issue 204) *(major-hosts 0.1.0, new; tests pass; played through three seasons with the real engine; looked at in all three menus)*
+- 92 cities in all seven regions instead of six, drawn anew in every career.
+- One Major per region and year, and a city waits three years before it hosts again. The real Majors of 2024 to 2026 count too.
+- The stronger a region's clubs, the more often it hosts. One of the two is always in Europe or North America; Settings has "every region as often" and "only Europe and North America" too.
+- A running career keeps its cities until the next season. The seasons of RLCS History keep the places of their time.
+
 ## [0.3.0-beta.38] – Goal music, boosting, a scoreboard for every competition (2026-12-30)
 
 **Goal music: your own song after your goals** (issue 198) *(goal-music 0.1.0, new; tests pass; heard in Rocket League after bot goals and after a goal of the player's car, stops at the kickoff; choosing the song looked at in all three menus)*

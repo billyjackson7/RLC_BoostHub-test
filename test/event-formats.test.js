@@ -274,8 +274,9 @@ function career2(clubs = 16) {
   const ev = (id, kind, split, start, end, stage) => ({ id, kind, split, name: `${kind} ${id}`, startDate: start, endDate: end, stage: stage || "pending" });
   return { mode: "manager", season: 1, currentDate: "2026-12-01", userTeamId: 0, userRegion: "eu", regions: REGIONS.map((id) => ({ id, name: id.toUpperCase() })), teams, players: [], fixtures: [], ranking: Object.fromEntries(teams.map((t) => [t.id, 500 - t.id])), events: [ev(1, "open", 1, "2026-11-14", "2026-11-16", "done"), ev(2, "open", 1, "2027-01-16", "2027-01-18", "groups"), ev(3, "major", 1, "2027-02-19", "2027-02-23"), ev(4, "lcq", 2, "2027-08-07", "2027-08-09"), ev(5, "worlds", 2, "2027-09-15", "2027-09-20")] };
 }
-function plugin(state) {
+function plugin(state, settings) {
   const main = loadMain(path.join(__dirname, "..", "core", "plugins", "event-formats"), { state });
+  for (const [k, v] of Object.entries(settings || {})) main.ctx.settings.set(k, v);
   const league = game(state);
   main.ctx.game.get = (scope, name) => (scope === "league" ? league[name] : undefined);
   main.ctx.t = (x, v) => String((x && x.en) || x || "").replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m));
@@ -286,7 +287,7 @@ function plugin(state) {
 test("event formats: a career nobody edits has nothing of ours, and every hook lets the game's own answer through", async () => {
   const state = career2();
   const before = JSON.stringify(state);
-  const { main } = plugin(state);
+  const { main } = plugin(state, { realMajors: false });
   await main.invoke("view");
   await main.invoke("preview", { kind: "major", rule: { size: 24, places: { mode: "hand", slots: {} } } });
   assert.equal((await main.invoke("save", { kind: "major", rule: null, now: true })).ok, true);
@@ -403,4 +404,118 @@ test("event formats: with the plugin off an event of its own format is drawn aga
   assert.deepEqual(state.events[0], { id: 3, name: "Major", stage: "pending", slots: [], groups: [] });
   assert.deepEqual(state.fixtures.map((f) => f.id), [1, 3]);
   assert.equal(state.events[1].slots.length + state.events[2].slots.length, 2);
+});
+
+// ------------------------------------------------------------------ the real Major (issue 209), brackets (207), whom you meet next (208)
+
+const T = require("../core/plugins/event-formats/tree");
+
+test("event formats: Majors are the real ones without a rule, four groups of four in best of five, twelve in the playoffs", async () => {
+  const state = career2();
+  const { main, hook } = plugin(state);
+  const major = state.events.find((e) => e.kind === "major");
+  let r = (await main.invoke("view")).kinds.find((x) => x.kind === "major").next;
+  assert.deepEqual([r.changed, r.base, r.format.groupKind, r.format.groups, r.format.advance, r.bo.groups], [false, true, "rr", 4, 3, 5]);
+  assert.deepEqual(r.stages.map((x) => [x.type, x.expect, x.advance, x.from, x.to]), [["rr", 16, 12, 0, 1], ["hybrid", 12, 0, 2, 4]]);
+  // every other event as the game has it
+  for (const k of (await main.invoke("view")).kinds.filter((x) => x.kind !== "major")) assert.equal(k.next.format.groupKind, "gsl", k.kind);
+  assert.equal(hook("league:majorSlots")(() => RLCS, state), RLCS, "the places are the game's");
+  // the old format can still be chosen, and stays chosen
+  r = await main.invoke("save", { kind: "major", rule: { size: 16, format: F.baseOf("major") }, now: true });
+  let v = r.view.kinds.find((x) => x.kind === "major").next;
+  assert.deepEqual([v.changed, v.base, v.format.groupKind], [true, false, "gsl"]);
+  // and the way back is the real one
+  r = await main.invoke("save", { kind: "major", rule: { size: 16, format: F.REAL.major }, now: true });
+  v = r.view.kinds.find((x) => x.kind === "major").next;
+  assert.deepEqual([v.changed, v.base, v.format.groupKind], [false, true, "rr"]);
+  assert.ok(major);
+  // another number of clubs gets groups that suit it
+  r = await main.invoke("save", { kind: "major", rule: { size: 24 }, now: true });
+  assert.equal(r.view.kinds.find((x) => x.kind === "major").next.format.groups, 4);
+});
+
+test("event formats: a recorded season keeps the Majors of its time, short series stay short", async () => {
+  const state = career2();
+  state.seriesLength = "quick";
+  const { main } = plugin(state);
+  main.ctx.game.get = ((get) => (scope, name) => (name === "ev" ? { bestOfFor: () => 1, pointsFor: () => 1 } : get(scope, name)))(main.ctx.game.get);
+  assert.equal((await main.invoke("view")).kinds.find((x) => x.kind === "major").next.bo.groups, 1);
+  assert.equal(Past.edited({ stages: [{ t: "gsl", adv: 8, bo: 5 }, { t: "se", adv: 1, bo: 7 }] }, null), null);
+});
+
+const drawn = (format, size = 16) => {
+  const c = F.clean("major", { size, format, bo: BO });
+  const ev = { id: 7, kind: "major", field: Array.from({ length: size }, (_, i) => 100 + i), startDate: "2027-01-01", endDate: "2027-01-05", slots: [], stage: "pending" };
+  Play.draw(ev, c, false);
+  return { ev, c };
+};
+/** plays every match that is ready, once; the lower number wins */
+const round = (ev) => {
+  const made = [];
+  Play.progress({ currentDate: "2027-01-05", fixtures: [], nextId: 1 }, ev, { fixture: () => null, made: (f) => (made.push(f), f), strength: (id) => -id });
+  for (const m of ev.slots) if (m.winner == null && m.teamA != null && m.teamB != null) Object.assign(m, { winner: Math.min(m.teamA, m.teamB), score: m.teamA < m.teamB ? [3, 1] : [1, 3], fixtureId: m.fixtureId });
+};
+
+test("brackets: every playoff of an edited event is in the plan of the game's own page, before, while and after it is played", () => {
+  for (const format of TYPES.concat([F.REAL.major, F.baseOf("major")])) {
+    const { ev, c } = drawn(format);
+    const shape = Play.shapeOf(c);
+    const before = T.planOf({ id: 0 }, shape.slots);
+    for (let i = 0; i < 40 && ev.stage !== "done" && !ev.order; i++) round(ev);
+    const own = ev.slots.filter((m) => m.id.startsWith("E7P-") && !m.bye);
+    const plan = T.planOf(ev);
+    const what = JSON.stringify(format);
+    assert.deepEqual(plan.map((x) => x.id).sort(), own.map((m) => m.id.slice(4)).sort(), what);
+    assert.equal(plan.length, before.length, `${what}: the same shape before the draw`);
+    if (!own.length) continue; // (a league)
+    assert.ok(plan.length > 1, what);
+    assert.equal(new Set(plan.map((x) => x.letter)).size, plan.length);
+    // a match stands behind the ones its clubs come from
+    const col = new Map(plan.map((x) => ["E7P-" + x.id, x.col]));
+    for (const m of own) for (const ref of [m.a, m.b]) if (ref && ref.from && col.has(ref.from)) assert.ok(col.get(ref.from) < col.get(m.id), `${what} ${m.id}`);
+    assert.equal(plan.filter((x) => x.group === "GRAND FINAL").length >= 1, true, what);
+  }
+  const { c } = drawn(F.REAL.major);
+  const names = [...new Set(T.planOf({ id: 0 }, Play.shapeOf(c).slots).map((x) => x.group))];
+  assert.deepEqual(names, ["UPPER BRACKET ROUND 1", "LOWER BRACKET ROUND 1", "LOWER ROUND 2", "QUARTERFINALS", "SEMIFINALS", "GRAND FINAL"]);
+  assert.deepEqual([0, 1, 2, 3].map((i) => T.zoneOf(drawn(F.REAL.major).ev, i)), ["up", "low", "low", null]);
+});
+
+test("whom you meet next: after a win, after a defeat, in a group of eight; the group's bracket has every match once", () => {
+  const m = (id, a, b, x = {}) => ({ id: "E1A-" + id, stage: "group", bestOf: 3, a, b, teamA: null, teamB: null, winner: null, ...x });
+  const s = (n) => ({ seed: n });
+  const w = (id) => ({ from: "E1A-" + id, take: "winner" });
+  const l = (id) => ({ from: "E1A-" + id, take: "loser" });
+  // (as the game names them)
+  const ev = { id: 1, stage: "groups", groups: [{ prefix: "E1A", seeds: [1, 2, 3, 4, 5, 6, 7, 8] }], slots: [
+    m("open1", s(0), s(7), { teamA: 1, teamB: 8 }), m("open2", s(1), s(6), { teamA: 2, teamB: 7 }), m("open3", s(2), s(5), { teamA: 3, teamB: 6 }), m("open4", s(3), s(4), { teamA: 4, teamB: 5 }),
+    m("win1", w("open1"), w("open2")), m("win2", w("open3"), w("open4")), m("elim1", l("open1"), l("open2")), m("elim2", l("open3"), l("open4")), m("dec1", l("win1"), w("elim2")), m("dec2", l("win2"), w("elim1")),
+  ] };
+  // before the first match: who it can be after it
+  assert.deepEqual(T.ahead(ev, 1), { kind: "tree", now: { opp: [8], bestOf: 3, id: "E1A-open1" }, win: { to: "match", opp: [2, 7], bestOf: 3 }, lose: { to: "match", opp: [2, 7], bestOf: 3 } });
+  const win = (id, team) => Object.assign(ev.slots.find((x) => x.id === "E1A-" + id), { winner: team });
+  win("open1", 1);
+  win("open2", 7);
+  Object.assign(ev.slots[4], { teamA: 1, teamB: 7 });
+  Object.assign(ev.slots[6], { teamA: 8, teamB: 2 });
+  const a = T.ahead(ev, 1);
+  assert.deepEqual([a.now.opp, a.win.to, a.lose.to, a.lose.opp], [[7], "through", "match", [3, 6, 4, 5]]);
+  assert.equal(T.ahead(ev, 8).lose.to, "out");
+  assert.equal(T.ahead(ev, 99), null);
+  const tree = T.groupTree(ev, "E1A");
+  assert.equal(tree.cols, 2);
+  assert.equal(new Set(tree.matches.map((x) => x.m.id)).size, 10);
+  assert.deepEqual(tree.matches.filter((x) => x.on).map((x) => x.m.id), ["E1A-win1", "E1A-win2", "E1A-dec1", "E1A-dec2"]);
+  const at = new Set(tree.matches.map((x) => `${x.col}/${x.row}`));
+  assert.equal(at.size, 10, "nothing lies on something else");
+  assert.deepEqual(T.groupsOf(ev).map((g) => g.letter), ["A"]);
+  // a table has the matches that are left, the playoffs end with the title or the way home
+  const { ev: major } = drawn(F.REAL.major);
+  round(major);
+  const me = major.groups[0].seeds[0];
+  assert.equal(T.groupsOf(major).length, 0);
+  assert.equal((T.ahead(major, me) || { kind: "table" }).kind, "table");
+  for (let i = 0; i < 9 && major.stage !== "playoffs"; i++) round(major);
+  const first = T.ahead(major, 100);
+  if (first) assert.ok(["match", "title"].includes(first.win.to));
 });

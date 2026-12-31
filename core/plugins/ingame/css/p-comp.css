@@ -89,3 +89,8 @@
 .rk-extra { margin-top: 18px; width: 340px; } .rk-extra .g-btn2 { width: 100%; } .rx-plate { letter-spacing: .03em; } .rx-top { font-size: 26px; font-weight: 600; color: var(--coral); } .st-stand .rx-top { font-size: 76px; } .rx-won { display: flex; flex-wrap: wrap; gap: 9px; }
 /* a season has fifty events and eight of them are in sight: the others are laid out when they come up */
 .c-ev:nth-of-type(n+11) { content-visibility: auto; contain-intrinsic-size: auto 74px; }
+/* what comes next in an event: this match, after a win, after a defeat (issue 208) */
+.c-ahead { display: grid; gap: 8px; } .c-ahead > div { padding: 8px 14px 10px; border-radius: 8px; background: rgba(130, 160, 192, .09); border-left: 4px solid rgba(130, 160, 192, .5); }
+.c-ahead > .now { border-left-color: #387aff; } .c-ahead > .win { border-left-color: #2fbf71; } .c-ahead > .lose { border-left-color: #e5534b; }
+.c-ahead small { display: block; margin-bottom: 4px; opacity: .75; } .c-ahead span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; } #ig .c-ahead span > :not(b):not(i):not(em) { width: 28px; height: 28px; margin: 0; flex: none; } .c-ahead img { object-fit: contain; }
+.c-ahead i { font-style: normal; opacity: .6; } .c-ahead em { font-style: normal; font-weight: 700; } .c-gpick { margin-bottom: 14px; }

@@ -172,20 +172,21 @@ module.exports = function activate(ctx) {
   };
   let ffOpen = null; // the fixture whose profile went out and is not cleared yet
   /** before each game: the opponents' nerve and the user's pause-menu forfeit to our BakkesMod plugin */
-  function forfeitFor(state, fixtureId) {
+  function forfeitFor(state, fixtureId, together = false) {
     if (!state || !Array.isArray(state.fixtures)) return;
     const id = Number(fixtureId);
     const fx = state.fixtures.find((f) => f && f.id === id);
-    if (!fx || fx.rlcRanked) return; // ranked sends its own
+    if (!fx || FF.ownForfeits(fx)) return; // ranked sends its own
     const lineupFor = ctx.game.get("league", "lineupFor");
     const matchRating = ctx.game.get("league", "matchRating");
     const r = FF.profileFor(state, fx, {
       bots: ffSetting("forfeitBots", state),
-      mine: ffSetting("forfeitMine", state),
+      mine: !together && ffSetting("forfeitMine", state), // (with friends a party would have to vote together)
       lineupFor: typeof lineupFor === "function" ? lineupFor : null,
       userSideId: ctx.game.get("league", "userSideId"),
       teamById: ctx.game.get("league", "teamById"),
       teamSizeOf: ctx.game.get("league", "teamSizeOf"),
+      playerById: ctx.game.get("league", "playerById"),
       rating: typeof matchRating === "function" ? (p) => matchRating(p) : null,
       mind: (p) => {
         const c = ctx.career && typeof ctx.career.peekCondition === "function" ? ctx.career.peekCondition(p) : null;
@@ -196,18 +197,54 @@ module.exports = function activate(ctx) {
     const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
     if (!bm || typeof bm.send !== "function" || !bm.send("forfeit-profile", r.cmd)) return;
     ffOpen = fx.id;
+    ffTogether = together;
     const o = r.orange;
     log.info(`forfeits for fixture ${fx.id}, game ${(fx.games || []).length + 1}: ${o ? `${o.names.join("/")} from ${o.tolerance} goals down` : "the bots never give up"}${r.cmd.you ? ", you may give up (pause menu)" : ""}`);
   }
+  // a match with friends that another plugin starts (ranked tournaments): it says who the opponents are, and when it is over
+  let ffCoop = null;
+  const coopOver = (/** @type {any} */ id) => {
+    if (!ffCoop || (id != null && ffCoop.id !== id)) return;
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (bm && typeof bm.send === "function") bm.send("forfeit-profile", { match: ffCoop.match, mode: null, teams: {} });
+    ffCoop = null;
+  };
+  ctx.events.on("forfeits:coop", (m) => {
+    const state = ctx.game.state();
+    if (!m || !m.id || !ffSetting("forfeitBots", state)) return;
+    coopOver(null);
+    const mind = (/** @type {any} */ id) => {
+      const p = id != null && ((state && state.players) || []).find((/** @type {any} */ x) => x && x.id === id);
+      const c = p && ctx.career && typeof ctx.career.peekCondition === "function" ? ctx.career.peekCondition(p) : null;
+      return { pro: !!p, mind: c ? c.mind : null, form: p ? Number(p.form) || 0 : 0 };
+    };
+    const r = FF.coopProfile({ ...m, date: state ? state.currentDate : "", players: (m.players || []).map((/** @type {any} */ p) => ({ name: p.name, rating: p.rating, ...mind(p.id) })) });
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (!r || !bm || typeof bm.send !== "function" || !bm.send("forfeit-profile", r.cmd)) return;
+    ffCoop = { id: m.id, match: r.cmd.match };
+    log.info(`forfeits for the match with friends ${m.id}: ${r.orange.names.join("/")} from ${r.orange.tolerance} goals down`);
+  });
+  ctx.events.on("forfeits:over", (/** @type {any} */ id) => coopOver(id));
+  let ffTogether = false; // the profile that is out belongs to a career match with friends
+  for (const over of ["coop:result", "coop:failed"])
+    ctx.events.on(over, (/** @type {any} */ e) => {
+      coopOver(e ? e.match : null);
+      if (ffTogether) clearOpen();
+    });
+  function clearOpen() {
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (ffOpen != null && bm && typeof bm.send === "function") bm.send("forfeit-profile", { match: ffOpen, mode: null, teams: {} });
+    ffOpen = null;
+    ffTogether = false;
+  }
+
   ctx.events.on("game:match-finished", (e) => {
     if (ffOpen == null) return;
     // the game says this as soon as the match is started, too: cleared then, nobody could give up in the first game of
     // a series (issue 84). While it runs the profile stays; our plugin drops it when the match ends or is left
     const s = (e && e.state) || ctx.game.state();
     if (s && s.pendingMatch != null) return;
-    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
-    if (bm && typeof bm.send === "function") bm.send("forfeit-profile", { match: ffOpen, mode: null, teams: {} });
-    ffOpen = null;
+    clearOpen();
   });
 
   ctx.events.on("game:match-starting", (e) => {
@@ -330,6 +367,20 @@ module.exports = function activate(ctx) {
     /** before a game together (co-op): it goes around the locker, which tells the length for every game else. Returns
      *  the seconds of a match under 5 minutes (0: the game's own length): co-op sets the clock itself at its kickoff */
     beforeGame: (fixtureId) => lengthFor(ctx.game.state(), fixtureId),
+    /** the same for the opponents' forfeit; `against`: a friend plays for them, then nobody gives up for that friend */
+    forfeitTogether: (/** @type {any} */ fixtureId, /** @type {boolean} */ against) => {
+      if (ffTogether) clearOpen();
+      if (!against) forfeitFor(ctx.game.state(), fixtureId, true);
+    },
+    /** a match with friends that has no fixture (ranked, a ranked tournament): its seconds; `fx` is just its mark.
+     *  The plugin hears the clock too, or one of the match before would stay */
+    togetherSeconds: (/** @type {any} */ fx, /** @type {any} */ id) => {
+      const minutes = minutesFor(fx, (k) => ctx.settings.get(k, ctx.game.state()));
+      const short = minutes < 5 ? minutes * 60 : 0;
+      if (short !== lastClock || short > 0) sendClock(short, id);
+      lastClock = short;
+      return minutes * 60;
+    },
     /** how many minutes a match of this kind has (a fixture, or just its mark): for a match on a friend's PC */
     minutes: (fx) => minutesFor(fx, (k) => ctx.settings.get(k, ctx.game.state())),
     configureNew: (state, o) => {

@@ -89,7 +89,8 @@ function coreTexts() {
         if (!/^(node_modules|relay|bakkesmod|assets|lang-[a-z-]+)$/.test(f)) walk(p);
         continue;
       }
-      if (!/\.(js|json)$/.test(f)) continue;
+      // (the stream chat speaks German or English only, whatever the game's language: creator-hub, texts.js langOf)
+      if (!/\.(js|json)$/.test(f) || f === "life-texts.js") continue;
       const s = fs.readFileSync(p, "utf8");
       let m;
       for (const re of [CALL, DE_EN]) {

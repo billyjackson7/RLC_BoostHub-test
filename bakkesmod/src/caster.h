@@ -5,7 +5,8 @@
 //                   on: true shows the lines and switches the moment feed on (it stays on while Rocket League runs);
 //                   on: false hides the captions and stops the feed.
 //   plugin -> core  "match-event"  { type, my, player, you, assister, left, ot, score: [my, their] }
-//                   you: the player at this PC did it (its name in the game need not be the career's)
+//                   you: the player at this PC did it (its name in the game need not be the career's); of a goal also
+//                   assisterYou, and kph: how fast the ball went in
 //                   type: kickoff (the first of the match), goal, save, epic-save, demo, clock (60 and 30 seconds
 //                   left), overtime, end. Only in offline matches, never online.
 //
@@ -92,7 +93,7 @@ std::string creditFor(const Credit& c, int64_t now, int64_t withinMs = 3000);
 
 /** the "match-event" payloads */
 Json event(const std::string& type);
-Json goalEvent(bool my, const std::string& player, const std::string& assister, int left, bool ot, int myScore, int theirScore, bool you = false);
+Json goalEvent(bool my, const std::string& player, const std::string& assister, int left, bool ot, int myScore, int theirScore, bool you = false, bool assisterYou = false, int kph = 0);
 Json playerEvent(const std::string& type, bool my, const std::string& player, bool you = false);
 Json clockEvent(int left);
 Json endEvent(bool ot, int myScore, int theirScore);

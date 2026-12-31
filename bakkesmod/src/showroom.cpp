@@ -129,6 +129,7 @@ void RLCareerCore::setShowroom(bool on) {
 			cameraHooked_ = true;
 		}
 	} else {
+		itemShowStop();
 		showroom_ = false;
 		if (igScene_ && gameWrapper->IsInFreeplay()) {
 			CarWrapper stiff = gameWrapper->GetLocalCar();
@@ -273,20 +274,25 @@ void RLCareerCore::holdCar(CarWrapper& car) {
 	Vector loc = car.GetLocation();
 	igCarZ_ = loc.Z;
 	float z = (loc.Z < 4.f || loc.Z > 80.f) ? kRestZ : loc.Z;
-	const float ride = igScene_ ? stiffWheels(car, false) : 0.f;
-	const bool up = ride > 0.f;
+	const bool rolls = igScene_ && showNow_.run;  // over the grass itself: a trail comes only from wheels that touch it
+	const float ride = igScene_ ? stiffWheels(car, rolls) : 0.f;
+	const bool up = ride > 0.f && !rolls;
 	if (up) z = kLift + ride;
 	// on its way in or out: that far along its nose, as fast as it is there, so the wheels turn
 	const stage::V2 nose = stage::turn({1.f, 0.f}, yaw);
 	const float along = igScene_ ? igMove_.along : 0.f, speed = igScene_ ? igMove_.speed : 0.f;
-	car.SetLocation(Vector(spot().x - off.x + nose.x * along, spot().y - off.y + nose.y * along, z));
-	car.SetRotation(Rotator(0, stage::toUnrealAngle(yaw), 0));
+	// (once it is off on a run it really drives: put to its place in every step, it would leave no trail)
+	const bool drives = rolls && speed > 0.f && showNow_.sinceMs > 120;
+	if (!drives) {
+		car.SetLocation(Vector(spot().x - off.x + nose.x * along, spot().y - off.y + nose.y * along, z));
+		car.SetRotation(Rotator(0, stage::toUnrealAngle(yaw), 0));
+	}
 	Vector v = car.GetVelocity();
 	float down = std::max(-500.f, std::min(60.f, v.Z));
 	// the hub's scene starts right after loading, the car may still hang in the air asleep: push it onto its wheels
 	igGround_ = car.GetbOnGround() != 0;
 	if (up) down = 0.f;
-	else if (igScene_ && (nowMs() - igSceneAt_ < 2500 || !igGround_)) down = std::min(down, -120.f);
+	else if (igScene_ && (rolls || nowMs() - igSceneAt_ < 2500 || !igGround_)) down = std::min(down, -120.f);
 	if (igScene_) hideBallArrow(car, true);
 	car.SetVelocity(Vector(nose.x * speed, nose.y * speed, down));
 	car.SetAngularVelocity(Vector(0.f, 0.f, 0.f), false);
@@ -417,11 +423,27 @@ void RLCareerCore::writeCameraCache() {
 	}
 }
 
-stage::V3 RLCareerCore::stageTarget() const { return {spot().x, spot().y, (offset_.z + half_.z + kRestZ) * 0.45f + stageLift()}; }
+stage::V3 RLCareerCore::stageTarget() const {
+	if (igScene_ && showNow_.run) {
+		// a car on its run: the view goes along (itemshow.h)
+		CarWrapper car = gameWrapper->GetLocalCar();
+		if (!car.IsNull()) {
+			const Vector at = car.GetLocation();
+			const stage::V2 off = stage::turn({offset_.x, offset_.y}, carYaw());
+			return {at.X + off.x, at.Y + off.y, (offset_.z + half_.z + kRestZ) * 0.45f};
+		}
+	}
+	return {spot().x, spot().y, (offset_.z + half_.z + kRestZ) * 0.45f + stageLift()};
+}
 float RLCareerCore::stageLift() const { return igScene_ ? kLift : 0.f; }
 
 void RLCareerCore::drawStageCanvas(CanvasWrapper canvas) {
 	if (!showroom_ || dist_ <= 0.f || (igScene_ && igAway_)) return;
+	if (igScene_ && showNow_.run) {  // the platform stays behind
+		std::lock_guard<std::mutex> lk(stageMx_);
+		stageShot_.valid = false;
+		return;
+	}
 	CarWrapper car = gameWrapper->GetLocalCar();
 	if (car.IsNull()) return;
 	Vector2 size = canvas.GetSize();

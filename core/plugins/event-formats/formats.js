@@ -29,6 +29,11 @@ const BASE = {
   ewc: { type: "groups", groupKind: "gsl", groups: 2, advance: 4, wins: 3, losses: 3, cutTo: 16, playoff: "se", third: true, reset: false },
 };
 const baseOf = (kind) => copy(kind === "ewc" ? BASE.ewc : BASE.rlcs);
+/**
+ * The Majors as the RLCS plays them since 2026 (Paris): four groups of four, everybody against everybody, the last of a
+ * group goes home. The group winners may lose once in the playoffs of twelve. The game itself draws two GSL groups.
+ */
+const REAL = { major: { type: "groups", groupKind: "rr", groups: 4, advance: 3, wins: 3, losses: 3, cutTo: 16, playoff: "rlcs", third: false, reset: false } };
 
 /** groups that make sense for a number of clubs: [groups, kind, through per group] */
 const GROUPS = { 8: [2, "gsl", 2], 12: [4, "rr", 2], 16: [2, "gsl", 4], 20: [4, "rr", 2], 24: [4, "rr", 2], 32: [8, "gsl", 2] };
@@ -140,6 +145,8 @@ function schedule(stages, n, days) {
     const to = Math.max(from, Math.min(days - 1, Math.ceil((at / total) * days - 1e-9) - 1));
     return { ...st, days: [from, to] };
   });
+  // (the real Major: two days of groups, three of playoffs)
+  if (days === 5 && out.length === 2 && out[0].t === "rr" && out[0].groups === 4 && out[1].t === "hybrid" && out[1].expect === 12) (out[0].days = [0, 1]), (out[1].days = [2, 4]);
   // (the last round is on the last day)
   out[out.length - 1].days[1] = days - 1;
   return { stages: out, rounds, load: total / Math.max(1, days) };
@@ -160,4 +167,4 @@ function check(kind, c, o) {
   return { ok: true, ...base };
 }
 
-module.exports = { KINDS, SIZES, RLCS_SIZES, LOAD, DAY, GROUPS, baseOf, fit, isBase, shapeOf, clean, playoffSize, stagesOf, schedule, check, copy };
+module.exports = { REAL, KINDS, SIZES, RLCS_SIZES, LOAD, DAY, GROUPS, baseOf, fit, isBase, shapeOf, clean, playoffSize, stagesOf, schedule, check, copy };

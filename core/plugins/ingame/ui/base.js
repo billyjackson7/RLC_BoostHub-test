@@ -226,6 +226,9 @@ module.exports = function activate(ctx) {
   /** "go": the car drives off with its boost and drives in at the next shot; "boost": its boost burns while it stands (the garage) */
   const car = (what) => (ctx.ig.backdrop ? ctx.ig.backdrop.drive(what) : ctx.invoke("car", { what }).catch(() => {}));
 
+  /** what this item does goes on in the arena until another one or nothing comes @param {{ slot: string, id: number } | null} x */
+  const item = (x) => (ctx.ig.backdrop ? ctx.ig.backdrop.item(x) : ctx.invoke("item", x || {}).catch(() => {}));
+
   // ------------------------------------------------------------------ the list every menu is made of
 
   /**
@@ -307,7 +310,7 @@ module.exports = function activate(ctx) {
    * Rocket League itself is part of what it does; everything that is in one place only is listed in ui/places.js.
    */
   const place = document.documentElement.classList.contains("rlc-window") ? "window" : "game";
-  ctx.ig = { place, h, L, t, $, $$, safe, g, career, world, firstDay, team, logo, list, date, facts, when, rank, places, act, press, keys, hint, shot, car, menuList, crest, root, on: new Set() };
+  ctx.ig = { place, h, L, t, $, $$, safe, g, career, world, firstDay, team, logo, list, date, facts, when, rank, places, act, press, keys, hint, shot, car, item, menuList, crest, root, on: new Set() };
   // what plugins build in (plugins.js, the last file of this menu): the first screens are drawn before it is there
   Object.assign(ctx.ig, { extrasOf: () => [], entriesOf: () => [], entriesSig: () => [], withEntries: (/** @type {string} */ _menu, /** @type {any[]} */ own) => own, decorated: () => {}, decoratedSig: () => [], ownPlace: () => null });
   /** "Season 3"; a career through the recorded RLCS says its season's own name ("2021/22") */

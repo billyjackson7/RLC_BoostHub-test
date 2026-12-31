@@ -502,6 +502,8 @@ module.exports = function activate(ctx) {
     if (low) box.scrollTop = box.scrollHeight;
     const n = document.querySelector(".pl-live");
     if (n) n.replaceChildren(liveNumbers());
+    const g = document.querySelector(".pl-going");
+    if (g) g.replaceChildren(...going());
   }
   const feed = (lines) => {
     for (const l of lines || []) {
@@ -516,6 +518,8 @@ module.exports = function activate(ctx) {
     const c = Y().compact;
     return ig.big([{ label: L("Zuschauer", "Viewers"), value: c(l.viewers), sub: t(L("Spitze {n}", "Peak {n}"), { n: c(Math.max(l.peak || 0, l.viewers || 0)) }) }, { label: L("Follower", "Followers"), value: "+" + c(l.follows) }, { label: L("Abos", "Subs"), value: "+" + c(l.subs) }]);
   };
+  /** the hype train, a poll, a prediction, a wish: as on the hub's page (creator-hub/ui.js) */
+  const going = () => (stream && Y().going ? Y().going(stream.live) : []);
   setInterval(() => {
     if (document.querySelector(".pl-chat") && stream && stream.page) tick(stream.page);
   }, 2500);
@@ -546,7 +550,7 @@ module.exports = function activate(ctx) {
       const box = h("div", { class: "pl-chat" }, stream.lines.length ? stream.lines.map(chatLine) : h("p", { class: "sys" }, t(L("Der Chat füllt sich gleich.", "The chat fills up in a moment."))));
       requestAnimationFrame(() => (box.scrollTop = box.scrollHeight));
       return {
-        left: { nodes: [ig.panel(null, h("div", { class: "pl-top" }, name(stream.live.title), h("em", { class: "pl-on" }, "LIVE")), h("div", { class: "pl-live" }, liveNumbers()), stream.live.games ? ig.line(t(L("{n} Spiele, {w} gewonnen", "{n} games, {w} won"), { n: stream.live.games, w: stream.live.wins }), "dim") : ig.line(L("Spiel los: Der Chat schaut zu.", "Go and play: the chat is watching."), "dim")), h("div", { class: "g-cards g-rows cr-top" }, tw.raidTargets && tw.raidTargets.length ? dial({ key: "tw/raid", label: L("Raid am Ende", "Raid at the end"), note: L("Er merkt es sich", "They will remember it"), value: t(raids[stream.raid] || raids[""]), step: (n) => ((stream.raid = turn(raids, stream.raid, n)), page.draw()) }) : null, chatRow(tw.live.ai), spotRow(page)), go("tw/end", "exit", L("Stream beenden", "End stream"), end, { soft: true })] },
+        left: { nodes: [ig.panel(null, h("div", { class: "pl-top" }, name(stream.live.title), h("em", { class: "pl-on" }, "LIVE")), h("div", { class: "pl-live" }, liveNumbers()), h("div", { class: "pl-going shb-going" }, going()), stream.live.games ? ig.line(t(L("{n} Spiele, {w} gewonnen", "{n} games, {w} won"), { n: stream.live.games, w: stream.live.wins }), "dim") : ig.line(L("Spiel los: Der Chat schaut zu.", "Go and play: the chat is watching."), "dim")), h("div", { class: "g-cards g-rows cr-top" }, tw.raidTargets && tw.raidTargets.length ? dial({ key: "tw/raid", label: L("Raid am Ende", "Raid at the end"), note: L("Er merkt es sich", "They will remember it"), value: t(raids[stream.raid] || raids[""]), step: (n) => ((stream.raid = turn(raids, stream.raid, n)), page.draw()) }) : null, chatRow(tw.live.ai), spotRow(page)), go("tw/end", "exit", L("Stream beenden", "End stream"), end, { soft: true })] },
         right: { nodes: ig.panel(L("Chat", "Chat"), box) },
       };
     }
@@ -565,11 +569,9 @@ module.exports = function activate(ctx) {
     };
   }
 
-  /** the streamer writes in the chat: only there with an AI of the player's own that answers (creator-hub, "chatAi") */
+  /** the streamer writes in the chat, and the chat answers: something quick by controller, or words of his own */
   const chatRow = (ai) =>
-    !ai
-      ? null
-      : ai === "setup"
+    ai === "setup"
         ? ig.line(L("Die KI für den Chat fehlt noch: richte bei Y den KI-Schreiber ein.", "The AI for the chat is still missing: set up the AI writer of Y."), "dim")
         : ig.row({
             key: "tw/say",
@@ -578,7 +580,16 @@ module.exports = function activate(ctx) {
             sub: ai === "rests" ? L("Die KI antwortet gerade nicht. Der Chat schreibt wie bisher.", "The AI does not answer right now. The chat writes as before.") : "",
             side: chev(),
             run: async () => {
-              const x = await typeText(L("Schreib in deinen Chat", "Write in your chat"), "");
+              const quick = (stream && stream.live.quick) || [];
+              const what = await ctx.ui.choice({ title: L("Schreib in deinen Chat", "Write in your chat"), options: [...quick.map((/** @type {any} */ q) => ({ label: q.text, value: q.text })), { label: L("Eigener Text", "Your own words"), value: "own" }, { label: L("Umfrage starten", "Start a poll"), value: "poll" }] });
+              if (!what) return;
+              if (what === "poll") {
+                const p = await say("tw.do", { what: "poll", since: stream ? stream.since : 0 });
+                if (!p || !p.ok) return oops(p);
+                if (stream && stream.page) tick(stream.page);
+                return;
+              }
+              const x = what === "own" ? await typeText(L("Schreib in deinen Chat", "Write in your chat"), "") : what;
               if (!x) return;
               const r = await say("tw.say", { text: x, since: stream ? stream.since : 0 });
               if (!r || !r.ok) return oops(r);

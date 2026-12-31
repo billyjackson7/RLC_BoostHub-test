@@ -552,6 +552,11 @@ function makeCareerPlay(api) {
         const cs = ctx.services.has("career-settings") ? ctx.services.get("career-settings") : null;
         if (cs && typeof cs.beforeGame === "function") short = Number(cs.beforeGame(fx.id)) || 0;
       });
+      // the opponents may give up here as well; it goes around the locker, too, so nobody ever did
+      safe("forfeits", () => {
+        const cs = ctx.services.has("career-settings") ? ctx.services.get("career-settings") : null;
+        if (cs && typeof cs.forfeitTogether === "function") cs.forfeitTogether(fx.id, ready.some((f) => f.team === 1));
+      });
       const done = waitFor(run);
       clearTimeout(lobbyTimer);
       api.setPhase("starting");

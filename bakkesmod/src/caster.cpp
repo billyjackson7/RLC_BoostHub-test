@@ -136,11 +136,15 @@ Json event(const std::string& type) {
 	return j;
 }
 
-Json goalEvent(bool my, const std::string& player, const std::string& assister, int left, bool ot, int myScore, int theirScore, bool you) {
+Json goalEvent(bool my, const std::string& player, const std::string& assister, int left, bool ot, int myScore, int theirScore, bool you, bool assisterYou, int kph) {
 	Json j = event("goal");
 	j.set("my", my);
 	if (!player.empty()) j.set("player", cut(player, kNameMax)), j.set("you", you);
-	if (!assister.empty() && assister != player) j.set("assister", cut(assister, kNameMax));
+	if (!assister.empty() && assister != player) {
+		j.set("assister", cut(assister, kNameMax));
+		if (assisterYou) j.set("assisterYou", true);
+	}
+	if (kph > 0) j.set("kph", kph);
 	if (left >= 0) j.set("left", left);
 	j.set("ot", ot);
 	Json s = Json::array();

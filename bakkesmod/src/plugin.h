@@ -64,6 +64,9 @@
 #include "coop.h"
 #include "photos.h"
 #include "anthem.h"
+#include "itemshow.h"
+#include "moves.h"
+#include "leave.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -673,6 +676,24 @@ private:
 	void streamTick();                        // from tick(): where it shows, the score of the hub's match (game thread)
 	void renderStream();                      // render thread, under mx_
 	stream::Profile stream_;                  // under mx_
+	void* streamPic(const std::string& name); // render thread: an emote or an emoji from data\rlcareercore\chat\ (null: none)
+	std::map<std::string, std::shared_ptr<ImageWrapper>> streamPics_;  // render thread
+	// the bots leave a decided ranked match (leave_game.cpp, game thread)
+	void handleLeave(const Json& c);
+	void leaveTick(int64_t now);
+	leave::Want leave_;
+	std::vector<leave::Go> leaveGo_;
+	uintptr_t leaveServer_ = 0;
+	int64_t leaveAt_ = 0, leaveEnd_ = 0, leaveSeen_ = 0;
+
+	// what the player does with the car, for the stream's chat (moves_game.cpp, game thread)
+	void movesTouch();
+	void movesTick(int64_t now);
+	moves::Watch moves_;
+	bool movesOn_ = false;
+	int64_t movesAt_ = 0;
+	uintptr_t movesServer_ = 0;
+	int movesTeam_ = 0, movesSent_ = 0;
 	std::map<int, int64_t> streamSeen_;       // chat line id -> when it came (under mx_)
 	int64_t streamAt_ = 0;                    // the last "stream" command (under mx_): without one for long, it hides
 	bool streamShow_ = false;                 // under mx_
@@ -749,9 +770,21 @@ private:
 	std::atomic<float> igDip_{0.f};           // the blink between two places (render thread draws it)
 	float igOrbit_ = 0.f, igLift_ = 0.f;      // game thread: the camera's own turn and lift (the car stands still)
 	int64_t igBoostTill_ = 0;
+	// an item in motion: a goal explosion, a boost, a trail, an engine, an anthem (itemshow_game.cpp, game thread)
+	void itemShow(const Json& c);             // what the menu looks at
+	void itemShowTick(int64_t now);           // from sceneTick(), every frame
+	void itemShowStop();
+	void* showAsset(const char* slot);        // what the car brought along, once it is the item looked at
+	void showGoal();
+	itemshow::Order show_;
+	itemshow::Now showNow_;
+	int64_t showAsked_ = 0, showWorn_ = 0, showAt_ = 0;  // asked for, on the car, and going on
+	int64_t showCut_ = 0;                     // the car came back from a run: the blink over that
+	int showRound_ = -1;
 	float igWide_ = 1.f;                      // the screen really shows this much of the angle asked for (measured)
 	std::atomic<uint32_t> igGlow_{0x59c8ff}, igInk_{0x0a1236};  // the render thread's colours
 	std::atomic<float> igTint_{0.3f};
+	void ingameCommand(const Json& c, int64_t now);
 	void ingameCommands(int64_t now);         // game thread: what the menu asked of the scene
 	void sceneTick(int64_t now, float dt);    // game thread, every frame: flies
 	float camYawNow() const;
@@ -974,6 +1007,11 @@ private:
 	bool anthemLoad();
 	void anthemPlay(const char* why);
 	void anthemStop(int ms);
+	bool cuePlay(void* cue);                  // an anthem of the shop, listened to (itemshow_game.cpp)
+	void cueStop(int ms);
+	void cueLoud(bool on);                    // the game's music as loud as its sounds, as long as it plays
+	bool cueLoud_ = false;
+	uint32_t cueEvent_ = 0;
 	void anthemDrop();                        // the plugin unloads, or another song comes: nothing of it stays
 	anthem::Song song_;
 	anthem::Who songWho_ = anthem::Who::Mine;

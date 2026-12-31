@@ -81,10 +81,21 @@ module.exports = function activate(ctx) {
   }
   /** while the other regions play an Open: the event of the user's region it belongs to */
   let source = null;
-  const ruleOf = (state, kind) => {
+  const ownRule = (state, kind) => {
     const d = peek(state);
     return (d && d.now && d.now[kind]) || null;
   };
+  /**
+   * The format a kind of event has without a rule of the player's: null for the game's own. The Majors have the one of
+   * the real RLCS (setting "realMajors"); a recorded season keeps the formats of its time.
+   */
+  const usual = (state, kind) => (kind === "major" && state && !state.historical && safe("setting", () => ctx.settings.get("realMajors"), true) !== false ? F.copy(F.REAL.major) : null);
+  /** is this the format an event of that kind has anyway */
+  const isUsual = (state, kind, c) => (usual(state, kind) ? F.shapeOf(c.format, c.size) === F.shapeOf(usual(state, kind), 16) : F.isBase(kind, c.format, c.size));
+  /** the same for another number of clubs: groups that suit it */
+  const usualFor = (state, kind, size) => (size === 16 ? usual(state, kind) : usual(state, kind) && F.fit(usual(state, kind), size));
+  const STANDARD = { size: 16, format: null, bo: null, places: null };
+  const ruleOf = (state, kind) => ownRule(state, kind) || (usual(state, kind) ? { ...STANDARD } : null);
   /** the rule an event is drawn by */
   function ruleFor(state, ev) {
     if (source && ev && ev !== source && ev.kind === source.kind) return source.fmt ? { size: source.fmt.size, format: source.fmt.format, bo: source.fmt.bo || null } : source.bo ? { size: 16, format: null, bo: source.bo } : null;
@@ -96,10 +107,12 @@ module.exports = function activate(ctx) {
     const cup = kind === "ewc" ? svc("esports-world-cup") : null;
     if (cup) return cup.lengths(state);
     const of = (stage) => safe("series length", () => league("ev").bestOfFor(kind === "ewc" ? "worlds" : kind, stage, state.seriesLength), 5) || 5;
-    const [g, p, f] = [of("group"), of("playoff"), of("final")];
+    const [g0, p, f] = [of("group"), of("playoff"), of("final")];
+    // (the groups of a real Major are best of five; whoever plays short series keeps them short)
+    const g = usual(state, kind) && g0 === 3 ? 5 : g0;
     return { qualifier: g, groups: g, swiss: g, playoffs: p, semi: p, final: f };
   }
-  const full = (state, kind, rule) => F.clean(kind, { size: (rule && rule.size) || 16, format: rule && rule.format, bo: (rule && rule.bo) || lengths(state, kind) });
+  const full = (state, kind, rule) => F.clean(kind, { size: (rule && rule.size) || 16, format: (rule && rule.format) || usualFor(state, kind, (rule && rule.size) || 16), bo: (rule && rule.bo) || lengths(state, kind) });
   const sizeOf = (state, ev) => {
     const r = ruleFor(state, ev);
     return (r && r.size) || 16;
@@ -212,11 +225,12 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ hooks: a drawn event
 
-  /** only careers with rules of their own come here */
+  /** only careers with rules of their own come here, those whose Majors are the real ones, and those with such an event */
+  const ours = (state) => !!(peek(state) || usual(state, "major") || list(state && state.events).some((e) => e && e.fmt));
   function around(name, fn, opts) {
     const id = "league:" + name;
     if (!ctx.hooks.has(id)) return void log.warn(`game part not found: ${id}`);
-    ctx.hooks.around(id, (next, ...args) => (peek(args[0]) ? fn(next, ...args) : next(...args)), opts || HOOK);
+    ctx.hooks.around(id, (next, ...args) => (ours(args[0]) ? fn(next, ...args) : next(...args)), opts || HOOK);
   }
   let dice = Math.random;
   const byId = (state) => {
@@ -252,7 +266,7 @@ module.exports = function activate(ctx) {
   around("eventField", (next, state, ev, regionId, ...rest) => safe("field", () => fieldOf(state, ev, regionId, () => next(state, ev, regionId, ...rest)), () => next(state, ev, regionId, ...rest)), DEEP);
   around("majorSlots", (next, state) => {
     if (plain || state.historical) return next(state);
-    return (ruleOf(state, "major") && slotsOf(state, "major", ruleOf(state, "major"))) || next(state);
+    return (ownRule(state, "major") && slotsOf(state, "major", ownRule(state, "major"))) || next(state);
   });
   around("worldsDirectSpots", (next, state) => {
     const rule = ruleOf(state, "worlds");
@@ -427,6 +441,7 @@ module.exports = function activate(ctx) {
     return evs;
   }
   function roll(state) {
+    if (!peek(state)) return;
     const d = store.get(state);
     // (a club that closed or was bought this summer played for its old region)
     const region = new Map(state.teams.map((t) => [t.id, t.region || (t.rlcClosed && t.rlcClosed.region) || null]));
@@ -504,7 +519,7 @@ module.exports = function activate(ctx) {
       format: c.format,
       bo: c.bo,
       ownBo: !!(rule && rule.bo),
-      base: plan ? then : F.isBase(kind, c.format, c.size),
+      base: plan ? then : isUsual(state, kind, c),
       changed: !!rule,
       ok: k.ok,
       why: k.why || null,
@@ -538,9 +553,9 @@ module.exports = function activate(ctx) {
     const plan = state.historical ? Past.planOf(state, kind) : null;
     const then = plan ? Past.sizeOf(plan) : 0;
     const size = plan ? (Past.whole(plan) && Number(q.size) >= 4 && Number(q.size) <= 64 ? Math.round(Number(q.size)) : then) : q.size;
-    const c = F.clean(plan ? "major" : kind, { size: size || 16, free: !!plan, format: q.format, bo: q.bo || auto });
+    const c = F.clean(plan ? "major" : kind, { size: size || 16, free: !!plan, format: q.format || (plan ? null : usualFor(state, kind, Number(size) || 16)), bo: q.bo || auto });
     const bo = q.bo && JSON.stringify(c.bo) !== JSON.stringify(auto) ? c.bo : null;
-    const rule = plan ? { size: size === then ? null : c.size, format: q.format && Past.whole(plan) ? c.format : null, bo, places: null } : { size: c.size, format: F.isBase(kind, c.format, c.size) ? null : c.format, bo, places: null };
+    const rule = plan ? { size: size === then ? null : c.size, format: q.format && Past.whole(plan) ? c.format : null, bo, places: null } : { size: c.size, format: isUsual(state, kind, c) ? null : c.format, bo, places: null };
     const p = q.places;
     const regions = regionsFor(state, kind);
     if (p && ["hand", "strength"].includes(p.mode) && hasPlaces(state, kind)) {
@@ -564,7 +579,7 @@ module.exports = function activate(ctx) {
     const state = careerNow();
     if (!state || !q || !kindsOf(state).includes(q.kind)) return null;
     const r = { ...q.rule };
-    if (q.fit) r.format = state.historical && !r.format ? null : F.fit(Object.assign(F.baseOf(q.kind), r.format), r.size);
+    if (q.fit) r.format = state.historical && !r.format ? null : F.fit(Object.assign(F.baseOf(q.kind), r.format || usual(state, q.kind)), r.size);
     if (q.move && r.places) {
       const slots = P.move(slotsOf(state, q.kind, ruleFrom(state, q.kind, r)) || r.places.slots, q.move.region, q.move.dir, baseSlots(state, q.kind), { clubsOf: clubsOf(state) });
       if (!slots) return { ...show(state, q.kind, ruleFrom(state, q.kind, r)), stuck: true };
@@ -605,15 +620,30 @@ module.exports = function activate(ctx) {
   );
   // the window: how the race to the World Championship is run (only in careers that have rules)
   ctx.events.on("game:snapshot", ({ state, core }) => {
-    const d = peek(state);
-    if (!d || !core || !core.plugins) return;
+    if (!state || !core || !core.plugins) return;
+    // an event that is not drawn yet: how it will look (the game's pages would show their own two groups of eight)
+    const shapes = {};
+    for (const kind of state.historical ? [] : ["open", "major", "lcq", "worlds"]) {
+      const rule = ruleOf(state, kind);
+      if (!rule || !list(state.events).some((e) => e.kind === kind && e.stage === "pending")) continue;
+      const c = full(state, kind, rule);
+      if (!F.isBase(kind, c.format, c.size)) shapes[kind] = safe("the shape of " + kind, () => Play.shapeOf(c), null);
+    }
+    // the same for one that is drawn, as long as its playoffs are not
+    for (const e of state.historical ? [] : list(state.events)) {
+      if (!e || !e.fmt || e.stage === "done" || list(e.slots).some((m) => m.id.startsWith(`E${e.id}P-`))) continue;
+      shapes[e.id] = safe("the playoffs of " + e.name, () => Play.shapeOf(full(state, e.kind, { size: list(e.field).length, format: e.fmt.format, bo: e.fmt.bo || null })), null);
+    }
+    const d = peek(state) || (Object.keys(shapes).length ? {} : null);
+    if (!d) return;
     const rule = state.historical ? null : ruleOf(state, "worlds");
-    core.plugins[ctx.id] = { rules: Object.keys(d.now || {}), next: Object.keys(d.next || {}), worlds: (rule && slotsOf(state, "worlds", rule)) || null };
+    core.plugins[ctx.id] = {
+      shapes, rules: Object.keys(d.now || {}), next: Object.keys(d.next || {}), worlds: (rule && slotsOf(state, "worlds", rule)) || null };
   });
 
   ctx.services.provide("event-formats", {
     /** how many clubs an Open has (World plus asks for its qualifier) */
-    openSize: (state, ev) => (peek(state) ? sizeOf(state, ev && ev.kind ? ev : { kind: "open" }) : 16),
+    openSize: (state, ev) => (ours(state) ? sizeOf(state, ev && ev.kind ? ev : { kind: "open" }) : 16),
     rule: ruleOf,
     slots: (state, kind) => slotsOf(state, kind, ruleOf(state, kind)),
     full,

@@ -2,7 +2,7 @@
   "id": "inventory",
   "name": "Item-Shop",
   "title": { "de": "Item-Shop & Inventar", "en": "Item shop & inventory" },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "de": "Wenn du willst, gehört dir in der Garage nicht mehr alles: Du startest mit wenigen Items und kaufst den Rest mit deinem Karriere-Geld im Item-Shop.",
     "en": "If you like, the garage no longer gives you everything: you start with a few items and buy the rest in the item shop with your career money."

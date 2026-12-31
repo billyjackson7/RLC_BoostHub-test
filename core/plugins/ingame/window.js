@@ -5,7 +5,7 @@
  * The menu in a window of its own, the part that runs it (boot/menu-window.js makes the window). It answers the same
  * calls as the menu inside Rocket League (main.js), so a page does not have to know where it stands:
  *
- *   shot, car        no camera and no car here: the page draws its own background (ui/backdrop.js)
+ *   shot, car, item  no camera and no car here: the page draws its own background (ui/backdrop.js)
  *   free             Rocket League to the front while a match is searched; the search goes on in both
  *   rocketLeague     the same, for Rocket League's own settings
  *   rumble           the page shakes the controller itself (ui/pad.js)
@@ -50,6 +50,7 @@ module.exports = function inWindow(ctx, host, o) {
   ctx.actions.register("glides", () => true, both);
   ctx.actions.register("shot", (/** @type {any} */ p) => shotOf(p, "") || false, both);
   ctx.actions.register("car", () => true, both);
+  ctx.actions.register("item", () => true, both);
   ctx.actions.register("rumble", () => false, both);
   ctx.actions.register("rocketLeague", (/** @type {any} */ p) => (p && p.close ? { ok: true } : front("asked for in the window")), both);
   ctx.actions.register("free", async (/** @type {any} */ p) => (p && p.on ? { ...(await front("free play while a match is searched")), window: true } : true), both);

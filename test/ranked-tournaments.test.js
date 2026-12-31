@@ -76,6 +76,7 @@ function bootTournaments(state, opts = {}) {
   const coopStarted = [];
   const mockCoop = {
     peers: () => opts.peers || [],
+    friends: () => opts.friends || [],
     friendParty: () => (opts.friendParty ? opts.friendParty() : null),
     friendOfPlayer: (pid) => (opts.friendsByPid && opts.friendsByPid[pid]) || null,
     send: (id, type, body) => {
@@ -100,6 +101,11 @@ function bootTournaments(state, opts = {}) {
     seasonYear: () => 2026,
     keyOf: (n) => String(n || "").toLowerCase(),
   };
+  if (opts.playMatch) {
+    const league = { playerById: () => null };
+    for (const n of ["withIntlStats", "applySeriesResult", "adjustUserStrength", "socialAfterMatch", "openUserPostPrompt", "nextUserSeries", "applyUserResult"]) league[n] = () => null;
+    kernel.addHookResolver("league", (n) => (league[n] ? objectTarget(league, n) : null));
+  }
   kernel.addHookResolver("titles", (n) => (typeof fakeTitlesObj[n] === "function" ? objectTarget(fakeTitlesObj, n) : null));
   kernel.game = {
     state: () => state,
@@ -108,6 +114,7 @@ function bootTournaments(state, opts = {}) {
     scopeGet: (scope, name) => {
       if (name === "isPlayerCareer") return (s) => s.mode === "player";
       if (scope === "titles" && name in fakeTitlesObj) return fakeTitlesObj[name];
+      if (scope === "main" && name === "playMatch" && opts.playMatch) return opts.playMatch;
       if (scope === "main" && name === "botCarFor") return (pl, team, _d, _c, _h, _df, seat) => ({ name: pl.name, team, seat });
       return null;
     },
@@ -453,6 +460,94 @@ test("Co-op & Multiplayer sync: Host clock sync, playing WITH friend (shared tit
   assert.ok(host.coopStarted[0].friends.some((f) => f.pid === 50 && f.team === 0), "Co-op teammate sent on Team 0!");
 
   host.kernel.stop();
+});
+
+/** a bracket whose mode is (not) Heatseeker, started, with the friend 50 in the team when asked for */
+function startedBracket(opts = {}) {
+  const state = makeCareer();
+  const t = bootTournaments(state, { peers: [{ id: "peer-mate", online: true }], friendsByPid: { 50: { id: "peer-mate", name: "CoopBuddy" } }, ...opts });
+  const rt = t.kernel.services.get("ranked-tournaments");
+  let now = Date.UTC(2026, 9, 15, 14, 10, 0);
+  for (let h = 0; h < 48 && rt.getSchedule(state, now).current.heatseeker; h++) now += 3600000;
+  assert.equal(rt.registerForTournament(state, { nowMs: now }).ok, true);
+  const d = state.rlcCore.plugins["ranked-tournaments"].data;
+  if (opts.friend) t.kernel.events.emit("coop:message", { id: "peer-mate", type: "rtour:reg", body: { slotId: d.registration.slotId, pid: 50, name: "CoopBuddy", mmr: 1550, separateTeam: false } });
+  assert.equal(rt.startTournamentBracket(state, { nowMs: d.registration.startsAtMs }).ok, true);
+  return { ...t, state, rt, d };
+}
+
+test("with friends the opponents' names go out for their forfeit, before the match starts (issue 206)", () => {
+  const t = startedBracket({ friend: true });
+  const seen = [];
+  t.kernel.events.on("forfeits:coop", (m) => seen.push(m));
+  assert.equal(t.rt.playRoundMatch(t.state, { how: "rl" }).coop, true);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].id, t.coopStarted[0].id);
+  assert.equal(seen[0].players.length, seen[0].mode);
+  assert.ok(seen[0].players.every((p) => p.name && p.rating >= 40 && p.rating <= 99));
+  t.kernel.stop();
+});
+
+test("a tournament match somebody gave up counts, also when the game recorded no result (issue 206)", async () => {
+  for (const [team, score, won, first] of [["orange", [6, 0], true, true], ["blue", [1, 7], false, true], ["orange", [6, 0], true, false]]) {
+    const t = startedBracket({ playMatch: () => Promise.resolve({ ok: true }) });
+    const r = t.rt.playRoundMatch(t.state, { how: "rl" });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const b = t.d.activeBracket;
+    const id = t.d.activeMatch.matchId;
+    const report = () => t.kernel.events.emit("bm:forfeit", { match: r.fixtureId, team, score });
+    const ended = () => t.kernel.events.emit("game:match-finished", { state: t.state, ok: false });
+    if (first) report(), ended();
+    else ended(), assert.ok(t.d.activeMatch, "it waits a moment for the report"), report(); // the report comes a moment later
+    const m = b.rounds.flat().find((x) => x && x.id === id);
+    const mine = m.aId === b.userTeamId ? m.aId : m.bId;
+    assert.equal(m.winnerId === mine, won, JSON.stringify(m));
+    assert.equal(t.d.activeMatch, null);
+    assert.equal(t.state.fixtures.some((f) => f.rlcTourney), false);
+    report(), ended();
+    assert.equal(t.d.tournGames, 1, "counted once");
+    t.kernel.stop();
+  }
+});
+
+test("slipz' list: the made-up players are a list with their MMR, low ranks play low, the friend in the team hears of a lost tournament too", async () => {
+  // alone: ghosts as in every other match, the user's MMR beside them
+  const t = startedBracket({ playMatch: () => Promise.resolve({ ok: true }) });
+  for (const team of Object.values(t.d.activeBracket.teams)) for (const p of team.players) if (!p.isUser) p.mmr = 220; // Bronze
+  assert.equal(t.rt.playRoundMatch(t.state, { how: "rl" }).ok, true);
+  const x = t.state.fixtures.find((f) => f.rlcTourney).rlcTourney;
+  assert.ok(Array.isArray(x.ghosts) && x.ghosts.length && x.ghosts.every((g) => x.meta[g.id].mmr === 220 && g.rating >= 40), "a body the game knows");
+  assert.ok(Object.values(x.bots).every((r) => r < 40), "no floor at 40: " + Object.values(x.bots));
+  assert.equal(x.myMmr, t.d.tournMmr);
+  t.kernel.stop();
+  // with a friend of the party: known by their pairing, told when it is over, also when it was lost
+  const two = startedBracket({ friend: true });
+  two.rt.playRoundMatch(two.state, { how: "rl" });
+  const id = two.d.activeMatch.matchId;
+  two.kernel.events.emit("coop:result", { match: two.coopStarted[0].id, score: [0, 5] });
+  assert.ok(two.d.activeBracket.rounds[0].find((m) => m.id === id).done);
+  const said = two.coopSent.filter((m) => m.type === "rtour:reward");
+  assert.deepEqual(said.map((m) => [m.id, m.body.won, m.body.mmrDelta < 0]), [["peer-mate", false, true]]);
+  two.kernel.stop();
+});
+
+test("slipz' list: a party friend hears of the bracket with many friends connected; a guest is told who starts the matches, a rival sees their own team", () => {
+  const peers = ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, online: true }));
+  const host = bootTournaments(makeCareer(), { peers, friends: [{ id: "f", inParty: true }, { id: "a", inParty: false }] });
+  host.kernel.events.emit("coop:party", {});
+  assert.deepEqual(host.coopSent.filter((m) => m.type === "rtour:sync").map((m) => m.id), ["f"]);
+  host.kernel.stop();
+  const state = makeCareer();
+  const guest = bootTournaments(state, { friendParty: () => ({ id: "pair-1", host: "Bro" }) });
+  const rt = guest.kernel.services.get("ranked-tournaments");
+  const team = (id, players) => ({ id, name: id, mmr: 1000, players });
+  const sync = (activeBracket) => guest.kernel.events.emit("coop:message", { id: "pair-1", type: "rtour:sync", body: { hostNowMs: Date.now(), hostName: "Bro", slotRegs: [], activeBracket } });
+  // the guest's name in the host's career is another one: the pairing says who it is
+  sync({ slotId: "s", status: "active", round: 0, rounds: [[]], userTeamId: "t0", teams: { t0: team("t0", [{ name: "Bro", isHuman: true, isUser: true }]), th1: team("th1", [{ name: "Somebody", isHuman: true, peerId: "pair-1" }]) } });
+  assert.equal(rt.viewOf(state).bracket.userTeamId, "th1");
+  const no = rt.playRoundMatch(state, { how: "rl" });
+  assert.deepEqual([no.ok, no.error, /Bro/.test(no.message)], [false, "host", true]);
+  guest.kernel.stop();
 });
 
 test("Rare Pro/Creator fame & collab invites stay genuinely rare (not every run!) and collab acceptance pays out", () => {

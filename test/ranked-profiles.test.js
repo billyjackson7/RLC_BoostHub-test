@@ -125,3 +125,43 @@ test("ranked profiles: banners are never drawn smaller than the screen shows the
   assert.equal(zoomOf(undefined, "x"), 2);
   assert.ok(zoomOf(1, 4320) <= 4);
 });
+
+test("pictures in every other match: a name with other letters, a picture of one's own, a drawn portrait (issue 210)", (t) => {
+  const { keysOf, plainOf } = makeProfiles;
+  // as our plugin writes the names into Rocket League
+  assert.deepEqual(["Aztrø", "Kérian", "Łukasz", "Straße", "suco"].map(plainOf), ["Aztro", "Kerian", "Lukasz", "Strasse", "suco"]);
+  assert.deepEqual(keysOf("Aztrø"), ["aztr", "aztro"]);
+  assert.deepEqual(keysOf("suco"), ["suco"]);
+  const b = boot(t);
+  b.put("aztr.png", "face of Aztro");
+  b.put("zen.png", "face of Zen");
+  const p = b.make();
+  const people = [
+    { keys: keysOf("Aztrø"), png: null }, // the game has his face, under the name without the letter
+    { keys: keysOf("suco"), png: Buffer.from("own picture") }, // the game has none
+    { keys: keysOf("Zen"), png: Buffer.from("chosen") }, // chosen instead of the game's
+    { keys: keysOf("nobody"), png: null },
+  ];
+  assert.equal(p.faces(people), 3);
+  assert.equal(b.has("aztro.png"), "face of Aztro");
+  assert.equal(b.has("suco.png"), "own picture");
+  assert.equal(b.has("zen.png"), "chosen");
+  assert.equal(b.has("nobody.png"), null);
+  // the next match without them: everything as RL Career Hub had it
+  assert.equal(p.faces([]), 0);
+  assert.deepEqual(fs.readdirSync(b.dir).sort(), ["aztr.png", "zen.png"]);
+  assert.equal(b.has("zen.png"), "face of Zen");
+  // somebody else is really called like that: each keeps the own picture
+  b.put("aztro.png", "face of the other one");
+  p.faces([{ keys: keysOf("Aztrø"), png: null }, { keys: keysOf("Aztro"), png: null }]);
+  assert.equal(b.has("aztro.png"), "face of the other one");
+});
+
+test("ranked profiles: whoever has a picture chosen by the user shows it in ranked too", async (t) => {
+  const b = boot(t);
+  const p = b.make();
+  await p.wear([{ name: "suco", own: true, png: Buffer.from("own picture") }]);
+  assert.equal(b.has("suco.png"), "own picture");
+  p.restore();
+  assert.equal(b.has("suco.png"), null);
+});

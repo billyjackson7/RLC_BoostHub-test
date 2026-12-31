@@ -793,7 +793,9 @@ module.exports = function activate(ctx) {
             v.youtube.unpaid ? [L("Diesen Monat", "This month"), "+" + dollars(v.youtube.unpaid)] : null,
           ]
         : [
+            [L("Stufe", "Level"), LEVEL_NAME[v.twitch.level]],
             [L("Follower", "Followers"), compact(v.twitch.followers)],
+            [L("Mods", "Mods"), compact(v.twitch.mods)],
             [L("Abos", "Subs"), compact(v.twitch.subs)],
             [L("Streams", "Streams"), compact(v.twitch.streams)],
             [L("Verdient", "Earned"), dollars(v.twitch.earned)],
@@ -807,7 +809,7 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "shb-col" },
-          kit.card({ body: [cardHead(id, L("Dein Kanal", "Your channel")), kit.kv(rows)] }),
+          kit.card({ body: [cardHead(id, L("Dein Kanal", "Your channel")), kit.kv(rows), id === "twitch" && v.twitch.way ? h("div", { class: "shb-now" }, wayCard(v.twitch.way)) : null] }),
           id === "youtube" ? analyticsCard(v) : null,
           topCard(v, id, id === "youtube" ? L("Grösste Kanäle", "Biggest channels") : L("Grösste Streamer", "Biggest streamers"))
         )
@@ -1189,6 +1191,63 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** what runs on the stream now: the hype train, a poll, a prediction, a wish (also for the menu inside Rocket League) */
+  const LEVEL_NAME = { new: L("Neuer Kanal", "New channel"), affiliate: "Affiliate", partner: "Partner" };
+  /** what the channel still needs for the next level on Twitch */
+  function wayCard(way) {
+    const name = { followers: t("Follower", "Followers"), streams: t("Streams", "Streams"), avg: t("Zuschauer im Schnitt", "Viewers on average") };
+    return h(
+      "div",
+      { class: ["shb-go", "way"] },
+      h("div", { class: "shb-go-h" }, h("b", null, way.to === "partner" ? t("Weg zum Twitch-Partner", "On the way to Twitch Partner") : t("Weg zum Twitch-Affiliate", "On the way to Twitch Affiliate"))),
+      way.steps.map((/** @type {any} */ s) => h("div", { class: "shb-vote" }, h("span", null, name[s.id]), h("div", { class: "shb-bar" }, h("i", { style: { width: Math.round(Math.min(1, s.have / s.need) * 100) + "%" } })), h("em", null, `${compact(s.have)} / ${compact(s.need)}`))),
+      way.to === "affiliate" ? h("span", { class: "shb-dim" }, t("Dann gibt es Abos, Bits, Kanalpunkte, Umfragen und Wetten.", "That opens subs, bits, channel points, polls and predictions.")) : null
+    );
+  }
+  /** the regulars of the channel with their channel points, the richest first */
+  function peopleCard(live) {
+    const list = live.people || [];
+    if (!list.length) return null;
+    return h(
+      "div",
+      { class: ["shb-go", "people"] },
+      h("div", { class: "shb-go-h" }, h("b", null, t("Deine Stammzuschauer", "Your regulars")), list[0].points == null ? null : h("span", { class: "shb-dim" }, t("Kanalpunkte", "Channel points"))),
+      list.slice(0, 8).map((/** @type {any} */ p, /** @type {number} */ i) =>
+        h(
+          "div",
+          { class: "shb-person" },
+          h("em", null, String(i + 1)),
+          h("b", null, p.name),
+          p.badges.map((/** @type {string} */ b) => h("i", { class: ["shb-person-tag", b] }, b === "mod" ? "MOD" : b === "vip" ? "VIP" : t("Abo", "Sub"))),
+          h("span", { class: "shb-dim" }, p.right + p.wrong ? t("{r} von {n} Wetten richtig", "{r} of {n} predictions right", { r: p.right, n: p.right + p.wrong }) : ""),
+          h("strong", null, p.points == null ? "" : compact(p.points))
+        )
+      )
+    );
+  }
+  function going(live) {
+    const bar = (/** @type {number} */ part) => h("div", { class: "shb-bar" }, h("i", { style: { width: Math.round(Math.max(0, Math.min(1, part)) * 100) + "%" } }));
+    const card = (/** @type {string} */ cls, /** @type {any} */ title, /** @type {any} */ side, /** @type {any[]} */ ...rest) => h("div", { class: ["shb-go", cls] }, h("div", { class: "shb-go-h" }, h("b", null, title), side ? h("span", { class: "shb-dim" }, side) : null), rest);
+    const secs = (/** @type {any} */ n) => (n == null ? "" : `${n} s`);
+    return [
+      live.train ? card("train", t("Hype Train, Level {n}", "Hype train, level {n}", { n: live.train.level }), secs(live.train.secs), bar(live.train.part)) : null,
+      live.ask ? card("ask", live.ask.text, live.ask.secs == null ? t("bis zum Ende des Matches", "until the match ends") : secs(live.ask.secs), h("span", { class: "shb-dim" }, t("Wunsch von {n}", "Asked by {n}", { n: live.ask.who }) + (live.ask.n > 1 ? ` · ${live.ask.done}/${live.ask.n}` : ""))) : null,
+      live.poll ? card("poll", live.poll.q, `${t("{n} Stimmen", "{n} votes", { n: compact(live.poll.votes) })} · ${secs(live.poll.secs)}`, live.poll.a.map((/** @type {any} */ a) => h("div", { class: "shb-vote" }, h("span", null, a.text), bar(a.part / 100), h("em", null, a.part + "%")))) : null,
+      live.bet
+        ? card(
+            "bet",
+            t("Wette: {q}", "Prediction: {q}", { q: live.bet.text }),
+            !live.bet.open ? t("geschlossen", "locked") : live.bet.next ? t("offen bis zum nächsten Kickoff", "open until the next kickoff") : secs(live.bet.secs),
+            live.bet.sides.map((/** @type {any} */ s, /** @type {number} */ i) => h("div", { class: ["shb-vote", "side", i ? "no" : "yes"] }, h("span", null, s.text), bar(s.part / 100), h("em", null, `${s.part}% · ${s.pays}x`))),
+            h("span", { class: "shb-dim" }, t("{n} Kanalpunkte von {k} Zuschauern", "{n} channel points from {k} viewers", { n: compact(live.bet.points), k: compact(live.bet.people) }))
+          )
+        : null,
+      live.goal ? card("goal", t("Follower-Ziel", "Follower goal"), `${compact(live.goal.have)} / ${compact(live.goal.need)}`, bar((live.goal.have - live.goal.from) / Math.max(1, live.goal.need - live.goal.from))) : null,
+      live.way && live.way.to === "affiliate" ? wayCard(live.way) : null,
+      peopleCard(live),
+    ].filter(Boolean);
+  }
+
   // ---- where the chat stands in Rocket League (also for the menu inside Rocket League, RLC.creatorHub.spot)
 
   const SPOT = ctx.creatorHubSpot || (typeof require === "function" ? require("./spot") : null);
@@ -1311,14 +1370,26 @@ module.exports = function activate(ctx) {
     const chatBox = h("div", { class: "shb-chat-lines" });
     const stats = h("div", { class: "shb-stream-stats" });
     const picture = h("div", { class: "shb-stream-pic" });
+    const now = h("div", { class: "shb-going" });
 
-    // ---- the streamer writes in the chat (only with an AI of the player's own that can answer: setting "chatAi")
+    // ---- the streamer writes in the chat: the chat answers with words of its own, or with the player's AI ("chatAi")
     const foot = h("div", { class: "shb-chat-foot" });
     /** @type {any} */ let footAs = null;
+    /** the questions of a prediction are shown */
+    let betting = false;
+    const bets = (/** @type {boolean} */ on) => ((betting = on), drawFoot());
     async function write(/** @type {any} */ input) {
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
+      await send(text);
+    }
+    async function start(/** @type {string} */ what, id = "") {
+      const r = await ctx.invoke("tw.do", { what, id, since }).catch((/** @type {any} */ e) => ({ ok: false, error: e.message }));
+      if (r && r.ok && r.live && box.isConnected) ((live = r.live), addLines(r.live.chat), drawStats());
+      else if (r && !r.ok) ctx.ui.toast(r.error || t("Das hat nicht geklappt.", "That did not work."), "error");
+    }
+    async function send(/** @type {string} */ text) {
       try {
         const r = await ctx.invoke("tw.say", { text, since });
         if (r && r.ok && r.live && box.isConnected) addLines(r.live.chat);
@@ -1328,9 +1399,10 @@ module.exports = function activate(ctx) {
       }
     }
     function drawFoot() {
-      const as = (live && live.ai) || null;
-      if (as === footAs) return;
-      footAs = as;
+      const as = !live ? null : live.ai || "chat";
+      const now = `${as}:${live && live.level}:${betting}`;
+      if (now === footAs) return;
+      footAs = now;
       const had = /** @type {any} */ (foot.querySelector("input"));
       const kept = had ? had.value : "";
       const mine = !!had && had.getRootNode().activeElement === had;
@@ -1345,6 +1417,12 @@ module.exports = function activate(ctx) {
         void write(input);
       });
       foot.append(h("div", { class: "shb-chat-write" }, input, kit.button(L("Senden", "Send"), { icon: "chat", key: `${TAB}/say-send`, onClick: () => void write(input) })));
+      const quick = (live && live.quick) || [];
+      if (quick.length) foot.append(h("div", { class: "shb-quick" }, quick.map((/** @type {any} */ q) => kit.button(q.text, { small: true, key: `${TAB}/quick-${q.id}`, onClick: () => void send(q.text) })), live.level === "new" ? null : [
+        kit.button(L("Umfrage starten", "Start a poll"), { small: true, icon: "chart", key: `${TAB}/poll`, onClick: () => void start("poll") }),
+        kit.button(L("Wette starten", "Start a prediction"), { small: true, icon: "trophy", key: `${TAB}/bet`, onClick: () => bets(!betting) }),
+      ]));
+      if (betting && live.bets) foot.append(h("div", { class: "shb-quick" }, live.bets.map((/** @type {any} */ b) => kit.button(b.text, { small: true, key: `${TAB}/bet-${b.id}`, onClick: () => (bets(false), void start("bet", b.id)) }))));
       if (as === "rests") foot.append(h("span", { class: "shb-dim" }, t("Die KI antwortet gerade nicht. Der Chat schreibt wie bisher.", "The AI does not answer right now. The chat writes as before.")));
       if (mine) input.focus({ preventScroll: true });
     }
@@ -1363,6 +1441,7 @@ module.exports = function activate(ctx) {
       );
       picture.textContent = "";
       picture.append(stage(v, live, true), h("h2", { class: "shb-video-title" }, live.title));
+      now.replaceChildren(...going(live));
     }
     function addLines(lines) {
       const atBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 40;
@@ -1449,6 +1528,7 @@ module.exports = function activate(ctx) {
           { class: "shb-streamer-main" },
           picture,
           stats,
+          now,
           kit.card({
             title: L("Stream beenden", "End stream"),
             body: [
@@ -1988,6 +2068,32 @@ module.exports = function activate(ctx) {
     .shb-chat-line.sys { color: var(--rlc-text-faint); font-style: italic; font-size: 13px; }
     .shb-chat-line.k-sub, .shb-chat-line.k-follow { color: var(--rlc-gold); }
     .shb-chat-line.k-raid { color: var(--rlc-gold-2); font-weight: 700; font-style: normal; }
+    .shb-chat-line.k-sub, .shb-chat-line.k-bits, .shb-chat-line.k-hype { color: #d6c2ff; font-style: normal; font-weight: 700; }
+    .shb-chat-line.k-ask, .shb-chat-line.k-poll, .shb-chat-line.k-bet, .shb-chat-line.k-event, .shb-chat-line.k-combo { color: #ffd88a; font-style: normal; font-weight: 600; }
+    .shb-vote em { min-width: 48px; white-space: nowrap; }
+    .shb-vote.side em, .shb-go.way .shb-vote em { min-width: 96px; }
+    .shb-vote.side.yes .shb-bar i { background: #387aff; }
+    .shb-vote.side.no .shb-bar i { background: #f5009b; }
+    .shb-go.goal { border-left-color: #9146ff; }
+    .shb-go.way { border-left-color: #5fd38d; }
+    .shb-go.people { border-left-color: #6fb7ff; }
+    .shb-person { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+    .shb-person em { width: 18px; font-style: normal; opacity: .55; }
+    .shb-person b, .shb-person strong { color: var(--rlc-text, #f2f3f6); }
+    .shb-person strong { margin-left: auto; }
+    .shb-person-tag { font: 700 10px/1 var(--rlc-font, inherit); font-style: normal; padding: 3px 5px; border-radius: 4px; background: #5b3bab; color: #fff; }
+    .shb-person-tag.mod { background: #00865a; }
+    .shb-person-tag.vip { background: #c1009b; }
+    .shb-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    /* the menu in Rocket League makes every button big and in capitals: here the chat needs the room */
+    .shb-quick button { min-height: 0 !important; height: auto !important; padding: 6px 10px !important; font: 600 13px/1.25 var(--rlc-font, inherit) !important; text-transform: none !important; letter-spacing: 0 !important; }
+    .shb-going { display: grid; gap: 8px; } .shb-going:empty { display: none; }
+    .shb-go { padding: 10px 14px; border-radius: 10px; background: rgba(255,255,255,.05); border-left: 3px solid #ffd88a; display: grid; gap: 7px; }
+    .shb-go.train { border-left-color: #b18cff; background: rgba(177,140,255,.12); } .shb-go.ask { border-left-color: #5cd6c9; }
+    .shb-go b, .shb-go .shb-vote > span { color: var(--rlc-text, #f2f3f6); }
+    .shb-go-h { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    .shb-bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; } .shb-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #8a5cff, #ff8fd1); transition: width .4s; }
+    .shb-vote { display: grid; grid-template-columns: minmax(80px, 30%) 1fr auto; gap: 10px; align-items: center; } .shb-vote em { font-style: normal; font-weight: 700; text-align: right; }
     .shb-chat-line.k-live { color: var(--rlc-text); font-style: normal; font-weight: 700; }
     @media (max-width: 1100px) { .shb-streamer, .shb-livecard { grid-template-columns: 1fr; } }
 
@@ -2009,6 +2115,6 @@ module.exports = function activate(ctx) {
     },
     invoke: (/** @type {string} */ name, /** @type {any} */ data) => ctx.invoke(name, data),
     spot: { POSITIONS: SPOT.POSITIONS, MAX: SPOT.MAX, NAME: SPOT_NAME, now: spotNow, move: moveSpot, screen: spotScreen },
-    mount, live: liveNow, openY, reloadGame, toStaff, staffOff, thumb, face, meFace, newsCount, markSeen, compact, dollars, ago, clock, percent, nameColor, KIND_NAME, CHANCE, TIER_NAMES, shown: inCareer,
+    mount, live: liveNow, going, openY, reloadGame, toStaff, staffOff, thumb, face, meFace, newsCount, markSeen, compact, dollars, ago, clock, percent, nameColor, KIND_NAME, CHANCE, TIER_NAMES, shown: inCareer,
   };
 };

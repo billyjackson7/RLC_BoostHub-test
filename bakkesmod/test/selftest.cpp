@@ -59,6 +59,9 @@
 #include "freeze.h"
 #include "anim.h"
 #include "anim_gpu.h"
+#include "itemshow.h"
+#include "moves.h"
+#include "leave.h"
 
 #include <process.h>
 
@@ -2559,6 +2562,137 @@ static void testAnthem() {
 	CHECK(!ours(b, key));
 }
 
+static void testLeave() {
+	using namespace leave;
+	Want w = parse(Json::parse(R"({"cmd":"insta-leave","on":true,"match":614,"said":"hat das Match verlassen"})"));
+	CHECK(w.on && w.match == 614 && w.said == "hat das Match verlassen");
+	CHECK(!parse(Json::parse("{}")).on);
+	// not before it is decided: level in overtime, ahead in normal time
+	CHECK(decided(false, false, 3, 1) == -1 && decided(false, true, 2, 2) == -1 && decided(true, false, -1, 0) == -1);
+	CHECK(decided(true, false, 3, 1) == 0 && decided(true, false, 1, 3) == 1 && decided(false, true, 2, 3) == 1);
+	const std::vector<Bot> bots = {{1, "a", 0}, {2, "b", 1}, {3, "c", 1}, {4, "d", 1}};
+	int k = 0;
+	// whoever lost goes at once, the winner's bot after the podium
+	const std::vector<Go> list = plan(bots, 0, [&k] { return (k++ % 2) ? 0.5 : 0.1; });
+	CHECK(list.size() == 4 && list.back().id == 1 && list.back().at >= 13000 && list.back().won && list.front().at < 2600);
+	for (size_t i = 1; i < list.size(); i++) CHECK(list[i - 1].at <= list[i].at && !list[i - 1].won);
+	// some of the winners stay, every loser goes
+	const std::vector<Go> late = plan(bots, 0, [] { return 0.9; });
+	CHECK(late.size() == 3);
+	for (const Go& g : late) CHECK(g.id != 1 && g.at >= 3200 && g.at < 8000);
+	CHECK(plan(bots, -1, [] { return 0.0; }).empty() && plan({}, 1, [] { return 0.0; }).empty());
+}
+
+static void testMoves() {
+	using namespace moves;
+	Watch w;
+	Look l;
+	l.car = true, l.round = true, l.bz = 93.f;
+	std::string got;
+	int64_t t = 1000;
+	auto go = [&](int64_t ms, bool practice = false) {
+		l.now = t += ms;
+		std::string s;
+		for (const Move& m : w.look(l, practice)) s += (s.empty() ? "" : " ") + m.type;
+		return s;
+	};
+	auto touch = [&] { w.touch(t + 1); };
+	CHECK(go(0).empty() && go(30).empty());
+	// high in the air: once a flight; the third touch of the same flight is an air dribble
+	l.ground = false, l.cz = 700.f, l.gap = 150.f;
+	go(30);
+	touch();
+	CHECK(go(30) == "aerial");
+	go(200), touch();
+	CHECK(go(30).empty());
+	go(200), touch();
+	CHECK(go(30) == "air-dribble");
+	go(200), touch();
+	CHECK(go(30).empty());
+	// the flip is gone and comes back at the ball; far from it, or on the ground, it is no reset
+	l.flip = false, go(100), go(100);
+	l.flip = true;
+	CHECK(go(30) == "flip-reset");
+	l.flip = false, go(2000), l.gap = 900.f, l.flip = true;
+	CHECK(go(30).empty());
+	l.flip = false, go(100), l.ground = true, l.flip = true, l.cz = 17.f;
+	CHECK(go(30).empty());
+	// a touch on the floor that sends the ball off hard; one that only keeps it fast is none
+	l.gap = 120.f, l.vx = 200.f, go(500), touch(), go(20), l.vx = 3100.f;
+	CHECK(go(60) == "big-shot");
+	go(400), touch(), go(20);
+	CHECK(go(60).empty());
+	l.vx = 0.f, go(500);
+	// the post: at their goal and back; our own goal, the net and the wall are none
+	l.vy = 2500.f, l.by = 4980.f, l.bx = 880.f, l.bz = 200.f, go(30);
+	l.vy = -900.f;
+	CHECK(go(30) == "post");
+	go(2000), l.vy = 2500.f, l.bx = 0.f, l.bz = 640.f, go(30), l.vy = -600.f;
+	CHECK(go(30) == "post");
+	go(2000), l.vy = 2500.f, l.bx = 2600.f, l.bz = 300.f, go(30), l.vy = -900.f;
+	CHECK(go(30).empty());
+	go(2000), l.vy = -2500.f, l.by = -4980.f, l.bx = 880.f, l.bz = 200.f, go(30), l.vy = 900.f;
+	CHECK(go(30).empty());
+	l.vy = 0.f, l.by = 0.f, go(30);
+	// blown up: once, and only while the ball is in play
+	l.car = false;
+	CHECK(go(30).empty() && go(200) == "demoed" && go(200).empty());
+	l.car = true, go(30), l.round = false, go(30), l.car = false;
+	CHECK(go(30).empty() && go(400).empty());
+	l.car = true, l.round = true;
+	CHECK(go(30) == "round");
+	// free play: no rounds, nobody is blown up
+	Watch f;
+	Look p;
+	p.round = true, p.car = true, p.now = 1;
+	f.look(p, true);
+	p.car = false, p.now = 1000, f.look(p, true), p.now = 2000;
+	CHECK(f.look(p, true).empty());
+	const Json e = event({"big-shot", 111.6f}, true);
+	CHECK(e["type"].str() == "big-shot" && e["kph"].asInt() == 112 && e["practice"].asBool());
+	CHECK(!event({"post", 0.f}, false).has("practice"));
+}
+
+static void testStreamPieces() {
+	using namespace stream;
+	const auto p = pieces("what a goal :KEKW: :e_1f525:  12:30 :a b: ::");
+	CHECK(p.size() == 9);
+	CHECK(!p[0].pic && p[3].pic && p[3].text == "KEKW" && p[4].pic && p[4].text == "e_1f525");
+	CHECK(!p[5].pic && p[5].text == "12:30" && !p[6].pic && !p[7].pic && !p[8].pic);
+	CHECK(!pieces(":../x:")[0].pic && !pieces(":a.b:")[0].pic);  // never a way out of the folder
+	CHECK(pieces("").empty() && pieces("   ").empty());
+	float w = 0, h = 0;
+	const auto s = layout({40.f, 40.f, 40.f}, 30.f, 120.f, 5.f, 20.f, &w, &h);
+	CHECK(s.size() == 3 && s[0].x == 30.f && s[1].x == 75.f && s[2].x == 0.f && s[2].y == 20.f && h == 40.f && w <= 120.f);
+	const auto one = layout({500.f}, 30.f, 120.f, 5.f, 20.f, &w, &h);  // a word longer than the row stays in it
+	CHECK(one[0].y == 0.f && h == 20.f);
+	const Json g = caster::goalEvent(true, "A", "B", 100, false, 1, 0, false, true, 131);
+	CHECK(g["assisterYou"].asBool() && g["kph"].asInt() == 131);
+	CHECK(!caster::goalEvent(true, "A", "A", 100, false, 1, 0, true, true, 0).has("assisterYou"));
+}
+
+static void testItemShow() {
+	using namespace itemshow;
+	CHECK(what("goal") == What::Goal && what("trail") == What::Trail && what("wheels") == What::None && what("") == What::None);
+	CHECK(!at(What::None, 500).boost && at(What::Goal, -5).round == 0);
+	// each goes round after round
+	for (What w : {What::Goal, What::Boost, What::Trail, What::Engine, What::Anthem}) {
+		CHECK(roundMs(w) > 2000);
+		CHECK(at(w, roundMs(w) - 1).round == 0 && at(w, roundMs(w)).round == 1);
+		for (int t = 0; t < roundMs(w); t += 10) {
+			const Now n = at(w, t);
+			CHECK(n.dip >= 0.f && n.dip <= 1.f && n.throttle >= 0.f && n.throttle <= 1.f && n.bench >= 0.f && n.bench <= kBenchSpeed);
+			CHECK(n.run == (w == What::Trail));
+		}
+	}
+	CHECK(at(What::Boost, 1000).boost && !at(What::Boost, 3000).boost);
+	CHECK(at(What::Engine, 1500).bench > 800.f && at(What::Engine, 5000).bench == 0.f && at(What::Engine, 1500).move.along == 0.f);
+	// a trail: fast enough for it all the way, inside the arena (it starts at y -2700 and drives up the pitch), black while it goes back
+	CHECK(at(What::Trail, 1000).move.speed > 2200.f && at(What::Trail, 1000).dip == 0.f);
+	CHECK(at(What::Trail, 0).dip == 1.f && at(What::Trail, roundMs(What::Trail) - 1).dip == 1.f);
+	CHECK(kRunFrom > -2300.f && kRunFrom + kRunSpeed * kRunMs / 1000.f < 6500.f);
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -2658,6 +2792,10 @@ int main(int argc, char** argv) {
 	testUObj();
 	testGameMenu();
 	testTitleFx();
+	testItemShow();
+	testMoves();
+	testLeave();
+	testStreamPieces();
 	testAnthem();
 	testStill();
 	{  // the scene behind the menu: the car stands, drives off or drives in, and never slides

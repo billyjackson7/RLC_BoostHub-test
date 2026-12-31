@@ -196,8 +196,14 @@ void RLCareerCore::casterTick(int64_t now) {
 				const std::string scorer = caster::creditFor(casterScorer_[g.team], now);
 				const bool you = !scorer.empty() && casterScorer_[g.team].you;
 				const std::string assister = caster::creditFor(casterAssist_[g.team], now);
+				const bool set = !assister.empty() && casterAssist_[g.team].you;
+				// how fast it went in stands with the goal's mark for the end screen (gamemenu_game.cpp)
+				int kph = 0;
+				if (gmMarksServer_ == sw.memory_address)
+					for (const gamemenu::Mark& m : gmMarks_)
+						if (m.stat == gamemenu::Stat::Goal && m.team == g.team) kph = m.speed;
 				casterScorer_[g.team] = casterAssist_[g.team] = caster::Credit{};
-				casterSend(caster::goalEvent(g.team == mine, scorer, assister, g.left, g.ot, g.my, g.their, you));
+				casterSend(caster::goalEvent(g.team == mine, scorer, assister, g.left, g.ot, g.my, g.their, you, set, scorer.empty() ? 0 : kph));
 			}
 			if (ended) {
 				casterEnd_ = true;

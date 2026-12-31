@@ -56,6 +56,8 @@ public:
 	/** something to say, once */
 	std::string takeLog();
 	void release();
+	/** the plugin goes: released, and the thread that draws cannot take it up again */
+	void close() { closed_ = true, release(); }
 
 private:
 	bool shader();
@@ -73,6 +75,7 @@ private:
 	void *oldPs_ = nullptr, *oldSrv_ = nullptr, *oldCb_ = nullptr;
 	uint32_t tw_ = 0, th_ = 0;
 	float w_ = 0, h_ = 0;
+	bool closed_ = false;
 	bool looking_ = false, copying_ = false, noShader_ = false, said_ = false;
 	Floor copyFloor_;
 	Scale scale_, found_;

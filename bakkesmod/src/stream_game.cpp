@@ -15,10 +15,12 @@
 #include "util.h"
 
 #include "bakkesmod/wrappers/includes.h"
+#include "bakkesmod/wrappers/ImageWrapper.h"
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <filesystem>
 
 namespace rlcc {
 
@@ -40,7 +42,8 @@ void shadowText(ImDrawList* dl, ImFont* f, float px, ImVec2 p, ImU32 col, const 
 }
 
 uint32_t kindColor(const std::string& kind) {
-	if (kind == "follow" || kind == "sub") return 0xB18CFFu;
+	if (kind == "follow" || kind == "sub" || kind == "bits" || kind == "hype") return 0xB18CFFu;
+	if (kind == "ask" || kind == "poll" || kind == "bet" || kind == "event" || kind == "combo") return 0xFFD88Au;
 	if (kind == "raid") return 0xFFB35Cu;
 	if (kind == "live" || kind == "end") return 0xFF7A7Au;
 	return 0xC8CCD4u;
@@ -76,6 +79,8 @@ void RLCareerCore::handleStream(const Json& c) {
 	stream_ = p;
 	streamAt_ = now;
 	const std::string spot = std::string(notices::name(p.pos)) + (p.dx || p.dy ? " (" + std::to_string(p.dx) + ", " + std::to_string(p.dy) + ")" : "");
+	if (!was)  // pictures that were not there the last time may be there now
+		for (auto it = streamPics_.begin(); it != streamPics_.end();) it = it->second ? std::next(it) : streamPics_.erase(it);
 	if (!was) logLine("stream: live \"" + p.title + "\", the overlay shows at " + spot);
 	else if (moved) logLine("stream: the overlay moves to " + spot);
 }
@@ -142,6 +147,17 @@ void RLCareerCore::streamTick() {
 
 // ------------------------------------------------------------------ the overlay (render thread, under mx_)
 
+void* RLCareerCore::streamPic(const std::string& name) {
+	auto it = streamPics_.find(name);
+	if (it == streamPics_.end()) {
+		// (the name has letters, digits, "_" and "-" only: stream::pieces)
+		const std::filesystem::path p = box_.dir() / L"chat" / fromUtf8(name + ".png");
+		std::error_code ec;
+		it = streamPics_.emplace(name, std::filesystem::exists(p, ec) ? std::make_shared<ImageWrapper>(p, false, true) : nullptr).first;
+	}
+	return it->second ? it->second->GetImGuiTex() : nullptr;
+}
+
 void RLCareerCore::renderStream() {
 	if (!stream_.on || !streamShow_) return;
 	ImGuiIO& io = ImGui::GetIO();
@@ -181,11 +197,17 @@ void RLCareerCore::renderStream() {
 
 	// the chat: the newest lines still alive, oldest at the top
 	struct Row {
-		std::string full, name;
+		std::string name;
+		std::vector<stream::Piece> pieces;
+		std::vector<stream::Spot> spots;
+		std::vector<float> widths;
 		uint32_t col;
 		float alpha;
 		ImVec2 size;
 	};
+	const float rowH = std::round(fChat->CalcTextSizeA(pxChat, FLT_MAX, 0.f, "Ag").y);
+	const float space = std::round(fChat->CalcTextSizeA(pxChat, FLT_MAX, 0.f, " ").x);
+	const float picH = std::round(rowH * 1.18f);  // a little taller than the letters, as chats have them
 	std::vector<Row> rows;
 	if (stream_.showChat) {
 		for (auto it = stream_.lines.rbegin(); it != stream_.lines.rend() && static_cast<int>(rows.size()) < stream_.maxLines; ++it) {
@@ -194,10 +216,22 @@ void RLCareerCore::renderStream() {
 			if (a <= 0.f) continue;
 			Row r;
 			r.name = it->name;
-			r.full = it->name.empty() ? it->text : it->name + ": " + it->text;
+			r.pieces = stream::pieces(it->text);
+			for (const stream::Piece& p : r.pieces) {
+				if (p.pic) {
+					float wide = picH;
+					auto pic = streamPic(p.text) ? streamPics_.find(p.text) : streamPics_.end();
+					if (pic != streamPics_.end() && pic->second) {
+						const Vector2 sz = pic->second->GetSize();
+						if (sz.X > 0 && sz.Y > 0) wide = std::round(std::min(4.f, static_cast<float>(sz.X) / sz.Y) * picH);
+					}
+					r.widths.push_back(wide);
+				} else r.widths.push_back(fChat->CalcTextSizeA(pxChat, FLT_MAX, 0.f, p.text.c_str()).x);
+			}
+			const float nameW = r.name.empty() ? 0.f : fChat->CalcTextSizeA(pxChat, FLT_MAX, 0.f, (r.name + ": ").c_str()).x;
 			r.col = it->name.empty() ? kindColor(it->kind) : stream::nameColor(it->name);
 			r.alpha = a;
-			r.size = fChat->CalcTextSizeA(pxChat, FLT_MAX, wrap, r.full.c_str());
+			r.spots = stream::layout(r.widths, nameW, wrap, space, rowH, &r.size.x, &r.size.y);
 			rows.push_back(r);
 		}
 		std::reverse(rows.begin(), rows.end());
@@ -241,13 +275,18 @@ void RLCareerCore::renderStream() {
 		float ly = y + pad;
 		for (const Row& r : rows) {
 			const ImVec2 p(px0 + pad, ly);
-			if (r.name.empty()) {
-				shadowText(dl, fChat, pxChat, p, ui::rgb(r.col), r.full, wrap, r.alpha, o);
-			} else {
-				// the whole line in white, then the name over it in its colour (the same glyphs, so it lines up)
-				shadowText(dl, fChat, pxChat, p, ui::rgb(0xF2F3F6), r.full, wrap, r.alpha, o);
-				dl->AddText(fChat, pxChat, p, ui::rgb(r.col, r.alpha), r.name.c_str());
+			if (!r.name.empty()) {
+				shadowText(dl, fChat, pxChat, p, ui::rgb(r.col), r.name + ":", 0.f, r.alpha, o);
 				dl->AddText(fChat, pxChat, ImVec2(p.x + o * 0.6f, p.y), ui::rgb(r.col, r.alpha), r.name.c_str());
+			}
+			const ImU32 ink = r.name.empty() ? ui::rgb(r.col) : ui::rgb(0xF2F3F6);
+			for (size_t i = 0; i < r.pieces.size(); i++) {
+				const ImVec2 at2(p.x + r.spots[i].x, p.y + r.spots[i].y);
+				void* tex = r.pieces[i].pic ? streamPic(r.pieces[i].text) : nullptr;
+				if (tex) {
+					const float up = std::round((picH - rowH) * 0.5f);
+					dl->AddImage(tex, ImVec2(at2.x, at2.y - up), ImVec2(at2.x + r.widths[i], at2.y - up + picH), ImVec2(0, 0), ImVec2(1, 1), ui::rgb(0xFFFFFF, r.alpha));
+				} else if (!r.pieces[i].pic) shadowText(dl, fChat, pxChat, at2, ink, r.pieces[i].text, 0.f, r.alpha, o);
 			}
 			ly += r.size.y + rowGap;
 		}

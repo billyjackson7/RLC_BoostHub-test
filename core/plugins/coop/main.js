@@ -1041,6 +1041,8 @@ module.exports = function activate(ctx) {
     const cup = b.kind === "cup";
     const run = { id: b.match, num: M.numOf(b.match), mode: b.mode, friends, cars, seconds: b.seconds, kind: "ranked", host: hostId, cancelled: false, names: null, stage: "game", watch: null, joined: new Map(), failed: new Map(), askedJoin: false };
     friend.qRun = run;
+    // the opponents may give up, as in the host's own matches; not with somebody on their side
+    if (!friends.some((x) => Number(x.team) === 1)) ctx.events.emit("forfeits:coop", { id: b.match, mode: b.mode, players: b.bots.filter((x) => Number(x.team) === 1).map((x) => ({ name: x.player.name, rating: (Number(x.player.rating) || 70) + (Number(x.points) || 0) })) });
     if (!cup) friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
     // hosted here: our own preset on our car, as in every other match (the usual start goes around the garage)
     if (bmSvc() && typeof bmSvc().wearPreset === "function") safe("your preset", () => bmSvc().wearPreset(null));
@@ -1081,6 +1083,7 @@ module.exports = function activate(ctx) {
     if (friend.qRun !== run) return;
     if (!r.ok) {
       friend.qRun = null;
+      ctx.events.emit("forfeits:over", null);
       friend.q = null;
       log.warn(`co-op: our own ranked match ${run.id} did not start: ${r.why}`);
       report("failed", { why: r.why });
@@ -1104,6 +1107,7 @@ module.exports = function activate(ctx) {
       if (gone < 6 && left < 3) return;
       clearInterval(run.watch);
       friend.qRun = null;
+      ctx.events.emit("forfeits:over", null);
       friend.q = null;
       bmSend({ cmd: "coop", action: "stop", match: run.num });
       for (const f of friends) if (link) safe("match link", () => link.forget(f.link));
@@ -1379,6 +1383,7 @@ module.exports = function activate(ctx) {
       runOwnMatch(id, b).catch((e) => {
         log.error("co-op: own ranked match:", e);
         friend.qRun = null;
+        ctx.events.emit("forfeits:over", null);
         tell(id, "q:run", { match: b.match, kind: "failed", why: "error" });
       });
     } else if (type === "q:go") {
@@ -1933,6 +1938,9 @@ module.exports = function activate(ctx) {
     bmSend({ cmd: "bot-names", match: run.num, mine: named(0), theirs: named(1) });
     if (run.blueName && run.orangeName) bmSend({ cmd: "team-names", blue: run.blueName, orange: run.orangeName });
     coopMenu(run.mode, true, run.kind, run.label, run, true);
+    // the bots leave once a ranked match is decided; in any other match with friends they stay (the last one's wish goes)
+    const rk = ctx.services.has("ranked") ? safe("ranked", () => ctx.services.get("ranked"), null) : null;
+    if (rk && typeof rk.leaves === "function") safe("leaving", () => rk.leaves(run.num, (run.kind || "ranked") === "ranked"));
     // our own car: the preset from the garage (after freshPlugin: a plugin put in anew has forgotten it)
     const cars = bmSvc();
     if (cars && typeof cars.wearPreset === "function") safe("your preset", () => cars.wearPreset(m.fixture));
@@ -2181,6 +2189,16 @@ module.exports = function activate(ctx) {
   require("./career-guard").guard({ ctx, log });
 
   // ---- the host's side: the career's matches together (career-play.js)
+  const hostFriends = () =>
+    [...host.members]
+      .map((id) => {
+        const e = entryById(id);
+        if (!e) return null;
+        const l = lineOf(id);
+        const caps = (peerOf(e) || {}).caps || [];
+        return { id, entry: e, pid: pidHere(e), name: peerName(e), online: !!(l && l.ch.online), game: (host.game.get(id) || {}).state || "off", gameWhy: (host.game.get(id) || {}).why || "", canCareer: caps.includes("career-match"), direct: !!(link && link.linked(id.slice(0, 12))) };
+      })
+      .filter(Boolean);
   const careerPlay = require("./career-play").makeCareerPlay({
     ctx,
     log,
@@ -2190,16 +2208,7 @@ module.exports = function activate(ctx) {
     userOf,
     playerOf,
     /** the party's friends: each with their player in this career, online, their game */
-    partyFriends: () =>
-      [...host.members]
-        .map((id) => {
-          const e = entryById(id);
-          if (!e) return null;
-          const l = lineOf(id);
-          const caps = (peerOf(e) || {}).caps || [];
-          return { id, entry: e, pid: pidHere(e), name: peerName(e), online: !!(l && l.ch.online), game: (host.game.get(id) || {}).state || "off", gameWhy: (host.game.get(id) || {}).why || "", canCareer: caps.includes("career-match"), direct: !!(link && link.linked(id.slice(0, 12))) };
-        })
-        .filter(Boolean),
+    partyFriends: () => hostFriends(),
     tell,
     startMatch: (m) => startMatch(m),
     cancelMatch: (id) => cancelHosted(id),
@@ -2214,6 +2223,32 @@ module.exports = function activate(ctx) {
     },
   });
 
+  // ---- a private match with friends, for fun (private.js)
+  const priv = require("./private").makePrivate({
+    ctx,
+    log,
+    safe,
+    state,
+    isCareer,
+    partyFriends: () => hostFriends(),
+    guest: () => !!friend.party,
+    busy: () => !!host.match || !!friend.match || careerPlay.running() != null,
+    tell,
+    startMatch: (m) => startMatch(m),
+    cancelMatch: (id) => cancelHosted(id),
+    setPhase: (ph) => {
+      if (P.PHASES.includes(ph)) host.phase = ph;
+      partyToAll();
+    },
+    whoIs: (id) => pubOf(entryById(id)),
+    data,
+    save,
+    changed: () => pushView(),
+  });
+  ctx.actions.register("privateStart", (q) => priv.start(q));
+  ctx.actions.register("privateAgain", () => priv.again());
+  ctx.actions.register("privateStop", () => priv.stop(), { duringMatch: true });
+
   /** the host's screens while a match together starts: whom it waits for, and not waiting any longer */
   ctx.actions.register("matchWait", () => careerPlay.waiting(), { duringMatch: true });
   ctx.actions.register("playWithout", () => ({ ok: careerPlay.goOn() }), { duringMatch: true });
@@ -2227,6 +2262,7 @@ module.exports = function activate(ctx) {
         const res = M.readResult(ev, own.names);
         clearInterval(own.watch);
         friend.qRun = null;
+        ctx.events.emit("forfeits:over", null);
         if (friend.q && friend.q.host === own.host) friend.q.phase = "playing";
         bmSend({ cmd: "coop", action: "stop", match: own.num });
         log.info(`co-op: our own ranked match ${own.id} ended ${res.score[0]}-${res.score[1]}: to the host to count`);
@@ -2584,6 +2620,8 @@ module.exports = function activate(ctx) {
       myName: d.name || "",
       // host: the party as it is now (for the party list beside the friends)
       hostParty: cid ? { kind: host.kind, phase: host.phase, size: host.members.size, max: host.members.size && host.kind !== "career" ? 2 : CAREER_PARTY, together: setting("careerTogether") !== false, careerMatch: careerPlay.running() } : null,
+      /** the private match: what runs, the last one, and the book with every friend in the party */
+      priv: cid ? { ...priv.view(), book: Object.fromEntries([...host.members].map((id) => [id, priv.view().book(id)])) } : null,
       inCareer: !!cid,
       manager: !!cid && s.mode !== "player",
       careerName: cid ? careerName(s) : "",

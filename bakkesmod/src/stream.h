@@ -45,7 +45,7 @@ struct Profile {
 };
 
 constexpr int kMaxLines = 30;
-constexpr int kTextMax = 160;  // bytes of a chat line the plugin keeps (cut at a whole character)
+constexpr int kTextMax = 280;  // bytes of a chat line the plugin keeps (cut at a whole character)
 
 /** does the overlay show here? `match`: in a match of the hub's (offline, or a co-op match joined as a friend, which
  *  Rocket League calls online); `practice`: in free play or training. Any other online match: neither */
@@ -72,6 +72,21 @@ float lineAlpha(int64_t ageMs, int lifeSeconds);
 
 /** a UTF-8 text cut to at most `maxBytes`, never inside a character ("…" appended when cut) */
 std::string cut(const std::string& utf8, size_t maxBytes);
+
+/** a piece of a chat line: a word, or the picture of an emote or an emoji (":KEKW:", ":e_1f525:": its file in the
+ *  folder "chat" of our data). A name is letters, digits, "_" and "-" only; anything else between colons is a word */
+struct Piece {
+	std::string text;      // the word, or the picture's name
+	bool pic = false;
+};
+std::vector<Piece> pieces(const std::string& text);
+
+/** where each piece of a line goes: rows of `wrap` wide, the first starts after the name (`from`) */
+struct Spot {
+	float x = 0, y = 0;
+};
+/** widths: of the pieces; space: between two. Returns the places, and the size of the whole in w and h */
+std::vector<Spot> layout(const std::vector<float>& widths, float from, float wrap, float space, float row, float* w, float* h);
 
 /** the score of the hub's match as the user sees it: their own team first */
 struct Score {

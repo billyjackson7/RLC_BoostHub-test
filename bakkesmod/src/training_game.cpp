@@ -46,9 +46,11 @@ std::string clock(int64_t ms) {
 
 void RLCareerCore::trainingLoad() {
 	gameWrapper->HookEventWithCallerPost<CarWrapper>("Function TAGame.Car_TA.OnHitBall", [this](CarWrapper car, void*, std::string) {
-		if (unloading_ || car.IsNull() || !gameWrapper->IsInFreeplay()) return;
+		if (unloading_ || car.IsNull()) return;
 		CarWrapper mine = gameWrapper->GetLocalCar();
 		if (mine.IsNull() || mine.memory_address != car.memory_address) return;
+		movesTouch();  // (the stream's chat: also in the hub's matches)
+		if (!gameWrapper->IsInFreeplay()) return;
 		const int64_t now = nowMs();
 		if (now - fpLastTouch_.load() < kTouchGapMs) return;
 		fpLastTouch_ = now;

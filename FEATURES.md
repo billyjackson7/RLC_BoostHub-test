@@ -209,6 +209,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Match found with a countdown; the first kickoff waits until you're ready.
   - Opponents can forfeit, in teams by vote; so can you (pause menu, when behind). A match that ends without a result is noticed once you are back in the menu.
   - Or a quick sim instead of playing.
+- 🛠️ **Private matches with friends, just for fun:** 1v1 to 3v3, against each other or together, with bots and mutators if you like. Nothing counts, only your record against each other stays.
+- 🛠️ **Everybody leaves right after a ranked match,** as online: whoever lost at once, some winners after the podium. Can be switched off.
 - 🛠️ **Co-op: ranked with a real friend.** Send a code once (Social panel → Co-op); your friend becomes a player of your team and you see each other online. Invite them in Ranked → Play, they join with one click, you search together, your game hosts the match, your friend joins it directly, your PC brings the bots, and the MMR counts for both. No server: the hubs find each other through public relays (sealed data only), the game runs from PC to PC.
 - ✅ **A living ranked world.** Every player in the database has their own 1v1, 2v2 and 3v3 MMR. You run into the same players again, and they keep their MMR.
   - Every pro plays all three modes; their 1v1 strength comes from real data (a pasted 1v1 leaderboard, 1v1 titles and series), otherwise their rating.
@@ -297,6 +299,9 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Analytics on the channel page: views per video, average view duration, click rate, subscribers gained, the best video.
 - 🛠️ **Twitch streams.** Go live for your next matches: a streamer view with a chat that reacts to what happens (a 0:10 brings "L" and "push yourself"); viewers, follows, subs and raids; a LIVE badge in the hub and a red LIVE ring on your avatar on every screen; monthly sub and ad payouts.
   - the chat follows the match: the opponent and their best-known player before kickoff, every goal with the score (opener, equaliser, new lead, lost lead, big lead or deficit, comeback), overtime and its winner, shutouts, where a series stands, and after a match in Rocket League the MVP, a hat trick or a lot of saves;
+  - 🛠️ **the chat sees what you do** (0.8.0): your goals, assists, saves, demolitions, aerials, flip resets, hard shots and the post, free play, drops, cars and titles; emotes and emojis are pictures in Rocket League;
+  - 🛠️ **the channel grows as on Twitch** (0.8.0): new, Affiliate (50 followers, 3 streams), Partner (12 streams with 75 viewers on average); subs, bits, channel points, polls and predictions open with Affiliate, mods come with the followers;
+  - 🛠️ **predictions and channel points** (0.8.0): yes or no on the match, started by a mod or by you, paid by the odds; regulars save up, go broke or buy a VIP badge; wishes that Rocket League checks, gifted subs, bits, a hype train, polls;
   - regulars come back stream after stream, each in their own style: the hype guy, the backseater, the troll, the lurker who hardly writes, the mod; mod, VIP and sub badges, coloured names like on Twitch;
   - pros and creators of the scene drop by now and then with a verified badge, more often with more viewers and a bigger name (setting: never, rarely, normal, often);
   - no line comes twice in a stream; in Rocket League the badges show as [Verified], [Mod], [VIP], [Sub] in front of the name (can be switched off);
@@ -422,6 +427,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - 🛠️ **What your team drives:** one of your presets for each team mate, or one for the whole team.
   - 🛠️ **With friends** everybody sees everybody's car and decals: they travel between the hubs before the match.
 - 🛠️ **Drops.** Only with an inventory of your own: weekly goals, won series, tournament places and ranked seasons played in Rocket League give drops, six grades from Uncommon to Black Market. What can be in one and every chance in per cent stands there before you open it. The item is on your car at the end, what you already own turns into career money. Two a week can be bought for career money. Nothing expires; a switch turns it off. They open like the old crates: the items run past, slow down and stop on yours, and the rarer it is, the bigger the show.
+- 🛠️ **Items in motion.** In the shop and the garage inside Rocket League: goal explosions go off in the goal, the boost burns, the trail drives past with the camera beside it, engines rev, anthems play. Can be switched off.
 - 🛠️ **Item shop and an inventory of your own.** Choose it for a career (start or settings, off by default): you start with a few items and buy the rest with career money. Featured items for three days, new ones every day, each on your own car before you buy.
 - ✅ **Play as a pro** 👤. Start the player career as a real pro of your club.
 - ✅ **New scoreboard.** Esports Pro, Minimal Broadcast or Cyber Tournament at the top of the match, with the career's teams, logos, colours, series and competition; "Automatic" picks by competition. Drawn over Rocket League's own (BakkesMod plugin).
@@ -435,7 +441,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 🛠️ **Rumble in ranked.** 3v3 with its own MMR and ranks, bots that use their power-ups.
 - 🛠️ **Well-rehearsed teams.** ChadGPT 3v3 by Cosmic Skye plays strong opponents as one mind. Fetched on wish, off by default.
 - 🛠️ **Living transfer market.** Other clubs rebuild and spend, new organisations come in. On in new careers.
-- 🛠️ **Formats of the big events.** Opens, Majors, LCQ, Worlds and EWC with your own format, playoffs, series lengths, number of teams and places per region.
+- 🛠️ **Formats of the big events.** Opens, Majors, LCQ, Worlds and EWC with your own format, playoffs, series lengths, number of teams and places per region. Majors are the ones of the real RLCS 2026 from the start (four groups of four, then playoffs with twelve teams), and every running event says whom you can meet next.
+- 🛠️ **Major host cities.** 92 cities in all seven regions, other ones every season and in every career. One Major per region and year, three years of rest for a city, and strong regions host more often.
 - 🛠️ **Analysis.** Your matches in numbers and charts, and a talk about them with the assistant coach.
 - 🛠️ **Staff contracts and loans.** Candidates, contracts and experience for staff; loans for the whole squad.
 - 🛠️ **Forfeits in every match.** The same in career series, tournaments, showmatches and Kick Off: weak and shaky players give up sooner, pros rarely, everybody at 10:0. The game ends with its score and counts as normal. Both sides can be switched off.
