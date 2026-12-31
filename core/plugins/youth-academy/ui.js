@@ -267,9 +267,7 @@ module.exports = function activate(ctx) {
       // academy specialisations
       v.specUnlocked
         ? (() => {
-            const specList = Array.isArray(v.specs)
-              ? v.specs
-              : Object.entries(v.ACADEMY_SPECS || {}).map(([id, spec]) => ({ id, ...spec }));
+            const specList = (Array.isArray(v.specs) ? v.specs : Object.entries(v.ACADEMY_SPECS || {}).map(([id, spec]) => ({ id, ...spec }))).filter((spec) => spec.id !== "residence");
             const specById = (id) => specList.find((x) => x.id === id) || null;
             const specPrice = (id, rank) => {
               const s = specById(id);

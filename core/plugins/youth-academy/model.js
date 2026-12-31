@@ -66,11 +66,6 @@ const ACADEMY_SPECS = {
     prices: [1500000, 2500000],
     retryChance: [0.25, 0.5],
   },
-  residence: {
-    name: L("Residenz", "Residence"),
-    prices: [3000000, 5000000],
-    places: [2, 5],
-  },
   open_trials: {
     name: L("Offene Deutungen", "Open Trials"),
     prices: [500000, 1000000],
@@ -199,7 +194,44 @@ const YOUTH_COACH_MINIMUM_AMOUNT_HUNDREDTHS = 5;
 /** engineer discounts by tier */
 const ENGINEER_DISCOUNTS = { bad: 0.15, mid: 0.25, best: 0.40 };
 
-const STYLE_IDS = ["bruiser", "relentless", "tiki_taka", "anticipate", "technical", "trickster"];
+// Phase C: Youth coach age-dependent growth and Teaching attribute scaling
+const YOUTH_COACH_MINIMUM_CHANCE_PERCENT = 5;
+
+/** attribute anchor for each tier (shared with staff/roles.js) */
+function attributeAnchorForTier(tier) {
+  const bands = { 1: 3, 2: 9, 3: 15 };
+  return bands[tier] || 10;
+}
+
+/** Youth coach growth by tier and age */
+function youthCoachGrowthForAge(tier, age) {
+  const tierGrowth = YOUTH_COACH_WEEKLY_GROWTH[tier];
+  if (!tierGrowth) return null;
+  const numericAge = Number(age);
+  const ageSteps = Number.isFinite(numericAge)
+    ? Math.max(0, Math.floor((numericAge - YOUTH_COACH_AGE_BASE) / YOUTH_COACH_AGE_BAND_YEARS))
+    : 0;
+  return {
+    chance: Math.max(
+      YOUTH_COACH_MINIMUM_CHANCE_PERCENT,
+      tierGrowth.chancePercent - ageSteps * YOUTH_COACH_AGE_REDUCTION
+    ) / 100,
+    amount: Math.max(
+      YOUTH_COACH_MINIMUM_AMOUNT_HUNDREDTHS,
+      tierGrowth.amountHundredths - ageSteps * YOUTH_COACH_AGE_REDUCTION
+    ) / 100
+  };
+}
+
+/** Teaching attribute multiplier for youth coach */
+function youthCoachTeachingMultiplier(teachingAttr) {
+  const anchor = attributeAnchorForTier(1); // base anchor, will be overridden by tier
+  if (!Number.isFinite(Number(teachingAttr))) return 1;
+  // Each point above anchor = +3% effect (matching staff system)
+  return 1 + (Number(teachingAttr) - anchor) * 0.03;
+}
+
+const STYLE_IDDS = ["bruiser", "relentless", "tiki_taka", "anticipate", "technical", "trickster"];
 const STYLE_NAMES = {
   bruiser: "Bruiser",
   relentless: "Relentless",
@@ -294,6 +326,11 @@ function attributeAnchorForTier(tier) {
   return bands[tier] || 10;
 }
 
+/** returns active spec {id, rank} or null */
+function specOf(d) {
+  return d.spec && ACADEMY_SPECS[d.spec] ? { id: d.spec, rank: Number(d.specRank) || 1 } : null;
+}
+
 /** one potential: a bell curve (sum of four randoms), squeezed at the top, capped */
 function rollPotential(rand, o) {
   const z = (rand() + rand() + rand() + rand() - 2) / Math.sqrt(4 / 12);
@@ -344,6 +381,23 @@ function makeProspects(rand, o) {
 /** close to the potential a success brings less: full gain from 10 points room, half at none */
 const roomFactor = (room) => 0.5 + 0.5 * Math.min(1, Math.max(0, Number(room) || 0) / 10);
 
+/** spec bonus helper: returns numeric value for a spec key at current rank */
+function specBonus(spec, key) {
+  const normalized = spec && Object.prototype.hasOwnProperty.call(ACADEMY_SPECS, spec.id)
+    ? { id: spec.id, rank: Number(spec.rank) === 2 ? 2 : 1 }
+    : null;
+  const values = normalized && ACADEMY_SPECS[normalized.id][key];
+  return Array.isArray(values) ? Number(values[normalized.rank - 1]) || 0 : 0;
+}
+
+/** development roll with retry chance (Second Chance Programme) */
+function developmentRollSucceeds(random, chance, retryChance) {
+  if (random() < chance) return true;
+  if (retryChance <= 0) return false;
+  if (retryChance < 1 && random() >= retryChance) return false;
+  return random() < chance;
+}
+
 /** weekly chance in the academy: the level's chance, the youth coach adds his share of it (+10 % = × 1.1) */
 function academyChance(level, coachBonus) {
   const lv = LEVELS[clamp(Number(level) || 1, 1, MAX_LEVEL) - 1];
@@ -362,22 +416,42 @@ function step(p, gain) {
 
 /**
  * One week in the academy for one prospect. Changes `p.rating` and returns the gain.
- * @param {{ rating: number, potential: number }} p
+ * @param {{ rating: number, potential: number, age: number }} p
  * @param {number} level 1..10
  * @param {number} coachBonus the youth coach's academy bonus (0.1 = +10 % chance)
  * @param {number} mult growth setting
  * @param {() => number} rand
+ * @param {object} spec active specialisation {id, rank} or null
+ * @param {number} teachingMultiplier youth coach Teaching attribute multiplier
  */
-function growWeek(p, level, coachBonus, mult, rand) {
+function growWeek(p, level, coachBonus, mult, rand, spec, teachingMultiplier) {
   const lv = LEVELS[clamp(Number(level) || 1, 1, MAX_LEVEL) - 1];
-  if (p.potential - p.rating <= 0 || rand() >= academyChance(level, coachBonus)) return 0;
-  return step(p, lv.gain * mult);
+  if (p.potential - p.rating <= 0) return 0;
+  
+  // Age-dependent coach growth
+  const coachGrowth = youthCoachGrowthForAge(coachBonus, p.age);
+  const academyChancePercent = lv.chance * 100 + (specBonus(spec, "chancePercentPoints") || 0);
+  const coachChancePercent = coachGrowth ? coachGrowth.chance * 100 * (teachingMultiplier || 1) : 0;
+  const totalChance = Math.min(0.95, (academyChancePercent + coachChancePercent) / 100);
+  
+  const retryChance = specBonus(spec, "retryChance") || 0;
+  if (!developmentRollSucceeds(rand, totalChance, retryChance)) return 0;
+  
+  const amount = (lv.gain * mult) + (coachGrowth ? coachGrowth.amount : 0) + (specBonus(spec, "amountHundredths") || 0) / 100;
+  return step(p, amount);
 }
 
 /** expected weekly gain in the academy (room = the estimated room to the potential) */
-function expectedAcademyWeek(level, coachBonus, mult, room = 10) {
+function expectedAcademyWeek(level, coachBonus, mult, room = 10, spec, teachingMultiplier) {
   const lv = LEVELS[clamp(Number(level) || 1, 1, MAX_LEVEL) - 1];
-  return Math.min(Math.max(0, room), academyChance(level, coachBonus) * lv.gain * mult * roomFactor(room));
+  const coachGrowth = youthCoachGrowthForAge(coachBonus, 16); // assume age 16 for estimate
+  const academyChancePercent = lv.chance * 100 + (specBonus(spec, "chancePercentPoints") || 0);
+  const coachChancePercent = coachGrowth ? coachGrowth.chance * 100 * (teachingMultiplier || 1) : 0;
+  const totalChance = Math.min(0.95, (academyChancePercent + coachChancePercent) / 100);
+  const retryChance = specBonus(spec, "retryChance") || 0;
+  const effectiveChance = totalChance + (1 - totalChance) * totalChance * retryChance;
+  const amount = lv.gain * mult + (coachGrowth ? coachGrowth.amount : 0) + (specBonus(spec, "amountHundredths") || 0) / 100;
+  return Math.min(Math.max(0, room), effectiveChance * amount * roomFactor(room));
 }
 
 /**
@@ -564,4 +638,9 @@ module.exports = {
   intakeDates, searchPlan,
   migrateV1, migrateV2,
   priceOf,
+  specBonus,
+  youthCoachGrowthForAge,
+  youthCoachTeachingMultiplier,
+  developmentRollSucceeds,
+  specOf,
 };
