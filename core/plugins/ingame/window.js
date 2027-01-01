@@ -6,7 +6,7 @@
  * calls as the menu inside Rocket League (main.js), so a page does not have to know where it stands:
  *
  *   shot, car, item  no camera and no car here: the page draws its own background (ui/backdrop.js)
- *   free             Rocket League to the front while a match is searched; the search goes on in both
+ *   free             free play while a match is searched: Rocket League opens it and comes to the front (plugin "ranked")
  *   rocketLeague     the same, for Rocket League's own settings
  *   rumble           the page shakes the controller itself (ui/pad.js)
  *   quit             only the hub ends; Rocket League is a window of the player's
@@ -53,7 +53,15 @@ module.exports = function inWindow(ctx, host, o) {
   ctx.actions.register("item", () => true, both);
   ctx.actions.register("rumble", () => false, both);
   ctx.actions.register("rocketLeague", (/** @type {any} */ p) => (p && p.close ? { ok: true } : front("asked for in the window")), both);
-  ctx.actions.register("free", async (/** @type {any} */ p) => (p && p.on ? { ...(await front("free play while a match is searched")), window: true } : true), both);
+  ctx.actions.register("free", async (/** @type {any} */ p) => {
+    if (!p || !p.on) return true;
+    const r = /** @type {any} */ (await front("free play while a match is searched"));
+    // (not waited for: a closed game takes its time, and the ranked page says when it did not work. A friend's match is the
+    // host's: there Rocket League only comes to the front)
+    const ranked = r.ok && service("ranked");
+    if (ranked && typeof ranked.drive === "function") ranked.drive();
+    return { ...r, window: true };
+  }, both);
   // (training's free play starts through the training plugin here, which opens Rocket League and the arena that is picked:
   // only whether it can)
   ctx.actions.register("drive", () => (missing() ? { ok: false, why: missing(), window: true } : { ok: true, window: true }), both);

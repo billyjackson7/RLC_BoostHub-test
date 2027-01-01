@@ -19,7 +19,8 @@ module.exports = function roadToPro(ctx) {
   const TITLE = { de: "Road to Pro", en: "Road to Pro" };
   const rename = () => {
     const pro = Boolean(road.scene()?.pro?.active);
-    Object.assign(TITLE, pro ? { de: "Pro-Karriere", en: "Pro Career" } : { de: "Road to Pro", en: "Road to Pro" });
+    // (only a creator: what is left of the road is the cups and 6Mans, for fun)
+    Object.assign(TITLE, road.view?.creatorOnly ? { de: "Cups & 6Mans", en: "Cups & 6Mans" } : pro ? { de: "Pro-Karriere", en: "Pro Career" } : { de: "Road to Pro", en: "Road to Pro" });
     road.proScreen(true);
   };
   ctx.ui.addSection({ id: SECTION, title: TITLE, icon: "target", order: 12, visible: shown });
@@ -38,7 +39,9 @@ module.exports = function roadToPro(ctx) {
         const asks = def.id === TAB.discord ? null : road.duoAsks();
         if (asks) el.append(asks);
         draw(el, api);
-        return road.settle();
+        const back = road.settle();
+        // (the Discord's chat goes on only while its page is there)
+        return def.id === TAB.discord ? () => (road.live.leave(), back()) : back;
       },
     });
 
@@ -149,7 +152,12 @@ module.exports = function roadToPro(ctx) {
     const live = road.scene()?.liveSixMans;
     if (live) road.openSixOverlay("loading", { lobby: live, rank: live.rank });
   };
-  for (const ev of ["sceneDay", "invite", "offer", "signed", "proDone"]) ctx.on(ev, () => loadView().then(() => (rename(), refresh())));
+  for (const ev of ["sceneDay", "invite", "trial", "offer", "signed", "proDone", "lft"])
+    ctx.on(ev, () => {
+      // with a club the game's contract, manager and transfer pages are open again: its window needs the new state at once
+      if (ev === "signed" && ctx.game && typeof ctx.game.refresh === "function") Promise.resolve(ctx.game.refresh()).catch(() => {});
+      return loadView().then(() => (rename(), refresh()));
+    });
   ctx.on("roadMatchGame", (p) => {
     if (!p) return;
     if (p.fixtureId != null) {
@@ -186,6 +194,7 @@ module.exports = function roadToPro(ctx) {
     loadView().then(refresh);
   });
   ctx.events.on("game:career-loaded", () => {
+    road.live.forget();
     road.clearPhotos();
     roadFixtures.clear();
     road.closeSixOverlay();

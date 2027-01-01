@@ -16,6 +16,7 @@ It ends by itself: RLBotServer hangs up on it when the next match starts or the 
 
     spec (JSON, written by ../watch.js; removed once read):
       {"v": 1, "chat", "quick", "quickTilt", "timeline", "log": as in bots_relay.py, "port": RLBotServer's or null,
+       "gameBots": true when Rocket League's own bots play for the career's players (ranked, the lower ranks),
        "marked": name of the opponent ranked has marked, the only one who may be the match's troll (as with the relays)}
 """
 
@@ -36,19 +37,25 @@ CONNECT_S = 20.0
 OFF = {"noBump": False, "yieldBall": False, "boostDiscipline": False, "passHelp": False, "teamwork": False}
 
 
-def bots_of(config, flat):
+def bots_of(config, flat, game_bots=False):
     """The cars RLBot starts a program for, from the match's configuration: (their player ids, their (name, team)). Not
-    Rocket League's own bots: those have never talked."""
+    Rocket League's own bots, unless they play for the career's players (`game_bots`)."""
+    kinds = (flat.CustomBot, flat.PsyonixBot) if game_bots else flat.CustomBot
     ids, names = set(), set()
     for p in config.player_configurations:
-        if isinstance(p.variety, flat.CustomBot):
+        if isinstance(p.variety, kinds):
             ids.add(p.player_id)
             names.add((p.variety.name, p.team))
     return ids, names
 
 
-def cars_of(packet, ids, names):
-    """The indices of those cars in a game state. RLBot numbers a second bot of the same name: "zen (2)"."""
+def cars_of(packet, ids, names, game_bots=False):
+    """The indices of those cars in a game state. RLBot numbers a second bot of the same name: "zen (2)". Rocket League's own
+    bots (`game_bots`) are not marked as bots there and have other numbers than in the match's configuration (seen in a
+    live match): only their name and team tell, and that a person's number is 0."""
+    if game_bots:
+        return {i for i, p in enumerate(packet.players) if (p.is_bot or p.player_id != 0) and any(
+            p.team == team and (p.name == name or p.name.startswith(name + " (")) for name, team in names)}
     by_id = {i for i, p in enumerate(packet.players) if p.is_bot and p.player_id in ids}
     if by_id:
         return by_id
@@ -64,6 +71,7 @@ class Watcher:
                               "perf": {"label": "original bots, watched"}}, flat)
         self.brain.rate.most = 0  # how fast a bot answers is not seen from here
         self.marked = spec.get("marked")
+        self.game_bots = bool(spec.get("gameBots"))
         self.ids, self.names = set(), set()
         self.players = None       # who was in the last game state looked at: (player id, name) of everybody
 
@@ -86,7 +94,7 @@ class Watcher:
         if isinstance(msg, f.DisconnectSignal):
             return False
         if isinstance(msg, f.MatchConfiguration):
-            self.ids, self.names = bots_of(msg, f)
+            self.ids, self.names = bots_of(msg, f, self.game_bots)
         elif isinstance(msg, f.FieldInfo):
             self.brain.server_message(body, kind)
         return True
@@ -96,7 +104,8 @@ class Watcher:
         if players == self.players:
             return
         self.players = players     # somebody came or went: the cars may have other numbers now
-        own = cars_of(packet, self.ids, self.names)
+        own = cars_of(packet, self.ids, self.names, self.game_bots)
+        self.brain.game_bots = own if self.game_bots else set()
         if own != self.brain.own:
             self.brain.own = own
             for i in own:

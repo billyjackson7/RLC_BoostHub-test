@@ -200,13 +200,24 @@ function nextPlayer(state) {
 
 const ratingOf = (state, id) => (state.players.find((p) => p.id === id) || { rating: 0 }).rating;
 
+/** somebody on record as strong as he is in the user's world: "ten better than he was" goes for every season (start.js) */
+function shifted(state, r) {
+  const by = ((state.historical || {}).shift || {})[r.key];
+  if (!by) return r;
+  const rating = clamp(r.rating + by, 40, 99);
+  return { ...r, rating, potential: clamp(Math.max(r.potential + by, rating), rating, 99) };
+}
+
 /** bring somebody to what the records say; what he became in this career counts a third of the way (yours: half) */
 function setPerson(p, r, state, game, fresh, own) {
+  const real = r;
+  r = shifted(state, r);
+  if (fresh && r !== real) p.rating = p.ratingExact = r.rating;
   if (!fresh) {
     const change = r.rating - (p.historyBaseline || p.rating);
     const now = p.ratingExact || p.rating;
     const grown = now - (p.historyBaseline || now);
-    p.ratingExact = clamp(own ? now + change * 0.5 : r.rating + clamp(grown * 0.35, -4, 4), 40, 97);
+    p.ratingExact = clamp(own ? now + change * 0.5 : r.rating + clamp(grown * 0.35, -4, 4), 40, Math.max(97, r.rating));
     p.rating = Math.round(p.ratingExact);
     if (!p.historyName || p.name === p.historyName) p.name = r.name;
   }
@@ -274,4 +285,4 @@ function remember(state, p, from, to) {
   h.moved.to[p.historyKey] = to.id;
 }
 
-module.exports = { apply, replacement, remember, lineupFrom, REGION, REGION_ORDER, newClub, setPerson, nextPlayer };
+module.exports = { apply, replacement, remember, lineupFrom, REGION, REGION_ORDER, newClub, setPerson, shifted, nextPlayer };

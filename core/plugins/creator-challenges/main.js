@@ -288,7 +288,9 @@ module.exports = function activate(/** @type {any} */ ctx) {
     const g = (fx.games || [])[0] || {};
     const line = (g.homeLines || []).find((/** @type {any} */ l) => l && l.id === s.userPlayerId);
     const won = (Number(g.homeGoals) || 0) > (Number(g.awayGoals) || 0);
-    if (d && d.offer && d.offer.id === fx.rlcChallenge.offer) finish(s, d, M.metricsOf({ won, line, report: seen && seen.report, demos: seen && ctx.rl.running ? seen.demos : null }), "rl", g);
+    const counts = !!(d && d.offer && d.offer.id === fx.rlcChallenge.offer);
+    if (counts) finish(s, d, M.metricsOf({ won, line, report: seen && seen.report, demos: seen && ctx.rl.running ? seen.demos : null }), "rl", g);
+    if (counts) ctx.events.emit("match:played", { state: s, fixture: fx });
     take(s, fx.id);
     stop();
     safe("save", () => ctx.game.save(), null);

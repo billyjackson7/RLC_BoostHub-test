@@ -6,6 +6,9 @@
  * unless its setting says to keep playing, and when switched off. On the start screens a speaker top right opens a
  * small card: the track, back · play/pause · next and the volume. In the career the quick navigation (hold L2) has
  * the same controls at its foot, and its chip in the top bar shows moving bars while a track plays.
+ *
+ * Two tabs over the controls: Spotify or the own files. With Spotify nothing plays here: the buttons go to the player's
+ * Spotify app (main.js, spotify/remote.js), which also keeps the choice for matches.
  */
 module.exports = function activate(ctx) {
   const ui = ctx.ui;
@@ -46,6 +49,59 @@ module.exports = function activate(ctx) {
     }
     return Math.max(0, Math.min(1, stored / 100));
   };
+  // ---------------------------------------------------------------- Spotify or the own files
+
+  /** a choice just made here, until the stored setting reaches the window */
+  const fresh = {};
+  const choice = (k, d) => {
+    const v = setting(k, d);
+    if (k in fresh) {
+      if (v === fresh[k]) delete fresh[k];
+      else return fresh[k];
+    }
+    return v;
+  };
+  const choose = (k, v) => ((fresh[k] = v), ctx.settings.set(k, v));
+  const spotify = () => choice("source", "own") === "spotify";
+  /** the tab "own music" opened with an empty folder: nobody has songs there at first, so Spotify is shown until then */
+  let ownTab = false;
+  const onSpotify = () => spotify() || (loaded && !tracks.length && !ownTab);
+  let loaded = false;
+  /** what the Spotify app says (main.js); cover: the picture of the song that plays */
+  let sp = { link: "off", there: true, open: false, ready: false, playing: false, title: "", artist: "", shuffle: null, volume: null, paused: false };
+  let cover = { song: "", url: "" };
+  let asking = false;
+  let askAgain = false;
+  async function askSpotify() {
+    if (!spotify()) return;
+    if (asking) return void (askAgain = true);
+    asking = true;
+    try {
+      const v = await ctx.invoke("spotify", { have: cover.song });
+      if (v && v.link) {
+        const c = v.cover;
+        if (!c) cover = { song: "", url: "" };
+        else if (c.url) cover = { song: c.song, url: c.url };
+        sp = v;
+      }
+    } catch (e) {
+      /* the next push asks again */
+    }
+    asking = false;
+    if (askAgain) return (askAgain = false), askSpotify();
+    refresh();
+  }
+  if (typeof ctx.on === "function") ctx.on("spotify", askSpotify);
+  const tell = (p) => ctx.invoke("spotifyPress", p).catch(() => {});
+  let heldSaid = false;
+  /** something of BoostHub's own is to be heard: Spotify goes quiet, it does not stop */
+  function hush() {
+    const on = held.size > 0;
+    if (on === heldSaid) return;
+    heldSaid = on;
+    ctx.invoke("spotifyHeld", { on }).catch(() => {});
+  }
+
   const current = () => (at >= 0 && order.length ? tracks[order[at]] : null);
 
   function shuffled(n) {
@@ -69,6 +125,10 @@ module.exports = function activate(ctx) {
       r = null;
     }
     const next = (r && r.tracks) || [];
+    if (!loaded) {
+      loaded = true;
+      refresh();
+    }
     const same = next.length === tracks.length && next.every((x, i) => x.url === tracks[i].url);
     if (same) return;
     const playing = current();
@@ -96,12 +156,15 @@ module.exports = function activate(ctx) {
     RLC.menuMusic = {
       hold(/** @type {string} */ who) {
         held.add(who);
+        hush();
         apply();
       },
-      free: (/** @type {string} */ who) => void (held.delete(who) && apply()),
+      /** the folder may have changed, or which of its songs plays after goals */
+      again: () => load(),
+      free: (/** @type {string} */ who) => void (held.delete(who) && (hush(), apply())),
     };
   /** may music play right now? */
-  const allowed = () => !unseen && !held.size && setting("play", true) !== false && (!match || setting("inMatch", false) === true) && !userPaused && (!away || setting("background", false) === true) && tracks.length > 0;
+  const allowed = () => !spotify() && !unseen && !held.size && setting("play", true) !== false && (!match || choice("inMatch", false) === true) && !userPaused && (!away || setting("background", false) === true) && tracks.length > 0;
 
   function fadeTo(target, done) {
     clearInterval(fading);
@@ -177,10 +240,13 @@ module.exports = function activate(ctx) {
       userPaused = false;
     }
     apply();
+    // (chosen in the settings: the first look; later the helper says when something changed)
+    if (spotify() && sp.link !== "on") askSpotify();
   }
   setInterval(tick, 2500);
   setInterval(load, 60000);
   load().then(tick);
+  askSpotify();
 
   // ------------------------------------------------------------------ the player: a speaker and a small card
   //
@@ -194,6 +260,7 @@ module.exports = function activate(ctx) {
     play: "M8 5v14l11-7z",
     pause: "M6 5h4v14H6zM14 5h4v14h-4z",
     next: "M6 6l8.5 6L6 18zM16 6h2v12h-2z",
+    shuffle: "M16 4h4.5v4.500l-1.600-1.600-3.700 3.700-1.400-1.400 3.700-3.700zM3.500 6.500l1.400-1.400L19 19.100l1.500-1.600V22H16l1.600-1.500zM3.500 18.500l5.200-5.200 1.400 1.400-5.200 5.200z",
     prev: "M18 6l-8.5 6L18 18zM6 6h2v12H6z",
     speaker: "M3 9.5v5h4l5 4.5v-14L7 9.5H3zm13.5 2.5a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.3v2.1a7 7 0 0 1 0 13.2v2.1a9 9 0 0 0 0-17.4z",
     mute: "M3 9.5v5h4l5 4.5v-14L7 9.5H3zm13.6 2.5 2.4-2.4-1.1-1.1-2.4 2.4-2.4-2.4-1.1 1.1 2.4 2.4-2.4 2.4 1.1 1.1 2.4-2.4 2.4 2.4 1.1-1.1z",
@@ -210,7 +277,7 @@ module.exports = function activate(ctx) {
     s.appendChild(p);
     return s;
   }
-  const playing = () => !audio.paused && !!audio.getAttribute("src");
+  const playing = () => (spotify() ? sp.playing : !audio.paused && !!audio.getAttribute("src"));
   const isOn = () => setting("play", true) !== false;
 
   const CSS = `
@@ -238,8 +305,19 @@ module.exports = function activate(ctx) {
     .mm-vol input { flex: 1; min-width: 0; accent-color: #e5b453; cursor: pointer; }
     .mm-vol b { min-width: 34px; text-align: right; color: #f3f3f5; font: 700 13px Bahnschrift, "Segoe UI", sans-serif; }
     .mm-open { display: block; width: 100%; margin-top: 12px; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14);
-      background: transparent; color: #a3a6ad; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+      background: transparent; color: #a3a6ad; font: inherit; font-size: 13px; font-weight: 600; text-align: center; cursor: pointer; }
     .mm-open:hover, .mm-open.gp-focus, .mm-open.rlc-gp-focus { color: #f3f3f5; border-color: rgba(255,255,255,.3); }
+    .mm-seg { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.1); }
+    .mm-seg button { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #a3a6ad; font: inherit; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; cursor: pointer; }
+    .mm-seg button.on { background: rgba(255,255,255,.13); color: #f3f3f5; }
+    .mm-seg.top button.on.sp { background: #1ed760; color: #06210f; }
+    .mm-seg button:hover, .mm-seg button.gp-focus, .mm-seg button.rlc-gp-focus, .mm-seg button:focus-visible { border-color: rgba(255,255,255,.5); outline: none; }
+    .mm-now { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+    .mm-now > div { flex: 1; min-width: 0; }
+    .mm-art { width: 56px; height: 56px; flex: none; border-radius: 8px; object-fit: cover; background: rgba(255,255,255,.06); }
+    .mm-match { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: #a3a6ad; font-size: 13px; }
+    .mm-match .mm-seg { flex: 1; } .mm-match .mm-seg button { padding: 5px 6px; font-size: 12.5px; }
+    .mm-b.on { color: #1ed760; border-color: rgba(30,215,96,.55); }
     .mm-quick { padding: 4px 2px 2px; }
     .mm-quick .mm-ctl { margin: 10px 0 8px; }
   `;
@@ -257,7 +335,7 @@ module.exports = function activate(ctx) {
     // the folder is in the install (Documents\RL Career Core, or AppData\Local\RLC BoostHub when Documents is in
     // OneDrive): the button below opens it, wherever it is
     if (!tracks.length) return t("Lege Lieder in den Ordner «music» von BoostHub", "Put songs into BoostHub's \"music\" folder");
-    if (match && setting("inMatch", false) !== true) return t("Pause, solange du spielst", "Paused while you play");
+    if (match && choice("inMatch", false) !== true) return t("Pause, solange du spielst", "Paused while you play");
     return t("{n} Lieder im Ordner", "{n} tracks in the folder", { n: tracks.length });
   }
 
@@ -266,6 +344,97 @@ module.exports = function activate(ctx) {
    * the card redraws with replaceChildren, which would show a null as the text "null".
    */
   function controls(key) {
+    const on = onSpotify();
+    const tab = (id, label) => h("button", { type: "button", class: [id === "spotify" && "sp", (id === "spotify") === on && "on"].filter(Boolean).join(" "), "data-mm": `from-${id}`, "data-focus-key": `${key}/from-${id}`, "aria-pressed": String((id === "spotify") === on) }, label);
+    return [h("div", { class: "mm-seg top" }, tab("spotify", "Spotify"), tab("own", t("Eigene Musik", "Own music"))), ...(on ? spotifyControls(key) : ownControls(key))];
+  }
+  /** in a match: one press, without a way into the settings */
+  function matchRow(key, options, now) {
+    return h(
+      "div",
+      { class: "mm-match" },
+      h("span", null, t("Im Match", "In a match")),
+      h("div", { class: "mm-seg" }, options.map(([id, label]) => h("button", { type: "button", class: id === now ? "on" : "", "data-mm": `match-${id}`, "data-focus-key": `${key}/match-${id}`, "aria-pressed": String(id === now) }, label)))
+    );
+  }
+
+  /** the word under the song, or what is missing; null when all is well */
+  function spotifyWord() {
+    if (!spotify()) return t("Steuere dein Spotify von hier aus. Ohne Anmeldung, auch ohne Premium.", "Control your Spotify from here. No sign-in, no Premium needed.");
+    if (sp.link === "none") return t("Dieses Windows kann andere Player nicht steuern (es braucht Windows 10 ab 1809).", "This Windows cannot control other players (it needs Windows 10 from 1809 on).");
+    if (sp.link === "broken") return t("Die Verbindung zu Spotify klappt gerade nicht.", "The connection to Spotify does not work right now.");
+    if (sp.link !== "on") return t("Verbinde mit Spotify …", "Connecting to Spotify …");
+    if (!sp.there) return t("Spotify ist auf diesem PC nicht installiert.", "Spotify is not installed on this PC.");
+    if (!sp.open) return t("Spotify ist noch zu.", "Spotify is not open yet.");
+    if (!sp.title) return t("Drück auf Abspielen oder starte ein Lied in Spotify.", "Press play or start a song in Spotify.");
+    return null;
+  }
+  let volSent = 0;
+  let spVol = null;
+  function spotifyControls(key) {
+    const word = spotifyWord();
+    const usable = spotify() && sp.link === "on" && sp.open;
+    const big = (what, label) => h("button", { type: "button", class: "mm-open", "data-mm": what, "data-focus-key": `${key}/${what}` }, label);
+    const b = (what, icon, label, cls, size) => h("button", { type: "button", class: `mm-b${cls || ""}`, "data-mm": what, "data-focus-key": `${key}/${what}`, title: label, "aria-label": label }, glyph(icon, size || 18));
+    if (spVol !== null && sp.volume === spVol) spVol = null;
+    const vol = spVol === null ? sp.volume : spVol;
+    const volVal = h("b", null, String(vol));
+    const put = (v, now) => {
+      spVol = v;
+      volVal.textContent = String(v);
+      // while it is dragged a few times a second, and once where it stops
+      if (!now && Date.now() - volSent < 150) return;
+      volSent = Date.now();
+      tell({ volume: v });
+    };
+    return [
+      h(
+        "div",
+        { class: "mm-now" },
+        usable && cover.url ? h("img", { class: "mm-art", src: cover.url, alt: "" }) : null,
+        h(
+          "div",
+          null,
+          h("div", { class: "mm-t" }, usable && sp.title ? sp.title : "Spotify"),
+          h("div", { class: "mm-s", style: word ? "white-space: normal" : null }, word || sp.artist)
+        )
+      ),
+      !spotify() || sp.link === "broken" ? big("connect", t("Mit Spotify verbinden", "Connect Spotify")) : null,
+      spotify() && sp.link === "on" && sp.there && !sp.open ? big("open", t("Spotify öffnen", "Open Spotify")) : null,
+      usable
+        ? h(
+            "div",
+            { class: "mm-ctl" },
+            b("prev", "prev", t("Zurück", "Back")),
+            b("toggle", sp.playing ? "pause" : "play", sp.playing ? t("Pause", "Pause") : t("Abspielen", "Play"), " main", 22),
+            b("next", "next", t("Nächstes Lied", "Next track")),
+            sp.shuffle === null ? null : b("shuffle", "shuffle", t("Zufällige Reihenfolge", "Shuffle"), sp.shuffle ? " on" : "")
+          )
+        : null,
+      usable && typeof vol === "number"
+        ? h(
+            "div",
+            { class: "mm-vol" },
+            glyph(vol ? "speaker" : "mute", 16),
+            h("input", {
+              type: "range",
+              min: "0",
+              max: "100",
+              step: "1",
+              value: String(vol),
+              "data-focus-key": `${key}/volume`,
+              "aria-label": t("Lautstärke von Spotify", "Spotify's volume"),
+              oninput: (e) => put(Number(e.target.value) || 0, false),
+              onchange: (e) => put(Number(e.target.value) || 0, true),
+            }),
+            volVal
+          )
+        : null,
+      spotify() ? matchRow(key, [["play", t("Weiter", "Play on")], ["quiet", t("Leiser", "Quieter")], ["pause", t("Pause", "Pause")]], choice("spotifyMatch", "play")) : null,
+    ].filter(Boolean);
+  }
+
+  function ownControls(key) {
     const c = current();
     const none = !tracks.length;
     const vol = Math.round(volume() * 100);
@@ -291,7 +460,7 @@ module.exports = function activate(ctx) {
       },
     });
     return [
-      h("div", { class: "mm-k" }, playing() ? t("Läuft gerade", "Now playing") : t("Musik", "Music")),
+      h("div", { class: "mm-k", style: "margin-top: 14px" }, playing() ? t("Läuft gerade", "Now playing") : t("Musik", "Music")),
       h("div", { class: "mm-t" }, c ? c.title : none ? t("Keine Musik", "No music") : t("Bereit", "Ready")),
       h("div", { class: "mm-s" }, subText()),
       h(
@@ -303,6 +472,7 @@ module.exports = function activate(ctx) {
       ),
       h("div", { class: "mm-vol" }, glyph(vol ? "speaker" : "mute", 16), slider, volVal),
       none ? h("button", { type: "button", class: "mm-open", "data-mm": "folder", "data-focus-key": `${key}/folder` }, t("Musikordner öffnen", "Open the music folder")) : null,
+      none ? null : matchRow(key, [["on", t("Weiter", "Play on")], ["off", t("Pause", "Pause")]], choice("inMatch", false) === true ? "on" : "off"),
     ].filter(Boolean);
   }
 
@@ -316,6 +486,38 @@ module.exports = function activate(ctx) {
     playAt(at <= 0 ? order.length - 1 : at - 1);
   }
   function press(what) {
+    if (what === "from-spotify" || what === "connect") {
+      ownTab = false;
+      sp = { ...sp, link: "starting" };
+      choose("source", "spotify");
+      if (what === "connect") tell({ what });
+      apply();
+      return redraw();
+    }
+    if (what === "from-own") {
+      ownTab = true;
+      if (spotify()) choose("source", "own");
+      sp = { ...sp, link: "off", playing: false };
+      apply();
+      return redraw();
+    }
+    if (what.startsWith("match-")) {
+      const v = what.slice(6);
+      if (v === "on" || v === "off") choose("inMatch", v === "on");
+      else choose("spotifyMatch", v);
+      apply();
+      return redraw();
+    }
+    if (spotify()) {
+      // shown at once; what Spotify really does comes a moment later
+      if (what === "toggle") sp = { ...sp, playing: !sp.playing };
+      if (what === "shuffle") sp = { ...sp, shuffle: !sp.shuffle };
+      tell({ what });
+      redraw();
+      // and if it did not (Spotify refused it), the button shows that too
+      lastSig = "";
+      return void setTimeout(askSpotify, 1800);
+    }
     if (what === "folder") return ctx.invoke("openFolder").catch(() => {});
     if (!isOn()) {
       // a press on the player switches the music on
@@ -372,7 +574,7 @@ module.exports = function activate(ctx) {
     return b;
   }
   function paintSpeaker(b) {
-    b.replaceChildren(glyph(isOn() && !userPaused ? "speaker" : "mute", 19));
+    b.replaceChildren(glyph(spotify() ? (sp.playing ? "speaker" : "mute") : isOn() && !userPaused ? "speaker" : "mute", 19));
     b.classList.toggle("on", playing());
   }
   const shellRoot = () => {
@@ -390,7 +592,7 @@ module.exports = function activate(ctx) {
   // bar shows small moving bars while a track plays (the user's wish: the top bar stays as it is)
   function navNote() {
     if (typeof ui.setNavNote !== "function") return;
-    const c = current();
+    const c = spotify() ? (sp.title ? sp : null) : current();
     ui.setNavNote(playing() ? { kind: "music", title: c ? c.title : t("Musik", "Music") } : null);
   }
 
@@ -445,7 +647,7 @@ module.exports = function activate(ctx) {
   let lastSig = "";
   function refresh() {
     const c = current();
-    const sig = [tracks.length, isOn(), playing(), c ? c.url : "", match, userPaused].join("|");
+    const sig = [tracks.length, isOn(), playing(), c ? c.url : "", match, userPaused, choice("inMatch", false), onSpotify(), ...(spotify() ? [sp.link, sp.there, sp.open, sp.playing, sp.title, sp.artist, sp.shuffle, sp.volume === null, cover.song, choice("spotifyMatch", "play")] : [])].join("|");
     if (sig === lastSig) return;
     lastSig = sig;
     redraw();

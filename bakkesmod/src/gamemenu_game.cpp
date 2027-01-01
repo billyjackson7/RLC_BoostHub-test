@@ -94,8 +94,10 @@ gamemenu::Report RLCareerCore::readRankedReport(const Json& c) {
     r.lo = c["lo"].asInt();
     r.hi = c["hi"].asInt();
     r.ot = c["ot"].asBool();
+    r.rl = c["look"].str("") == "rl";
+    r.progress = postmatch::parse(c["progress"]);
     for (const auto& p : c["people"].items())
-        r.people.push_back({p["name"].str(),p["code"].str(),asset(p["logo"].str()),p["me"].asBool(),p["team"].asInt(),p["mmr"].asInt()});
+        r.people.push_back({p["name"].str(),p["code"].str(),asset(p["logo"].str()),p["me"].asBool(),p["team"].asInt(),p["mmr"].asInt(),p["delta"].asInt(),p["placed"].asBool(true),p.has("delta")});
     for (const auto& e : c["moments"].items())
         r.moments.push_back({e["who"].str(),e["assist"].str(),e["team"].asInt()==1 ? 1:0,e["speed"].asInt(),float(e["at"].asNumber()),e["goal"].asBool()});
     return r;
@@ -730,6 +732,17 @@ void RLCareerCore::gameMenuDo(gamemenu::Action a) {
 		p.set("mode", mode);
 		p.set("from", "menu");
 		box_.sendEvent("next-match", p);
+		break;
+	}
+	case Action::FreePlay: {
+		// a search that runs goes on: its bar stays on top in free play
+		std::string root;
+		{
+			Lock lk(mx_);
+			root = gmTaken_;
+			gamemenu::close(gms_);
+		}
+		gameWrapper->ExecuteUnrealCommand("start Park_P?Game=TAGame.GameInfo_Tutorial_TA?GameTags=Freeplay");
 		break;
 	}
 	case Action::ApplyResult:

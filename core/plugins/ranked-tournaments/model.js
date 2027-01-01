@@ -13,6 +13,7 @@
  */
 
 const R = require("../ranked/rating");
+const NAMES = require("./names");
 
 const HOUR_MS = 60 * 60 * 1000;
 const QUARTER_MS = 15 * 60 * 1000;
@@ -110,6 +111,18 @@ function resolveSeasonNumber({ currentDate, startDate, rankedSeasonN }) {
   const rk = Math.max(1, Math.round(Number(rankedSeasonN) || 1));
   const byRanked = startBase + (rk - 1);
   return Math.max(byDate, byRanked);
+}
+
+/**
+ * A text of a tournament with the season as it was called then ({ no, tag }, ranked's seasonThen): "S15 GRAND CHAMPION
+ * TOURNAMENT WINNER" of a career in RLCS History becomes "S1 ...". The save keeps the number it counts with (season), so
+ * no two seasons mix; only what is shown goes through here.
+ * @param {any} text a string, or one in every language @param {number} season @param {{ no: number, tag: string }} then
+ */
+function calledThen(text, season, then) {
+  if (text && typeof text === "object") return Object.fromEntries(Object.entries(text).map(([k, v]) => [k, calledThen(v, season, then)]));
+  if (typeof text !== "string") return text;
+  return text.replace(new RegExp(`\\bS${season}\\b`), then.tag).replace(new RegExp(`\\b(Season|Saison) ${season}\\b`), `$1 ${then.no}`);
 }
 
 // ------------------------------------------------------------------ Strict XX:00 Hourly Schedule (Host-Clock Relative)
@@ -331,17 +344,17 @@ const TEAM_ADJ = [
   "Neon", "Hyper", "Phantom", "Orbit", "Pulse", "Vortex", "Nova", "Solar",
   "Velocity", "Drift", "Clutch", "ZeroSec", "Overtime", "GoldRush", "Frost", "Titan",
 ];
-const TEAM_NOUN = [
-  "Octanes", "Fennecs", "Dominus", "Chasers", "Bandits", "Legends", "Rockets", "Strikers",
-  "Wizards", "Sharks", "Falcons", "Wolves", "Kings", "Dragons", "Tigers", "Vipers",
-  "Squad", "Stack", "Crew", "Union", "Syndicate", "Esports", "United", "Force",
-];
 
-function makeTeamName(rand, idx) {
-  const a = TEAM_ADJ[Math.floor(rand() * TEAM_ADJ.length) % TEAM_ADJ.length];
-  const b = TEAM_NOUN[Math.floor(rand() * TEAM_NOUN.length) % TEAM_NOUN.length];
-  return `${a} ${b}${idx > 28 ? " II" : ""}`;
+/**
+ * How far somebody's real skill lies from the tournament they are in: most belong there, one in five is better than the lobby
+ * (plays few tournaments), some got lucky once and are in over their head.
+ */
+function skew(rand) {
+  const r = rand();
+  return r < 0.65 ? (rand() - 0.5) * 120 : r < 0.85 ? 110 + rand() * 230 : -(90 + rand() * 130);
 }
+/** pros in a bracket at most: hardly any below GC2, a good part of it in SSL */
+const prosIn = (mmr, rand) => (mmr >= 1860 ? 14 + Math.floor(rand() * 11) : mmr >= 1715 ? 6 + Math.floor(rand() * 7) : mmr >= 1575 ? 2 + Math.floor(rand() * 3) : mmr >= 1435 ? 1 + Math.floor(rand() * 2) : 0);
 
 /**
  * Build a 32-team Ranked Tournament bracket!
@@ -378,16 +391,22 @@ function generateBracket({
     .map((p) => ({ ...p, dist: Math.abs((Number(p.tournMmr ?? p.mmr) || targetMmr) - targetMmr) }))
     .sort((a, b) => a.dist - b.dist);
 
-  // Cap stars realistically: 1-3 known Pros/Creators across a 32-team high-rank bracket
   let prosPlaced = 0;
   let creatorsPlaced = 0;
-  const maxPros = targetMmr >= 1700 ? 4 : targetMmr >= 1435 ? 2 : 0;
+  const maxPros = prosIn(targetMmr, rand);
+  // at the very top everybody meets everybody: 1860 and 2500 are the same tournament
+  const open = targetMmr >= 1860;
+  const reach = open ? Infinity : 260;
+  // the best are not the same four every day: near and far are shuffled a little
+  for (const p of avail) p.dist = p.dist * (open ? 0.25 : 1) + rand() * (open ? 320 : 60);
+  avail.sort((a, b) => a.dist - b.dist);
   const maxCreators = targetMmr >= 1100 ? 2 : 1;
 
-  const pickMember = (idx) => {
+  const pickMember = (idx, want = null) => {
     for (let i = 0; i < avail.length; i++) {
       const c = avail[i];
-      if (c.dist > 260) break; // Never seed Bronze-Platinum brackets with distant SSL randoms!
+      if (want && !want(c)) continue;
+      if (c.dist > reach) break; // Never seed Bronze-Platinum brackets with distant SSL randoms!
       if (c.isPro && prosPlaced >= maxPros) continue;
       if (c.isCreator && creatorsPlaced >= maxCreators) continue;
       avail.splice(i, 1);
@@ -399,26 +418,32 @@ function generateBracket({
         id: c.id ?? (3000000 + idx),
         name: c.name,
         mmr: Math.round(Number(c.tournMmr ?? c.mmr) || targetMmr),
+        // how good they really are: their ranked MMR, whatever they reached in tournaments
+        ...(Number(c.real) ? { real: Math.round(Number(c.real)) } : {}),
+        ...(c.club != null ? { club: c.club, tag: c.tag } : {}),
         isPro: !!c.isPro,
         isCreator: !!c.isCreator,
         isHuman: false,
       };
     }
+    if (want) return null;
     const mmr = Math.round(R.clamp(targetMmr + (rand() - 0.5) * 140, 180, 2600));
+    const real = Math.round(R.clamp(mmr + skew(rand), 180, 2600));
     const genName = `${TEAM_ADJ[Math.floor(rand() * TEAM_ADJ.length)]}${Math.floor(10 + rand() * 89)}`;
-    return { key: `g:${slotId}:${idx}`, kind: "r", id: 3500000 + idx, name: genName, mmr, isPro: false, isCreator: false, isHuman: false };
+    return { key: `g:${slotId}:${idx}`, kind: "r", id: 3500000 + idx, name: genName, mmr, real, isPro: false, isCreator: false, isHuman: false };
   };
 
   // Fill remaining seats on userTeam if user registered solo or with 1 friend in 3v3
   const filledUserPlayers = [...(userTeam.players || [])];
   let genSeq = 1;
+  const usedNames = new Set();
   while (filledUserPlayers.length < teamSize) {
     filledUserPlayers.push(pickMember(genSeq++));
   }
   const finalUserTeam = {
     id: "t0",
     seed: 1,
-    name: userTeam.name || `${filledUserPlayers[0]?.name || "You"}'s Squad`,
+    name: userTeam.name || NAMES.auto(rand, usedNames),
     isUser: true,
     isHuman: true,
     humanPids: filledUserPlayers.filter((p) => p.isHuman && p.id != null).map((p) => p.id),
@@ -427,6 +452,7 @@ function generateBracket({
   };
 
   const teams = [finalUserTeam];
+  if (userTeam.name) usedNames.add(String(userTeam.name).toLowerCase());
 
   // Add independent Co-op / Multiplayer friend teams (placed in opposite bracket halves so a Grand Finals showdown is possible!)
   for (let rIdx = 0; rIdx < rivalHumanTeams.length && teams.length < 32; rIdx++) {
@@ -436,7 +462,7 @@ function generateBracket({
     teams.push({
       id: `th${rIdx + 1}`,
       seed: teams.length + 1,
-      name: rt.name || `${pls[0]?.name || "Friend"}'s Stack`,
+      name: rt.name || NAMES.stack(rand, usedNames),
       isUser: false,
       isHuman: true,
       ownerPeerId: rt.ownerPeerId || null,
@@ -450,12 +476,19 @@ function generateBracket({
   // Fill remaining teams up to 32
   while (teams.length < 32) {
     const pls = [];
-    for (let k = 0; k < teamSize; k++) pls.push(pickMember(genSeq++));
-    const hasStar = pls.find((p) => p.isPro || p.isCreator);
+    for (let k = 0; k < teamSize; k++) {
+      // a pro brings a club mate more often than not
+      const pro = pls.find((p) => p.isPro && p.club != null);
+      const mate = pro && rand() < 0.6 ? pickMember(genSeq, (c) => c.isPro && c.club === pro.club) : null;
+      pls.push(mate || pickMember(genSeq));
+      genSeq++;
+    }
+    const tags = pls.filter((p) => p.club != null).map((p) => p.club);
+    const same = pls.find((p) => p.tag && tags.filter((x) => x === p.club).length >= 2);
     teams.push({
       id: `t${teams.length}`,
       seed: teams.length + 1,
-      name: hasStar ? `${hasStar.name}'s Trio`.replace("Trio", teamSize === 2 ? "Duo" : "Trio") : makeTeamName(rand, teams.length),
+      name: same ? NAMES.club(same.tag, rand, usedNames) : rand() < NAMES.together(teamSize, targetMmr) ? NAMES.stack(rand, usedNames) : NAMES.auto(rand, usedNames),
       isUser: false,
       isHuman: false,
       humanPids: [],
@@ -771,8 +804,12 @@ module.exports = {
   makeRand,
   rlSeasonForDate,
   resolveSeasonNumber,
+  calledThen,
   intervalMsOf,
   nextSlotStartMs,
+  skew,
+  prosIn,
+  NAMES,
   slotIdOf,
   modeForSlot,
   formatClockHM,

@@ -33,12 +33,37 @@ IN THE SOFTWARE.
 
 The SDK ships ImGui 1.75. ImGui includes parts of the stb libraries by Sean Barrett (`imstb_truetype.h`, `imstb_rectpack.h`, `imstb_textedit.h`), which are public domain or MIT, at the user's choice. If the SDK updates ImGui, check the year line against its `LICENSE.txt`.
 
-### Staff Rework and Youth Academy (ideas and some numbers)
+### Staff Rework and Youth Academy by Billy (rules, numbers and a list)
 
-The staff's experience and contracts, the loans of first-team players and the page Analysis follow ideas of the add-ons
-"Staff Rework" and "Youth Academy" for the Addon Manager. poggerinho had the idea and brought their makers' description
-(issue 149). The code is BoostHub's own; from the description come the experience bars (100, 150, 200) and what work is
-worth, contracts of one to five seasons, the morale of 70 after a loan, and which comparisons the page makes.
+The add-ons "Staff Rework" and "Youth Academy" 4.0.2 for the Addon Manager
+(https://github.com/billyjackson7/youth-academy-staff-rework, MIT by their `addon.json`), built in together with their
+maker. poggerinho had the idea and brought the description first (issue 149). The code is written for BoostHub; from the
+add-ons come:
+
+- `core/plugins/staff` (`people.js`, `duties.js`): values, training points, experience bars, specialities, contracts, and the
+  rules for media offers, the budget, training places and kickoffs.
+- `core/plugins/youth-academy` (`extras.js`, `countries.js`): long searches with their prices and chances, the estimates,
+  the specialisations with their prices, the academy that stands still, and the list of 204 countries by region.
+- `core/plugins/analysis`: which comparisons the page makes, the part in the goals and saves per goal against.
+
+```
+MIT License
+
+Copyright (c) 2026 Billy (billyjackson7)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
 ### OpenRLApi title catalog (in `core/plugins/titles/rl-titles.json`)
 
@@ -83,11 +108,17 @@ The 23 rank emblems (Unranked, Bronze I to Grand Champion III, Supersonic Legend
 The background of the ranked post-match screen in Rocket League is Rocket League key art, © Psyonix LLC / Epic Games,
 Inc., used as fan content. BoostHub is not affiliated with, endorsed or sponsored by Psyonix or Epic Games.
 
+### Logos of real tournaments (in `core/assets/tournaments/logos/`)
+
+The logos of the RLCS, the Esports World Cup, the FIFAe World Cup, Collegiate Rocket League and about 30 community series
+belong to their organisers and have no free licence. They are used as fan content to name the event, made smaller.
+BoostHub is not affiliated with, endorsed or sponsored by any of them. Sources: `core/assets/tournaments/logos/README.md`.
+
 ### Teams and player names of Road to Pro (in `core/plugins/road-to-pro/extended-teams.json`)
 
 Names, tags and nations of real Rocket League teams and players, as facts, without pictures or logos. The profile
-pictures (`core/assets/road-to-pro/`) are drawn by `scripts/road-avatars.js`, the cup emblems by
-`core/plugins/road-to-pro/emblems.js`; both are BoostHub's own. BoostHub is not affiliated with the teams, players,
+pictures (`core/assets/road-to-pro/`) are drawn by `scripts/road-avatars.js`, the emblems of cups without
+a real logo by `core/plugins/road-to-pro/emblems.js`; both are BoostHub's own. BoostHub is not affiliated with the teams, players,
 tournaments, Psyonix or Epic Games.
 
 ### Fonts of the ranked post-match screen (in `core/assets/ranked/postmatch/`)
@@ -180,3 +211,8 @@ release; the SDK's terms are those of the BakkesMod project (https://github.com/
   `duopreview.jpg`, `triopreview.jpg`, `guidepreview.jpg`) made by slipz (BoostHub co-developer) for BoostHub.
   Rocket League and its logo are trademarks of Psyonix; BoostHub is not affiliated with Psyonix or Epic Games.
 - **Montserrat ExtraBold** (`core/assets/fonts/Montserrat-ExtraBold.ttf`) from [Google Fonts](https://github.com/google/fonts/tree/main/ofl/montserrat), static weight 800. SIL Open Font License 1.1 (`core/assets/fonts/Montserrat-OFL.txt`).
+- **The casters' voices** (`core/plugins/commentator/voice/`). The ready made lines and the crowd were made with
+  [Kokoro 82M v1.0](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) (Apache License 2.0). The voice model, the
+  dictionary of [misaki](https://github.com/hexgrad/misaki) (Apache License 2.0) and
+  [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT License) are not part of BoostHub: they are loaded from
+  their own places when the player asks for them. The two casters are invented; no real person is imitated.

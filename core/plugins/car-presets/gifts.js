@@ -6,8 +6,8 @@
  *   <plugin folder>\gifts\account.json   { v: 1, list: [{ id, secret, open? }] }: the accounts of this PC, the first is the
  *                                         one new codes go to. secret: the 16 bytes (gift-codes.js), locked by Windows for
  *                                         this user, so the file is worth nothing on another PC
- *   <plugin folder>\gifts\owned.json     { v: 1, list: [{ id, account, box, size, sha256 }] }: box: the package's key, for
- *                                         that account only
+ *   <plugin folder>\gifts\owned.json     { v: 1, list: [{ id, account, box, size, sha256, n? }] }: box: the package's key, for
+ *                                         that account only; n: how many codes brought it (a drop can be had again)
  *   <plugin folder>\gifts\<id>.bhg       the package (gift-package.js), as sealed as it came
  *
  * gifts.json beside this file ships with the app: { server: its address ("" = there are no codes, nothing is shown),
@@ -32,6 +32,12 @@ function put(file, data) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, data);
   fs.renameSync(tmp, file);
+}
+/** an opened package (a design or a still one) as wraps.js takes our own decals */
+function asWrap(p) {
+  const may = (name) => (p.has(name) ? p.read(name) : null);
+  const still = p.kind === "still";
+  return { id: p.id, name: p.name, body: p.body, hash: p.hash, anim: !still, picture: () => p.read(still ? "picture.png" : "still.png"), thumb: () => may("thumb.png"), share: () => may("share.webp"), rld: still ? null : () => designs.pack(designs.read(p)) };
 }
 const readList = (file) => {
   try {
@@ -85,6 +91,7 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
   // ---- what they own
 
   const owned = () => readList(at("owned.json")).filter((g) => packages.ID.test(g.id));
+  const times = (/** @type {any} */ g) => Math.max(1, Math.floor(Number(g.n)) || 1);
   const keepOwned = (list) => put(at("owned.json"), JSON.stringify({ v: 1, list }));
   /** the opened package of one, or a throw */
   function openGift(g, file = at(g.id + ".bhg")) {
@@ -105,9 +112,7 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
       try {
         const p = openGift(g);
         if (p.kind === "drop") continue;
-        const may = (name) => (p.has(name) ? p.read(name) : null);
-        const still = p.kind === "still";
-        out.push({ id: p.id, name: p.name, body: p.body, hash: p.hash, anim: !still, picture: () => p.read(still ? "picture.png" : "still.png"), thumb: () => may("thumb.png"), share: () => may("share.webp"), rld: still ? null : () => designs.pack(designs.read(p)) });
+        out.push(asWrap(p));
       } catch (e) {
         log.warn(`a special decal is left out: ${(e && e.message) || e}`);
       }
@@ -115,7 +120,7 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
     return out;
   }
 
-  /** the drops of ours this player has a code for: [{ id, name, kind: "animated" | "static" }]; opened or not is not known here */
+  /** the drops of ours this player has a code for: [{ id, name, kind: "animated" | "static", n }]; n: with how many codes; opened or not is not known here */
   function drops() {
     if (!config || !Array.isArray(config.keys) || !config.keys.length || !lock.ready()) return [];
     const out = [];
@@ -124,7 +129,7 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
         const p = openGift(g);
         if (p.kind !== "drop") continue;
         const x = JSON.parse(p.read("drop.json").toString("utf8"));
-        if (x && x.v === 1 && ["animated", "static"].includes(x.kind)) out.push({ id: p.id, name: p.name, kind: x.kind });
+        if (x && x.v === 1 && ["animated", "static"].includes(x.kind)) out.push({ id: p.id, name: p.name, kind: x.kind, n: times(g) });
       } catch (e) {
         /* not here yet, or damaged: list() says so */
       }
@@ -153,13 +158,18 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
     const said = plain && JSON.parse(plain.toString("utf8"));
     if (!said || !Array.isArray(said.gifts)) throw new Error("an answer nobody can read");
     const got = said.gifts.filter((g) => g && packages.ID.test(g.id) && typeof g.key === "string");
-    const entry = (g) => ({ id: g.id, account: who.id, box: codes.boxFor(who.me.pub, Buffer.from(g.key, "base64")), size: Number(g.size) || 0, sha256: String(g.sha256 || "") });
+    const entry = (g) => ({ id: g.id, account: who.id, box: codes.boxFor(who.me.pub, Buffer.from(g.key, "base64")), size: Number(g.size) || 0, sha256: String(g.sha256 || ""), n: times(g) });
     const keep = (g) => keepOwned([g, ...owned().filter((x) => x.id !== g.id)]);
     let missing = 0;
     for (const g of got) {
       const had = owned().find((x) => x.id === g.id);
       const good = !!had && here(had);
-      if (good && had.sha256 === g.sha256) continue;
+      if (good && had.sha256 === g.sha256) {
+        // one more of a drop they have (an old server says no number: it stays)
+        const n = had.account !== who.id ? Math.max(times(had), times(g)) : g.n == null ? times(had) : times(g);
+        if (n !== times(had)) keep({ ...had, n });
+        continue;
+      }
       const next = entry(g);
       // one that works stays until the new one is here and right
       if (!good) keep(next);
@@ -203,7 +213,9 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
     if (x.kind === "typo") return { ok: false, why: "typo" };
     if (x.kind === "word") return restore(codes.secretOf(x.text));
     const who = mine();
-    const r = await server({ do: "redeem", account: who.me.pub, code: x.text });
+    // a drop can be had again, a decal not: for these another code counts (the same one never does)
+    const again = drops().map((d) => d.id);
+    const r = await server({ do: "redeem", account: who.me.pub, code: x.text, ...(again.length ? { again } : {}) });
     if (!r.ok) return { ok: false, why: r.why === "bad" ? "wrong" : r.why, ...(r.wait ? { wait: Number(r.wait) || 60 } : {}) };
     const t = await take(who, r.box);
     return { ok: true, kind: "code", ids: t.ids, missing: t.missing, fresh: !!t.said.fresh, spare: !!t.said.spare };
@@ -256,4 +268,4 @@ function create({ dir, config, lock, ask, fetchFile, online, log = console }) {
   return { on, list, drops, state, words, redeem: alone(redeem), again: alone(again) };
 }
 
-module.exports = { create, allowed };
+module.exports = { create, allowed, asWrap };

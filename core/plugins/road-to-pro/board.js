@@ -12,9 +12,11 @@ const { addDays, daysBetween, seeded } = require("./logic");
 const Career = require("./career");
 const Circuit = require("./circuit");
 const Life = require("./life");
+const Story = require("./story");
 const Recruit = require("./recruit");
 const Ranks = require("./ranks");
 const { say } = require("./words");
+const Trial = require("./trial");
 
 function snapRound(x, fallbackMode = 3) {
   const mode = Number(x.mode || fallbackMode) || 3;
@@ -130,7 +132,8 @@ function entries(r, state, members = []) {
       const e = en.event;
       const mode = Number(e.mode) || 3;
       const mKey = "mmr" + mode, pKey = "peak" + mode;
-      const due = Boolean(en.resume) || (e.start <= today && e.end >= today);
+      const day = Circuit.playDay(e, en.stageIdx || 0);
+      const due = Boolean(en.resume) || (day <= today && e.end >= today);
       const ready = due && Career.ready(state, r, { ...en, roster: en.roster });
       const friend = en.opponent?.human ?? null; // a friend from co-op, met in the draw of a 1v1 cup
       const vs = friend != null ? r.duo?.vs?.[friend] : r.life.rivals["team:" + en.opponent?.name];
@@ -161,8 +164,8 @@ function entries(r, state, members = []) {
       const oppSide = en.opponent ? { name: oppName, solo: oppSolo, mmr: oppAvg, clubId: en.opponent.clubId ?? null, players: oppPlayers } : null;
 
       return {
-        id: e.id, title: e.title, tier: e.tier, kind: e.kind || null, mode: e.mode, bestOf: en.bestOf || e.bestOf, start: e.start, end: e.end,
-        days: daysBetween(today, e.start), stage: say(en.label || e.stages[en.stageIdx] || "Final"), stageIdx: en.stageIdx, stages: e.stages.map(say),
+        id: e.id, title: e.title, tier: e.tier, kind: e.kind || null, mode: e.mode, bestOf: en.bestOf || e.bestOf, start: en.rounds.length ? day : Circuit.firstDay(e), end: e.end,
+        days: daysBetween(today, day), stage: say(en.label || e.stages[en.stageIdx] || "Final"), stageIdx: en.stageIdx, stages: e.stages.map(say),
         round: en.rounds.length, rounds: en.rounds.map((x) => snapRound(x, e.mode)),
         opponent: oppName, mySide, oppSide, record: vs ? { w: vs.w, l: vs.l } : null, roster: (en.roster || []).map((x) => x.name),
         auto: Boolean(en.auto), due, ready, lastDay: e.end === today, started, live: en.fixtureId != null,
@@ -224,7 +227,9 @@ function next(r, state, d, events, mine, tables) {
       });
   }
   if (d.offer) add({ id: "offer", kind: "offer", level: 2, when: d.offer.expires, title: T(`${d.offer.club} bietet dir einen Vertrag`, `${d.offer.club} offer you a contract`), text: T("Mit der Unterschrift endet die Zeit ohne Verein: Cups für Teams ohne Organisation fallen weg.", "Signing ends your time without a club: cups for teams without an organisation are gone."), button: T("Angebote vergleichen", "Compare the offers"), go: { tab: "career", view: "offers" } });
-  if (d.trial) add({ id: "trial", kind: "offer", level: d.trial.expires <= addDays(today, 2) ? 3 : 2, when: d.trial.expires, title: T(`Probetraining bei ${d.trial.club}: Schritt ${(d.trial.step || 0) + 1} von 4`, `Trial with ${d.trial.club}: step ${(d.trial.step || 0) + 1} of 4`), text: T(`Du brauchst 2 Siege aus 4, bisher ${d.trial.wins || 0}. Danach verfällt das Probetraining.`, `You need 2 wins out of 4, ${d.trial.wins || 0} so far. After that the trial lapses.`), button: T("Zum Probetraining", "Go to the trial"), go: { tab: "career", view: "offers" } });
+  const test = d.trial ? Trial.look(d.trial) : null;
+  if (test?.passed) add({ id: "trial", kind: "offer", level: 2, when: d.trial.expires, title: T(`${d.trial.club}: Probetraining bestanden`, `${d.trial.club}: trial passed`), text: T("Der Vertrag ist dir sicher.", "The contract is yours."), button: T("Zum Probetraining", "Go to the trial"), go: { tab: "career", view: "offers" } });
+  else if (d.trial) add({ id: "trial", kind: "offer", level: d.trial.expires <= addDays(today, 2) ? 3 : 2, when: d.trial.expires, title: T(`Probetraining bei ${d.trial.club}: Test ${test.step + 1} von 4`, `Trial with ${d.trial.club}: test ${test.step + 1} of 4`), text: T(`Du brauchst 2 Siege aus 4, bisher ${test.wins}. Danach verfällt das Probetraining.`, `You need 2 wins out of 4, ${test.wins} so far. After that the trial lapses.`), button: T("Zum Probetraining", "Go to the trial"), go: { tab: "career", view: "offers" } });
   if (d.invite) add({ id: "invite", kind: "offer", level: 2, when: d.invite.expires, title: T(`${d.invite.club} lädt dich zum Probetraining ein`, `${d.invite.club} invite you to a trial`), text: T(`Ohne Antwort verfällt die Einladung, und ${d.invite.club} meldet sich 30 Tage nicht.`, `Without an answer the invitation lapses, and ${d.invite.club} stay away for 30 days.`), button: T("Einladung ansehen", "Open the invitation"), go: { tab: "career", view: "offers" } });
   if (!r.club && !r.orgSigned && r.orgPickupOffers?.length)
     add({ id: "orgs", kind: "offer", level: 1, title: T(`${r.orgPickupOffers.length} Organisationen wollen euer Team`, `${r.orgPickupOffers.length} organisations want your team`), text: T("Startgeld und Bonus gegen ein Ziel. Cups für Teams ohne Organisation fallen weg.", "A grant and a bonus for a goal. Cups for teams without an organisation are gone."), button: T("Angebote vergleichen", "Compare the offers"), go: { tab: "career", view: "offers" } });
@@ -481,7 +486,7 @@ function offers(r, state, d) {
       id: "club", name: o.club, kind: o.buyout ? T("Vertrag für das ganze Team", "Contract for the whole team") : along.length ? T("Ein Vertrag für jeden von euch", "A contract for each of you") : T("Dein eigener Vertrag", "Your own contract"), until: o.expires,
       role: say(o.role === "starter" ? "Starter" : "Reserve"), term: T(o.seasons === 1 ? "1 Saison" : `${o.seasons} Saisons`, o.seasons === 1 ? "1 season" : `${o.seasons} seasons`),
       evalOvr: o.evalOvr ? T(`${o.evalOvr} OVR (wird dein offizielles Rating)`, `${o.evalOvr} OVR (becomes your official OVR on signing)`) : null,
-      sure: T(`$${o.wage} pro Woche`, `$${o.wage} a week`), bonus: null, orgless: ORGLESS_NO,
+      sure: T(`$${o.wage} pro Woche`, `$${o.wage} a week`), bonus: o.bonus > 0 ? T(`$${o.bonus} bei der Unterschrift`, `$${o.bonus} when you sign`) : null, orgless: ORGLESS_NO,
       who: o.buyout ? (o.roster || []).map((id) => state.players.find((p) => p.id === id)?.name).filter(Boolean).join(", ") : along.length ? [r.name, ...along].join(", ") : T("Nur du", "Only you"),
       duty: T("Alle laufenden Anmeldungen werden abgemeldet.", "All open entries are withdrawn."),
       actions: [{ action: "sign", label: T("Unterschreiben", "Sign"), main: true, ask: true }, ...(o.buyout ? [{ action: "personal", label: T("Nur für dich anfragen", "Ask for yourself only") }] : []), { action: "refuse", label: T("Ablehnen", "Decline") }],
@@ -603,7 +608,7 @@ function chronicle(r, d) {
   const now = chapterOf(r, r.day), l = r.life;
   return {
     now: { season: now.season, split: now.split, to: now.to, items: moments(r, d, l.chapter.from, addDays(r.day, 1)) }, past: (l.chapters || []).filter((x) => x.items.length),
-    log: l.notes.slice(0, 40).map((x) => ({ date: x.date, text: say(x.text), run: (r.archive || []).some((a) => a.eventId === x.ref) ? x.ref : null })),
+    log: l.notes.slice(0, 40).filter(Boolean).map((x) => ({ ...Story.entry(x, say), run: x.ref != null && (r.archive || []).some((a) => a.eventId === x.ref) ? x.ref : null })),
     rumor: l.rumor ? { text: say(l.rumor.text), source: l.rumor.source || null, until: l.rumor.until, actions: [{ ...plan(r, "confirmNews"), label: T("Bestätigen", "Confirm") }, { ...plan(r, "correctNews"), label: T("Richtigstellen", "Correct it") }, { ...plan(r, "silence"), label: T("Nichts sagen", "Say nothing") }] } : null,
   };
 }

@@ -2,7 +2,7 @@
   "id": "attributes",
   "name": "Attribute",
   "title": { "de": "Attribute", "en": "Attributes" },
-  "version": "0.1.1",
+  "version": "0.1.4",
   "description": {
     "de": "Sechs Werte für jeden Spieler: Offensive, Defensive, Passen, Kommunikation, Demos und Mechanik. Sie kommen aus seinem Spielstil und ergeben im Schnitt immer sein Overall. Sie zeigen sich im Match und in simulierten Spielen.",
     "en": "Six values for every player: offence, defence, passing, communication, demolitions and mechanics. They come from his playstyle and always average to his overall. They show in matches and in simulated games."

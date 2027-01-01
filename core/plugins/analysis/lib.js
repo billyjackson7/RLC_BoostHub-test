@@ -156,11 +156,12 @@ function tally(fixtures) {
       for (const k of /** @type {const} */ (["won", "gf", "ga", "sf", "sa", "saves", "theirSaves"])) c[k] += s[k];
       clubs.set(id, c);
       for (const l of s.lines.values()) {
-        const p = players.get(l.id) || { ...emptyLine(), name: l.name, club: id, conceded: 0 };
+        const p = players.get(l.id) || { ...emptyLine(), name: l.name, club: id, conceded: 0, team: 0 };
         addLine(p, l);
         p.club = id; // the last club he played for
         p.series++;
         p.conceded += per(s.ga, s.games) * l.games;
+        p.team += per(s.gf, s.games) * l.games;
         if (s.won > s.lost) p.wins++;
         if (f.mvpId === l.id) p.mvps++;
         players.set(l.id, p);
@@ -273,6 +274,8 @@ function analyse(state, opts) {
     id, name: nameOf.get(id) || p.name || "?", club: p.club, clubName: (teams.get(p.club) || {}).name || "", own: squad.has(id),
     games: p.games, series: p.series, wins: p.wins, mvps: p.mvps, sums: { goals: p.goals, assists: p.assists, saves: p.saves, shots: p.shots },
     ...roundAll(rates(p)), conceded: r3(per(p.conceded, p.games)),
+    // (the ideas of these two are from Billy's Staff Rework: a part in his team's goals, and what he saves for every goal against)
+    part: r3(Math.min(1, per(p.goals + p.assists, p.team))), svga: r3(per(p.saves, p.conceded)),
   }));
   const others = pool.filter((p) => !p.own && p.games >= MIN_GAMES);
   const average = others.length ? roundAll(meanOf(others.map(rateOf))) : null;
@@ -321,7 +324,7 @@ function analyse(state, opts) {
     pool: pool.filter((p) => p.games >= MIN_GAMES),
   };
 }
-const RATES = ["points", "goals", "assists", "saves", "shots", "acc"];
+const RATES = ["points", "goals", "assists", "saves", "shots", "acc", "part", "svga"];
 const rateOf = (/** @type {any} */ p) => Object.fromEntries(RATES.map((k) => [k, p[k]]));
 const r3 = (/** @type {number} */ x) => Math.round(x * 1000) / 1000;
 /** @param {any} o */

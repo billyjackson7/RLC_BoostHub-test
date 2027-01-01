@@ -116,15 +116,6 @@ function forPlace(place, small) {
   return g < 0 ? null : GRADES[Math.max(0, g - (small ? 1 : 0))];
 }
 
-/** a series through the user's eyes: { over, won, real }; real: at least half of it was played in Rocket League */
-function series(f, team) {
-  const games = (Array.isArray(f && f.games) ? f.games : []).filter(Boolean);
-  const mine = Number(f.homeId === team ? f.homeWins : f.awayWins) || 0;
-  const theirs = Number(f.homeId === team ? f.awayWins : f.homeWins) || 0;
-  const need = Math.floor((Number(f.bestOf) || 1) / 2) + 1;
-  return { over: !!f.played || Math.max(mine, theirs) >= need, won: mine > theirs, real: games.length > 0 && games.filter((g) => !g.simulated).length * 2 >= games.length };
-}
-
 /** seed: what makes this career's drops its own, set with the first one */
 const empty = () => ({ n: 0, seed: "", waiting: [], log: [], week: { key: "" }, open: [], cups: {}, ranked: 0 });
 
@@ -145,4 +136,4 @@ function give(d, grade, from, date) {
   return x;
 }
 
-module.exports = { GRADES, CHANCES, RULES, weekKey, byGrade, odds, draw, strip, price, refund, forLevel, forPlace, series, empty, takeWeek, weekLeft, give };
+module.exports = { GRADES, CHANCES, RULES, weekKey, byGrade, odds, draw, strip, price, refund, forLevel, forPlace, empty, takeWeek, weekLeft, give };

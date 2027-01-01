@@ -905,6 +905,7 @@ void drawPage(ImDrawList* dl, const DrawIn& in, DrawOut& out, float PX, float PY
 
 }
 
+#include "ranked_rl.inl"
 #include "ranked_draw.inl"
 
 void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
@@ -1117,6 +1118,10 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 }
 
 }  // namespace
+
+bool drawQueueBar(ImDrawList* dl, const Fonts& f, ImFont* face, float W, float H, float in, float found, int64_t now, bool de, const std::string& cancelKey, ImVec2 mouse) {
+	return rl::queueBar(dl, f, face, W, H, in, found, now, de, cancelKey, mouse);
+}
 
 void draw(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 	if (in.st->ctx == Context::Pause) drawPause(dl, in, out);

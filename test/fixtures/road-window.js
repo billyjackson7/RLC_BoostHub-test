@@ -19,7 +19,7 @@ async function open(lab, lang) {
   const tabs = new Map(), toasts = [], dialogs = [], on = {}, hooks = {}, clicks = [];
   dom.document.addEventListener = (type, fn) => type === "click" && clicks.push(fn);
   const shown = { id: null };
-  const t = (x) => (x == null ? "" : typeof x === "string" ? x : x[lang] ?? x.en ?? "");
+  const t = (x, vars) => (x == null ? "" : String(typeof x === "string" ? x : x[lang] ?? x.en ?? "").replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? vars[k] : m)));
   const ui = {
     addSection() {}, addStyle() {}, addHeaderItem: (d) => tabs.set("header", d), addHomeCard: (d) => tabs.set("card", d), addTab: (d) => tabs.set(d.id, d),
     select: (id) => ((shown.id = id), draw()), refresh: () => draw(), toast: (m, kind) => toasts.push([m, kind]), asset: (x) => "/plugin/" + x,

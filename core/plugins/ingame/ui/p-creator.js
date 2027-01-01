@@ -135,7 +135,19 @@ module.exports = function activate(ctx) {
 
   const recordRow = (v, page) => ig.row({ key: "cl/on", first: !v.clips.length, art: ctx.icon("pulse", 30), title: L("Matches aufnehmen", "Record matches"), sub: v.problem || (v.on ? L("Nur Rocket League, nur Matches des Hubs", "Only Rocket League, only the hub's matches") : L("Tore und Paraden werden zu Clips", "Goals and saves become clips")), side: h("i", { class: ["c-switch", v.on && "on"] }), off: !v.available, run: () => act(page, "record", { on: !v.on }) });
   const replayRow = (page) => ig.row({ key: "cl/replays", art: ctx.icon("forward", 30), title: L("Replays öffnen", "Open replays"), sub: L("Der Ordner mit den Replays deiner Matches", "The folder with the replays of your matches"), run: () => act(page, "replays") });
-  const film = (parts) => h("div", { class: "g-panel g-glass cc-film" }, X().player(parts));
+  /** the film that is looked at: the page is drawn anew around it (a mark, a number), the same film goes on @type {any} */
+  let reel = null;
+  const film = (parts) => {
+    const key = JSON.stringify(parts);
+    if (!reel || reel.key !== key || reel.left) {
+      if (reel) reel.v.pause(), reel.v.removeAttribute("src");
+      const one = (reel = { key, v: X().player(parts), el: /** @type {any} */ (null), left: false });
+      one.el = h("div", { class: "g-panel g-glass cc-film" }, one.v);
+      // (the page was left: the window stops a film that is not on it. Coming back it starts from the front, as always)
+      if (one.v.addEventListener) one.v.addEventListener("pause", () => !one.v.isConnected && (one.left = true));
+    }
+    return reel.el;
+  };
 
   function clips(v, page) {
     if (!v.clips.length) return { left: { nodes: h("div", { class: "g-cards g-rows" }, recordRow(v, page), replayRow(page)) }, right: { nodes: ig.empty("play", L("Noch keine Clips", "No clips yet"), v.on ? L("Spiel ein Match: Deine Tore und Paraden landen hier.", "Play a match: your goals and saves land here.") : L("Schalte die Aufnahme ein und spiel ein Match.", "Switch the recording on and play a match.")) } };

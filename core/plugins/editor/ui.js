@@ -106,6 +106,8 @@ module.exports = function activate(ctx) {
       if (r.team && st.teams) st.teams.teams = st.teams.teams.map((x) => (x.id === r.team.id ? r.team : x));
       for (const k of ["trust", "strikes"]) if (r[k] != null && st.teams) st.teams[k] = r[k];
       if (r.wallet != null && st.teams) st.teams.wallet = r.wallet;
+      if (r.points != null && st.teams) st.teams.points = r.points;
+      if (r.titlesLock != null && st.teams) st.teams.titlesLock = r.titlesLock;
       if (r.mate && st.teams && st.teams.mates) st.teams.mates = st.teams.mates.map((m) => (m.id === r.mate.id ? r.mate : m));
       gameLater();
       ctx.ui.refresh();
@@ -384,8 +386,10 @@ module.exports = function activate(ctx) {
     const closed = clubs.closedCard();
     if (closed) side.push(closed);
     if (v.wallet != null) side.push(kit.card({ title: t("Dein Geld", "Your money"), icon: "coin", body: [amount("wallet", 0, "balance", t("Kontostand", "Balance"), v.wallet, [1000, 10000, 100000], true)] }));
+    if (v.points != null) side.push(kit.card({ title: "BoostPoints", icon: "star", body: [amount("points", 0, "bp", "BoostPoints", v.points, [100, 1000, 10000])] }));
     const own = v.trust != null ? ["trust", t("Vertrauen des Coachs", "The coach's trust"), 100, t("Entscheidet mit, ob du spielst und was er dir erlaubt.", "Has a say in whether you play and what he lets you do.")] : v.strikes != null ? ["strikes", t("Verwarnungen des Vorstands", "Warnings from the board"), 2, t("Beim dritten Mal wirst du entlassen.", "The third one gets you sacked.")] : null;
     if (own) side.push(kit.card({ title: t("Deine Karriere", "Your career"), icon: "user", body: [kit.field({ label: own[1], text: own[3], control: kit.slider({ value: v[own[0]], min: 0, max: own[2], step: 1, key: `ed/career/${own[0]}`, onChange: (x) => set("career", 0, own[0], x) }) })] }));
+    if (v.titlesLock != null) side.push(kit.card({ title: t("Titel", "Titles"), icon: "trophy", body: [kit.field({ label: t("Nur verdiente Titel", "Earned titles only"), text: t("An: Du trägst nur, was du gewonnen hast. Aus: Du wählst jeden Titel frei.", "On: you only wear what you won. Off: you choose any title freely."), control: kit.toggle({ value: v.titlesLock, key: "ed/titleslock", onChange: () => set("titlesLock", 0, "titlesLock", v.titlesLock ? 0 : 1) }) })] }));
     // your chemistry with each team-mate (a player career)
     if (!v.manager && Array.isArray(v.mates)) side.push(chemCard(v.mates));
     // your ranked MMR per mode (a player career with ranked)

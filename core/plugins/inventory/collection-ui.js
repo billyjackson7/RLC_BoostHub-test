@@ -8,7 +8,27 @@ module.exports = function activate(ctx) {
     uncommon: L("Ungewöhnlich", "Uncommon"), rare: L("Selten", "Rare"), "very-rare": L("Sehr selten", "Very rare"),
     import: L("Import", "Import"), exotic: L("Exotisch", "Exotic"), "black-market": L("Schwarzmarkt", "Black market"),
   };
-  const WHY = { few: L("Dafür fehlen dir noch Items", "You do not have enough items for this"), gone: L("Von dieser Stufe hast du schon alles", "You have everything of that grade already") };
+  const WHY = { few: L("Dafür fehlen dir noch Items", "You do not have enough items for this"), gone: L("Von dieser Stufe hast du schon alles", "You have everything of that grade already"),
+    worn: L("Das fährst du gerade", "Your car wears this"), wait: L("Das hast du erst gekauft", "You only just bought this"), again: L("Der Preis hat sich geändert", "The price has changed") };
+  const bp = (n) => (typeof RLC !== "undefined" && RLC.inventory && RLC.inventory.bp ? RLC.inventory.bp(n) : `${n} BP`);
+  const coin = ctx.bpCoin || bp;
+  /** one of the player's own goes to the market */
+  const sell = (x) => async () => {
+    const yes = await ctx.ui.choice({
+      title: t(L("{name} verkaufen?", "Sell {name}?"), { name: x.name }),
+      text: t(L("Du bekommst {n}. Das Item ist dann weg.", "You get {n}. The item is gone then."), { n: bp(x.price) }),
+      options: [{ label: L("Verkaufen", "Sell"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }],
+    });
+    if (!yes) return;
+    const r = await ctx.invoke("marketSell", { id: x.id, price: x.price });
+    if (!r || !r.ok) throw new Error(t((r && WHY[r.why]) || L("Das hat nicht geklappt", "That did not work")));
+    ctx.ui.toast(t(L("Verkauft: {n}", "Sold: {n}"), { n: bp(r.got) }), "success");
+  };
+  const sellRow = (x) => ({
+    key: "s-" + x.id, icon: "coin", title: x.name,
+    sub: [t(GRADE[x.grade]), x.worn ? t(L("fährst du gerade", "on your car")) : x.wait ? t(L("in {n} Tagen verkäuflich", "can be sold in {n} days"), { n: x.wait }) : ""].filter(Boolean).join(" · "),
+    side: coin(x.price, { after: x.way > 0 ? " ▲" : x.way < 0 ? " ▼" : "" }), off: x.worn || x.wait > 0, run: sell(x),
+  });
   const { page } = ctx.pageKit || (typeof require === "function" ? require("./page") : {});
   const trade = (x) => async () => {
     const yes = await ctx.ui.choice({
@@ -49,6 +69,15 @@ module.exports = function activate(ctx) {
           id: "trade", title: L("Tauschen", "Trade up"), badge: v.trade.some((x) => x.n >= x.need) ? "!" : null,
           left: [{ title: L("Fünf gegen eins", "Five for one"), lines: [L("Fünf Items, die du nicht fährst, werden zu einem der nächsten Stufe.", "Five items you do not drive become one of the next grade.")], rows: v.trade.map((x) => ({ key: "t-" + x.grade, icon: "star", title: `${t(GRADE[x.grade])} → ${t(GRADE[x.to])}`, sub: t(L("{n} von {need} da", "{n} of {need} there"), { n: x.n, need: x.need }), off: x.n < x.need, run: trade(x) })) }],
           right: [{ title: L("Ziele", "Goals"), big: [{ label: L("Gesammelt", "Collected"), value: v.collection.n }], lines: v.collection.goals.map((g) => ({ text: t(g.done ? L("{n} Items: geschafft", "{n} items: done") : L("{n} Items: ein Drop, {grade}", "{n} items: a drop, {grade}"), { n: g.at, grade: t(GRADE[g.drop]) }), tone: g.done ? "good" : "dim" })) }],
+        },
+        {
+          id: "sell", title: L("Verkaufen", "Sell"),
+          left: [{ title: L("Deine Items auf dem Markt", "Your items on the market"), lines: v.sell.length ? null : [L("Hier steht, was du kaufst, ziehst oder tauschst. Was du beim Start behalten hast, bleibt bei dir.", "What you buy, draw or trade shows up here. What you kept at the start stays with you.")], rows: v.sell.slice(0, 80).map(sellRow) }],
+          right: [{ title: L("Der Markt", "The market"), big: [{ label: L("Deine BoostPoints", "Your BoostPoints"), value: coin(v.points) }], lines: [
+            L("▲ teurer als vor einer Woche, ▼ günstiger.", "▲ dearer than a week ago, ▼ cheaper."),
+            L("Ein Viertel vom Preis behält der Markt.", "The market keeps a quarter of the price."),
+            { text: L("Verkaufst du viel von einer Stufe, fällt ihr Preis für ein paar Tage.", "Sell a lot of one grade and its price drops for a few days."), tone: "dim" },
+          ] }],
         },
       ];
     },

@@ -5,7 +5,7 @@
  * The numbers of a scoreboard nobody played for: the shots, saves and touches of a simulated rest (logic.js) and the
  * "Set result" panel of the hub (ui.js). Pure, for the main process and the window.
  *
- * A row: { name, team (0 blue, 1 orange), me, bot, goals, assists, saves, shots, score, bonus?, mmr? }. `bonus` is what
+ * A row: { name, team (0 blue, 1 orange), me, bot, goals, assists, saves, shots, score, bonus?, mmr?, ovr? }. `bonus` is what
  * of the points came from touches, centres and clears: the points are always the numbers' own plus that.
  *
  * What no scoreboard can say (issue 134), the same for the pause menu inside Rocket League (gamemenu.cpp "Set result"):
@@ -69,17 +69,25 @@ function coverSaves(rows) {
   }
 }
 
+/** what a rating is on the MMR's scale: 80 is about 1,960 */
+const mmrOfOvr = (/** @type {number} */ ovr) => 1050 + (ovr - 45) * 26;
+/** how strong somebody is, as an MMR: 55 of a hundred from the MMR, 45 from the overall (slipz); what is not known leaves it to the other. 0: nothing is */
+function powerOf(/** @type {any} */ p) {
+  const mmr = Number(p.mmr) > 100 ? Number(p.mmr) : 0, ovr = Number(p.ovr) > 20 ? mmrOfOvr(Number(p.ovr)) : 0;
+  return mmr && ovr ? 0.55 * mmr + 0.45 * ovr : mmr || ovr;
+}
+
 /**
- * How much everybody has to do with what happens, by their MMR against the lobby's. Somebody whose MMR is not known
+ * How much everybody has to do with what happens, by their strength against the lobby's. Somebody of whom nothing is known
  * counts like the rest of their side.
  * @param {any[]} rows @returns {(p: any) => number}
  */
 function weightsOf(rows) {
-  const known = (/** @type {any} */ p) => Number(p.mmr) > 100;
-  const mean = (/** @type {any[]} */ list) => (list.length ? list.reduce((n, p) => n + Number(p.mmr), 0) / list.length : 0);
+  const known = (/** @type {any} */ p) => powerOf(p) > 0;
+  const mean = (/** @type {any[]} */ list) => (list.length ? list.reduce((n, p) => n + powerOf(p), 0) / list.length : 0);
   const all = mean(rows.filter(known)) || 1500;
   const sides = [0, 1].map((t) => mean(sideOf(rows, t).filter(known)) || all);
-  const by = new Map(rows.map((p) => [p, Math.exp(Math.max(-2.4, Math.min(2.4, ((known(p) ? Number(p.mmr) : sides[p.team]) - all) / 250)) * 0.7)]));
+  const by = new Map(rows.map((p) => [p, Math.exp(Math.max(-2.4, Math.min(2.4, ((known(p) ? powerOf(p) : sides[p.team]) - all) / 250)) * 0.7)]));
   return (p) => by.get(p) || 1;
 }
 
@@ -136,7 +144,7 @@ function play(rows, part, rand) {
 /** the match as it was read, ready to be changed @param {{ score: any[], overtime?: any, myTeam: number, players: any[] }} live @returns {Draft} */
 function draftOf(live) {
   const players = live.players.map((p) => {
-    const row = { name: String(p.name || ""), team: p.team, bot: !!p.bot, me: !!p.me, goals: count(p.goals), assists: count(p.assists), saves: count(p.saves), shots: count(p.shots), score: 0, bonus: 0, mmr: Number(p.mmr) || null };
+    const row = { name: String(p.name || ""), team: p.team, bot: !!p.bot, me: !!p.me, goals: count(p.goals), assists: count(p.assists), saves: count(p.saves), shots: count(p.shots), score: 0, bonus: 0, mmr: Number(p.mmr) || null, ovr: Number(p.ovr) || null };
     row.shots = Math.max(row.shots, row.goals);
     row.bonus = count(count(p.score, 20000) - pointsOf(row), BONUS_MAX);
     row.own = row.shots;
@@ -254,6 +262,6 @@ function random(d, rand = Math.random) {
   return realistic(out, rand);
 }
 
-module.exports = { count, pointsOf, weightsOf, pick, play, trimAssists, coverSaves, draftOf, step, stepScore, leastScore, mostAssists, turnOvertime, overtimeFits, inOvertime, openGoals, whyNot, realistic, random };
+module.exports = { count, pointsOf, powerOf, weightsOf, pick, play, trimAssists, coverSaves, draftOf, step, stepScore, leastScore, mostAssists, turnOvertime, overtimeFits, inOvertime, openGoals, whyNot, realistic, random };
 // the window has no require between a plugin's files: ui.js reads it from here
 if (typeof ctx === "object" && ctx) ctx.simRestStats = module.exports;

@@ -6,6 +6,7 @@
  *
  * makeWatch({ log, python, script, env }):
  *   seen(match, part)   a bot of this match was built: what the chat needs to know from it ({ quick, timeline, tilt, name })
+ *   gameBots(match)     the cars of this match are Rocket League's own bots (part.gameBots)
  *   forget()            a bot was built that talks by itself or not at all: nobody talks for this match's bots
  *   start(match, spec)  the match (or the next game of its series) is on
  *   stop()
@@ -25,7 +26,8 @@ module.exports = function makeWatch({ log, python, script, env, spawn = (/** @ty
   let count = 0;
 
   function seen(id, part) {
-    if (id !== match) {
+    // (matches with friends share one number: another kind of bots is another match)
+    if (id !== match || (parts.length && !!parts[0].gameBots !== !!part.gameBots)) {
       match = id;
       parts = [];
     }
@@ -40,7 +42,7 @@ module.exports = function makeWatch({ log, python, script, env, spawn = (/** @ty
   /** the parts as one: every car of a match has the same Quick Chat file, one opponent is marked for ranked's record */
   function together() {
     const marked = parts.find((p) => p.timeline) || {};
-    return { quick: (parts.find((p) => p.quick) || {}).quick, timeline: marked.timeline, marked: marked.name, quickTilt: parts.some((p) => p.tilt) };
+    return { quick: (parts.find((p) => p.quick) || {}).quick, timeline: marked.timeline, marked: marked.name, quickTilt: parts.some((p) => p.tilt), ...(parts.some((p) => p.gameBots) ? { gameBots: true } : {}) };
   }
 
   function stop() {
@@ -78,5 +80,7 @@ module.exports = function makeWatch({ log, python, script, env, spawn = (/** @ty
     }
   }
 
-  return { seen, forget, start, stop };
+  const gameBots = (/** @type {any} */ id) => id === match && parts.some((p) => p.gameBots);
+
+  return { seen, gameBots, forget, start, stop };
 };

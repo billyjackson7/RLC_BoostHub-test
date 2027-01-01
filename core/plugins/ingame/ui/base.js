@@ -192,11 +192,11 @@ module.exports = function activate(ctx) {
   let shotNow = "";
   /** another place of the arena (a short blink, the car stands there; in: it drives in); the same one again does nothing */
   function shot(name, extra) {
-    if (/^shop/.test(name)) {
+    if (/^(shop|pass)/.test(name)) {
       // into the shop like into the clubhouse: the car stands in the middle first, then the camera glides and it moves
       // to the right. Both are the same spot in the arena, so the second one is a flight and not a blink
       if (gliding) return void (gliding.name = name);
-      if (!/^(garage|shop)/.test(shotNow)) {
+      if (!/^(garage|shop|pass)/.test(shotNow)) {
         const now = (gliding = { name, timer: /** @type {any} */ (0) });
         const on = () => gliding === now && ((gliding = null), stand(now.name, null));
         const middle = () => gliding === now && (stand("garage", null), (now.timer = setTimeout(on, GLIDE_MS)));

@@ -205,6 +205,12 @@ int wmain(int argc, wchar_t** argv) {
 	                        {L"post-searching", gamemenu::Context::Post, gamemenu::Page::Analysis, 1, 3},
 	                        {L"post-analysis-other", gamemenu::Context::Post, gamemenu::Page::Analysis, 0, -2},
 	                        {L"post-stats-other", gamemenu::Context::Post, gamemenu::Page::Stats, 0, -2},
+	                        {L"rl-reward", gamemenu::Context::Post, gamemenu::Page::Result, 0, 101},
+	                        {L"rl-rankup", gamemenu::Context::Post, gamemenu::Page::Result, 0, 102},
+	                        {L"rl-rank", gamemenu::Context::Post, gamemenu::Page::Result, 1, 103},
+	                        {L"rl-down", gamemenu::Context::Post, gamemenu::Page::Result, 0, 104},
+	                        {L"rl-search", gamemenu::Context::Post, gamemenu::Page::Result, 1, 105},
+	                        {L"rl-join", gamemenu::Context::Post, gamemenu::Page::Result, 1, 106},
 	                        {L"panels", gamemenu::Context::Pause, gamemenu::Page::Result, 0, -9}};  // the hub's plugins (panels.h)
 	for (const Scene& sc : scenes) {
 		gamemenu::Profile pr;
@@ -223,6 +229,15 @@ int wmain(int argc, wchar_t** argv) {
         pr.report.rank = "Grand Champion III · Div IV";
         pr.report.lo = 1715; pr.report.hi = 1860; pr.report.delta = 11;
         for (const auto& p : sn.players) pr.report.people.push_back({p.me ? "slipz":p.name,"GC3 DIV4","",p.me,p.team,1834});
+        const int rlScene = sc.next > 100 ? sc.next - 100 : 0;
+        if (rlScene) {
+            pr.report.rl = true;
+            if (rlScene > 4) st.searching = true;
+            const int ds[] = {11, 9, -12, -8};
+            for (size_t i = 0; i < pr.report.people.size(); i++) pr.report.people[i].delta = ds[i % 4], pr.report.people[i].hasDelta = true;
+            pr.report.progress = postmatch::parse(Json::parse(rlScene == 4 ? R"({"move":"down","before":{"name":"Champion I","div":"I","logo":"bh-rank.png","color":"#a46bff"},"after":{"name":"Diamond III","div":"IV","logo":"bh-rank.png","color":"#3f9bff"}})"
+                : R"({"move":"up","before":{"name":"Champion III","div":"IV","logo":"bh-rank.png","color":"#a46bff"},"after":{"name":"Grand Champion I","div":"I","logo":"bh-rank.png","color":"#ff4660"},"reward":{"level":{"name":"Champion","logo":"bh-rank.png","color":"#a46bff"},"next":"Grand Champion","before":2,"after":3,"of":10}})"));
+        }
         gamemenu::Next nx;
 		nx.stage = sc.next < 0 ? 0 : sc.next;
 		nx.head = de ? "SIEG 3:2  \xC2\xB7  +11 MMR" : "WIN 3:2  \xC2\xB7  +11 MMR";
@@ -264,6 +279,8 @@ int wmain(int argc, wchar_t** argv) {
             in.design=in.aero?manrope:grotesk;in.display=in.aero?wide:grotesk;in.mono=mono;
             in.nexus=nexus;in.arena=arena;in.avatar=portrait;
             if(rank) in.logos.assign(sn.players.size(),rank);
+            if (rlScene) in.pictures = {{"bh-rank.png", rank}}, in.since = 4200 - (rlScene == 1 ? 1000 : rlScene == 2 ? 4000 : rlScene == 4 ? 1000 : 9000);
+            in.pad = rlScene == 3;
             in.st = &st, in.profile = &pr, in.snap = &sn, in.next = &nx;
 			in.de = de, in.now = 4200, in.W = static_cast<float>(W), in.H = static_cast<float>(H), in.anim = 1.f, in.dt = 1.f, in.focusY = &focusY;
 			in.forfeitKeys = de ? "Viereck (X) oder F" : "Square (X) or F";
@@ -283,6 +300,7 @@ int wmain(int argc, wchar_t** argv) {
 				float used[notices::kPositions] = {};
 				panels::draw(dl, ns, set, true, false, static_cast<float>(W), static_cast<float>(H), used);
 			} else gamemenu::draw(dl, in, o);
+			if (rlScene > 4) gamemenu::drawQueueBar(dl, in.fonts, grotesk, in.W, in.H, 1.f, rlScene == 6 ? 1.f : 0.f, 4200, de, rlScene == 6 ? "" : "Esc", ImVec2(-1, -1));
 			ImGui::Render();
 			const float clear[4] = {0, 0, 0, 1};
 			ctx->OMSetRenderTargets(1, &rtv, nullptr);

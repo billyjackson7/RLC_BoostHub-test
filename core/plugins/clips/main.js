@@ -312,7 +312,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
     return (Array.isArray(list) ? list : []).filter((/** @type {any} */ f) => f && typeof f.file === "string" && fs.existsSync(f.file));
   }
   const label = (/** @type {any} */ c) => tr(R.NAMES[/** @type {keyof typeof R.NAMES} */ (c.kind)] || R.NAMES.goal);
-  const captionOf = (/** @type {any} */ c) => ({ title: [label(c), c.player].filter(Boolean).join(" · "), sub: [c.match, c.score ? `${c.score[0]}:${c.score[1]}` : "", c.ot ? tr(L("Verlängerung", "Overtime")) : ""].filter(Boolean).join("   ") });
+  const captionOf = (/** @type {any} */ c) => ({ title: c.name || [label(c), c.player].filter(Boolean).join(" · "), sub: [c.match, c.score ? `${c.score[0]}:${c.score[1]}` : "", c.ot ? tr(L("Verlängerung", "Overtime")) : ""].filter(Boolean).join("   ") });
 
   async function montage(/** @type {any} */ p) {
     if (!rec.available) return fail(L("Montagen gehen nur im Hub.", "Montages only work in the hub."));
@@ -437,7 +437,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
   const push = (/** @type {boolean} */ news = false) => safe(() => ctx.ui.push("changed", { job: job ? { title: job.title, p: job.p } : null, clips: data().clips.length, last: news ? last : null }));
   const url = (/** @type {string} */ f) => pathToFileURL(f).href;
   function clipOut(/** @type {any} */ c) {
-    return { id: c.id, at: c.at, made: c.made, kind: c.kind, kinds: c.kinds, name: label(c), q: c.q, player: c.player, score: c.score, ot: !!c.ot, left: c.left, match: c.match || "", event: c.event || "", date: c.date || "", dur: c.dur, peak: c.peak, star: !!c.star, mb: Math.round(c.bytes / 1e5) / 10, thumb: c.thumb ? url(path.join(dir, `${c.id}.jpg`)) : null, parts: c.parts.map((/** @type {any} */ p) => ({ src: url(path.join(dir, p.file)), in: p.in, out: p.out })) };
+    return { id: c.id, at: c.at, made: c.made, kind: c.kind, kinds: c.kinds, name: c.name || label(c), own: c.name || "", q: c.q, player: c.player, score: c.score, ot: !!c.ot, left: c.left, match: c.match || "", event: c.event || "", date: c.date || "", dur: c.dur, peak: c.peak, star: !!c.star, mb: Math.round(c.bytes / 1e5) / 10, thumb: c.thumb ? url(path.join(dir, `${c.id}.jpg`)) : null, parts: c.parts.map((/** @type {any} */ p) => ({ src: url(path.join(dir, p.file)), in: p.in, out: p.out })) };
   }
   function view() {
     tidy();
@@ -500,6 +500,16 @@ module.exports = function activate(/** @type {any} */ ctx) {
     c.star = !c.star;
     save();
     return { ok: true, star: c.star };
+  });
+  /** a name of the player's own, #tags in it if they like; empty: what happened in it, as before */
+  act("rename", (/** @type {any} */ p) => {
+    const c = clipOf(p.id);
+    if (!c) return fail(L("Diesen Clip gibt es nicht mehr.", "This clip is gone."));
+    const name = String(p.name || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 80);
+    if (name) c.name = name;
+    else delete c.name;
+    save();
+    return { ok: true, name: c.name || label(c) };
   });
   act("delete", (/** @type {any} */ p) => {
     const c = clipOf(p.id);

@@ -1602,6 +1602,43 @@ test("the stream page: the chat's position in Rocket League is chosen there, a n
   }
 });
 
+test("the stream page: the chat's speed stands over the chat with its name, and the slider changes it (issue 229)", async () => {
+  for (const [language, name] of [["de", "Chat-Tempo"], ["en", "Chat speed"]]) {
+    const data = viewData();
+    data.twitch.live = { title: "Grind", viewers: 40, chat: [] };
+    const win = loadWindow(DIR, { language, snapshot: { live: null }, settings: { chatSpeed: 3 }, invoke: async (action) => (action === "tw.tick" ? { ok: true, live: { ...data.twitch.live, chat: [] } } : data) });
+    try {
+      win.ctx.game.snapshot = () => ({ career: { mode: "player" }, rlcCore: { plugins: {} } });
+      win.render("creator-hub.hub");
+      await new Promise((r) => setImmediate(r));
+      win.headerItems.get("creator-hub.live").render().click();
+      const page = win.render("creator-hub.hub");
+      assert.match(text(page), new RegExp(name + "\\s*3/5"));
+      assert.ok(!/\[object/.test(text(page)));
+      const slider = byKey(page, "creator-hub.hub/speed")[0];
+      slider.value = "5";
+      slider.dispatchEvent({ type: "change" });
+      await new Promise((r) => setImmediate(r));
+      assert.equal(win.ctx.settings.get("chatSpeed"), 5);
+      // changed somewhere else (the settings, the other menu): the slider follows with the next look
+      const other = loadWindow(DIR, { language, snapshot: { live: null }, settings: { chatSpeed: 3 }, invoke: async (action) => (action === "tw.tick" ? { ok: true, live: { ...data.twitch.live, chat: [], speed: 1 } } : data) });
+      other.ctx.game.snapshot = () => ({ career: { mode: "player" }, rlcCore: { plugins: {} } });
+      other.render("creator-hub.hub");
+      await new Promise((r) => setImmediate(r));
+      other.headerItems.get("creator-hub.live").render().click();
+      const there = other.render("creator-hub.hub");
+      for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
+      assert.equal(byKey(there, "creator-hub.hub/speed")[0].value, "1");
+      assert.match(text(there), /1\/5/);
+      other.leave();
+      other.restore();
+    } finally {
+      win.leave();
+      win.restore();
+    }
+  }
+});
+
 test("the stream page: writing in the chat, with an AI of the player's own or without; what runs on the stream", async () => {
   for (const ai of [null, "setup", "on", "rests"]) {
     const data = viewData();

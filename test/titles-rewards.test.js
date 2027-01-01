@@ -18,9 +18,10 @@ test("every look is a real Rocket League title (its colour and glow come from it
 
 test("a ranked season gives titles and tracker colours by the reward level and the final places", () => {
   assert.deepEqual(R.seasonTitles(3, 1, {}), [], "Silver: nothing");
-  assert.deepEqual(R.seasonTitles(3, 2, {}).map((t) => t.code), ["tc:lime"], "Gold: a colour for the trackers");
+  assert.deepEqual(R.seasonTitles(3, 2, {}).map((t) => t.code), ["rs:3:gold", "tc:lime"], "Gold: a title and a colour for the trackers");
   const gc = R.seasonTitles(3, 6, {});
   assert.deepEqual(gc.filter((t) => t.text).map((t) => t.text), ["S3 CHAMPION", "S3 GRAND CHAMPION"]);
+  assert.deepEqual([3, 4].map((l) => R.seasonTitles(3, l, {}).filter((t) => t.text).map((t) => t.text)), [["S3 PLATINUM"], ["S3 DIAMOND"]], "the best of the lower ranks only");
   assert.deepEqual(gc.filter((t) => t.color).map((t) => t.color), ["lime", "ice", "purple", "red"]);
   const top = R.seasonTitles(4, -1, { 1: 1, 2: 87, 3: 101 });
   assert.deepEqual(top.filter((t) => t.text).map((t) => t.text), ["S4 #1 1V1", "S4 TOP 100 2V2"], "a #1 is no top 100 as well; #101 is nothing");
@@ -33,9 +34,12 @@ test("a ranked season gives titles and tracker colours by the reward level and t
 
 test("the reward card: every reward with what it gives and whether it is reached", () => {
   const rows = R.seasonRewards(2, 5, { 2: 40 });
-  assert.deepEqual(rows.map((r) => [r.id, r.got]), [["gold", true], ["diamond", true], ["champion", true], ["gc", false], ["ssl", false], ["top100", true], ["top10", false], ["top1", false]]);
+  assert.deepEqual(rows.map((r) => [r.id, r.got]), [["gold", true], ["platinum", true], ["diamond", true], ["champion", true], ["gc", false], ["ssl", false], ["top100", true], ["top10", false], ["top1", false]]);
   assert.deepEqual(R.seasonRewards(2, 5, { 2: 7 }).filter((r) => r.id.startsWith("top")).map((r) => [r.id, r.got]), [["top100", true], ["top10", true], ["top1", false]]);
-  assert.equal(rows.find((r) => r.id === "gold").title, null, "Gold gives a colour only");
+  assert.equal(rows.find((r) => r.id === "gold").title, null, "a Champion needs no S2 GOLD");
+  assert.equal(R.seasonRewards(2, 2, {}).find((r) => r.id === "gold").title, "S2 GOLD");
+  const then = R.seasonRewards(3, 5, {}, { tag: "SEASON 3", ssl: false });
+  assert.deepEqual([then.find((r) => r.id === "gold").title, then.some((r) => r.id === "platinum")], [null, false], "RLCS History: as it was");
   assert.equal(rows.find((r) => r.id === "gc").title, "S2 GRAND CHAMPION");
   assert.ok(rows.every((r) => r.need && r.need.de && r.need.en && R.BRIGHT.includes(r.color)));
 });

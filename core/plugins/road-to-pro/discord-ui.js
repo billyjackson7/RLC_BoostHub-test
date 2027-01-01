@@ -16,7 +16,7 @@ const TOPIC = {
 };
 
 module.exports = function discordPage(ctx) {
-  const road = ctx.road;
+  const road = ctx.road, live = road.live, { Talks, Lft } = live;
   const { h, L, t, X, ICO, svgSpan, coreAsset, avatarEl, renderRichText, tournamentLogoEl, computeBadges, fmtNum, fmtDateShort, fmtDateLong, act, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr } = road;
   const T = (de, en) => t(L(de, en));
 
@@ -76,6 +76,8 @@ module.exports = function discordPage(ctx) {
     const srvIdSet = Array.isArray(srvIdList) ? new Set(srvIdList) : null;
     const srvMembers = srvIdSet ? allMembers.filter((m) => srvIdSet.has(m.id)) : allMembers;
     const byName = new Map(allMembers.map((m) => [m.name.toLowerCase(), m]));
+    /** somebody by name, also one of the many who are on no list (crowd.js) */
+    const whoIs = (name) => byName.get(String(name || "").toLowerCase()) || road.stranger(name) || null;
     const events = sc.events || [];
     const badges = computeBadges(sc);
     const bracketPings = sc.bracketPings || {};
@@ -96,6 +98,7 @@ module.exports = function discordPage(ctx) {
       streamScrollTop = -1;
       const chKey = srv === "hub" ? `hub:${ch}` : srv === "rlcs" ? `rlcs:${ch}` : srv === "dm" ? null : `t:${srv}:${ch}`;
       const hasSoft = Boolean(chKey && sc.softUnreadCh?.[chKey]);
+      if (chKey) live.seenChannel(chKey.replace(/^hub:/, ""));
       noteNew(chKey, badges.channels[chKey] || 0);
       if (chKey && ((badges.channels[chKey] || 0) > 0 || hasSoft)) {
         act("discord", { type: "markRead", key: chKey });
@@ -153,6 +156,23 @@ module.exports = function discordPage(ctx) {
       await act("discord", { type: "markRead", key: "@" + name });
     };
 
+    /** one click under a post in #lft: your message is sent, and the chat with them opens */
+    const quickDm = async (post, name) => {
+      const x = Lft.quick(post, sc);
+      activeServer = "dm";
+      activeDm = name;
+      dmFreeTalkOpen = false;
+      streamScrollTop = -1;
+      waitFor("@" + name, name);
+      const res = await act("discord", { type: "dm", to: name, action: x.action, text: x.text });
+      if (res && res.ok !== false && road.scene()?.unreadCh?.["@" + name]) await act("discord", { type: "markRead", key: "@" + name });
+    };
+    // (somebody who writes takes a moment, whatever Windows says about animations: the answer stood there at once)
+    const waitFor = (channel, from, ms = 1300) => {
+      const mine = (typing = { channel, from, count: 2, until: Date.now() + ms });
+      setTimeout(() => { if (typing === mine) (typing = null), ctx.ui.refresh(); }, ms + 20);
+    };
+
     const blocked = (name) => {
       const until = sc.board?.cooldowns?.[String(name).toLowerCase()];
       return until && until > v.date ? until : null;
@@ -181,9 +201,9 @@ module.exports = function discordPage(ctx) {
       }
     };
 
-    const openMemberPopout = (who) => road.player(typeof who === "string" ? byName.get(who.toLowerCase())?.name : who?.name);
+    const openMemberPopout = (who) => road.player((typeof who === "string" ? whoIs(who) : who)?.name);
 
-    const softOn = (start) => Object.keys(sc.softUnreadCh || {}).some((k) => k.startsWith(start));
+    const softOn = (start) => Object.keys(sc.softUnreadCh || {}).some((k) => k.startsWith(start)) || (start === "hub:" ? live.isSoft("general") || live.isSoft("lft") : live.softIn(start));
     /** a category of channels that opens and closes */
     const cat = (id, title, ...channels) => {
       const shut = Boolean(shutCats[id]);
@@ -213,7 +233,7 @@ module.exports = function discordPage(ctx) {
       ),
       unreadDmKeys.slice(0, 3).map((k) => {
         const nm = k.slice(1);
-        const m = byName.get(nm.toLowerCase()) || { name: nm };
+        const m = whoIs(nm) || { name: nm };
         return h(
           "button",
           { class: ["rtp-srv dm-av", activeServer === "dm" && activeDm === nm && "on"], title: T(`Neue Nachricht von ${nm}`, `New message from ${nm}`), onclick: () => openDm(nm) },
@@ -225,7 +245,7 @@ module.exports = function discordPage(ctx) {
       // BoostHub RL server with REAL BoostHub launcher logo!
       h(
         "button",
-        { class: ["rtp-srv img-srv", activeServer === "hub" && "on", softOn("hub:") && "unread"], title: `BoostHub RL · ${vanityOf("hub")}`, onclick: () => openChannel("hub", "g-tier-cups") },
+        { "data-srv": "hub", class: ["rtp-srv img-srv", activeServer === "hub" && "on", softOn("hub:") && "unread"], title: `BoostHub RL · ${vanityOf("hub")}`, onclick: () => openChannel("hub", "g-tier-cups") },
         bhUrl ? h("img", { class: "rtp-srv-img", src: bhUrl, alt: "BoostHub" }) : h("span", { class: "rtp-srv-txt" }, "BH"),
         badges.hub > 0 ? h("span", { class: "rtp-badge" }, String(badges.hub)) : null
       ),
@@ -233,6 +253,7 @@ module.exports = function discordPage(ctx) {
       h(
         "button",
         {
+          "data-srv": "rlcs",
           class: ["rtp-srv img-srv rlcs-srv", activeServer === "rlcs" && "on", softOn("rlcs:") && "unread", (bracketPings.rlcs?.count || 0) > 0 && "pinged"],
           title: `RLCS Official · ${vanityOf("rlcs")}`,
           onclick: () => openChannel("rlcs", (bracketPings.rlcs?.count || 0) > 0 ? "brackets" : "announcements"),
@@ -249,6 +270,7 @@ module.exports = function discordPage(ctx) {
         return h(
           "button",
           {
+            "data-srv": srvName,
             class: ["rtp-srv", activeServer === srvName && "on", ping > 0 && "pinged", softOn(`t:${srvName}:`) && "unread"],
             title: `${srvName} · ${vanityOf(srvName)}`,
             onclick: () => openChannel(srvName, ping > 0 ? "brackets" : "announcements"),
@@ -263,19 +285,23 @@ module.exports = function discordPage(ctx) {
     const chBtn = (srv, id, label, opts = {}) => {
       const chKey = srv === "hub" ? `hub:${id}` : srv === "rlcs" ? `rlcs:${id}` : `t:${srv}:${id}`;
       const chUnread = badges.channels[chKey] || 0;
-      const chSoft = Boolean(sc.softUnreadCh?.[chKey]);
+      const chSoft = Boolean(sc.softUnreadCh?.[chKey]) || live.isSoft(chKey.replace(/^hub:/, ""));
+      const reading = activeChannel === id && !chUnread; // (the chat you look at has nothing new)
       const hasPing = Boolean(opts.isPing && chUnread > 0);
       return h(
         "button",
         {
-          class: ["rtp-ch", activeChannel === id && "on", opts.locked && "locked", (chUnread > 0 || chSoft) && "unread"],
+          "data-ch": `${srv}/${id}`,
+          "data-focus-key": `rtp/ch/${srv}/${id}`,
+          "data-focus-default": activeChannel === id ? "" : null,
+          class: ["rtp-ch", activeChannel === id && "on", opts.locked && "locked", (chUnread > 0 || (chSoft && !reading)) && "unread"],
           onclick: () => openChannel(srv, id),
         },
         opts.locked ? svgSpan(ICO.lock, "rtp-ch-hash") : h("span", { class: "rtp-ch-hash" }, "#"),
         h("span", { class: "rtp-ch-lbl" }, label),
         chUnread > 0
           ? h("span", { class: "rtp-ch-ping" }, hasPing ? `@${chUnread}` : String(chUnread))
-          : chSoft
+          : chSoft && !reading
             ? h("span", { class: "rtp-ch-soft" })
             : opts.count > 0
               ? h("span", { class: "rtp-ch-cnt" }, String(opts.count))
@@ -321,7 +347,7 @@ module.exports = function discordPage(ctx) {
           dmKeys.length
             ? dmKeys.map((k) => {
                 const nm = k.slice(1);
-                const m = byName.get(nm.toLowerCase()) || { name: nm };
+                const m = whoIs(nm) || { name: nm };
                 const cnt = badges.channels[k] || 0;
                 const isFr = (sc.friends || []).includes(nm);
                 const inP = partySet.has(nm);
@@ -346,7 +372,7 @@ module.exports = function discordPage(ctx) {
       const hasCRec = Boolean(sc.club || (sc.standing?.level || 1) >= 4 || (sc.bestTierIdx || 0) >= 1);
       const hasBRec = Boolean(sc.club || (sc.standing?.level || 1) >= 5 || (sc.bestTierIdx || 0) >= 2);
       sidebarBody = [
-        srvHead("BoostHub RL", allMembers.length, "hub"),
+        srvHead("BoostHub RL", live.total(allMembers), "hub"),
         h(
           "div",
           { class: "rtp-ch-list" },
@@ -447,7 +473,9 @@ module.exports = function discordPage(ctx) {
     const stream = h("div", {
       class: "rtp-stream",
       onscroll: (e) => {
-        streamScrollTop = e.target.scrollTop;
+        const el = e.target, end = rowOf && el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+        streamScrollTop = end ? -2 : el.scrollTop; // (-2: at the newest post, and there it stays when more come)
+        if (end) jump.classList.add("hidden");
       },
     });
 
@@ -543,10 +571,12 @@ module.exports = function discordPage(ctx) {
     };
     /** the pills under a post; a click adds or takes back your own */
     const reactions = (id, mine = [], base = {}) => {
-      const own = new Set(mine || []), list = EMOJI.filter((e) => (base[e] || 0) + Number(own.has(e)) > 0);
+      const own = new Set(mine || []), list = Talks.EMOJI.filter((e) => (base[e] || 0) + Number(own.has(e)) > 0);
       if (!list.length) return null;
-      return h("div", { class: "rtp-reacts" }, list.map((e) => h("button", { class: ["rtp-react", own.has(e) && "mine"], "aria-pressed": String(own.has(e)), "data-focus-key": `rtp/react/${id}/${e}`, onclick: () => act("discord", { type: "react", id, emoji: e }) }, h("span", null, e), h("b", null, String((base[e] || 0) + Number(own.has(e)))))));
+      return h("div", { class: "rtp-reacts" }, list.map((e) => h("button", { class: ["rtp-react", own.has(e) && "mine"], "aria-pressed": String(own.has(e)), "data-focus-key": `rtp/react/${id}/${e}`, onclick: () => react(id, e) }, h("span", null, e), h("b", null, String((base[e] || 0) + Number(own.has(e)))))));
     };
+    /** what somebody wrote in this session is nowhere in the save: a reaction to it stays here as well */
+    const react = (id, emoji) => (String(id).startsWith("l:") ? live.react(id, emoji) : act("discord", { type: "react", id, emoji }));
     const appTag = () => h("span", { class: "rtp-bot-tag", title: T("Offizielles Konto", "Official account") }, "✓ APP");
 
     const currentChannelKey = isGroupView
@@ -559,7 +589,22 @@ module.exports = function discordPage(ctx) {
             ? "rlcs:general"
             : `t:${activeServer}:general`;
 
+    const baseOf = (m) => {
+      if (m.m) return m.re || {};
+      if (m.from === sc.name) return {};
+      if (officialOf(m.from) || m.channel === "news") return { "🔥": 2 + (road.hashStr(m.id + "f") % 24), "👀": road.hashStr(m.id + "e") % 11 };
+      const fit = Talks.REACT[m.congrats || m.th?.startsWith("gz") ? "win" : "chill"];
+      return m.channel?.endsWith("general") && road.hashStr(m.id) % 6 === 0 ? { [fit[road.hashStr(m.id + "x") % fit.length]]: 1 + (road.hashStr(m.id + "n") % 4) } : {};
+    };
+    const mineOf = (m) => m.mine || sc.reacts?.[m.id];
+    let rowOf = null; // one post as a row: the live chat adds its posts with it
     const renderFeedList = (items, emptyText) => {
+      const chat = activeServer === "hub" || activeChannel === "general" ? live.read(v, currentChannelKey, items) : null; // (announcements are no chat)
+      if (chat) {
+        rowOf = row;
+        items = [...chat.posts].reverse();
+        if (chat.older && items.length) stream.append(h("button", { class: "rtp-more", "data-focus-key": "rtp/live/older", onclick: () => live.older(currentChannelKey, items[items.length - 1].id) }, T("Ältere laden", "Load older")));
+      }
       if (!items.length) {
         stream.append(h("div", { class: "rtp-empty" }, emptyText));
         return;
@@ -580,14 +625,18 @@ module.exports = function discordPage(ctx) {
           stream.append(h("div", { class: "rtp-sys" }, "→ ", m.text));
           continue;
         }
-        const author = byName.get(String(m.from || "").toLowerCase());
+        stream.append(row(m));
+      }
+      function row(m) {
+        const dt = m.date && m.date <= v.date ? m.date : v.date;
+        const author = m.m ? { ...m.m, ...(byName.get(String(m.from).toLowerCase()) || {}) } : m.from === sc.name ? null : whoIs(m.from);
         const isMe = m.from === sc.name;
         const official = officialOf(m.from);
         const isBot = Boolean(official);
         const clickable = Boolean(author && !isBot && !isMe);
-        const canReplyToMsg = !isMe && !isBot && !m.system;
+        // in the channels what begins a talk can be answered, until it has said goodbye (discord-dialogues.js)
+        const canReplyToMsg = !isMe && !isBot && !m.system && m.replyable !== false && (!m.m || Boolean(Talks.turnOf(m.th)));
         const slide = drawn.size > 0 && !drawn.has(m.id) && !calm();
-        const base = isMe ? {} : official || m.channel === "news" ? { "🔥": 2 + (road.hashStr(m.id + "f") % 24), "👀": road.hashStr(m.id + "e") % 11 } : m.channel?.endsWith("general") && road.hashStr(m.id) % 6 === 0 ? { [EMOJI[road.hashStr(m.id + "x") % 3]]: 1 + (road.hashStr(m.id + "n") % 6) } : {};
         const av = avatarEl(author || { name: m.from, logo: m.eventId ? events.find((e) => e.id === m.eventId)?.logo : null }, 34, isMe);
         if (clickable) {
           av.classList.add("clickable");
@@ -596,13 +645,13 @@ module.exports = function discordPage(ctx) {
         const chooseCand = m.choose2v2Candidate && (sc.stack || []).includes(m.choose2v2Candidate) ? m.choose2v2Candidate : null;
         const isChosenPartner = chooseCand && sc.cup2v2Partner === chooseCand;
 
-        stream.append(
+        return (
           h(
             "div",
-            { class: ["rtp-msg", m.pingUser && "pinged", m.replyTo && "has-reply", slide && "slide"] },
+            { "data-id": m.id, class: ["rtp-msg", m.pingUser && "pinged", m.replyTo && "has-reply", slide && "slide"] },
             av,
             h("div", { class: "rtp-hover" },
-              EMOJI.map((e) => h("button", { title: T("Reagieren", "React"), tabindex: "-1", onclick: () => act("discord", { type: "react", id: m.id, emoji: e }) }, e)),
+              EMOJI.map((e) => h("button", { title: T("Reagieren", "React"), tabindex: "-1", onclick: () => react(m.id, e) }, e)),
               canReplyToMsg
                 ? h(
                     "button",
@@ -613,11 +662,15 @@ module.exports = function discordPage(ctx) {
                       onclick: (e) => {
                         e.stopPropagation();
                         const text = String(m.text || "");
+                        if (Talks.turnOf(m.th)) {
+                          replyTarget = { channel: currentChannelKey, from: m.from, text: text.slice(0, 120), th: m.th };
+                          return ctx.ui.refresh();
+                        }
                         const congrats = Boolean(
                           m.congrats ||
                           /\b(congrats|deserved win|ran the whole|took .* clean|won .* gg|clean series in the final|world champ|major champ|regional champ|lan champ|trophy|ggs @|wp @)\b/i.test(text)
                         );
-                        replyTarget = { channel: currentChannelKey, from: m.from, text: text.slice(0, 120), congrats, topic: congrats ? null : topicOf(sc, text) };
+                        replyTarget = { channel: currentChannelKey, from: m.from, text: text.slice(0, 120), turn: m.turn, congrats, topic: congrats ? null : topicOf(sc, text) };
                         const tones = replyTones(sc, replyTarget);
                         if (!tones.some((x) => x.id === activeReplyTone)) activeReplyTone = congrats ? "congrats_respect" : tones[0]?.id || "agree";
                         ctx.ui.refresh();
@@ -651,19 +704,22 @@ module.exports = function discordPage(ctx) {
                   },
                   m.from
                 ),
+                isBot || isDirectDm ? null : live.sign(author, isMe),
                 author?.clubTag ? h("span", { class: "rtp-ctag org" }, author.clubTag) : author?.stackTag ? h("span", { class: "rtp-ctag" }, author.stackTag) : null,
                 isBot ? appTag() : null,
                 m.risky ? h("span", { class: "rtp-risky-tag" }, T("Gewagt", "Risky")) : null,
                 m.stance && Number.isFinite(Number(m.chemDelta))
                   ? h("span", { class: ["rtp-chem-pill", m.chemDelta >= 0 ? "pos" : "neg"] }, `${road.signed(m.chemDelta)} ${T("Chemie", "chemistry")}`)
                   : null,
-                h("span", { class: "rtp-msg-dt" }, fmtDateShort(dt))
+                h("span", { class: "rtp-msg-dt", title: fmtDateLong(dt) }, m.at != null ? live.time(m.at) : fmtDateShort(dt))
               ),
               h("div", { class: "rtp-msg-txt" }, renderRichText(m.text, sc.name, openMemberPopout)),
-              reactions(m.id, m.mine, base),
+              reactions(m.id, mineOf(m), baseOf(m)),
               m.channel === "lft" && clickable
                 ? h("div", { class: "rtp-lft-acts" },
-                    h("button", { class: "rtp-mini-btn gold", "data-focus-key": "rtp/lft/dm/" + m.id, onclick: () => (sc.club ? openDm(author.name) : road.recruit(author.name)) }, sc.club ? T("Schreiben", "DM") : T("Anschreiben", "DM")),
+                    sc.club || dmKeys.includes("@" + author.name)
+                      ? h("button", { class: "rtp-mini-btn dm", "data-focus-key": "rtp/lft/dm/" + m.id, onclick: () => openDm(author.name) }, T("Zum Chat", "Open chat"))
+                      : h("button", { class: "rtp-mini-btn dm", "data-focus-key": "rtp/lft/dm/" + m.id, onclick: () => quickDm(m, author.name) }, T("Direkt schreiben", "Quick DM")),
                     h("button", { class: "rtp-mini-btn", "data-focus-key": "rtp/lft/who/" + m.id, onclick: () => openMemberPopout(author) }, T("Profil", "View profile")))
                 : null,
               chooseCand
@@ -737,6 +793,7 @@ module.exports = function discordPage(ctx) {
           )
         );
       }
+      if (chat?.newer) stream.append(h("button", { class: "rtp-more", "data-focus-key": "rtp/live/newest", onclick: () => live.newest(currentChannelKey) }, T("Zum Neuesten", "Jump to the newest")));
       drawn = new Set([...drawn, ...shownItems.map((m) => m.id)].slice(-900));
       if (wait) stream.append(h("div", { class: "rtp-typing" }, h("span", { class: "rtp-dots" }, h("i"), h("i"), h("i")), h("b", null, wait.from), T(" schreibt …", " is typing …")));
     };
@@ -991,13 +1048,22 @@ module.exports = function discordPage(ctx) {
       }
     }
 
-    main.append(stream);
+    if (activeServer === "hub" && activeChannel === "lft") main.append(live.chips());
+    const jump = h("button", { class: "rtp-more rtp-jump hidden", "data-focus-key": "rtp/live/down", onclick: () => ((stream.scrollTop = stream.scrollHeight), jump.classList.add("hidden")) }, T("Neue Nachrichten", "New messages"));
+    main.append(h("div", { class: "rtp-log" }, stream, jump));
+    const anchor = live.takeAnchor();
     const talk = isDirectDm || isGroupView || ["news", "general", "lft", "scrims"].includes(activeChannel);
     setTimeout(() => {
       if (!stream.isConnected) return;
-      const line = streamScrollTop < 0 && talk ? stream.querySelector(".rtp-new") : null;
+      const held = anchor && [...stream.children].find((x) => x.dataset?.id === anchor);
+      if (held) return void (stream.scrollTop = Math.max(0, held.offsetTop - stream.offsetTop - 12));
+      const line = streamScrollTop === -1 && talk ? stream.querySelector(".rtp-new") : null;
       stream.scrollTop = streamScrollTop >= 0 ? streamScrollTop : !talk ? 0 : line ? Math.max(0, line.offsetTop - stream.offsetTop - 60) : stream.scrollHeight;
     }, 0);
+
+    // the chat goes on while you read (discord-live.js)
+    const writes = h("div", { class: "rtp-writes", "aria-live": "off" }), pauseBar = h("div", { class: "rtp-pause hidden" });
+    if (rowOf) main.append(writes, pauseBar);
 
     // ---- Composer Bar with 25-Phrase Cycling Tones, Dynamic Friend DM Actions, Free Talk 5-Tone Drawer & Group Chat Presets
     const scrimsLocked = activeServer === "hub" && activeChannel === "scrims" && !sc.club && (sc.stack?.length || 0) < 2;
@@ -1041,7 +1107,7 @@ module.exports = function discordPage(ctx) {
 
       // Hover Reply-to-Message Banner + tones that fit it: a win's congratulations, what the message is about, or the usual five
       if (activeReply) {
-        const repTones = replyTones(sc, activeReply);
+        const talkTurn = Talks.turnOf(activeReply.th), repTones = talkTurn ? [] : replyTones(sc, activeReply);
         bar.append(
           h(
             "div",
@@ -1055,7 +1121,9 @@ module.exports = function discordPage(ctx) {
               h("span", { class: "rtp-reply-snip" }, `“${activeReply.text}”`),
               h("button", { class: "rtp-reply-x", title: T("Nicht antworten", "Cancel the reply"), onclick: () => ((replyTarget = null), ctx.ui.refresh()) }, svgSpan(ICO.close))
             ),
-            h(
+            talkTurn
+              ? h("div", { class: "rtp-says" }, talkTurn.options.map(([mine], i) => h("button", { "data-focus-key": "rtp/talk/" + i, onclick: () => sayBack(activeReply, i) }, mine)))
+              : h(
               "div",
               { class: "rtp-ft-bar" },
               h("span", { class: "rtp-ft-lbl" }, T("Ton", "Tone")),
@@ -1220,7 +1288,7 @@ module.exports = function discordPage(ctx) {
         );
         bar.append(h("div", { class: "rtp-tpls" }, grpBtns));
       } else if (isDirectDm) {
-        const targetMem = byName.get(activeDm.toLowerCase()) || { name: activeDm, pro: false };
+        const targetMem = whoIs(activeDm) || { name: activeDm, pro: false };
         const isFriend = (sc.friends || []).includes(activeDm);
         const inStack = (sc.stack || []).includes(activeDm);
         const dmPools = dlg.dmPools || {};
@@ -1228,7 +1296,7 @@ module.exports = function discordPage(ctx) {
 
         const no = blocked(activeDm);
         const recruitBtn = { key: "recruit", label: no ? T(`Abgelehnt, wieder ab ${road.fmtDay(no)}`, `Declined, ask again on ${road.fmtDay(no)}`) : T("Ins Team holen", "Recruit"), off: Boolean(no) || Boolean(sc.board?.tryout), action: "recruit", pool: dlg.recruit || [] };
-        const account = !byName.has(activeDm.toLowerCase()); // a club or a creator: nobody to play with
+        const account = !whoIs(activeDm); // a club or a creator: nobody to play with
         const dmBtns = account
           ? [{ key: "respect", label: T("Respekt", "Respect"), action: "", pool: fallbackPool("respect", `yo big fan of ur gameplay bro, gl in the next rlcs open`) }]
           : targetMem.pro
@@ -1345,8 +1413,8 @@ module.exports = function discordPage(ctx) {
         }
       }
 
-      previewNote = h("div", { class: ["rtp-comp-hint", val && "on"] }, val ? T("Entwurf. Enter schickt ihn ab.", "Draft. Enter sends it.") : T("Die Knöpfe setzen einen Vorschlag ein. Abgeschickt wird erst mit Enter.", "The buttons insert a suggestion. Nothing is sent before you press Enter."));
-      bar.append(previewNote);
+      if (!activeReply?.th) previewNote = h("div", { class: ["rtp-comp-hint", val && "on"] }, val ? T("Entwurf. Enter schickt ihn ab.", "Draft. Enter sends it.") : T("Die Knöpfe setzen einen Vorschlag ein. Abgeschickt wird erst mit Enter.", "The buttons insert a suggestion. Nothing is sent before you press Enter."));
+      if (previewNote) bar.append(previewNote);
 
       inp = h("input", {
         class: "rtp-inp",
@@ -1362,9 +1430,22 @@ module.exports = function discordPage(ctx) {
           }
         },
       });
-      const waitFor = (channel, from) => {
-        const mine = (typing = { channel, from, count: 2, until: Date.now() + (calm() ? 0 : 1300) });
-        setTimeout(() => { if (typing === mine) (typing = null), ctx.ui.refresh(); }, calm() ? 0 : 1320);
+      /** the next turn of a talk: one click says it, then their answer comes and the talk goes on, or is over */
+      const sayBack = async (rt, option) => {
+        replyTarget = null;
+        streamScrollTop = -1;
+        const ms = 1500 + Math.min(1800, (Talks.turnOf(rt.th)?.options[option]?.[1].length || 0) * 22);
+        waitFor(rt.channel, rt.from, ms);
+        const res = await act("discord", { type: "talk", channel: rt.channel, to: rt.from, text: rt.text, th: rt.th, option });
+        if (!res || res.ok === false) return void (typing = null);
+        const last = (road.scene()?.feed || []).find((m) => m.channel === rt.channel && m.from === rt.from);
+        if (!res.end && last?.th) setTimeout(() => {
+          if (replyTarget || currentChannelKey !== rt.channel) return;
+          replyTarget = { channel: rt.channel, from: rt.from, text: String(last.text).slice(0, 120), th: last.th };
+          ctx.ui.refresh();
+        }, ms + 30);
+        const key = activeServer === "hub" ? "hub:" + activeChannel : rt.channel;
+        if (road.scene()?.unreadCh?.[key] || road.scene()?.softUnreadCh?.[key]) await act("discord", { type: "markRead", key });
       };
       const sendMsg = async () => {
         const txt = String(composeByKey[ck] || "").trim();
@@ -1376,7 +1457,7 @@ module.exports = function discordPage(ctx) {
         if (activeReply) {
           const rt = activeReply;
           replyTarget = null;
-          await act("discord", { type: "replyMsg", channel: currentChannelKey, replyTo: { from: rt.from, text: rt.text }, tone: meta.replyTone || activeReplyTone, text: txt });
+          await act("discord", { type: "replyMsg", channel: currentChannelKey, replyTo: { from: rt.from, text: rt.text }, turn: rt.turn, tone: meta.replyTone || activeReplyTone, text: txt });
         } else if (isGroupView) {
           await act("discord", { type: "groupPost", kind: meta.groupKind || "banter", target: meta.target || null, risky: Boolean(meta.risky), eventTitle: meta.eventTitle || null, text: txt });
         } else if (isDirectDm) {
@@ -1499,37 +1580,23 @@ module.exports = function discordPage(ctx) {
       function fillMemberList() {
         mScroll.innerHTML = "";
         const q = memberQuery.trim().toLowerCase();
-        const filtered = q
-          ? srvMembers.filter((m) => m.name.toLowerCase().includes(q) || (m.club || "").toLowerCase().includes(q) || (m.clubTag || "").toLowerCase().includes(q) || (m.stackName || "").toLowerCase().includes(q))
-          : srvMembers;
-
-        const groups = [
-          { id: "pro", title: T("Profis", "Pros"), cls: "role-pro", list: filtered.filter((m) => m.pro) },
-          { id: "ssl", title: "SSL", cls: "role-ssl", list: filtered.filter((m) => !m.pro && (m.semi || m.mmr >= 1860)) },
-          { id: "gc", title: "Grand Champion", cls: "role-gc", list: filtered.filter((m) => !m.pro && !m.semi && m.mmr >= 1435 && m.mmr < 1860) },
-          { id: "champ", title: "Champion", cls: "role-champ", list: filtered.filter((m) => !m.pro && !m.semi && m.mmr >= 1075 && m.mmr < 1435) },
-          { id: "dia", title: "Diamond", cls: "role-dia", list: filtered.filter((m) => !m.pro && !m.semi && m.mmr >= 835 && m.mmr < 1075) },
-        ];
-
-        for (const g of groups) {
-          if (!g.list.length) continue;
+        for (const g of live.groups(srvMembers, activeServer === "hub", q, (id) => (collapsedGroups[id] ? 0 : groupLimits[id] || 25))) {
           const isCollapsed = Boolean(collapsedGroups[g.id] && !q);
           mScroll.append(
             h(
               "button",
               {
                 class: ["rtp-m-grp", g.cls],
+                "data-focus-key": "rtp/group/" + g.id,
                 onclick: () => {
                   collapsedGroups[g.id] = !collapsedGroups[g.id];
                   fillMemberList();
                 },
               },
-              h("span", null, `${isCollapsed ? "▸" : "▾"} ${g.title} · ${fmtNum(g.list.length)}`)
+              h("span", null, `${isCollapsed ? "▸" : "▾"} ${t(g.title)} · ${fmtNum(g.count)}`)
             )
           );
-          if (isCollapsed) continue;
-          const limit = q ? 80 : groupLimits[g.id] || 40;
-          for (const m of g.list.slice(0, limit)) {
+          for (const m of g.list)
             mScroll.append(
               h(
                 "button",
@@ -1554,22 +1621,20 @@ module.exports = function discordPage(ctx) {
                 )
               )
             );
-          }
-          if (g.list.length > limit) {
+          if (!q && !isCollapsed && g.count > g.list.length)
             mScroll.append(
               h(
                 "button",
                 {
                   class: "rtp-m-more-btn",
                   onclick: () => {
-                    groupLimits[g.id] = limit + 60;
+                    groupLimits[g.id] = (groupLimits[g.id] || 25) + 60;
                     fillMemberList();
                   },
                 },
-                T(`Weitere zeigen (${fmtNum(g.list.length - limit)})`, `Show more (${fmtNum(g.list.length - limit)})`)
+                T(`Weitere zeigen (${fmtNum(g.count - g.list.length)})`, `Show more (${fmtNum(g.count - g.list.length)})`)
               )
             );
-          }
         }
         if (!mScroll.children.length) {
           mScroll.append(h("div", { class: "rtp-side-empty" }, T("Kein Spieler passt zu dieser Suche.", "No player matches this search.")));
@@ -1593,7 +1658,7 @@ module.exports = function discordPage(ctx) {
         h("input", {
           class: "rtp-m-search",
           value: memberQuery,
-          placeholder: T(`${fmtNum(srvMembers.length)} Mitglieder durchsuchen`, `Search ${fmtNum(srvMembers.length)} members`),
+          placeholder: T(`${fmtNum(activeServer === "hub" ? live.total(srvMembers) : srvMembers.length)} Mitglieder durchsuchen`, `Search ${fmtNum(activeServer === "hub" ? live.total(srvMembers) : srvMembers.length)} members`),
           oninput: (e) => {
             memberQuery = e.target.value;
             fillMemberList();
@@ -1605,14 +1670,10 @@ module.exports = function discordPage(ctx) {
       setTimeout(() => { if (mScroll.isConnected) mScroll.scrollTop = memberScrollTop; }, 0);
     }
 
-    return h(
-      "div",
-      { class: ["rtp-discord", !right && "no-right"] },
-      rail,
-      sidebar,
-      main,
-      right
-    );
+    const root = h("div", { class: ["rtp-discord", "look-" + ctx.roadLook, !right && "no-right"] }, rail, sidebar, main, right);
+    if (rowOf) live.attach(v, currentChannelKey, { root, stream, jump, typing: writes, bar: pauseBar, row: rowOf, reacts: (m) => reactions(m.id, mineOf(m), baseOf(m)) });
+    else live.leave(true);
+    return root;
   }
 
   /** one cup with its state in words: the same state the Cups page shows */
@@ -1711,7 +1772,11 @@ module.exports = function discordPage(ctx) {
       activeDm = dm || "__friends__";
       const key = dm === "__group__" ? "group:stack" : dm ? "@" + dm : null;
       if (key && road.scene()?.unreadCh?.[key]) act("discord", { type: "markRead", key });
-    } else if (server) activeChannel = channel || (server === "hub" ? "g-tier-cups" : "announcements");
+    } else if (server) {
+      activeChannel = channel || (server === "hub" ? "g-tier-cups" : "announcements");
+      const key = `${server === "hub" || server === "rlcs" ? server : "t:" + server}:${activeChannel}`;
+      if (road.scene()?.unreadCh?.[key]) act("discord", { type: "markRead", key });
+    }
     streamScrollTop = -1;
     ctx.ui.select(road.TAB.discord);
     ctx.ui.refresh();

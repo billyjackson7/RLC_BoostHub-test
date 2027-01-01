@@ -67,7 +67,7 @@ module.exports = function activate(ctx) {
     let alive = true;
     const page = h("div", { class: "titles-page" }, h("div", { class: "rlc-empty inline titles-empty" }, t(L("Lädt …", "Loading …"))));
     el.append(page);
-    ctx
+    const load = () => ctx
       .invoke("view")
       .then((v) => {
         if (!alive) return;
@@ -84,11 +84,15 @@ module.exports = function activate(ctx) {
         page.textContent = "";
         page.append(h("div", { class: "rlc-problem" }, t("core.error", { msg: e.message })));
       });
+    again = load;
+    load();
     return () => {
       alive = false;
     };
   }
 
+  /** the page once more, after the career was locked or unlocked */
+  let again = null;
   function build(page, view) {
     const players = view.players;
     let current = players[0];
@@ -246,6 +250,11 @@ module.exports = function activate(ctx) {
           const trophy = ctx.ui.asset("misc") ? h("span", { class: "titles-trophy-slot" }, c.auto ? null : trophyOf(c)) : undefined;
           options.append(optRow(c, sub, { trophy, tail: c.auto ? null : toneTag(c) }));
         }
+        const free = !!view.locked;
+        options.append(h("button", { type: "button", class: "rlc-btn small ghost", "data-focus-key": "titles/lock", style: { marginTop: "12px", justifySelf: "start" }, onclick: async () => {
+          const yes = await ctx.ui.choice({ title: free ? L("Alle Titel freigeben?", "Unlock every title?") : L("Nur verdiente Titel?", "Earned titles only?"), text: free ? L("Dann kannst du in dieser Karriere wieder jeden Titel tragen.", "Then you can wear any title in this career again.") : L("In dieser Karriere trägst du dann nur, was du gewonnen hast. Du kannst es jederzeit zurückstellen.", "In this career you then wear only what you won. You can switch it back at any time."), options: [{ label: free ? L("Freigeben", "Unlock") : L("Nur verdiente", "Earned only"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }] });
+          if (yes) await ctx.invoke("lock", { on: !free }).then(() => again && again());
+        } }, t(free ? L("Gesperrt: nur verdiente Titel. Freigeben", "Locked: earned titles only. Unlock") : L("Nur verdiente Titel erlauben", "Allow earned titles only"))));
         if (!p.choices.length) options.append(h("p", { class: "titles-note" }, t(L("Noch keine Titel verdient. Gewinne ein Open, ein Major oder die WM, oder wähle unter «Alle Titel».", "No titles earned yet. Win an Open, a Major or the Worlds, or pick one under \"All titles\"."))));
       }
 
@@ -638,7 +647,7 @@ module.exports = function activate(ctx) {
 .titles-fx-bar { position: relative; width: 100%; height: 18px; border-radius: 9px; background: rgba(255,255,255,.06); overflow: hidden; }
 .titles-fx-bar i { position: absolute; inset: 0 auto 0 0; background: rgba(229,180,83,.45); }
 .titles-fx-bar em { position: relative; font-style: normal; font-size: 11px; font-weight: 700; padding-left: 8px; line-height: 18px; color: var(--rlc-text); }
-@media (prefers-reduced-motion: reduce) { [class*="titles-fx-"] { animation: none !important; } }
+/* (Windows' own switch for animations is not asked here: the movement is the title, one chooses it by that) */
 `;
   ctx.ui.addStyle(`
 .titles-page { min-height: 0; }

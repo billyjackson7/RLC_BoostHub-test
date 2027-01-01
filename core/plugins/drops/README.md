@@ -11,22 +11,24 @@ counted. Drops that wait stay in the save.
 
 | For | Drop | At most |
 | --- | --- | --- |
-| a weekly training goal: free play or Heatseeker | Rare | 1 a week |
+| a weekly training goal: free play, lessons, Heatseeker or the club's drill | Rare | 1 a week |
 | a won series | Uncommon | 2 a week |
 | a tournament: 1st / 2nd / 3rd and 4th (a small one: a grade less) | Import / Very Rare / Rare | 1 a week |
 | a ranked season's reward level, from Bronze to Supersonic Legend | Uncommon to Exotic | 1 a season |
-| the shop, for career money | Uncommon, Rare, Very Rare | 2 a week |
+| the shop, for BoostPoints | Uncommon, Rare, Very Rare | 2 a week |
 
 Only what was played in Rocket League counts:
 
-- A series counts when it was started there and at least half of its games were played there. Ranked matches, 6mans,
-  trials and watched matches are no series here.
+- A series counts when it was started there and at least half of its games were played there: the career's, a cup's, a
+  6Mans, a try-out, a showmatch, a scrim. A festival's match, a creator's video and a game won in a ranked tournament count
+  too. Ranked matches, the extra modes, Kick Off and watched matches give none. The rule is `played.js`, and the Boost Pass
+  uses the same one.
 - A tournament counts when a series of it was played there.
 - A ranked season counts when at least one of its normal ranked matches was played there. The extra modes (Rumble and so
   on) have a rank of their own and do not count for this reward.
-- The club's drill, the third weekly goal, can be simulated and gives nothing.
+- The club's drill counts when its grade was driven. A simulated drill never reaches the goal.
 
-**How many that is.** A normal week has one or two won series and one of the two goals, now and then a place in a
+**How many that is.** A normal week has one or two won series and one of the goals, now and then a place in a
 tournament: two or three drops. The most a week can give is four, plus the rare ranked reward. A manager has no training
 goals: at most three. Days that are only simulated give none. This is reasoned from the rules, not measured with players.
 
@@ -40,7 +42,7 @@ the page too. Within a grade every item is equally likely. Only items of the inv
 it leaves out decals by code and self-made ones.
 
 An item somebody owns already turns into 30 % of its worth. A drop in the shop costs 25 % more than its content is worth
-on average, so buying drops earns nothing. Money is career money: the player's wallet, or the club's budget for a manager.
+on average, so buying drops earns nothing. Both are in BoostPoints (inventory/points.js).
 
 With the inventory's prices and a list with every grade in every slot evenly (made up, the real list moves it a little):
 
@@ -75,9 +77,10 @@ is back.
 
 ## Events it listens to
 
-`game:match-starting`, `game:match-finished`, `game:day-advanced`, `game:career-loaded`, `training:goal { state, goal }`,
-`ranked:game { how }`, `ranked:season-over { state, level }`, `road-to-pro:cup { state, id, place, small }` and
-`coop:friend-result`.
+`game:match-starting`, `game:match-finished`, `game:day-advanced`, `game:career-loaded`, `training:goal { state, goal, played }`,
+`ranked:game { how }`, `ranked:season-over { state, level }`, `road-to-pro:cup { state, id, place, small }`,
+`coop:friend-result`, `match:played` (every match with a plugin of its own says it once, see `played.js`) and
+`ranked-tournament:over { state, real }`: `real` is what was really played of it, game by game, won or lost.
 
 ## With friends
 

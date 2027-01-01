@@ -21,6 +21,8 @@ module.exports = function activate(ctx) {
   };
   const WHY = {
     money: L("Dafür reicht das Geld nicht", "Not enough money for this"),
+    points: L("Dafür reichen deine BoostPoints nicht", "Not enough BoostPoints for this"),
+    amount: L("So viele BoostPoints gehen nicht", "Not that many BoostPoints"),
     gone: L("Das Angebot ist vorbei", "This offer is over"),
     twice: L("Gehört dir schon", "You own this already"),
     one: L("Du hast dir schon eins davon geholt", "You already took one of these"),
@@ -30,6 +32,10 @@ module.exports = function activate(ctx) {
   const dot = (/** @type {any} */ x) => h("i", { class: "gr-dot", style: { background: (GRADE[/** @type {keyof typeof GRADE} */ (x.grade)] || GRADE.uncommon)[1] } });
 
   const cash = (/** @type {number} */ n) => ctx.ui.money(n, { full: true });
+  /** BoostPoints as they are written everywhere: "12,500 BP" (never broken between two lines) */
+  const bp = (/** @type {number} */ n) => `${Math.round(Number(n) || 0).toLocaleString("en-US")}\u00a0BP`;
+  /** the same as a picture: the coin and the number (coin.js) */
+  const coin = ctx.bpCoin || ((/** @type {number} */ n, /** @type {any} */ o = {}) => `${o.before || ""}${bp(n)}${o.after || ""}`);
 
   const cp = () => (typeof RLC !== "undefined" && /** @type {any} */ (RLC).carPresets) || null;
   const slotName = (/** @type {string} */ slot) => (cp() ? cp().slotLabel(slot) : slot);
@@ -65,7 +71,7 @@ module.exports = function activate(ctx) {
   function take(/** @type {any} */ next) {
     v = next || { mode: "all" };
     own = new Set(v.own || []);
-    shop = new Set([...(v.limited || []), ...(v.weekly || []), ...(v.daily || [])].map((x) => x.id));
+    shop = new Set([...(v.limited || []), ...(v.weekly || []), ...(v.daily || []), ...(v.market || []).filter((/** @type {any} */ x) => !x.sold)].map((x) => x.id));
     return v;
   }
   const load = async () => take(await ctx.invoke("view"));
@@ -77,6 +83,10 @@ module.exports = function activate(ctx) {
       owns: (/** @type {number} */ id) => !on() || !v || v.mode !== "own" || own.has(id),
       offered: (/** @type {number} */ id) => shop.has(id),
       open: () => ctx.ingame.open(TAB),
+      /** for the drops and the collection: how BoostPoints are written, and what to do without enough of them */
+      bp,
+      coin,
+      need: (/** @type {number} */ price) => enough(price),
     };
 
   ctx.on("changed", async () => {
@@ -98,15 +108,61 @@ module.exports = function activate(ctx) {
     ctx.ui.toast(t((r && WHY[/** @type {keyof typeof WHY} */ (r.why)]) || L("Das hat nicht geklappt", "That did not work")), "error");
     return false;
   }
+  let asking = false;
+  /**
+   * Are there enough BoostPoints? If not, the rest is offered for money, on the spot. true: there are now.
+   * @param {number} price
+   */
+  async function enough(price) {
+    if (!v) await load();
+    if (v.points >= price) return true;
+    const miss = Math.ceil((price - v.points) / 100) * 100;
+    if (miss > v.canBuy) return ctx.ui.toast(t(WHY.points), "error"), false;
+    const yes = await ctx.ui.choice({
+      title: t(L("Dir fehlen {n}", "You are {n} short"), { n: bp(price - v.points) }),
+      text: t(v.club ? L("{n} kosten den Verein {money}.", "{n} cost the club {money}.") : L("{n} kosten dich {money}.", "{n} cost you {money}."), { n: bp(miss), money: cash(Math.ceil((miss / 100) * v.hundred)) }),
+      options: [{ label: L("BoostPoints kaufen", "Buy BoostPoints"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }],
+    });
+    return !!yes && (await run("points", { bp: miss }));
+  }
+  /** a pack, or any number @param {number} n */
+  async function buyPoints(n) {
+    if (asking) return;
+    const cost = Math.ceil((n / 100) * v.hundred);
+    if (cost > v.balance) return ctx.ui.toast(t(WHY.money), "error");
+    asking = true;
+    try {
+      const yes = await ctx.ui.choice({
+        title: t(L("{n} kaufen?", "Buy {n}?"), { n: bp(n) }),
+        text: [t(v.club ? L("Der Verein zahlt {price}.", "The club pays {price}.") : L("Kostet {price}. Dir bleiben {rest}.", "Costs {price}. You keep {rest}."), { price: cash(cost), rest: cash(v.balance - cost) }), t(L("BoostPoints werden nicht wieder zu Geld.", "BoostPoints never turn back into money."))].join(" "),
+        options: [{ label: L("Kaufen", "Buy"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }],
+      });
+      if (yes && (await run("points", { bp: n }))) ctx.ui.toast(t(L("Du hast jetzt {n}", "You have {n} now"), { n: bp(v.points) }), "success");
+    } finally {
+      asking = false;
+    }
+  }
+  /** an item somebody offers on the market */
+  async function buyFrom(/** @type {any} */ x) {
+    if (x.owned) return ctx.ui.toast(t(WHY.twice));
+    if (x.sold) return ctx.ui.toast(t(WHY.gone));
+    if (!(await enough(x.price))) return;
+    const yes = await ctx.ui.choice({
+      title: x.name,
+      text: t(L("{who} will {price} dafür. Dir bleiben {rest}.", "{who} wants {price} for it. You keep {rest}."), { who: x.seller || t(L("Ein Spieler", "A player")), price: bp(x.price), rest: bp(v.points - x.price) }),
+      options: [{ label: L("Kaufen", "Buy"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }],
+    });
+    if (yes && (await run("marketBuy", { id: x.id, price: x.price }))) ctx.ui.toast(t(L("{name} gehört jetzt dir", "{name} is yours now"), { name: x.name }), "success");
+  }
   async function buy(/** @type {any} */ x) {
     if (x.owned) return ctx.ui.toast(t(WHY.twice));
     if (x.taken) return ctx.ui.toast(t(WHY.one));
-    if (v.balance < x.price) return ctx.ui.toast(t(WHY.money), "error");
+    if (!(await enough(x.price))) return;
     const special = x.before != null;
     const yes = await ctx.ui.choice({
       title: x.name,
       text: [
-        t(v.club ? L("Der Verein zahlt {price}.", "The club pays {price}.") : L("Kostet {price}. Dir bleiben {rest}.", "Costs {price}. You keep {rest}."), { price: cash(x.price), rest: cash(v.balance - x.price) }),
+        t(L("Kostet {price}. Dir bleiben {rest}.", "Costs {price}. You keep {rest}."), { price: bp(x.price), rest: bp(v.points - x.price) }),
         special ? t(L("Die anderen vier sind danach weg.", "The other four are gone after that.")) : "",
       ].filter(Boolean).join(" "),
       options: [{ label: special ? L("Dieses nehme ich", "I take this one") : L("Kaufen", "Buy"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }],
@@ -119,8 +175,8 @@ module.exports = function activate(ctx) {
   }
   /** other items on the daily shelf */
   async function refresh() {
-    if (v.balance < v.refresh) return ctx.ui.toast(t(WHY.money), "error");
-    const yes = await ctx.ui.choice({ title: L("Neue Auswahl für heute?", "A new selection for today?"), text: t(L("Kostet {price}. Beim nächsten Mal heute wird es teurer.", "Costs {price}. It gets dearer the next time today."), { price: cash(v.refresh) }), options: [{ label: L("Neue Auswahl", "New selection"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }] });
+    if (!(await enough(v.refresh))) return;
+    const yes = await ctx.ui.choice({ title: L("Neue Auswahl für heute?", "A new selection for today?"), text: t(L("Kostet {price}. Beim nächsten Mal heute wird es teurer.", "Costs {price}. It gets dearer the next time today."), { price: bp(v.refresh) }), options: [{ label: L("Neue Auswahl", "New selection"), value: 1, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }] });
     if (yes) await run("refresh", { price: v.refresh });
   }
 
@@ -144,9 +200,21 @@ module.exports = function activate(ctx) {
   /** an offer as a card @param {any} x @param {string} key */
   const cardOf = (x, key) => ({
     x, key: key + x.id, grade: x.grade, title: x.name, sub: `${gradeOf(x)} · ${slotName(x.slot)}`, art: IC().item(x.slot, x.id),
-    price: x.owned || x.taken ? "" : cash(x.price), before: x.before != null && !x.owned && !x.taken ? cash(x.before) : "",
+    price: x.owned || x.taken ? "" : coin(x.price), before: x.before != null && !x.owned && !x.taken ? Math.round(x.before).toLocaleString("en-US") : "",
     tag: x.owned ? L("Deins", "Yours") : x.taken ? L("Weg", "Gone") : null, off: !!x.taken,
   });
+
+  /** the market: what other players offer this week @param {any} x @param {string} key */
+  const marketCard = (x, key) => ({
+    x, key: key + x.id, grade: x.grade, title: x.name, sub: x.seller ? t(L("von {who}", "from {who}"), { who: x.seller }) : `${gradeOf(x)} · ${slotName(x.slot)}`, art: IC().item(x.slot, x.id),
+    price: x.owned || x.sold ? "" : coin(x.price, { after: x.way > 0 ? " ▲" : x.way < 0 ? " ▼" : "" }),
+    tag: x.sold ? L("Weg", "Gone") : x.owned ? L("Deins", "Yours") : null, off: !!x.sold,
+  });
+  const MARKET = { id: "market", grid: "wide", title: L("Markt", "Market"), text: L("Andere Spieler verkaufen. Preise steigen und fallen: ▲ teurer als vor einer Woche, ▼ günstiger.", "Other players sell. Prices rise and fall: ▲ dearer than a week ago, ▼ cheaper.") };
+  const POINTS = L("Für alles hier im Shop zahlst du mit BoostPoints. Du kaufst sie mit Geld, verkaufst Items auf dem Markt (Garage, Sammlung) oder spielst Ranked-Turniere. Sie verfallen nie und werden nicht wieder zu Geld.", "Everything in this shop costs BoostPoints. You buy them with money, sell items on the market (Garage, Collection) or play ranked tournaments. They never expire and never turn back into money.");
+  /** what came and went, in words */
+  const FROM = { shop: L("Item-Shop", "Item shop"), market: L("Markt: gekauft", "Market: bought"), sold: L("Markt: verkauft", "Market: sold"), drop: L("Drop", "Drop"), twice: L("Doppeltes Item", "Item you had already"), bought: L("Für Geld gekauft", "Bought for money"), tournament: L("Ranked-Turnier", "Ranked tournament"), refresh: L("Neue Auswahl", "New selection"), editor: L("Editor", "Editor") };
+  const logRow = (/** @type {any} */ x) => ({ title: t(FROM[/** @type {keyof typeof FROM} */ (x.from)] || x.note), sub: ["shop", "market", "sold"].includes(x.from) ? x.note : "", side: coin(Math.abs(x.n), { before: x.n > 0 ? "+" : "−" }) });
 
   // ------------------------------------------------------------------ what a running career keeps
 
@@ -206,11 +274,38 @@ module.exports = function activate(ctx) {
       };
     }
     const go = (/** @type {string} */ key, /** @type {any} */ label, /** @type {string} */ price, /** @type {() => void} */ run) => h("button", { class: "g-cta sh-go", "data-focus-key": key, onclick: run }, h("b", null, t(label)), price ? h("small", null, price) : null);
-    const purse = (/** @type {number} */ price) => [v.club ? L("Vereinsbudget", "Club budget") : L("Dein Geld", "Your money"), cash(v.balance), v.balance < price ? "bad" : ""];
+    const purse = (/** @type {number} */ price) => [L("Deine BoostPoints", "Your BoostPoints"), coin(v.points), v.points < price ? "bad" : ""];
+    /** the packs, any number, and what came and went */
+    function pointShelf() {
+      const ask = () => ui.ask({ type: "num", min: 0, max: 99999900, label: L("Wie viele BoostPoints?", "How many BoostPoints?"), value: "", set: (/** @type {any} */ x) => { const n = Math.floor((Number(String(x).replace(/[^0-9]/g, "")) || 0) / 100) * 100; if (n >= 100) buyPoints(n).then(() => page.draw()); } });
+      return {
+        left: { title: L("BoostPoints kaufen", "Buy BoostPoints"), nodes: ui.scroll("inv/points", h("div", { class: "g-cards g-rows" }, [
+          ...v.packs.map((/** @type {any} */ p, /** @type {number} */ i) => ui.row({ key: "inv/pack/" + p.bp, i, first: !i, title: coin(p.bp), side: cash(p.cost), cls: p.cost > v.balance ? "s-off" : "", run: () => buyPoints(p.bp).then(() => page.draw()) })),
+          ui.row({ key: "inv/pack/any", i: v.packs.length, title: L("Andere Menge", "Another amount"), sub: t(L("100 BP kosten {n}", "100 BP cost {n}"), { n: cash(v.hundred) }), side: ctx.icon("chevron", 24), run: ask }),
+        ])) },
+        right: { nodes: [
+          ui.panel(null, ui.big([{ label: L("Deine BoostPoints", "Your BoostPoints"), value: coin(v.points) }]), ui.kv([[v.club ? L("Vereinsbudget", "Club budget") : L("Dein Geld", "Your money"), cash(v.balance)]]), ui.line(POINTS, "dim")),
+          v.log.length ? ui.panel(L("Zuletzt", "Latest"), ui.kv(v.log.slice(0, 6).map(logRow).map((/** @type {any} */ x) => [x.sub || x.title, x.side]))) : null,
+        ] },
+      };
+    }
+    function marketShelf() {
+      const list = v.market || [];
+      if (!list.length) return EMPTY();
+      const take1 = (/** @type {any} */ x) => buyFrom(x).then(() => page.draw());
+      return shelves({ ...MARKET, till: left(list[0]) }, list.map((/** @type {any} */ x) => ({ ...marketCard(x, "inv/market/"), run: () => take1(x) })), ({ x }) => [
+        h("small", { class: "sh-k", style: { color: (GRADE[/** @type {keyof typeof GRADE} */ (x.grade)] || GRADE.uncommon)[1] } }, `${gradeOf(x)} · ${slotName(x.slot)}`),
+        h("h2", null, x.name),
+        ui.kv([purse(x.owned || x.sold ? 0 : x.price), [L("Verkäufer", "Seller"), x.seller || "–"], fits(x) ? [L("Für", "For"), fits(x)] : null]),
+        x.sold ? ui.line(L("Das hast du gekauft.", "You bought this one.")) : x.owned ? ui.line(L("Gehört dir schon. Du findest es in der Garage.", "You own this already. It is in the garage."), "g-up") : go("inv/buy", L("Kaufen", "Buy"), coin(x.price), () => take1(x)),
+      ]);
+    }
 
     const EMPTY = () => ({ left: { nodes: ui.empty("car", L("Der Shop ist noch leer", "The shop is still empty"), L("Die Item-Liste von Rocket League fehlt noch.", "Rocket League's item list is not there yet.")) } });
     function offers(/** @type {string} */ part) {
       if (part === "drops" && drops()) return dropShelf();
+      if (part === "market") return marketShelf();
+      if (part === "points") return pointShelf();
       const shelf = SHELVES.find((s) => s.id === part) || SHELVES[0];
       const list = v[shelf.id] || [];
       if (!list.length) return EMPTY();
@@ -219,20 +314,20 @@ module.exports = function activate(ctx) {
         h("small", { class: "sh-k", style: { color: (GRADE[/** @type {keyof typeof GRADE} */ (x.grade)] || GRADE.uncommon)[1] } }, `${gradeOf(x)} · ${slotName(x.slot)}`),
         h("h2", null, x.name),
         ui.kv([purse(x.owned || x.taken ? 0 : x.price), [L("Im Shop", "In the shop"), left(x)], fits(x) ? [L("Für", "For"), fits(x)] : null]),
-        x.owned ? ui.line(L("Gehört dir schon. Du findest es in der Garage.", "You own this already. It is in the garage."), "g-up") : x.taken ? ui.line(t(L("Du hast dir ein anderes geholt. In {n} Tagen kommen fünf neue.", "You took another one. Five new ones come in {n} days."), { n: x.days }), "dim") : go("inv/buy", x.before != null ? L("Dieses nehme ich", "I take this one") : L("Kaufen", "Buy"), cash(x.price), () => buyIt(x)),
-        shelf.id === "daily" ? ui.buttons(ui.button("inv/refresh", t(L("Neue Auswahl ({price})", "New selection ({price})"), { price: cash(v.refresh) }), () => refresh().then(() => page.draw()), "refresh")) : null,
+        x.owned ? ui.line(L("Gehört dir schon. Du findest es in der Garage.", "You own this already. It is in the garage."), "g-up") : x.taken ? ui.line(t(L("Du hast dir ein anderes geholt. In {n} Tagen kommen fünf neue.", "You took another one. Five new ones come in {n} days."), { n: x.days }), "dim") : go("inv/buy", x.before != null ? L("Dieses nehme ich", "I take this one") : L("Kaufen", "Buy"), coin(x.price), () => buyIt(x)),
+        shelf.id === "daily" ? ui.buttons(ui.button("inv/refresh", t(L("Neue Auswahl ({price})", "New selection ({price})"), { price: bp(v.refresh) }), () => refresh().then(() => page.draw()), "refresh")) : null,
       ]);
     }
     /** what the drops cost (plugin drops) */
     function dropShelf() {
       const list = drops().cards(() => load().then(() => page.draw()));
       if (!list.length) return EMPTY();
-      return shelves({ id: "drops", grid: "three", text: L("Ein Item pro Drop, nie schlechter als seine Stufe. Bezahlt wird mit Karrieregeld.", "One item in each drop, never below its grade. You pay with career money."), till: drops().till() }, list, (o) => [
+      return shelves({ id: "drops", grid: "three", text: L("Ein Item pro Drop, nie schlechter als seine Stufe.", "One item in each drop, never below its grade."), till: drops().till() }, list, (o) => [
         h("small", { class: "sh-k", style: { color: (GRADE[/** @type {keyof typeof GRADE} */ (o.grade)] || GRADE.uncommon)[1] } }, t(L("Das kann drin sein", "What can be in it"))),
         h("h2", null, t(o.title)),
         o.odds(ui),
         ui.kv([purse(o.cost)]),
-        go("inv/buy", L("Kaufen", "Buy"), o.price, o.run),
+        go("inv/buy", L("Kaufen", "Buy"), coin(o.cost), o.run),
         ui.buttons(ui.button("inv/look", L("Alle Items ansehen", "See every item"), o.look, "search")),
       ]);
     }
@@ -279,8 +374,8 @@ module.exports = function activate(ctx) {
       when: there,
       every: 8000,
       load: () => ready().then(() => (drops() && on() ? drops().load() : null)).then(() => ({ ready: true })),
-      parts: () => (v && v.mode === "own" && v.picked ? [...SHELVES.map((s) => ({ id: s.id, title: s.title })), ...(drops() ? [{ id: "drops", title: L("Drops", "Drops") }] : [])] : []),
-      sig: () => [v && v.own && v.own.length, v && v.balance, v && v.picked, v && v.limited, v && v.weekly, v && v.daily, v && v.refresh, drops() && drops().sig(), keep.size, query, !!cat],
+      parts: () => (v && v.mode === "own" && v.picked ? [...SHELVES.map((s) => ({ id: s.id, title: s.title })), ...(drops() ? [{ id: "drops", title: L("Drops", "Drops") }] : []), { id: "market", title: MARKET.title }, { id: "points", title: L("BoostPoints", "BoostPoints") }] : []),
+      sig: () => [v && v.own && v.own.length, v && v.balance, v && v.points, v && v.market, v && v.picked, v && v.limited, v && v.weekly, v && v.daily, v && v.refresh, drops() && drops().sig(), keep.size, query, !!cat],
       view(/** @type {any} */ _v, /** @type {string} */ part, /** @type {any} */ p) {
         page = p;
         if (!v || v.mode !== "own")
@@ -313,9 +408,15 @@ module.exports = function activate(ctx) {
       const shelf = (/** @type {any} */ s, /** @type {any[]} */ cards, /** @type {string} */ till, /** @type {any} */ more) =>
         cards.length ? h("section", { class: "sh-old" }, h("header", null, h("h2", null, t(s.title)), h("span", null, t(s.text)), h("em", null, till), more || null), IC().grid(cards.map((o, i) => IC().card({ ...o, i })), s.grid)) : null;
       const offers = () => [
-        h("div", { class: "sh-purse" }, h("span", null, t(v.club ? L("Vereinsbudget", "Club budget") : L("Dein Geld", "Your money"))), h("b", null, cash(v.balance))),
-        ...SHELVES.map((s) => shelf(s, (v[s.id] || []).map((/** @type {any} */ x) => ({ ...cardOf(x, "inv/old/"), run: () => buy(x).then(draw) })), left((v[s.id] || [])[0]), s.id === "daily" ? kit.button(t(L("Neue Auswahl ({price})", "New selection ({price})"), { price: cash(v.refresh) }), { key: "inv/old/refresh", onClick: () => refresh().then(draw) }) : null)),
-        drops() ? shelf({ title: L("Drops", "Drops"), text: L("Ein Item pro Drop, nie schlechter als seine Stufe. Bezahlt wird mit Karrieregeld.", "One item in each drop, never below its grade. You pay with career money."), grid: "small" }, drops().cards(() => load().then(draw)), drops().till(), null) : null,
+        h("div", { class: "sh-purse" }, h("span", null, t(L("Deine BoostPoints", "Your BoostPoints"))), h("b", null, coin(v.points))),
+        ...SHELVES.map((s) => shelf(s, (v[s.id] || []).map((/** @type {any} */ x) => ({ ...cardOf(x, "inv/old/"), run: () => buy(x).then(draw) })), left((v[s.id] || [])[0]), s.id === "daily" ? kit.button(t(L("Neue Auswahl ({price})", "New selection ({price})"), { price: bp(v.refresh) }), { key: "inv/old/refresh", onClick: () => refresh().then(draw) }) : null)),
+        drops() ? shelf({ title: L("Drops", "Drops"), text: L("Ein Item pro Drop, nie schlechter als seine Stufe.", "One item in each drop, never below its grade."), grid: "small" }, drops().cards(() => load().then(draw)), drops().till(), null) : null,
+        shelf(MARKET, (v.market || []).map((/** @type {any} */ x) => ({ ...marketCard(x, "inv/old/m/"), run: () => buyFrom(x).then(draw) })), left((v.market || [])[0]), null),
+        kit.card({
+          title: L("BoostPoints kaufen", "Buy BoostPoints"),
+          body: [h("p", null, t(POINTS)), ...v.packs.map((/** @type {any} */ p) => kit.row({ icon: ctx.bpCoin ? ctx.bpCoin.icon(26) : null, title: bp(p.bp), right: cash(p.cost), key: "inv/old/pack/" + p.bp, onClick: () => buyPoints(p.bp).then(draw) }))],
+        }),
+        v.log.length ? kit.card({ title: L("Zuletzt", "Latest"), body: v.log.map(logRow).map((/** @type {any} */ x) => kit.row({ title: x.title, text: x.sub, right: x.side })) }) : null,
       ];
       /** what they keep: found by name, pressed to keep or not */
       function chooser() {

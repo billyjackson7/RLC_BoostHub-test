@@ -65,6 +65,7 @@ module.exports = function activate(ctx) {
     "creator-career.main": () => ["studio", ""],
     "creator-challenges.main": () => ["studio", "challenges"],
     "clips.main": () => ["studio", "clips"],
+    "montage.main": () => ["studio", "montage"],
     "own-server.main": () => ["boostcord", "server"],
     "boosting.main": () => ["boostcord", "boosting"],
     "road-to-pro.discord": () => ["boostcord", "road"],
@@ -86,12 +87,13 @@ module.exports = function activate(ctx) {
       if (x && typeof x.off === "function") safe(() => x.off(), null);
       guests.delete(el);
     },
-    draw(id, el) {
+    /** @param {string} id @param {HTMLElement} el @param {any} [site] what the page can do with the address bar (guestSite) */
+    draw(id, el, site) {
       guest.leave(el);
       const x = /** @type {any} */ ({ id, off: null });
       const top = h("div", { class: "bb-gtop" });
       const box = h("div", { class: "bb-guest" });
-      const api = { id, h, icon: ctx.icon, t, refresh: () => x.draw(), toast: (m, k) => ctx.ui.toast(m, k), close, select: (to) => ctx.ui.select(to), head: (def) => def && top.replaceChildren(...["title", "sub", "center", "action"].map((k) => (def[k] ? h("span", { class: "g-" + k }, def[k] && def[k].nodeType || Array.isArray(def[k]) ? def[k] : t(def[k])) : "")).filter(Boolean)) };
+      const api = { id, h, site: site || null, icon: ctx.icon, t, refresh: () => x.draw(), toast: (m, k) => ctx.ui.toast(m, k), close, select: (to) => ctx.ui.select(to), head: (def) => def && top.replaceChildren(...["title", "sub", "center", "action"].map((k) => (def[k] ? h("span", { class: "g-" + k }, def[k] && def[k].nodeType || Array.isArray(def[k]) ? def[k] : t(def[k])) : "")).filter(Boolean)) };
       x.draw = () => {
         if (typeof x.off === "function") safe(() => x.off(), null);
         const at = el.scrollTop;
@@ -107,7 +109,8 @@ module.exports = function activate(ctx) {
     },
     again() {
       if (tabs.has("boostcord")) tabs.get("boostcord").tick();
-      for (const [el, x] of guests) if (win && el.isConnected && el.closest(".bb-view.on")) x.draw();
+      // a page that can fill in what is new by itself does that (its cleanup has refresh): a film on it runs on
+      for (const [el, x] of guests) if (win && el.isConnected && el.closest(".bb-view.on") && !(x.off && typeof x.off.refresh === "function" && safe(() => x.off.refresh(), false))) x.draw();
     },
   };
   /** a site made of pages of the hub: { page: tab }; more than one get a row of buttons */
@@ -115,31 +118,76 @@ module.exports = function activate(ctx) {
     const row = h("div", { class: "bb-sub" });
     const body = h("div", { class: "bb-gbody" });
     const el = h("div", { class: "bb-view " + id }, h("div", { class: "bb-page" }, row, body));
+    /**
+     * For a page with pages of its own (BoosTok's profiles and clips): the address it stands on, a step to another one, the
+     * same step under another address, and back (false: nothing to go back to). It sets show(page) and then changes by
+     * itself instead of being drawn anew.
+     */
+    const site = {
+      page: "", show: /** @type {any} */ (null),
+      /** a page that uses a button itself (BoosTok: up and down are the next clip): true when it did @type {any} */ action: null,
+      go: (/** @type {string} */ page) => go({ page }),
+      put: (/** @type {string} */ page) => (tabNow(id).trail.put({ page, params: {} }), (site.page = page), drawBars()),
+      back: () => !!win && step(-1),
+      message: writeTo,
+    };
     return {
-      el,
+      el, site,
       first: { page: "" },
-      show(at) {
+      show(at, fresh) {
         const there = pages.filter((x) => tabThere(x.tab));
         const now = there.find((x) => x.page === at.page) || there[0];
         row.replaceChildren(...(there.length > 1 ? there.map((x) => h("button", { class: x === now ? "on" : "", "data-focus-key": "bb/s/" + x.page, onclick: () => go({ page: x.page }) }, t(x.title))) : []));
         el.scrollTop = 0;
-        if (now) guest.draw(now.tab, body);
+        site.page = at.page || "";
+        if (now && !fresh && site.show && (guests.get(body) || {}).id === now.tab) return site.show(site.page);
+        if (now) guest.draw(now.tab, body, site);
         else body.replaceChildren(none("play", L("In dieser Karriere nicht da", "Not there in this career")));
       },
       leave: () => guest.leave(body),
       unread: () => pages.reduce((n, x) => n + (tabThere(x.tab) ? guest.badge(x.tab) : 0), 0),
     };
   }
+  /** BoosTok's own addresses (profiles, clips, a search), which address.js takes for its first page; null for any other */
+  const tokPage = (/** @type {any} */ text) => {
+    const m = /^(?:https?:\/\/)?(?:www\.)?(?:boostok(?:\.app)?|tiktok(?:\.com)?)\/((?:@|tag\/|search\/)[^?#]+)/i.exec(String(text || "").trim());
+    return m ? m[1].replace(/\/+$/, "") : null;
+  };
+  /** a message to somebody of the career or a creator: their conversation in Discord, or the side panel for a stranger @param {{ pid?: any, name: string }} a */
+  async function writeTo(a) {
+    const s = RLC.social;
+    const rows = s && s.on && s.on() ? await s.rows().catch(() => []) : null;
+    if (!win) return;
+    if (!rows) return ctx.ui.toast(L("Die Nachrichten sind ausgeschaltet (Plugins: Freunde & Nachrichten).", "Messages are switched off (Plugins: Friends & messages)."), "info");
+    const row = rows.find((/** @type {any} */ r) => (a.pid != null ? r.key === "p/" + a.pid : r.group === "creators" && r.name === a.name));
+    if (row) return open("boostcord"), go({ page: "dm", params: { group: row.group, key: row.key, name: row.name } });
+    if (a.pid != null) return close(), ctx.events.emit("social:open", { pid: a.pid });
+    // creators answer to one thing: a video together
+    ctx.ui.toast(t(L("{name} liest hier keine Nachrichten. Frag auf YouTube nach einem gemeinsamen Video.", "{name} does not read messages here. Ask for a video together on YouTube."), { name: a.name }), "info");
+    open("youtube", "collab");
+  }
   const STUDIO = [
     { page: "", tab: "creator-career.main", title: L("Szenen & Deals", "Scenes & deals") },
+    { page: "montage", tab: "montage.main", title: L("Montage-Editor", "Montage editor") },
     { page: "clips", tab: "clips.main", title: L("Clips aus Rocket League", "Clips of Rocket League") },
     { page: "challenges", tab: "creator-challenges.main", title: L("Challenges", "Challenges") },
   ];
   /** the sites there are: one without a plugin behind it is not in the row */
-  const sites = () => A.TABS.filter((x) => (x.id === "boostok" ? tabThere("creator-career.boostok") : x.id === "studio" ? STUDIO.some((y) => tabThere(y.tab)) : true));
+  const sites = () => A.TABS.filter((x) => (x.id === "wiki" ? !!wikiSite() : x.id === "boostok" ? tabThere("creator-career.boostok") : x.id === "studio" ? STUDIO.some((y) => tabThere(y.tab)) : true));
 
+  /** the Wiki belongs to the plugin "profiles" (site-ui.js) */
+  const wikiSite = () => (RLC.profiles && RLC.profiles.site) || null;
   const MAKE = {
-    boostok: () => guestSite("boostok", [{ page: "", tab: "creator-career.boostok", title: "BoosTok" }]),
+    wiki: () => {
+      const body = h("div", { class: "bb-page" });
+      const m = wikiSite().mount(body, { go: (page) => go({ page }), put: (page) => (tabNow("wiki").trail.put({ page, params: {} }), drawBars()) });
+      return {
+        el: h("div", { class: "bb-view wiki" }, body), first: { page: "" }, late: true, leave: m.leave, unread: () => 0,
+        show: async (at) => (await m.show(at.page), win && win.tab === "wiki" && (drawBars(), focusIn(true))),
+        find: (q) => ({ page: m.find(q) }), site: { action: m.action },
+      };
+    },
+    boostok: () => ({ ...guestSite("boostok", [{ page: "", tab: "creator-career.boostok", title: "BoosTok" }]), find: (/** @type {string} */ q) => ({ page: q[0] === "@" ? q : "search/" + q }) }),
     studio: () => guestSite("studio", STUDIO),
     y: () => {
       const el = h("div", { class: "bb-view y" });
@@ -271,7 +319,7 @@ module.exports = function activate(ctx) {
       const view = tabNow(win ? win.tab : "y").el;
       const cur = ctx.focus.current;
       if (!win || win.parked || (cur && cur.isConnected && (view.contains(cur) || (!again && bar.contains(cur))))) return;
-      const el = view.querySelector("[data-focus-default], button:not(:disabled), [tabindex='0']") || strip.querySelector(".bb-tab.on");
+      const el = view.querySelector(".wk [data-focus-default]") || view.querySelector("[data-focus-default], button:not(:disabled), [tabindex='0']") || strip.querySelector(".bb-tab.on");
       if (el) ctx.focus.mark(el, true, true);
     });
   }
@@ -308,6 +356,7 @@ module.exports = function activate(ctx) {
   function visit(text) {
     const to = A.parse(text, win.tab);
     if (!to) return drawBars();
+    if (to.tab === "boostok" && tokPage(text)) to.page = tokPage(text);
     if (to.tab !== win.tab) open(to.tab);
     const x = tabNow(to.tab);
     if (to.tab === "y") {
@@ -365,7 +414,9 @@ module.exports = function activate(ctx) {
   }, true);
 
   function open(id, page) {
-    if (!win && gameWindow()) return ctx.ui.toast(L("Schliesse zuerst das offene Fenster", "Close the open window first"), "info");
+    // (the Wiki is looked up from a profile or before a match: it lies over that window, which is there again afterwards. Y
+    // takes the window's own place in the game)
+    if (id === "wiki" ? false : (!win || (id || last) === "y") && !yWindow() && gameWindow()) return ctx.ui.toast(L("Schliesse zuerst das offene Fenster", "Close the open window first"), "info");
     if (!inCareer()) return ctx.ui.toast(L("Öffne zuerst eine Karriere", "Open a career first"), "info");
     const to = id || last;
     if (!win) {
@@ -400,7 +451,7 @@ module.exports = function activate(ctx) {
     de.classList.remove("bb-open", "bb-y", "bb-flat");
     for (const x of tabs.values()) if (x.leave) x.leave();
     // the pages stay as they are, but nothing of them goes on meanwhile (a stream asks for its chat every few seconds)
-    for (const id of ["youtube", "twitch", "y"]) if (tabs.has(id)) tabs.get(id).shown = false;
+    for (const id of ["youtube", "twitch", "y", "boostok", "wiki"]) if (tabs.has(id)) tabs.get(id).shown = false;
     closeY();
     // Y left the page that was open behind it: back to that one
     if (w.was && RLC.shell.tabs.has(w.was) && (RLC.shell.activeTab() || {}).id !== w.was) safe(() => RLC.shell.select(w.was), null);
@@ -438,7 +489,10 @@ module.exports = function activate(ctx) {
     return !!top && (!win || top !== win.el);
   };
   RLC.ui.onAction(
-    (/** @type {string} */ action, /** @type {string} */ source) => {
+    (/** @type {string} */ action, /** @type {string} */ source, /** @type {any} */ more) => {
+      // a stream that is watched has some keys of its own (Tab: the scoreboard), before the browser and the side panel
+      const watching = win && win.tab === "twitch" && !nested() && ctx.plugins.get("stream-watch");
+      if (watching && watching.action(action, source, more)) return true;
       if (action === "browser") {
         if (ctx.settings.get("shortcut") !== false && inCareer() && !nested() && !RLC.shell.pickerOpen && !RLC.shell.sideOpen && (win || !modalUp())) toggle();
         return true;
@@ -448,7 +502,7 @@ module.exports = function activate(ctx) {
       // the tabs: L1/R1, on the keyboard 1/3 and Q/E; while Y is open Q/E are its own (For you / Following)
       const turn = action === "prev" || action === "next" ? (win.parked && source === "keyboard" ? 0 : action === "next" ? 1 : -1) : source === "keyboard" ? (action === "nextTab" ? 1 : action === "prevTab" ? -1 : 0) : 0;
       if (turn) {
-        const list = sites();
+        const list = sites().filter((x) => x.id !== "y" || win.tab === "y" || yWindow() || !gameWindow());
         const i = list.findIndex((x) => x.id === win.tab);
         open(list[(i + turn + list.length) % list.length].id);
         return true;
@@ -458,6 +512,8 @@ module.exports = function activate(ctx) {
         if (!step(-1)) close();
         return true;
       }
+      const site = tabNow(win.tab).site;
+      if (site && site.action && site.action(action)) return true;
       // the core moves the selection; no page behind the browser hears a button
       return "core";
     },
@@ -495,6 +551,9 @@ module.exports = function activate(ctx) {
   const chosen = shell.select;
   shell.select = function (/** @type {string} */ id) {
     if (!moved(id)) return chosen.call(this, id);
+    // Y has just closed by its own way out (Esc), and the page under it is asked for again (shell.setOverlay): that page is
+    // the browser, which opened anew with every Esc. It closes too
+    if (win && win.tab === "y" && seenY && !yWindow()) return close();
     const [tab, page] = MOVED[id]();
     if (!win && gameWindow()) return void setTimeout(() => open(tab, page || null), 60);
     open(tab, page || null);

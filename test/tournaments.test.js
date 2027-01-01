@@ -1886,3 +1886,218 @@ test("no mutators in a tournament somebody else runs, or without the own team", 
   assert.ok(kernel.services.get("tournaments").list().every((c) => !c.mutators));
   kernel.stop();
 });
+
+// ------------------------------------------------------------------ "my team plays" switched off, and the list of own picks
+
+test("invitations: with the own team off it is neither in the field nor a replacement, in every way to invite", () => {
+  for (const mode of ["player", "manager"]) {
+    const state = career({ mode, user: 55 }); // the region's best: every list starts with it
+    const own = state.userTeamId;
+    const region = state.teams.find((t) => t.id === own).region;
+    assert.equal(region, "sam");
+    for (const teamSize of [3, 2, 1]) {
+      const cands = T.candidates(state, teamSize);
+      assert.ok(cands.some((c) => c.own));
+      const invites = [{ mode: "ranking" }, { mode: "regions", regions: [region] }, { mode: "regions", regions: [region, "na"] }, { mode: "pick", picks: [] }, { mode: "pick", picks: [56, own, 57] }, { mode: "pick", picks: [], regions: [region] }, { mode: "random" }];
+      for (const invite of invites)
+        for (const over of [{}, { size: 64, format: { type: "groups" } }, { size: 16, quali: 32 }])
+          for (let seed = 1; seed <= 6; seed++) {
+            const cfg = T.normalize(Object.assign({ size: 8, teamSize, includeOwn: false, invite }, over)).cfg;
+            const inv = T.inviteList(cfg, cands, own, rng(seed));
+            const what = `${mode} ${teamSize}v${teamSize} ${JSON.stringify(invite)} ${JSON.stringify(over)}`;
+            assert.ok(!inv.list.includes(own), `invited: ${what}`);
+            assert.ok(!inv.reserve.includes(own), `a replacement: ${what}`);
+            assert.equal(new Set(inv.list.concat(inv.reserve)).size, inv.list.length + inv.reserve.length, what);
+            const on = T.inviteList(Object.assign({}, cfg, { includeOwn: true }), cands, own, rng(seed));
+            assert.equal(on.list[0], own, `switched on it is always in: ${what}`);
+          }
+    }
+  }
+});
+
+test("invitations: a template with the own team off stays so, nations keep their places", async () => {
+  const state = career();
+  state.inbox = [];
+  const { kernel } = bootGame(state);
+  kernel.settings.set("tournaments", "circuit", "off", state);
+  const setup = await kernel.invoke("tournaments", "setup");
+  const cfg = Object.assign({}, setup.presets.invitational.cfg, { size: 8, includeOwn: false, invite: { mode: "regions", regions: ["eu"], picks: [] }, startDate: addDays(state.currentDate, 12) });
+  const saved = await kernel.invoke("tournaments", "saveTemplate", { name: "Without me", cfg });
+  const { cfg: back } = await kernel.invoke("tournaments", "loadTemplate", { id: saved.list[0].id });
+  assert.equal(back.includeOwn, false);
+  const pv = await kernel.invoke("tournaments", "preview", { cfg: Object.assign(back, { startDate: cfg.startDate }) });
+  assert.equal(pv.field.length, 8);
+  assert.ok(!pv.field.some((c) => c.own));
+  const r = await kernel.invoke("tournaments", "announce", { cfg: back });
+  assert.equal(r.ok, true, r.text);
+  const box = state.rlcCore.plugins.tournaments.data || state.rlcCore.plugins.tournaments;
+  const made = box.list.find((t) => t.id === r.id);
+  assert.ok(!made.invites.some((x) => x.teamId === 1) && !made.reserve.includes(1));
+  kernel.stop();
+  // (a nation's number is its own, and the own club is none of them)
+  const nations = T.nationCandidates(career(), 3);
+  const inv = T.inviteList(T.normalize({ size: 8, nations: true }).cfg, nations, nations[0].id, rng(1));
+  assert.equal(inv.list.length, 8);
+});
+
+test("lifecycle: a cup for the low ranked clubs of one region without the own team, half of them decline", () => {
+  const state = career({ mode: "player", user: 55, wallet: 9e6 });
+  const own = state.userTeamId;
+  const data = T.newData();
+  // (who comes second to last says no: several rounds of replacements)
+  const h = harness(state, { busy: (id) => (id % 2 ? "fixture" : null) });
+  const picks = [60, 61, 62, 63, 64];
+  const cfg = { preset: "custom", size: 8, prize: 60000, production: "basic", includeOwn: false, invite: { mode: "pick", picks }, startDate: addDays(state.currentDate, 20) };
+  const r = T.announce(state, data, cfg, Object.assign(planCtx(state), { ownId: own }), h.env);
+  assert.equal(r.ok, true, r.error);
+  const t = r.tournament;
+  assert.deepEqual(t.order.slice(0, 5), picks);
+  for (let i = 0; i < 40; i++) {
+    runDays(state, data, h.env, 1);
+    assert.ok(!t.invites.some((x) => x.teamId === own) && !(t.reserve || []).includes(own), `day ${i + 1}`);
+  }
+  assert.ok(t.invites.some((x) => x.status === "declined"), "somebody said no");
+  assert.ok(t.invites.some((x) => x.why === "replacement"), "somebody came for it");
+  assert.equal(t.status, "done");
+  assert.ok(!t.event.field.includes(own) && t.result.own == null);
+  assert.ok(!state.fixtures.some((f) => f.homeId === own || f.awayId === own), "no match of the own club");
+});
+
+test("invitations: a tournament announced before the fix lets the own club go and asks somebody else", () => {
+  const state = career({ wallet: 9e6 });
+  const data = T.newData();
+  const h = harness(state);
+  const cfg = { preset: "custom", size: 8, prize: 60000, production: "basic", includeOwn: false, startDate: addDays(state.currentDate, 20) };
+  const t = T.announce(state, data, cfg, Object.assign(planCtx(state), { ownId: 1 }), h.env).tournament;
+  // what such a save has: invited like any other club (answered or not), and in the replacements too
+  for (const status of ["pending", "accepted"]) {
+    t.invites = t.invites.filter((x) => x.teamId !== 1);
+    t.invites[0] = { teamId: 1, why: "first", status, sent: state.currentDate, answerOn: addDays(state.currentDate, 1) };
+    t.reserve.unshift(1);
+    runDays(state, data, h.env, 1);
+    assert.ok(!t.invites.some((x) => x.teamId === 1 && x.status !== "declined"), status);
+    assert.ok(!t.reserve.includes(1), status);
+  }
+  runDays(state, data, h.env, 35);
+  assert.equal(t.status, "done");
+  assert.equal(t.event.field.length, 8);
+  assert.ok(!t.event.field.includes(1));
+});
+
+test("hosts: who asks somebody else to pay is not in the field either, unless the counter-offer says so and is taken", () => {
+  const state = career({ mode: "player", wallet: 0 });
+  const data = T.newData();
+  const h = harness(state);
+  withHosts(state, data, h, [hostOf("club", { cap: 500000, reach: 200000, rel: 30 })]);
+  const cfg = { preset: "custom", size: 8, prize: 10000, production: "basic", includeOwn: false, startDate: addDays(state.currentDate, 20) };
+  assert.equal(T.askHost(state, data, cfg, "club", h.env).ok, true);
+  h.answer(0.01);
+  runDays(state, data, h.env, 45);
+  const t = data.list.find((x) => x.id === data.asks[0].tournament);
+  assert.equal(data.asks[0].status, "yes");
+  assert.equal(t.status, "done");
+  assert.ok(!t.invites.some((x) => x.teamId === 1) && !t.event.field.includes(1), "the club pays, and does not play");
+  // what the host wants changed is written out: the user says yes to it or not
+  const c = T.hostCounter(hostOf("club"), ...Object.values(hostCase("mid", "smallInv", { includeOwn: false })));
+  assert.ok(c.cfg.includeOwn && c.changes.play && T.changesText(h.fx, c.changes).includes("your team plays"));
+});
+
+test("invitations: a free agent's own side is left out like a club, others' cups still invite the user", () => {
+  const state = career({ mode: "player" });
+  const me = { id: 500, name: "Solo", abbrev: "SO", region: "sam", rlcFreeAgent: true, playerIds: [1], budget: 0, followers: 1 };
+  state.teams.push(me);
+  Object.assign(state, { userTeamId: 500 });
+  const cfg = T.normalize({ size: 8, teamSize: 1, includeOwn: false, invite: { mode: "regions", regions: ["sam"] } }).cfg;
+  for (const ownId of [500, null]) {
+    const inv = T.inviteList(cfg, T.candidates(state, 1), ownId, rng(1));
+    assert.ok(!inv.list.concat(inv.reserve).includes(500));
+  }
+  // a cup of another club (its own config says "without": that is about the host) asks the user by hand
+  const s2 = career();
+  const data = T.newData();
+  const h = harness(s2);
+  let t = null;
+  for (let i = 0; i < 4000 && !t; i++) {
+    const r = rng(i * 104729 + 17);
+    r();
+    r();
+    t = T.maybeAiEvent(s2, T.newData(), { cands: T.candidates(s2, 3), rand: r, scale: 1, calendar: [] }, h.env);
+    if (t && !t.invites.some((x) => x.userInvite)) t = null;
+  }
+  data.list.push(t);
+  assert.equal(t.cfg.includeOwn, false);
+  assert.ok(t.invites.some((x) => x.teamId === 1 && x.userInvite && x.status === "pending"));
+  runDays(s2, data, h.env, 1);
+  assert.ok(t.invites.some((x) => x.teamId === 1 && x.status === "pending"), "the invitation stays");
+});
+
+test("own picks: every club can be found, by region and by name, and one with too few players says so", async () => {
+  const UI = require("../core/plugins/tournaments/ui.js");
+  const state = career({ user: 55 });
+  // 230 more clubs, like a career has them; one with two players, one with nobody, one that was closed
+  const more = [];
+  for (let i = 0; i < 230; i++) {
+    const id = 1000 + i;
+    const ids = [0, 1, 2, 3].map((k) => id * 10 + k);
+    for (const pid of ids) state.players.push({ id: pid, name: `P${pid}`, teamId: id, rating: 50, form: 0, followers: 10, nation: "Brazil" });
+    more.push({ id, name: i === 7 ? "Três Corações" : `Club ${i}`, abbrev: `C${i}`, region: REGIONS[i % 5], playerIds: ids, budget: 1, followers: 10 });
+  }
+  more[10].playerIds.length = 2;
+  more[11].playerIds.length = 0;
+  Object.assign(more[12], { playerIds: [], rlcClosed: true });
+  state.teams.push(...more);
+  const { kernel } = bootGame(state);
+  const setup = await kernel.invoke("tournaments", "setup");
+  kernel.stop();
+  const cfg = T.normalize({ size: 8, includeOwn: false, invite: { mode: "pick", picks: [1003] } }).cfg;
+  const all = UI.pickList(setup.clubs, cfg, {});
+  assert.deepEqual(all.map((x) => x.id).sort((a, b) => a - b), state.teams.filter((x) => x.id !== 55 && !x.rlcClosed).map((x) => x.id).sort((a, b) => a - b), "all but the own one");
+  const sam = UI.pickList(setup.clubs, cfg, { region: "sam" });
+  assert.ok(sam.length > 50 && sam.every((x) => x.region === "sam"));
+  assert.deepEqual(UI.pickList(setup.clubs, cfg, { find: " tres cor" }).map((x) => x.id), [1007]);
+  assert.deepEqual(UI.pickList(setup.clubs, cfg, { find: "tres cor", region: "sam" }).map((x) => x.id), REGIONS[7 % 5] === "sam" ? [1007] : []);
+  assert.deepEqual(all.filter((x) => x.on).map((x) => x.id), [1003]);
+  assert.deepEqual(all.filter((x) => x.few).map((x) => x.id), [1010, 1011]);
+  assert.deepEqual(UI.pickList(setup.clubs, Object.assign({}, cfg, { teamSize: 2 }), {}).filter((x) => x.few).map((x) => x.id), [1011]);
+  assert.equal(UI.ableClubs(setup.clubs, 3).length, T.candidates(state, 3).length, "the largest field is made of clubs that can play");
+  // the menu in Rocket League shows the same list
+  const comp = fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "ingame", "ui", "p-comp.js"), "utf8");
+  assert.match(comp, /TR\(\)\.pickList\(/);
+  assert.doesNotMatch(comp, /clubs\.filter\(\(x\) => !x\.own\)\.slice/);
+});
+
+test("own picks: who declines is replaced by a club of the same region that is about as strong", () => {
+  const state = career({ user: 1 });
+  const cands = T.candidates(state, 3);
+  const of = (id) => cands.find((c) => c.id === id);
+  const sam = cands.filter((c) => c.region === "sam"); // 10 clubs, by the ranking
+  const norm = (picks, over) => T.normalize(Object.assign({ size: 4, includeOwn: false, invite: { mode: "pick", picks } }, over)).cfg;
+  // three of the lowest: the next ones up come, never the region's best first, and nobody from elsewhere before them
+  const low = sam.slice(-3).map((c) => c.id);
+  let inv = T.inviteList(norm(low), cands, 1, rng(1));
+  assert.deepEqual(inv.list.slice(0, 3), low);
+  assert.equal(inv.list[3], sam[6].id, "the empty place too");
+  assert.deepEqual(inv.reserve.slice(0, 6), sam.slice(0, 6).map((c) => c.id).reverse());
+  assert.ok(inv.reserve.slice(6).every((id) => of(id).region !== "sam"), "then the other regions");
+  const mean = low.reduce((a, id) => a + of(id).lineupLevel, 0) / 3;
+  const gap = inv.reserve.slice(6).map((id) => Math.abs(of(id).lineupLevel - mean));
+  assert.ok(gap.length && gap.every((g, i) => !i || g >= gap[i - 1]), "there as well whoever is closest");
+  // the best of a region: its next best, not its last
+  inv = T.inviteList(norm(sam.slice(0, 4).map((c) => c.id)), cands, 1, rng(1));
+  assert.equal(inv.reserve[0], sam[4].id);
+  // two regions picked: both count
+  inv = T.inviteList(norm([sam[9].id, 70]), cands, 1, rng(1));
+  assert.equal(of(70).region, "oce");
+  assert.ok(inv.list.concat(inv.reserve).slice(0, 10).every((id) => ["sam", "oce"].includes(of(id).region)));
+  // more picks than places: the ones left over come first
+  inv = T.inviteList(norm([...low, sam[0].id, sam[1].id]), cands, 1, rng(1));
+  assert.deepEqual([inv.list, inv.reserve[0]], [[...low, sam[0].id], sam[1].id]);
+  // the same every time, whatever is drawn and whatever order the clubs come in
+  const a = T.inviteList(norm(low), cands, 1, rng(1));
+  assert.deepEqual(T.inviteList(norm(low), cands.slice().reverse(), 1, rng(99)), a);
+  // nothing picked yet, and the other ways to invite: as before
+  const ranks = (cfg) => T.inviteList(cfg, cands, 1, rng(1)).list.map((id) => of(id).rank);
+  assert.deepEqual(ranks(norm([])), [2, 3, 4, 5]);
+  assert.deepEqual(ranks(norm([], { invite: { mode: "ranking" } })), [2, 3, 4, 5]);
+  assert.deepEqual(T.inviteList(norm([], { invite: { mode: "regions", regions: ["sam"] } }), cands, 1, rng(1)).list, sam.slice(0, 4).map((c) => c.id));
+});

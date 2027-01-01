@@ -82,6 +82,8 @@ function seasonOver(S) {
 
 /** the Road to Pro cup match of today as a key, or null */
 const roadKey = (day) => (day && day.eventId != null ? `${day.eventId}:${day.stage}` : null);
+/** the scrim that is agreed for today (ranked puts it into the snapshot), or null @param {any} S */
+const scrimKey = (S) => (S && S.rlcScrim && S.rlcScrim.today ? `scrim:${S.rlcScrim.id}` : null);
 /**
  * The game's own "Advance" knows its matches but not the cups of Road to Pro: it ran past the day and the entry was
  * lost. It stops when a cup match has just become due. Pressed again on that day it goes on: that is a decision.
@@ -91,6 +93,6 @@ const roadStops = (running, before, now) => Boolean(running && now && now !== be
 /** a note is only shown while it is true: "your training is still running" goes with the training @param {string} note @param {boolean} drill @param {any} S */
 const noteNow = (note, drill, S) => (drill && !((S && S.drills) || {}).running ? "" : note);
 
-module.exports = { noteNow, roadKey, roadStops, MAX_DAYS, MODES, modeOf, stopsAtTraining, simsMatches, marks, trainingBecameDue, stopReason, seasonOver };
+module.exports = { noteNow, scrimKey, roadKey, roadStops, MAX_DAYS, MODES, modeOf, stopsAtTraining, simsMatches, marks, trainingBecameDue, stopReason, seasonOver };
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.careerNextEvent = module.exports;

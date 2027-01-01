@@ -286,7 +286,7 @@ module.exports = function activate(ctx) {
   let detailBusy = false;
   let sub = "overview";
   // car: the template the carousel shows in the middle; from: the card the config came from (gold on its card)
-  const W = { step: 0, setup: null, cfg: null, pv: null, seq: 0, timer: 0, month: null, busy: false, loading: false, msg: null, tplName: "", host: "self", car: null, from: null };
+  const W = { step: 0, setup: null, cfg: null, pv: null, seq: 0, timer: 0, month: null, busy: false, loading: false, msg: null, tplName: "", host: "self", car: null, from: null, find: { region: "", find: "", top: 0 }, typing: 0 };
   /** the carousel's elements of the last drawing, so left/right can move it without drawing the page again */
   const car = { root: null, cards: [], prev: null, next: null, dots: [], count: null, go: null, wheel: 0 };
 
@@ -537,7 +537,7 @@ module.exports = function activate(ctx) {
 
   function startWizard() {
     mode = "wizard";
-    Object.assign(W, { step: 0, cfg: null, pv: null, msg: null, loading: true, tplName: "", host: "self", car: null, from: null });
+    Object.assign(W, { step: 0, cfg: null, pv: null, msg: null, loading: true, tplName: "", host: "self", car: null, from: null, find: { region: "", find: "", top: 0 } });
     ctx
       .invoke("setup")
       .then((s) => {
@@ -582,7 +582,7 @@ module.exports = function activate(ctx) {
     if (key === "open" && hostRegion()) cfg.invite = { mode: "regions", regions: [hostRegion()], picks: [] };
     if (st.hostTeamId == null) cfg.includeOwn = false;
     if (cfg.nations) cfg.size = Math.min(cfg.size, largestSize(st.nations.length));
-    else cfg.size = Math.min(cfg.size, largestSize(st.clubs.length));
+    else cfg.size = Math.min(cfg.size, largestSize(ableClubs(st.clubs, cfg.teamSize).length));
     cfg.startDate = (W.cfg && W.cfg.startDate) || defaultStart();
     cfg.name = "";
     cfg.days = null;
@@ -902,11 +902,32 @@ module.exports = function activate(ctx) {
   /** what the user should know about the money before he pays (logic.js) */
   const moneyWarnings = () => (W.pv && W.host === "self" ? W.pv.warnings.filter((w) => w.key === "mostMoney" || w.key === "restShort") : []);
 
+  /** the clubs to pick from; the list stays where it was scrolled to when the page is drawn again */
+  function picksList(list) {
+    if (!list.length) return h("div", { class: "tour-dim" }, t(L("Kein Club gefunden.", "No club found.")));
+    const at = W.find.top || 0;
+    const el = h(
+      "div",
+      { class: "tour-picks", onscroll: (e) => (W.find.top = e.target.scrollTop) },
+      list.map((x) =>
+        h(
+          "button",
+          { class: ["tour-pick", x.on && "active"], "data-focus-key": `tour/pick/${x.id}`, disabled: x.few && !x.on, onclick: () => set((y) => (y.invite.picks = x.on ? y.invite.picks.filter((z) => z !== x.id) : y.invite.picks.concat([x.id]))) },
+          h("span", { class: "num tour-dim" }, x.rank ? `#${x.rank}` : "–"),
+          h("span", { class: "tour-pick-n" }, x.name),
+          h("span", { class: "tour-dim" }, x.few ? t(L("Zu wenige Spieler", "Too few players")) : String(x.region || "").toUpperCase())
+        )
+      )
+    );
+    requestAnimationFrame(() => (el.scrollTop = at));
+    return el;
+  }
+
   function stepField() {
     const st = W.setup;
     const c = W.cfg;
     const pv = W.pv;
-    const pool = c.nations ? st.nations.length : st.clubs.length;
+    const pool = c.nations ? st.nations.length : ableClubs(st.clubs, c.teamSize).length;
     const sizes = st.sizes.filter((n) => n <= pool);
     const sizeIdx = Math.max(0, sizes.indexOf(c.size));
     const out = [];
@@ -979,24 +1000,21 @@ module.exports = function activate(ctx) {
       out.push(
         section(
           t(L("Deine Auswahl ({n} von {m})", "Your picks ({n} of {m})"), { n: picks.length + (c.includeOwn ? 1 : 0), m: c.size }),
-          h("div", { class: "tour-dim" }, t(L("Wer absagt, wird durch das nächste Team der Rangliste ersetzt.", "Who declines is replaced by the next team of the ranking."))),
+          h("div", { class: "tour-dim" }, t(L("Wer absagt, wird durch ein ähnlich starkes Team der Region ersetzt.", "Who declines is replaced by a team of the region with a similar strength."))),
           h(
             "div",
-            { class: "tour-picks" },
-            st.clubs
-              .filter((x) => !x.own)
-              .slice(0, 80)
-              .map((x) => {
-                const on = picks.includes(x.id);
-                return h(
-                  "button",
-                  { class: ["tour-pick", on && "active"], "data-focus-key": `tour/pick/${x.id}`, onclick: () => set((y) => (y.invite.picks = on ? y.invite.picks.filter((z) => z !== x.id) : y.invite.picks.concat([x.id]))) },
-                  h("span", { class: "num tour-dim" }, `#${x.rank}`),
-                  h("span", { class: "tour-pick-n" }, x.name),
-                  h("span", { class: "tour-dim" }, String(x.region || "").toUpperCase())
-                );
-              })
-          )
+            { class: "tour-pickbar" },
+            seg("tour/pickreg", [{ value: "", label: L("Alle", "All") }].concat(pickRegions(st).map((r) => ({ value: r.id, label: r.short || r.name }))), W.find.region, (r) => ((W.find = Object.assign({}, W.find, { region: r, top: 0 })), ui.refresh())),
+            h("input", {
+              class: "rlc-input tour-pick-find", type: "search", maxlength: 40, value: W.find.find, placeholder: t(L("Suchen …", "Search …")), "aria-label": t(L("Suchen", "Search")), "data-focus-key": "tour/pickfind",
+              oninput: (e) => {
+                Object.assign(W.find, { find: e.target.value, top: 0 });
+                clearTimeout(W.typing);
+                W.typing = setTimeout(() => ui.refresh(), 180);
+              },
+            })
+          ),
+          picksList(pickList(st.clubs, c, W.find))
         )
       );
     }
@@ -2362,12 +2380,17 @@ module.exports = function activate(ctx) {
   }
 
   const backBtn = () => headBtn(t(L("Zurück", "Back")), back, "tour/back", "back");
+  /** the same cup in the Wiki (plugin profiles), beside the way back */
+  const withWiki = (id) => {
+    const w = typeof RLC !== "undefined" && RLC.profiles && RLC.profiles.site && RLC.profiles.site.button({ event: "t" + id });
+    return w ? h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, w, backBtn()) : backBtn();
+  };
   function archived(a, api) {
     const s = a.summary;
     return h(
       "div",
       { class: "tour-page" },
-      pageHead(api, { kicker: t(L("Archiv", "Archive")), title: s.name, sub: `${shortRange(s.startDate, s.endDate)} · ${s.size} ${t(L("Teams", "teams"))} · ${money(s.prize)}`, action: backBtn() }),
+      pageHead(api, { kicker: t(L("Archiv", "Archive")), title: s.name, sub: `${shortRange(s.startDate, s.endDate)} · ${s.size} ${t(L("Teams", "teams"))} · ${money(s.prize)}`, action: withWiki(s.id) }),
       s.result ? section(t(L("Platzierungen", "Placings")), h("div", { class: "tour-list" }, s.result.placings.map((p) => h("div", { class: ["tour-li placing", mine(p.teamId) && "me"] }, h("span", { class: "num" }, place(p.place)), h("span", { class: "tour-li-name" }, archName(s, p.teamId)), h("b", { class: "tour-money" }, p.prize ? money(p.prize) : "–"))))) : null,
       s.money ? section(t(L("Abrechnung", "Money sheet")), h("div", { class: "tour-list" }, s.money.lines.map((l) => h("div", { class: "tour-li" }, h("span", { class: "tour-dim" }, shortDate(l.date)), h("span", { class: "tour-li-name" }, t((LINE[l.key] || [L(l.key, l.key)])[0])), h("b", { class: ["num", l.amount >= 0 ? "pos" : "neg"] }, signed(l.amount)))))) : null
     );
@@ -2437,7 +2460,7 @@ module.exports = function activate(ctx) {
           title: c.name,
           sub: facts.filter(Boolean).join(" · "),
           center: pills("tour/tab", tabs, sub, (k) => ((sub = k), ui.refresh())),
-          action: backBtn(),
+          action: withWiki(d.id),
         }),
         h("div", { class: "tour-body" }, body)
       )
@@ -2711,6 +2734,9 @@ module.exports = function activate(ctx) {
     stars: prestigeStars,
     circuitKicker,
     stageText,
+    pickList,
+    pickRegions,
+    ableClubs,
     demandText,
     amountOf,
     text: { PLACE, BIG: BIG_TEXT, STATUS, PRESET_TROPHY, RLCS_NOTE, FORMAT, FORMAT_HINT, FORMAT_SHORT, STAGE_KEY, STAGE_TYPE, SLOT_STAGE, INVITE, INVITE_HINT, SEEDING, SEEDING_HINT, TEAM_HINT, VENUE, PRODUCTION, DIST, COST, INCOME, LINE, ASK_STATUS, INV_STATUS, WHY, TIER, SP_STATUS, LOOKS },
@@ -2719,6 +2745,26 @@ module.exports = function activate(ctx) {
 };
 
 // ------------------------------------------------------------------ pure helpers (also used by the tests)
+
+/** the clubs that have the players for this team size (a list from before this had no count) */
+const ableClubs = (clubs, size) => clubs.filter((c) => c.players == null || c.players >= size);
+/** the regions that have a club to pick */
+const pickRegions = (setup) => setup.regions.filter((r) => setup.clubs.some((c) => !c.own && c.region === r.id));
+const plainText = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+/**
+ * "Own picks": the clubs to choose from, the same list in the hub and in the menu in Rocket League. All of them (it once
+ * ended after 80, issue 226), of one region and with a name when asked for.
+ * q: { region, find }. -> the clubs with on (picked) and few (not enough players for this team size)
+ */
+function pickList(clubs, cfg, q) {
+  const word = plainText(q && q.find);
+  const region = (q && q.region) || "";
+  const picks = new Set((cfg.invite && cfg.invite.picks) || []);
+  const able = new Set(ableClubs(clubs, cfg.teamSize));
+  return clubs
+    .filter((c) => !c.own && (!region || c.region === region) && (!word || plainText(c.name).includes(word) || plainText(c.abbrev) === word))
+    .map((c) => Object.assign({}, c, { on: picks.has(c.id), few: !able.has(c) }));
+}
 
 const LM = (de, en) => ({ de, en });
 const SHORT = {
@@ -2786,6 +2832,8 @@ function amountOf(value) {
 }
 
 module.exports.amountOf = amountOf;
+module.exports.pickList = pickList;
+module.exports.ableClubs = ableClubs;
 module.exports.formatStages = formatStages;
 module.exports.carStep = carStep;
 module.exports.carClass = carClass;
@@ -3038,6 +3086,9 @@ const CSS = `
 .tour-host-why { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
 .tour-host-foot { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
 .tour-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; max-height: 380px; overflow: auto; }
+.tour-pickbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.tour-pick-find { flex: 1; min-width: 170px; max-width: 320px; }
+.tour-pick[disabled] { opacity: .5; cursor: default; }
 .tour-pick { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: rgba(255,255,255,.03); border: 1px solid var(--rlc-line); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .tour-pick.active { border-color: var(--rlc-gold); background: rgba(229,180,83,.12); }
 .tour-pick-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

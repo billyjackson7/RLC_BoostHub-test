@@ -9,6 +9,7 @@
  *   matches.js  everybody's own matches in the one world
  *   plans.js    what they decide together: the plan for a match, a goal, a camp, moving on together
  *   art.js      crests and photos somebody made
+ *   feed.js     everybody's Y in the others' feeds, the size of their channels
  *
  * The one whose career it is hosts: their save is the world. A friend who joins gets a save of their own that holds the
  * same world and their own life in it; it lies beside their other saves and opens like them. When nobody else is here
@@ -27,6 +28,7 @@ const M = require("./matches");
 const Prizes = require("./prizes");
 const ART = require("./art");
 const TALK = require("./talk");
+const FEED = require("./feed");
 const path = require("path");
 const { Host, Member } = require("./session");
 const { Parcels } = require("./parcel");
@@ -44,7 +46,7 @@ module.exports = function activate(ctx) {
     version: 1,
     // role: "member" in a save that lives in somebody else's career; link: the pairing; keep: which world it holds
     // fresh: just arrived, their first club is still to be chosen
-    defaults: () => ({ role: null, link: null, host: "", keep: null, book: null, talk: null, fresh: false }),
+    defaults: () => ({ role: null, link: null, host: "", keep: null, book: null, talk: null, feed: null, fresh: false }),
   });
   const safe = (/** @type {string} */ what, /** @type {() => any} */ run, /** @type {any} */ fallback = undefined) => {
     try {
@@ -178,6 +180,7 @@ module.exports = function activate(ctx) {
       if (type.startsWith("p:")) return void (known && line(id).got(type, body));
       if (member && id === memberLink && type === "s:bye") return void ((member.shared = null), push());
       if (talkGot(id, type, body)) return;
+      if (feedGot(id, type, body)) return;
       if (member && id === memberLink && (type.startsWith("s:") || type === "w:did" || type === "m:did")) {
         living = true;
         try {
@@ -195,6 +198,7 @@ module.exports = function activate(ctx) {
       if (!host || !mineHere(id)) return void (type === "w:hello" && active() && tell(id, "w:no", { why: host ? "other" : shutHere() }));
       if (type === "c:do") return void doing(host.people.get(id), body);
       if (type === "w:art") return void sendArt(id, body);
+      if (type === "w:hello") speaksUp(Number(host.people.get(id).pid), !!(body && body.feed));
       // somebody new: a word at once and over the relays, before the whole world is on its way
       if (type === "w:hello" && !(Number(body && body.rev) > 0)) {
         log.info(`${host.people.get(id).name || "a friend"} comes into this career`);
@@ -254,6 +258,7 @@ module.exports = function activate(ctx) {
       // a timer of the host's: a mistake in there is a line in the log, never a window over the game
       later: (fn, ms) => setTimeout(() => safe("the shared world", fn), ms),
       move: (st, pid, to) => move(st, pid, to),
+      reach: (pid, r) => noteReach(pid, r),
     });
     host.open(Date.now() % 1e9);
     people();
@@ -545,6 +550,7 @@ module.exports = function activate(ctx) {
       safe("what changed", () => {
         if (!host || !isPlayer(state())) return;
         lockers();
+        if (Object.keys(bookOf(state()).reach || {}).length) noteReach(Number(state().userPlayerId), myReach());
         if ([...host.people.values()].some((p) => p.online)) host.changed();
         else if (host.people.size) host.changed();
         push();
@@ -587,6 +593,7 @@ module.exports = function activate(ctx) {
       log: (m, e) => log.warn(m, e),
       // a day the game's own way, with every plugin's part in it
       day: (s) => league.advance(s, rand, "day"),
+      reach: () => myReach(),
       onWorld: (r) => {
         const s = state();
         // an event that ended on the host's hub: who tells of it here (y-social) does not see the game end it
@@ -1176,7 +1183,10 @@ module.exports = function activate(ctx) {
     introduced.clear();
     clearTimeout(talkSave);
     talkSave = null;
+    fresh.length = 0;
+    channels = { at: 0, key: "", v: null };
     pace.clear();
+    postPace.clear();
     heard.clear();
     readyFor.clear();
     open = { at: 0, pids: new Set() };
@@ -1202,6 +1212,8 @@ module.exports = function activate(ctx) {
         bk.day = s.currentDate;
         C.fade(bk, (a, b) => teamOfPlayer(a) === teamOfPlayer(b));
         safe("the camps", () => campDays(s));
+        const lives = humans();
+        FEED.leave(bk, (pid) => lives.has(pid));
         for (const [team, t] of sessions) if (t.date !== s.currentDate) sessions.delete(team);
       }
       changed();
@@ -1419,6 +1431,171 @@ module.exports = function activate(ctx) {
     if (host) for (const p of host.people.values()) if (p.online) for (const x of (b.post[p.pid] || []).slice(0, 5)) tell(p.id, "s:say", x);
   }
 
+  // ------------------------------------------------------------------ Y and everybody's channels (feed.js)
+
+  const feedOf = (/** @type {any} */ s) => {
+    const box = store.get(s);
+    if (!box.feed || !box.feed.ids) box.feed = FEED.book();
+    return box.feed;
+  };
+  const inBook = (/** @type {any} */ s, /** @type {any} */ pid) => (((store.has(s) && store.get(s).book) || {}).reach || {})[pid] || null;
+  /** their hub says what they post */
+  const tells = (/** @type {any} */ s, /** @type {any} */ pid) => !!inBook(s, pid) && !inBook(s, pid).gone;
+  /** does somebody real write as this player, so that the game does not */
+  const speaks = (/** @type {any} */ s, /** @type {any} */ pid) => (host || member) && pid != null && s && s === state() && Number(pid) !== Number(s.userPlayerId) && tells(s, pid) && ctx.settings.get("friendsOnY") !== false;
+  /** the host: a friend's hub is here, and this is whether it knows of all this */
+  function speaksUp(/** @type {number} */ pid, /** @type {boolean} */ yes) {
+    const s = state();
+    const bk = bookOf(s);
+    if (yes === tells(s, pid)) return;
+    if (yes) FEED.note(bk, pid, inBook(s, pid), Number((W.byId(s.players, pid) || {}).followers) || 0), noteReach(Number(s.userPlayerId), myReach());
+    else delete bk.reach[pid], delete feedOf(s).post[pid];
+    changed();
+  }
+  function noteReach(/** @type {number} */ pid, /** @type {any} */ r) {
+    const s = state();
+    FEED.note(bookOf(s), pid, r, Number((W.byId(s.players, pid) || {}).followers) || 0);
+  }
+  /** my own channels, looked up once a minute at most and never during a match */
+  let channels = { at: 0, key: "", v: /** @type {any} */ (null) };
+  function myReach() {
+    const s = state();
+    const key = `${run} ${s.currentDate}`;
+    if (channels.v && (ctx.game.matchRunning() || (channels.key === key && Date.now() - channels.at < 60000))) return channels.v;
+    const hub = ctx.services.has("creator-hub") ? ctx.services.get("creator-hub") : null;
+    const r = hub && typeof hub.reach === "function" ? safe("my channels", () => hub.reach(s), null) : null;
+    channels = { at: Date.now(), key, v: r ? { youtube: r.youtube, twitch: r.twitch } : {} };
+    return channels.v;
+  }
+
+  /** what I posted just now: read a moment later, when whoever wrote it has said all of it (what it answers, its languages) */
+  const fresh = /** @type {any[]} */ ([]);
+  function wrote(/** @type {any} */ s, /** @type {any} */ post) {
+    if (!post || !(host || member) || s !== state() || post.authorId !== s.userPlayerId || fresh.includes(post)) return;
+    if (!fresh.length) setTimeout(() => safe("my posts", sharePosts), 0);
+    fresh.push(post);
+  }
+  /** a friend's post is on its way into my feed */
+  let coming = false;
+  if (ctx.hooks.has("league:pushPost"))
+    ctx.hooks.around("league:pushPost", (/** @type {Function} */ next, /** @type {any} */ s, /** @type {any} */ r, /** @type {any} */ item, /** @type {any[]} */ ...rest) => {
+      if (!coming && item && item.kind === "player" && speaks(s, item.authorId)) return null;
+      const post = next(s, r, item, ...rest);
+      if (!coming) wrote(s, post);
+      return post;
+    }, { priority: 1200 });
+  // (a post the user types does not go through pushPost)
+  if (ctx.hooks.has("league:postTweet"))
+    ctx.hooks.after("league:postTweet", (/** @type {any} */ r, /** @type {any[]} */ [s]) => {
+      if (r && r.ok && s && s.social) wrote(s, (s.social.posts || []).find((/** @type {any} */ p) => p && p.id === r.id));
+    });
+  if (ctx.hooks.has("league:playerPost")) ctx.hooks.around("league:playerPost", (/** @type {Function} */ next, /** @type {any} */ s, /** @type {any} */ r, /** @type {any} */ author, /** @type {any[]} */ ...rest) => (author && speaks(s, author.id) ? null : next(s, r, author, ...rest)), { priority: 1200 });
+
+  const handleOf = (/** @type {string} */ name) => (typeof league.handleFor === "function" ? String(league.handleFor(name)) : String(name).toLowerCase().replace(/[^a-z0-9]+/g, ""));
+  function sharePosts() {
+    const list = fresh.splice(0);
+    const s = state();
+    if (!isPlayer(s) || (!host && !member)) return;
+    const me = Number(s.userPlayerId);
+    const others = Object.keys(bookOf(s).reach || {}).map(Number).filter((id) => id !== me && tells(s, id));
+    if (!others.length) return;
+    const b = feedOf(s);
+    for (const p of list) {
+      if (!p.mine || !p.text || !(s.social.posts || []).includes(p)) continue;
+      // an answer to somebody the game speaks for says nothing without its post: only what a friend has too, or is meant for them
+      const re = p.replyTo != null ? FEED.idHere(b, p.replyTo) : "";
+      if (p.replyTo != null && !re && !others.some((id) => FEED.tags(p.text, handleOf(nameOf(id))))) continue;
+      const x = FEED.pack(me, p, re);
+      FEED.know(b, x.id, p.id);
+      if (host) routePost(me, x);
+      else {
+        b.out = [...b.out, x].slice(-TALK.WAIT);
+        if (member.shared) tell(memberLink, "c:post", x);
+      }
+    }
+    keepTalk();
+  }
+  /** the host: a post to everybody else whose hub knows of it */
+  function routePost(/** @type {number} */ from, /** @type {any} */ x) {
+    const b = feedOf(state());
+    for (const p of host.people.values()) {
+      if (Number(p.pid) === from || !tells(state(), p.pid)) continue;
+      const m = { ...x, from };
+      TALK.keep(b, Number(p.pid), m);
+      if (p.online) tell(p.id, "s:post", m);
+    }
+  }
+  /** a friend's post, into my feed: who they are says this world, not the message */
+  function showPost(/** @type {number} */ from, /** @type {any} */ x) {
+    const s = state();
+    const b = feedOf(s);
+    const p = W.byId(s.players, from);
+    if (!p || from === Number(s.userPlayerId) || b.ids[x.id] != null) return;
+    FEED.know(b, x.id, -1);
+    if (ctx.settings.get("friendsOnY") === false || typeof league.pushPost !== "function") return;
+    if (!s.social) s.social = { posts: [], prompt: null };
+    const up = x.re && b.ids[x.re] >= 0 ? (s.social.posts || []).find((/** @type {any} */ q) => q && q.id === b.ids[x.re]) : null;
+    const toMe = !!(up && up.mine) || FEED.tags(x.text, handleOf(nameOf(Number(s.userPlayerId))));
+    const followers = Number(p.followers) || 0;
+    coming = true;
+    /** @type {any} */ let post = null;
+    try {
+      post = league.pushPost(s, rand, { kind: "player", authorId: p.id, name: p.name, handle: handleOf(p.name), club: (W.byId(s.teams, p.teamId) || {}).name || "", followers, verified: followers >= 50000, text: x.text, ...FEED.langs(x), ...(up ? { replyTo: up.id } : {}), ...(toMe ? { targetId: s.userPlayerId, tone: "respect", mention: true, seen: false } : {}) });
+    } finally {
+      coming = false;
+    }
+    if (!post) return;
+    FEED.know(b, x.id, post.id);
+    ["views", "likes", "reposts", "replies"].forEach((k, i) => (post[k] = x.n[i]));
+    if (x.date && x.date < s.currentDate) (post.date = x.date), FEED.place(s.social.posts, post);
+    const y = ctx.services.has("y-posts") ? ctx.services.get("y-posts") : null;
+    if (y && typeof y.arrived === "function") y.arrived(post.id);
+  }
+  /** @type {Map<number, number[]>} */ const postPace = new Map();
+  function feedGot(/** @type {string} */ id, /** @type {string} */ type, /** @type {any} */ b) {
+    if (!/^(c:post|s:post|s:posted|w:posted)$/.test(type)) return false;
+    const s = state();
+    if (!isPlayer(s) || !b || typeof b !== "object") return true;
+    if (member && id === memberLink) {
+      const f = feedOf(s);
+      if (type === "s:posted") f.out = f.out.filter((/** @type {any} */ m) => m.id !== b.id);
+      if (type !== "s:post") return true;
+      tell(id, "w:posted", { id: b.id });
+      const x = FEED.read(b);
+      if (x) showPost(Number(b.from), x), keepTalk();
+      return true;
+    }
+    const p = host && mineHere(id) ? host.people.get(id) : null;
+    if (!p) return true;
+    if (type === "w:posted") TALK.got(feedOf(s), Number(p.pid), String(b.id));
+    if (type === "c:post") {
+      if (!TALK.allowed(postPace, Number(p.pid), Date.now())) return true; // too many at once: it comes again
+      tell(id, "s:posted", { id: b.id });
+      const x = FEED.read(b);
+      if (!x || feedOf(s).ids[x.id] != null || !x.id.startsWith(`${Number(p.pid)}-`)) return true;
+      showPost(Number(p.pid), x);
+      routePost(Number(p.pid), x);
+      keepTalk();
+    }
+    return true;
+  }
+  /** what is not confirmed yet goes out again; what is too old by now does not */
+  function postsAgain() {
+    const s = state();
+    if (!store.has(s) || !store.get(s).feed || ctx.game.matchRunning()) return;
+    const b = feedOf(s);
+    const young = (/** @type {any} */ x) => !FEED.old(x, s.currentDate);
+    b.out = b.out.filter(young);
+    // (a host of before this says nothing to them: they wait until the host's hub is a newer one)
+    if (member && member.shared && tells(s, hostPid())) for (const x of b.out.slice(0, 5)) tell(memberLink, "c:post", x);
+    if (!host) return;
+    for (const p of host.people.values()) {
+      const q = (b.post[p.pid] || []).filter(young);
+      if (b.post[p.pid]) q.length ? (b.post[p.pid] = q) : delete b.post[p.pid];
+      if (p.online) for (const x of q.slice(0, 5)) tell(p.id, "s:post", x);
+    }
+  }
+
   let ticks = 0;
   let lastMark = "";
   const timer = setInterval(() => safe("together", () => {
@@ -1446,7 +1623,7 @@ module.exports = function activate(ctx) {
     }
     seat();
     if ((host || member) && ticks % 2 === 0) safe("my part", mySide);
-    if (ticks % 6 === 0) talkAgain();
+    if (ticks % 6 === 0) talkAgain(), postsAgain();
     if (host && ticks % 5 === 0) introduce();
     if (member) {
       if (coop() && coop().peers().some((/** @type {any} */ p) => p.id === memberLink && p.online && p.open)) member.askAgain();
@@ -1666,6 +1843,7 @@ module.exports = function activate(ctx) {
     const own = structuredClone(s);
     const plugins = own.rlcCore.plugins;
     plugins.together = { v: 1, data: { role: null, link: null, host: "", keep: null, book: plugins.together.data.book, fresh: false, got: plugins.together.data.got || [], paid: plugins.together.data.paid || {} } };
+    FEED.leave(plugins.together.data.book || {}, () => false);
     delete plugins.coop; // a career of its own, with friends of its own
     for (const p of own.players) if (p) delete p.rlcCoop;
     const name = `${(W.byId(s.teams, s.userTeamId) || {}).name || "BoostHub"} (${ctx.t({ de: "allein", en: "on my own" })})`;
@@ -1773,6 +1951,14 @@ module.exports = function activate(ctx) {
     view,
     /** the players in this career somebody real plays (never the game's to speak for), without oneself */
     people: () => new Set(host || member ? [...folk().keys()].map(Number).filter((id) => id !== Number((state() || {}).userPlayerId)) : []),
+    /** is this player written by somebody real, whose hub says what they post (the game then says nothing for them) */
+    speaks: (/** @type {any} */ pid) => !!speaks(state(), pid),
+    /** the YouTube and Twitch of a friend as their own hub counts them, null when it does not say @returns {{ youtube: number, twitch: number } | null} */
+    reach: (/** @type {any} */ pid) => {
+      const s = state();
+      const e = s && Number(pid) !== Number(s.userPlayerId) ? inBook(s, pid) : null;
+      return e ? FEED.reach(e, Number((W.byId(s.players, pid) || {}).followers) || 0) : null;
+    },
     /** does this friend live in the career that is open here (as its host or in it) */
     lives: (/** @type {string} */ id) => (host ? host.people.has(id) : !!member && id === memberLink),
     /** do we live in the career of this pairing's other end, or did we meet them in it */

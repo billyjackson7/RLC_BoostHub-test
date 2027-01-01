@@ -15,7 +15,7 @@
  *             against the host, on orange
  *   start     main:playMatchRlbot (around): the friends are asked to open Rocket League (match:prepare; a career party
  *             does not open it on joining), the host's screen says whom it waits for; once all are ready (or after
- *             PREPARE_MS without the missing ones: their players are bots then) the cars are built as the game builds
+ *             PREPARE_MS without the missing ones, if the host says so: their players are bots then) the cars are built as the game builds
  *             them (botCarFor: the club's other players and the opponents, each at their strength, in their car) and
  *             the co-op start runs (the career game's arena, its length)
  *   series    main:startNextSeriesGame (around): the next game of a series goes the same way (the game's own would
@@ -31,6 +31,8 @@
  *             1v1 cup a friend can be the opponent: then they play orange
  *   draft     a match of drafted teams (Mixed Duos, the Captains Draft ...): its line-ups are the draft's. A friend in one
  *             of them plays, whatever club their player is at: with the host, or on orange when another captain has them
+ *   question  nobody is replaced by a bot without a word (res, 2026-12-30): a friend who is online but not in the party,
+ *             on an older BoostHub, not ready in time, not reachable or gone: the host is asked first (choose())
  *   failure   the start given up or the match gone without a result: the game's own "interrupted" path
  *             (pauseUnfinishedMatch: nothing recorded, play the match again)
  *
@@ -47,6 +49,8 @@ const ASK_AGAIN_MS = 20 * 1000;
 /** between two games of a series: the finished lobby is left after this. Rocket League's own next match came 68 to 71 s
  *  after the end in our tests, on whatever arena it likes: it would pass for the series' next game */
 const LOBBY_MS = 45 * 1000;
+/** a friend who was invited before the match gets this long to say yes, then the host is asked again */
+const INVITE_MS = 60 * 1000;
 
 /**
  * The club's line-up with the party's friends in it: the user first (when in it), then the friends, then the others, the
@@ -145,6 +149,7 @@ function labelOf(eventName, oppName, gameNo, bestOf, de) {
  *   tell: (id: string, type: string, body: any) => void, startMatch: (m: any) => Promise<any>, cancelMatch: (id: string) => boolean,
  *   sendYou: (entry: any, force?: boolean) => void, eventName: (s: any, fx: any) => string, setPhase: (ph: string) => void,
  *   gameStatus?: () => any, elsewhere?: (names: string[]) => void,
+ *   around?: () => any[], invite?: (id: string) => any, ask?: (q: any) => void, inviteMs?: number,
  *   prepareMs?: number, pollMs?: number, watchMs?: number, lobbyMs?: number }} api
  */
 function makeCareerPlay(api) {
@@ -156,6 +161,8 @@ function makeCareerPlay(api) {
   const lobbyMs = api.lobbyMs || LOBBY_MS;
   const main = (n) => safe("game " + n, () => ctx.game.get("main", n), null);
   const engine = () => main("engine");
+  const inviteMs = api.inviteMs || INVITE_MS;
+  const askMs = api.askMs || ASK_AGAIN_MS;
   const on = () => safe("setting", () => ctx.settings.get("careerTogether") !== false, true);
   const de = () => {
     const i18n = main("I18N");
@@ -183,6 +190,11 @@ function makeCareerPlay(api) {
   let ownStart = null;
   /** who is waited for before a start: { fixtureId, names, go } (go: the host plays without them) */
   let waitsFor = null;
+  /** what the host is asked before a start: { key, fixture, kind: "away"|"old"|"late", names, why, picks, pick } */
+  let question = null;
+  let questions = 0;
+  /** the friends the host plays this fixture without, by choice: { fixture, ids } */
+  let without = { fixture: "", ids: new Set() };
   /** the finished lobby of a series that goes on (leaveLobbyLater) */
   let lobbyTimer = null;
   /** the last fixture the host was told about friends at other clubs */
@@ -305,6 +317,114 @@ function makeCareerPlay(api) {
     return [...mine, ...against];
   }
 
+  const leftOut = (fx) => {
+    if (without.fixture !== String(fx.id)) without = { fixture: String(fx.id), ids: new Set() };
+    return without.ids;
+  };
+  const forView = (q) => (q ? { key: q.key, kind: q.kind, names: q.names, why: q.why, picks: q.picks } : null);
+  const tellView = () => typeof api.ask === "function" && safe("ask", () => api.ask(forView(question)));
+  /**
+   * The host is asked. Resolves with the pick; "over" when over() says the question has no point any more (the friend is
+   * there after all); "cancelled" when the match was called off. There is no answer by itself: nobody plays with a bot
+   * because a question was not seen.
+   */
+  async function choose(fx, q, over) {
+    const mine = (question = { key: `${fx.id}-${++questions}`, fixture: fx.id, pick: "", ...q });
+    log.info(`co-op career: the host is asked (${q.kind}): ${q.names.join(", ")}${q.why ? `: ${q.why}` : ""}`);
+    status("launching", L("Co-op: deine Antwort fehlt noch.", "Co-op: your answer is needed."), "bots");
+    let at = 0;
+    try {
+      for (;;) {
+        if (!live(fx)) return "cancelled";
+        if (mine.pick) {
+          log.info(`co-op career: the host's answer: ${mine.pick}`);
+          return mine.pick;
+        }
+        if (over && over()) return "over";
+        // again now and then: the window may have been loaded anew, or Rocket League was in front of it
+        if (Date.now() - at >= askMs) (at = Date.now()), tellView();
+        await new Promise((r) => setTimeout(r, pollMs));
+      }
+    } finally {
+      if (question === mine) question = null;
+      tellView();
+    }
+  }
+
+  /** everyone we are paired with whose player would be in this match, in the party or not, one line per player */
+  function seated(s, fx) {
+    if (typeof api.around !== "function") return [];
+    const e = engine();
+    const u = userOf(s);
+    const opp = oppOf(s, fx);
+    const line = (side) => {
+      if (side === "road") return ((fx.lineups || {})[fx.homeId] || []).map(Number);
+      const oppTeam = opp != null && typeof e.teamById === "function" ? e.teamById(s, opp) : null;
+      const list = side === "mine" ? safe("sideLineup", () => e.sideLineup(s, fx), []) : oppTeam ? safe("lineupFor", () => e.lineupFor(s, oppTeam, fx), []) : [];
+      return (list || []).map(Number);
+    };
+    const solo = !!fx.rlcRoadCup && (Number(fx.teamSize) === 1 || Number(fx.rlcRoadCup.mode) === 1);
+    const lines = isRoad(fx) ? { mine: line("road"), theirs: solo ? ((fx.lineups || {})[fx.awayId] || []).map(Number) : [] } : { mine: line("mine"), theirs: line("theirs") };
+    const best = new Map(); // one person can be paired twice: the pairing in the party, else the one that is online
+    const worth = (f) => (f.inParty ? 2 : 0) + (f.online ? 1 : 0);
+    for (const f of api.around()) {
+      const p = f.pid != null ? playerOf(s, f.pid) : null;
+      if (!p && !isRoad(fx)) continue;
+      if (p && p.retired) continue;
+      const pid = Number(f.pid);
+      let side = "";
+      if (isRoad(fx) || drafted(fx)) side = lines.mine.includes(pid) ? "mine" : lines.theirs.includes(pid) ? "theirs" : "";
+      else side = u && Number(p.teamId) === Number(u.teamId) ? "mine" : opp != null && Number(p.teamId) === Number(opp) ? "theirs" : "";
+      if (side && (!best.has(pid) || worth(f) > worth(best.get(pid)))) best.set(pid, { ...f, side });
+    }
+    const all = [...best.values()];
+    if (isRoad(fx) || drafted(fx)) return all;
+    // no seat left (a full line-up of friends): nobody is asked for one more
+    const room = { mine: lines.mine.length - 1, theirs: lines.theirs.length };
+    for (const f of all) if (f.inParty && f.canCareer !== false) room[f.side]--;
+    return all.filter((f) => f.inParty || room[f.side] > 0);
+  }
+  /** of these, who would be a bot without the host knowing: not in the party, or on a hub that cannot do it */
+  const strangers = (s, fx) => (ours(s, fx) ? safe("who is missing", () => seated(s, fx), []) : []).filter((f) => f.online && (f.canCareer === false || !f.inParty) && !leftOut(fx).has(f.id));
+
+  /** before the first game: the friends who are not in it are asked for; false: the host called the match off */
+  async function gather(fx) {
+    // who lives in this career sits in its party without being asked (together): they come by themselves in a moment
+    const home = strangers(state(), fx).filter((f) => f.living && f.canCareer !== false).map((f) => f.id);
+    for (const id of home) safe("invite", () => api.invite(id));
+    for (const end = Date.now() + Math.min(inviteMs, 10000); home.length && live(fx) && Date.now() < end && strangers(state(), fx).some((f) => home.includes(f.id)); ) await new Promise((r) => setTimeout(r, pollMs));
+    for (;;) {
+      if (!live(fx)) return false;
+      const list = strangers(state(), fx);
+      const old = list.filter((f) => f.canCareer === false);
+      const q = old.length ? { kind: "old", list: old, picks: ["again", "bot", "cancel"] } : { kind: "away", list, picks: ["with", "bot", "cancel"] };
+      if (!q.list.length) return true;
+      const ids = q.list.map((f) => f.id);
+      const still = () => strangers(state(), fx).filter((f) => (f.canCareer === false) === (q.kind === "old") && ids.includes(f.id)).length === ids.length;
+      let pick = await choose(fx, { kind: q.kind, names: q.list.map((f) => f.name), why: "", picks: q.picks }, () => !still());
+      while (pick === "with" || pick === "wait") {
+        for (const id of ids) if (strangers(state(), fx).some((f) => f.id === id)) safe("invite", () => api.invite(id));
+        const out = () => strangers(state(), fx).filter((f) => ids.includes(f.id));
+        const wait = (waitsFor = { fixtureId: fx.id, names: out().map((f) => f.name), go: false });
+        for (const end = Date.now() + inviteMs; live(fx) && !wait.go && out().length && Date.now() < end; ) {
+          wait.names = out().map((f) => f.name);
+          status("launching", L("Co-op: Einladung ist raus, wartet auf {names}.", "Co-op: invite sent, waiting for {names}.", { names: wait.names.join(", ") }), "bots");
+          await new Promise((r) => setTimeout(r, pollMs));
+        }
+        if (waitsFor === wait) waitsFor = null;
+        if (!live(fx)) return false;
+        const rest = out();
+        pick = wait.go ? "bot" : !rest.length ? "over" : await choose(fx, { kind: "late", names: rest.map((f) => f.name), why: L("Noch keine Antwort auf deine Einladung.", "No answer to your invite yet."), picks: ["wait", "bot", "cancel"] }, () => !out().length);
+      }
+      if (pick === "cancelled") return false;
+      if (pick === "cancel") {
+        interrupted(L("Nicht gestartet. Du kannst das Match jederzeit nochmals starten.", "Not started. You can start the match again any time."), fx);
+        return false;
+      }
+      if (pick === "bot") for (const id of ids) leftOut(fx).add(id);
+    }
+  }
+
   /** the party's friends whose players are at a third club: this match goes without them. The host hears it once a
    *  match (it went on without a word, and nobody knew why: ale's report) */
   function tellElsewhere(s, fx) {
@@ -381,6 +501,15 @@ function makeCareerPlay(api) {
       const s = state();
       const fixture = fx || safe("fixture", () => engine().fixtureById(s, fixtureId), null);
       if (ours(s, fixture)) safe("friends elsewhere", () => tellElsewhere(s, fixture));
+      // a friend who could play but is not in the party: the host is asked, then the same way once more
+      if (!current && fixture && strangers(s, fixture).length) {
+        return gather(fixture).then((go) => {
+          if (!go) return ended(fixture, "cancelled");
+          if (friendsFor(state(), fixture).length) return (series = { fixtureId: fixture.id }), playTogether(fixture);
+          series = null;
+          return next(fixtureId, fx, ...rest);
+        });
+      }
       if (!ours(s, fixture) || !friendsFor(s, fixture).length) {
         series = null;
         return next(fixtureId, fx, ...rest);
@@ -396,7 +525,7 @@ function makeCareerPlay(api) {
       if (!series || !fx || fx.id !== series.fixtureId) return next(fx, ...rest);
       if (!live(fx)) return undefined; // called off meanwhile: nothing to start any more
       const s = state();
-      if (!on() || !friendsFor(s, fx).length) {
+      if (!on() || !(friendsFor(s, fx).length || lost(s, fx).length)) {
         // the friends are gone (left the party, their hub restarted): the rest of the series is the game's own again
         log.warn(`co-op career: no friend left for game ${(fx.games || []).length + 1} of the series: it goes on as the game's own match`);
         return alone(fx, L("Co-op: deine Freunde sind nicht mehr da, das nächste Spiel startet normal.", "Co-op: your friends are gone, the next game starts as usual."));
@@ -438,13 +567,25 @@ function makeCareerPlay(api) {
     })
   );
 
-  /** wait for the friends' Rocket League (ready in the menu); the ones still missing at the end play as bots */
+  /** who played the last game of this series with us and is not in the next one (left the party, their hub closed) */
+  const lost = (s, fx) => {
+    const here = friendsFor(s, fx).map((f) => f.id);
+    return ((series && series.fixtureId === fx.id && series.friends) || []).filter((f) => !here.includes(f.id) && !leftOut(fx).has(f.id));
+  };
+
+  /**
+   * Wait for the friends' Rocket League (ready in the menu). Who is still missing at the end, cannot be reached or left:
+   * the host says whether we wait on or a bot plays for them. null: called off.
+   */
   async function prepare(fx, label, mutators) {
     const rules = mutators ? { mutators } : {};
-    const ids = new Set(friendsFor(state(), fx).map((f) => f.id));
+    const drop = leftOut(fx);
+    const names0 = new Map([...friendsFor(state(), fx), ...lost(state(), fx)].filter((f) => !drop.has(f.id)).map((f) => [f.id, f.name]));
+    const ids = new Set(names0.keys());
     for (const id of ids) api.tell(id, "match:prepare", { label, ...rules });
-    const end = Date.now() + prepareMs;
-    const linkEnd = Date.now() + (api.linkMs == null ? LINK_MS : api.linkMs);
+    let end = Date.now() + prepareMs;
+    let linkEnd = Date.now() + (api.linkMs == null ? LINK_MS : api.linkMs);
+    let backBy = 0; // somebody who left was invited again: until then nobody is asked about them
     let ready = [];
     let asked = Date.now();
     const wait = (waitsFor = { fixtureId: fx.id, names: [], go: false });
@@ -460,31 +601,61 @@ function makeCareerPlay(api) {
       }
       const now = friendsFor(state(), fx).filter((f) => ids.has(f.id));
       ready = now.filter((f) => f.online && f.game === "ready" && f.direct !== false);
-      // here, but the two PCs do not reach each other: one of them must not keep everybody from playing
-      const far = Date.now() > linkEnd ? now.filter((f) => f.online && f.direct === false) : [];
-      const missing = now.filter((f) => !ready.includes(f) && !far.includes(f));
-      if (!missing.length) {
-        for (const f of far) {
-          api.tell(f.id, "match:over", { match: `c${fx.id}`, why: "no link" });
-          log.warn(`co-op career: no direct connection to ${f.name}: their player plays as a bot`);
-        }
-        if (far.length && typeof api.far === "function") api.far(far.map((f) => f.name));
+      const missing = now.filter((f) => !ready.includes(f));
+      const left = [...ids].filter((id) => !now.some((f) => f.id === id)).map((id) => ({ id, name: names0.get(id), left: true }));
+      const all = [...missing, ...left];
+      if (!all.length) {
         over();
         return ready;
       }
-      if (Date.now() > end || wait.go) {
-        for (const f of missing) {
-          api.tell(f.id, "match:over", { match: `c${fx.id}`, why: "not ready" });
-          log.warn(`co-op career: ${f.name}'s Rocket League was not ready (${f.online ? f.game : "offline"}${f.gameWhy ? ", " + f.gameWhy : ""}): their player plays as a bot${wait.go ? ", the host goes on without them" : ""}`);
+      const far = (f) => !f.left && f.online && f.direct === false;
+      const bots = (list, why) => {
+        for (const f of list) {
+          ids.delete(f.id);
+          drop.add(f.id);
+          api.tell(f.id, "match:over", { match: `c${fx.id}`, why: far(f) ? "no link" : "not ready" });
+          log.warn(`co-op career: ${f.name}: ${f.left ? "left the party" : far(f) ? "no direct connection" : `Rocket League not ready (${f.online ? f.game : "offline"}${f.gameWhy ? ", " + f.gameWhy : ""})`}: their player plays as a bot (${why})`);
         }
-        over();
-        return ready;
+      };
+      if (wait.go) {
+        bots(all, "the host goes on without them");
+        continue;
       }
-      if (Date.now() - asked >= (api.askMs || ASK_AGAIN_MS)) {
+      // asked about: everybody once the time is up; before that who cannot be reached or is gone (waiting alone does not help)
+      const out = Date.now() > end ? all : all.filter((f) => (f.left ? Date.now() > backBy : far(f) && Date.now() > linkEnd));
+      if (out.length) {
+        wait.names = all.map((f) => f.name);
+        const same = () => {
+          if (wait.go) return true;
+          const cur = friendsFor(state(), fx);
+          return out.some((f) => {
+            const x = cur.find((y) => y.id === f.id);
+            return f.left ? !!x : !x || (x.online && x.game === "ready" && x.direct !== false);
+          });
+        };
+        const why = out.map((f) => (f.left ? L("{name} ist nicht mehr in der Party.", "{name} is not in the party any more.", { name: f.name }) : far(f) ? L("Keine direkte Verbindung zu {name}. Oft hilft: VPN aus, BoostHub in der Firewall erlauben, UPnP im Router an.", "No direct connection to {name}. This often helps: VPN off, allow BoostHub in the firewall, UPnP on in the router.", { name: f.name }) : whyNot(f))).join(" ");
+        wait.said = ""; // (the status line says "your answer" meanwhile)
+        const pick = await choose(fx, { kind: "late", names: out.map((f) => f.name), why, picks: ["wait", "bot", "cancel"] }, same);
+        if (pick === "bot") bots(out, "the host's choice");
+        else if (pick === "cancel") {
+          over();
+          for (const id of ids) api.tell(id, "match:over", { match: `c${fx.id}`, why: "cancelled" });
+          interrupted(L("Nicht gestartet. Du kannst das Match jederzeit nochmals starten.", "Not started. You can start the match again any time."), fx);
+          return null;
+        } else if (pick === "wait") {
+          end = Date.now() + prepareMs;
+          linkEnd = Date.now() + 2 * (api.linkMs == null ? LINK_MS : api.linkMs);
+          backBy = Date.now() + inviteMs;
+          for (const f of out) if (f.left && typeof api.invite === "function") safe("invite", () => api.invite(f.id));
+          asked = 0;
+        }
+        continue;
+      }
+      if (Date.now() - asked >= askMs) {
         asked = Date.now();
         for (const f of missing) if (f.online && f.game !== "ready") api.tell(f.id, "match:prepare", { label, again: true, ...rules });
       }
-      wait.names = missing.map((f) => f.name);
+      wait.names = all.map((f) => f.name);
       const names = wait.names.join(", ");
       const say = L("Co-op: wartet auf {names}.", "Co-op: waiting for {names}.", { names }) + " " + missing.map(whyNot).join(" ");
       if (say !== wait.said) log.info(`co-op career: ${(wait.said = say)}`);
@@ -528,8 +699,10 @@ function makeCareerPlay(api) {
     try {
       status("launching", L("Co-op: deine Freunde öffnen Rocket League …", "Co-op: your friends are opening Rocket League …"), "bots");
       const ready = await prepare(fx, label, mutators);
-      if (!ready || !live(fx)) return ended(fx, "cancelled");
+      if (!ready) return live(fx) ? undefined : ended(fx, "cancelled");
+      if (!live(fx)) return ended(fx, "cancelled");
       run.friends = ready;
+      if (series) series.friends = ready.map((f) => ({ id: f.id, name: f.name }));
       const cars = carsFor(state(), fx, new Set(ready.map((f) => f.pid)));
       run.id = `c${fx.id}g${gameNo}${Math.floor(Math.random() * 1e4)}`.slice(0, 24);
       const arena = safe("arena", () => main("arenaFor")(fx, gameNo - 1), null);
@@ -726,6 +899,8 @@ function makeCareerPlay(api) {
     const them = sideId === now.homeId ? Number(now.awayWins) || 0 : Number(now.homeWins) || 0;
     const over = !!now.played;
     if (over) series = null;
+    // nobody saw it start here (drops/played.js); a match on the Road says it itself
+    if (over && !isRoad(now)) safe("played", () => ctx.events.emit("match:played", { state: state(), fixture: now }));
     else leaveLobbyLater(fx);
     const lines = file.players.map((p) => ({ name: p.name, team: p.team, goals: p.goals, assists: p.assists, saves: p.saves, shots: p.shots, score: p.score }));
     // Road to Pro keeps what the two did together (duo.js): every game with its lines, the friends by their player
@@ -767,6 +942,14 @@ function makeCareerPlay(api) {
     waiting: () => (waitsFor && waitsFor.names.length ? { fixture: waitsFor.fixtureId, names: waitsFor.names.slice() } : null),
     /** the host does not wait any longer: the ones who are not ready play as bots */
     goOn: () => (waitsFor ? (waitsFor.go = true) : false),
+    /** what the host is asked right now, for the window; null: nothing */
+    question: () => forView(question),
+    /** the host's answer; false: that question is over */
+    answer: (key, pick) => {
+      if (!question || question.key !== key || !question.picks.includes(pick)) return false;
+      question.pick = pick;
+      return true;
+    },
     running: () => (current ? { id: current.id, fixture: current.fx.id } : null),
     _test: { get handOver() { return handOver; } } };
 }

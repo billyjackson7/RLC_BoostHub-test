@@ -37,23 +37,32 @@ module.exports = function activate(ctx) {
   const podcastSide = (/** @type {any} */ a) => `+${fmtK(a.scaledFame ?? a.fame)} ${tr({ en: "FANS", ru: "ФАН.", de: "FANS" })}`;
 
   // Bespoke In-Game Broadcast OS styles for Media, Agents, Sponsors & Merch Studio!
+  /** a choice of three in one row, not two and a gap @param {any} ui @param {any[]} buttons */
+  const three = (ui, ...buttons) => h("div", { class: "mad-three" }, ui.buttons(...buttons));
   ctx.ingame.addStyle(`
+    .g-row.mad-wire b { white-space: normal; line-height: 1.22; }
+    .mad-three .g-btns { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .mad-three + .mad-three .g-btns { margin-top: 10px; } .mad-three .g-btn2 { padding: 4px 6px !important; }
     .mad-mono { flex: none; width: 64px; height: 64px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 22px; letter-spacing: .04em; color: #fff; border: 1.5px solid rgba(255,255,255,.22); box-shadow: 0 8px 20px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.16); overflow: hidden; }
     .mad-mono.lg { width: 82px; height: 82px; font-size: 28px; border-radius: 14px; }
     .mad-mono img { width: 44px; height: 44px; display: block; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
     .mad-mono.lg img { width: 56px; height: 56px; }
+    .g-art .mad-mono img { width: 44px; height: 44px; }
+    .mad-plate { display: flex; min-width: 0; }
+    .g-panel > .mad-plate { margin-bottom: 12px; }
+    .mad-hero .mad-plate b { font-size: inherit; }
+    .g-card.mad-risk .g-txt span:last-child { color: #ff8fa3; }
     .mad-hero { display: flex; align-items: center; gap: 18px; margin-bottom: 12px; }
     .mad-hero > div { flex: 1; min-width: 0; }
     .mad-hero b { display: block; font-size: 26px; line-height: 1.15; font-weight: 600; color: #fff; }
     .mad-hero small { display: block; margin-top: 4px; font-size: 17px; color: var(--dim); }
-    .mad-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 8px; border: 1.5px solid rgba(255,255,255,.18); font-size: 14.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; color: #dbe5ef; }
+    .mad-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 8px; border: 1.5px solid rgba(255,255,255,.18); font-size: 16px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; color: #dbe5ef; }
     .mad-chip.safe { border-color: rgba(79,212,139,.6); background: rgba(79,212,139,.14); color: #5ce69b; }
     .mad-chip.shady { border-color: rgba(244,63,94,.65); background: rgba(244,63,94,.16); color: #ff8fa3; }
     .mad-chip.gold { border-color: rgba(229,180,83,.7); background: rgba(229,180,83,.18); color: #f6d98e; }
     .mad-chip.locked { border-color: rgba(148,163,184,.3); background: rgba(148,163,184,.08); color: #94a3b8; }
-    .mad-onair { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(239,68,68,.2); border: 1.5px solid rgba(239,68,68,.65); color: #fca5a5; font-size: 14px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+    .mad-onair { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(239,68,68,.2); border: 1.5px solid rgba(239,68,68,.65); color: #fca5a5; font-size: 16px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
     .mad-onair i { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 10px #ef4444; display: inline-block; }
-    .mad-offair { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(148,163,184,.12); border: 1.5px solid rgba(148,163,184,.28); color: #94a3b8; font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    .mad-offair { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(148,163,184,.12); border: 1.5px solid rgba(148,163,184,.28); color: #94a3b8; font-size: 16px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
     .mad-pips { display: inline-flex; gap: 7px; align-items: center; margin-left: auto; }
     .mad-pip { width: 22px; height: 6px; border-radius: 999px; background: rgba(255,255,255,.14); }
     .mad-pip.done { background: #4fd48b; }
@@ -69,44 +78,15 @@ module.exports = function activate(ctx) {
   const mono = (/** @type {string} */ txt, /** @type {string} */ color, /** @type {boolean} */ lg = false) =>
     h("span", { class: ["mad-mono", lg && "lg"], style: { background: `linear-gradient(145deg, ${color || "#475569"}, rgba(12,15,24,.92))` } }, txt);
 
-  // Authentic category-themed custom vector logos for all 20 sponsor brands & 3 merch items!
+  // The sponsors' marks are drawn in one place for all plugins (career-sync/brand-art.js). In a card, on a wide plate with the name:
+  const mark = (/** @type {any} */ b, /** @type {number} */ size) => mp()?.brandMark ? mp().brandMark(b?.brandId || b?.id, size, b?.brand) : null;
+  const plate = (/** @type {any} */ b) => h("div", { class: "mad-plate" }, mp()?.brandPlate ? mp().brandPlate(b?.brandId || b?.id, b?.brand) : h("b", null, b?.brand));
+  const tierText = (/** @type {any} */ b) => (b.shady ? tr({ en: "High risk", ru: "Высокий риск", de: "Hohes Risiko" }) : `Tier ${b.tier}`);
+
+  // The three merch items
   const SVG_ART = {
-    // Energy drink can + jagged lightning bolt (Monster / G-Fuel / Red Bull energy vibe)
-    energy: (c) => `<svg viewBox="0 0 48 48" fill="none"><rect x="13" y="8" width="22" height="33" rx="5" fill="rgba(8,12,20,.6)" stroke="${c}" stroke-width="2.4"/><path d="M17 8V5h14v3" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/><path d="M27 14l-8 11h6l-3 10 9-12h-6l2-9z" fill="${c}" stroke="#fff" stroke-width=".9" stroke-linejoin="round"/></svg>`,
-    // Offshore sportsbook / bookmaker emblem (crown + odds chip + dice stars)
-    betting: (c) => `<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="25" r="16" fill="rgba(16,8,14,.7)" stroke="${c}" stroke-width="2.6" stroke-dasharray="6 3"/><circle cx="24" cy="25" r="11" stroke="#fde68a" stroke-width="1.6" stroke-opacity=".85"/><path d="M16 28l2-9 6 4 6-4 2 9H16z" fill="${c}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><circle cx="18" cy="18" r="1.5" fill="#fde68a"/><circle cx="24" cy="15" r="1.7" fill="#fde68a"/><circle cx="30" cy="18" r="1.5" fill="#fde68a"/></svg>`,
-    // Case-opening / loot crate emblem
-    cases: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M9 18l15-8 15 8v15l-15 8-15-8V18z" fill="rgba(16,8,20,.65)" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/><path d="M9 18l15 8 15-8M24 26v15" stroke="${c}" stroke-width="2.1"/><polygon points="24,12 27,17 24,21 21,17" fill="#fff"/></svg>`,
-    // Meme crypto token prism + moon/rocket arc
-    crypto: (c) => `<svg viewBox="0 0 48 48" fill="none"><polygon points="24,6 39,24 24,42 9,24" fill="rgba(20,12,8,.65)" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/><polygon points="24,13 32,24 24,35 16,24" fill="${c}" fill-opacity=".35" stroke="#fff" stroke-width="1.4"/><path d="M15 24h18M24 6v36" stroke="${c}" stroke-width="1.3" stroke-opacity=".6"/></svg>`,
     // Pro esports controller
     controller: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M13 17h22c4.5 0 7.5 3.6 8.3 9.2l1 6.2c.5 3.1-1.9 5.6-4.7 4.6l-5.8-2.2c-1.5-.6-3.1-.8-4.7-.8H18.9c-1.6 0-3.2.2-4.7.8l-5.8 2.2c-2.8 1-5.2-1.5-4.7-4.6l1-6.2C5.5 20.6 8.5 17 13 17z" fill="rgba(10,16,26,.7)" stroke="${c}" stroke-width="2.3" stroke-linejoin="round"/><path d="M15 23v6M12 26h6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="33" cy="23.5" r="1.8" fill="${c}"/><circle cx="36.5" cy="26.5" r="1.8" fill="#fff"/><circle cx="29.5" cy="26.5" r="1.8" fill="#fff"/><circle cx="33" cy="29.5" r="1.8" fill="${c}"/></svg>`,
-    // Studio esports headset + soundwaves
-    headset: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M11 26v-3a13 13 0 0 1 26 0v3" stroke="${c}" stroke-width="2.8" stroke-linecap="round"/><rect x="8" y="24" width="7" height="12" rx="3.2" fill="${c}" fill-opacity=".35" stroke="#fff" stroke-width="1.8"/><rect x="33" y="24" width="7" height="12" rx="3.2" fill="${c}" fill-opacity=".35" stroke="#fff" stroke-width="1.8"/><path d="M37 36c0 4-4 5-10 5h-3" stroke="${c}" stroke-width="2" stroke-linecap="round"/><path d="M20 26v4M24 23v10M28 26v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>`,
-    // 360Hz OLED monitor
-    monitor: (c) => `<svg viewBox="0 0 48 48" fill="none"><rect x="6" y="10" width="36" height="23" rx="3.5" fill="rgba(10,16,28,.7)" stroke="${c}" stroke-width="2.4"/><path d="M18 39h12M24 33v6" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/><path d="M12 23l6-5 5 6 6-8 7 6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    // Esports bucket chair
-    chair: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M17 9h14l3 18H14l3-18z" fill="rgba(12,16,24,.7)" stroke="${c}" stroke-width="2.3" stroke-linejoin="round"/><rect x="13" y="27" width="22" height="6" rx="2.5" fill="${c}" fill-opacity=".35" stroke="#fff" stroke-width="1.6"/><path d="M24 33v7M15 40h18M20 14h8" stroke="${c}" stroke-width="2.3" stroke-linecap="round"/></svg>`,
-    // Silicon GPU microchip
-    chip: (c) => `<svg viewBox="0 0 48 48" fill="none"><rect x="14" y="14" width="20" height="20" rx="4" fill="rgba(12,14,28,.75)" stroke="${c}" stroke-width="2.4"/><rect x="19" y="19" width="10" height="10" rx="2" fill="${c}" fill-opacity=".45" stroke="#fff" stroke-width="1.4"/><path d="M19 8v6M24 8v6M29 8v6M19 34v6M24 34v6M29 34v6M8 19h6M8 24h6M8 29h6M34 19h6M34 24h6M34 29h6" stroke="${c}" stroke-width="2" stroke-linecap="round"/></svg>`,
-    // Electrolyte hydration drop
-    hydration: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M24 7C24 7 12 21 12 29a12 12 0 0 0 24 0c0-8-12-22-12-22z" fill="rgba(8,22,24,.65)" stroke="${c}" stroke-width="2.4"/><path d="M19 30a5 5 0 0 0 5 5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M26 20l-4 6h4l-2 5" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    // Gaming eyewear / visor
-    eyewear: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M6 21h14l2 7c.5 2-1.2 4-3.5 4H11c-2.5 0-4.5-2-4.8-4.5L6 21zM42 21H28l-2 7c-.5 2 1.2 4 3.5 4H37c2.5 0 4.5-2 4.8-4.5L42 21z" fill="${c}" fill-opacity=".28" stroke="${c}" stroke-width="2.3" stroke-linejoin="round"/><path d="M20 22h8" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>`,
-    // Streetwear diamond tag crest
-    apparel: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M16 11l8 4 8-4 8 7-5 7-3-2v15H16V23l-3 2-5-7 8-7z" fill="rgba(18,12,28,.7)" stroke="${c}" stroke-width="2.3" stroke-linejoin="round"/><path d="M21 24l3 3 3-3" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    // Kinetic sneaker
-    footwear: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M8 31l4-13 6 4 6-6 14 10c2.2 1.5 2.5 5-.2 6H10c-1.8 0-2.5-.6-2-1z" fill="rgba(22,12,18,.7)" stroke="${c}" stroke-width="2.3" stroke-linejoin="round"/><path d="M8 35h32M19 25l6 2" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>`,
-    // Fiber telecom pulse
-    telecom: (c) => `<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="4" fill="#fff"/><path d="M16 16a11.3 11.3 0 0 0 0 16M32 16a11.3 11.3 0 0 1 0 16M11 11a18.4 18.4 0 0 0 0 26M37 11a18.4 18.4 0 0 1 0 26" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/></svg>`,
-    // Fintech digital vault card
-    fintech: (c) => `<svg viewBox="0 0 48 48" fill="none"><rect x="7" y="13" width="34" height="22" rx="4.5" fill="rgba(8,22,18,.72)" stroke="${c}" stroke-width="2.4"/><path d="M7 20h34" stroke="${c}" stroke-width="2.4"/><rect x="12" y="25" width="8" height="5" rx="1.5" fill="#fde68a"/><circle cx="33" cy="27.5" r="3" fill="${c}"/></svg>`,
-    // Luxury Swiss chronograph watch
-    watch: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M18 6h12l1 6H17l1-6zM17 36h14l-1 6H18l-1-6z" fill="${c}" fill-opacity=".35" stroke="${c}" stroke-width="1.8"/><circle cx="24" cy="24" r="12" fill="rgba(16,14,10,.8)" stroke="${c}" stroke-width="2.5"/><path d="M24 17v7l5 3" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-    // Automotive aerodynamic winged crest
-    auto: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M6 20l12 2 6-6 6 6 12-2-6 10-12 7-12-7-6-10z" fill="rgba(22,10,12,.72)" stroke="${c}" stroke-width="2.3" stroke-linejoin="round"/><path d="M15 24h18M24 17v17" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>`,
-    // Global airline jet
-    airline: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M24 7l4 13 13 5v4l-13-2-1 9 5 3v3l-8-2-8 2v-3l5-3-1-9-13 2v-4l13-5 4-13z" fill="${c}" fill-opacity=".32" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/></svg>`,
     // Merch: Signature Pullover Hoodie
     hoodie: (c) => `<svg viewBox="0 0 48 48" fill="none"><path d="M17 10c2-3 12-3 14 0l3 5 8 7-4 13-5-2 1-8-2 15H16l-2-15 1 8-5 2-4-13 8-7 3-5z" fill="rgba(18,12,28,.75)" stroke="${c}" stroke-width="2.3" stroke-linejoin="round"/><path d="M19 14c1.5 3 8.5 3 10 0M21 17v7M27 17v7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M18 32h12l-1.5 5h-9L18 32z" fill="${c}" fill-opacity=".35" stroke="${c}" stroke-width="1.5"/></svg>`,
     // Merch: Official Pro Esports Jersey
@@ -138,6 +118,7 @@ module.exports = function activate(ctx) {
   let merchPriceTier = "standard"; // "budget" | "standard" | "luxury"
   let tlPreset = "classy"; // "classy" | "org" | "spicy"
 
+  const isManager = (/** @type {any} */ v) => !!(v && v.profile && v.profile.isMgr);
   const hasCareer = () => {
     const s = ctx.game.snapshot();
     if (s && s.career && s.career.kickoff) return false;
@@ -167,6 +148,7 @@ module.exports = function activate(ctx) {
     };
 
     // 1) Agents & Package Deal
+    const manager = isManager(d);
     const agentCard = h(
       "div",
       { class: "mp-card d-prestige", style: "--mp-i:0" },
@@ -211,7 +193,8 @@ module.exports = function activate(ctx) {
         ? h(
             "div",
             { class: "mp-row" },
-            h("div", { class: "mp-row-l" }, h("b", null, `SCANDAL: ${scamSp.brand} rug-pulled!`), h("span", null, tr({ en: "Choose your public response immediately.", ru: "Выбери реакцию на скам-скандал.", de: "Wähle deine Reaktion." }))),
+            mark(scamSp, 40),
+            h("div", { class: "mp-row-l", style: "flex:1" }, h("b", null, `SCANDAL: ${scamSp.brand} rug-pulled!`), h("span", null, tr({ en: "Choose your public response immediately.", ru: "Выбери реакцию на скам-скандал.", de: "Wähle deine Reaktion." }))),
             h("div", { class: "mp-actions" },
               btn({ en: "Sincere + Refund", ru: "Извиниться + Возврат", de: "Rückerstattung" }, () => run("apology", { sponsorId: scamSp.id, tone: "sincere_refund" }, { en: "Sincere apology posted!", ru: "Искреннее видео спасло репутацию!", de: "Entschuldigung online!" }), { kind: "gold", key: "mad/ap-ref" }),
               btn({ en: "Corporate Dry", ru: "Сухой текст", de: "Trockenes Statement" }, () => run("apology", { sponsorId: scamSp.id, tone: "corporate_dry" }, { en: "Statement posted (-8% fans).", ru: "Сухое заявление (-8% фанов).", de: "Statement online." }), { key: "mad/ap-dry" })
@@ -222,7 +205,8 @@ module.exports = function activate(ctx) {
         ? h(
             "div",
             { class: "mp-row" },
-            h("div", { class: "mp-row-l" }, h("b", null, `Club Conflict: ${d.pendingSponsorConflict.brand}`), h("span", null, tr({ en: "Conflicts with club energy sponsor.", ru: "Конфликт с энергетиком клуба.", de: "Konflikt mit Club-Sponsor." }))),
+            mark(d.pendingSponsorConflict, 40),
+            h("div", { class: "mp-row-l", style: "flex:1" }, h("b", null, `Club Conflict: ${d.pendingSponsorConflict.brand}`), h("span", null, tr({ en: "Conflicts with club energy sponsor.", ru: "Конфликт с энергетиком клуба.", de: "Konflikt mit Club-Sponsor." }))),
             h("div", { class: "mp-actions" },
               btn({ en: "Share Cut (72%)", ru: "Доля клубу (72%)", de: "Teilen (72%)" }, () => run("signSponsor", { brandId: d.pendingSponsorConflict.brandId, category: d.pendingSponsorConflict.category, conflictResolution: "share_cut" }, { en: "Signed with club revenue share!", ru: "Подписано с долей клубу!", de: "Unterschrieben!" }), { kind: "gold", key: "mad/cf-sh" }),
               btn({ en: "Clash (-14 Rep)", ru: "Конфликт (-14)", de: "Konflikt (-14)" }, () => run("signSponsor", { brandId: d.pendingSponsorConflict.brandId, category: d.pendingSponsorConflict.category, conflictResolution: "clash" }, { en: "Signed despite club anger!", ru: "Подписано вопреки клубу!", de: "Unterschrieben!" }), { kind: "danger", key: "mad/cf-cl" }),
@@ -234,9 +218,10 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "mp-row" },
+          mark(b, 40),
           h(
             "div",
-            { class: "mp-row-l" },
+            { class: "mp-row-l", style: "flex:1" },
             h("b", null, `${b.brand} ${b.shady ? "· 3× RISK" : "· SAFE"}`),
             h("span", null, b.activeDeal
               ? `${tr({ en: "ACTIVE", ru: "АКТИВЕН", de: "AKTIV" })} · ${fmtMoney(b.activeDeal.weeklyPay)}/wk · ${tr({ en: "until", ru: "до", de: "bis" })} ${b.activeDeal.endDate}`
@@ -271,9 +256,27 @@ module.exports = function activate(ctx) {
             h("p", { class: "mp-sub" }, `${d.podcast.showName} (${d.podcast.qIndex + 1}/${d.podcastQuestions.length}): ${tr(activeQ.q)}`),
             h("div", { class: "mp-actions" }, ...activeQ.answers.map((a) => btn(`${tr(a.label)} (${podcastSide(a)})`, () => run("podcast", { answerId: a.id }, (r) => `+${(r.fameGained || 0).toLocaleString("en-US")} fans`), { key: `mad/pod/${a.id}` }))),
           ]
+        : d.podcastInvite
+          ? h(
+              "div",
+              { class: "mp-row" },
+              h("div", { class: "mp-row-l" }, h("b", null, d.podcastInvite.showName), h("span", null, `${d.podcastInvite.host} ${tr({ en: "invited you onto the next episode! Your recent form and name made headlines.", ru: "позвали тебя в новый выпуск! Твоё имя и игра сейчас на слуху.", de: "lädt dich in die nächste Folge ein!" })}`)),
+              h("div", { class: "mp-row-r" }, btn({ en: `Go On ${d.podcastInvite.showName}`, ru: `Эфир: ${d.podcastInvite.showName}`, de: d.podcastInvite.showName }, () => run("requestPodcast", { showId: d.podcastInvite.showId }, { en: `Live on ${d.podcastInvite.showName}!`, ru: `Ты в эфире ${d.podcastInvite.showName}!`, de: `Live bei ${d.podcastInvite.showName}!` }), { kind: "gold", key: "mad/pod-inv" }))
+            )
         : d.podcastEligibility.ok
           ? h("div", { class: "mp-actions" }, ...d.podcastShows.map((sh) => btn({ en: `Go On ${sh.name}`, ru: `Эфир: ${sh.name}`, de: sh.name }, () => run("requestPodcast", { showId: sh.id }, { en: `Live on ${sh.name}!`, ru: `Ты в эфире ${sh.name}!`, de: `Live bei ${sh.name}!` }), { kind: "gold", disabled: d.podcastWait > 0, key: `mad/req/${sh.id}` })))
           : h("p", { class: "mp-sub" }, tr({ en: "OFF AIR — Pro podcasts only invite players with 78+ OVR, 20K+ fans, or a Pro Club (74+ OVR).", ru: "НЕ В ЭФИРЕ — на про-подкасты зовут только игроков с 78+ OVR, 20K+ фанов или контрактом в про-клубе.", de: "OFF AIR – Podcasts laden nur ab 78+ OVR, 20K+ Fans oder Pro-Club ein." })),
+      ...d.openRumors.map((r) =>
+        h(
+          "div",
+          { class: "mp-row" },
+          h("div", { class: "mp-row-l" }, h("b", null, tr({ en: "Transfer rumor about you", ru: "Слух о твоём трансфере", de: "Transfergerücht über dich" })), h("span", null, `[${r.tier}] ${r.text}`)),
+          h("div", { class: "mp-actions" },
+            btn({ en: "Deny", ru: "Опровергнуть", de: "Dementieren" }, () => run("rumorAction", { rumorId: r.id, action: "deny" }, { en: "Denied on Y!", ru: "Опровергнуто на Y!", de: "Dementiert!" }), { kind: "gold", key: `mad/r-deny/${r.id}` }),
+            btn({ en: "No comment", ru: "Без комментариев", de: "Kein Kommentar" }, () => run("rumorAction", { rumorId: r.id, action: "silent" }, { en: "You leave it without a comment.", ru: "Ты оставляешь это без комментариев.", de: "Du lässt es unkommentiert." }), { key: `mad/r-quiet/${r.id}` })
+          )
+        )
+      ),
       h("div", { class: "mp-actions", style: "margin-top:10px" },
         btn({ en: "Plant Managed Leak", ru: "Управляемый слив", de: "Gezielter Leak" }, () => run("rumorAction", { action: "managed_leak" }, (r) => r.wageRaise ? `+$${r.wageRaise.toLocaleString("en-US")} wage!` : `+${(r.hypeFans || 0).toLocaleString("en-US")} fans!`), { kind: "gold", disabled: !d.canManagedLeak, key: "mad/leak" }),
         btn({ en: "Publish TwitLonger", ru: "Опубликовать TwitLonger", de: "TwitLonger posten" }, () => run("twitlonger", { theses: ["thank_fans"], targetName: d.twitLongerEligibility.targets[0]?.name }, { en: "TwitLonger published!", ru: "TwitLonger опубликован!", de: "TwitLonger online!" }), { disabled: !d.twitLongerEligibility.ok, key: "mad/tl" })
@@ -306,7 +309,7 @@ module.exports = function activate(ctx) {
       )
     );
 
-    swap(el, h("div", { class: "mp-page" }, h("div", { class: "mp-grid-2" }, agentCard, sponsorCard), h("div", { class: "mp-grid-2" }, prCard, merchCard)));
+    swap(el, h("div", { class: "mp-page" }, h("div", { class: "mp-grid-2" }, manager ? null : agentCard, sponsorCard), h("div", { class: "mp-grid-2" }, prCard, merchCard)));
   }
 
   ctx.ui.addTab({
@@ -324,14 +327,15 @@ module.exports = function activate(ctx) {
     title: { en: "Agents & merch", ru: "Агенты и мерч", de: "Agenten & Merch" },
     sub: (v) => {
       if (!v || !v.active) return "";
-      const agTxt = v.agentHired ? v.agent.name : tr({ en: "Self-Represented", ru: "Без агента", de: "Ohne Agent" });
+      const agTxt = isManager(v) ? tr({ en: "Your club", ru: "Твой клуб", de: "Dein Verein" }) : v.agentHired ? v.agent.name : tr({ en: "Self-Represented", ru: "Без агента", de: "Ohne Agent" });
       const spTxt = `${v.activeSponsors.length} ${tr({ en: "sponsors", ru: "спонс.", de: "Sponsoren" })}`;
       const folTxt = `${fmtK(v.profile.followers)} ${tr({ en: "fans", ru: "фанов", de: "Fans" })}`;
       return `${agTxt} · ${spTxt} · ${folTxt} · ${v.profile.ovr} OVR`;
     },
     load: () => ctx.invoke("view"),
     parts: (v) => [
-      { id: "agents", title: { en: "Agents & Pact", ru: "Агенты и Пакт", de: "Agenten & Pakt" } },
+      // a personal agent and the pact are the player's (issue 214)
+      ...(isManager(v) ? [] : [{ id: "agents", title: { en: "Agents & Pact", ru: "Агенты и Пакт", de: "Agenten & Pakt" } }]),
       {
         id: "sponsors",
         title: { en: "Sponsors", ru: "Спонсоры", de: "Sponsoren" },
@@ -340,7 +344,7 @@ module.exports = function activate(ctx) {
       {
         id: "pr",
         title: { en: "Podcasts & PR", ru: "Подкасты и PR", de: "Podcasts & PR" },
-        badge: v && (v.podcastInvite || (v.podcast && !v.podcast.done)) ? "LIVE" : 0,
+        badge: v && (v.podcastInvite || (v.podcast && !v.podcast.done)) ? "LIVE" : (v?.openRumors?.length || 0),
       },
       { id: "merch", title: { en: "Merch Studio", ru: "Мерч-студия", de: "Merch-Studio" } },
     ],
@@ -359,8 +363,8 @@ module.exports = function activate(ctx) {
           items: sortedBrands,
           key: (b) => b.id,
           row: (b) => ({
-            cls: "mad-card" + (!b.eligible && !b.activeDeal ? " mad-off" : ""),
-            art: svgBadge(b.logoKind || "controller", b.accent, false),
+            cls: "mad-card" + (b.shady ? " mad-risk" : "") + (!b.eligible && !b.activeDeal ? " mad-off" : ""),
+            art: mark(b, 64),
             title: b.brand,
             lines: [
               b.activeDeal
@@ -368,7 +372,7 @@ module.exports = function activate(ctx) {
                 : b.eligible
                   ? `${fmtMoney(b.estWeekly)}/wk · ${tr({ en: "Bonus", ru: "Бонус", de: "Bonus" })} ${fmtMoney(b.signingBonus)}`
                   : `${tr({ en: "Needs", ru: "Нужно", de: "Ab" })} ${fmtK(b.minFollowers)} ${tr({ en: "fans", ru: "фан.", de: "Fans" })} / ${b.minOvr} OVR`,
-              tr(v.sponsorCategories.find((c) => c.id === b.category)?.label || b.category),
+              `${tr(v.sponsorCategories.find((c) => c.id === b.category)?.label || b.category)} · ${tierText(b)}`,
             ],
             side: b.activeDeal
               ? chip({ en: "ACTIVE", ru: "АКТИВЕН", de: "AKTIV" }, "gold")
@@ -393,9 +397,9 @@ module.exports = function activate(ctx) {
                 ? ui.panel(
                     `📣 ${tr({ en: `SPONSOR CAMPAIGN DUE: ${deliv.brand}`, ru: `ЗАДАЧА ОТ СПОНСОРА: ${deliv.brand}`, de: `SPONSOR-KAMPAGNE: ${deliv.brand}` })}`,
                     ui.line(tr({ en: "Your sponsor wants a campaign deliverable this week — complete it for a bonus or skip to protect scrim focus (2 skips = breach).", ru: "Спонсор ждёт рекламную активность на этой неделе — выполни за бонус или пропусти ради праков (2 пропуска = разрыв контракта).", de: "Dein Sponsor erwartet eine Kampagne diese Woche." }), "g-warn"),
-                    ui.row({ key: "ig-mad/del-full", first: true, title: tr({ en: "Full Promo Shoot (+65% weekly bonus · +fans · +4 fatigue)", ru: "Полноценная съёмка (+65% к чеку · +фаны · +4 уст.)", de: "Voll-Shoot (+65 % Bonus)" }), side: "SHOOT", run: () => igAct(page, "sponsorDeliverable", { mode: "full_shoot" }, (r) => `+${fmtMoney(r.bonus)} bonus!`) }),
-                    ui.row({ key: "ig-mad/del-qk", title: tr({ en: "Quick Social Post (+20% bonus · 0 fatigue)", ru: "Быстрый пост в Y (+20% бонус · 0 усталости)", de: "Kurzer Post (+20 %)" }), side: "POST", run: () => igAct(page, "sponsorDeliverable", { mode: "quick_post" }, (r) => `+${fmtMoney(r.bonus)} bonus!`) }),
-                    ui.row({ key: "ig-mad/del-sk", title: tr({ en: "Skip to Focus on Scrims (+2 Mind · Contract Warning)", ru: "Пропустить ради праков (+2 менталка · Предупреждение)", de: "Überspringen (Warnung)" }), side: "SKIP", run: () => igAct(page, "sponsorDeliverable", { mode: "skip" }, (r) => r.terminated ? tr({ en: "Contract terminated after 2 skips!", ru: "Контракт разорван после 2 пропусков!", de: "Vertrag gekündigt!" }) : tr({ en: "Skipped — sponsor issued warning 1/2.", ru: "Пропущено — спонсор вынес предупреждение 1/2.", de: "Warnung 1/2 erhalten." })) })
+                    ui.row({ key: "ig-mad/del-full", cls: "mad-wire", first: true, title: tr({ en: "Full Promo Shoot (+65% weekly bonus · +fans · +4 fatigue)", ru: "Полноценная съёмка (+65% к чеку · +фаны · +4 уст.)", de: "Voll-Shoot (+65 % Bonus)" }), side: "SHOOT", run: () => igAct(page, "sponsorDeliverable", { mode: "full_shoot" }, (r) => `+${fmtMoney(r.bonus)} bonus!`) }),
+                    ui.row({ key: "ig-mad/del-qk", cls: "mad-wire", title: tr({ en: "Quick Social Post (+20% bonus · 0 fatigue)", ru: "Быстрый пост в Y (+20% бонус · 0 усталости)", de: "Kurzer Post (+20 %)" }), side: "POST", run: () => igAct(page, "sponsorDeliverable", { mode: "quick_post" }, (r) => `+${fmtMoney(r.bonus)} bonus!`) }),
+                    ui.row({ key: "ig-mad/del-sk", cls: "mad-wire", title: tr({ en: "Skip to Focus on Scrims (+2 Mind · Contract Warning)", ru: "Пропустить ради праков (+2 менталка · Предупреждение)", de: "Überspringen (Warnung)" }), side: "SKIP", run: () => igAct(page, "sponsorDeliverable", { mode: "skip" }, (r) => r.terminated ? tr({ en: "Contract terminated after 2 skips!", ru: "Контракт разорван после 2 пропусков!", de: "Vertrag gekündigt!" }) : tr({ en: "Skipped — sponsor issued warning 1/2.", ru: "Пропущено — спонсор вынес предупреждение 1/2.", de: "Warnung 1/2 erhalten." })) })
                   )
                 : null,
               neg
@@ -410,6 +414,7 @@ module.exports = function activate(ctx) {
               scamSp
                 ? ui.panel(
                     tr({ en: `SCAM CRISIS: ${scamSp.brand}`, ru: `СКАНДАЛ: ${scamSp.brand} СОСКАМИЛСЯ!`, de: `SKANDAL: ${scamSp.brand}` }),
+                    plate(scamSp),
                     ui.line(tr({ en: "Your shady sponsor rug-pulled fans! Pick your response to contain the fallout:", ru: "Серый спонсор кинул фанатов! Выбери реакцию прямо сейчас:", de: "Dein Sponsor ist ein Scam! Wähle deine Reaktion:" }), "g-down"),
                     ui.row({
                       key: "ig-mad/ap-ref",
@@ -437,6 +442,7 @@ module.exports = function activate(ctx) {
               v.pendingSponsorConflict
                 ? ui.panel(
                     tr({ en: `CLUB SPONSOR CONFLICT: ${v.pendingSponsorConflict.brand}`, ru: `КОНФЛИКТ СО СПОНСОРОМ КЛУБА: ${v.pendingSponsorConflict.brand}`, de: `CLUB-KONFLIKT: ${v.pendingSponsorConflict.brand}` }),
+                    plate(v.pendingSponsorConflict),
                     ui.line(tr({ en: "Your club already has an Energy Drink partner! How do you resolve it?", ru: "У твоего клуба уже есть энергетик-спонсор! Как решить конфликт?", de: "Dein Club hat bereits einen Energy-Sponsor!" }), "g-warn"),
                     ui.buttons(
                       ui.button("ig-mad/cf-sh", tr({ en: "Share Cut (72%)", ru: "Доля клубу (72%)", de: "Teilen (72%)" }), () => igAct(page, "signSponsor", { brandId: v.pendingSponsorConflict.brandId, category: v.pendingSponsorConflict.category, conflictResolution: "share_cut" }, { en: "Signed with club share (72%)!", ru: "Контракт подписан с долей клубу!", de: "Unterschrieben!" })),
@@ -447,7 +453,7 @@ module.exports = function activate(ctx) {
                 : null,
               ui.panel(
                 null,
-                h("div", { class: "mad-hero" }, svgBadge(b.logoKind || "controller", b.accent, true), h("div", null, h("b", null, b.brand), h("small", null, `${catLabel} · ${active ? active.deliverableLoad || "standard" : `${spDuration}d · ${spLoad}`}`)), active ? chip({ en: "ACTIVE", ru: "АКТИВЕН", de: "AKTIV" }, "gold") : b.shady ? chip({ en: "SHADY", ru: "СЕРЫЙ", de: "RISKANT" }, "shady") : chip({ en: "VERIFIED", ru: "ЧИСТЫЙ", de: "SERIÖS" }, "safe")),
+                h("div", { class: "mad-hero" }, h("div", null, plate(b), h("small", null, `${catLabel} · ${tierText(b)} · ${active ? active.deliverableLoad || "standard" : `${spDuration}d · ${spLoad}`}`)), active ? chip({ en: "ACTIVE", ru: "АКТИВЕН", de: "AKTIV" }, "gold") : b.shady ? chip({ en: "SHADY", ru: "СЕРЫЙ", de: "RISKANT" }, "shady") : chip({ en: "VERIFIED", ru: "ЧИСТЫЙ", de: "SERIÖS" }, "safe")),
                 ui.line(tr(b.tagline)),
                 ui.kv([
                   [tr({ en: "Signing Bonus", ru: "Бонус при подписании", de: "Handgeld" }), fmtMoney(active ? active.signingBonus : previewBonus), "good"],
@@ -469,17 +475,17 @@ module.exports = function activate(ctx) {
                     )
                   : b.eligible
                     ? [
-                        ui.buttons(
+                        three(ui,
                           ui.button("ig-mad/d45", `45d${spDuration === 45 ? " ✓" : ""}`, () => { spDuration = 45; page.draw(); }),
                           ui.button("ig-mad/d90", `90d${spDuration === 90 ? " ✓" : ""}`, () => { spDuration = 90; page.draw(); }),
                           ui.button("ig-mad/d150", `150d (+8%)${spDuration === 150 ? " ✓" : ""}`, () => { spDuration = 150; page.draw(); })
                         ),
-                        ui.buttons(
+                        three(ui,
                           ...(v.deliverableLoads || []).map((dl) =>
                             ui.button(`ig-mad/dl/${dl.id}`, tr(dl.label) + (spLoad === dl.id ? " ✓" : ""), () => { spLoad = dl.id; page.draw(); })
                           )
                         ),
-                        ui.buttons(
+                        three(ui,
                           ui.button("ig-mad/a0", tr({ en: "Standard", ru: "Стандарт", de: "Standard" }) + (spAsk === 0 ? " ✓" : ""), () => { spAsk = 0; page.draw(); }),
                           ui.button("ig-mad/a15", `+15% ${tr({ en: "Counter", ru: "Торг", de: "Mehr" })}${spAsk === 0.15 ? " ✓" : ""}`, () => { spAsk = 0.15; page.draw(); }),
                           ui.button("ig-mad/a30", `+30% ${tr({ en: "Hardball", ru: "Жёстко", de: "Hart" })}${spAsk === 0.3 ? " ✓" : ""}`, () => { spAsk = 0.3; page.draw(); })
@@ -596,12 +602,20 @@ module.exports = function activate(ctx) {
                       run: () => igAct(page, "rumorAction", { action: "managed_leak" }, (r) => r.wageRaise ? `${tr({ en: "Salary raised", ru: "ЗП выросла", de: "Gehalt erhöht" })} +${fmtMoney(r.wageRaise)}!` : `+${(r.hypeFans || 0).toLocaleString("en-US")} ${tr({ en: "fans from FA hype!", ru: "фанов на хайпе FA!", de: "Fans!" })}`),
                     })
                   : ui.line(tr({ en: "Managed leaks unlock once you have an Agent + Pro Club or 76+ OVR clout.", ru: "Управляемые сливы открываются, когда у тебя есть Агент + про-клуб или 76+ OVR.", de: "Gezielte Leaks erfordern Agent + Pro-Club oder 76+ OVR." }), "dim"),
+                ...v.openRumors.flatMap((r) => [
+                  ui.line(`[${r.tier}] ${r.text}`),
+                  ui.buttons(
+                    ui.button(`ig-mad/r-deny/${r.id}`, tr({ en: "Deny", ru: "Опровергнуть", de: "Dementieren" }), () => igAct(page, "rumorAction", { rumorId: r.id, action: "deny" }, { en: "Denied on Y!", ru: "Опровергнуто на Y!", de: "Dementiert!" })),
+                    ui.button(`ig-mad/r-quiet/${r.id}`, tr({ en: "No comment", ru: "Без комментариев", de: "Kein Kommentar" }), () => igAct(page, "rumorAction", { rumorId: r.id, action: "silent" }, { en: "You leave it without a comment.", ru: "Ты оставляешь это без комментариев.", de: "Du lässt es unkommentiert." }))
+                  ),
+                ]),
                 ...(v.rumors.length
-                  ? v.rumors.slice(0, 3).map((r) =>
+                  ? v.rumors.filter((r) => !v.openRumors.some((o) => o.id === r.id)).slice(0, 3).map((r) =>
                       ui.row({
                         key: `ig-mad/r/${r.id}`,
-                        title: `[${r.tier}] ${String(r.text || "").slice(0, 56)}`,
-                        sub: r.deniedDate ? tr({ en: "Denied on Y", ru: "Опровергнуто на Y", de: "Dementiert" }) : r.date || "",
+                        cls: "mad-wire",
+                        title: `[${r.tier}] ${String(r.text || "")}`,
+                        sub: r.deniedDate ? tr({ en: "Denied on Y", ru: "Опровергнуто на Y", de: "Dementiert" }) : r.date ? ui.date(r.date) : "",
                         side: r.aboutUser && !r.deniedDate ? tr({ en: "Deny", ru: "Фейк", de: "Dementi" }) : r.tier,
                         run: r.aboutUser && !r.deniedDate ? () => igAct(page, "rumorAction", { rumorId: r.id, action: "deny" }, { en: "Denied on Y!", ru: "Опровергнуто на Y!", de: "Dementiert!" }) : null,
                       })
@@ -710,12 +724,12 @@ module.exports = function activate(ctx) {
                         [tr({ en: "Upfront Capital", ru: "Вложения в тираж", de: "Produktionskosten" }), fmtMoney(upfrontNow)],
                         [tr({ en: "Est. Demand (×250 ref)", ru: "Оценка спроса (на ×250)", de: "Schätzung" }), `${it.preview250.sold} ${tr({ en: "units", ru: "шт.", de: "Stk." })}`],
                       ]),
-                      ui.buttons(
+                      three(ui,
                         ui.button("ig-mad/b100", `×100${merchBatch === 100 ? " ✓" : ""}`, () => { merchBatch = 100; page.draw(); }),
                         ui.button("ig-mad/b250", `×250${merchBatch === 250 ? " ✓" : ""}`, () => { merchBatch = 250; page.draw(); }),
                         ui.button("ig-mad/b600", `×600${merchBatch === 600 ? " ✓" : ""}`, () => { merchBatch = 600; page.draw(); })
                       ),
-                      ui.buttons(
+                      three(ui,
                         ui.button("ig-mad/p-bud", tr({ en: "Fan Price -15%", ru: "Для фанов -15%", de: "Fanpreis -15%" }) + (merchPriceTier === "budget" ? " ✓" : ""), () => { merchPriceTier = "budget"; page.draw(); }),
                         ui.button("ig-mad/p-std", tr({ en: "Standard", ru: "Стандарт", de: "Standard" }) + (merchPriceTier === "standard" ? " ✓" : ""), () => { merchPriceTier = "standard"; page.draw(); }),
                         ui.button("ig-mad/p-lux", tr({ en: "Limited +25%", ru: "Лимитка +25%", de: "Limitiert +25%" }) + (merchPriceTier === "luxury" ? " ✓" : ""), () => { merchPriceTier = "luxury"; page.draw(); })

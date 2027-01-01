@@ -7,3 +7,6 @@
 .g-tr:nth-child(even) { background: rgba(255, 255, 255, .04) !important; }
 .g-tr.me { background: linear-gradient(90deg, rgba(229, 180, 83, .22), rgba(229, 180, 83, .06)) !important; font-weight: 600; }
 button.g-tr:is(:hover, .rlc-gp-focus) { background: rgba(229, 180, 83, .14) !important; }
+
+/* the lights of a mechanics lesson (plugins/mechanics) in this design's gold; green stays what is learned */
+#ig .mch-l i.on:not(.all) { background: #e5b453; border-color: #e5b453; }

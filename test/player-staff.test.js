@@ -13,6 +13,7 @@ const path = require("path");
 const vm = require("vm");
 const M = require("../core/plugins/player-staff/model");
 const X = require("../core/plugins/player-staff/texts");
+const MOMENTS = require("../core/plugins/player-staff/moments");
 const { Kernel } = require("../core/kernel/kernel");
 const { Logger } = require("../core/kernel/logger");
 const { GameAdapter } = require("../core/game/adapter");
@@ -134,7 +135,7 @@ function boot(game, extra = []) {
   for (const id of ["player-staff", ...extra]) {
     const dir = path.join(__dirname, "..", "core", "plugins", id);
     fs.mkdirSync(path.join(builtin, id), { recursive: true });
-    for (const f of fs.readdirSync(dir)) if (fs.statSync(path.join(dir, f)).isFile()) fs.copyFileSync(path.join(dir, f), path.join(builtin, id, f));
+    fs.cpSync(dir, path.join(builtin, id), { recursive: true });
   }
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.2.0-beta.99", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
@@ -310,6 +311,121 @@ test("player staff: talks, a team-mate, the club coach, a series, unpaid wages a
     assert.equal(r.ok, true);
     assert.equal((await inv(kernel, "view")).staff.physio, null);
   }
+  kernel.stop();
+});
+
+test("player staff moments: every sentence in both languages, none twice in a season, each manner its own words", () => {
+  for (const [k, x] of Object.entries(MOMENTS.LINES)) {
+    assert.ok(x.de && x.en, k);
+    assert.ok(x.de.length < 110 && x.en.length < 110, `${k}: short`);
+  }
+  for (const manner of M.MANNERS) {
+    // a season of training: a goal a week, some lessons
+    const said = {};
+    const rand = M.rng(manner);
+    const heard = [];
+    for (let w = 0; w < 42; w++) heard.push(MOMENTS.training(["freeplay", "heat", "drill", "lesson"][w % 4], manner, said, M.addDays("2026-01-05", w * 7), rand));
+    const parts = heard.filter(Boolean).flatMap((k) => k.split("+"));
+    assert.equal(new Set(parts).size, parts.length, `${manner}: no sentence twice in a season`);
+    assert.ok(heard.filter(Boolean).length >= 32, "and hardly a week without a word");
+    assert.ok(parts.some((k) => k.startsWith(`then.${manner}.`)) && !parts.some((k) => k.startsWith("then.") && !k.startsWith(`then.${manner}.`)));
+    assert.ok(MOMENTS.training("freeplay", manner, said, "2027-03-01", rand), "the next season starts again");
+    for (let i = 0; i < 20; i++) assert.ok(MOMENTS.training("learned", manner, said, "2026-06-01", rand), "a lesson always gets its word");
+  }
+  assert.equal(MOMENTS.training("nothing of ours", "calm", {}, "2026-01-05", Math.random), null);
+  assert.equal(X.line("seen.learned.0+then.easy.2", "de", { lesson: { de: "Umdrehen", en: "Roll over" } }), "«Umdrehen» kannst du jetzt. Die Pizza geht auf mich.");
+  assert.equal(X.line("coach.win", "en"), "Well played. The rotation was clean today.", "the lines from before as they were");
+});
+
+/** hires these roles and gives the coach a manner */
+async function withStaff(roles, manner = "demanding") {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game);
+  // (the plugin "mechanics" needs the garage: its names are all that is asked here)
+  const { LESSONS } = require("../core/plugins/mechanics/rules");
+  kernel.services.provide("mechanics", "mechanics", { title: (id) => (LESSONS.find((l) => l.id === id) || {}).title || null });
+  advance(kernel, game, "2026-02-25");
+  const v = await inv(kernel, "view");
+  for (const role of roles) assert.equal((await inv(kernel, "hire", { role, id: v.market[role][0].id })).ok, true);
+  const d = game.state().rlcCore.plugins["player-staff"].data;
+  for (const r of roles) d.staff[r].manner = manner;
+  const emit = (name, x) => kernel.events.emit(name, { state: game.state(), ...x });
+  const feed = async (role) => (await inv(kernel, "view")).feed.filter((x) => x.role === role && /^(seen|burn)/.test(x.key));
+  return { game, kernel, d, emit, feed };
+}
+
+test("player staff: your coach notices a training goal and a learned lesson, one line a day, in their manner", async () => {
+  const { game, kernel, d, emit, feed } = await withStaff(["coach", "physio"]);
+  const key = `staff:${d.staff.coach.id}`;
+  const before = kernel.career.score(key, 1);
+  emit("training:goal", { goal: "freeplay" });
+  emit("training:goal", { goal: "heat" });
+  let f = await feed("coach");
+  assert.equal(f.length, 1, "one line a day");
+  assert.match(f[0].key, /^seen\.freeplay\.\d(\+then\.demanding\.\d)?$/);
+  assert.ok(f[0].text.length > 20 && !/seen|then|[{}]/.test(f[0].text), f[0].text);
+  assert.equal(kernel.career.score(key, 1), before + 0.5, "and likes it a little");
+  assert.equal((await feed("physio")).length, 0);
+  // a lesson is rarer: it takes the place of the unread line of today
+  emit("training:lesson", { lesson: "half-2" });
+  f = await feed("coach");
+  assert.equal(f.length, 1);
+  assert.match(f[0].text, /Roll over/);
+  emit("training:lesson", { lesson: "half-3" });
+  assert.equal((await feed("coach")).length, 1, "still one a day");
+  // a goal once in six days
+  advance(kernel, game, "2026-02-26");
+  emit("training:goal", { goal: "drill" });
+  assert.equal((await feed("coach")).length, 1);
+  advance(kernel, game, "2026-03-03");
+  emit("training:goal", { goal: "lesson" });
+  assert.equal((await feed("coach")).length, 2);
+  // burnt out: nobody cheers for more training until it is over
+  const note = (type) => kernel.career.remember({ type, text: "x", players: [1], data: { since: "2026-03-09" } });
+  note("condition:burnout");
+  advance(kernel, game, "2026-03-10");
+  emit("training:goal", { goal: "freeplay" });
+  emit("training:lesson", { lesson: "half-4" });
+  assert.equal((await feed("coach")).length, 2);
+  note("condition:recovered");
+  emit("training:goal", { goal: "freeplay" });
+  assert.equal((await feed("coach")).length, 3);
+  // something nobody has a name for
+  advance(kernel, game, "2026-03-11");
+  emit("training:lesson", { lesson: "gone" });
+  assert.equal((await feed("coach")).length, 3);
+  kernel.stop();
+});
+
+test("player staff: a burnout is the physio's or the mental coach's, without them the coach's, once; nobody else's burnout", async () => {
+  const burn = (x, id, since) => x.kernel.career.remember({ type: "condition:burnout", text: "x: burnout", players: [id], data: { since } });
+  let x = await withStaff(["coach", "mental"], "easy");
+  burn(x, 2, "2026-02-25");
+  assert.equal((await x.feed("mental")).length, 0, "a team-mate's");
+  burn(x, 1, "2026-02-25");
+  burn(x, 1, "2026-02-25");
+  const f = await x.feed("mental");
+  assert.equal(f.length, 1, "once");
+  assert.match(f[0].key, /^burn\.mental\.easy\.\d$/);
+  assert.equal((await x.feed("coach")).length, 0);
+  x.kernel.stop();
+  x = await withStaff(["coach"], "calm");
+  burn(x, 1, "2026-02-25");
+  assert.match((await x.feed("coach"))[0].key, /^burn\.coach\.any\.\d$/);
+  x.kernel.stop();
+  // nobody hired: nothing breaks
+  x = await withStaff([]);
+  burn(x, 1, "2026-02-25");
+  x.emit("training:goal", { goal: "heat" });
+  assert.equal((await inv(x.kernel, "view")).feed.length, 0);
+  x.kernel.stop();
+});
+
+test("player staff: a save from before this keeps working", async () => {
+  const { d, emit, feed, kernel } = await withStaff(["coach"]);
+  delete d.noticed;
+  emit("training:goal", { goal: "heat" });
+  assert.equal((await feed("coach")).length, 1);
   kernel.stop();
 });
 

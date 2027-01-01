@@ -562,7 +562,7 @@ function dailyBotTick(six,pool,date) {
 }
 
 module.exports = {
-  memberRank,draft,linkPlayer,leave,raise,
+  memberRank,draft,linkPlayer,leave,raise,recordSeries,
   SIX_RANKS,
   RANK_INDEX,
   DAILY_CAP_REALISTIC,

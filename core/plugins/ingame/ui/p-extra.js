@@ -71,7 +71,7 @@ module.exports = function activate(ctx) {
         { art: R().emblem(top ? top.tier : -1, 38), label: L("Bestwert", "Peak rank"), value: top ? R().rankShort(top.tier, top.div) : "–" },
       ]),
       ok
-        ? h("div", { class: "g-prog" }, R().emblem(m.tier, 42), h("div", null, h("span", { class: "g-k" }, t(L("Fortschritt", "Rank progress"))), ig.track(m.next ? (m.mmr - m.lo) / (m.next - m.lo) : 1), h("span", { class: "g-ends" }, h("span", null, `${n0(m.mmr)} MMR`), m.next ? h("span", null, `${R().rankLabel(m.nextTier, 0, false)} · ${n0(m.next)}`) : null)), m.next ? R().emblem(m.nextTier, 42) : h("i"))
+        ? h("div", { class: "g-prog" }, R().emblem(m.tier, 42), h("div", null, h("span", { class: "g-k" }, t(L("Fortschritt", "Rank progress"))), ig.track(m.next ? (m.mmr - m.lo) / (m.next - m.lo) : 1), h("span", { class: "g-ends" }, h("span", null, [`${n0(m.mmr)} MMR`, R().divLabel(m.div)].filter(Boolean).join(" · ")), m.next ? h("span", null, `${R().rankLabel(m.nextTier, 0, false)} · ${n0(m.next)}`) : null)), m.next ? R().emblem(m.nextTier, 42) : h("i"))
         : h("div", { class: "g-prog" }, R().emblem(-1, 42), h("div", null, h("span", { class: "g-k" }, t(L("Platzierungsspiele", "Placement matches"))), ig.track(m.placement.played / m.placement.of), h("span", { class: "g-ends" }, h("span", null, `${m.placement.played} / ${m.placement.of}`), h("span", null, t(L("dann siehst du deinen Rang", "then your rank shows"))))), h("i")),
       h("div", { class: "g-inset" },
         h("b", null, t(L("Belohnungen der Extra-Modi", "Extra Modes rewards"))),

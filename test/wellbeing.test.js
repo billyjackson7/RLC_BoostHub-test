@@ -239,6 +239,47 @@ test("wellbeing: started silently, a series counts once, days are caught up once
   kernel.stop();
 });
 
+test("wellbeing: what is played outside the calendar tires like ranked, once, and alone never up to a burnout", () => {
+  const game = fakeGame(playerCareer());
+  const { kernel } = boot(game);
+  const s = game.state();
+  kernel.events.emit("game:career-loaded", { state: s, type: "player" });
+  const beside = (mark, games) => ({ ...series(ids++, s.currentDate, true), kickoff: true, [mark]: {}, games: Array.from({ length: games }, () => ({ homeLines: [{ id: 1, goals: 1 }], awayLines: [{ id: 9 }] })) });
+  let ids = 300;
+  // the fixture still lies in the career when the match is over: it is not counted a second time
+  const six = beside("rlcSixMans", 4);
+  s.fixtures.push(six);
+  kernel.events.emit("match:played", { state: s, fixture: six });
+  kernel.events.emit("game:match-finished", { state: s, ok: true });
+  assert.equal(cond(game, 1).fatigue, 3.6, "four games at 0.9");
+  assert.equal(cond(game, 1).mind, 70, "and no series of the club");
+  // what nudges by itself (ranked, a scrim, a creator's video) is not counted here at all
+  for (const mark of ["rlcRanked", "rlcOpsScrim", "rlcChallenge"]) {
+    const f = beside(mark, 3);
+    s.fixtures.push(f);
+    if (mark !== "rlcRanked") kernel.events.emit("match:played", { state: s, fixture: f });
+  }
+  kernel.events.emit("game:match-finished", { state: s, ok: true });
+  kernel.events.emit("match:played", { state: s, kind: "extra", won: true });
+  assert.equal(cond(game, 1).fatigue, 3.6);
+  kernel.events.emit("ranked-tournament:over", { state: s, real: [true, true, false] });
+  kernel.events.emit("ranked-tournament:over", { state: s });
+  assert.equal(cond(game, 1).fatigue, 6.3);
+  // two months of ten matches a day
+  for (let day = 0; day < 60; day++) {
+    for (let i = 0; i < 10; i++) kernel.events.emit("match:played", { state: s, fixture: beside("rlcRoadCup", 3) });
+    assert.ok(cond(game, 1).fatigue <= M.RULES.besideMost);
+    s.currentDate = M.addDays(s.currentDate, 1);
+    kernel.events.emit("game:day-advanced", { state: s });
+  }
+  assert.equal(kernel.career.memory({ type: "condition:burnout" }).filter((e) => e.players.includes(1)).length, 0);
+  // somebody who is more tired than that stays where they are
+  s.rlcCore.world.condition[1].fatigue = 90;
+  kernel.events.emit("match:played", { state: s, fixture: beside("rlcTrial", 3) });
+  assert.equal(cond(game, 1).fatigue, 90);
+  kernel.stop();
+});
+
 test("wellbeing: drills, bench, losses in a row, titles, the role", () => {
   const game = fakeGame(playerCareer());
   const { kernel } = boot(game);

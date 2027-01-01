@@ -731,7 +731,10 @@ function allChatTexts() {
   return out;
 }
 
+/** lines that ask the streamer about a career as a pro: nobody writes them to somebody who is only a creator (plugin "creator-path") */
+const GO_PRO = /\b(wann|when)\b.{0,16}\bpro\b|\bgo(ing)? pro\b|\bpro werden\b|\bprofi\b|\bscouts?\b|\bfree agent\b/i;
 module.exports = {
+  GO_PRO,
   CHAT_TRIGGERS,
   CHAT,
   COMMENTS,

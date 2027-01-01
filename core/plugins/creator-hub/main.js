@@ -6,6 +6,7 @@ const M = require("./model");
 const X = require("./texts");
 const V = require("./videos");
 const W = require("./world");
+const VI = require("./visit");
 const S = require("./streams");
 const AI = require("./chat-ai");
 const LIFE = require("./life");
@@ -14,6 +15,10 @@ const LT = require("./life-texts");
 const PICS = require("./pics");
 const PR = require("./pr");
 const SPOT = require("./spot");
+const SPEED = require("./speed");
+const WORDS = require("./voice/words");
+const { createTalk, draw } = require("./voice/talk");
+const { createEar } = require("./voice/ear");
 /** the ranks by their number (ranked/ranks.js); without that plugin nobody has one */
 const RANKS = (() => {
   try {
@@ -143,6 +148,19 @@ module.exports = function activate(ctx) {
     const me = owner(state);
     const ch = me ? channels(state) : null;
     return me && ch ? { y: me.followers, youtube: Number(ch.youtube.subs) || 0, twitch: Number(ch.twitch.followers) || 0 } : null;
+  };
+
+  /** the career together: friends who play one of the players have channels of their own, on their own hub */
+  const friends = () => safe("together", () => (ctx.services.has("together") ? ctx.services.get("together") : null), null);
+  /** @returns {{ youtube: number, twitch: number } | null} */
+  const realReach = (id) => {
+    const f = friends();
+    return f && typeof f.reach === "function" ? f.reach(id) : null;
+  };
+  /** the game does not speak for them */
+  const isFriend = (id) => {
+    const f = friends();
+    return !!(f && typeof f.speaks === "function" && f.speaks(id));
   };
 
   const lang = () => {
@@ -315,6 +333,7 @@ module.exports = function activate(ctx) {
   }
   /** Road to Pro for the YouTube presets: { on, history } (road-to-pro's service), null without the plugin */
   function roadFacts(state) {
+    if (creatorOnly(state)) return null; // (no videos about trials and offers)
     const r = ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null;
     if (!r || typeof r.history !== "function") return null;
     const history = safe("road history", () => r.history(state), []);
@@ -753,7 +772,7 @@ module.exports = function activate(ctx) {
    * this stream (none comes twice); `visitors`: the pros and creators who came in; `fixture`: the hub's match being
    * played in Rocket League right now; `announced`: fixtures the chat talked about before they started.
    */
-  const newChat = (key) => ({ streamKey: key, lines: [], seq: 0, recent: new Set(), used: new Set(), cast: null, visitors: [], fixture: null, announced: new Set(), match: null, ai: null, startsAt: 0, lastMatch: null, life: null, where: "", tuned: new Set(), waves: [], signed: new Set(), teamId: null, drift: 1, rl: null, rlDone: [] });
+  const newChat = (key) => ({ streamKey: key, lines: [], seq: 0, recent: new Set(), used: new Set(), cast: null, visitors: [], fixture: null, announced: new Set(), match: null, ai: null, talk: null, startsAt: 0, lastMatch: null, life: null, where: "", tuned: new Set(), waves: [], signed: new Set(), teamId: null, drift: 1, rl: null, rlDone: [], gate: SPEED.createGate(), fill: SPEED.createFill(), hold: SPEED.createHold(), said: new Set(), hot: null, askedAt: 0 });
   let chat = newChat(null);
   /** which stream it is: the number alone starts at 1 in every career (streams from before the uid have only that) */
   const keyOf = (stream) => stream.uid || `${stream.id}:${stream.date}:${stream.title}`;
@@ -762,6 +781,7 @@ module.exports = function activate(ctx) {
     if (chat.streamKey !== keyOf(stream)) {
       if (chat.ai) chat.ai.close();
       if (chat.life) chat.life.close();
+      if (chat.talk) chat.talk.close();
       chat = newChat(keyOf(stream));
     }
     return chat;
@@ -880,12 +900,12 @@ module.exports = function activate(ctx) {
         if (!x) return {};
         const rl = c.rl;
         const match = rl ? { score: `${rl.my}:${rl.their}`, overtime: rl.ot || undefined, opponent: rl.vars.opp, theirStar: rl.vars.oppStar, final: (c.match && c.match.final) || undefined } : undefined;
-        return AI.contextOf({ name: x.me.name, title: x.s.title, viewers: x.s.viewers, cast: c.cast, lines: c.lines.slice(-30), match, lastResult: rl ? undefined : lastResult(), event, says, online });
+        return AI.contextOf({ name: x.me.name, title: x.s.title, viewers: x.s.viewers, cast: c.cast, lines: c.lines.slice(-200).filter((l) => !l.flow).slice(-30), match, lastResult: rl ? undefined : lastResult(), event, says, online });
       },
       make: (list) => (live() ? AI.linesOf(list, { cast: c.cast, used: c.used }, randFor(live().s, "ai")) : []),
       say: (line) => {
         const x = live();
-        if (x) (say(x.s, line), pushOverlay(true));
+        if (x) (say(x.s, { ...line, to: "you" }), pushOverlay(true));
       },
       fallback: () => {
         const x = live();
@@ -894,13 +914,94 @@ module.exports = function activate(ctx) {
         for (let i = 0, n = 0; i < 8 && !n; i++) {
           const lines = S.chatFor({ trigger: "idle", viewers: Math.max(15, x.s.viewers), lang: lang(), vars: { name: x.me.name }, recent: c.recent, used: c.used, cast: c.cast, visitors: [], emotes: setting("chatEmotes", x.st) !== false }, rand);
           n = lines.length;
-          for (const l of lines) say(x.s, l);
+          for (const l of lines) say(x.s, { ...l, to: "you" });
         }
         pushOverlay(true);
       },
     });
     return c.ai;
   }
+  // ---- the streamer talks, the chat reacts (voice/): off by default, the microphone is only open while he streams
+
+  /** the language of the answers: the game's when it is one of the three, else English (the rest of the chat knows two) */
+  const answers = () => {
+    const l = String(safe("language", () => ctx.game.language(), "") || "en").slice(0, 2);
+    return l === "de" || l === "fr" ? l : "en";
+  };
+  /** which language he speaks: his choice, else the game's */
+  const spoken = () => (["de", "en", "fr"].includes(String(setting("voiceLang"))) ? String(setting("voiceLang")) : answers());
+  /** what comes of a spoken or typed sentence, for the running stream */
+  function talkOf(state, stream) {
+    const c = chatOf(stream);
+    if (c.talk) return c.talk;
+    const life = lifeOf(state, stream);
+    const rand = randFor(stream, "voice");
+    const people = () => {
+      const st = ctx.game.state();
+      const me = st && owner(st);
+      const f = c.fixture && st ? fixtureOf(st, c.fixture) : null;
+      if (!f || !me || !c.rl) return [];
+      const ids = f.lineups ? Object.values(f.lineups).flat() : null;
+      return (st.players || []).filter((p) => p && p.name && !p.retired && p.id !== me.id && (ids ? ids.includes(p.id) : p.teamId === f.homeId || p.teamId === f.awayId)).map((p) => p.name).slice(0, 12);
+    };
+    c.talk = createTalk({
+      now: () => Date.now(),
+      rand,
+      spoken,
+      chat: answers,
+      name: () => (owner(ctx.game.state()) || { name: "" }).name,
+      viewers: () => stream.viewers,
+      level: () => String(setting("voiceLevel") || "normal"),
+      life,
+      players: () => safe("the match's players", people, []),
+      vars: () => {
+        const v = (c.rl && c.rl.vars) || {};
+        return { mate: v.mate, foe: v.oppStar, opp: v.opp, score: c.rl && !c.rl.ended ? `${c.rl.my}:${c.rl.their}` : undefined };
+      },
+      pick: (pack, vars) => (answers() === "fr" ? draw(pack.fr, vars, rand, c.used) : X.pick({ it: pack }, "it", lang(), rand, { vars, used: c.used })),
+      poll: () => CH.levelOf(channels(ctx.game.state()).twitch) !== "new" && life.poll(),
+      bet: () => CH.levelOf(channels(ctx.game.state()).twitch) !== "new" && life.bet(),
+    });
+    return c.talk;
+  }
+  const ear = createEar({
+    dir: path.join(ctx.filesDir || require("os").tmpdir(), "voice"),
+    log,
+    heard: (h) =>
+      safe("voice", () => {
+        const x = alive();
+        if (!x || setting("voiceChat") !== true) return;
+        if (talkOf(x.state, x.stream).hear(h)) pushOverlay(true);
+      }, null),
+  });
+  /** the microphone is open exactly while he streams and wants it */
+  function voiceBeat() {
+    const x = setting("voiceChat") === true ? alive() : null;
+    if (!x) return ear.stop();
+    const talk = talkOf(x.state, x.stream);
+    const L = spoken();
+    ear.names([...(castOf(x.state, x.me, x.stream) || []).map((c) => c.name), ...safe("names", () => talk.players(), [])]);
+    ear.start(L, WORDS.grammar(L));
+    if (ear.view().state === "on" || process.env.NODE_TEST_CONTEXT) talk.beat();
+  }
+  /** for the stream's pages */
+  function voiceOut(stream) {
+    const c = chatOf(stream);
+    const v = ear.view();
+    return { on: setting("voiceChat") === true, ...v, heard: v.ago != null && v.ago < 12000 ? v.heard : "", speaks: spoken(), waits: c.talk ? (c.talk.waits() || { who: "" }).who : "" };
+  }
+  ctx.actions.register(
+    "tw.voice",
+    (p) =>
+      safe("voice switch", () => {
+        ctx.settings.set("voiceChat", !!(p && p.on));
+        if (p && ["auto", "de", "en", "fr"].includes(p.lang)) ctx.settings.set("voiceLang", p.lang);
+        voiceBeat();
+        const x = alive();
+        return { ok: true, live: x ? liveOut(x.state, x.stream, p && p.since) : null };
+      }, { ok: false }),
+    { duringMatch: true }
+  );
   /** the streamer writes in the own chat, and the chat answers */
   function sayMine(state, p) {
     const me = owner(state);
@@ -912,7 +1013,7 @@ module.exports = function activate(ctx) {
     say(stream, { name: me.name, text, kind: "streamer" });
     // the player's own AI answers when there is one; else the chat has words of its own for it
     if (ai) ai.said({ name: me.name, text });
-    else lifeOf(state, stream).answer(text);
+    else if (!talkOf(state, stream).hear({ text, by: "typed", lang: answers() })) lifeOf(state, stream).answer(text);
     pushOverlay(true);
     return { ok: true, live: liveOut(state, stream, p.since) };
   }
@@ -948,7 +1049,26 @@ module.exports = function activate(ctx) {
   }
   let randSeq = 0;
   const randFor = (stream, what) => ctx.career.rand(`tw:${stream.id}:${what}:${++randSeq}`);
+  /** how fast the chat goes by, 1 to 5 (speed.js); 3: nothing below holds a line back or adds one */
+  const pace = () => SPEED.clean(setting("chatSpeed"));
+  /** somebody writes: it stands in the chat, or waits for its turn while the chat is slow */
   function say(stream, line) {
+    if (line.kind !== "streamer" && X.GO_PRO.test(String(line.text || "")) && creatorOnly(ctx.game.state())) return;
+    const c = chatOf(stream);
+    const n = pace();
+    if (n < SPEED.NORMAL) return void (c.gate.offer(line, Date.now()), letIn(stream, n));
+    put(stream, line);
+    if (n > SPEED.NORMAL) (c.fill.wrote(), c.hold.add(c.lines[c.lines.length - 1], Date.now()));
+  }
+  /** a slow chat: the lines whose turn it is. @returns {number} */
+  function letIn(stream, n = pace()) {
+    if (n >= SPEED.NORMAL) return 0;
+    const c = chatOf(stream);
+    let k = 0;
+    for (let l = c.gate.next(n, Date.now()); l; l = c.gate.next(n, Date.now())) (put(stream, l), k++);
+    return k;
+  }
+  function put(stream, { talk, fix, ...line }) {
     const c = chatOf(stream);
     c.seq += 1;
     // (no sub badges on a channel that has no subs yet)
@@ -1019,15 +1139,27 @@ module.exports = function activate(ctx) {
     // a car people like to look at keeps more of them (plugin inventory)
     const look = safe("the car's style", () => (ctx.services.has("inventory") ? ctx.services.get("inventory").style(state).push : 1), 1) || 1;
     const viewers = Math.max(1, Math.round(S.startViewers({ followers: tw.followers, y: me.followers, rating: p ? Number(p.rating) || 0 : 0, club: club ? Number(club.followers) || 0 : 0, hype }, rand) * look));
+    // a stream together (asked for in theirs): their people come along, and so do ours to them
+    const duo = duoOf(state);
     const title = String((o && o.title) || "").replace(/\s+/g, " ").trim().slice(0, 80) || S.defaultTitle(lang(), rand); // de/en: the title shows in the BakkesMod overlay
     const stream = { id: tw.seq, uid: randomUUID(), title, date: state.currentDate, viewers, floor: Math.max(3, Math.round(viewers * 0.35)), peak: viewers, sumViewers: viewers, samples: 1, games: 0, wins: 0, follows: 0, subs: 0, raids: 0, ranked: 0, seen: {} };
     markSeen(state, stream, me.teamId);
     tw.live = stream;
     chatOf(stream).teamId = me.teamId;
+    if (duo) {
+      stream.duo = { name: duo.name, size: duo.size };
+      mineOf(state).duo = null;
+      stream.viewers = stream.peak = stream.sumViewers = Math.round(viewers * VI.duoBoost(tw.followers, duo.size));
+      stream.floor = Math.max(3, Math.round(stream.viewers * 0.35));
+      tw.followers += Math.max(3, Math.min(2500, Math.round(duo.size * 0.0012 + 4)));
+      warm(state, me, duo, 4, "streamed together");
+      ctx.career.remember({ type: "creator:duo", text: `${me.name} streamed with ${duo.name}`, players: [me.id, ...(duo.kind === "player" ? [duo.id] : [])].filter((id) => id != null), data: { name: duo.name } });
+    }
     castOf(state, me, stream);
     lifeOf(state, stream);
     listen(true);
     sys(stream, deEn(`${me.name} ist live: ${title}`, `${me.name} is live: ${title}`), "live");
+    if (duo) sys(stream, deEn(`${duo.name} ist mit dabei. Die Leute von dort schauen auch zu.`, `${duo.name} is in it too. Their people are watching as well.`), "live");
     if (prLive) prPost(state, me, "live", { title });
     moment(state, me, stream, "start", {});
     log.info(`live on Twitch: "${title}" with ${viewers} viewers`);
@@ -1037,6 +1169,7 @@ module.exports = function activate(ctx) {
   const QUIET = new Set(["start", "kickoff", "idle", "matchup"]);
   /** one moment on stream: chat lines, the viewers move, a game's end brings follows and subs */
   function moment(state, me, stream, trigger, vars, opts) {
+    if (trigger === "road" && creatorOnly(state)) return;
     const rand = randFor(stream, trigger);
     const c = chatOf(stream);
     const stakes = c.match ? c.match.stakes : 0;
@@ -1046,6 +1179,9 @@ module.exports = function activate(ctx) {
     life.moment(trigger, vars);
     const ai = aiOf(state, stream);
     if (ai) ai.moment(trigger);
+    if (trigger !== "idle" && S.EMOTES[trigger]) c.hot = { trigger, vars, at: Date.now() };
+    // (a slow chat has no place for small talk now: nobody has to think of any, the player's AI neither)
+    else if (trigger === "idle" && pace() < SPEED.NORMAL && c.gate.full(pace(), Date.now())) return;
     const smart = ai && trigger === "idle" ? ai.take(S.idleSize(stream.viewers, rand)) : [];
     // while a match runs people talk about the match, not about where they are from
     if (trigger === "idle" && !smart.length && c.rl && !c.rl.ended && rand() < 0.85 && life.chatter(c.rl.my, c.rl.their, c.rl.vars)) return;
@@ -1066,6 +1202,8 @@ module.exports = function activate(ctx) {
   // ---- stakes: what a match is worth, the people it brings, the chat spam of its big moments
 
   const roadSvc = () => safe("road-to-pro", () => (ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null), null);
+  /** only a creator (plugin "creator-path"): nobody asks when they go pro or which club signs them */
+  const creatorOnly = (state) => ctx.services.has("creator-path") && ctx.services.get("creator-path").only?.(state) === true;
   /** the user is on Road to Pro (no club yet): streams matter more, the chat talks about getting signed */
   const onRoad = (state) => {
     const r = roadSvc();
@@ -1218,10 +1356,72 @@ module.exports = function activate(ctx) {
   }
   const waveTimer = setInterval(() => {
     safe("chat wave", pumpWaves, 0);
+    safe("chat speed", slowBeat, 0);
     if (chat.life) safe("chat life", () => chat.life.pump() && pushOverlay(true), 0);
     if (chat.ai) safe("chat ai", chat.ai.pump, false);
   }, 1000);
   if (waveTimer && typeof waveTimer.unref === "function") waveTimer.unref();
+
+  // ---- the chat's speed (speed.js): a slow one lets its lines in one by one, a fast one is filled up
+
+  const liveStream = () => {
+    const state = ctx.game.state();
+    const me = state && owner(state);
+    return (me && channels(state).twitch.live) || null;
+  };
+  function slowBeat() {
+    const n = pace();
+    const stream = n < SPEED.NORMAL ? liveStream() : null;
+    if (!stream) return 0;
+    const k = letIn(stream, n);
+    if (k) pushOverlay(true);
+    return k;
+  }
+  /** does anybody see the chat right now: a page that asks for it, or Rocket League's picture */
+  function watchedNow(c) {
+    if (Date.now() - c.askedAt < 6000) return true;
+    if (setting("overlay") === false || setting("overlayChat") === false) return false;
+    const st = safe("bm state", () => (bmSvc() && typeof bmSvc().state === "function" ? bmSvc().state() : null), null);
+    return !!(st && st.alive && !["menu", "none"].includes(String(st.where || "none")));
+  }
+  /** what just happened is talked about this long */
+  const HOT_MS = 12000;
+  /** the crowd of a fast chat: as many lines as are missing, from the texts that are there (never from an AI) */
+  function flowBeat() {
+    const n = pace();
+    const state = ctx.game.state();
+    const me = state && owner(state);
+    const stream = me && channels(state).twitch.live;
+    if (n <= SPEED.NORMAL || !stream) return (flowing(), 0);
+    const c = chatOf(stream);
+    const k = c.fill.missing(n, stream.viewers, Date.now());
+    if (!k || !watchedNow(c)) return 0;
+    const life = lifeOf(state, stream);
+    const hot = c.hot && Date.now() - c.hot.at < HOT_MS ? c.hot : null;
+    const lines = S.flow({ n: k, trigger: hot ? hot.trigger : "", vars: hot ? hot.vars : null, match: c.rl && !c.rl.ended ? { my: c.rl.my, their: c.rl.their, ot: c.rl.ot, vars: c.rl.vars } : null, viewers: stream.viewers, lang: lang(), name: me.name, cast: castOf(state, me, stream).filter((x) => x.name !== life.muted()), emotes: setting("chatEmotes") !== false, waves: setting("chatWaves") !== "off", only: life.emoteOnly(), said: c.said }, Math.random);
+    for (const l of lines) put(stream, l);
+    pushOverlay(false);
+    return lines.length;
+  }
+  /** @type {any} */ let flowTimer = null;
+  let flowAs = 0;
+  /** the timer of a fast chat exists only while a stream runs and wants it */
+  function flowing() {
+    const n = liveStream() ? pace() : 0;
+    const as = n > SPEED.NORMAL ? n : 0;
+    if (as === flowAs) return;
+    flowAs = as;
+    if (flowTimer) clearInterval(flowTimer);
+    flowTimer = as ? setInterval(() => safe("chat flow", flowBeat, 0), SPEED.BEAT[as]) : null;
+    if (flowTimer && typeof flowTimer.unref === "function") flowTimer.unref();
+  }
+  /** the speed was changed: at once, also in the middle of a stream */
+  function paced() {
+    const stream = liveStream();
+    if (stream && pace() >= SPEED.NORMAL) for (const l of chatOf(stream).gate.rest()) put(stream, l);
+    flowing();
+    pushOverlay(true);
+  }
 
   /** where the series stands after a game, if it is one */
   function seriesMoment(state, me, stream, sm, st, bestOf, vars) {
@@ -1236,7 +1436,7 @@ module.exports = function activate(ctx) {
       if (c && c.id && c.name) out.push({ id: `creator:${c.id}`, name: c.name, kind: "creator", reach: M.creatorReach(c).twitch + (Number(c.followers) || 0) * 0.2 });
     }
     const pros = (state.players || [])
-      .filter((p) => p && p.name && !p.retired && p.teamId != null && p.teamId !== me.teamId && p.id !== me.id)
+      .filter((p) => p && p.name && !p.retired && p.teamId != null && p.teamId !== me.teamId && p.id !== me.id && !isFriend(p.id))
       .map((p) => ({ id: `player:${p.id}`, name: p.name, kind: "pro", reach: M.playerReach(p).y + M.playerReach(p).twitch }))
       .sort((a, b) => b.reach - a.reach)
       .slice(0, 40);
@@ -1399,6 +1599,7 @@ module.exports = function activate(ctx) {
       () => {
         if (!item || !/signed|transfer/.test(String(item.type || ""))) return;
         const state = ctx.game.state();
+        if (item.type === "creator:signed" && creatorOnly(state)) return; // (a content contract makes nobody a pro)
         if (!state || !Array.isArray(item.players) || !item.players.includes(state.userPlayerId)) return;
         const teamId = Array.isArray(item.teams) && item.teams.length ? item.teams[0] : (playerOf(state, state.userPlayerId) || {}).teamId;
         onSigned(state, teamId);
@@ -1545,8 +1746,10 @@ module.exports = function activate(ctx) {
       follows: stream.follows,
       subs: stream.subs,
       raids: stream.raids,
-      chat: c.lines.filter((l) => l.id > (Number(since) || 0)).slice(-40),
+      chat: pace() > SPEED.NORMAL ? SPEED.newest(c.lines.filter((l) => l.id > (Number(since) || 0))) : c.lines.filter((l) => l.id > (Number(since) || 0)).slice(-40),
+      speed: pace(),
       ai: aiMode(state),
+      voice: voiceOut(stream),
       bits: Math.round(Number(stream.bits) || 0),
       ...(c.life ? c.life.view() : null),
       level: CH.levelOf(channels(state).twitch),
@@ -1566,6 +1769,8 @@ module.exports = function activate(ctx) {
     const stream = me && channels(state).twitch.live;
     if (!stream) return { ok: true, live: null };
     scan(state);
+    chatOf(stream).askedAt = Date.now();
+    flowing();
     return { ok: true, live: liveOut(state, stream, p && p.since) };
   }
 
@@ -1591,6 +1796,7 @@ module.exports = function activate(ctx) {
         const m = f ? startMatch(state, me, stream, f, c.rl.vars) : c.match;
         moment(state, me, stream, "kickoff", c.rl.vars);
         lifeOf(state, stream).start({ opp: c.rl.vars.opp });
+        if (c.talk) c.talk.start();
         gameStart(state, me, stream, m, c.rl.vars, first);
       }
     }
@@ -1619,6 +1825,7 @@ module.exports = function activate(ctx) {
       if (my > their) stream.wins += 1;
       moment(state, me, stream, S.resultTrigger(my, their), { ...rl.vars, score });
       lifeOf(state, stream).end({ my, their, forfeit: rl.gaveUp, ot: rl.ot, first: rl.first });
+      if (c.talk) c.talk.end(my > their);
       // a series: the games already in the fixture and this one
       if (f && Number(f.bestOf) > 1) {
         const home = f.homeId === me.teamId;
@@ -1663,6 +1870,7 @@ module.exports = function activate(ctx) {
     // no scorer although there was time to find one: nobody of that side did it
     const og = e.type === "goal" && !e.player && !e.ot && Number(e.left) > 0;
     x.life.event({ ...e, og });
+    if (chat.talk) chat.talk.event({ ...e, og });
     pushOverlay(false);
   }
   ctx.events.on("bm:forfeit", (e) => {
@@ -1706,8 +1914,16 @@ module.exports = function activate(ctx) {
       null
     )
   );
-  // what the career tells: a cup won, music for the goals
+  // what the career tells: a cup won, a goal of the training week, a mechanics lesson learned
   ctx.events.on("road-to-pro:cup", (e) => e && Number(e.place) === 1 && did("cupWon"));
+  ctx.events.on("training:goal", () => safe("stream: a training goal", () => did("trainGoal"), null));
+  ctx.events.on("training:lesson", (e) =>
+    safe("stream: a lesson", () => {
+      const s = ctx.services.has("mechanics") ? ctx.services.get("mechanics") : null;
+      const title = s && typeof s.title === "function" ? s.title(e.lesson) : null;
+      did("lessonLearned", { item: title ? deEn(title.de, title.en) : undefined });
+    }, null)
+  );
 
   /** emoji are not in the game's fonts: left out of the overlay */
   const plain = (t) =>
@@ -1772,17 +1988,24 @@ module.exports = function activate(ctx) {
     if (theirs) return { on: true, lang: lang(), title: plain(`${theirs.name}: ${theirs.title}`), viewers: Math.max(1, theirs.viewers), lines: theirs.lines.map((/** @type {any} */ l) => ({ id: l.id, name: l.name, text: forGame(l.text, bmState), kind: "chat" })).filter((/** @type {any} */ l) => l.text), overlay: look };
     const c = chatOf(stream);
     const marks = setting("overlayBadges", state) !== false;
+    const fast = pace() > SPEED.NORMAL;
     return {
       on: true,
       lang: lang(),
       title: plain(stream.title),
       viewers: Math.max(1, Math.round(stream.viewers * c.drift)),
-      lines: c.lines
-        .slice(-16)
+      lines: (fast ? flying(c, look.lines) : c.lines.slice(-16))
         .map((l) => ({ id: l.id, name: badgeName(l, marks), text: forGame(l.text, bmState), kind: l.kind || "chat" }))
         .filter((l) => l.text),
-      overlay: look,
+      // (our plugin fades a line out by its age: one that stands still must not go before its time)
+      overlay: fast ? { ...look, seconds: Math.max(look.seconds, 10) } : look,
     };
+  }
+  /** the chat flies: what matters stands still at the top, the rest goes by under it; never more than fits */
+  function flying(c, most) {
+    const n = Math.max(2, Math.min(10, most));
+    const still = c.hold.rows(Math.max(1, Math.floor(n * 0.6)), Date.now());
+    return [...still, ...c.lines.slice(-SPEED.KEPT).filter((l) => !SPEED.keeps(l)).slice(still.length - n)];
   }
   function pushOverlay(force) {
     const bm = bmSvc();
@@ -1812,6 +2035,7 @@ module.exports = function activate(ctx) {
   // the old one would only put it somewhere else again
   let placing = false;
   ctx.settings.onChange((/** @type {any} */ e) => {
+    if (e.key === "chatSpeed") return void safe("chat speed", paced, null);
     if (placing || !/^overlay/.test(e.key)) return;
     if (e.key === "overlayPosition") moveOverlay({ position: e.value });
     else safe("overlay look", () => pushOverlay(true), null);
@@ -1861,6 +2085,8 @@ module.exports = function activate(ctx) {
       // a new club since the stream started (a transfer the timeline did not tell us about)
       if (me.kind === "player" && c.teamId != null && me.teamId !== c.teamId) onSigned(state, me.teamId);
     }
+    safe("voice beat", voiceBeat, null);
+    flowing();
     pushOverlay(false);
   }
   const beatTimer = setInterval(() => safe("stream beat", beat, null), 3000);
@@ -1871,7 +2097,7 @@ module.exports = function activate(ctx) {
     if (chat.ai) safe("chat ai", chat.ai.look, null);
   });
   // another career or none: its own stream, or the overlay goes off at once
-  for (const name of ["game:career-loaded", "game:career-closed"]) ctx.events.on(name, () => safe("overlay of this career", () => pushOverlay(true), null));
+  for (const name of ["game:career-loaded", "game:career-closed"]) ctx.events.on(name, () => safe("overlay of this career", () => (voiceBeat(), pushOverlay(true)), null));
 
   function visibilityOf(state) {
     const me = owner(state);
@@ -1936,7 +2162,7 @@ module.exports = function activate(ctx) {
 
   /** the five biggest channels of one platform: players and creators together */
   function topOf(state, by, creators, mine) {
-    const a = M.rankings(state, "players", { limit: 5, by, mine }).rows;
+    const a = M.rankings(state, "players", { limit: 5, by, mine, real: realReach }).rows;
     const b = M.rankings(state, "creators", { limit: 5, by, creators }).rows;
     return a
       .concat(b)
@@ -2116,7 +2342,7 @@ module.exports = function activate(ctx) {
       news: newsOf(state),
       pr: prView(state),
       ranking: {
-        players: M.rankings(state, "players", { limit, by, mine: mineReach }),
+        players: M.rankings(state, "players", { limit, by, mine: mineReach, real: realReach }),
         clubs: M.rankings(state, "clubs", { limit, by }),
         creators: M.rankings(state, "creators", { limit, by, creators }),
       },
@@ -2142,14 +2368,37 @@ module.exports = function activate(ctx) {
   const starNow = (state) => (ctx.services.has("rl-boom") ? safe("rl-boom", () => ctx.services.get("rl-boom").star(state), null) : null);
   const worldNow = (state, me) => {
     const reach = reachOf(state);
-    return W.make(state, {
+    const w = W.make(state, {
       rand: (salt) => ctx.career.rand("creator-hub:" + salt),
       creators: creatorsList(),
       me: { id: me.id, kind: me.kind, name: me.name, teamId: me.teamId, size: M.total(reach) },
       eventName: (f) => (f.rlcEvent && f.rlcEvent.name) || ((state.events || []).find((e) => e && e.id === f.eventId) || {}).name || "RLCS",
       star: starNow(state),
     });
+    // who of them plays a match that can be watched, and who streams with whom (plugin "stream-watch")
+    if (ctx.services.has("stream-watch")) w.live = safe("stream-watch", () => ctx.services.get("stream-watch").streams(state, w.live), w.live).sort((a, b) => b.viewers - a.viewers);
+    return w;
   };
+  /** the chat of a stream that is watched: the regulars of that channel, and no line twice while it is the same one */
+  /** @type {any} */ let watched = { name: "", used: new Set(), recent: new Set(), said: new Set(), hot: null };
+  function streamChat(o) {
+    if (watched.name !== o.name || watched.used.size > 600) watched = { name: o.name, used: new Set(), recent: new Set(), said: new Set(), hot: null };
+    const cast = S.regulars(ctx.career.rand(`creator-hub:watched:${o.name}`), o.viewers * 60);
+    if (o.trigger !== "idle") watched.hot = { trigger: o.trigger, vars: o.vars, at: Date.now() };
+    return S.chatFor({ trigger: o.trigger, viewers: o.viewers, stakes: o.stakes, lang: lang(), name: o.name, vars: { name: o.name, ...o.vars }, cast, used: watched.used, recent: watched.recent, visitors: [] }, Math.random);
+  }
+  /** the crowd of a watched stream while the chat flies by: { name, viewers, ms } -> the lines of that time */
+  ctx.actions.register("tw.flow", (p) =>
+    safe("watched flow", () => {
+      const n = pace();
+      if (n <= SPEED.NORMAL || !p) return { lines: [] };
+      const name = String(p.name || "");
+      if (watched.name !== name) watched = { name, used: new Set(), recent: new Set(), said: new Set(), hot: null };
+      const viewers = Math.max(0, Number(p.viewers) || 0);
+      const hot = watched.hot && Date.now() - watched.hot.at < HOT_MS ? watched.hot : null;
+      const ms = Math.max(0, Math.min(3000, Number(p.ms) || 0));
+      return { lines: S.flow({ n: Math.min(SPEED.AT_ONCE, Math.round((SPEED.rate(n, viewers) * ms) / 60000)), trigger: hot ? hot.trigger : "", vars: hot ? hot.vars : null, viewers, lang: lang(), name, emotes: setting("chatEmotes") !== false, waves: setting("chatWaves") !== "off", said: watched.said }, Math.random) };
+    }, { lines: [] }), { duringMatch: true });
   /** somebody small who writes to somebody big: how far the relation goes, only for people of the career */
   const warm = (state, me, by, n, why) => me.kind === "player" && by.kind === "player" && ctx.career.relate(by.id, me.id, n, `creator-hub: ${why}`, state);
   ctx.actions.register("world", () =>
@@ -2159,7 +2408,7 @@ module.exports = function activate(ctx) {
       if (!me) return { ok: false };
       const d = mineOf(state);
       const w = worldNow(state, me);
-      const out = (x, side) => ({ ...x, title: ctx.t(x.title), follow: d[side].includes(netKey(x.by)), liked: d.liked.includes(x.id), said: d.said[x.id] || "" });
+      const out = (x, side) => ({ ...x, title: ctx.t(x.title), follow: d[side].includes(netKey(x.by)), liked: d.liked.includes(x.id), said: d.said[x.id] || "", talk: side === "tw" ? (d.talks || {})[x.id] || [] : [], full: side === "tw" && ((d.talks || {})[x.id] || []).filter((m) => m.who === "me").length >= VI.MOST, duo: side === "tw" && x.by.kind !== "league" ? duoNow(state, x) : null });
       return { ok: true, left: d.left, videos: w.videos.map((x) => out(x, "yt")), live: w.live.map((x) => out(x, "tw")), talk: W.TALK.map((x) => ctx.t(x)), chat: W.CHAT.map((x) => ctx.t(x)) };
     }, { ok: false })
   );
@@ -2186,6 +2435,8 @@ module.exports = function activate(ctx) {
       warm(state, me, x.by, 0.2, "liked a video");
       return { ok: true };
     }
+    if (side === "tw" && p.act === "duo") return askDuo(state, me, x);
+    if (side === "tw" && p.act === "say") return talkIn(state, me, d, x, p.text);
     if (p.act !== "say" || d.said[x.id]) return { ok: false, error: tr("Du hast hier schon geschrieben.", "You have written here already.") };
     d.said[x.id] = String(p.text || "").replace(/[\u0000-\u001f\u007f<>]+/g, " ").trim().slice(0, 140) || "GG";
     if (d.left <= 0) return { ok: true, text: "" };
@@ -2200,6 +2451,57 @@ module.exports = function activate(ctx) {
     else ch.youtube.subs += more;
     return { ok: true, text: side === "tw" ? tr("{name} grüsst dich im Stream: +{n} Follower", "{name} says hi to you on stream: +{n} followers", { name: x.by.name, n: more }) : tr("{name} hat deinen Kommentar angepinnt: +{n} Abos", "{name} pinned your comment: +{n} subscribers", { name: x.by.name, n: more }) };
   }, { saves: true });
+
+  /** what one writes in somebody's stream gets an answer: from the streamer, from the chat, or from nobody (visit.js) */
+  function talkIn(state, me, d, x, text) {
+    if (!d.talks || typeof d.talks !== "object") d.talks = {};
+    const list = d.talks[x.id] || [];
+    const n = list.filter((m) => m.who === "me").length;
+    if (n >= VI.MOST) return { ok: false, error: tr("Lass die anderen auch mal schreiben.", "Let the others write too.") };
+    const line = String(text || "").replace(/[\u0000-\u001f\u007f<>]+/g, " ").trim().slice(0, 140) || "GG";
+    const rand = ctx.career.rand(`creator-hub:talk:${x.id}:${state.currentDate}:${n}`);
+    const rel = x.by.kind === "player" && me.kind === "player" ? Number(ctx.career.score(x.by.id, me.id, state)) || 0 : 0;
+    const a = VI.answer({ text: line, viewers: x.viewers, size: x.by.size, fans: M.total(reachOf(state)), relation: rel, n, rand });
+    const names = ["boostgoblin", "saltyfennec", "padpath", "lena_gg", "whiffmaster", "zerosecond", "nora.rl", "calc_king"];
+    const off = Math.floor(rand() * names.length);
+    const say = (o) => ctx.t(o, { me: me.name });
+    const out = [...list, { who: "me", text: line }, ...a.chat.map((c, i) => ({ who: "chat", name: names[(off + i) % names.length], text: say(c) })), ...(a.host ? [{ who: "host", name: x.by.name, text: say(a.host) }] : [])];
+    d.talks = Object.fromEntries([...Object.entries(d.talks).filter(([k]) => k !== x.id).slice(-20), [x.id, out.slice(-40)]]);
+    warm(state, me, x.by, a.warm, a.kind === "rude" ? "was rude on the channel" : "wrote on the channel");
+    if (n || d.left <= 0 || !a.host || a.kind === "rude") return { ok: true, text: "" };
+    d.left--;
+    const more = Math.max(2, Math.min(600, Math.round(x.viewers * 0.0015)));
+    channels(state).twitch.followers += more;
+    return { ok: true, text: tr("{name} grüsst dich im Stream: +{n} Follower", "{name} says hi to you on stream: +{n} followers", { name: x.by.name, n: more }) };
+  }
+
+  // ---- a stream together: asked in their stream, done with the user's next one
+
+  const duoOf = (state) => ((x) => (x && V.daysBetween(x.date, state.currentDate) <= 3 ? x : null))(mineOf(state).duo);
+  /** how it stands with this streamer: { state: "ask"|"yes"|"no", word } */
+  function duoNow(state, x) {
+    const d = mineOf(state);
+    const key = netKey(x.by);
+    const now = duoOf(state);
+    if (now && now.key === key) return { state: "yes" };
+    const no = (d.duoNo || {})[key];
+    return { state: no && V.daysBetween(no, state.currentDate) < 14 ? "no" : "ask" };
+  }
+  function askDuo(state, me, x) {
+    const d = mineOf(state);
+    const key = netKey(x.by);
+    if (duoNow(state, x).state !== "ask") return { ok: false, error: tr("Das habt ihr schon besprochen.", "You have settled that already.") };
+    if (channels(state).twitch.live) return { ok: false, error: tr("Beende zuerst deinen Stream.", "End your stream first.") };
+    const rel = x.by.kind === "player" && me.kind === "player" ? Number(ctx.career.score(x.by.id, me.id, state)) || 0 : 0;
+    const yes = ctx.career.rand(`creator-hub:duo:${key}:${state.currentDate}`)() < VI.duoChance({ mine: channels(state).twitch.followers, size: x.by.size, relation: rel });
+    if (!yes) {
+      d.duoNo = Object.fromEntries([...Object.entries(d.duoNo || {}).slice(-30), [key, state.currentDate]]);
+      return { ok: true, text: tr("{name} hat gerade keine Zeit. Frag in zwei Wochen wieder.", "{name} has no time right now. Ask again in two weeks.", { name: x.by.name }) };
+    }
+    d.duo = { key, kind: x.by.kind, id: x.by.id, name: x.by.name, size: Math.round(x.by.size), date: state.currentDate };
+    warm(state, me, x.by, 1.5, "said yes to a stream together");
+    return { ok: true, text: tr("{name} ist dabei! Geh in den nächsten drei Tagen live, dann streamt ihr zusammen.", "{name} is in! Go live within three days and you stream together.", { name: x.by.name }) };
+  }
 
   /** you looked at a platform: its marker goes ({ platform: "youtube" | "twitch" }) */
   ctx.actions.register("seen", (p) =>
@@ -2262,6 +2564,25 @@ module.exports = function activate(ctx) {
         },
         null
       ),
+    /** what happens around the user's match, in the words of their stream's chat, one after the other (technical pause) */
+    chat: (state, lines) =>
+      safe(
+        "chat from outside",
+        () => {
+          const st = state || ctx.game.state();
+          const me = owner(st);
+          const stream = me && channels(st).twitch.live;
+          if (!stream) return false;
+          const cast = castOf(st, me, stream);
+          (lines || []).slice(0, 8).forEach((text, i) => {
+            const who = cast.length ? cast[Math.floor(randFor(stream, "outside")() * cast.length)] : null;
+            const timer = setTimeout(() => safe("chat from outside", () => say(stream, { name: who ? who.name : "chat", text: String(text).slice(0, 140) }), null), 900 + i * 1500);
+            if (timer.unref) timer.unref();
+          });
+          return true;
+        },
+        false
+      ),
     /** people who found the user somewhere else: { youtube, twitch } more (or fewer) followers */
     add: (state, d) =>
       safe(
@@ -2289,6 +2610,18 @@ module.exports = function activate(ctx) {
         },
         null
       ),
+    /** who is live on Twitch today, and the chat of a stream that is watched (stream-watch) */
+    streams: (state) =>
+      safe(
+        "streams",
+        () => {
+          const st = state || ctx.game.state();
+          const me = owner(st);
+          return me ? worldNow(st, me).live : [];
+        },
+        []
+      ),
+    streamChat: (o) => safe("streamChat", () => streamChat(o), []),
     /** the chat lines of one match for the BakkesMod plugin (later: streams) */
     chatPack: (lang, vars) => X.chatPack(lang, vars),
     /** the running stream for the LIVE indicator ({ title, viewers }), or null */
@@ -2309,6 +2642,15 @@ module.exports = function activate(ctx) {
         "lines",
         () => {
           const p = overlayPayload(ctx.game.state());
+          const stream = p.on && pace() > SPEED.NORMAL ? liveStream() : null;
+          // (few lines go over: of a chat that flies, first what matters)
+          if (stream) {
+            const sent = new Map(p.lines.map((/** @type {any} */ l) => [l.id, l]));
+            const marks = setting("overlayBadges") !== false;
+            const st = safe("bm state", () => (bmSvc() && typeof bmSvc().state === "function" ? bmSvc().state() : null), null);
+            const some = SPEED.newest(chatOf(stream).lines.slice(-SPEED.AT_ONCE), n).map((l) => sent.get(l.id) || { id: l.id, name: badgeName(l, marks), text: forGame(l.text, st) });
+            return { title: p.title, viewers: p.viewers, lines: some.filter((l) => l.text).map((l) => ({ id: l.id, name: l.name, text: l.text })) };
+          }
           return p.on && !(mate && p.title.startsWith(mate.name + ": ")) ? { title: p.title, viewers: p.viewers, lines: p.lines.slice(-n).map((/** @type {any} */ l) => ({ id: l.id, name: l.name, text: l.text })) } : null;
         },
         null
@@ -2319,8 +2661,19 @@ module.exports = function activate(ctx) {
         "mateStream",
         () => {
           const had = mate && mate.name === name ? mate.lines : [];
-          const last = had.length ? had[had.length - 1].id : 0;
-          mate = { name, title: x.title, viewers: x.viewers, at: Date.now(), lines: [...had, ...x.lines.filter((/** @type {any} */ l) => l.id > last)].slice(-12) };
+          const same = mate && mate.name === name ? mate : null;
+          const last = Math.max(same ? same.seen : 0, had.length ? had[had.length - 1].id : 0);
+          let fresh = x.lines.filter((/** @type {any} */ l) => l.id > last);
+          const seen = fresh.reduce((/** @type {number} */ a, /** @type {any} */ l) => Math.max(a, l.id), last);
+          const gate = (same && same.gate) || SPEED.createGate();
+          const n = pace();
+          // somebody else's stream, the same wish to read it (their hub does not say which lines matter: only those without a name do)
+          if (n < SPEED.NORMAL) {
+            for (const l of fresh) gate.offer({ ...l, kind: l.name ? "chat" : "event" }, Date.now());
+            fresh = [];
+            for (let l = gate.next(n, Date.now()); l; l = gate.next(n, Date.now())) fresh.push(l);
+          } else fresh = [...gate.rest(), ...fresh];
+          mate = { name, title: x.title, viewers: x.viewers, at: Date.now(), seen, gate, lines: [...had, ...fresh].slice(-12) };
           pushOverlay(false);
           return true;
         },
@@ -2365,17 +2718,25 @@ module.exports = function activate(ctx) {
     prWho,
     prEffect,
     pumpWaves,
+    slowBeat,
+    flowBeat,
     onMoment,
     lifeNow: () => chat.life,
+    talkNow: () => chat.talk,
+    ear,
     /** the chat of the running stream as kept in memory (the tests read it whole) */
     chatLog: () => chat.lines.slice(),
     deactivate() {
       clearInterval(beatTimer);
       clearInterval(waveTimer);
+      if (flowTimer) clearInterval(flowTimer);
       if (chat.ai) chat.ai.close();
       chat.ai = null;
       if (chat.life) chat.life.close();
       chat.life = null;
+      if (chat.talk) chat.talk.close();
+      chat.talk = null;
+      ear.stop();
       listen(false);
       safe("overlay off", () => pushOverlay(true), null);
     },

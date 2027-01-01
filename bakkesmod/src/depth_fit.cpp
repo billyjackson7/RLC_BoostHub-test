@@ -26,6 +26,44 @@ float heightOf(const Scale& s, float depth, float inv, float eye) {
 	return iz <= 1e-9f ? -1e9f : eye * (1.f - inv / iz);
 }
 
+float standing(const Scale& s, const std::vector<Sample>& body, float eye) {
+	if (!s.ok || body.size() < 12) return -1.f;
+	size_t n = 0;
+	for (const Sample& b : body) {
+		const float iz = (b.depth - s.zFar) / s.zNear;
+		if (iz > 1.f / 3000.f && heightOf(s, b.depth, b.inv, eye) > 5.f) n++;
+	}
+	return static_cast<float>(n) / static_cast<float>(body.size());
+}
+
+bool inside(const std::vector<Spot>& o, float x, float y, float in) {
+	const size_t n = o.size();
+	if (n < 3) return false;
+	int way = 0;
+	for (size_t i = 0; i < n; i++) {
+		const Spot &a = o[i], &b = o[(i + 1) % n];
+		const float dx = b.x - a.x, dy = b.y - a.y, len = std::hypot(dx, dy);
+		if (len < 1e-3f) continue;
+		const float d = (dx * (y - a.y) - dy * (x - a.x)) / len;
+		if (std::fabs(d) < in) return false;
+		const int side = d > 0 ? 1 : -1;
+		if (way && side != way) return false;
+		way = side;
+	}
+	return way != 0;
+}
+
+int firstFull(const std::vector<float>& arena, const std::vector<float>& car) {
+	const size_t n = std::min(arena.size(), car.size());
+	float mostA = 0, mostC = -1;
+	for (size_t i = 0; i < n; i++) mostA = std::max(mostA, arena[i]), mostC = std::max(mostC, car[i]);
+	if (mostA <= 0) return -1;
+	// (the very first one hardly ever has all of a car, and a few samples do not always show it)
+	for (size_t i = 1; i < n; i++)
+		if (arena[i] >= mostA * .9f && (mostC <= 0 || car[i] >= mostC * .96f)) return static_cast<int>(i);
+	return arena[0] >= mostA * .9f && (mostC <= 0 || car[0] >= mostC * .96f) ? 0 : -1;
+}
+
 Scale fit(const std::vector<Sample>& s, float eye) {
 	Scale best;
 	const size_t n = s.size();

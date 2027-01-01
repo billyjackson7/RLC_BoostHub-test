@@ -34,6 +34,8 @@ module.exports = function activate(ctx) {
     }),
   });
 
+  /** only a creator (plugin "creator-path"): no club is said to want them */
+  const creatorOnly = (/** @type {any} */ s) => ctx.services.has("creator-path") && ctx.services.get("creator-path").only?.(s) === true;
   const sync = () => {
     try { return ctx.services.get("career-sync"); } catch { return null; }
   };
@@ -294,6 +296,20 @@ module.exports = function activate(ctx) {
     return item;
   }
 
+  /**
+   * Rumors about the player that still wait for an answer. Denied or left without a comment they are done, and after two
+   * weeks nobody asks any more: the number on the page's button counts these, so it always goes away again.
+   */
+  function openRumors(/** @type {any} */ state, /** @type {any} */ d) {
+    const today = state.currentDate || "2026-01-01";
+    return (d?.rumors || []).filter((/** @type {any} */ r) => r && r.aboutUser && !r.selfPlanted && !r.deniedDate && !r.silentDate && r.date && daysBetween(r.date, today) < 14);
+  }
+
+  /** the invite to a podcast, as long as the hosts would still take the player */
+  function openInvite(/** @type {any} */ state, /** @type {any} */ d) {
+    return d?.podcastInvite && podcastEligibility(state).ok ? d.podcastInvite : null;
+  }
+
   function reactToRumor(/** @type {any} */ state, /** @type {string} */ rumorId, /** @type {"silent"|"deny"|"managed_leak"} */ action) {
     const p = profileOf(state);
     const d = data(state);
@@ -351,6 +367,7 @@ module.exports = function activate(ctx) {
     }
     const r = d.rumors.find((x) => x.id === rumorId);
     if (!r) return { ok: false, error: "not-found", message: tr({ en: "Rumor not found.", ru: "Инсайд не найден.", de: "Gerücht nicht gefunden." }) };
+    if (action === "silent") r.silentDate = today;
     if (action === "deny") {
       r.deniedDate = today;
       const denyLines = [
@@ -1039,8 +1056,8 @@ module.exports = function activate(ctx) {
         d.lastAutoRumorDate = today;
         const clubs = (state.teams || []).filter((/** @type {any} */ t) => t && !t.national && !t.rlcFreeAgent);
         const target = clubs.length ? clubs[Math.floor(randR() * clubs.length)] : null;
-        const stars = (state.players || []).filter((/** @type {any} */ x) => x && !x.retired && Number(x.rating) >= 80);
-        const userNotable = !!(p.u && (p.ovr >= 76 || p.followers >= 25000 || p.hasClub));
+        const stars = (state.players || []).filter((/** @type {any} */ x) => x && !x.retired && Number(x.rating) >= 80 && !(x === p.u && creatorOnly(state)));
+        const userNotable = !creatorOnly(state) && !!(p.u && (p.ovr >= 76 || p.followers >= 25000 || p.hasClub));
         const subject = userNotable && randR() < 0.35 ? p.u : (stars.length ? stars[Math.floor(randR() * stars.length)] : null);
         if (subject && target && subject.teamId !== target.id) {
           publishInsiderRumor(state, {
@@ -1153,6 +1170,11 @@ module.exports = function activate(ctx) {
     publishTwitLonger,
     launchMerchDrop,
     currentAgent: (/** @type {any} */ s) => activeAgentObj(s, data(s)),
+    /** the user's sponsors right now, the longest first; not the ones nobody would call a friend: [{ id, brand }] */
+    sponsorsOf: (/** @type {any} */ s) => {
+      const d = data(s);
+      return (d && Array.isArray(d.sponsors) ? d.sponsors : []).filter((/** @type {any} */ x) => x && x.active && !x.shady && !x.scamTriggered && x.brand).reverse().map((/** @type {any} */ x) => ({ id: x.id, brand: String(x.brand) }));
+    },
   };
   ctx.services.provide("media-agents-drama", api);
   ctx.plugins.share(api);
@@ -1186,6 +1208,7 @@ module.exports = function activate(ctx) {
       const sameCatDeal = d.sponsors.find((x) => x && x.active && x.category === b.category && x !== activeDeal) || null;
       return {
         ...b,
+        tier: M.sponsorTier(b),
         eligible: p.isMgr ? true : el.ok,
         ovrPct: el.ovrPct,
         folPct: el.folPct,
@@ -1193,7 +1216,7 @@ module.exports = function activate(ctx) {
         estWeekly: est.weekly,
         signingBonus: Math.round(est.monthly * 0.2),
         activeDeal,
-        sameCatDeal: sameCatDeal ? { id: sameCatDeal.id, brand: sameCatDeal.brand } : null,
+        sameCatDeal: sameCatDeal ? { id: sameCatDeal.id, brandId: sameCatDeal.brandId, brand: sameCatDeal.brand } : null,
       };
     });
 
@@ -1234,6 +1257,7 @@ module.exports = function activate(ctx) {
         hasClub: p.hasClub,
         clubName: p.club?.name || null,
         hasStack: p.hasStack,
+        isMgr: p.isMgr,
         wearingAtLan,
       },
       agent: curAgent,
@@ -1241,6 +1265,7 @@ module.exports = function activate(ctx) {
       agents,
       packageDeal: d.packageDeal,
       rumors: d.rumors,
+      openRumors: p.u ? openRumors(s, d) : [],
       canManagedLeak: !!(p.u && (p.hasClub || p.ovr >= 76 || p.followers >= 20000) && (curAgent.id !== "none" || p.ovr >= 82)),
       sponsors: d.sponsors,
       activeSponsors: d.sponsors.filter((x) => x && x.active),
@@ -1252,7 +1277,7 @@ module.exports = function activate(ctx) {
       pendingDeliverable: d.pendingDeliverable || null,
       brandCooldowns: d.brandCooldowns || {},
       podcast: d.podcast,
-      podcastInvite: d.podcastInvite,
+      podcastInvite: openInvite(s, d),
       podcastEligibility: podElig,
       podcastWait: podWait,
       podcastShows: M.PODCAST_SHOWS,
@@ -1286,14 +1311,15 @@ module.exports = function activate(ctx) {
     if (!s || s.kickoff || !ev.core) return;
     const d = data(s);
     const scamOpen = (d?.sponsors || []).filter((/** @type {any} */ x) => x && x.scamTriggered && !x.apologyDone).length;
-    const userRumors = (d?.rumors || []).filter((/** @type {any} */ r) => r && r.aboutUser && !r.selfPlanted && !r.deniedDate).length;
-    const podInv = d?.podcastInvite ? 1 : 0;
+    // Only what the page shows and lets the player answer may count here
+    const userRumors = me(s) ? openRumors(s, d).length : 0;
+    const podInv = openInvite(s, d) ? 1 : 0;
     ev.core.plugins["media-agents-drama"] = {
       active: true,
       agentId: d?.agentId || "none",
       hasPact: !!(d?.packageDeal && d.packageDeal.active),
       activeSponsors: (d?.sponsors || []).filter((/** @type {any} */ x) => x && x.active).length,
-      alerts: scamOpen + (d?.pendingSponsorConflict ? 1 : 0) + (userRumors > 0 ? 1 : 0) + podInv,
+      alerts: scamOpen + (d?.pendingSponsorConflict ? 1 : 0) + userRumors + podInv,
     };
   });
 

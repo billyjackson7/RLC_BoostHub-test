@@ -354,7 +354,7 @@ module.exports = function activate(ctx) {
   function baseSlots(state, lang) {
     const u = user(state);
     const t = u ? team(state, u.teamId) : null;
-    return { target: u ? at(u) : "", name: u ? u.name : "", team: t ? t.name : "" };
+    return { target: u ? at(u) : "", name: u ? u.name : "", team: isClub(t) ? t.name : "" };
   }
 
   /**
@@ -729,7 +729,7 @@ module.exports = function activate(ctx) {
         const r = score(a.id, u.id);
         const tone = logic.pickTone({ sit: "title", rel: r, persona: personaOf(a), rand, hostility, tones: engine.tonesOf("title", lang) });
         const t = team(state, a.teamId);
-        tag(state, { sit: "title", tone, player: a, slots: { event: ev.name, myteam: t ? t.name : "", rivalHistory: r <= -40 ? bi((l) => logic.rivalText(l, null, !!d.feuds[a.id])) : "" }, cap: false });
+        tag(state, { sit: "title", tone, player: a, slots: { event: ev.name, myteam: isClub(t) ? t.name : "", rivalHistory: r <= -40 ? bi((l) => logic.rivalText(l, null, !!d.feuds[a.id])) : "" }, cap: false });
       }
       if (withConsequences(state)) ctx.career.relate("fans", u.id, 6, `y: won ${ev.name}`);
       safe("creator", () => creatorMoment(state, "title", { key: ev.id, chance: 0.55, slots: { event: ev.name }, cap: false }));
@@ -817,7 +817,7 @@ module.exports = function activate(ctx) {
       const tone = c.author === "mate" ? (c.sit === "mate_hype" ? "warm" : r <= -45 ? "salty" : "neutral") : logic.pickTone({ sit: c.sit, rel: r, persona: personaOf(p), rand, hostility, tones: engine.tonesOf(c.sit, lang) });
       const t = team(state, p.teamId);
       const h2h = logic.headToHead(state.fixtures, p.teamId, u.teamId, seasonStart(state));
-      post = tag(state, { sit: c.sit, tone, player: p, slots: { myteam: t ? t.name : "", streak: streakText, rivalHistory: bi((l) => logic.rivalText(l, h2h, !!d.feuds[p.id])) } });
+      post = tag(state, { sit: c.sit, tone, player: p, slots: { myteam: isClub(t) ? t.name : "", streak: streakText, rivalHistory: bi((l) => logic.rivalText(l, h2h, !!d.feuds[p.id])) } });
     }
     if (post) d.days.push(state.currentDate);
   }
@@ -827,15 +827,20 @@ module.exports = function activate(ctx) {
     const tw = fn("transferWindow");
     return !!(tw && safe("transfer window", () => { const w = tw(state); return !!(w && w.open); }, false));
   }
+  /** a real club: the side of a free agent, "Orgless" or nothing at all is none (the core's rule) */
+  const isClub = (t) => !ctx.career.isPseudoClub(t);
   /** a club that could want the user (a rumour, nothing more) */
   function rumourClub(state, u, rand) {
+    // (only a creator, plugin "creator-path": no club is said to want them as a player)
+    if (ctx.services.has("creator-path") && ctx.services.get("creator-path").only?.(state) === true) return null;
     const mine = logic.teamLevel(state, team(state, u.teamId));
-    const list = (state.teams || []).filter((t) => t && t.id !== u.teamId && (t.playerIds || []).length >= 3 && logic.teamLevel(state, t) >= mine - 2);
+    const list = (state.teams || []).filter((t) => isClub(t) && t.id !== u.teamId && (t.playerIds || []).length >= 3 && logic.teamLevel(state, t) >= mine - 2);
     return list.length ? list[Math.floor(rand() * list.length) % list.length].name : null;
   }
 
   function transfer(state, u, from, to) {
-    if (!to) return;
+    if (!isClub(to)) return;
+    if (!isClub(from)) from = null; // nobody says goodbye to "Free Agent"
     const rand = engine.rng(`transfer:${u.id}:${state.currentDate}`);
     const slots = { club: to.name, oldclub: from ? from.name : "" };
     tag(state, { sit: "transfer", tone: "warm", account: logic.fanAccount(`${to.id}:welcome`), slots, replyable: true, cap: false });
@@ -882,7 +887,7 @@ module.exports = function activate(ctx) {
     return out;
   }
   const squadOf = (state, t) => (t ? (t.lineup && t.lineup.length ? t.lineup : t.playerIds || []) : []).map((id) => player(state, id)).filter((x) => x && !x.retired && !x.isUser);
-  const teamName = (state, id) => (team(state, id) || {}).name || "";
+  const teamName = (state, id) => (isClub(team(state, id)) ? team(state, id).name : "");
 
   /**
    * One scene post. who: { player } | { club: team } | { account } (media and fans). Both languages, never a tag
@@ -908,6 +913,7 @@ module.exports = function activate(ctx) {
       if (post) d.sceneAuthors[who.player.id] = state.currentDate;
     } else if (who.club) {
       const t = who.club;
+      if (!isClub(t)) return null;
       post = push(state, { kind: "club", authorId: -1, clubId: t.id, name: t.name, handle: t.handle || handle(t.name), followers: t.followers || 0, verified: true, text: w.text, ...extra });
     } else post = asAccount(state, who.account, w.text, extra);
     return post;
@@ -1025,7 +1031,7 @@ module.exports = function activate(ctx) {
           if (!p || p.isUser || p.id === u.id) return null;
           const to = team(state, m.to);
           const from = team(state, m.from);
-          const goingIn = to && rand() < 0.6;
+          const goingIn = to && (!from || rand() < 0.6);
           const mates = squadOf(state, goingIn ? to : from).filter((x) => x.id !== p.id && !x.absence);
           if (!mates.length) return null;
           const a = mates[Math.floor(rand() * mates.length) % mates.length];
@@ -1041,7 +1047,7 @@ module.exports = function activate(ctx) {
         weight: 1.3,
         run: () => {
           const p = scenePros(state, u, rand, 1, (x) => (x.followers || 0) >= 2000)[0];
-          const clubs = (state.teams || []).filter((t) => t && t.id !== p?.teamId && t.id !== u.teamId && (t.playerIds || []).length >= 3);
+          const clubs = (state.teams || []).filter((t) => isClub(t) && t.id !== p?.teamId && t.id !== u.teamId && (t.playerIds || []).length >= 3);
           if (!p || !clubs.length) return null;
           const club = clubs[Math.floor(rand() * clubs.length) % clubs.length];
           return scenePost(state, { account: media("rumour:" + p.id) }, "media_rumour", { other: at(p), club: club.name }, rand);
@@ -1113,9 +1119,9 @@ module.exports = function activate(ctx) {
     });
     pro("scene_scrim", 0.9, (p) => {
       const t = team(state, p.teamId);
-      const others = (state.teams || []).filter((x) => x && x.id !== p.teamId && x.id !== u.teamId && (!t || !x.region || x.region === t.region) && (x.playerIds || []).length >= 3);
+      const others = (state.teams || []).filter((x) => isClub(x) && x.id !== p.teamId && x.id !== u.teamId && (!t || !x.region || x.region === t.region) && (x.playerIds || []).length >= 3);
       const o = others.length ? others[Math.floor(rand() * others.length) % others.length] : null;
-      return { otherteam: o ? o.name : "", myteam: t ? t.name : "" };
+      return { otherteam: o ? o.name : "", myteam: isClub(t) ? t.name : "" };
     });
     pro("scene_banter", 1.1, (p) => {
       const o = otherPro(p);
@@ -1132,7 +1138,7 @@ module.exports = function activate(ctx) {
     out.push({
       weight: 0.6,
       run: () => {
-        const list = (state.teams || []).filter((t) => t && t.id !== u.teamId && (t.playerIds || []).length >= 3 && (t.followers || 0) > 0);
+        const list = (state.teams || []).filter((t) => isClub(t) && t.id !== u.teamId && (t.playerIds || []).length >= 3 && (t.followers || 0) > 0);
         const t = list.length ? list[Math.floor(rand() * list.length) % list.length] : null;
         return t ? scenePost(state, { club: t }, "org_news", {}, rand) : null;
       },
@@ -1180,8 +1186,30 @@ module.exports = function activate(ctx) {
   function noteMove(state, p, from, to) {
     if (!isOurs(state) || !p || p.isUser || p.id === state.userPlayerId) return;
     const d = data(state);
-    d.moves.push({ pid: p.id, from: from ? from.id : null, to: to ? to.id : null, date: state.currentDate });
+    d.moves.push({ pid: p.id, from: isClub(from) ? from.id : null, to: isClub(to) ? to.id : null, date: state.currentDate });
     if (d.moves.length > 12) d.moves = d.moves.slice(-12);
+  }
+
+  const INSIDER = { name: "ShiftPulseRL", handle: "ShiftPulseRL", followers: 84000, media: true };
+  /**
+   * A free agent has a club: the club says welcome (the game does so three times out of four), and the insider of the
+   * scene tells where they come from. About the others the insider writes once a day at most.
+   */
+  function freeSigning(state, p, from, to) {
+    if (!isOurs(state) || !p || p.retired || isClub(from) || !isClub(to)) return;
+    const me = p.id === state.userPlayerId;
+    if (!me && setting("scene", state) === false) return;
+    const d = data(state), rand = engine.rng(`free-signing:${p.id}:${to.id}:${state.currentDate}`);
+    const posts = (state.social && state.social.posts) || [];
+    const about = (post) => (me && post ? (post.aboutId = p.id) : 0);
+    if (!posts.slice(0, 8).some((x) => x && x.kind === "club" && x.clubId === to.id && x.date === state.currentDate && String(x.text).includes(p.name))) about(scenePost(state, { club: to }, "org_signing", { other: at(p), myteam: to.name }, rand));
+    if (!me && d.insiderDay === state.currentDate) return;
+    // the cups only when they were really played (Road to Pro knows)
+    const road = me && ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null;
+    const region = road && typeof road.freeCups === "function" ? safe("free agent's cups", () => road.freeCups(state), null) : null;
+    const post = scenePost(state, { account: INSIDER }, region ? "media_free_cups" : "media_free_signing", { other: at(p), club: to.name, ...(region ? { region } : {}) }, rand);
+    about(post);
+    if (post && !me) d.insiderDay = state.currentDate;
   }
 
   /** a post aimed at the user stays in "For you" for a week; then it is an old post like any other */
@@ -1232,7 +1260,7 @@ module.exports = function activate(ctx) {
         if (p && ((p.followers || 0) >= 20000 || (p.followers || 0) > (u.followers || 0))) acc = { name: p.name, handle: handle(p.name), followers: p.followers || 0 };
       } else if (kind === "c") {
         const t = team(state, id);
-        if (t) acc = { name: t.name, handle: t.handle || handle(t.name), followers: t.followers || 0 };
+        if (isClub(t)) acc = { name: t.name, handle: t.handle || handle(t.name), followers: t.followers || 0 };
       } else if (kind === "k") {
         const cb = fn("creatorById");
         const c = cb ? safe("creator", () => cb(id), null) : null;
@@ -1274,6 +1302,46 @@ module.exports = function activate(ctx) {
       if (withConsequences(state)) ctx.career.relate("fans", u.id, 3, "y: award");
       safe("creator", () => creatorMoment(state, "award", { key: e.text, chance: 0.3, slots: { award }, cap: false }));
     }
+  }
+
+  // ------------------------------------------------------------------ away from the matches: a ranked tournament, a move learned
+  //
+  // Small things get a small word: one post, now and then, by a team-mate or somebody from the community.
+
+  /** days between two posts of a kind, and how often there is one at all */
+  const SMALL = { tourney: { gap: 5, chance: 0.6 }, skill: { gap: 4, chance: 0.7 } };
+  function smallThing(state, kind, o) {
+    if (!isOurs(state) || isUnknownRoad(state)) return null;
+    const u = user(state);
+    if (!u || u.retired) return null;
+    const d = data(state);
+    const s = SMALL[kind];
+    const rand = engine.rng(`${kind}:${state.currentDate}:${o.key}`);
+    if (d.lastNote[kind] && logic.daysBetween(d.lastNote[kind], state.currentDate) < (o.big ? 1 : s.gap)) return null;
+    if (!o.big && rand() >= s.chance) return null;
+    const mates = (state.players || []).filter((p) => p && p.teamId === u.teamId && u.teamId >= 0 && p.id !== u.id && !p.retired && !p.isUser && score(p.id, u.id) > -20);
+    const mate = mates.length && rand() < 0.5 ? mates[Math.floor(rand() * mates.length)] : null;
+    const post = tag(state, { sit: kind, tone: rand() < 0.7 ? "warm" : "tease", ...(mate ? { player: mate } : { account: logic.fanAccount(`${kind}:${state.currentDate}:${o.key}`) }), slots: o.slots, cond: o.cond, cap: o.big ? false : undefined });
+    if (!post) return null;
+    d.lastNote[kind] = state.currentDate;
+    if (withConsequences(state)) ctx.career.relate("fans", u.id, 1, `y: ${o.why}`);
+    return post;
+  }
+  /** German, English */
+  const TOURNEY = { bronze: ["Bronze", "Bronze"], silver: ["Silber", "Silver"], gold: ["Gold", "Gold"], platinum: ["Platin", "Platinum"], diamond: ["Diamant", "Diamond"], champion: ["Champion", "Champion"], gc: ["Grand Champion", "Grand Champion"], ssl: ["Supersonic Legend", "Supersonic Legend"] };
+  /** a ranked tournament is over (the friends' own hubs say it as well): only the winner is talked about */
+  function tourneyOver(e) {
+    if (!e || e.finish !== "CHAMPION" || e.forfeited) return;
+    const name = TOURNEY[e.family];
+    const event = bi((l) => (l === "de" ? "ein Ranked-Turnier" : "a ranked tournament") + (name ? ` (${name[l === "de" ? 0 : 1]})` : ""));
+    smallThing(e.state, "tourney", { key: `${e.family}:${data(e.state).seq || 0}`, slots: { event }, big: e.family === "gc" || e.family === "ssl", why: "a ranked tournament won" });
+  }
+  /** a mechanics lesson learned: a whole move always counts, a part of it now and then */
+  function lessonLearned(e) {
+    const s = e && ctx.services.has("mechanics") ? ctx.services.get("mechanics") : null;
+    const move = s && typeof s.move === "function" ? s.move(e.lesson) : null;
+    if (!move || !move.title) return;
+    smallThing(e.state, "skill", { key: String(e.lesson), slots: { skill: bi((l) => (l === "de" ? move.title.de : move.title.en.toLowerCase())) }, cond: [move.last ? "done" : "step"], big: move.last, why: "a mechanics move learned" });
   }
 
   // ------------------------------------------------------------------ replies
@@ -1577,7 +1645,7 @@ module.exports = function activate(ctx) {
     const tone = (level && rivalTone(level, rand, engine.tonesOf(sit, lang))) || logic.pickTone({ sit, rel: r, persona, rand, hostility: setting("hostility", state), tones: engine.tonesOf(sit, lang) });
     const t = team(state, author.teamId);
     const h2h = logic.headToHead(state.fixtures, author.teamId, u.teamId, seasonStart(state));
-    const slots = { ...baseSlots(state, lang), myteam: t ? t.name : "", rivalHistory: level || r <= -40 || d.feuds[author.id] ? bi((l) => logic.rivalText(l, h2h, !!d.feuds[author.id])) : "" };
+    const slots = { ...baseSlots(state, lang), myteam: isClub(t) ? t.name : "", rivalHistory: level || r <= -40 || d.feuds[author.id] ? bi((l) => logic.rivalText(l, h2h, !!d.feuds[author.id])) : "" };
     const wo = { sit, tone, lang, persona, slots, seed: seed(d, "mention", author.id, state.currentDate), used: d.used, spicy: spicy(state), mustInclude: slots.target };
     const w = engine.writePost(wo);
     if (!w) return null;
@@ -1618,6 +1686,7 @@ module.exports = function activate(ctx) {
   if (ctx.hooks.has("league:socialTransfer"))
     hook("after", "league:socialTransfer", function (result, args) {
       safe("transfer note", () => noteMove(args[0], args[2], args[3], args[4]));
+      safe("free agent signed", () => freeSigning(args[0], args[2], args[3], args[4]));
       return undefined;
     });
 
@@ -1671,7 +1740,7 @@ module.exports = function activate(ctx) {
   /** someone the user can write to, for the composer's list */
   function targetRow(state, p, u) {
     const t = team(state, p.teamId);
-    return { id: p.id, name: p.name, handle: handle(p.name), team: t ? t.name : "", rel: Math.round(score(p.id, u.id)), level: rivalLevel(state, p.id), mate: p.teamId === u.teamId, followers: p.followers || 0 };
+    return { id: p.id, name: p.name, handle: handle(p.name), team: isClub(t) ? t.name : "", rel: Math.round(score(p.id, u.id)), level: rivalLevel(state, p.id), mate: p.teamId === u.teamId, followers: p.followers || 0 };
   }
 
   function composeWhat(state, kind, tone, target, ui) {
@@ -1695,7 +1764,7 @@ module.exports = function activate(ctx) {
     const d = data(state);
     const u = user(state);
     const t = u ? team(state, u.teamId) : null;
-    return { kind, tone, lang: postLang(state), slots: { target: target ? at(target) : "", team: t ? t.name : "" }, seed: `compose:${kind}:${tone}:${target ? target.id : "-"}:${state.currentDate}:${n || 0}`, used: d.used, peek: true, spicy: spicy(state) };
+    return { kind, tone, lang: postLang(state), slots: { target: target ? at(target) : "", team: isClub(t) ? t.name : "" }, seed: `compose:${kind}:${tone}:${target ? target.id : "-"}:${state.currentDate}:${n || 0}`, used: d.used, peek: true, spicy: spicy(state) };
   }
   function composeText(state, kind, tone, target, n) {
     const w = engine.writeCompose(composeWriting(state, kind, tone, target, n));
@@ -1849,7 +1918,7 @@ module.exports = function activate(ctx) {
    * A creator of the scene instead of a player: post({ creator: id, vars: { sit, mode, score, userWon, rank, pos,
    * event, award } }), sit one of creators.js SITS (e.g. "lost_to_you" after the user beat them in ranked).
    * author: a player id (the user's own id for the user). kind: challenge, accept, decline, expired, played/result,
-   * won, lost, jab, rival, nemesis, feud; any other kind (e.g. "ranked") is posted in the caller's words.
+   * won, lost, jab, rival, nemesis, feud, lft (the user only: looking for a team, in the caller's words); any other kind (e.g. "ranked") is posted in the caller's words.
    * vars: { id (the challenge), from, to, score: [a, b], winner, tone, text | textEn + textDe,
    *   family (optional: the user's answers, one of logic.FAMILIES, e.g. "ranked", "praise", "attack", "tease"),
    *   userWon (optional, true/false: how it went for the user, e.g. a ranked game) }.
@@ -1920,6 +1989,17 @@ module.exports = function activate(ctx) {
       const r = composePost(state, { kind: "challenge", tone: RT[vars.tone] || vars.tone || "cool", target: to, text: vars.text, challengeId: vars.id, fromService: true });
       return r && r.ok ? r.id : null;
     }
+    // Road to Pro: "looking for team", in the caller's words (vars.text in the player's language, textEn and textDe)
+    if (kind === "lft") {
+      const set = setting("language", state), lang = set === "de" || set === "en" ? set : ctx.game.language() === "de" ? "de" : "en";
+      const text = String((lang === "de" ? vars.textDe : set === "en" ? vars.textEn : vars.text || vars.textEn) || vars.text || "");
+      const r = text ? composePost(state, { kind: "announce", tone: "cool", text, fromService: true }) : null;
+      const post = r && r.ok ? findPost(state, r.id) : null;
+      if (!post) return null;
+      const en = vars.textEn && post.text === vars.textEn, de = vars.textDe && post.text === vars.textDe;
+      if ((en || de) && vars.textEn && vars.textDe) Object.assign(post, { ylang: de ? "de" : "en", textEn: String(vars.textEn), textDe: String(vars.textDe) });
+      return post.id;
+    }
     if (kind !== "accept" && kind !== "accepted" && kind !== "decline" && kind !== "declined") return null;
     const yes = kind === "accept" || kind === "accepted";
     const parent = replyTo != null ? findPost(state, replyTo) : null;
@@ -1946,7 +2026,18 @@ module.exports = function activate(ctx) {
 
   if (ctx.services && typeof ctx.services.provide === "function") {
     try {
-      ctx.services.provide("y-posts", { post: (o) => safe("y-posts", () => servicePost(o), null) });
+      ctx.services.provide("y-posts", {
+        post: (o) => safe("y-posts", () => servicePost(o), null),
+        /** a friend's own post came into the feed (the career together): the page shows it, and one for the user is announced */
+        arrived: (id) =>
+          safe("y-posts (a friend)", () => {
+            const state = ctx.game.state();
+            const post = isOurs(state) ? findPost(state, Number(id)) : null;
+            if (!post) return;
+            ctx.ui.push("updated", { id: post.id });
+            if (post.mention) announce(state, post, "friend");
+          }),
+      });
       // the player's own AI for other plugins (the stream chat): this connection, its settings, limits and filter
       const aiOf = (/** @type {any} */ state) => ai.config((k) => setting(k, state));
       ctx.services.provide("ai-writer", {
@@ -2000,7 +2091,11 @@ module.exports = function activate(ctx) {
     safe("daily", () => daily(state));
     safe("follows", () => follows(state));
   });
+  // a cup that ended on a friend's hub (the career together): finishEvent did not run here
+  ctx.events.on("together:event-over", (e) => safe("event posts", () => afterEvent(e.state, e.event)));
   ctx.events.on("career:remember", (e) => safe("timeline", () => fromTimeline(e)));
+  ctx.events.on("ranked-tournament:over", (e) => safe("ranked tournament", () => e && isOurs(e.state) && tourneyOver(e)));
+  ctx.events.on("training:lesson", (e) => safe("lesson", () => e && isOurs(e.state) && lessonLearned(e)));
   ctx.events.on("game:career-loaded", ({ state }) =>
     safe("load", () => {
       if (!isOurs(state)) return;
@@ -2193,5 +2288,5 @@ module.exports = function activate(ctx) {
   ctx.log.info(`Y neu ready: ${engine.partCount("en")} English and ${engine.partCount("de")} German parts`);
 
   // for tests
-  return { _internal: { tidy, noteMove, sceneCandidates, whoOf, familyOf, replyCond, planSeries, daily, optionsFor, data, tag, servicePost, composePost, rivalLevel, scene, follows, heatOf, feedMix, roomForUser, addHeat } };
+  return { _internal: { tidy, noteMove, freeSigning, transfer, sceneCandidates, whoOf, familyOf, replyCond, planSeries, daily, optionsFor, data, tag, servicePost, composePost, rivalLevel, scene, follows, heatOf, feedMix, roomForUser, addHeat } };
 };

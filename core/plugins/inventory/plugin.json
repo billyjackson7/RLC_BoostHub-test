@@ -2,14 +2,16 @@
   "id": "inventory",
   "name": "Item-Shop",
   "title": { "de": "Item-Shop & Inventar", "en": "Item shop & inventory" },
-  "version": "0.1.1",
+  "version": "0.2.2",
   "description": {
-    "de": "Wenn du willst, gehört dir in der Garage nicht mehr alles: Du startest mit wenigen Items und kaufst den Rest mit deinem Karriere-Geld im Item-Shop.",
-    "en": "If you like, the garage no longer gives you everything: you start with a few items and buy the rest in the item shop with your career money."
+    "de": "Wenn du willst, gehört dir in der Garage nicht mehr alles: Du startest mit wenigen Items und kaufst den Rest mit BoostPoints im Item-Shop.",
+    "en": "If you like, the garage no longer gives you everything: you start with a few items and buy the rest in the item shop with BoostPoints."
   },
   "features": [
     { "de": "Deine Wahl pro Karriere: alles gehört dir (Standard) oder ein eigenes Inventar", "en": "Your choice per career: everything is yours (default) or an inventory of your own" },
     { "de": "Ein Shop mit Highlights für ein paar Tage und neuen Items an jedem Karriere-Tag", "en": "A shop with featured items for a few days and new ones every career day" },
+    { "de": "BoostPoints: gekauft mit Karriere-Geld, verdient mit Ranked-Turnieren und Verkäufen", "en": "BoostPoints: bought with career money, earned with ranked tournaments and sales" },
+    { "de": "Ein Markt: Preise steigen und fallen, du kaufst von anderen Spielern und verkaufst deine Items", "en": "A market: prices rise and fall, you buy from other players and sell your items" },
     { "de": "Jedes Item vor dem Kauf am eigenen Auto ansehen", "en": "See every item on your own car before you buy it" },
     { "de": "Die Garage zeigt deine Items zuerst, der Rest ist gesperrt", "en": "The garage shows your items first, the rest is locked" }
   ],
@@ -17,7 +19,7 @@
   "license": "BoostHub License",
   "core": ">=0.1.0",
   "main": "main.js",
-  "renderer": ["page.js", "collection-ui.js", "ui.js"],
+  "renderer": ["coin.js", "page.js", "collection-ui.js", "ui.js"],
   "provides": ["inventory"],
   "careers": ["player", "manager"],
   "defaultEnabled": true,

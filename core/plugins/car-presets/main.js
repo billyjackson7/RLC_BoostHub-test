@@ -29,6 +29,7 @@ const thumbs = require("./thumbs");
 const bakkes = require("./bm");
 const wrapsMain = require("./wraps-main");
 const matesMain = require("./mates");
+const teamColours = require("./team-colours");
 const bodyMesh = require("./body-mesh");
 const decalMap = require("./decal-map");
 
@@ -158,6 +159,7 @@ module.exports = function activate(ctx) {
     const d = koStore();
     const presets = JSON.parse(JSON.stringify(data.presets));
     const club = clubOf(state);
+    if (typeof ctx.events.emit === "function") ctx.events.emit("car-presets:kept", { state, looks: { active: data.active, presets } });
     if (d.last && d.last.club === club && JSON.stringify(d.last.presets) === JSON.stringify(presets)) return;
     d.last = { club, presets, at: Date.now() };
     ctx.data.save();
@@ -189,23 +191,64 @@ module.exports = function activate(ctx) {
   }
 
   const NOTHING = { code: "", wrap: null, bare: null };
+  // ---------------------------------------------------------------- the teams' colours (team-colours.js)
+
+  /** both teams' colours when this match is played in the clubs' colours, else null */
+  function coloursFor(state, match) {
+    if (!state || !match || match.id == null || lockerReady() || ctx.settings.get("teamColours") !== "clubs" || ctx.settings.get("inGame") === false) return null;
+    let side = null;
+    try {
+      side = ctx.game.get("league", "userSideId");
+    } catch (e) {
+      /* board.js finds the side by itself */
+    }
+    const clubs = board.clubColours(state, match.id, { userSideId: side });
+    return clubs && teamColours.pair(clubs);
+  }
+  /** the colours of the match that starts or runs on this PC; kept, because a friend's car can come later */
+  let matchColours = null;
+  function useColours(pair) {
+    if (JSON.stringify(pair) === JSON.stringify(matchColours)) return;
+    matchColours = pair;
+    mates.repaint();
+  }
+  /** the cars of a match are being built: the pending fixture says which */
+  function building() {
+    const state = ctx.game.state();
+    const p = state && state.pendingMatch;
+    if (p != null) matchColours = coloursFor(state, typeof p === "object" ? p : { id: p });
+  }
+  /** a look in the colours of its team in this match; no look (null) becomes one of colours only */
+  function paintLook(look) {
+    const lk = locker();
+    if (!matchColours || !lk || typeof lk.encode !== "function") return look;
+    let had = null;
+    try {
+      had = look && look.code ? lk.decode(look.code) : null;
+    } catch (e) {
+      had = null;
+    }
+    const paint = teamColours.paintOf(matchColours);
+    const side = (s) => ({ items: {}, wheelTeam: 0, ...((had && (had[s] || had.blue)) || {}), colors: paint[s] });
+    return { ...(look || { wrap: null }), code: lk.encode({ blue: side("blue"), orange: side("orange") }) };
+  }
   /** what your car wears in this match: { code, wrap }; code "": your own car stays */
   function codeFor(state, match) {
     const lk = locker();
     const c = cat();
     if (!lk || !c || typeof lk.encode !== "function" || !match || match.spectating) return NOTHING;
     const preset = presetForMatch(state);
-    return encodeLook(preset, preset ? kitNow(state, match) : null);
+    return encodeLook(preset, preset ? kitNow(state, match) : null, coloursFor(state, match));
   }
 
   /**
    * A preset (and the club's colours) as the item mod code, over your own setup, with the decals of your own that go on
    * it: { code, wrap }. code "" when nothing is put on.
    */
-  function encodeLook(preset, kit) {
+  function encodeLook(preset, kit, colours) {
     const lk = locker();
     const c = cat();
-    if (!lk || !c || typeof lk.encode !== "function" || (!preset && !kit)) return NOTHING;
+    if (!lk || !c || typeof lk.encode !== "function" || (!preset && !kit && !colours)) return NOTHING;
     let own = null;
     try {
       const code = call("ownItemModCode");
@@ -217,6 +260,7 @@ module.exports = function activate(ctx) {
       cat: c,
       own,
       kit,
+      paint: colours ? teamColours.paintOf(colours) : null,
       drivenBody: Number(call("drivenBody")) || 0,
       useBody: ctx.settings.get("body") !== false,
       wrapFits: ownDecals.fits,
@@ -308,6 +352,12 @@ module.exports = function activate(ctx) {
   const ownDecals = wrapsMain(ctx, {
     mapOf: (body) => mapOf(body),
     skinOf: (body) => skinOf(body),
+    shapeOf: (body) => {
+      const s = shapeOf(body);
+      if (!s) return null;
+      const at = fs.statSync(s.file);
+      return { stamp: `${at.size.toString(36)}-${Math.round(at.mtimeMs).toString(36)}`, read: () => (s.read() || {}).skin || null };
+    },
     // a decal was painted on or renamed: the cars that wear it get the new picture with the next look
     changed: () => {
       free = { sig: "", look: NOTHING, at: 0 };
@@ -349,6 +399,9 @@ module.exports = function activate(ctx) {
     crewCode,
     wrapFits: ownDecals.fits,
     kitNow: (state) => kitNow(state, fixtureNow(state)),
+    building,
+    painted: () => !!matchColours,
+    paintLook,
     send: (payload, matchId) => bm && bm.crewLook(payload, matchId),
   });
   /** the squad with what each of them drives, for the window */
@@ -473,6 +526,7 @@ module.exports = function activate(ctx) {
     if (!match || lockerReady()) return;
     const state = ctx.game.state();
     if (!state) return;
+    useColours(coloursFor(state, match));
     const file = call("bmDataFile", "locker.txt");
     if (!file) return;
     let look = NOTHING;
@@ -506,6 +560,7 @@ module.exports = function activate(ctx) {
   function wearTogether(fx) {
     const state = ctx.game.state();
     if (!bm || !state || lockerReady()) return;
+    useColours(coloursFor(state, fx));
     let look = NOTHING;
     try {
       look = codeFor(state, fx || {});
@@ -652,6 +707,17 @@ module.exports = function activate(ctx) {
     return list;
   }
   if (ctx.services && typeof ctx.services.provide === "function") {
+    ctx.services.provide("car-looks", {
+      /** a new career begins with the garage of another one (plugin career-setup, profiles); how many presets came */
+      carry(state, looks) {
+        const next = model.normalise(looks, cat());
+        const inventory = ctx.services.has("inventory") ? ctx.services.get("inventory") : null;
+        // with an inventory of one's own only what is owned already: our decals, and what the start gave
+        const { data } = inventory && inventory.mode(state) === "own" ? model.keepOwned(next, null, (slot, id) => inventory.owns(state, { kind: "game", slot, id })) : { data: next };
+        store.set(state, data);
+        return data.presets.length;
+      },
+    });
     ctx.services.provide("car-items", {
       list: allItems,
       /** what the presets of a career wear, on both teams */
@@ -895,6 +961,7 @@ module.exports = function activate(ctx) {
           }
         }
         out[id] = url;
+        if (!url && r && bm) bm.pictureShown(id); // a package only Rocket League opens: it is asked for this one first
       }
       return out;
     },
@@ -1077,6 +1144,8 @@ module.exports = function activate(ctx) {
     decals: ownDecals.forEditor,
     readyDecal: (hash) => ownDecals.lib.unpacked(hash),
     crewLooks: () => mates.looks(),
+    paintLook,
+    coloursFor,
     cookedDir,
     packageKey,
     cat,
@@ -1091,7 +1160,7 @@ module.exports = function activate(ctx) {
       return base ? path.join(base, "car-presets-items") : null;
     },
     onGamePictures: () => {
-      if (thumbReader) thumbReader.reset();
+      if (thumbReader) thumbReader.retry();
     },
   });
 

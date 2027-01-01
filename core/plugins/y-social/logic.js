@@ -74,6 +74,8 @@ const SIT_FAMILY = {
   upset: () => "fan_praise",
   record: (t) => (friendlyTone(t) ? "congrats" : "envy"),
   award: (t) => (friendlyTone(t) ? "congrats" : "envy"),
+  tourney: (t) => (friendlyTone(t) ? "congrats" : "tease"),
+  skill: (t, fan) => (friendlyTone(t) ? (fan ? "fan_praise" : "praise") : "tease"),
   transfer: (t) => (friendlyTone(t) ? "welcome" : "loyalty"),
   transfer_bye: (t) => (friendlyTone(t) ? "farewell" : "loyalty"),
   callout: (t) => (t === "tease" ? "tease" : "attack"),

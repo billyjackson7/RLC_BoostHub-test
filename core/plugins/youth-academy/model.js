@@ -5,11 +5,11 @@
  * Pure functions (no game, no ctx), so they can be tested on their own. Money is real money
  * (legacy economy: × the game's scale, see main.js).
  *
- *  - The facility (levels 1-8) gives quality: weekly growth, better finds, a few base places, weekly upkeep.
+ *  - The facility (levels 1-10) gives quality: weekly growth, better finds, a few base places, weekly upkeep.
  *  - More places are bought one by one (each dearer than the last) and cost upkeep too, as does every
  *    prospect in the academy: the budget is the only limit on how many prospects a club keeps.
- *  - New prospects only come on the intake days of the season (2-4, setting): scouts search in the
- *    four weeks before an intake day and report on it.
+ *  - New prospects come on the intake days of the season (2-4, setting): scouts search in the four weeks before
+ *    an intake day and report on it. A scout can also be sent away for 2, 4 or 6 months (extras.js).
  *  - Potential: most finds end up between 70 and 85; 90+ needs a high level, a good scout and a youth coach.
  *  - Growth: steady in the academy, faster on loan (playing time).
  */
@@ -17,7 +17,7 @@
 const L = (de, en) => ({ de, en });
 
 /**
- * level 1..8: price of the step, facility upkeep a week, base places, weekly growth chance, gain per success.
+ * level 1..10: price of the step, facility upkeep a week, base places, weekly growth chance, gain per success.
  * Scouting quality also rises with the level (see POTENTIAL).
  */
 const LEVELS = [
@@ -29,6 +29,9 @@ const LEVELS = [
   { price: 1000000, upkeep: 2500, places: 5, chance: 0.32, gain: 0.375 },
   { price: 1600000, upkeep: 3400, places: 6, chance: 0.34, gain: 0.39 },
   { price: 2500000, upkeep: 4500, places: 6, chance: 0.36, gain: 0.405 },
+  // (the last two steps cost what they cost in Billy's add-on)
+  { price: 3000000, upkeep: 5800, places: 7, chance: 0.38, gain: 0.42 },
+  { price: 5000000, upkeep: 7400, places: 7, chance: 0.4, gain: 0.435 },
 ];
 const MAX_LEVEL = LEVELS.length;
 /** extra places: the first costs `price`, each further one `grow` times more; every place costs `upkeep` a week */
@@ -188,10 +191,13 @@ function makeProspects(rand, o) {
 /** close to the potential a success brings less: full gain from 10 points room, half at none */
 const roomFactor = (room) => 0.5 + 0.5 * Math.min(1, Math.max(0, Number(room) || 0) / 10);
 
-/** weekly chance in the academy: the level's chance, the youth coach adds his share of it (+10 % = × 1.1) */
-function academyChance(level, coachBonus) {
+/**
+ * Weekly chance in the academy: the level's chance, the youth coach adds his share of it (+10 % = × 1.1), a specialisation
+ * its points (`extra`, extras.js growth: { chance, gain, retry })
+ */
+function academyChance(level, coachBonus, extra) {
   const lv = LEVELS[clamp(Number(level) || 1, 1, MAX_LEVEL) - 1];
-  return Math.min(0.9, lv.chance * (1 + (Number(coachBonus) || 0)));
+  return Math.min(0.9, lv.chance * (1 + (Number(coachBonus) || 0)) + ((extra && extra.chance) || 0));
 }
 
 /** one success: `gain` scaled by the room left, never past the potential. Changes `p.rating`, returns the gain. */
@@ -207,21 +213,28 @@ function step(p, gain) {
 /**
  * One week in the academy for one prospect. Changes `p.rating` and returns the gain.
  * @param {{ rating: number, potential: number }} p
- * @param {number} level 1..8
+ * @param {number} level 1..10
  * @param {number} coachBonus the youth coach's academy bonus (0.1 = +10 % chance)
  * @param {number} mult growth setting
  * @param {() => number} rand
+ * @param {{ chance?: number, gain?: number, retry?: number }} [extra] what the specialisation adds
  */
-function growWeek(p, level, coachBonus, mult, rand) {
+function growWeek(p, level, coachBonus, mult, rand, extra) {
   const lv = LEVELS[clamp(Number(level) || 1, 1, MAX_LEVEL) - 1];
-  if (p.potential - p.rating <= 0 || rand() >= academyChance(level, coachBonus)) return 0;
-  return step(p, lv.gain * mult);
+  const x = extra || {};
+  const chance = academyChance(level, coachBonus, x);
+  if (p.potential - p.rating <= 0) return 0;
+  if (rand() >= chance && !(x.retry && rand() < x.retry && rand() < chance)) return 0;
+  return step(p, (lv.gain + (x.gain || 0)) * mult);
 }
 
 /** expected weekly gain in the academy (room = the estimated room to the potential) */
-function expectedAcademyWeek(level, coachBonus, mult, room = 10) {
+function expectedAcademyWeek(level, coachBonus, mult, room = 10, extra) {
   const lv = LEVELS[clamp(Number(level) || 1, 1, MAX_LEVEL) - 1];
-  return Math.min(Math.max(0, room), academyChance(level, coachBonus) * lv.gain * mult * roomFactor(room));
+  const x = extra || {};
+  const once = academyChance(level, coachBonus, x);
+  const chance = once + (1 - once) * (x.retry || 0) * once;
+  return Math.min(Math.max(0, room), chance * (lv.gain + (x.gain || 0)) * mult * roomFactor(room));
 }
 
 /**
@@ -352,11 +365,11 @@ function migrateV1(d) {
 
 /**
  * What a save kept from the Addon Manager's "Youth Academy" add-on (Billy, MIT; state.hubPlusData["youth-academy"]),
- * read only: its facility, everybody in it and its open reports. Its levels go up to 10, ours to 8; places are bought
- * here, so everybody who is in keeps a place. Players it signed are players of the game already: they become
+ * read only: its facility with its specialisation, everybody in it and its open reports. Places are bought here, so
+ * everybody who is in keeps a place, and the places of its "Residence" stay. Players it signed are players of the game already: they become
  * graduates. Its loans stay with the game (who is out on loan there comes back by his own absence).
  * @param {any} old @param {{ date: string|null, players: any[], teamId: any, nextId: () => number }} o
- * @returns {{ level: number, extraPlaces: number, prospects: any[], graduates: any[] } | null} null: nothing to take over
+ * @returns {{ level: number, extraPlaces: number, prospects: any[], graduates: any[], spec?: { id: string, rank: number } } | null} null: nothing to take over
  */
 function fromAddon(old, o) {
   const a = old && typeof old === "object" ? old.youthAcademy : null;
@@ -389,7 +402,11 @@ function fromAddon(old, o) {
     .map((id) => byId.get(id))
     .filter((p) => p && !p.retired && p.teamId === o.teamId)
     .map((p) => ({ playerId: p.id, name: p.name, signedOn: p.signedDate || o.date || null, fromRating: p.ratingExact == null ? Number(p.rating) || 0 : Number(p.ratingExact) }));
-  return { level, extraPlaces: Math.min(PLACE.max, Math.max(0, inside.length - LEVELS[level - 1].places)), prospects: inside.concat(open), graduates };
+  const theirs = a.spec && typeof a.spec === "object" ? a.spec : {};
+  const rank = Number(theirs.rank) === 2 ? 2 : 1;
+  const spec = { training_ground: "training", performance_lab: "lab", second_chance: "second", open_trials: "trials", scouting_hub: "hub" }[theirs.id];
+  const beds = theirs.id === "residence" ? [2, 5][rank - 1] : 0;
+  return { level, extraPlaces: Math.min(PLACE.max, Math.max(beds, inside.length - LEVELS[level - 1].places)), prospects: inside.concat(open), graduates, ...(spec ? { spec: { id: spec, rank } } : {}) };
 }
 
 /** how much the player would play at a club: by the club's third best rating */

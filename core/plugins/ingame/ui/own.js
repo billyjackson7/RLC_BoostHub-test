@@ -69,43 +69,6 @@ module.exports = function activate(ctx) {
   /** a value from 0 to 1 with its name and number */
   const meter = (label, p, value, warm) => h("div", { class: "g-meter" }, h("span", null, h("span", null, text(label)), h("b", null, value == null ? Math.round(p * 100) + " %" : text(value))), ig.track(p, warm));
   const empty = (icon, title, sub) => h("div", { class: "g-empty g-glass mv" }, ctx.icon(icon || "info", 54), h("b", null, text(title)), sub ? h("span", null, text(sub)) : null);
-  /**
-   * All columns that changed are measured together once per picture: first everything is written, then everything
-   * read, then written again. One after the other, each of them had the browser lay out the whole page anew.
-   */
-  /** @type {Set<any>} */
-  const changed = new Set();
-  const measure = (box) => {
-    changed.add(box);
-    if (changed.size > 1) return;
-    requestAnimationFrame(() => {
-      const list = [...changed].filter((x) => x.isConnected);
-      changed.clear();
-      const was = list.map((x) => (x.classList.contains("g-fit") ? x.scrollTop : 0));
-      for (const x of list) if (x.classList.contains("g-fit")) (x.classList.remove("g-fit"), (x.style.width = ""));
-      const size = list.map((x) => (x.querySelector(".g-scroll") || x.scrollHeight <= (x.classList.contains("g-over") ? 580 : 700) ? 0 : x.offsetWidth));
-      list.forEach((x, i) => {
-        if (!size[i]) return;
-        x.style.width = size[i] + 28 + "px"; // as wide as before, and the room at its sides (own.css)
-        x.classList.add("g-fit");
-        if (was[i]) x.scrollTop = was[i];
-      });
-    });
-  };
-  /**
-   * A column scrolls when it is higher than its place (a player one knows well has twice the lines of a
-   * stranger: the buttons below them lay under the bar and out of the picture). What it shows changes with the
-   * selection, so it is looked at with every change.
-   */
-  const fits = (box) => {
-    if (box.querySelector(".g-scroll")) return;
-    const look = () => measure(box);
-    look();
-    if (typeof MutationObserver === "function") new MutationObserver(() => {
-      if (box.classList.contains("g-fit") && !box.contains(ctx.focus.current)) box.scrollTop = 0; // somebody else is selected: from the top
-      look();
-    }).observe(box, { childList: true, subtree: true });
-  };
   const seg = (list, on, pick) => h("div", { class: "ig-seg rlc-no-focus" }, list.map((x) => h("button", { class: x.id === on ? "on" : "", tabindex: "-1", onclick: () => pick(x.id) }, text(x.title), x.badge ? h("em", null, String(x.badge)) : null)));
   /** a face or another photo that fills its box @param {string} url */
   const photo = (url, cls, pos) => h("span", { class: ["ig-photo", cls], style: url ? { backgroundImage: `url("${url}")`, backgroundPosition: pos || "50% 30%" } : null }, url ? null : ctx.icon("user", 34));
@@ -195,7 +158,7 @@ module.exports = function activate(ctx) {
   /**
    * @param {string} id the tab it stands in for ("stats.me"); with over: a name of its own, page.show() opens it
    * @param {{
-   *   place?: string | ((v: any, part: string) => string), mid?: number | boolean, wide?: boolean,
+   *   place?: string | ((v: any, part: string) => string), ownPlace?: boolean, mid?: number | boolean, wide?: boolean,
    *   title?: any | ((v: any) => any), sub?: any | ((v: any, part: string) => any),
    *   over?: boolean, when?: () => boolean, load?: () => any, every?: number, sig?: (v: any, part: string) => any,
    *   parts?: { id: string, title: any, badge?: any }[] | ((v: any) => { id: string, title: any, badge?: any }[]),
@@ -344,9 +307,9 @@ module.exports = function activate(ctx) {
     };
     ig.screens.set("tab/" + id, {
       page,
-      // (the shop is in the garage's group and has a place of its own: the car on the right)
-      shot: () => (def.place === "shop" ? "shop" : ig.placeOf(id)) || (theirs() ? theirs().place : val(def.place, page.v, page.part)) || "page",
-      mid: () => (ig.placeOf(id) ? ig.midOf(ig.placeOf(id)) : def.mid === true ? 0.05 : def.mid),
+      // (the shop is in the garage's group and has a place of its own: the car on the right; ownPlace: such a page of a plugin)
+      shot: () => (["shop", "pass"].includes(/** @type {any} */ (def.place)) ? def.place : def.ownPlace ? val(def.place, page.v, page.part) : ig.placeOf(id)) || (theirs() ? theirs().place : val(def.place, page.v, page.part)) || "page",
+      mid: () => (ig.placeOf(id) && !(def.ownPlace && def.mid === false) ? ig.midOf(ig.placeOf(id)) : def.mid === true ? 0.05 : def.mid),
       // the hub's page is not drawn under this one; keep: this page needs something of it
       alone: !!def.alone,
       when: def.when || (() => def.over || !!ig.career()),
@@ -371,6 +334,7 @@ module.exports = function activate(ctx) {
         el.classList.toggle("g-two", !!(out && out.right));
         el.classList.toggle("g-parts", list.length > 1 || !!near);
         el.append(ig.head((out && out.title) || title, (out && out.sub) || (page.v == null && typeof def.sub === "function" ? "" : their ? their.sub : val(def.sub, page.v, part)) || "", leave, page.sub || def.over ? L("Zurück", "Back") : null));
+        if (ig.wikiAt) ig.wikiAt(el, page.sub, out);
         if (list.length > 1) el.append(h("div", { class: "ig-bar" }, ...ig.keys("pages").slice(0, 1), seg(list, part, page.go), ...ig.keys("pages").slice(1), (out && out.tools) || null));
         else if (near) el.append(h("div", { class: "ig-bar" }, ...ig.keys("pages").slice(0, 1), seg(near.list, near.at, near.go), ...ig.keys("pages").slice(1), (out && out.tools) || null));
         if (!out) {
@@ -381,16 +345,22 @@ module.exports = function activate(ctx) {
           if (!c) return;
           const box = h("div", { class: [cls, out.wide && "g-w", out.bar && "g-over"] }, c.title ? ig.sec(c.title) : null, c.nodes);
           el.append(box);
-          fits(box);
+          ig.fits(box);
         };
         col(out.left, "g-left");
         col(out.right, "g-right");
-        if (out.full) el.append(h("div", { class: ["g-full", out.bar && "g-over"] }, out.full));
+        if (out.full) {
+          const box = h("div", { class: ["g-full", out.bar && "g-over"] }, out.full);
+          el.append(box);
+          ig.ends(box);
+        }
         if (out.bar) {
           const b = ig.bar(out.bar.say || [], out.bar.cta);
           for (const x of out.bar.more || []) b.insertBefore(x, b.lastChild);
           el.append(b);
         }
+        // now, with the bar there: whoever moves a list to one of its lines after this finds it in its real height
+        ig.roomNow();
       },
       action(a) {
         if (theirs() ? theirs().action && theirs().action(a, page) : def.action && def.action(a, page)) return true;

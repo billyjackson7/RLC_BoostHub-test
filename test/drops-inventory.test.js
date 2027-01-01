@@ -10,6 +10,7 @@ const assert = require("node:assert/strict");
 const path = require("path");
 const M = require("../core/plugins/drops/model");
 const I = require("../core/plugins/inventory/model");
+const P = require("../core/plugins/inventory/points");
 const presets = require("../core/plugins/car-presets/model");
 const { Career } = require("../core/kernel/career");
 const { loadMain, loadWindow, byKey, text } = require("../sdk/testing");
@@ -50,9 +51,10 @@ function setup(o = {}) {
   main.ctx.career.money = (n, note, s) => c.money(n, note, s, "drops");
   const mode = (m) => shop.settings.set("mode", m, state);
   mode(o.mode || "own");
-  return { main, inv, state, cars, mode, d: () => main.ctx.store.get(state), purse: () => (o.careerType === "manager" ? state.teams[0].budget : state.wallet.balance) };
+  if ((o.mode || "own") === "own") inv.setPoints(state, 9e7);
+  return { main, inv, state, cars, mode, d: () => main.ctx.store.get(state), purse: () => inv.points(state) };
 }
-const goal = (x) => x.main.emit("training:goal", { state: x.state, goal: "heat" });
+const goal = (x) => x.main.emit("training:goal", { state: x.state, goal: "heat", played: true });
 
 test("open: the item is the career's, and the garage lets it on the car; twice pays the share", async () => {
   const x = setup();
@@ -152,20 +154,21 @@ test("the shop's prices: affordable next to the wages, and never a way to earn, 
   ];
   for (const o of cases) {
     const x = setup(o);
+    const eco = { scale: o.economy ? 1 : I.PROSPECT[o.careerType === "manager" ? "club" : "player"], manager: o.careerType === "manager" };
     const what = `${o.careerType} ${o.economy || "prospect"}`;
     const v = await x.main.invoke("view");
     assert.deepEqual(v.shop.map((y) => y.grade), M.GRADES, what);
-    assert.ok(v.shop[0].price < o.week * 0.75, `${what}: the small one is less than a week's money`);
+    assert.ok(P.costOf(v.shop[0].price, eco) < o.week * 0.75, `${what}: the small one is less than a week's money`);
     assert.ok(v.shop.every((y, i) => !i || y.price > v.shop[i - 1].price));
     for (const s of v.shop) {
       const back = M.odds(s.grade, x.inv.pool()).reduce((n, y) => n + (y.chance / 1000) * (y.items.reduce((m, it) => m + M.refund(x.inv.worth(it)), 0) / y.items.length), 0);
       assert.ok(back < s.price * 0.3, `${what}: who owns everything gets ${back} back for ${s.price}`);
     }
-    // paid from the right pocket
+    // paid in BoostPoints, never in money
     const had = [x.state.wallet.balance, x.state.teams[0].budget];
     assert.equal((await x.main.invoke("buy", { ...v.shop[0], left: v.left })).ok, true);
     const now = [x.state.wallet.balance, x.state.teams[0].budget];
-    assert.deepEqual(now, o.careerType === "manager" ? [had[0], had[1] - v.shop[0].price] : [had[0] - v.shop[0].price, had[1]], what);
+    assert.deepEqual([...now, x.purse()], [...had, 9e7 - v.shop[0].price], what);
   }
 });
 

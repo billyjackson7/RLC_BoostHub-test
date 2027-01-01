@@ -531,20 +531,26 @@ function readRaw(buf) {
 /**
  * A raw picture from the game as PNG files (the folder the in-game editor reads, the hub's own cache): scaled like
  * the pictures read from packages. Returns "made" or "none" (nothing to see in it).
+ * @param {{ file: string, light: boolean } | null} [big] the sharp one for the big cards too, cut out as picture() does it
  */
-function writeRawPicture(rawFile, outFiles, size = 128) {
+function writeRawPicture(rawFile, outFiles, size = 128, big = null) {
   const pic = readRaw(fs.readFileSync(rawFile));
   if (!pic) return "none";
   let seen = 0;
   for (let i = 3; i < pic.px.length; i += 4 * 7) if (pic.px[i] > 8) seen++;
   if (seen < 20) return "none";
-  const small = scale(pic, size);
-  const data = png(small.w, small.h, small.rgba);
-  for (const out of outFiles) {
+  const write = (out, data) => {
     fs.mkdirSync(path.dirname(out), { recursive: true });
     const tmp = out + ".tmp";
     fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, out);
+  };
+  const small = scale(pic, size);
+  const data = png(small.w, small.h, small.rgba);
+  for (const out of outFiles) write(out, data);
+  if (big && Math.max(pic.w, pic.h) > size) {
+    const s = scale(pic, 256);
+    write(big.file, png(s.w, s.h, cutOut(s.rgba, s.w, s.h, big.light)));
   }
   return "made";
 }
@@ -735,7 +741,9 @@ function create(opts) {
     none.clear();
     mem.clear();
   };
-  return { picture, has, index, reset };
+  /** new pictures came: what had none is looked for again, what is there stays */
+  const retry = () => none.clear();
+  return { picture, has, index, reset, retry };
 }
 
 /**
@@ -762,4 +770,4 @@ function writePictureFile(cookedDir, key, pkg, outFile, size = 128) {
   return "made";
 }
 
-module.exports = { create, cutOut, unblock, indexFiles, exactFile, learnCodes, fileFor, spellings, decalKeys, nameParts, readPicture, readRaw, writeRawPicture, cacheName, png, writePictureFile, PREFIX, SUFFIX };
+module.exports = { create, cutOut, unblock, indexFiles, exactFile, learnCodes, fileFor, spellings, decalKeys, nameParts, readPicture, readRaw, writeRawPicture, cacheName, LIGHT, png, writePictureFile, PREFIX, SUFFIX };

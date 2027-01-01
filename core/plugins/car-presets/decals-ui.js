@@ -12,6 +12,8 @@ module.exports = function activate(ctx) {
   const KIT = ctx.decalKit;
 
   /** @type {any[]} */ let all = [];
+  /** designs that go on every car: [{ pre, name, anim, thumb or of: the decal it comes from, not: the cars that have their own of it }] */
+  /** @type {any[]} */ let families = [];
   /** can codes for special decals be redeemed? (gifts.js) */ let codes = false;
   /** @type {Promise<any> | null} */ let asked = null;
   const listeners = new Set();
@@ -19,7 +21,7 @@ module.exports = function activate(ctx) {
   function load() {
     if (!asked)
       asked = ctx.invoke("decals").then(
-        (r) => ((all = (r && r.list) || []), (codes = !!(r && r.codes)), tell(), all),
+        (r) => ((all = (r && r.list) || []), (families = (r && r.families) || []), (codes = !!(r && r.codes)), tell(), all),
         () => ((asked = null), all)
       );
     return asked;
@@ -27,6 +29,7 @@ module.exports = function activate(ctx) {
   ctx.on("presets", (m) => {
     if (!m || m.kind !== "decals" || !Array.isArray(m.list)) return;
     all = m.list;
+    families = m.families || [];
     codes = !!m.codes;
     asked = Promise.resolve(all);
     tell();
@@ -37,9 +40,35 @@ module.exports = function activate(ctx) {
    * menu inside Rocket League) can put it on and take it off again. "Your own" is the one of the car in Rocket League.
    */
   const none = () => ({ id: "none", none: true, name: t(L("Kein Aufkleber", "No decal")), body: 0, hash: "", thumb: "" });
-  const get = (id) => (id === "none" ? none() : all.find((d) => d.id === id) || null);
+  /** one that goes on every car, as a decal of this one: its number ends with the car's */
+  const onCar = (f, body) => ({ id: f.pre + Number(body).toString(16).padStart(6, "0"), name: f.name, body, at: 0, hash: "", from: "design", ours: true, layers: false, anim: f.anim, thumb: f.thumb || (all.find((d) => d.id === f.of) || {}).thumb, every: true });
+  const fromFamily = (id) => {
+    const f = families.find((x) => String(id).length === 16 && String(id).startsWith(x.pre));
+    const body = f ? parseInt(String(id).slice(10), 16) : 0;
+    return body > 0 ? onCar(f, body) : null;
+  };
+  /** such a decal is drawn when a car wears it for the first time; resolves when it is there (false: not on this car) */
+  const made = (id) => {
+    const p = typeof RLC !== "undefined" && RLC.passDecals;
+    if (p && p.is(id)) return p.make(id).catch(() => false);
+    return id !== "none" && fromFamily(id) ? ctx.invoke("decalMake", { id }).catch(() => false) : Promise.resolve(true);
+  };
+  /** the cars whose shape Rocket League lets us read; asked once for each, no until we know */
+  /** @type {Map<number, boolean>} */ const shaped = new Map();
+  function fits(body) {
+    if (!(body > 0)) return false;
+    if (!shaped.has(body)) {
+      shaped.set(body, false);
+      ctx.invoke("decalFits", { body }).then((ok) => (ok ? (shaped.set(body, true), tell()) : setTimeout(() => shaped.delete(body), 5000)), () => shaped.delete(body));
+    }
+    return !!shaped.get(body);
+  }
+  const get = (id) => (id === "none" ? none() : (id && fromFamily(id)) || all.find((d) => d.id === id) || null);
   /** the decals made for a car, the newest first */
-  const forBody = (body) => [none(), ...all.filter((d) => d.body === body)];
+  const forBody = (body) => {
+    const more = fits(body) ? families.filter((f) => !f.not || !f.not.includes(body)).map((f) => onCar(f, body)) : [];
+    return [none(), ...more, ...all.filter((d) => d.body === body && !more.some((x) => x.id === d.id))];
+  };
 
   /** what a preset wears of its own on a team ("" none), and the preset with another one (model.js has the same rule) */
   const wrapOf = (p, side) => (p && p.wrap && ((side === "orange" && p.wrap.orange != null ? p.wrap.orange : p.wrap.blue) || "")) || "";
@@ -67,6 +96,29 @@ module.exports = function activate(ctx) {
     if (has && has.id === d.body) return false;
     if (side === "orange") p.orange = { ...(p.orange || {}), body: { id: d.body, paint: 0 } };
     else p.items = { ...p.items, body: { id: d.body, paint: 0 } };
+    return true;
+  }
+  /**
+   * The preset got another car: the decal comes along, as the one of the same design for that car. now: () => the preset
+   * (saving gives the page a fresh one). Resolves with whether it changed; a decal of their own making fits its one car only.
+   */
+  async function follow(now) {
+    const p = now(), was = JSON.stringify(p.wrap || null), next = { wrap: p.wrap && { ...p.wrap } };
+    const on = { blue: wrapOf(p, "blue"), orange: wrapOf(p, "orange") };
+    for (const side of ["blue", "orange"]) {
+      const item = (side === "orange" && p.orange && p.orange.body) || (p.items && p.items.body), body = item && item.id, id = wrapOf(p, side), d = id && get(id);
+      if (!(body > 0) || !d || d.none || d.body === body) continue;
+      const f = families.find((x) => (d.every ? d.id.startsWith(x.pre) : d.ours && x.name === d.name && (x.not || []).includes(d.body)));
+      if (!f) continue;
+      const own = (f.not || []).includes(body) ? all.find((x) => x.ours && x.name === f.name && x.body === body) : null;
+      const to = own ? own.id : (await ctx.invoke("decalFits", { body }).catch(() => false)) ? onCar(f, body).id : "";
+      if (to) on[side] = to;
+    }
+    setWrap(next, "blue", on.blue);
+    setWrap(next, "orange", on.orange);
+    // (somebody picked another one meanwhile: that one stays)
+    if (JSON.stringify(next.wrap || null) === was || JSON.stringify(now().wrap || null) !== was) return false;
+    now().wrap = next.wrap;
     return true;
   }
   /** said once it happened */
@@ -270,8 +322,10 @@ module.exports = function activate(ctx) {
     get,
     list: () => all,
     forBody,
+    made,
     wrapOf,
     wear,
+    follow,
     carSet,
     setWrap,
     differs: same,

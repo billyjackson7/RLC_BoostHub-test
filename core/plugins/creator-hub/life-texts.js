@@ -188,6 +188,15 @@ const REACT = {
     de: ["POKAL 🏆", "Cup gewonnen, Leute, wir sind Teil davon", "ich hab ihn vor dem Pokal gekannt", "Autogrammstunde wann"],
     en: ["TROPHY 🏆", "cup won, we were part of this", "i knew him before the trophy", "signing session when"],
   },
+  // (what the training tells: a goal of the week reached, a mechanics lesson learned)
+  trainGoal: {
+    de: ["Wochenziel geschafft, Chat hat auch trainiert (Schnitzel)", "hat hier wirklich jemand trainiert?", "Disziplin nennt man das", "ich schaff nicht mal mein Ziel, aufzustehen", "Trainingsstreams unterschätzt"],
+    en: ["weekly goal done, chat trained too (snacks)", "wait, actual practice?", "that's called discipline", "my weekly goal was getting out of bed", "practice streams are underrated"],
+  },
+  lessonLearned: {
+    de: ["JAAA ES SITZT", "«{item}» SITZT", "das waren 200 Versuche, ich hab mitgezählt (gelogen)", "ich war dabei, als das gelernt wurde", "clippt das, bevor es nicht mehr klappt", "jetzt bitte einmal im Match"],
+    en: ["THERE IT IS", "\"{item}\" LEARNED", "that was 200 tries, i counted (lie)", "i was here when this was learned", "clip it before it stops working", "now do it in a match please"],
+  },
   theyForfeit: {
     de: ["DIE HABEN AUFGEGEBEN", "ff wirklich 😭", "Rage quit gg", "{opp} hat noch was auf dem Herd", "mentale Diff"],
     en: ["THEY FORFEITED", "actual ff 😭", "rage quit gg", "{opp} left something in the oven", "mental diff"],
@@ -216,8 +225,8 @@ const MATCH = {
 
 /** which mood a reaction has: the emotes behind it (life.js) */
 const MOOD = {
-  hype: ["youScored", "youScoredAgain", "youScoredQuick", "fastGoal", "kickoffGoal", "threeInARow", "yourEpicSave", "flipReset", "airDribble", "dropBig", "cupWon", "demoSpree", "theyForfeit"],
-  good: ["mateScored", "yourAssist", "yourSave", "mateSave", "yourDemo", "aerial", "bigShot", "practiceGood", "newCar", "newTitle", "goalMusic", "uploaded", "posted", "bought", "warmup"],
+  hype: ["youScored", "youScoredAgain", "youScoredQuick", "fastGoal", "kickoffGoal", "threeInARow", "yourEpicSave", "flipReset", "airDribble", "dropBig", "cupWon", "lessonLearned", "demoSpree", "theyForfeit"],
+  good: ["mateScored", "yourAssist", "yourSave", "mateSave", "yourDemo", "aerial", "bigShot", "practiceGood", "trainGoal", "newCar", "newTitle", "goalMusic", "uploaded", "posted", "bought", "warmup"],
   funny: ["ownGoal", "foeOwnGoal", "youDemoed", "post", "dropMeh", "menuIdle", "bigSpend", "challenged", "youForfeit"],
   sad: ["foeScored", "threeAgainst", "foeSave", "foeEpicSave"],
   tense: ["lastMinuteClose", "last30Lead", "last30Behind"],

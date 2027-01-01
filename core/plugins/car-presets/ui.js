@@ -170,7 +170,8 @@ module.exports = function activate(ctx) {
     pics.set(key, url);
     const waiting = picWaiting.get(key);
     picWaiting.delete(key);
-    for (const el of waiting || []) if (el.isConnected && el.getAttribute("data-pic") === key) applyPic(el, url);
+    // (also into a page or window that is not on the screen yet: a slow PC answers before it, or long after)
+    for (const el of waiting || []) if (el.getAttribute("data-pic") === key) applyPic(el, url);
     if (!els) return;
     if (list === "body") drawCaption(carNow().look);
     const pv = st.preview;
@@ -179,23 +180,41 @@ module.exports = function activate(ctx) {
   /** pictures arrived that were not there before (Rocket League read them itself): what had none asks again */
   function retryPics() {
     for (const [key, url] of [...pics]) if (url === null) pics.delete(key);
-    document.querySelectorAll("[data-pic].nopic").forEach((el) => {
-      const key = el.getAttribute("data-pic") || "";
+    const again = [...bare];
+    bare.clear();
+    for (const ref of again) {
+      const el = ref.deref(), key = (el && el.getAttribute("data-pic")) || "";
       const cut = key.lastIndexOf("-");
       const id = Number(key.slice(cut + 1));
-      if (cut <= 0 || !(id > 0) || pics.has(key)) return;
-      el.classList.remove("nopic");
-      if (!picWaiting.has(key)) picWaiting.set(key, new Set());
-      picWaiting.get(key).add(el);
-      wantPic(key.slice(0, cut), id);
-    });
+      if (!el || cut <= 0 || !(id > 0) || !el.classList.contains("nopic")) continue;
+      // (the stand-in stays until the answer is there)
+      if (el.getAttribute("data-sharp")) bigPic(el, key.slice(0, cut), id);
+      else withPic(el, key.slice(0, cut), id, true);
+    }
   }
+  /**
+   * What shows no picture, wherever it is: pages, windows and the side panel each live in a tree of their own (a shadow
+   * root), and a search through the document finds none of them. Until January 2027 that is what was done here, and a
+   * picture that came later never reached an open page or the window with what was just won.
+   * @type {Set<WeakRef<any>>}
+   */
+  const bare = new Set();
   function applyPic(el, url) {
     if (url) {
+      el.classList.remove("nopic", "shape");
       el.classList.add("pic");
       el.style.backgroundImage = `url("${url}")`;
       el.textContent = "";
-    } else el.classList.add("nopic");
+      return;
+    }
+    el.classList.add("nopic");
+    bare.add(new WeakRef(el));
+    if (bare.size > 3000) for (const x of bare) if (!x.deref()) bare.delete(x);
+    // what has a stand-in of its own already (a letter, the car in the preset's colours) keeps it
+    if (el.firstChild || el.innerHTML || !ctx.standIn) return;
+    const key = el.getAttribute("data-pic") || "";
+    el.classList.add("shape");
+    el.style.backgroundImage = `url("${ctx.standIn(key.slice(0, key.lastIndexOf("-")))}")`;
   }
   /** an element that gets the item's picture (now, or when it has been read) */
   /** @param {boolean} [finishes] the finishes' pictures too (the window draws a ball in the car's own colour) */
@@ -205,7 +224,7 @@ module.exports = function activate(ctx) {
     el.setAttribute("data-pic", key);
     const url = pics.get(key);
     if (url) applyPic(el, url);
-    else if (url === null) el.classList.add("nopic");
+    else if (url === null) applyPic(el, null);
     else {
       if (!picWaiting.has(key)) picWaiting.set(key, new Set());
       picWaiting.get(key).add(el);
@@ -220,8 +239,9 @@ module.exports = function activate(ctx) {
   let sharpTimer = 0;
   function bigPic(el, list, id) {
     const key = picKey(list, id);
+    el.setAttribute("data-sharp", "1");
     withPic(el, list, id, true);
-    const put = (url) => url && el.getAttribute("data-pic") === key && (el.classList.remove("nopic"), el.removeAttribute("data-pic"), applyPic(el, url));
+    const put = (url) => url && el.getAttribute("data-pic") === key && (el.removeAttribute("data-pic"), applyPic(el, url));
     if (sharp.has(key)) sharp.get(key).then(put);
     else {
       let done = null;
@@ -300,9 +320,15 @@ module.exports = function activate(ctx) {
   const ownPics = new Map();
   function ownArt(d) {
     const key = d.id + "/" + d.at;
-    if (!ownPics.has(key)) ownPics.set(key, ctx.invoke("decalPicture", { id: d.id }).then((r) => (r && r.url ? { kind: "own", asset: r.hash, images: { diffuse: r.url } } : null)).catch(() => null));
+    if (!ownPics.has(key)) ownPics.set(key, OWN.made(d.id).then(() => ctx.invoke("decalPicture", { id: d.id })).then((r) => (r && r.url ? { kind: "own", asset: r.hash, images: { diffuse: r.url } } : null)).catch(() => null));
     return ownPics.get(key);
   }
+
+  /** decals that go on every car are drawn for this one before Rocket League hears of the look */
+  const madeFor = (look) => {
+    const w = look && look.preset && look.preset.wrap;
+    return Promise.all([w && w.blue, w && w.orange].filter(Boolean).map((id) => OWN.made(id)));
+  };
 
   /** the car of a preset on one side, as the stage wants it: { look, decal: Promise } */
   function carOf(preset, side, opts) {
@@ -1370,7 +1396,7 @@ module.exports = function activate(ctx) {
       const key = JSON.stringify(look);
       if (key === rl.sent) return;
       rl.sent = key;
-      ctx.invoke("live", look).catch(() => {});
+      madeFor(look).then(() => ctx.invoke("live", look)).catch(() => {});
     }, 140);
   }
 
@@ -1841,6 +1867,25 @@ module.exports = function activate(ctx) {
     if (els) drawUnder(), drawPanel();
     if (d) wearWrap(d.id);
   }
+  /** BoostHub's own goal explosion, when it is the player's (plugin goal-explosions): { name, on, pic } or null */
+  const boostHubGoal = () => (typeof RLC !== "undefined" && RLC.goalExplosions ? RLC.goalExplosions.mine() : null);
+  /** it stands above Rocket League's; pressed again it comes off */
+  function goalRows() {
+    const q = fold(st.query).trim(), list = (typeof RLC !== "undefined" && RLC.goalExplosions ? RLC.goalExplosions.all() : []).filter((x) => !q || fold(x.name).includes(q));
+    if (!list.length) return [];
+    const press = (x) => async () => {
+      await RLC.goalExplosions.wear(!x.on, x.id);
+      if (!els || !els.list) return;
+      drawList(false);
+      const again = els.panel.querySelector(`[data-focus-key="cp/own/goal/${x.id}"]`);
+      if (again) again.focus({ preventScroll: true });
+    };
+    return [
+      h("div", { class: "cp-group-h cp-group-in" }, "BoostHub"),
+      ...list.map((x) => h("button", { class: ["cp-it", x.on && "active"], "data-focus-key": "cp/own/goal/" + x.id, onfocus: clearPreview, onclick: press(x) }, h("i", { class: "cp-sw", style: { background: `url("${x.pic}") center / cover` } }), h("span", { class: "cp-it-name" }, x.name, h("small", null, x.on ? t(L("Nochmal drücken: ablegen", "Press again: take it off")) : x.sub)))),
+      h("div", { class: "cp-group-h cp-group-in" }, "Rocket League"),
+    ];
+  }
   /** your own decals, above Rocket League's */
   function ownRows() {
     const q = fold(st.query).trim();
@@ -1861,8 +1906,8 @@ module.exports = function activate(ctx) {
 
   function fillList(list, key) {
     const cur = current(key);
-    const special = key === "decal" ? ownRows() : [];
-    const wrapped = key === "decal" && !!OWN.wrapOf(preset(), st.team);
+    const special = key === "decal" ? ownRows() : key === "goal" ? goalRows() : [];
+    const wrapped = key === "goal" ? !!(boostHubGoal() || {}).on : key === "decal" && !!OWN.wrapOf(preset(), st.team);
     const orangeOwn = key === "decal" && OWN.differs(preset());
     if (!st.query) {
       if (st.team === "orange") special.push(specialRow(key, "same", t(L("Wie im blauen Team", "Same as blue team")), t(L("kein Unterschied", "no difference")), !cur.override && !orangeOwn));
@@ -1886,7 +1931,7 @@ module.exports = function activate(ctx) {
 
   function appendRows(list, key, from, to) {
     const cur = current(key);
-    const chosen = cur.id && (st.team === "blue" || cur.override) && !(key === "decal" && OWN.wrapOf(preset(), st.team)) ? cur.id : 0;
+    const chosen = cur.id && (st.team === "blue" || cur.override) && !(key === "decal" && OWN.wrapOf(preset(), st.team)) && !(key === "goal" && (boostHubGoal() || {}).on) ? cur.id : 0;
     const frag = document.createDocumentFragment();
     for (let i = from; i < to; i++) frag.append(itemRow(key, listRows[i], i, chosen === listRows[i].id));
     const end = list.querySelector(".cp-end");
@@ -1984,6 +2029,7 @@ module.exports = function activate(ctx) {
         if (blue) p.wrap = { blue };
       } else if (OWN.wrapOf(p, st.team)) OWN.setWrap(p, st.team, "");
     }
+    if (key === "goal" && boostHubGoal()) RLC.goalExplosions.room();
     setItem(key, id);
     st.preview = null;
     // mark the new choice in the list, show the paints, keep the selection where it is
@@ -2030,6 +2076,8 @@ module.exports = function activate(ctx) {
     }
     driveThis();
     changed();
+    // the decal goes along to the new car
+    if (key === "body" && OWN) ((i) => OWN.follow(() => data().presets[i] || p))(st.edit).then((/** @type {boolean} */ yes) => yes && (changed(), drawAll())).catch(() => null);
   }
 
   function paintRow(key, cur) {

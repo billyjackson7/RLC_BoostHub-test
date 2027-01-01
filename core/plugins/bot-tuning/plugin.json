@@ -1,8 +1,11 @@
 {
   "id": "bot-tuning",
   "name": "Bots",
-  "title": { "de": "Bots", "en": "Bots" },
-  "version": "0.5.16",
+  "title": {
+    "de": "Bots",
+    "en": "Bots"
+  },
+  "version": "0.5.20",
   "description": {
     "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel, leichte Bots für schwache PCs und Bot-Presets für alle Bots, dein Team oder die Gegner, mit Schnelltest. Alles einzeln abschaltbar.",
     "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, light bots for slow PCs, and bot presets for every bot, your team or the opponents, with a quick test. Each part can be switched off."
@@ -36,7 +39,6 @@
       "de": "Boost-Disziplin und Flanken zu dir, wenn du frei stehst",
       "en": "Boost discipline, and centres to you when you are open"
     },
-
     {
       "de": "Quick-Chat: «Hab ihn!», «Schiess!», «Schöner Schuss!», auf Deutsch oder Englisch",
       "en": "Quick chat: \"I got it!\", \"Take the shot!\", \"Nice shot!\", in English or German"
@@ -64,7 +66,8 @@
   ],
   "provides": [
     "bot-strength",
-    "bot-ranks"
+    "bot-ranks",
+    "bot-styles"
   ],
   "careers": [
     "player",
@@ -264,6 +267,53 @@
       "description": {
         "de": "Gegner und Mitspieler unter diesem Rang spielen als die Bots von Rocket League selbst (Beginner, Rookie, Pro, All-Star, je nach Rang). Sie fühlen sich eher wie echte Spieler dieser Ränge an als ein starker Bot mit Bremse. Sie fahren die Autos des Spiels (keine Club-Trikots) und schreiben nichts in den Chat.",
         "en": "Opponents and team-mates below this rank play as Rocket League's own bots (Beginner, Rookie, Pro, All-Star by rank). They feel more like real players of those ranks than a strong bot held back. They drive the game's own cars (no club kits) and write nothing in the chat."
+      },
+      "options": [
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "gold",
+          "label": {
+            "de": "Unter Gold",
+            "en": "Below Gold"
+          }
+        },
+        {
+          "value": "platinum",
+          "label": {
+            "de": "Unter Platin",
+            "en": "Below Platinum"
+          }
+        },
+        {
+          "value": "diamond",
+          "label": {
+            "de": "Unter Diamant",
+            "en": "Below Diamond"
+          }
+        }
+      ]
+    },
+    {
+      "key": "rankedRlBots",
+      "type": "select",
+      "default": "platinum",
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Rocket Leagues eigene Bots in Ranked",
+        "en": "Rocket League's own bots in ranked"
+      },
+      "description": {
+        "de": "In Ranked-Matches unter diesem Rang spielen alle als die Bots von Rocket League selbst, je nach Rang Beginner, Rookie, Pro oder All-Star. Die Bots von RL Career Hub gibt es nicht schwächer als etwa Gold II, darunter waren sie immer zu stark. Zählt nach deinem MMR, nicht nach der Schwierigkeit, und gilt auch mit \"V1 bis V3 wie im Original\". Nicht in Rumble und anderen Extra-Modi.",
+        "en": "In ranked matches below this rank everybody plays as Rocket League's own bots, by rank Beginner, Rookie, Pro or All-Star. RL Career Hub has no bots weaker than about Gold II, so below that they were always too strong. Goes by your MMR, not by the difficulty, and also counts with \"V1 to V3 as in the original\". Not in Rumble and other extra modes."
       },
       "options": [
         {
@@ -935,6 +985,40 @@
       "description": {
         "de": "Mitspieler entschuldigen sich nach einem Fehler: ein klar verfehlter Ball, ein Eigentor oder ein Gegentor, das sie verschuldet haben.",
         "en": "Team-mates apologise after a mistake: a clear miss, an own goal, or a goal against you that was their fault."
+      }
+    },
+    {
+      "key": "chatGrudge",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Quick-Chat",
+        "en": "Quick chat"
+      },
+      "label": {
+        "de": "Gegner vergessen nichts",
+        "en": "Opponents do not forget"
+      },
+      "description": {
+        "de": "Zerstört dich ein Gegner zweimal, kommt ein «Ups!». Zerstörst du ihn gleich danach, sagt er «Okay.». Ein Tor von dir bei 0:00 lässt sie auch nicht kalt. Gilt auch, wenn Gegner sonst nichts schreiben.",
+        "en": "An opponent who demolishes you twice says \"Oops!\". Demolish them right after and you get an \"Okay.\". Your goal at 0:00 does not leave them cold either. Also when opponents say nothing else."
+      }
+    },
+    {
+      "key": "moods",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Quick-Chat",
+        "en": "Quick chat"
+      },
+      "label": {
+        "de": "Bots haben Nerven",
+        "en": "Bots have nerves"
+      },
+      "description": {
+        "de": "Ein Ausgleich bei 0:00, zwei Anstoss-Tore hintereinander oder drei Demos in Folge machen einen Bot sauer, ein Lauf bringt ihn in Form. Zwischen zwei Spielen einer Serie macht das bis zu zwei Punkte aus, bei allen Bots. Mit BoostHubs Bots merkst du es schon im Spiel: Saure reagieren später und jagen lieber dich als den Ball.",
+        "en": "An equaliser at 0:00, two kickoff goals in a row or three demolitions in a row annoy a bot, a good run lifts it. Between two games of a series that makes up to two points, for every bot. With BoostHub's bots you feel it during the game: annoyed ones react later and rather chase you than the ball."
       }
     },
     {

@@ -310,3 +310,23 @@ test("a game without a scoreboard: what the career draws for the others fits the
   assert.deepEqual(logic.fitModelled(game, 1), [], "a second time changes nothing");
   assert.deepEqual(logic.fitModelled(null, 1), []);
 });
+
+test("strength: 55 of a hundred from the MMR, 45 from the overall (slipz): at the same MMR the better estimate does more", () => {
+  const ST = require("../core/plugins/sim-rest/stats");
+  const row = (name, team, ovr) => ({ name, team, bot: !name, me: false, goals: 0, assists: 0, saves: 0, shots: 0, score: 0, mmr: 2000, ovr });
+  const rows = [row("a", 0, 70), row("b", 0, 63.5), row("c", 1, 67), row("d", 1, 67)];
+  const by = ST.weightsOf(rows);
+  assert.ok(by(rows[0]) > by(rows[1]));
+  assert.equal(ST.powerOf({ mmr: 1500 }), 1500, "no overall: the MMR alone");
+  assert.equal(Math.round(ST.powerOf({ ovr: 80 })), 1960);
+  assert.equal(ST.powerOf({}), 0);
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const goals = [0, 0];
+  for (let i = 0; i < 1500; i++) {
+    const d = ST.random(ST.draftOf({ score: [0, 0], myTeam: 0, players: rows }), rand);
+    goals[0] += d.players[0].goals;
+    goals[1] += d.players[1].goals;
+  }
+  assert.ok(goals[0] > goals[1] * 1.05, goals.join(" "));
+});

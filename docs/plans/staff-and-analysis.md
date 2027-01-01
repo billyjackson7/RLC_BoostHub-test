@@ -73,7 +73,7 @@ a game more against us or fewer for us than the region; 7 points fewer balls sav
 three overtimes lost; somebody on the bench who is stronger today because of the other's form; five series on the bench with
 a morale under 45. All over the last five series, with at least eight games.
 
-## Left out on purpose
+## Left out on purpose (until 2026-12-31, see the end)
 
 Specialisations of the academy, the financial director who moves budgets, points handed out by hand, free axes in the
 charts. Reasons in the tables above.
@@ -95,3 +95,35 @@ Gentle Mates (rating 91), three seasons in, two runs: budget 7.09 and 6.78 milli
 and 97.58 before, 97.89 and 97.62 after. A small club's staff gains about one point of experience in two seasons, a top
 club's two a season. Not measured: loans of first-team players and the coach's "Automatic" over seasons (both are only
 there when the manager uses them).
+
+## Everything else, together with Billy (2026-12-31)
+
+The owner works with the add-ons' maker now and wants all of it in. That replaces "Left out on purpose" above. One rule stayed:
+**what we already had keeps its numbers, so a running career loses nothing; what is new comes with his numbers.**
+
+| His | Here |
+| --- | --- |
+| Values 3 to 20, training points | `staff/people.js`. In the save it is still `exp` (0 to 5 above the tier's lowest value), a scout's second one is `eye`. A point stays at 4 % (his: 3 %). By itself (default) or by hand (setting `autoPoints`); setting `values` switches them off |
+| Regional and style specialism | `spec`; people from before get one from their name, always the same |
+| Contracts, market | ours stay (seasons, automatic renewal, severance at most 12 weeks); whoever leaves is on the market for 30 days |
+| Media trainer accepts or recommends | `staff/duties.js` `datesOf`: matches, RLCS events, the 1v1 and 2v2, World Cup, and the calendar every event plugin fills (`events-engine`). An event nobody has drawn yet counts as one he is needed for |
+| Financial director | three policies through the game's own `setTransferBudget`; pays the academy's open bills |
+| Kickoffs, who trains | assistant coach tier III |
+| Youth coach | potential +1 to +3 up to 22, 15 to 50 % of the loss spared from 24 on |
+| Staff reports | mails carry `rlcStaff`; Staff > Reports, and the part "Staff" of the office |
+| Academy levels 9 and 10, specialisations | `youth-academy/extras.js`. No "Residence", as he suggested: places are bought here |
+| Searches of 2, 4 and 6 months | next to the intake days, with his prices and chances |
+| Rent, suspension | our weekly bill; unpaid for 12 weeks (his: three months) the academy stands still |
+| Social media manager | its value is "Feel for trends" |
+| Loans by fixtures | ours stay in weeks (he left that open) |
+| Monthly rent for the headquarters | left out: it would cost running careers money they never agreed to |
+| Several growth steps in one week | left out: our steps are bigger |
+| Orgless careers, Swiss totals | the Addon Manager's own modes, not here |
+
+**Seen with the real engine** (Gentle Mates, one season and the turn into the next, media "accept", budget "transfers" until March):
+74 matches of the club, nobody missing because of a media job; the wages covered on all 333 days; no error.
+**Not seen:** Rocket League itself, a career lived in together, legacy money, the balance of the scouting hub over several seasons.
+
+**For whoever puts everything together:** only `tournaments/logic.js` (one field, `asked`, in `calendar`) and
+`ingame/ui/p-career.js` (the office's part "Staff") are touched outside staff, academy, analysis, club business and the team
+page. The language packs grew by 215 lines each. `test/lang-packs.test.js` tells when a merge lost one.

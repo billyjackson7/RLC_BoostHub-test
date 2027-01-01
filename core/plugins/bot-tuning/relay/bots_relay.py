@@ -31,7 +31,7 @@ is run directly, as if we were not there. A bot must never stand still because o
     spec (JSON, written by main.js next to the bot.toml):
       {"v": 1, "cmd": hub's run_command, "cwd": hub's root_dir, "hold": share,
        "rules": {"noBump", "yieldBall", "yieldWhen", "boostDiscipline", "passHelp", "teamwork"},
-       "chat": {"amount": off|few|normal|many, "lang": de|en, "opponents": bool, "sorry": bool,
+       "chat": {"amount": off|few|normal|many, "lang": de|en, "opponents": bool, "sorry": bool, "grudge": bool,
                 "where": game|rlbot, "box": the plugin's link folder (data\\rlcareercore) or null},
        "attrs": {"off", "def", "pas", "com", "dem", "mec"} how far each value of the player is from his overall
                 (attrs.py); missing: he plays by his overall alone,
@@ -57,6 +57,8 @@ if HERE not in sys.path:
 
 import attrs as A  # noqa: E402
 import chat as C  # noqa: E402
+import grudge as GR  # noqa: E402
+import mood as MD  # noqa: E402
 import human as H  # noqa: E402
 import ingame as G  # noqa: E402
 import items as I  # noqa: E402
@@ -172,6 +174,19 @@ class Brain:
         self.toxic_role = {}       # car index -> ("none"|"opp_always"|"mate_always"|"opp_once"|"mate_once")
         self.toxic_used = set()    # car indices that used their one-off toxic line
         self.chat_rng = random.Random(os.getpid() * 9973 + 17)
+        # what the opponents answer to what a person did to them (grudge.py), also while they say nothing else
+        self.grudge = None
+        if self.chat_amount != "off" and talk.get("grudge", False):
+            self.grudge = GR.Grudge(self.chat_lang, self.chat_amount, self.chat_rng, self.style.talk)
+        # how the bots feel (mood.py); without it everybody is calm all match
+        self.mood = None
+        if isinstance(talk.get("mood"), dict):
+            self.mood = MD.Mood(self.chat_lang, self.chat_amount, self.chat_rng, talk["mood"].get("starts"),
+                                talk["mood"].get("nerve"), self.chat_opponents or bool(talk.get("grudge", False)))
+        # an opponent in ranked who knows the user says so once, as the match begins: {"name", "text"}
+        fan = talk.get("fan")
+        self.fan = fan if isinstance(fan, dict) and fan.get("name") and fan.get("text") else None
+        self.fan_at = None
         self.chat_noted = set()    # what the log has been told about the chat (once per relay)
         box = talk.get("box")
         self.game_chat = G.GameChat(box) if talk.get("where", "game") == "game" and isinstance(box, str) and box else None
@@ -184,8 +199,9 @@ class Brain:
         self.shapers = {}
         # Rumble: the bot does not know its power-ups, this hand uses them (items.py); None in every other match
         self.items = I.Hands(spec["items"], os.getpid()) if isinstance(spec.get("items"), dict) else None
-        self.seen = {}             # index -> (me, ball, time, kickoff) of the newest game state read
+        self.seen = {}             # index -> (me, ball, time, kickoff, countdown) of the newest game state read
         self.own = set()
+        self.game_bots = set()    # cars of Rocket League's own bots: RLBot does not mark them as bots (watcher.py says which)
         self.team = None
         self.pads = []             # (pad index, x, y) of the big pads
         self.frame = 0
@@ -273,18 +289,19 @@ class Brain:
             ph = p.physics
             s = p.score_info
             touch = p.latest_touch.game_seconds if p.latest_touch is not None else -1.0
-            cars.append(R.Car(i, p.team, human=not p.is_bot, x=ph.location.x, y=ph.location.y, z=ph.location.z,
+            cars.append(R.Car(i, p.team, human=not p.is_bot and i not in self.game_bots, x=ph.location.x, y=ph.location.y, z=ph.location.z,
                               vx=ph.velocity.x, vy=ph.velocity.y, vz=ph.velocity.z, yaw=ph.rotation.yaw,
                               boost=p.boost, grounded=p.air_state == f.AirState.OnGround,
                               demolished=p.demolished_timeout > 0.0, touch=touch, goals=s.goals, saves=s.saves,
-                              own_goals=s.own_goals, assists=s.assists, name=p.name))
+                              own_goals=s.own_goals, assists=s.assists, name=p.name, demos=s.demolitions))
         states = packet.boost_pads
         pads = [(x, y, states[i].is_active) for i, x, y in self.pads if i < len(states)]
         live = phase == f.MatchPhase.Active and not self.kickoff and ball is not None
         scores = tuple(t.score for t in packet.teams)
         phase_name = str(phase).split(".")[-1].lower()
         return R.World(time=info.seconds_elapsed, frame=info.frame_num, live=live, phase=phase_name,
-                       ball=ball or (0.0, 0.0, R.BALL_RADIUS, 0.0, 0.0, 0.0), cars=cars, pads=pads, scores=scores)
+                       ball=ball or (0.0, 0.0, R.BALL_RADIUS, 0.0, 0.0, 0.0), cars=cars, pads=pads, scores=scores,
+                       left=None if info.is_overtime or info.is_unlimited_time else info.game_time_remaining)
 
     def observe(self, packet):
         frame = packet.match_info.frame_num
@@ -300,7 +317,7 @@ class Brain:
         world = self.world_of(packet)
         if self.timeline:
             try:
-                self.timeline.observe(packet, world.live)
+                self.timeline.observe(packet, world.live, self.game_bots)
             except Exception as exc:
                 note(f"ranked timeline unavailable: {exc!r}")
                 self.timeline = None
@@ -312,7 +329,8 @@ class Brain:
                 if me is not None:
                     with self.lock:
                         self.seen[index] = ((me.x, me.y, me.z, me.vx, me.vy, me.vz, me.grounded), (b[0], b[1], b[2]),
-                                            world.time, world.phase in ("countdown", "kickoff") or self.kickoff)
+                                            world.time, world.phase in ("countdown", "kickoff") or self.kickoff,
+                                            world.phase == "countdown")
         path = R.ball_path(world.ball)
         overrides = {}
         if world.live:
@@ -327,9 +345,10 @@ class Brain:
             self.items.update(world, self.own, packet.players)
         if self.quick:
             self.quick.update(self, world, path, overrides)
+        said = self.moods(world, overrides) + self.star_struck(world)
         with self.lock:
             self.overrides = overrides
-        return self.lines(world, path)
+        return self.grudges(world) + said + self.lines(world, path)
 
     def _deliver_chat(self, world, index, name, team, line, team_only, extra=None):
         if self.game_chat is not None:
@@ -344,6 +363,52 @@ class Brain:
             comm = self.flat.MatchComm(index=index, team=team, team_only=False, display=line, content=b"")
             return self.flat.InterfacePacket(comm).pack()
         return None
+
+    def grudges(self, world):
+        if self.grudge is None:
+            return []
+        out = []
+        for index, line, quick in self.grudge.update(world, self.own, time.monotonic()):
+            me = world.car(index)
+            if me is not None:
+                out.append(self._deliver_chat(world, index, me.name, me.team, line, False, {"quickId": quick} if self.quick and quick is not None else None))
+        return [pkt for pkt in out if pkt]
+
+    def star_struck(self, world):
+        if self.fan is None or self.chat_amount == "off":
+            return []
+        me = next((c for c in world.cars if c.index in self.own and not c.human and
+                   (c.name == self.fan["name"] or c.name.endswith(" " + self.fan["name"]))), None)
+        if me is None:
+            return []
+        if self.fan_at is None:
+            self.fan_at = time.monotonic() + 1.5
+        if time.monotonic() < self.fan_at:
+            return []
+        text, self.fan = str(self.fan["text"])[:120], None
+        pkt = self._deliver_chat(world, me.index, me.name, me.team, text, False)
+        return [pkt] if pkt else []
+
+    def moods(self, world, overrides):
+        """The bots' mood: what they write of it, and whom a tilted one goes for instead of the ball."""
+        if self.mood is None:
+            return []
+        now = time.monotonic()
+        out = []
+        for index, line in self.mood.update(world, self.own, now):
+            me = world.car(index)
+            if me is not None and self.chat_amount != "off":
+                out.append(self._deliver_chat(world, index, me.name, me.team, line, False))
+        if world.live:
+            for index in self.own:
+                them = self.mood.hunt(world, index, now) if index not in overrides else None
+                me = world.car(index)
+                if them is not None and me.grounded:
+                    ahead = 0.25                      # where it will be
+                    x, y = them.x + them.vx * ahead, them.y + them.vy * ahead
+                    overrides[index] = R.Override("hunt", {"throttle": 1.0, "boost": R.angle_to(me, x, y) < 0.35,
+                                                           "steer": R.steer_to(me, x, y), "jump": False, "handbrake": False})
+        return [pkt for pkt in out if pkt]
 
     def lines(self, world, path):
         if self.chat_amount == "off" or world.human() is None:
@@ -475,8 +540,10 @@ class Brain:
             with self.lock:
                 ov = self.overrides.get(index)
             out = wanted
-            if self.hold > 0.0:
-                if self.live and index in self.held and R.held_window(self.frame, self.hold):
+            lag = self.mood.lag(index) if self.mood is not None else 0.0
+            hold = max(0.0, min(0.98, self.hold + (lag if lag >= 0 else lag * self.hold)))
+            if hold > 0.0:
+                if self.live and index in self.held and R.held_window(self.frame, hold):
                     out = self.held[index]
                 else:
                     self.held[index] = wanted
@@ -495,8 +562,8 @@ class Brain:
                     shaper = self.shapers.get(index)
                     if shaper is None:
                         shaper = self.shapers[index] = H.Shaper(self.human, seed=os.getpid() * 31 + index)
-                    me, ball, now, kickoff = seen
-                    values = shaper.controls(values, me, ball, now, kickoff)
+                    me, ball, now, kickoff, countdown = seen
+                    values = shaper.controls(values, me, ball, now, kickoff, countdown)
                 for k in AXES:
                     values[k] = sound(values[k])
                 values["jump"], values["boost"] = bool(values["jump"]), bool(values["boost"])

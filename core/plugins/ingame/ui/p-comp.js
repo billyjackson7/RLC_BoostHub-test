@@ -37,7 +37,7 @@ module.exports = function activate(ctx) {
   /** the logo of an event: of the big competitions their mark, of any other the emblem of its name (core event-logo.js) */
   const cup = (ev) => ctx.ui.eventLogo(ev);
   /** the name an event of the season has everywhere (a 1v1 or 2v2 of the RLCS says so) */
-  const seasonCup = (e, name) => cup({ name: e.duel || (e.mode && e.mode !== 3) ? `RLCS ${e.mode}v${e.mode}` : name || e.name, kind: e.kind, tier: e.tier });
+  const seasonCup = (e, name) => cup({ name: e.duel || (e.mode && e.mode !== 3) ? `RLCS ${e.mode}v${e.mode}` : name || e.name, kind: e.kind, tier: e.tier, date: e.startDate });
   const tag = (x, cls) => h("span", { class: ["c-tag", cls] }, text(x));
   const ask = (title, body, yes, kind) => ctx.ui.choice({ title, text: body, options: [{ label: yes, value: 1, kind: kind || "primary" }, { label: L("Abbrechen", "Cancel"), value: 0 }] });
   const btns = (...b) => h("div", { class: "c-btns" }, b.flat().filter(Boolean));
@@ -430,6 +430,7 @@ module.exports = function activate(ctx) {
     const first = both[0];
     return {
       title: e.name,
+      wiki: e.duel ? { event: "d" + first.id } : ig.wikiKey(e),
       parts: () => {
         const ev = both[0];
         const fin = both.find((x) => x !== ev);
@@ -548,6 +549,7 @@ module.exports = function activate(ctx) {
   const gamesLine = (f) => h("div", { class: "c-games" }, (f.games || []).map((x, i) => h("span", { class: x.homeGoals > x.awayGoals ? "c-l" : "c-r" }, h("small", null, t(L("Spiel {n}", "Game {n}"), { n: i + 1 })), h("b", null, `${x.homeGoals}:${x.awayGoals}`), x.overtime ? h("em", null, t(L("n. V.", "OT"))) : null)));
   const matchPage = (f) => ({
     title: L("Match", "Match"),
+    wiki: { match: f.id },
     view: () => {
       const [a, b] = winsOf(f);
       const A = club(f.homeId);
@@ -567,6 +569,12 @@ module.exports = function activate(ctx) {
   const monthOf = (iso) => {
     const [y, m] = C().currentDate.split("-").map(Number);
     return (Number(iso.slice(0, 4)) - y) * 12 + Number(iso.slice(5, 7)) - m;
+  };
+  /** the calendar opens on this day next (home.js: the week beside the ways to play) @param {string} iso */
+  ig.calendarAt = (iso) => {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(String(iso || "")) || !C()) return;
+    cal.month = monthOf(iso);
+    cal.day = iso.slice(0, 10);
   };
   /** events of a day, the game's and the plugins' */
   const onDay = (iso) => (call("calEventList") || events()).filter((e) => e && e.startDate && (Array.isArray(e.matchDays) && e.matchDays.length ? e.matchDays.includes(iso) : iso >= e.startDate && iso <= (e.endDate || e.startDate)));
@@ -639,6 +647,7 @@ module.exports = function activate(ctx) {
         }) : null,
         ms.filter((f) => f.played).slice(0, 1).map((f) => btn("match", "chart", L("Match ansehen", "View match"), () => page.open(matchPage(f)))),
         list.slice(0, 2).map((e, i) => btn("ev" + i, "bracket", t(L("Zu {n}", "View {n}"), { n: e.name }), () => openEvent(page, e))),
+        list.length ? ig.wiki(ig.wikiKey(list[0]), "day") : null,
         btn("note", "edit", note ? L("Notiz ändern", "Edit note") : L("Notiz schreiben", "Write a note"), () => writeNote(iso).then(page.load)),
         note ? btn("del", "trash", L("Notiz löschen", "Delete note"), () => (ig.act({ action: "day-open", day: iso }), ig.act({ action: "day-note-clear", day: iso }), setTimeout(page.load, 300))) : null
       ),
@@ -746,7 +755,7 @@ module.exports = function activate(ctx) {
     return [
       ig.panel(eventName(f), h("div", { class: "c-duel" }, mark(club(f.homeId)), h("b", null, `${a}:${b}`), mark(club(f.awayId))), h("div", { class: "c-names" }, h("span", null, nameOf(club(f.homeId))), h("span", null, nameOf(club(f.awayId)))), gamesLine(f), mvp ? ig.kv([["MVP", mvp.name]]) : null),
       (f.games || []).some((x) => (x.homeLines || []).length) ? ig.panel(L("Dein Team", "Your team"), sheet(f, home, "comp/p")) : null,
-      btns(ig.btn2("comp/match/open", "chart", L("Ganzes Match", "Full match"), () => page.open(matchPage(f)))),
+      btns(ig.btn2("comp/match/open", "chart", L("Ganzes Match", "Full match"), () => page.open(matchPage(f))), ig.wiki({ match: f.id })),
     ];
   };
   /** the last results of a club, newest first */
@@ -760,7 +769,7 @@ module.exports = function activate(ctx) {
     return [
       ig.panel(eventName(f), h("div", { class: "c-duel" }, mark(club(call("sideOf", f))), h("b", null, t(L("vs", "vs"))), mark(o)), h("div", { class: "c-names" }, h("span", null, nameOf(club(call("sideOf", f)))), h("span", null, nameOf(o))), ig.kv([[L("Termin", "Date"), `${ig.date(f.date)} · Bo${f.bestOf || 5}`], [L("Form (letzte 5)", "Form (last 5)"), h("span", null, pips(form(o.id)))], race && !o.national ? [L("Punkte", "Points"), nf(race.of(o.id))] : null, met.length ? [L("Zuletzt gegeneinander", "Last meeting"), h("span", null, (() => { const x = met[0]; const [a, b] = winsOf(x); const mine = x.homeId === call("sideOf", x); return `${mine ? a : b}:${mine ? b : a} · ${day(x.date)}`; })())] : null])),
       roster.length ? ig.panel(L("Gegner", "Opponents"), ig.table([{ label: L("Spieler", "Player"), left: true }, { label: L("Rating", "Rating"), w: "80px" }, { label: L("Tore", "Goals"), w: "70px" }], roster.map((p) => ({ key: "comp/opp/" + p.id, run: () => ig.act({ action: "player-detail", pid: p.id }), cells: [p.name, ig.rated(p), (p.season || {}).goals || 0] })))) : null,
-      btns(ig.btn2("comp/next/club", "users", L("Club ansehen", "View club"), () => showClub(o.id))),
+      btns(ig.btn2("comp/next/club", "users", L("Club ansehen", "View club"), () => showClub(o.id)), ig.wiki(o.id != null && !o.national && !o.duelSide && { team: o.id })),
     ];
   };
 
@@ -804,7 +813,7 @@ module.exports = function activate(ctx) {
       detail: (r) => [
         ig.panel(null, h("div", { class: "c-evhead" }, mark(r.x), h("div", null, h("b", null, r.x.name), h("small", null, (regions().find((k) => k.id === rid) || {}).name || "")), h("strong", null, place(pos.get(r.x.id)))), ig.big([{ label: L("Punkte", "Points"), value: nf(r.pts), sub: r.total !== r.pts ? t(L("{n} insgesamt", "{n} in total"), { n: nf(r.total) }) : "" }, { label: L("Titel", "Titles"), value: r.titles }, { label: L("Preisgeld", "Prize"), value: r.prize ? cash(r.prize) : "–" }].map((k) => ({ ...k, cls: "c-mid" })))),
         ig.panel(L("Diese Saison", "This season"), r.res.length ? h("div", { class: "c-top" }, r.res.map((k) => h("div", null, h("em", { class: k.r.placement === 1 ? "c-gold" : "" }, place(k.r.placement)), h("b", null, k.e.name), h("small", null, k.r.points ? "+" + k.r.points : "")))) : ig.line(L("Noch kein Event gespielt.", "No event played yet."), "dim"), h("div", { class: "c-formline" }, h("span", null, t(L("Form", "Form"))), pips(form(r.x.id, 8)))),
-        btns(ig.btn2("comp/rank/club", "users", L("Club ansehen", "View club"), () => showClub(r.x.id))),
+        btns(ig.btn2("comp/rank/club", "users", L("Club ansehen", "View club"), () => showClub(r.x.id)), ig.wiki({ team: r.x.id })),
       ],
     });
     const r0 = regions().find((k) => k.id === rid) || {};
@@ -1062,7 +1071,7 @@ module.exports = function activate(ctx) {
   const seaMid = (r) => /^midweek/.test(r.kind || "");
   const seaHasMid = () => !!sea.d && (!!sea.d.midweek || sea.d.acts.some((a) => a.events.some(seaMid)));
   const seaName = (r) => (r.tier === "free" ? t(SX().text.TIER.free) : String(r.name || "").replace(/\s+20\d\d(?=$| )/, ""));
-  const seaArt = (r) => cup({ name: r.name, kind: r.kind, tier: r.tier, mode: r.size });
+  const seaArt = (r) => cup({ name: r.name, kind: r.kind, tier: r.tier, mode: r.size, date: r.start });
 
   /** a row of the plugin's events, in the look of the game's own */
   const seaRow = (r) => {
@@ -1152,7 +1161,9 @@ module.exports = function activate(ctx) {
         invited ? [ig.btn2("comp/sea/y", "check", r.roster === "draft" ? L("Zusagen und draften", "Accept and draft") : L("Zusagen", "Accept"), () => seaAnswer(page, r, true)), ig.btn2("comp/sea/n", "close", L("Absagen", "Decline"), () => seaAnswer(page, r, false))] : null,
         r.turn && !invited ? ig.btn2("comp/sea/draft", "users", L("Zum Draft", "To the draft"), () => seaOpen(page, r, "teams")) : null,
         r.open || r.kind === "worldcup" || r.source === "plugin" ? ig.btn2("comp/sea/open", "bracket", L("Turnier ansehen", "View tournament"), () => seaOpen(page, r)) : null,
-        seaMid(r) ? ig.btn2("comp/sea/mw", "chart", "Midweek Series", () => page.open(midweekPage())) : null
+        seaMid(r) ? ig.btn2("comp/sea/mw", "chart", "Midweek Series", () => page.open(midweekPage())) : null,
+        // (a row's id is the event's key in the archive; what is only planned has no page yet)
+        ig.wiki(/^[gdtw]/.test(r.id) ? { event: r.id } : /^p+ewc:/.test(r.id) ? { event: "x" + r.id.replace(/^p+ewc:/, "") } : null, "sea")
       ),
     ];
   };
@@ -1269,7 +1280,7 @@ module.exports = function activate(ctx) {
       head: (e) => e.head,
       row: (e) => (e.sea ? seaRow(e.sea) : eventRow(e)),
       run: (e) => (e.sea ? seaOpen(page, e.sea, e.sea.turn ? "teams" : "") : page.open(eventPage(page, e))),
-      detail: (e) => (e.sea ? seaDetail(page, e.sea) : [...eventDetail(e).filter(Boolean), btns(ig.btn2("comp/ev/open", "bracket", L("Tableau ansehen", "View bracket"), () => page.open(eventPage(page, e))), !e.duel && ig.formats && ig.formats.on(e.kind) ? ig.btn2("comp/ev/format", "edit", L("Format ändern", "Change format"), () => ig.formats.open(page, e)) : null, e.duel && e.m.canChange && !S().duels.playerCareer ? ig.btn2("comp/ev/entry", "edit", e.m.entry ? L("Meldung ändern", "Change entry") : L("Melden", "Enter"), () => page.open(entryPage(page, e))) : null)]),
+      detail: (e) => (e.sea ? seaDetail(page, e.sea) : [...eventDetail(e).filter(Boolean), btns(ig.btn2("comp/ev/open", "bracket", L("Tableau ansehen", "View bracket"), () => page.open(eventPage(page, e))), ig.wiki(e.duel ? e.m.open && { event: "d" + e.m.open.id } : ig.wikiKey(e), "ev"), !e.duel && ig.formats && ig.formats.on(e.kind) ? ig.btn2("comp/ev/format", "edit", L("Format ändern", "Change format"), () => ig.formats.open(page, e)) : null, e.duel && e.m.canChange && !S().duels.playerCareer ? ig.btn2("comp/ev/entry", "edit", e.m.entry ? L("Meldung ändern", "Change entry") : L("Melden", "Enter"), () => page.open(entryPage(page, e))) : null)]),
     });
     const rowOf = (key) => [...ld.list.querySelectorAll("[data-focus-key]")].find((b) => b.dataset.focusKey === `${l.id}/${key}`);
     // the event that runs or comes next is where the page opens
@@ -1434,15 +1445,16 @@ module.exports = function activate(ctx) {
       const left = (nodes, right) => ({ left: { nodes: [plate, ...nodes] }, right: { nodes: right ? [right] : [] } });
       const full = (x) => { const c = v.colors.find((k) => k.i === x.colorIndex) || v.colors[0]; return { ...x, kind: "custom", display: x.text, color: c.c, glow: c.g }; };
       const list = (id, items, o) => {
-        const ld = ig.listDetail({ id: `comp/tt/${id}/${p.id}`, items, key: (x) => String(x.key), onPick: (x) => setPlate(p, x.auto || x.act ? on : x), ...o });
+        const ld = ig.listDetail({ id: `comp/tt/${id}/${p.id}`, items, key: (x) => String(x.key), onPick: (x) => setPlate(p, x.auto || x.act || x.lock ? on : x), ...o });
         return ld;
       };
       if (part === "mine") {
-        const items = [{ key: "", auto: true, title: L("Automatisch", "Automatic") }, ...p.choices];
+        const items = [{ key: "", auto: true, title: L("Automatisch", "Automatic") }, ...p.choices, { key: "lock", lock: true }];
+        const flip = () => page.do(() => T().call("lock", { on: !v.locked }), t(v.locked ? L("Alle Titel sind wieder frei", "Every title is free again") : L("Ab jetzt nur verdiente Titel", "Earned titles only from now on")));
         const ld = list("mine", items, {
-          row: (x) => (x.auto ? { cls: "c-tl", art: ctx.icon("star", 30), title: L("Automatisch", "Automatic"), sub: p.auto ? p.auto.display : t(L("Der beste Titel, sobald es einen gibt", "The best title once there is one")), side: state("") ? ctx.icon("check", 26) : null } : { cls: "c-tl", art: T().trophyOf(x) || ctx.icon("medal", 30), title: titled(x), sub: T().kindLabel(x), side: state(x.key) ? ctx.icon("check", 26) : null }),
-          run: (x) => pickTitle(page, p, state(x.key) ? "" : x.key),
-          detail: (x) => (x.auto ? ig.panel(L("Automatisch", "Automatic"), p.auto ? h("div", { class: "c-evhead" }, T().trophyOf(p.auto) || null, h("div", null, h("b", null, titled(p.auto)))) : null, ig.line(L("Zeigt immer den grössten Titel, den der Spieler gewonnen hat.", "Always shows the biggest title the player has won."), "dim")) : about(x, x.key)),
+          row: (x) => (x.lock ? { cls: "c-tl", art: ctx.icon("settings", 30), title: v.locked ? L("Alle Titel freigeben", "Unlock every title") : L("Nur verdiente Titel", "Earned titles only"), sub: v.locked ? L("In dieser Karriere gelten nur verdiente", "This career takes earned ones only") : L("Für diese Karriere", "For this career") } : x.auto ? { cls: "c-tl", art: ctx.icon("star", 30), title: L("Automatisch", "Automatic"), sub: p.auto ? p.auto.display : t(L("Der beste Titel, sobald es einen gibt", "The best title once there is one")), side: state("") ? ctx.icon("check", 26) : null } : { cls: "c-tl", art: T().trophyOf(x) || ctx.icon("medal", 30), title: titled(x), sub: T().kindLabel(x), side: state(x.key) ? ctx.icon("check", 26) : null }),
+          run: (x) => (x.lock ? flip() : pickTitle(page, p, state(x.key) ? "" : x.key)),
+          detail: (x) => (x.lock ? ig.panel(L("Nur verdiente Titel", "Earned titles only"), ig.line(L("Dann trägst du in dieser Karriere nur, was du gewonnen hast. Umstellen geht jederzeit.", "Then you wear only what you won in this career. You can change it at any time."))) : x.auto ? ig.panel(L("Automatisch", "Automatic"), p.auto ? h("div", { class: "c-evhead" }, T().trophyOf(p.auto) || null, h("div", null, h("b", null, titled(p.auto)))) : null, ig.line(L("Zeigt immer den grössten Titel, den der Spieler gewonnen hat.", "Always shows the biggest title the player has won."), "dim")) : about(x, x.key)),
         });
         return left([ig.scroll("comp/tt/mine", ld.list)], ld.detail);
       }
@@ -2185,7 +2197,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ hosting a tournament
 
-  const W = { st: null, cfg: null, pv: null, host: "self", organizer: "", seq: 0, timer: 0, month: null, from: null };
+  const W = { st: null, cfg: null, pv: null, host: "self", organizer: "", seq: 0, timer: 0, month: null, from: null, find: { region: "", find: "" }, typing: 0 };
   const homeRegion = () => { const o = W.st.clubs.find((x) => x.own); return o ? o.region : (club(me()) || {}).region || null; };
   const freeStart = () => {
     const st = W.st;
@@ -2203,7 +2215,7 @@ module.exports = function activate(ctx) {
     if (cfg.invite.mode === "regions" && !cfg.invite.regions.length && mineR) cfg.invite.regions = key === "ewc" ? st.regions.map((r) => r.id) : [mineR];
     if (key === "open" && mineR) cfg.invite = { mode: "regions", regions: [mineR], picks: [] };
     if (st.hostTeamId == null || !st.clubs.some((x) => x.own)) cfg.includeOwn = false;
-    if (key) cfg.size = Math.min(cfg.size, maxSize(cfg.nations ? st.nations.length : st.clubs.length));
+    if (key) cfg.size = Math.min(cfg.size, maxSize(cfg.nations ? st.nations.length : TR().ableClubs(st.clubs, cfg.teamSize).length));
     return cfg;
   };
   const changed = (page, reset) => {
@@ -2246,17 +2258,58 @@ module.exports = function activate(ctx) {
   /** what the user should know about his money before he pays */
   const moneyWarnings = () => (W.pv && W.host === "self" ? W.pv.warnings.filter((w) => w.key === "mostMoney" || w.key === "restShort") : []);
 
+  /** own picks: one region or all, a name, and every club there is (the list is the tournaments plugin's own) */
+  const picking = () => !!W.cfg && !W.cfg.nations && W.cfg.invite.mode === "pick";
+  const findClub = () => {
+    const f = ig.root.querySelector(".ig-screen:not(.out) .c-pickfind");
+    if (!f || document.activeElement === f) return;
+    f.focus();
+    f.setSelectionRange(f.value.length, f.value.length);
+  };
+  const pickRegion = (page, r) => (Object.assign(W.find, { region: r, at: null }), page.draw());
+  const pickNodes = (page) => {
+    const { st, cfg: c } = W;
+    const tog = (id) => set(page, (y) => (y.invite.picks = y.invite.picks.includes(id) ? y.invite.picks.filter((z) => z !== id) : y.invite.picks.concat([id])));
+    const list = TR().pickList(st.clubs, c, W.find);
+    const make = (i) => {
+      const x = list[i];
+      const row = ig.row({ key: "comp/w/p/" + x.id, i, cls: x.on ? "c-chosen" : "", art: mark(club(x.id)), title: x.name, sub: [x.rank ? `#${x.rank}` : null, String(x.region || "").toUpperCase(), x.few ? t(L("Zu wenige Spieler", "Too few players")) : null].filter(Boolean).join(" · "), side: x.on ? ctx.icon("check", 24) : null, off: x.few && !x.on, run: () => tog(x.id) });
+      row.addEventListener("focus", () => (W.find.at = x.id));
+      return row;
+    };
+    // (about 300 clubs with their crests: only the rows in sight are there, and the one the selection stands on)
+    const at = () => list.findIndex((x) => x.id === W.find.at);
+    const win = list.length ? ctx.ui.windowed({ heights: list.map(() => 80), make, keep: () => (at() < 0 ? [] : [at() - 1, at(), at() + 1]), className: "g-cards g-rows g-win" }) : null;
+    const rows = win && Object.assign(win.el, { __window: win });
+    return [
+      h("div", { class: "g-hd" }, t(L("Deine Auswahl ({n} von {m})", "Your picks ({n} of {m})"), { n: c.invite.picks.length + (c.includeOwn ? 1 : 0), m: c.size })),
+      optRow("comp/w/pr", [{ id: "", title: L("Alle", "All") }, ...TR().pickRegions(st).map((r) => ({ id: r.id, title: r.short || r.name }))], W.find.region, (r) => pickRegion(page, r)),
+      h("input", { class: "ig-in st-find c-pickfind", type: "text", maxlength: 40, value: W.find.find, placeholder: t(L("Suchen …", "Search …")), "data-focus-key": "comp/w/find", oninput: (e) => ((W.find.find = e.target.value), clearTimeout(W.typing), (W.typing = setTimeout(() => (page.draw(), findClub()), 240))) }),
+      list.length
+        ? ig.scroll("comp/w/pick/" + W.find.region, rows)
+        : ig.empty("search", L("Kein Club gefunden.", "No club found.")),
+    ];
+  };
+
   const fieldEdit = (page) => ({
     title: L("Teilnehmer", "Field"),
+    action: (a) => {
+      if (!picking() || (a !== "aux" && a !== "aux2")) return false;
+      if (a === "aux") return findClub(), true;
+      const all = ["", ...TR().pickRegions(W.st).map((r) => r.id)];
+      pickRegion(page, all[(all.indexOf(W.find.region) + 1) % all.length]);
+      return true;
+    },
+    hints: () => (picking() ? [["aux", L("Suchen", "Search")], ["aux2", L("Region vor", "Next region")]] : []),
     view: () => {
       const { st, cfg: c, pv } = W;
-      const sizes = st.sizes.filter((n) => n <= (c.nations ? st.nations.length : st.clubs.length));
+      const sizes = st.sizes.filter((n) => n <= (c.nations ? st.nations.length : TR().ableClubs(st.clubs, c.teamSize).length));
       const si = Math.max(0, sizes.indexOf(c.size));
       const tog = (list, id) => (list.includes(id) ? list.filter((y) => y !== id) : list.concat([id]));
       const right = [];
       if (!c.nations && c.invite.mode === "regions") right.push(ig.panel(L("Regionen", "Regions"), optRow("comp/w/reg", st.regions.map((r) => ({ id: r.id, title: r.short || r.name })), c.invite.regions, (id) => set(page, (x) => (x.invite.regions = tog(x.invite.regions, id))))));
       if (c.teamSize < 3 && c.includeOwn && st.roster.length) right.push(ig.panel(t(L("Deine Spieler ({n})", "Your players ({n})"), { n: c.teamSize }), optRow("comp/w/lu", st.roster.map((p) => ({ id: p.id, title: p.name, off: p.user })), (c.lineup || []).concat(st.roster.filter((p) => p.user).map((p) => p.id)), (id) => set(page, (x) => (x.lineup = tog(x.lineup || [], id).slice(-x.teamSize)), false)), ig.line(st.career === "player" ? L("Du spielst immer selbst.", "You always play yourself.") : L("Ohne Auswahl spielen die Besten.", "Without a choice the best play."), "dim")));
-      if (!c.nations && c.invite.mode === "pick") right.push(ig.scroll("comp/w/pick", h("div", { class: "g-hd" }, t(L("Deine Auswahl ({n} von {m})", "Your picks ({n} of {m})"), { n: c.invite.picks.length + (c.includeOwn ? 1 : 0), m: c.size })), h("div", { class: "g-cards g-rows" }, st.clubs.filter((x) => !x.own).slice(0, 80).map((x, i) => ig.row({ key: "comp/w/p/" + x.id, i, cls: c.invite.picks.includes(x.id) ? "c-chosen" : "", art: mark(club(x.id)), title: x.name, sub: `#${x.rank}`, side: c.invite.picks.includes(x.id) ? ctx.icon("check", 24) : null, run: () => set(page, (y) => (y.invite.picks = tog(y.invite.picks, x.id))) })))));
+      if (!c.nations && c.invite.mode === "pick") right.push(...pickNodes(page));
       else if (pv && pv.field) right.push(ig.panel(t(L("Eingeladen werden ({n})", "Invited ({n})"), { n: pv.field.length }), h("div", { class: "c-crests" }, pv.field.slice(0, 32).map((x) => (c.nations ? h("span", { class: "c-abb" }, x.abbrev || x.name) : mark(club(x.id))))), ig.line(t(L("Dazu {n} Ersatzteams, falls jemand absagt.", "Plus {n} replacement teams in case someone declines."), { n: pv.reserve }), "dim")));
       return {
         title: L("Teilnehmer", "Field"), sub: theName(),
@@ -2539,7 +2592,7 @@ module.exports = function activate(ctx) {
     const eco = W.pv.eco;
     const yes = o
       ? await ask(o.name, t(L("{h} bekommt deine Anfrage für {n}. Die Antwort kommt in ein paar Tagen per Mail; bis dahin zahlst du nichts.", "{h} gets your request for {n}. The answer comes by mail in a few days; until then you pay nothing."), { h: o.name, n: theName() }), L("Anfrage senden", "Send request"))
-      : await ask(theName(), org ? L("Der Veranstalter bezahlt alles, die Einladungen gehen sofort raus.", "The organizer pays for everything, the invitations go out right away.") : t(L("Jetzt zahlst du {d}: das ganze Preisgeld und die Anzahlung. Am ersten Tag kommen {r} dazu. Die Einladungen gehen sofort raus.", "You pay {d} now: the whole prize pool and the deposit. {r} more on the first day. The invitations go out right away."), { d: cash(eco.deposit), r: cash(eco.rest) }) + moneyWarnings().map((w) => " " + w.text).join("") + (RLC.mutators && W.cfg.includeOwn !== false && !W.pv.internal ? RLC.mutators.line("cup", " ") : ""), org ? L("Eintragen", "Add") : L("Ankündigen", "Announce"));
+      : await ask(theName(), org ? L("Der Veranstalter bezahlt alles, die Einladungen gehen sofort raus. Dein Team ist dabei.", "The organizer pays for everything, the invitations go out right away. Your team is in.") : t(L("Jetzt zahlst du {d}: das ganze Preisgeld und die Anzahlung. Am ersten Tag kommen {r} dazu. Die Einladungen gehen sofort raus.", "You pay {d} now: the whole prize pool and the deposit. {r} more on the first day. The invitations go out right away."), { d: cash(eco.deposit), r: cash(eco.rest) }) + moneyWarnings().map((w) => " " + w.text).join("") + (RLC.mutators && W.cfg.includeOwn !== false && !W.pv.internal ? RLC.mutators.line("cup", " ") : ""), org ? L("Eintragen", "Add") : L("Ankündigen", "Announce"));
     if (!yes || W.busy) return;
     W.busy = true;
     const r = await (o ? TR().call("askHost", { cfg: W.cfg, host: o.id }) : TR().call("announce", org ? { cfg: W.cfg, organizer: W.organizer || "" } : { cfg: W.cfg })).catch((e) => ({ text: e.message }));
@@ -2558,6 +2611,7 @@ module.exports = function activate(ctx) {
     W.cfg = W.pv = null;
     W.host = "self";
     W.month = null;
+    W.find = { region: "", find: "" };
     TR().call("setup").then((st) => { W.st = st; page.draw(); });
     const start = (cfg, key) => {
       cfg.startDate = freeStart();
@@ -2677,7 +2731,8 @@ module.exports = function activate(ctx) {
             ig.panel(null, h("div", { class: "c-evhead" }, cupOf(c), h("div", null, h("b", null, c.name), h("small", null, [c.circuit && typeof c.circuit === "object" ? TR().circuitKicker(c.circuit) : c.ai ? (typeof c.host === "string" ? c.host : (c.host || {}).name) : c.organized ? (c.funder !== c.name ? c.funder : t(L("Von einem Veranstalter", "Run by an organizer"))) : t(L("Dein Turnier", "Your tournament"))].filter((k) => typeof k === "string" && k).join("")))), c.champion != null ? h("div", { class: "c-champ" }, mark(club(c.champion)), h("b", null, c.championName || nameOf(club(c.champion))), h("small", null, t(L("Sieger", "Champion")))) : null, ig.kv([[L("Termin", "Dates"), days(c.startDate, c.endDate)], [L("Preisgeld", "Prize pool"), cash(c.prize)], [L("Feld", "Field"), `${c.size} × ${vs(c)} · ${c.lan ? "LAN" : t(L("Online", "Online"))}`], !c.ai && c.status === "announced" ? [L("Zusagen", "Accepted"), `${c.accepted} / ${c.planned}`] : null, c.offers ? [L("Sponsoren-Angebote", "Sponsor offers"), c.offers, "good"] : null, c.net != null ? [L("Ergebnis", "Result"), signed(c.net), c.net >= 0 ? "good" : "bad"] : null])),
             btns(
               c.userInvite === "pending" ? [ig.btn2("comp/tour/y", "check", L("Zusagen", "Accept"), () => page.do(() => TR().call("invite", { id: c.id, yes: true }), L("Zugesagt", "Accepted"))), ig.btn2("comp/tour/n", "close", L("Absagen", "Decline"), () => page.do(() => TR().call("invite", { id: c.id, yes: false }), L("Abgesagt", "Declined")))] : null,
-              ig.btn2("comp/tour/open", "bracket", L("Turnier ansehen", "View tournament"), () => page.open(tourPage(page, c.id)))
+              ig.btn2("comp/tour/open", "bracket", L("Turnier ansehen", "View tournament"), () => page.open(tourPage(page, c.id))),
+              ig.wiki({ event: "t" + c.id }, "tour")
             ),
           ];
         },

@@ -20,24 +20,19 @@ const MMR_SHORT = [
   "P1", "P2", "P3", "D1", "D2", "D3", "C1", "C2", "C3",
   "GC1", "GC2", "GC3", "SSL",
 ];
-const TEAM_BOUNDS = [0, 160, 225, 290, 350, 410, 470, 530, 590, 655, 715, 775, 835, 915, 995, 1075, 1195, 1315, 1435, 1575, 1715, 1860];
-const SOLO_BOUNDS = [0, 150, 210, 270, 330, 390, 450, 510, 570, 630, 690, 750, 810, 870, 930, 990, 1050, 1110, 1170, 1230, 1290, 1350];
+// the one table of the limits (always today's ranks: Road to Pro never runs in RLCS History)
+const LIMITS = typeof require === "function" ? require("../ranked/limits") : RLC.rankLimits;
+const rowsOf = (/** @type {any} */ mode) => LIMITS.rows(mode);
 const ROMAN_DIV = ["", "I", "II", "III", "IV"];
 
 function rankInfo(mmr, mode = 2) {
   const v = Number(mmr);
   if (!Number.isFinite(v) || v <= 0) return { tier: -1, div: 0, short: "Unranked", full: "Unranked", family: "none" };
-  const bounds = mode === 1 ? SOLO_BOUNDS : TEAM_BOUNDS;
-  let idx = 0;
-  for (let i = bounds.length - 1; i >= 0; i--) {
-    if (v >= bounds[i]) { idx = i; break; }
-  }
+  const { i: idx, div } = LIMITS.place(rowsOf(mode), v);
   const fam = idx >= 21 ? "ssl" : idx >= 18 ? "gc" : idx >= 15 ? "champ" : idx >= 12 ? "diamond" : "low";
-  if (idx === bounds.length - 1) {
+  if (!div) {
     return { tier: idx, div: 1, short: "SSL", full: "Supersonic Legend", family: fam };
   }
-  const step = (bounds[idx + 1] - bounds[idx]) / 4;
-  const div = Math.max(1, Math.min(4, Math.floor((v - bounds[idx]) / step) + 1));
   return {
     tier: idx,
     div,
@@ -49,11 +44,7 @@ function rankInfo(mmr, mode = 2) {
 
 function rankShort(mmr, mode = 2) {
   const v = Number(mmr) || 0;
-  const bounds = mode === 1 ? SOLO_BOUNDS : TEAM_BOUNDS;
-  for (let i = bounds.length - 1; i >= 0; i--) {
-    if (v >= bounds[i]) return MMR_SHORT[i];
-  }
-  return "Unplaced";
+  return v < 0 ? "Unplaced" : MMR_SHORT[LIMITS.place(rowsOf(mode), v).i];
 }
 
 function rankFull(mmr, mode = 2) {
@@ -104,7 +95,7 @@ function capsOf(filter, mode = 3) {
   if (!m || Boolean(m[1]) === Boolean(m[3])) return null;
   const from = MMR_SHORT.indexOf(m[2]), to = m[3] ? MMR_SHORT.indexOf(m[3]) : from;
   if (from < 0 || to < from) return null;
-  const bounds = Number(mode) === 1 ? SOLO_BOUNDS : TEAM_BOUNDS;
+  const bounds = LIMITS.starts(rowsOf(mode));
   return { lo: m[1] === "≤" ? 0 : bounds[from], hi: m[1] === "≥" || to + 1 >= bounds.length ? 9999 : bounds[to + 1] - 1 };
 }
 

@@ -1,0 +1,345 @@
+# The eight pages of the inspector, the rest of the library, the picture, the music, the film. See montage_desk.txt
+wait 0.3
+click replay.0
+rest
+click view.strip@0.3,0.5
+key enter
+expect ui.scenes 1
+# ---- World: every world, every number of it
+click tab.0
+sweep 0 world-real
+click pick.world
+click pick.world.3
+expect scenes.0.look.world 3
+sweep 0 world-room
+click world.ahead
+expect scenes.0.look.ahead true
+click world.floor
+click world.walls
+click world.roof
+expect scenes.0.look.floor false
+expect scenes.0.look.walls false
+expect scenes.0.look.roof false
+keep scenes.0.front
+click world.here
+moved scenes.0.front
+click pick.world
+click pick.world.2
+sweep 0 world-hole
+click pick.world
+click pick.world.6
+sweep 0 world-sun
+click pick.world
+click pick.world.11
+keep scenes.0.look.picture
+click file.world
+click file.world.1
+moved scenes.0.look.picture
+click file.world.folder
+expect ui.opened Pictures
+click pick.world
+click pick.world.1
+# folds away and comes back
+there num.look.speed
+click world.way
+gone num.look.speed
+click world.way
+there num.look.speed
+# a number typed after a double click
+double fig.look.mix
+key ctrl+a
+type 0.42
+key enter
+expect scenes.0.look.mix 0.42
+# ---- Build: pieces from the page and from the library, list, place, repeat
+click tab.1
+click build.more
+click build.add.2
+expect scenes.0.things.0.kind 2
+click build.more
+click build.add.cubes
+expect scenes.0.things.6.kind 0
+click shelf.4
+click piece.3
+expect scenes.0.things.7.kind 3
+click piece.mirrors
+expect scenes.0.things.11.kind 1
+drag piece.4 scene.0
+expect scenes.0.things.12.kind 4
+click piece.row.0
+expect ui.thing 0
+sweep 0 build
+click num.copies@0.2,0.5
+moved scenes.0.things.0.copies
+sweep 0 build-again
+click piece.row.0.eye
+expect scenes.0.things.0.hidden true
+click pick.shape
+click pick.shape.1
+expect scenes.0.things.0.kind 1
+click pick.stuff
+click pick.stuff.4
+expect scenes.0.things.0.stuff 4
+click piece.ball
+expect scenes.0.things.0.x -210
+click piece.copy
+expect ui.thing 13
+click piece.row.13.away
+click piece.row.2
+click key.thing2.x
+key ctrl+z
+click piece.row.1
+click key.thing1.x
+expect scenes.0.tracks.0.path thing1.x
+click piece.row.0.away
+expect scenes.0.tracks.0.path thing0.x
+# ---- Car
+click tab.2
+click pick.star
+click pick.star.2
+expect scenes.0.star Ripple
+click car.all
+expect scenes.0.look.allCars false
+click pick.garage
+click pick.garage.0
+click car.dye
+expect scenes.0.dye true
+keep scenes.0.dye1
+click col.dye1
+click col.dye1.pick@0.45,0.34
+moved scenes.0.dye1
+key escape
+there col.dye2
+click pick.skin
+click pick.skin.4
+expect scenes.0.look.skin 4
+sweep 0 car
+click pick.skin
+click pick.skin.9
+there file.skin
+# ---- Ball
+click tab.3
+click pick.ball
+click pick.ball.2
+expect scenes.0.look.ballSkin 2
+sweep 0 ball
+# ---- Text
+click tab.4
+click text.add
+expect scenes.0.layers.0.text PEAK
+double text.words
+key ctrl+a
+type Gold
+expect scenes.0.layers.0.text Gold
+key escape
+expect ui.closed false
+double text.words
+key ctrl+a
+type Gold
+key enter
+expect scenes.0.layers.0.text Gold
+click pick.font
+click pick.font.2
+expect scenes.0.layers.0.font Bahnschrift
+click pick.place
+click pick.place.1
+expect scenes.0.layers.0.place 1
+click pick.anchor
+click pick.anchor.1
+expect scenes.0.layers.0.anchor 1
+click pick.anim
+click pick.anim.3
+expect scenes.0.layers.0.anim 3
+sweep 0 text
+double fig.when.from
+key ctrl+a
+type 0.25
+key enter
+expect scenes.0.layers.0.from 0.25
+click text.image
+expect scenes.0.layers.1.kind 1
+there file.layer
+click shelf.3
+# (its picture moves under the mouse, and rests again when that is gone)
+go word.behind
+wait 0.5
+go view.strip@0.5,0.5
+wait 0.3
+expect ui.cardMoved -1
+click word.behind
+expect scenes.0.layers.2.place 0
+drag word.beat scene.0@0.5,0.5
+expect scenes.0.layers.3.anim 4
+click text.row.1.away
+expect scenes.0.layers.2.anim 4
+# on the timeline: dragged, pulled, deleted alone
+drag words.0.2@0.5,0.5 words.0.2@0.1,0.5
+keep scenes.0.layers.2.to
+drag words.0.2@0.99,0.5 words.0.2@0.6,0.5
+moved scenes.0.layers.2.to
+keep scenes.0.layers.2.from
+drag words.0.2@0.01,0.5 words.0.2@0.3,0.5
+moved scenes.0.layers.2.from
+key delete
+expect ui.scenes 1
+expect scenes.0.layers.2 null
+# on the picture: moved and made bigger
+click words.0.1@0.5,0.5
+rest
+wait 0.2
+there view.word
+keep scenes.0.layers.1.x
+keep scenes.0.layers.1.size
+drag view.word view.picture@0.3,0.3
+moved scenes.0.layers.1.x
+drag view.corner view.picture@0.9,0.9
+moved scenes.0.layers.1.size
+# ---- Camera
+click tab.5
+click pick.camera
+click pick.camera.2
+expect scenes.0.cam.mode 2
+sweep 0 camera
+click pick.camera
+click pick.camera.3
+click cam.point
+expect scenes.0.cam.keys.0.fov 90
+keep scenes.0.cam.keys.0.fov
+click cam.key.0.fov@0.9,0.5
+moved scenes.0.cam.keys.0.fov
+click cam.key.0.away
+expect scenes.0.cam.keys.0 null
+click pick.camera
+click pick.camera.0
+expect scenes.0.cam.mode 0
+# ---- Picture
+click tab.7
+sweep 0 picture
+# a right click: as it was in the beginning
+keep scenes.0.look.grain
+click num.look.grain@0.7,0.5
+moved scenes.0.look.grain
+right num.look.grain
+expect scenes.0.look.grain 0
+# ---- points: set, dragged, its way, deleted
+click num.look.grain@0.3,0.5
+click time.ruler@0.001,0.7
+click key.look.grain
+there point.0
+expect scenes.0.tracks.1.points.0.0 0
+click time.ruler@0.08,0.7
+click num.look.grain@0.9,0.5
+expect scenes.0.tracks.1.path look.grain
+there scene.0
+right point.0
+click point.way.2
+expect scenes.0.tracks.1.points.0.4 2
+drag point.0 scene.0@0.3,0.97
+moved scenes.0.tracks.1.points.0.0
+# ---- music: chosen, heard, its start and volume, the cuts on its beats, dragged
+click shelf.2
+click shelf.folder
+expect ui.opened Music
+click song.0.hear
+click song.0.hear
+click song.0
+rest
+there time.music
+keep musicVolume
+click music.volume.s@0.4,0.5
+moved musicVolume
+keep musicVolume
+click time.volume@0.9,0.5
+moved musicVolume
+click music.from.s@0.2,0.5
+moved musicFrom
+keep musicFrom
+drag time.music@0.5,0.5 time.music@0.45,0.5
+moved musicFrom
+keep scenes.0.speed0
+click music.beats
+moved scenes.0.speed0
+click song.-1
+expect music 
+drag song.0 time.lane.music
+rest
+there time.music
+# ---- how the film is made, and that it is made
+click top.format
+click how.shape.1
+expect tall false
+expect height 1080
+click how.size.3
+expect height 2160
+click how.fps.2
+expect fps 120
+click how.shape.0
+expect height 1920
+click how.size.0
+expect height 1280
+click how.fps.0
+expect fps 30
+key escape
+click top.film
+expect ui.want true
+making 0.4
+there top.film
+click scene.0
+key s
+click top.undo
+expect ui.scenes 1
+making -1
+# ---- projects: a name of its own, a new one, the old one again
+double top.name
+key ctrl+a
+type Zwei
+key enter
+expect name Zwei
+exists Projects/Zwei.json
+click top.open
+click top.new
+expect ui.scenes 0
+expect name Montage 2
+click top.open
+click top.project.Zwei
+rest
+expect ui.scenes 1
+expect name Zwei
+expect ui.onFilm true
+# ---- a replay out of its list right into the film
+click top.open
+click top.new
+click shelf.1
+drag replay.0 time.lane.film
+rest
+wait 0.2
+expect ui.scenes 1
+right scene.0
+click menu.replay
+rest
+expect ui.onFilm false
+moved ui.in
+right replay.0
+click replay.menu.add
+rest
+wait 0.2
+expect ui.scenes 2
+# the name of another project: that one is never written over
+double top.name
+key ctrl+a
+type Zwei
+key enter
+expect name Zwei 2
+double top.name
+key ctrl+a
+type Montage 2
+key enter
+expect name Montage 2
+# ---- Escape closes nothing but what is open; the button does
+key escape
+key escape
+expect ui.closed false
+click top.films
+expect ui.opened Films
+click top.close
+expect ui.closed true

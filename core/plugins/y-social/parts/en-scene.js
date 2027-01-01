@@ -4,7 +4,7 @@
  * English parts, the scene: posts that are not about the user, so the feed is the scene and not only the user.
  * Same rules as en.js. Slots: {myteam} the author's team, {opp} the team they played (or play next), {score} that
  * series (winner first), {other} the @handle of another pro, {otherteam} that pro's team, {club} / {oldclub} a
- * player's new / old club, {event} an event, {rank} a ladder place ("top 10"), {mode} 1v1/2v2/3v3, {city}.
+ * player's new / old club, {region} EU, NA ..., {event} an event, {rank} a ladder place ("top 10"), {mode} 1v1/2v2/3v3, {city}.
  * Marks: "[close]" / "[rout]" the margin of the series, "[upset]" the weaker side won.
  * Voices: pros (scene_*), clubs (org_*), media accounts (media_*), fans (fan_*).
  * Same situations, tones, order and marks in de-scene.js ("Translate post" gives the same post).
@@ -247,6 +247,32 @@ module.exports = {
       salty: {
         core: ["{other} to {club}. didn't see that coming", "found out about {other} leaving on Y. cool", "{other} left {oldclub} mid season. ok then"],
         detail: ["whatever.", "good luck i guess."],
+      },
+    },
+
+    // a club signed somebody who had none
+    org_signing: {
+      plain: true,
+      detail: ["Let's go.", "Make some noise."],
+      warm: {
+        core: ["Welcome to {myteam}, {other}!", "{other} joins {myteam}. Welcome!", "New name on our roster: {other}. Welcome to {myteam}", "It's official: {other} plays for {myteam} now. Welcome!"],
+        detail: ["Great to have you.", "Say hi."],
+      },
+    },
+
+    // the insider of the scene: a free agent has a club ({region}: played cups there without one)
+    media_free_signing: {
+      plain: true,
+      neutral: {
+        core: ["Free agent no more: {other} signs with {club}", "{other} was a free agent. Now it's {club}", "{club} sign free agent {other}", "From free agent to {club}: {other} has signed"],
+        detail: ["Official.", "Done deal."],
+      },
+    },
+    media_free_cups: {
+      plain: true,
+      neutral: {
+        core: ["After playing {region} cups as a free agent, {other} signs with {club}", "{region} cups as a free agent, now a contract: {other} joins {club}", "{other} played {region} cups as a free agent. Now {club} have signed", "From {region} cups as a free agent to {club}: {other} has signed"],
+        detail: ["Official.", "Done deal."],
       },
     },
 

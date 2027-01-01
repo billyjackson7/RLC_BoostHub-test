@@ -268,6 +268,13 @@ void RLCareerCore::startKickoffHold(bool late) {
 		notice_.until = now + static_cast<int64_t>(kh_.timeoutS) * 1000;
 	}
 	showNoticeWindow();
+	{  // the core may want to say why it waits (a technical pause at a LAN)
+		Json p = Json::object();
+		p.set("ev", "kickoff-held");
+		p.set("match", kh_.match);
+		p.set("timeout", static_cast<double>(kh_.timeoutS));
+		box_.sendEvent("kickoff-held", p);
+	}
 	logLine("kickoff: holding the first kickoff of match " + std::to_string(kh_.match) + (late ? " (late: in play, no countdown seen)" : " (countdown)") +
 	        ", until a key or button in the game, at most " + std::to_string(kh_.timeoutS) + " s");
 }

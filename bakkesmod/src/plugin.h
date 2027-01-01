@@ -47,6 +47,7 @@
 #include "owner.h"
 #include "notices.h"
 #include "keys.h"
+#include "menukeys.h"
 #include "board.h"
 #include "match_length.h"
 #include "crowd.h"
@@ -64,9 +65,13 @@
 #include "coop.h"
 #include "photos.h"
 #include "anthem.h"
+#include "goalfx.h"
+#include "goalfx_look.h"
+#include "mech_draw.h"
 #include "itemshow.h"
 #include "moves.h"
 #include "leave.h"
+#include "party.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -102,7 +107,8 @@ public:
 	bool ShouldBlockInput() override;
 	void forwardMenuKeys();  // F2/F6 & co. while the editor holds the keys (render thread)
 	// a notice alone (forfeit) takes no mouse; without this the game holds the mouse in the middle of the screen
-	bool IsActiveOverlay() override { return ed_.open || igOn_; }
+	bool IsActiveOverlay() override { return menukeys::overlay(ed_.open, igOn_, !ed_.open && igOn_ && ingameKeepsEscape()); }
+	bool ingameKeepsEscape();  // render thread: Escape is down, and BakkesMod must not close our window with it
 	void OnOpen() override;
 	void OnClose() override;
 
@@ -161,9 +167,6 @@ private:
 	void showroomTick();                         // every frame while it is on
 	void writeCameraCache();                     // after the game's camera update: our view where the renderer reads it
 	stage::V3 stageTarget() const;  // the point the camera looks at
-	float stageLift() const;
-	float stiffWheels(CarWrapper& car, bool loose);  // game thread
-	std::map<uintptr_t, float> wheelTravel_;         // game thread: a wheel's own spring travel, before the scene took it away
 	void setShowroom(bool on);
 	void toggleShowroom();                       // the editor's Showroom button (any thread, under mx_)
 	void setShowroomWanted(bool on);             // console / core: on or off, and stays so while the editor is open
@@ -344,6 +347,9 @@ private:
 	wraps::Ref animRef(const wraps::Ref& ref, bool mine);
 	void animCost(int64_t now);               // what they cost this PC, every few seconds
 	anim::Budget animBudget_;
+	int animGoals_ = -1, animBefore_ = -1;    // the player's goals, as the hub says and as they were before this match
+	void handleLiveNumbers(const Json& c);
+	void animLive(CarWrapper& car, float* live);
 	int64_t animCostAt_ = 0;
 	uint32_t animSeen_ = 0;
 	double animSpent_ = 0;
@@ -386,6 +392,7 @@ private:
 		std::string pkg;     // the name the hub keeps its picture under
 		int64_t askedAt = 0;
 		int tries = 0;
+		int round = 0;       // so often it came back empty
 	};
 	std::deque<PicJob> picQueue_, picBatch_;   // waiting, and asked of the game
 	std::vector<std::string> picMade_, picNone_;
@@ -474,6 +481,11 @@ private:
     int64_t gmHideAt_ = 0, gmSideAt_ = 0;
     ImFont* gmDesignFonts_[4] = {};
     bool gmDesignQueued_ = false;
+    int64_t gmPostSince_ = 0;                  // the ranked end screen in Rocket League's look: its progress began (render thread)
+    std::string gmPostId_;
+    float nmBar_ = 0.f, nmFound_ = 0.f;        // the queue bar slides in, and turns from blue to amber
+    bool nmCancel_ = false;                    // "Cancel search" was asked for (under mx_)
+    bool nmCancelKey_ = false;
     gamemenu::Snap gmSnap_;                    // under mx_ (filled on the game thread)
 	std::vector<gamemenu::Mark> gmMarks_;      // game thread: this match's shots, goals, saves
 	uintptr_t gmMarksServer_ = 0;              // game thread: the match they belong to
@@ -680,6 +692,13 @@ private:
 	std::map<std::string, std::shared_ptr<ImageWrapper>> streamPics_;  // render thread
 	// the bots leave a decided ranked match (leave_game.cpp, game thread)
 	void handleLeave(const Json& c);
+	// who queued together: the game's party emblem on the scoreboard (party_game.cpp, game thread)
+	void handleParty(const Json& c);
+	void partyTick(int64_t now);
+	std::vector<party::Group> party_;
+	std::unordered_map<uint64_t, int> partyTries_;
+	int partyMatch_ = 0;
+	int64_t partyAt_ = 0, partySeen_ = 0;
 	void leaveTick(int64_t now);
 	leave::Want leave_;
 	std::vector<leave::Go> leaveGo_;
@@ -718,11 +737,10 @@ private:
 	bool ingameCurtain(int64_t now);          // a match of the hub is loading: our page stays over it
 	void hubMatchCard(bool hide);             // the hub's own card over a loading match (rlcareer_match_card)
 	void ingameInput();                       // render thread
-	int32_t igEscape_ = -1;                    // the name of the Escape key in the game
 	void ingameTakeKey(void* params);         // game thread, before the game sees a key
 	void rlInterface(bool shown);             // Rocket League's own menus and HUD
 	ingame::View igView_;
-	depth::Mask igMask_;                      // render thread: what stands in front of the platform
+	depth::Mask igMask_;                      // render thread: the arena's depth, for the showroom's platform and the goal explosion
 	std::atomic<bool> igWant_{false};         // the core wants the hub in the game
 	std::atomic<int64_t> igRumbleTill_{0};    // the Xbox controller shakes until then
 	std::atomic<int> igRumblePad_{0};         // the one that is read
@@ -781,8 +799,9 @@ private:
 	int64_t showAsked_ = 0, showWorn_ = 0, showAt_ = 0;  // asked for, on the car, and going on
 	int64_t showCut_ = 0;                     // the car came back from a run: the blink over that
 	int showRound_ = -1;
+	bool igMeasure_ = false;                  // the scene stands so that the width can be measured; else the last one counts
 	float igWide_ = 1.f;                      // the screen really shows this much of the angle asked for (measured)
-	std::atomic<uint32_t> igGlow_{0x59c8ff}, igInk_{0x0a1236};  // the render thread's colours
+	std::atomic<uint32_t> igInk_{0x0a1236};   // the render thread's colour
 	std::atomic<float> igTint_{0.3f};
 	void ingameCommand(const Json& c, int64_t now);
 	void ingameCommands(int64_t now);         // game thread: what the menu asked of the scene
@@ -790,7 +809,9 @@ private:
 	float camYawNow() const;
 	std::atomic<float> igCarZ_{0.f};
 	std::atomic<bool> igGround_{false};
-	int64_t igSceneAt_ = 0;
+	std::atomic<int64_t> igSceneAt_{0};
+	float igRestZ_ = 17.f;                    // how high the car's middle is when it stands still on its wheels
+	std::atomic<int> igCover_{3};             // pictures our own ground still covers after the scene is there
 	bool igSlowSaid_ = false;
 	std::string igMap_;
 	int64_t igOpenAt_ = 0, igStatsAt_ = 0, igSizeAt_ = 0;
@@ -808,6 +829,14 @@ private:
 	int64_t igShownAt_ = 0;
 	float igMx_ = -1.f, igMy_ = -1.f;
 	bool igMouse_[3] = {}, igKeys_[256] = {}, igPadHeld_ = false;
+	menukeys::Esc igEsc_;             // render thread
+	std::atomic<bool> igEscLate_{false};  // Escape came between our look at it and BakkesMod's
+	menukeys::Source igSource_;       // render thread
+	menukeys::Typing igTyping_;       // render thread
+	std::atomic<uint32_t> igGame_{0}, igGameNew_{0};  // the controller as Rocket League hears it: what is down, what went down since the last look
+	bool igTold_ = true;                              // the devices are due for the hub's log
+	uint32_t igGameSaid_ = 0, igGameLost_ = 0;
+	int igCharsGot_ = 0, igKeysGot_ = 0, igCharsMade_ = 0;  // for the log of the hub
 	int igPadMode_ = -1;  // what the hub was told last (ingameInput), -1: nothing yet
 	unsigned long igPadPacket_ = 0;
 	int igSize_ = 0;
@@ -944,6 +973,59 @@ private:
 		int64_t toastAt = 0;
 	} tr_;
 
+	// ------------------------------------------------------------ mech_game.cpp: mechanics training, half flip to flip reset (mech.h)
+	void mechLoad();                          // onLoad: the progress, the console command
+	void handleMechanics(const Json& c);      // the core's "mechanics" command (game thread)
+	void mechStart(int lesson);
+	void mechStop(const char* why);
+	void mechSave();
+	void mechFrame(int64_t now);              // each picture (game thread)
+	void mechInput(CarWrapper& car, ControllerInput* in);  // each step of the physics
+	void mechPlace(CarWrapper& car);
+	void mechBall(bool place);
+	bool mechGhostNow(mech::V3* at, mech::V3* f, mech::V3* u, mech::V3* vel);  // where the perfect run is in the world
+	void mechGhostCar(int64_t now);           // a real car for it: comes, goes
+	void mechGhostHold();                     // and stays on its way
+	void mechGhostAway();
+	void mechPace(float pace);                // 0: the world stands still
+	mech::In mechHands();                     // what the player holds
+	mech::In mechRobotHands();
+	void mechBinds();
+	bool mechKey(void* params);               // the game's key input; true: it was ours
+	void mechShow(CarWrapper& car, const mech::In& mine, int64_t now);
+	void mechCanvas(CanvasWrapper canvas);    // the perfect car's place on the screen
+	void renderMech();                        // render thread, under mx_
+	mech::Trainer mech_;                      // game thread
+	std::atomic<bool> mechOn_{false};
+	int mechWant_ = -1;                       // a lesson that waits for free play
+	int64_t mechWantAt_ = 0, mechWindowAt_ = 0, mechRobotAt_ = 0;
+	bool mechBack_ = false, mechOpened_ = false, mechHeld_ = false, mechHit_ = false, mechLog_ = false, mechPadUsed_ = true;
+	int mechRobot_ = 0, mechSteps_ = 0, mechTwice_ = 0;
+	mech::Step mechRobotStep_ = mech::Go;
+	uintptr_t mechCar_ = 0;
+	std::atomic<uintptr_t> mechGhost_{0};     // the perfect run's car (a bot of ours)
+	int mechGhostTries_ = 0;
+	bool mechGhostHid_ = false;
+	int mechGhostTint_ = 0;
+	int64_t mechGhostTintAt_ = 0;
+	std::vector<std::string> mechReset_, mechBlocked_;  // keys of the game: its reset, its free play shots
+	int64_t mechGhostAt_ = 0;
+	float mechPhys_ = -1.f, mechPaceIs_ = 1.f;
+	mech::In mechOut_;                        // what went into the car last
+	std::string mechPad_[4], mechKb_[4];      // the keys of menu, restart, demo, speed; "" the cross, the arrows
+	std::string mechBind_[2][5];              // jump, air roll, boost, throttle, brake: on the controller, on the keyboard
+	struct MechKey {
+		int id;
+		bool menu;
+		mech::Key key;
+	};
+	std::vector<MechKey> mechKeyIds_;
+	mech::View mechView_;                     // under mx_
+	mech::Anim mechAnim_;                     // render thread
+	mech::Fonts mechFonts_;
+	bool mechFontsAsked_ = false;
+	int mechFontPx_ = 0;
+
 	// ------------------------------------------------------------ botchat_game.cpp: bots' lines in the game's own chat
 	void handleBotChat(const Json& c);        // the relay's "bot-chat" command (game thread)
 	std::set<std::string> botChatMissed_;     // names not found in the match, said once (game thread)
@@ -1019,6 +1101,46 @@ private:
 	std::string songSaid_;
 	uintptr_t songScorer_ = 0;                // who scored, as the game's sound manager was just told
 	int64_t songAt_ = 0;                      // since when it plays, 0: it does not
+
+	// ------------------------------------------------------------ goalfx_game.cpp: BoostHub's own goal explosion
+	void goalFxLoad();                        // from onLoad()
+	void goalFxUnload();
+	void handleGoalFx(const Json& c);         // the core's "goal-fx" command: { on, pick, look, show, test, aim, shoot }
+	void goalFxPick(const std::string& kind, bool once);
+	void goalFxDemo();                        // the bomb: who stands in the goal
+	bool goalFxHere() const;
+	bool goalFxOn();
+	void goalFxReady();
+	void goalFxStart(goalfx::V3 ball, const char* why);
+	void goalFxQuiet(ActorWrapper ball);      // the game's own explosion of this goal
+	void goalFxCanvas();                      // game thread, every frame
+	void renderGoalFx();                      // render thread, under mx_
+	void goalFxTick(int64_t now);             // from tick(): our window has to be open for it
+	void goalFxLook(int64_t now);             // the button in the hub's own window
+	void goalFxSee(const std::string& kind, bool once);  // our menu looks at one: it goes off behind it
+	void goalFxSeeTick(int64_t now);          // game thread, every frame
+	std::atomic<bool> fxHolds_{false};        // the thread that draws still has its pictures
+	int fxOpens_ = 0;
+	int64_t fxOpenAt_ = 0, fxPlaceAt_ = 0;
+	int fxShowNo_ = 0, fxRank_ = 0;           // which show: 0 BoostHub's own, else a ranked season's and the rank
+	std::string fxBack_;                      // the one that is worn, while another is only looked at
+	bool fxHit_ = false;                      // the bomb went off
+	std::future<std::shared_ptr<const goalfx::Program>> fxMaking_;
+	int fxMakingKey_ = 0;                     // season * 8 + rank
+	std::map<int, std::shared_ptr<const goalfx::Program>> fxMade_;  // every one that was looked at (game thread)
+	goalfx::Look fxSee_;                      // what our menu looks at (game thread)
+	std::atomic<bool> fxBehind_{false};       // its explosion is drawn behind the menu, with the arena's depth for itself
+	std::shared_ptr<const goalfx::Program> fxProgram_;
+	std::shared_ptr<const goalfx::Letters> fxLetters_;
+	goalfx::V3 fxAt_;
+	goalfx::Camera fxCam_;
+	goalfx::Place fxPlace_;
+	float fxSeed_ = 0.f;
+	int64_t fxSince_ = 0;                     // 0: no show
+	bool fxLight_ = false;                    // for slow graphics cards (rlcc_goalfx_light)
+	int fxLook_ = 0;                          // the hub's own window wants to see it: 1 asked, 2 it runs
+	int64_t fxLookAt_ = 0;
+	bool fxPlaced_ = false, fxMine_ = false, fxNear_ = false, fxShow_ = false;
 
 	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)
 	void handleHoldKickoff(const Json& c);

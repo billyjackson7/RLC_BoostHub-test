@@ -233,6 +233,18 @@ function invitations(state, data) {
   return { invites, lcq };
 }
 
+/**
+ * Who is in Riyadh for it, and when: { from, to, region, teams } or null. A career without an EWC of its own (a player's) gets
+ * the same days and the same guests worked out, nothing is written down.
+ */
+function travel(state, data) {
+  const d = data && data.season === state.season ? data : plan(state, { ...newData(), imported: true }, {});
+  const ev = eventOf(d, "ewc");
+  if (!ev || ev.stage === "skipped" || ev.stage === "done") return null;
+  const teams = ev.field && ev.field.length ? ev.field : (d.invites || invitations(state, d)).invites.map((x) => x.teamId);
+  return { from: ev.startDate, to: ev.endDate, region: "mena", teams: teams.slice() };
+}
+
 /** seed a field by RLCS points (then level) */
 function seeded(state, ids) {
   return ids.slice().sort((a, b) => {
@@ -556,6 +568,7 @@ function boardRow(state, data, fxName) {
 
 module.exports = {
   TEXT,
+  travel,
   PRIZES,
   LCQ_PRIZES,
   POOL,

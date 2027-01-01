@@ -48,7 +48,8 @@ function readText(v) {
 }
 /** the code or word in a longer text (a message somebody copied whole); "" when there is none */
 function inText(v) {
-  const m = /\b(?:BHD(?:[\s-]*[A-Z0-9]{4}){5}|BHR(?:[\s-]*[A-Z0-9]{4}){7})\b/i.exec(String(v || "").slice(0, 2000));
+  // a decal or drop, the recovery word, a friend's code (coop/code.js), a code for a version (boot/access.js)
+  const m = /\b(?:BHD(?:[\s-]*[A-Z0-9]{4}){5}|BHR(?:[\s-]*[A-Z0-9]{4}){7}|BH-A[A-Z2-7]{3}(?:-[A-Z2-7]{4}){6}-[A-Z2-7]|BH-[A-Z0-9]{1,6}(?:-[A-Z0-9]{4}){4})\b/i.exec(String(v || "").slice(0, 2000));
   return m ? m[0] : "";
 }
 /** what the server keeps of a code */

@@ -161,7 +161,8 @@ module.exports = function activate(ctx) {
     const user = userOf(state);
     const uid = user ? user.id : null;
     const list = (state.fixtures || [])
-      .filter((/** @type {any} */ f) => f && f.played && f.id != null && M.isDate(f.date) && f.date >= d.floor && !(f.id in d.seen))
+      // (a match of its own, 6Mans or ranked or a scrim, says itself what it cost: some of them stay in the save for a moment)
+      .filter((/** @type {any} */ f) => f && f.played && !f.kickoff && f.id != null && M.isDate(f.date) && f.date >= d.floor && !(f.id in d.seen))
       .sort((/** @type {any} */ a, /** @type {any} */ b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id));
     for (const f of list) {
       const ls = M.lineupsOf(f);
@@ -198,6 +199,15 @@ module.exports = function activate(ctx) {
       for (const [id, c] of change) ctx.career.nudge(who.get(id), c.ch, c.why);
       if (won != null && uid != null && ls[/** @type {"home"|"away"} */ (side)].has(uid)) chemistryAfter(state, d, f, ls, ls[/** @type {"home"|"away"} */ (side)], user, won);
     }
+  }
+
+  /** matches outside the calendar that were really played (drops/played.js); the others bring their load themselves */
+  const BESIDE = { rlcSixMans: "6Mans", rlcRoadCup: "a cup on the road", rlcTrial: "a try-out", rlcShow: "a showmatch", rlcFestival: "a festival" };
+  function beside(/** @type {any} */ state, /** @type {number} */ games, /** @type {string | undefined} */ why) {
+    const user = why && state && ctx.game.runsFor(state) ? userOf(state) : null;
+    if (!user) return;
+    const n = Math.min(games * M.RULES.perBeside, M.RULES.besideMost - ctx.career.condition(user).fatigue);
+    if (n > 0) ctx.career.nudge(user, { fatigue: n }, why);
   }
 
   /** relations between the user and each mate who played the series with him */
@@ -449,6 +459,13 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:day-advanced", guard("day advanced", ({ state }) => tick(state, true)));
   ctx.events.on("game:match-finished", guard("match finished", ({ state, ok }) => ok !== false && tick(state, false)));
 
+  ctx.events.on("match:played", guard("a match of its own", (x) => {
+    const f = x && x.fixture;
+    const mark = f && Object.keys(BESIDE).find((k) => f[k]);
+    if (mark) beside(x.state, (f.games || []).length, /** @type {Record<string, string>} */ (BESIDE)[mark]);
+  }));
+  ctx.events.on("ranked-tournament:over", guard("a ranked tournament", (x) => x && Array.isArray(x.real) && beside(x.state, x.real.length, "a ranked tournament")));
+
   // ------------------------------------------------------------------ effects (all through ctx.career.modify)
 
   const active = (/** @type {any} */ state) => !!state && setting("effects", state) !== false && store.has(state);
@@ -592,6 +609,8 @@ module.exports = function activate(ctx) {
       if (view.matchSoon && user.teamId != null && user.teamId >= 0) ctx.career.relate(`coach:${user.teamId}`, user.id, -8, "short holiday right before a match");
       ctx.career.remember({ type: "condition:holiday", text: `${user.name} takes a short holiday`, players: [user.id], teams: [user.teamId], data: { days: h.days, matchSoon: view.matchSoon } });
     }
+    // the Road to Pro has an energy of its own: it rests too
+    if (key === "rest" || key === "holiday") ctx.events.emit("player-condition:rest", { state, key });
     sample(d, today, ctx.career.condition(user));
     thresholds(state, d);
     try {
@@ -732,6 +751,14 @@ module.exports = function activate(ctx) {
     const ids = p && Array.isArray(p.ids) ? p.ids : null;
     for (const a of store.get(state).alerts) if (!ids || ids.includes(a.id)) a.seen = true;
     return true;
+  });
+
+  ctx.services.provide("player-condition", {
+    /** a day on which training brings the user nothing: "rest" | "holiday" | null (the training modifier above says the same) */
+    rest: (/** @type {any} */ state) => {
+      const user = active(state) ? userOf(state) : null;
+      return user && ours(user, state) ? restOn(store.get(state), state.currentDate) : null;
+    },
   });
 
   // for tests and other code in this plugin

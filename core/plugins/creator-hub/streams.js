@@ -17,6 +17,7 @@
  */
 
 const T = require("./texts");
+const LT = require("./life-texts");
 
 const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 
@@ -477,6 +478,47 @@ function chatFor(o, rand) {
   return lines;
 }
 
+const FLOW_SAD = new Set(["goalAgainst", "theyLevel", "bigDeficit", "otLoser", "loss", "seriesLoss", "rankDown", "lossStreak"]);
+/** the same words come back after this many others, as in any big chat */
+const FLOW_REST = 45;
+/**
+ * The crowd of a chat that flies by (speed.js, 4 and 5): short words, emotes and spam to what just happened, all of them
+ * from the texts that are here already. They do not go into the stream's `used` set, so the chat's own lines stay new.
+ * @param {{ n: number, trigger?: string, vars?: any, match?: { my: number, their: number, ot?: boolean, vars?: any } | null, viewers: number, lang: string, name: string, cast?: any[], emotes?: boolean, waves?: boolean, only?: boolean, said: Set<string> }} o
+ *   trigger: what just happened, or none; only: emotes only; said: kept by the caller
+ */
+function flow(o, rand) {
+  const hot = o.trigger && T.CHAT[o.trigger] && EMOTES[o.trigger] ? o.trigger : o.match && o.match.ot ? "overtime" : "";
+  const emotes = EMOTES[hot || "idle"];
+  const one = (list) => list[Math.floor(rand() * list.length) % list.length];
+  const cast = (Array.isArray(o.cast) ? o.cast : []).filter((c) => c.role !== "mod");
+  const m = o.match;
+  const words = () => {
+    while (o.said.size > FLOW_REST) o.said.delete(o.said.values().next().value);
+    const r = rand();
+    if (hot && r < 0.7) return T.pick(T.CHAT, hot, o.lang, rand, { vars: { name: o.name, ...o.vars }, used: o.said });
+    if (m && r < 0.85) return T.pick(LT.MATCH, m.my > m.their ? "lead" : m.my < m.their ? "behind" : "level", o.lang, rand, { vars: { name: o.name, ...m.vars, score: `${m.my}:${m.their}` }, used: o.said });
+    return T.pick(T.CHAT, "idle", o.lang, rand, { vars: { name: o.name }, used: o.said });
+  };
+  const out = [];
+  let last = "";
+  for (let i = 0; i < o.n; i++) {
+    const who = speaker({ viewers: o.viewers, cast }, "idle", rand, last);
+    last = who.name;
+    const r = rand();
+    let kind = "chat";
+    let text = "";
+    if (o.emotes !== false && (o.only || r < 0.28)) ((kind = "emote"), (text = Array(1 + Math.floor(rand() * 3)).fill(one(emotes)).join(" ")));
+    else if (hot && o.waves !== false && r < 0.7) ((kind = "wave"), (text = T.waveToken(hot === "overtime" ? "ot" : FLOW_SAD.has(hot) ? "sad" : "hype", o.lang, rand, o.name)));
+    else {
+      text = words();
+      if (text && o.emotes !== false && rand() < 0.2) text = `${text} ${one(emotes)}`;
+    }
+    if (text) out.push({ name: who.name, text, kind, badges: who.badges.slice(), flow: true });
+  }
+  return out;
+}
+
 /** how often pros and creators drop by (the "chatVisitors" setting) */
 const VISIT_LEVEL = { off: 0, rare: 0.4, normal: 1, often: 2.5 };
 /**
@@ -593,6 +635,8 @@ module.exports = {
   regulars,
   roleWeight,
   chatFor,
+  flow,
+  EMOTES,
   EMOTES,
   visitChance,
   visitorsMax,

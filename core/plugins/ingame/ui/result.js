@@ -76,6 +76,7 @@ module.exports = function activate(ctx) {
       r.placed && r.pos ? row(L("Weltweit", "Worldwide"), place(r.pos, r.posBefore, "")) : null,
       r.placed && r.peak ? row(L("Bestwert", "Peak"), R().peakShort(r.peak, r.peakRank)) : null,
       r.won && r.placed && r.reward && r.reward.wins && r.reward.reached == null ? row(L("Saison-Belohnung", "Season reward"), `${r.reward.wins} / ${r.reward.of}`) : null,
+      r.stream && r.stream.kind ? row(r.stream.kind === "cooked" ? L("Live zerlegt", "Cooked live") : L("Clip auf ihrem Stream", "Clip on their stream"), r.stream.name, "g-up") : null,
       e.followers ? row(L("Neue Follower", "New followers"), "+" + num(e.followers)) : null,
       e.fatigue ? row(e.over ? L("Müdigkeit (zu viel heute)", "Fatigue (too much today)") : L("Müdigkeit", "Fatigue"), "+" + e.fatigue) : null,
       r.won && r.nextBonus ? row(L("Bonus beim nächsten Sieg", "Bonus for the next win"), "+" + num(r.nextBonus)) : null,

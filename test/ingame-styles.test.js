@@ -79,3 +79,18 @@ test("the hub's own window: scroll bars in our look, not the white ones of Windo
   // Chromium drops ::-webkit-scrollbar (renderer/theme.js) wherever scrollbar-width is set to something else
   for (const f of ["plugins/tournaments/season-ui.js", "plugins/road-to-pro/styles.js", "plugins/coop/road-ui.js"]) assert.doesNotMatch(read(f), /scrollbar-width: *thin/, f);
 });
+
+test("styles of a plugin reach the screens that are drawn in the overlays' shadow root, and go with the plugin", () => {
+  // the search on the Ranked page is drawn there: without them four cards stood as high as three, under the bar
+  const code = require("fs").readFileSync(require("path").join(__dirname, "../core/plugins/ingame/ui/plugins.js"), "utf8");
+  const body = /style\(\/\*\* @type \{any\} \*\/ note\) \{([\s\S]*?)\n    \},/.exec(code.replace(/\r/g, ""));
+  assert.ok(body, "the place where a plugin's styles go");
+  const there = { page: [], over: [] };
+  const into = (list) => (el) => (list.push(el), () => list.splice(list.indexOf(el), 1));
+  const h = (_t, _a, css) => ({ css, remove() { there.page.splice(there.page.indexOf(this), 1); } });
+  const note = { owner: "x", def: ".a { }" };
+  new Function("note", "h", "document", "RLC", body[1])(note, h, { head: { append: (el) => there.page.push(el) } }, { shell: { overlays: { addStyle: into(there.over) } } });
+  assert.deepEqual([there.page.length, there.over], [1, [".a { }"]]);
+  note.off();
+  assert.deepEqual([there.page.length, there.over.length], [0, 0]);
+});

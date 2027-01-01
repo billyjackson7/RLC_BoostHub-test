@@ -2,8 +2,8 @@
 // textures the decals lie in, and draws every decal's picture for this moment right into its texture. So the bench
 // (tools/anim_bench.cpp) runs the same code beside the game, on every graphics card of a PC.
 //
-// The game's drawing is under way when this runs: whatever its context held before, it holds after (a state of our own
-// is swapped in and out again; command lists are not to be had, the game's device is made for one thread).
+// The game's drawing is under way when this runs: whatever its context held before, it holds after, kept and put back
+// piece by piece (goalfx_kept.h; command lists are not to be had, the game's device is made for one thread).
 #pragma once
 
 #include <cstdint>
@@ -46,6 +46,9 @@ struct Want {
 	std::shared_ptr<const Moves> moves;
 	bool draw = true;                    // false: nobody sees it now, it only waits
 	float soft = 0.f;                    // how big a point of the screen is on the nearest car that wears it, in car lengths
+	// what a design may ask about the car that wears it (boost-pass/art/ranked): all goals (below 0: not known), boost and
+	// speed 0..1, goals in this match
+	float live[4] = {-1.f, .62f, .35f, 0.f};
 };
 
 class Painter {
@@ -84,7 +87,6 @@ private:
 
 	ID3D11Device* dev_ = nullptr;
 	ID3D11DeviceContext* ctx_ = nullptr;
-	void *ctx1_ = nullptr, *state_ = nullptr;
 	void *vs_ = nullptr, *lin_ = nullptr, *rep_ = nullptr, *blend_ = nullptr, *raster_ = nullptr, *depth_ = nullptr, *box_ = nullptr, *boxV_ = nullptr;
 	struct Query {
 		void *span = nullptr, *from = nullptr, *to = nullptr;

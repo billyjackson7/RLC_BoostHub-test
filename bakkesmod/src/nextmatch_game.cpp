@@ -8,6 +8,7 @@
 
 #include "plugin.h"
 #include "notice_ui.h"
+#include "gamemenu_draw.h"
 #include "ui_kit.h"
 
 #include <algorithm>
@@ -65,6 +66,21 @@ void RLCareerCore::searchKeyNames() {
 }
 
 void RLCareerCore::nextMatchTick(int64_t now) {
+	{
+		// "Cancel search" of the bar: the hub stops the search and offers it again
+		bool stop = false;
+		{
+			Lock lk(mx_);
+			stop = nmCancel_;
+			nmCancel_ = false;
+		}
+		if (stop) {
+			Json p = Json::object();
+			p.set("action", "cancel");
+			box_.sendEvent("next-match", p);
+			logLine("next match: the user cancelled the search");
+		}
+	}
 	bool ask = false, back = false;
 	int mode = 0;
 	{
@@ -121,6 +137,24 @@ void RLCareerCore::renderNextMatch() {
 	const int64_t now = nowMs();
 	const bool de = lang_de();
 	const float alpha = std::min(1.f, (now - nmAt_) / 220.f);
+	// Rocket League's look: the search is a bar along the top edge, also in free play
+	if (nm_.rl && nm_.stage != nextmatch::Stage::Wait) {
+		if (nm_.stage == nextmatch::Stage::Offer) {
+			nmBar_ = nmFound_ = 0.f;
+			if (visible(gms_)) return;  // the end screen has the buttons
+		} else {
+			const ImGuiIO& io = ImGui::GetIO();
+			const bool found = nm_.stage == nextmatch::Stage::Found;
+			nmBar_ = std::min(1.f, nmBar_ + io.DeltaTime * 3.4f);
+			nmFound_ = std::clamp(nmFound_ + (found ? 4.f : -4.f) * std::min(io.DeltaTime, .1f), 0.f, 1.f);
+			const bool mouse = visible(gms_) && gamemenu::takesInput(gms_);
+			const bool over = gamemenu::drawQueueBar(ImGui::GetForegroundDrawList(), {nullptr, boardFont_[0] ? boardFont_[0] : fontBig_, fontBody_ ? fontBody_ : ImGui::GetFont(), fontSmall_, menuFont_[0] ? menuFont_[0] : fontBody_ ? fontBody_ : ImGui::GetFont(), nullptr},
+			                                         gmDesignFonts_[0], io.DisplaySize.x, io.DisplaySize.y, nmBar_, nmFound_, now, de, mouse ? "Esc" : "", mouse ? io.MousePos : ImVec2(-1, -1));
+			if (!found && mouse && ((over && ImGui::IsMouseClicked(0)) || ImGui::IsKeyPressed(ImGui::GetKeyIndex(ImGuiKey_Escape), false))) nmCancel_ = true;
+			// in free play the way back to the menu is still said (the notice below)
+			if (!igFree_) return;
+		}
+	}
 	NoticeBlock b(noticeStyle(), alpha);
 	b.title(nm_.title.empty() ? (de ? "RANKED" : "RANKED") : nm_.title, rgb(kGold), rgb(kBlue));
 	b.gap(4.f);

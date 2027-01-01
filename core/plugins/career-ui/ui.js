@@ -364,6 +364,7 @@ module.exports = function activate(ctx) {
   const pressAdvance = (/** @type {any} */ ev) => runDays("days", ev);
   // the same stop for the game's own "Advance", after it has drawn the new day
   let roadSeen = null;
+  let scrimSeen = null;
   try {
     ctx.hooks.after("hub:render", () => {
       const now = NE && NE.roadKey ? NE.roadKey(roadOf("roadMatchDay")) : null;
@@ -376,6 +377,14 @@ module.exports = function activate(ctx) {
         setTimeout(() => (ctx.game.render(), ui.refresh()), 0);
       }
       roadSeen = now;
+      const scrim = NE && NE.scrimKey ? NE.scrimKey(gameState()) : null;
+      if (!nextRun && typeof stop === "function" && ctx.game.has("autoAdvance") && NE.roadStops(ctx.game.get("autoAdvance") === true, scrimSeen, scrim)) {
+        scrimSeen = scrim;
+        stop();
+        advNote = nextNote("scrim", 0);
+        setTimeout(() => (ctx.game.render(), ui.refresh()), 0);
+      }
+      scrimSeen = scrim;
     });
   } catch (e) {
     ctx.log.warn("advance: no stop on cup days:", e);
@@ -449,6 +458,7 @@ module.exports = function activate(ctx) {
     switch (reason) {
       case "match": return t(L("Angehalten: dein nächstes Spiel.", "Stopped: your next match."));
       case "road-match": return t(L("Angehalten: Road-to-Pro Turnier-Spieltag.", "Stopped: Road to Pro tournament match day."));
+      case "scrim": return t(L("Angehalten: heute ist dein Scrim.", "Stopped: your scrim is today."));
       case "sim-failed": return t(L("Angehalten: dein Spiel liess sich nicht simulieren.", "Stopped: your match could not be simulated."));
       case "training": return t(L("Angehalten: Training steht an.", "Stopped: training is due.")) + (date ? " · " + date : "");
       case "decision": return t(L("Angehalten: das Spiel wartet auf eine Entscheidung.", "Stopped: the game is waiting for a decision."));
@@ -521,6 +531,7 @@ module.exports = function activate(ctx) {
         const known = new Set(ids());
         const prevDate = NE.marks(snap()).date;
         const prevRoad = NE.roadKey(roadOf("roadMatchDay"));
+        const prevScrim = NE.scrimKey(gameState());
         const old = gameState();
         const since = Date.now();
         await step();
@@ -549,6 +560,8 @@ module.exports = function activate(ctx) {
         if (!reason && curRoad && curRoad !== prevRoad && (mode === "both" || mode === "match")) {
           reason = "road-match";
         }
+        // an agreed scrim is a promise: every mode stops, ranked asks what to do
+        if (!reason && NE.scrimKey(S) && NE.scrimKey(S) !== prevScrim) reason = "scrim";
         // the setting says: simulate the match (the game's own series sim) and go on
         if (reason === "match" && NE.simsMatches && NE.simsMatches(mode) && !run.stop) {
           const ok = await simMyMatch(run);
@@ -945,7 +958,10 @@ module.exports = function activate(ctx) {
         let compBadge;
         if (roadMatch.logoSvg) {
           const logoEl = h("span", { style: { display: "inline-flex", width: "20px", height: "20px", flexShrink: "0", alignItems: "center", justifyContent: "center" } });
-          logoEl.innerHTML = roadMatch.logoSvg;
+          const real = roadMatch.logoFile ? assetUrl(roadMatch.logoFile) : "";
+          const draw = () => (logoEl.innerHTML = roadMatch.logoSvg);
+          if (real) logoEl.append(h("img", { src: real, alt: "", style: { width: "100%", height: "100%", objectFit: "contain" }, onerror: draw }));
+          else draw();
           compBadge = h(
             "span",
             { style: { display: "inline-flex", alignItems: "center", gap: "6px" } },
@@ -2022,7 +2038,7 @@ module.exports = function activate(ctx) {
       if (d.rlcEvent) events.push(Object.assign({}, d.rlcEvent, { id: d.id, kind: "duel", owner: d.rlcEvent.owner || "plugin", tier: d.rlcEvent.tier || (d.rlcEvent.owner === "tournaments" ? "own" : "intl") }));
       else events.push({ id: d.id, kind: "duel", name: d.name, startDate: d.startDate, endDate: d.endDate || d.startDate, stage: d.stage });
     }
-    if (typeof ctx.ui.eventLogoSrc === "function") for (const e of events) e.logo = ctx.ui.eventLogoSrc({ name: e.kind === "duel" && !e.owner && !/rlcs/i.test(e.name || "") ? `RLCS ${e.name}` : e.name, kind: e.kind, tier: e.tier });
+    if (typeof ctx.ui.eventLogoSrc === "function") for (const e of events) e.logo = ctx.ui.eventLogoSrc({ name: e.kind === "duel" && !e.owner && !/rlcs/i.test(e.name || "") ? `RLCS ${e.name}` : e.name, kind: e.kind, tier: e.tier, date: e.startDate });
     const tour = S.rlcCore && S.rlcCore.plugins && S.rlcCore.plugins.tournaments;
     const free = tour && tour.circuit && Array.isArray(tour.circuit.free) ? tour.circuit.free : [];
     // the user's matches: the opponent's crest (the game's own crest markup)
@@ -2040,7 +2056,9 @@ module.exports = function activate(ctx) {
     }
     // the transfer window and the notes, for the month's days
     const windows = {};
-    const notes = (S && S.notes) || {};
+    const notes = { ...((S && S.notes) || {}) };
+    const scrim = S && S.rlcScrim;
+    if (scrim && scrim.date) notes[scrim.date] = [notes[scrim.date], ctx.t(L("Scrim gegen {club}", "Scrim against {club}")).replace("{club}", scrim.clubTag || scrim.club)].filter(Boolean).join(" · ");
     const windowOn = g("windowOn");
     const kindText = g("windowKindText");
     if (typeof windowOn === "function") {
@@ -2261,7 +2279,36 @@ module.exports = function activate(ctx) {
     return `<div class="cu-agy-name dim">${escHtml(ctx.t(L("Kein Trainer", "No coach")))}</div>${tileRow(ctx.t(L("Zur Wahl", "To choose from")), String(list.length))}${cheapest != null ? tileRow(ctx.t(L("Ab", "From")), ctx.ui.money(cheapest)) : ""}`;
   });
 
+  /** Road to Pro without a club: the tile says where the player stands and opens that page (road-to-pro/desk.js) */
+  const deskNow = () => safeCall(() => (window.RLC && window.RLC.road && window.RLC.road.desk && window.RLC.road.desk.data() ? window.RLC.road.desk : null));
+  function deskTileBody() {
+    const desk = deskNow();
+    if (!desk) return "";
+    const d = desk.data();
+    const waits = d.open.length;
+    return (
+      `<div class="cu-agy-name">${escHtml(ctx.t(L("Vereinslos", "Free agent")))}</div>` +
+      tileRow(ctx.t(L("Lohn", "Wage")), ctx.t(L("{money} pro Woche", "{money} a week"), { money: "$0" })) +
+      tileRow(ctx.t(L("Scouts", "Scouts")), ctx.t(desk.seenWord(d))) +
+      tileRow(ctx.t(L("Offen für dich", "Open for you")), waits ? String(waits) : ctx.t(L("nichts", "nothing"))) +
+      `<button type="button" class="rlc-btn small cu-desk" data-rlc-desk="1" data-focus-key="agency/desk">${escHtml(ctx.t(L("Seite öffnen", "Open the page")))}</button>`
+    );
+  }
+  document.addEventListener(
+    "click",
+    (e) => {
+      const b = e.target && e.target.closest ? e.target.closest("[data-rlc-desk]") : null;
+      const desk = b && deskNow();
+      if (!desk) return;
+      e.preventDefault();
+      e.stopPropagation();
+      desk.show();
+    },
+    true
+  );
   function contractTileBody() {
+    const free = deskTileBody();
+    if (free) return free;
     const s = ctx.game.snapshot();
     const c = s && s.player && s.player.contract;
     const tl = ctx.game.get("tl");

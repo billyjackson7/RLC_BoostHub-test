@@ -18,6 +18,8 @@ std::vector<Item> items(Context c, const Profile& p, bool behind, bool searching
 		if (p.canForfeit) out.push_back({Action::Forfeit, behind, behind ? "" : "behind"});
 	} else if (c == Context::Post) {
 		if (p.canSearch) out.push_back({Action::SearchAgain, !searching, searching ? "searching" : ""});
+		// "Free play" and "Play again" only after a ranked match (canSearch), never after a cup, 6Mans or a career match
+		if (p.canSearch && p.report.rl) out.push_back({Action::FreePlay, true, ""});
 		out.push_back({Action::ToHub, true, ""});
 		out.push_back({Action::Settings, true, ""});
 	}
@@ -170,6 +172,8 @@ Btn buttonOf(const std::string& n) {
 	if (n == "XboxTypeS_DPad_Left" || n == "Gamepad_LeftStick_Left") return Btn::Left;
 	if (n == "XboxTypeS_DPad_Right" || n == "Gamepad_LeftStick_Right") return Btn::Right;
 	if (n == "XboxTypeS_A") return Btn::A;
+	if (n == "XboxTypeS_X") return Btn::X;
+	if (n == "XboxTypeS_Y") return Btn::Y;
 	if (n == "XboxTypeS_B") return Btn::B;
 	if (n == "XboxTypeS_Start") return Btn::Start;
 	if (n == "XboxTypeS_LeftShoulder") return Btn::LB;
@@ -276,6 +280,7 @@ const char* actionKey(Action a) {
 	case Action::ApplyResult: return "apply-result";
 	case Action::Forfeit: return "forfeit";
 	case Action::SearchAgain: return "search";
+	case Action::FreePlay: return "free-play";
 	case Action::ToHub: return "hub";
 	default: return "cancel";
 	}
@@ -300,6 +305,7 @@ std::string label(Action a, bool de) {
 	case Action::ApplyResult: return de ? "\xC3\x9C" "bernehmen" : "Apply";
 	case Action::Forfeit: return de ? "Aufgeben" : "Forfeit";
 	case Action::SearchAgain: return de ? "N\xC3\xA4" "chstes Spiel" : "Next match";
+	case Action::FreePlay: return de ? "Freies Spiel" : "Free play";
 	case Action::ToHub: return de ? "Zur\xC3\xBC" "ck zum Hub" : "Back to the hub";
 	default: return "";
 	}

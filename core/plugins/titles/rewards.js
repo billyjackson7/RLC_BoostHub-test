@@ -42,13 +42,18 @@ const brighter = (a, b) => (BRIGHT.indexOf(b) > BRIGHT.indexOf(a) ? b : a);
  * own season titles (in their colours); the rest is ours.
  */
 const LEVELS = [
-  { id: "gold", level: 2, color: "lime" },
-  { id: "diamond", level: 4, color: "ice" },
+  // (`ours`: Rocket League gives the colour alone. Only who gets no further has the title: a Grand Champion needs no "S3 GOLD".
+  // Not in RLCS History, where it is as it was)
+  { id: "gold", level: 2, color: "lime", text: "S{s} GOLD", rank: 12, ours: true },
+  { id: "platinum", level: 3, color: "lime", text: "S{s} PLATINUM", rank: 15, ours: true },
+  { id: "diamond", level: 4, color: "ice", text: "S{s} DIAMOND", rank: 20, ours: true },
   { id: "champion", level: 5, color: "purple", text: "S{s} CHAMPION", rank: 30 },
   { id: "gc", level: 6, color: "red", text: "S{s} GRAND CHAMPION", rank: 40 },
   { id: "ssl", level: 7, color: "ssl", text: "S{s} SUPERSONIC LEGEND", rank: 50 },
 ];
 // the best place only (a #1 is no top 10 as well); from the widest to the narrowest
+/** has somebody with this level got past the title of `r`? */
+const passed = (/** @type {any} */ r, /** @type {any} */ level) => LEVELS.some((x) => x.level > r.level && Number(level) >= x.level);
 const TOP = [
   { id: "top100", max: 100, color: "gold", text: "S{s} TOP 100 {mode}", rank: 55 },
   { id: "top10", max: 10, color: "ssl", text: "S{s} TOP 10 {mode}", rank: 58 },
@@ -57,6 +62,7 @@ const TOP = [
 // what each reward says it needs, for the reward card
 const NEED = {
   gold: { de: "10 Siege als Gold", en: "10 wins as Gold" },
+  platinum: { de: "10 Siege als Platin", en: "10 wins as Platinum" },
   diamond: { de: "10 Siege als Diamant", en: "10 wins as Diamond" },
   champion: { de: "10 Siege als Champion", en: "10 wins as Champion" },
   gc: { de: "10 Siege als Grand Champion", en: "10 wins as Grand Champion" },
@@ -85,8 +91,8 @@ function seasonTitles(season, level, positions, then) {
   const src = srcOf({ de: "Ranked Saison {s}", en: "Ranked season {s}" }, { s });
   for (const r of LEVELS) {
     if (Number(level) < r.level || (then && !then.ssl && r.id === "ssl")) continue;
-    if (r.text) out.push({ code: `rs:${n}:${r.id}`, text: words(r.text), look: r.color, rank: r.rank, src });
-    out.push({ code: colorCode(r.color), color: r.color, src: colorSrc(s) });
+    if (r.text && !(r.ours && (then || passed(r, level)))) out.push({ code: `rs:${n}:${r.id}`, text: words(r.text), look: r.color, rank: r.rank, src });
+    if (!out.some((x) => x.code === colorCode(r.color))) out.push({ code: colorCode(r.color), color: r.color, src: colorSrc(s) });
   }
   for (const [mode, pos] of Object.entries(positions || {})) {
     const p = Number(pos);
@@ -109,7 +115,7 @@ function seasonRewards(season, level, positions, then) {
   const words = (text) => (then ? text.replace("S{s}", then.tag) : text.replace("{s}", s));
   const best = Object.values(positions || {}).map(Number).filter((p) => Number.isFinite(p) && p >= 1);
   const top = best.length ? Math.min(...best) : null;
-  const rows = LEVELS.filter((r) => !then || then.ssl || r.id !== "ssl").map((r) => ({ id: r.id, level: r.level, title: r.text ? words(r.text) : null, color: r.color, need: NEED[r.id], got: Number(level) >= r.level }));
+  const rows = LEVELS.filter((r) => !then || (r.id !== "platinum" && (then.ssl || r.id !== "ssl"))).map((r) => ({ id: r.id, level: r.level, title: r.text && !(r.ours && (then || passed(r, level))) ? words(r.text) : null, color: r.color, need: NEED[r.id], got: Number(level) >= r.level }));
   for (const r of TOP) rows.push({ id: r.id, level: null, title: words(r.text).replace("{mode}", "2V2"), color: r.color, need: NEED[r.id], got: top != null && top <= r.max });
   return rows;
 }
@@ -258,6 +264,21 @@ function eventPlacingTitles(source, id, name, prestige, places, own, field) {
 // that have no title of their own (the random players, and pros without one) get one here: real Rocket League
 // titles of the catalog (their season titles, tournament wins, esports, community) and our coloured trackers, picked
 // by their rank and always the same for the same name.
+
+/**
+ * The title Rocket League itself has for a won ranked tournament (ranked-tournaments' code "rtour:24:gc:1", ":3" the
+ * coloured one): its id, or "" when it has none (a later season than the catalog knows). By its id the game writes it
+ * in its own language with the rank's emblem, as for everybody else in the lobby; our text was English for everyone.
+ * tour: the season it was called, when that is not the one in the code (RLCS History); 0: Rocket League had no such title.
+ */
+const TOUR_FAMILIES = { bronze: "Bronze", silver: "Silver", gold: "Gold", platinum: "Platinum", diamond: "Diamond", champion: "Champion", gc: "GrandChampion", ssl: "SuperSonicLegend" };
+function tourTitleId(code, byId, tour) {
+  const m = /^rtour:(\d+):([a-z]+):([13])$/.exec(String(code || ""));
+  const rank = m && TOUR_FAMILIES[m[2]];
+  if (!rank) return "";
+  const id = `AutoTour_${String(tour == null ? m[1] : tour).padStart(2, "0")}_${rank}_${m[3] === "3" ? 2 : 1}`;
+  return byId.has(id) ? id : "";
+}
 
 const TOUR_RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion", "GrandChampion", "SuperSonicLegend"];
 /** a ranked tier index (ranked rating.js TIERS: 0 Bronze I … 21 Supersonic Legend) as its rank group 0-7 */
@@ -530,4 +551,4 @@ function addTo(list, t, at) {
   return out.slice(-200);
 }
 
-module.exports = { LOOK, BRIGHT, LEVELS, TOP, TRACKERS, MILESTONE_LOOKS, seasonTitles, seasonRewards, seasonPreview, trackerTitles, trackerSample, eventTitle, eventPlacingTitles, lobbyPools, lobbyTitle, groupOfTier, seedOf, addTo, MODE };
+module.exports = { LOOK, BRIGHT, LEVELS, TOP, TRACKERS, MILESTONE_LOOKS, seasonTitles, seasonRewards, seasonPreview, trackerTitles, trackerSample, eventTitle, eventPlacingTitles, lobbyPools, lobbyTitle, tourTitleId, groupOfTier, seedOf, addTo, MODE };

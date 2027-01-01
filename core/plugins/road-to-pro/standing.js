@@ -6,6 +6,7 @@
  */
 
 const { seeded, daysBetween } = require("./logic");
+const Film = require("./film");
 
 const SCENE_LEVELS = Object.freeze([
   { level: 1, id: "unknown", label: "Unknown", layer: "none" },
@@ -168,6 +169,70 @@ function evaluateTeamPrestige({ stackSize = 0, gWins = 0, rebranded = false, dTi
  * - Selective potential spotting: ~35% of clubs notice hot streaks / debut G-Tier wins / hard carries and
  *   add +2..+4 OVR with a +10..+14 OVR ceiling.
  */
+/** matches the scouts could see: Ranked, 6Mans and cups */
+const gamesSeen = (r) =>
+  (Number(r.rankedGamesPlayed) || 0) +
+  (r.six?.totalPlayed ?? ((r.six?.wins || 0) + (r.six?.losses || 0))) +
+  (r.cupGames ?? (r.archive || []).reduce((n, x) => n + (x.rounds?.length || 0), 0));
+
+/**
+ * The start strength of a career made since the scouts judge by film (r.scouting 2; r.hype 50 to 92, 0: "Unranked"). `base`:
+ * what the results alone are worth. Somebody with a start of 60 who delivers stands about ten points over an unknown with the
+ * same results, a 92 near his start. How much of it is left goes by r.hypeForm, -25 (nothing) to +6: whoever keeps losing is
+ * judged by the results alone in the end. The name wears off a little with every match seen, too.
+ */
+function startLift(r, base, games) {
+  const start = Number(r.hype) || 0;
+  if (!start) return 0;
+  const belief = Math.max(0, Math.min(1.15, 1 + (Number(r.hypeForm) || 0) / 25));
+  const left = 1 - Math.min(0.45, games * 0.004);
+  const most = start + Math.max(2, 13 - (start - 60) * 0.34); // a small name can grow past itself, a big one hardly
+  const lift = Math.min(((start - 50) * 0.5 + 5) * left * belief, Math.max(3 * belief, most - base));
+  // the fall ends 25 points under the start, or a little above what the results are worth: a name is never quite forgotten
+  return Math.max(lift, Math.min(start - 25 - base, 8), 0);
+}
+/** a name big enough for the top clubs, and still believed in */
+const isProdigy = (r) => Boolean(r && r.scouting === 2 && Number(r.hype) >= 87 && !r.club && (Number(r.hypeForm) || 0) > -8);
+
+/**
+ * The name somebody starts with ("a wonder of 88", chosen in the career setup, r.hype; 0: nobody has heard of them). Scouts
+ * lean towards it until they have seen enough, and what they see moves it: form goes from -25 (the wonder loses everything) to +6.
+ */
+function hypeOf(r, games, base = 60) {
+  if (r.scouting === 2) return startLift(r, base, games);
+  const h = Number(r.hype) || 0;
+  if (!h) return 0;
+  const trust = Math.max(0.22, 0.5 - games * 0.0035);
+  return Math.max(-10, Math.min(20, (h + (Number(r.hypeForm) || 0) - 50) * trust));
+}
+/**
+ * a game was played: beating the people one should beat is nothing, losing to them costs a big name a lot
+ * @param {number} mmr of the opponents or the own one
+ * @param {any} seen what the scouts saw of it (film.js add): the chance one had, the own numbers
+ */
+function hypeGame(r, won, mmr = 0, seen = null) {
+  if (!r || !Number(r.hype)) return;
+  // what a name like that should have: 60 -> 1450, 75 -> 1750, 90 -> 2050
+  const should = 1450 + (r.hype - 60) * 20;
+  const short = Math.max(-1, Math.min(2, (should - (Number(mmr) || Number(r.mmr2) || Number(r.mmr) || should)) / 250));
+  let d = won ? 0.35 - Math.max(0, short) * 0.12 : -(0.45 + Math.max(0, short) * 0.35);
+  if (seen && r.scouting === 2) {
+    // (as many won as lost against equals is no fall, where such a name belongs)
+    const b = Number(seen.b) || 0;
+    d = won ? (1 - seen.e) * 0.8 * (1 - Math.max(0, short) * 0.12) * (1 + Math.max(0, b) * 0.3) : -(seen.e * 0.8 + Math.max(0, short) * 0.3) * (b > 0 ? 1 - b * 0.5 : 1 - b * 0.4);
+  }
+  r.hypeForm = Math.round(Math.max(-25, Math.min(6, (Number(r.hypeForm) || 0) + d)) * 100) / 100;
+}
+/** what the scouts say about it, or null */
+function hypeWord(r) {
+  if (!Number(r.hype)) return null;
+  const f = Number(r.hypeForm) || 0;
+  return f <= -12 ? { de: "Der Hype ist vorbei. Die Scouts schauen genauer hin.", en: "The hype is over. The scouts look twice now." }
+    : f <= -4 ? { de: "Der Hype kühlt ab nach den letzten Niederlagen.", en: "The hype is cooling after the last losses." }
+      : r.hype >= 87 ? { de: "Die Top-Clubs beobachten dich genau.", en: "The top clubs are watching closely." }
+        : { de: "Dein Name ist schon gefallen. Jetzt musst du liefern.", en: "Your name has come up already. Now you have to deliver." };
+}
+
 function evaluateForClub(r, clubKey, peers = []) {
   const rand = seeded(`${r.since || "2026"}:eval:${clubKey}`);
   const mmr2 = Number(r.mmr2) || Number(r.mmr) || 1400;
@@ -184,7 +249,7 @@ function evaluateForClub(r, clubKey, peers = []) {
   const gBonus = Math.min(3.5, (r.gWins || 0) * 1.1);
   const stability = Math.min(2.5, Number(r.consistency) || 0);
   const trainNudge = Math.min(2.5, Math.max(0, Number(r.trainingEstBonus) || 0));
-  let estimated = raw + sixBonus + gBonus + stability + trainNudge;
+  let estimated = raw + sixBonus + gBonus + stability + trainNudge + Film.points(r);
 
   // Proven tournament record unlocks higher ceiling beyond pure ranked anchoring
   const provenTier = Number(r.provenTier) || 0; // 0=none, 1=D, 2=C, 3=B, 4=A(RLCS), 5=S
@@ -208,19 +273,17 @@ function evaluateForClub(r, clubKey, peers = []) {
 
   // Per-club / per-scout variance: wide disagreement (±5.5 OVR -> up to ~10 OVR spread!) when film is sparse,
   // tightening naturally as you build real 6Mans & tournament tape!
-  const totalGames =
-    (Number(r.rankedGamesPlayed) || 0) +
-    (r.six?.totalPlayed ?? ((r.six?.wins || 0) + (r.six?.losses || 0))) +
-    (r.cupGames ?? (r.archive || []).reduce((n, x) => n + (x.rounds?.length || 0), 0));
+  const totalGames = gamesSeen(r);
   const spread = totalGames < 8 ? 5.5 : totalGames < 20 ? 4.0 : 2.8;
   const variance = Math.round((rand() * (spread * 2) - spread) * 10) / 10;
+  estimated += hypeOf(r, totalGames, estimated);
 
   // Selective potential spotting: hot ranked streak, debut G-Tier win, or carry performance
   const qualifiesForPotential = (r.rankedStreak || 0) >= 5 || !!r.debutGWin || !!r.carryFlag;
   const spotsPotential = qualifiesForPotential && rand() < 0.38;
   const upsideBoost = spotsPotential ? 2 + Math.floor(rand() * 3) : 0; // +2..+4 OVR
 
-  const ovr = Math.round(Math.max(35, Math.min(96, estimated + variance + upsideBoost)));
+  const ovr = Math.round(Math.max(35, Math.min(r.scouting === 2 ? 99 : 96, estimated + variance + upsideBoost)));
   const potentialCeiling = spotsPotential ? Math.min(99, ovr + 10 + Math.floor(rand() * 5)) : null;
 
   return {
@@ -265,10 +328,7 @@ function tierAccess(r, tier) {
 /** Generate 3 independent anonymous scout estimates ONLY once the player has match film (>= 3 games played) */
 function buildScoutEvaluations(r, _clubList, peers = []) {
   if (!r) return [];
-  const totalGames =
-    (Number(r.rankedGamesPlayed) || 0) +
-    (r.six?.totalPlayed ?? ((r.six?.wins||0)+(r.six?.losses||0))) +
-    (r.cupGames ?? (r.archive||[]).reduce((n,x)=>n+(x.rounds?.length||0),0));
+  const totalGames = gamesSeen(r);
   if (totalGames < 3 && !r.club && !r.wikiUnlocked) return [];
   if (!r.mmr2 && !r.mmr3 && !r.mmr) return [];
 
@@ -302,6 +362,11 @@ module.exports = {
   applyDailyDecay,
   evaluateTeamPrestige,
   evaluateForClub,
+  hypeOf,
+  hypeGame,
+  hypeWord,
+  gamesSeen,
+  isProdigy,
   tierAccess,
   buildScoutEvaluations,
 };

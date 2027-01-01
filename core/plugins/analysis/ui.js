@@ -50,6 +50,8 @@ module.exports = function activate(ctx) {
     shots: { name: L("Schüsse pro Spiel", "Shots per game"), show: (x) => dec(x, 2) },
     conceded: { name: L("Gegentore des Teams", "Team's goals against"), show: (x) => dec(x, 2), low: true },
     rating: { name: L("Rating", "Rating"), show: whole },
+    part: { name: L("Anteil an den Toren des Teams", "Part in the team's goals"), show: pc },
+    svga: { name: L("Paraden pro Gegentor", "Saves per goal against"), show: (x) => dec(x, 2) },
   };
 
   // ------------------------------------------------------------------ the tab
@@ -286,7 +288,7 @@ module.exports = function activate(ctx) {
         id: "an/p", items: list, key: (p) => p.id, at: v.manager ? null : v.userId,
         row: (p) => ({ art: photoOf(p.id, p.name), title: p.name, sub: [t(p.line.games === 1 ? L("1 Spiel", "1 game") : L("{n} Spiele", "{n} games"), { n: p.line.games }), trend(p)].filter(Boolean).join(" · "), side: h("span", { class: "an-end" }, h("b", null, whole(p.line.points)), p.places.points ? h("small", null, "#" + p.places.points) : null) }),
         detail: (p) => [
-          h("div", { class: "g-panel g-glass" }, head(photoOf(p.id, p.name), p.name), h("div", { class: "an-pair" }, ["points", "goals", "assists", "saves", "shots", "acc"].map((k) => against(k, p.line[k], v.average[k], p.places[k], p.of)))),
+          h("div", { class: "g-panel g-glass" }, head(photoOf(p.id, p.name), p.name), h("div", { class: "an-pair" }, ["points", "goals", "assists", "saves", "shots", "acc", "part", "svga"].map((k) => against(k, p.line[k], v.average[k], p.places[k], p.of)))),
           ui.panel(null, ui.table([{ label: L("Pro Spiel", "Per game"), left: true, w: "1.5fr" }, { label: L("Letzte 5", "Last 5") }, { label: L("Davor", "Before") }, { label: L("Siege", "Wins") }, { label: L("Niederl.", "Losses") }],
             ["points", "goals", "saves", "acc"].map((k) => ({ cells: [t({ points: L("Punkte", "Points"), goals: L("Tore", "Goals"), saves: L("Paraden", "Saves"), acc: L("Trefferquote", "Accuracy") }[k]), ...[p.last, p.before, p.won, p.lost].map((x) => (x ? M[k].show(x[k]) : "–"))] })))),
         ],
@@ -330,6 +332,20 @@ module.exports = function activate(ctx) {
         },
         says: (v, l) => { const p = top(own(l), "over"); return p && t(p.over >= 3 ? L("{n} holt {a} Punkte mehr pro Spiel, als das Rating erwarten lässt.", "{n} gets {a} more points a game than the rating suggests.") : L("Bei euch holt jeder etwa, was sein Rating erwarten lässt.", "Each of you gets about what the rating suggests."), { n: p.name, a: whole(Math.abs(p.over)) }); } },
     ];
+    CHARTS.splice(3, 0, { id: "both", icon: "users", title: L("Beide Enden", "Both ends"), x: "part", y: "svga", by: "part", items: (v) => v.pool,
+      says: (v, l) => { const p = top(own(l), "part"); return p && t(L("{n} ist an {a} eurer Tore beteiligt.", "{n} has a part in {a} of your goals."), { n: p.name, a: pc(p.part) }); } });
+    /** and one whose axes you choose yourself */
+    const AXES = ["points", "goals", "assists", "saves", "shots", "acc", "part", "svga", "conceded"];
+    const mine = { id: "mine", icon: "gear", title: L("Eigene Grafik", "Your own picture"), x: "goals", y: "saves", by: "goals", items: (v) => v.pool, says: () => t(L("{x} und {y}", "{x} and {y}"), { x: t(M[mine.x].name), y: t(M[mine.y].name) }) };
+    CHARTS.push(mine);
+    async function axis(page, k) {
+      const other = k === "x" ? "y" : "x";
+      const to = await ctx.ui.choice({ title: k === "x" ? L("Nach rechts", "To the right") : L("Nach oben", "Upwards"), options: AXES.filter((a) => a !== mine[other]).map((a) => ({ label: M[a].name, value: a, first: a === mine[k] })) });
+      if (!to) return;
+      mine[k] = to;
+      mine.by = mine.x;
+      page.draw();
+    }
     function fit(pts) {
       if (pts.length < 5) return null;
       const mean = (f) => pts.reduce((s, p) => s + f(p), 0) / pts.length;
@@ -399,7 +415,7 @@ module.exports = function activate(ctx) {
       if (!items.length) return noMatches();
       if (page.sub) {
         const c = items.find((x) => x.id === page.sub.id);
-        if (c && c.list) return ranking(v, c);
+        if (c && c.list) return c.id === "mine" ? { ...ranking(v, c), bar: { say: [t(M[c.x].name), t(M[c.y].name)], more: [ui.button("an/ay", L("Nach oben", "Upwards"), () => axis(page, "y"), "chart")], cta: { key: "an/ax", title: L("Nach rechts", "To the right"), icon: "forward", run: () => axis(page, "x") } } } : ranking(v, c);
       }
       const ld = ui.listDetail({
         id: "an/x", items, key: (c) => c.id,
@@ -463,14 +479,14 @@ module.exports = function activate(ctx) {
 const CSS = `
 .an-gap { margin-top: 16px; } .an-end { display: flex; align-items: center; gap: 14px; } .an-end b { font-size: 26px !important; font-weight: 550; font-variant-numeric: tabular-nums; } .an-end small { min-width: 46px; font-size: 19px !important; color: var(--dim); text-align: right; }
 .an-res { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; font: 600 18px/1 Bahnschrift, sans-serif; } .an-res.w { background: rgba(95, 211, 141, .22); color: var(--green); } .an-res.l { background: rgba(255, 139, 139, .2); color: #ff8b8b; }
-.an-five { margin-bottom: 14px; padding: 14px 10px 12px !important; } .an-five .g-big small { font-size: 16px; } .an-five .g-big b { font-size: 38px; } .an-five + .g-scroll { max-height: 548px; } .g-over .an-five + .g-scroll { max-height: 430px !important; }
+.an-five { margin-bottom: 14px; padding: 14px 10px 12px !important; } .an-five .g-big small { font-size: 16px; } .an-five .g-big b { font-size: 38px; }
 .an-who { display: flex; align-items: center; gap: 18px; } .an-who > :is(.ig-crest, .ig-photo) { flex: none; width: 72px; height: 72px; border-radius: 9px; object-fit: contain; } .an-who > svg { flex: none; color: #b9c8d8; } .an-who > div { min-width: 0; } .an-who b { display: block; font-size: 28px; line-height: 1.15; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .an-who small { display: block; margin-top: 3px; font-size: 18px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .an-noface { display: grid !important; place-items: center; background: rgba(130, 160, 192, .16); } .an-noface b { font-size: 20px !important; font-weight: 550; color: #c9d5e2; }
 .an-vs { display: grid; grid-template-columns: 58px 1fr 58px; align-items: center; gap: 12px; padding: 6px 0; } .an-vs > b { font-size: 25px; font-weight: 550; text-align: center; font-variant-numeric: tabular-nums; } .an-vs small { display: block; text-align: center; font-size: 17px; color: var(--dim); } .an-vs i { display: flex; gap: 3px; height: 8px; margin-top: 4px; } .an-vs u { height: 8px; border-radius: 3px; } .an-vs .us { background: #58a8e8; } .an-vs .foe { background: #f09a4e; }
 .an-shots + .an-shots { margin-top: 14px; } .an-shots > span { display: flex; justify-content: space-between; font-size: 18.5px; } .an-shots > span > span { color: var(--dim); } .an-shots b { font-weight: 550; } .an-shots > i { display: flex; gap: 3px; height: 32px; margin-top: 7px; } .an-shots u { display: grid; place-items: center; min-width: 26px; border-radius: 5px; text-decoration: none; font: 600 18px/1 Bahnschrift, sans-serif; } .an-shots .goal { background: #74dcec; color: #0b2027; } .an-shots .saved { background: #2f7f9b; color: #fff; } .an-shots .miss { background: rgba(140, 162, 188, .32); color: #fff; }
 .an-legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 13px; font-size: 17px; color: var(--dim); } .an-legend span { display: flex; align-items: center; gap: 9px; } .an-legend i { width: 14px; height: 14px; border-radius: 4px; } .an-legend .goal { background: #74dcec; } .an-legend .saved { background: #2f7f9b; } .an-legend .miss { background: rgba(140, 162, 188, .5); } .an-legend .me { border-radius: 50%; background: var(--cyan); } .an-legend .o { border-radius: 50%; border: 2px solid #8fa3b8; } .an-legend .ln { height: 0; width: 22px; border-radius: 0; border-top: 2px dashed #8fa3b8; } .an-legend .avg { width: 3px; height: 16px; background: #fff; }
 .an-games { display: flex; gap: 8px; } .an-games > div { flex: 1; display: grid; justify-items: center; align-content: start; padding: 8px 4px; border-radius: 8px; background: var(--glass-2); border-bottom: 3px solid #e8665f; } .an-games > .w { border-bottom-color: var(--green); } .an-games small { font-size: 16px; color: var(--dim); white-space: nowrap; } .an-games b { font-size: 23px; font-weight: 550; } .an-games em { font-style: normal; font-size: 16px; color: var(--dim); }
-.an-mvp { margin-left: 10px; padding: 1px 7px; border-radius: 6px; font: 600 14px/1.3 Bahnschrift, sans-serif; background: rgba(240, 182, 83, .2); color: var(--amber); }
+.an-mvp { margin-left: 10px; padding: 0 7px; border-radius: 6px; font: 600 16px/1.3 Bahnschrift, sans-serif; background: rgba(240, 182, 83, .2); color: var(--amber); }
 .an-heat .mr-field { position: relative; width: 300px; margin: 0 auto 12px; border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #0f2a1c, #0b2016); } .an-heat canvas { display: block; width: 100%; height: auto; } .an-heat .lab { position: absolute; left: 0; right: 0; text-align: center; font-size: 16px; color: rgba(255, 255, 255, .7); } .an-heat .lab.top { top: 16px; } .an-heat .lab.bot { bottom: 16px; }
 .g-row.an-say { min-height: 118px; } .an-say b { font-size: 20.5px !important; line-height: 1.35 !important; font-weight: 450 !important; white-space: normal !important; } .an-say small { margin-top: 7px; font-size: 19px !important; color: var(--cyan) !important; white-space: normal !important; } .an-say .an-noface b { font-size: 20px !important; } .an-say.done small { color: var(--green) !important; } .an-say .g-end { color: var(--green); }
 .g-row.an-tall { min-height: 92px; } .an-tall small { white-space: normal !important; }

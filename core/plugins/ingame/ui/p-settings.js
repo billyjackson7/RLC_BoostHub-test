@@ -11,15 +11,15 @@ module.exports = function activate(ctx) {
 
   /** what matters (owner/key), and the features whose settings belong to the topic */
   const TOPICS = [
-    { id: "rl", title: L("Rocket League", "Rocket League"), top: ["ingame/menu", "ingame/design", "ingame/fullScreen", "ingame/arena", "ingame/titleScreen", "ingame/motion", "ingame/rumble", "ingame/sounds", "keep-rl-open/withHub", "keep-rl-open/enabled", "car-presets/inGame", "car-presets/gameMenu", "car-presets/noticePosition", "creator-hub/overlayPosition", "car-presets/scoreboard", "car-presets/scoreboardPerMode", "car-presets/scoreboardRlcs", "car-presets/scoreboardEwc", "car-presets/scoreboardCups", "car-presets/scoreboardSixmans", "car-presets/scoreboardRanked", "car-presets/scoreboardOther"], of: ["ingame", "keep-rl-open", "car-presets", "titles", "clan-tag", "match-report", "commentator", "clips", "walkout", "free-decals", "crowd"] },
+    { id: "rl", title: L("Rocket League", "Rocket League"), top: ["ingame/menu", "ingame/design", "ingame/fullScreen", "ingame/arena", "ingame/titleScreen", "ingame/motion", "ingame/rumble", "ingame/sounds", "keep-rl-open/withHub", "keep-rl-open/enabled", "car-presets/inGame", "car-presets/gameMenu", "car-presets/noticePosition", "creator-hub/overlayPosition", "car-presets/teamColours", "car-presets/scoreboard", "car-presets/scoreboardPerMode", "car-presets/scoreboardRlcs", "car-presets/scoreboardEwc", "car-presets/scoreboardCups", "car-presets/scoreboardSixmans", "car-presets/scoreboardRanked", "car-presets/scoreboardOther"], of: ["ingame", "keep-rl-open", "car-presets", "titles", "clan-tag", "match-report", "commentator", "clips", "montage", "walkout", "free-decals", "goal-explosions", "season-rewards", "crowd"] },
     { id: "perf", title: L("Performance", "Performance"), top: ["performance/level", "performance/effects", "performance/detail", "performance/shadows", "performance/resolution", "ingame/still", "ingame/motion", "core/lite", "car-presets/decalMotion", "bot-tuning/lightBots", "clips/record"], of: [] },
     { id: "keys", title: L("Steuerung", "Controls"), top: ["car-presets/keySearchPad", "car-presets/keySearchKb", "car-presets/keyForfeitPad", "car-presets/keyForfeitKb", "car-presets/matchBinds", "car-presets/bindTacticUp", "car-presets/bindTacticDown", "car-presets/bindKickoffLeft", "car-presets/bindKickoffRight"], core: /input|pad|control|hint|key|hold/i, chat: true, of: [] },
     { id: "match", title: L("Match & Bots", "Match & bots"), top: ["career-settings/difficulty", "career-settings/matchLength", "career-settings/seriesLength", "bot-tuning/presetAll", "bot-tuning/humanBots", "bot-tuning/chatAmount", "career-settings/forfeitBots", "career-settings/forfeitMine", "career-settings/botSystem"], of: ["career-settings", "mutators", "bot-tuning", "sim-rest", "live-meta-politics"], links: ["bot-tuning.presets"] },
     { id: "career", title: L("Karriere", "Career"), top: ["career-ui/nextStop", "training/xp", "training/level", "wellbeing/strength", "lifestyle/strength", "road-to-pro/pace", "inventory/mode", "career-sync/dramaIntensity", "career-events/often", "creator-challenges/often"], first: ["editor.main"], of: ["career-ui", "career-setup", "road-to-pro", "career-history", "play-as-pro", "training", "wellbeing", "lifestyle", "player-staff", "inventory", "career-sync", "lifestyle-plus", "legacy-pro-arc", "career-events", "boosting", "creator-challenges", "own-server", "rl-boom"] },
-    { id: "team", title: L("Team", "Team"), top: ["squad-cards/enabled", "staff/difficulty", "youth-academy/growth", "squad-voice/openness", "club-offers/amount", "player-photos/pack"], of: ["staff", "youth-academy", "club-business", "club-offers", "squad-cards", "squad-voice", "player-photos", "pro-circuit-ops"] },
+    { id: "team", title: L("Team", "Team"), top: ["squad-cards/enabled", "staff/difficulty", "youth-academy/growth", "squad-voice/openness", "club-offers/amount", "player-photos/pack"], of: ["staff", "youth-academy", "club-business", "club-offers", "squad-cards", "squad-voice", "player-photos", "pro-circuit-ops", "playstyles"] },
     { id: "world", title: L("Welt", "World"), top: ["tournaments/circuit", "major-hosts/where", "tournaments/money", "world-plus/mode", "world-plus/legendaryTeams", "world-plus/dropped", "transfer-market/mode", "rivals/frequency", "awards/ceremony"], of: ["world-plus", "transfer-market", "tournaments", "major-hosts", "ewc", "nations", "duo-picks", "rivals", "records", "awards", "archives", "region-stats", "media-agents-drama"] },
     { id: "online", title: L("Ranked & Online", "Ranked & online"), top: ["ranked/freeAgents", "ranked/worldSize", "ranked/seasonCycle", "ranked/streakBonus", "ranked/mmrModel", "ranked/placements", "together/countdown", "coop/enabled", "coop/afterMatch", "social/enabled", "ranked-tournaments/scheduleMode"], of: ["ranked", "coop", "together", "social", "y-social", "creator-hub", "creator-career", "ranked-tournaments"] },
-    { id: "hub", title: L("BoostHub", "BoostHub"), top: ["menu-music/play", "menu-music/volume"], core: /./, of: ["menu-music", "setup", "changelog", "editor", "crew", "lang-ru", "lang-pl", "lang-pt", "lang-fr"], links: ["hub.setup", "core.plugins", "core.system", "addon-guide.main"] },
+    { id: "hub", title: L("BoostHub", "BoostHub"), top: ["menu-music/source", "menu-music/spotifyMatch", "menu-music/play", "menu-music/volume"], core: /./, of: ["menu-music", "setup", "changelog", "editor", "crew", "lang-ru", "lang-pl", "lang-pt", "lang-fr"], links: ["hub.setup", "core.plugins", "core.system", "addon-guide.main"] },
   ];
   /** every pick of the quick chat wheels is a setting of its own: they get a line of their own under Controls */
   const isChat = (s) => /^qc/.test(s.key);
@@ -48,7 +48,7 @@ module.exports = function activate(ctx) {
   function knob(s, turn) {
     if (!s.available) return h("em", { class: "s-none" }, t(L("nur in einer Karriere", "only in a career")));
     if (s.type === "boolean") return h("i", { class: ["s-switch", s.value && "on"] });
-    if (s.type === "number" && s.min !== undefined && s.max !== undefined) return h("span", { class: "s-num" }, ig.track((s.value - s.min) / (s.max - s.min || 1)), h("b", null, String(s.value)));
+    if (s.type === "number" && s.min !== undefined && s.max !== undefined) return h("span", { class: "s-num" }, ig.track((s.value - s.min) / (s.max - s.min || 1)), h("b", null, s.value + (s.unit || "")));
     if (s.type === "select") return h("span", { class: "s-pick turns", onclick: turn && !s.locked ? ig.halves(turn, true) : null }, h("i", { class: "l" }), h("b", null, valueOf(s)), h("i", { class: "r" }));
     return h("span", { class: "s-pick" }, h("b", null, valueOf(s)), h("i", { class: "r" }));
   }
@@ -129,7 +129,8 @@ module.exports = function activate(ctx) {
     const opts = s.type === "select" ? s.options : s.type === "boolean" ? [{ value: true, label: L("An", "On") }, { value: false, label: L("Aus", "Off") }] : [];
     return [
       ig.panel(
-        nameOf(x.g),
+        // (on the plugin's own page, and under a part of its name, the name stands above already)
+        page.sub || t(nameOf(x.g)) === t((TOPICS.find((y) => y.id === page.part) || {}).title || "") ? null : nameOf(x.g),
         h("b", { class: "s-name" }, text(s.label || s.key)),
         s.description ? h("p", { class: "s-text" }, text(s.description)) : null,
         s.locked && s.lockNote ? h("div", { class: "ig-note" }, ctx.icon("info", 22), text(s.lockNote)) : null,
@@ -170,6 +171,9 @@ module.exports = function activate(ctx) {
     const out = [];
     if (topic.id === "rl") {
       out.push({ kind: "go", id: "rl-menu", icon: "gear", title: L("Einstellungen von Rocket League", "Rocket League's own settings"), sub: L("Kamera, Steuerung, Grafik, Ton", "Camera, controls, video, audio"), about: ig.place === "window" ? L("Holt Rocket League nach vorne. Dort findest du die Einstellungen im Menü.", "Brings Rocket League to the front. You find the settings in its menu.") : L("Öffnet das Menü von Rocket League. Schliesst du es, bist du wieder hier. Nichts wird dafür beendet.", "Opens Rocket League's own menu. Close it and you are back here. Nothing is shut down for it."), run: () => ig.rocketLeague() });
+      // F10 leads here: "F10, redeem a code" is true in every menu (car-presets/gifts-ui.js)
+      const code = RLC.shell.menuItems && RLC.shell.menuItems.get("car-presets.code");
+      if (code) out.push({ kind: "go", id: "code", icon: "star", title: code.title, sub: L("Decal, Drop, neue Version, Freund", "Decal, drop, new version, friend"), run: () => code.run() });
     }
     const link = (/** @type {string} */ id) => {
       const tab = RLC.shell.tabs.get(id);

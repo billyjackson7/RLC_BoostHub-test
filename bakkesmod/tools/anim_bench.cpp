@@ -4,6 +4,7 @@
 //   rlcc_anim_bench <car.rlm> <decal.rla> <folder for the pictures>     (six: one whole, five in half the size, as in a 3v3)
 //   rlcc_anim_bench design <package folder> <folder for the pictures>   one of our own designs (decal-designs.js)
 #include "anim_gpu.h"
+#include "game_like.h"
 #include "json.h"
 
 #include <cmath>
@@ -11,9 +12,10 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <memory>
 
 #include <windows.h>
-#include <d3d11.h>
+#include <d3d11_1.h>
 #include <dxgi.h>
 
 using namespace rlcc;
@@ -104,23 +106,20 @@ int main(int argc, char** argv) {
 		for (int decals : {1, 6}) {
 			std::vector<anim::Want> wants;
 			for (int k = 0; k < decals; k++) wants.push_back({"decal" + std::to_string(k), textureLikeTheGames(dev, k && !moves->design ? side / 2 : side, true), moves, true, 0.f});
-			// something of a game's: bound before, and still after
-			ID3D11Texture2D* scene = textureLikeTheGames(dev, 256, true);
-			D3D11_RENDER_TARGET_VIEW_DESC rd{DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, D3D11_RTV_DIMENSION_TEXTURE2D};
+			// something of a game's in every corner: bound before, and still after
 			D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
 			sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D, sd.Texture2D.MipLevels = 1;
-			ID3D11RenderTargetView* rt = nullptr;
 			ID3D11ShaderResourceView* sr = nullptr;
-			dev->CreateRenderTargetView(scene, &rd, &rt), dev->CreateShaderResourceView(wants[0].texture, &sd, &sr);
-			ctx->OMSetRenderTargets(1, &rt, nullptr), ctx->PSSetShaderResources(3, 1, &sr), ctx->VSSetShaderResources(1, 1, &sr);
-			const D3D11_VIEWPORT vp{3, 4, 200, 100, 0, .5f};
-			const D3D11_RECT rc{1, 2, 30, 40};
-			ctx->RSSetViewports(1, &vp), ctx->RSSetScissorRects(1, &rc), ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+			dev->CreateShaderResourceView(wants[0].texture, &sd, &sr);
+			auto game = std::make_unique<gamelike::Context>(dev, ctx, sr, decals > 1);
+			auto watch = std::make_unique<gamelike::Watch>(ctx);
 			anim::Painter p;
 			std::vector<std::string> failed;
 			const std::string was = anim::stateOf(ctx);
 			p.draw(ctx, wants, 1.0, &failed);
-			const bool kept = anim::stateOf(ctx) == was;
+			const bool kept = anim::stateOf(ctx) == was, stands = watch->stands(ctx);
+			if (!stands) printf("WINDOWS WROTE ITS OWN FUNCTIONS BACK: who looks at the game's drawing is out\n"), bad++;
+			ctx->SetPredication(nullptr, FALSE);  // (it would hold for our way back to the processor, too)
 			const std::string log = p.takeLog();
 			if (!failed.empty()) { printf("%s", log.c_str()); return 1; }
 			for (int f = 0; f < (slow ? 3 : decals == 1 ? 600 : 200); f++) {
@@ -133,6 +132,31 @@ int main(int argc, char** argv) {
 			p.draw(ctx, wants, moves->design ? moves->design->loop * 7.0 : 6 * 28 * 5, &failed);  // whole loops of every effect at speed 100
 			// (one of 255 is how a card rounds, no jump)
 			const auto again = back(dev, ctx, wants[0].texture);
+			// on an empty context, as Windows hands one out, it has to be the same picture, and it has to go on moving
+			const double part = moves->design ? moves->design->loop / 3.0 : .5;
+			p.draw(ctx, wants, part, &failed);
+			const auto byHand = back(dev, ctx, wants[0].texture);
+			p.draw(ctx, wants, 0, &failed);
+			const bool moved = back(dev, ctx, wants[0].texture) != byHand;
+			{
+				ID3D11Device1* d1 = nullptr;
+				ID3D11DeviceContext1* c1 = nullptr;
+				ID3DDeviceContextState *empty = nullptr, *theirs = nullptr;
+				const D3D_FEATURE_LEVEL level = dev->GetFeatureLevel();
+				if (SUCCEEDED(dev->QueryInterface(__uuidof(ID3D11Device1), reinterpret_cast<void**>(&d1))) && SUCCEEDED(ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&c1))) &&
+				    SUCCEEDED(d1->CreateDeviceContextState(D3D11_1_CREATE_DEVICE_CONTEXT_STATE_SINGLETHREADED, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr, &empty))) {
+					c1->SwapDeviceContextState(empty, &theirs);
+					p.draw(ctx, wants, part, &failed);
+					ctx->ClearState();
+					c1->SwapDeviceContextState(theirs, nullptr);
+					printf("handed to Windows, our place in the game's drawing is %s\n", watch->stands(ctx) ? "kept" : "gone (that was the flicker)");
+				}
+				for (IUnknown* x : {static_cast<IUnknown*>(d1), static_cast<IUnknown*>(c1), static_cast<IUnknown*>(empty), static_cast<IUnknown*>(theirs)})
+					if (x) x->Release();
+			}
+			const bool same = back(dev, ctx, wants[0].texture) == byHand;
+			if (!moved || !same) printf("KEPT BY HAND: %s\n", !same ? "ANOTHER PICTURE" : "IT STANDS STILL"), bad++;
+			else printf("kept by hand: the same picture, and it moves\n");
 			bool loops = true;
 			for (size_t k = 0; k < first.size() && loops; k++) loops = std::abs(static_cast<int>(first[k]) - static_cast<int>(again[k])) <= 2;
 			p.draw(ctx, wants, 0, &failed);
@@ -162,8 +186,8 @@ int main(int argc, char** argv) {
 			}
 			if (!still) printf("THE STILL PICTURE DID NOT COME BACK\n");
 			bad += !kept + !loops + !still + static_cast<int>(failed.size());
-			ctx->ClearState();
-			rt->Release(), sr->Release(), scene->Release();
+			watch.reset(), game.reset();
+			sr->Release();
 			for (auto& w : wants) w.texture->Release();
 		}
 		ctx->Release();

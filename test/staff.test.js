@@ -153,6 +153,7 @@ function makeLeague(get) {
     makePlayer: (rand, used, o) => ({ id: o.id, name: o.name || "x", teamId: o.teamId, rating: o.rating, age: o.age, nation: o.nation || null, form: 0, morale: 72, potential: o.rating + 5, ratingExact: o.rating, contractSeasons: 1, wage: 0, season: {}, career: {} }),
     startNextSeason: (s) => {
       for (const p of s.players) p.age += 1;
+      for (const [id, n] of Object.entries(s.fade || {})) L.playerById(s, Number(id)).ratingExact -= n;
       return "season";
     },
     // a series is settled: form up for the winners, applyFormLoss (an inner call) for the losers
@@ -466,7 +467,7 @@ test("youth coach: weekly development of young players, never past the potential
   assert.ok(young.ratingExact > y0, "grew");
   assert.equal(old.ratingExact, o0, "22 is too old");
   g.advance(28);
-  assert.ok(young.ratingExact <= 70.3 + 1e-9, "stops at the potential");
+  assert.ok(young.ratingExact <= 71.3 + 1e-9, "stops at the potential, which is one higher with a tier I coach");
 });
 
 test("difficulty and costs settings change effects and wages", async () => {
@@ -729,4 +730,241 @@ test("people: letting somebody go early costs weeks of wage, the last season not
   g.state.teams[0].budget = money;
   assert.equal((await g.call("staff", "fire", { id: m.id })).ok, true);
   assert.equal(g.state.teams[0].budget, money - 8 * m.wage);
+});
+
+// ------------------------------------------------------------------ from Billy's Staff Rework: values, duties, reports
+
+const DUTY = require("../core/plugins/staff/duties");
+
+test("values: 3 to 20 by tier, a scout has two, only the data analyst none, and everybody has names for them", () => {
+  for (const r of R.ROLES) {
+    const n = PEOPLE.valuesOf({ role: r.key }, 1).length;
+    assert.equal(n, r.key === "scout" ? 2 : r.key === "data_analyst" ? 0 : 1, r.key);
+    if (r.key !== "data_analyst") assert.ok((r.scaled || []).length, `${r.key}: its value does something`);
+  }
+  assert.deepEqual(PEOPLE.valuesOf({ role: "scout", exp: 5, eye: 1 }, 3).map((v) => [v.value, v.max]), [[20, 20], [16, 20]]);
+  const old = { id: 4, role: "scout", name: "Yusuf" };
+  assert.ok(PEOPLE.REGIONS.includes(PEOPLE.specialOf(old)));
+  assert.equal(PEOPLE.specialOf(old), PEOPLE.specialOf({ ...old }), "somebody from before has always had the same region");
+  assert.equal(PEOPLE.specialOf({ role: "physio" }), null);
+});
+
+test("values: a scout's points go to the lower value by themselves; by hand the bar waits and the manager chooses", async () => {
+  const m = { role: "scout", exp: 0, eye: 0 };
+  let n = 0;
+  while (PEOPLE.learns(m) && n < 1000) (n++, PEOPLE.work(m, 1, PEOPLE.XP.series));
+  assert.deepEqual([m.exp, m.eye, m.xp, n], [5, 5, 0, 200]);
+
+  const g = boot();
+  g.kernel.settings.set("staff", "autoPoints", false, g.state);
+  await g.call("staff", "hire", { role: "physio", tier: 1 });
+  const p = g.state.staff.find((x) => x.role === "physio");
+  assert.equal((await g.call("staff", "train", { id: p.id })).ok, false, "nothing learned yet");
+  for (let i = 0; i < 30; i++) g.L.applySeriesResult(g.state, [1], true);
+  assert.deepEqual([p.exp || 0, p.xp], [0, 100], "full, and no further");
+  assert.equal(g.state.inbox.filter((x) => x.rlcStaff === "contracts" && /Schulung/.test(x.title)).length, 1, "one mail for a full bar");
+  let v = (await g.call("staff", "view")).roles.find((r) => r.key === "physio").hired[0];
+  assert.equal(v.ready, true);
+  assert.equal((await g.call("staff", "train", { id: p.id, value: 1 })).ok, false, "a physio has one value");
+  assert.equal((await g.call("staff", "train", { id: p.id, value: 0 })).ok, true);
+  v = (await g.call("staff", "view")).roles.find((r) => r.key === "physio").hired[0];
+  assert.deepEqual([v.values[0].value, v.ready, p.xp], [4, false, 0]);
+  const scout = g.state.staff.find((x) => x.role === "scout");
+  assert.equal((await g.call("staff", "train", { id: scout.id, value: 1 })).ok, true);
+  assert.equal(scout.eye, 1);
+});
+
+test("values: switched off, everybody is worth his tier", async () => {
+  const g = boot();
+  await g.call("staff", "hire", { role: "engineer", tier: 1 });
+  g.state.staff.find((x) => x.role === "engineer").exp = 5;
+  assert.equal(g.kernel.services.get("staff").engineerDiscount(g.state), 0.12);
+  g.kernel.settings.set("staff", "values", false, g.state);
+  assert.equal(g.kernel.services.get("staff").engineerDiscount(g.state), 0.1);
+});
+
+test("market: whoever left can be hired back for thirty days with what he can do", async () => {
+  const g = boot();
+  await g.call("staff", "hire", { role: "physio", tier: 1 });
+  const p = g.state.staff.find((x) => x.role === "physio");
+  p.exp = 4;
+  await g.call("staff", "fire", { id: p.id });
+  const people = async () => (await g.call("staff", "view")).roles.find((r) => r.key === "physio").tiers[0].people;
+  let list = await people();
+  assert.equal(list.length, 4);
+  const back = list.find((c) => c.back);
+  assert.deepEqual([back.name, back.values[0].value], [p.name, 7]);
+  assert.equal((await g.call("staff", "hire", { role: "physio", tier: 1, candidate: back.i, name: back.name })).ok, true);
+  assert.equal(g.state.staff.find((x) => x.role === "physio").exp, 4);
+  await g.call("staff", "fire", { id: g.state.staff.find((x) => x.role === "physio").id });
+  g.state.currentDate = day(g.state.currentDate, 31);
+  list = await people();
+  assert.ok(!list.some((c) => c.back));
+  assert.equal((await g.call("staff", "view")).roles.find((r) => r.key === "scout").tiers[0].people.length, 4, "four scouts to choose from");
+});
+
+const media = (o) => ({ id: 1, pid: 1, kind: "shoot", days: 3, weeks: 0, fee: 1000, brandName: "Brand", short: "Film", expires: "2026-02-01", ...o });
+test("media trainer: a job is safe only when nothing is missed, in every calendar there is", () => {
+  const today = "2026-01-05"; // a Monday
+  const state = { ...makeState(), events: [], duels: { events: [], sides: [] } };
+  const p = state.players[0];
+  const at = (cal = []) => DUTY.mediaCheck(media(), today, DUTY.datesOf(state, p, cal));
+  assert.equal(at().safe, true);
+  assert.equal(at().until, "2026-01-07", "three days with today");
+  state.fixtures = [{ id: 1, homeId: 2, awayId: 0, date: "2026-01-07", played: false }];
+  assert.deepEqual(at().clash, { name: "Bravo", date: "2026-01-07" });
+  state.fixtures[0].date = "2026-01-08";
+  assert.equal(at().safe, true, "back the day before");
+  const ev = (o) => ({ name: "Open 1", startDate: "2026-01-06", endDate: "2026-01-09", stage: "pending", field: [], ...o });
+  state.events = [ev()];
+  assert.equal(at().safe, false, "an Open that is not drawn yet");
+  state.events = [ev({ field: [3, 4] })];
+  assert.equal(at().safe, true, "one the club is not in");
+  state.events = [ev({ stage: "done" })];
+  assert.equal(at().safe, true);
+  state.events = [];
+  assert.equal(at([ev({ name: "EWC" })]).safe, false, "an event of a plugin");
+  assert.equal(at([ev({ mine: false })]).safe, true, "a cup the club is not in");
+  assert.equal(at([ev({ mine: false, asked: true })]).safe, false, "an invitation still waits for an answer");
+  assert.equal(at([ev({ mine: true })]).safe, false);
+  state.duels.events = [ev({ regionId: "na" })];
+  assert.equal(at().safe, true);
+  state.duels.events = [ev({ regionId: "eu" })];
+  assert.equal(at().safe, false, "the 1v1 of his region");
+  state.duels.events = [];
+  state.intl = { nations: [{ nation: "France" }], cups: [ev({ name: "World Cup" })] };
+  p.nation = "France";
+  assert.equal(at().safe, false, "his country plays");
+  p.nation = "Japan";
+  assert.equal(at().safe, true);
+  // a campaign takes the weekends only
+  const camp = media({ kind: "campaign", days: 0, weeks: 2 });
+  assert.equal(DUTY.mediaCheck(camp, today, [{ name: "x", from: "2026-01-07", until: "2026-01-08" }]).safe, true);
+  assert.equal(DUTY.mediaCheck(camp, today, [{ name: "x", from: "2026-01-08", until: "2026-01-10" }]).clash.date, "2026-01-10");
+  assert.equal(DUTY.mediaCheck(media({ days: 0 }), today, []).safe, false, "an offer nobody can read is never taken");
+});
+
+test("media trainer: off until asked, then the best safe offer per player; blocked ones are told once", async () => {
+  const g = boot();
+  g.state.mediaOffers = [media({ id: 1, fee: 500 }), media({ id: 2, fee: 9000, days: 20 }), media({ id: 3, pid: 2, fee: 700, days: 20 }), media({ id: 4, fee: 800 })];
+  g.state.fixtures = [{ id: 1, homeId: 0, awayId: 1, date: "2026-01-15", played: false }];
+  const taken = [];
+  g.L.acceptMediaOffer = g.engine.acceptMediaOffer = (s, id) => {
+    const o = s.mediaOffers.find((x) => x.id === id);
+    o.accepted = true;
+    s.players.find((p) => p.id === o.pid).absence = { cat: "media", media: true, since: s.currentDate, until: day(s.currentDate, o.days - 1) };
+    taken.push(id);
+    return { ok: true, fee: o.fee };
+  };
+  await g.call("staff", "hire", { role: "media_trainer", tier: 1 });
+  g.advance(1);
+  assert.deepEqual(taken, []);
+  await g.call("staff", "duties", { media: "recommend", mediaNote: true });
+  g.advance(2);
+  assert.deepEqual(taken, []);
+  let mails = g.state.inbox.filter((m) => m.rlcStaff === "media_trainer");
+  assert.equal(mails.length, 2, "one recommendation, one that does not fit");
+  assert.match(mails[0].body, /P1: Brand, Film/);
+  assert.match(mails[1].body, /P2: Alpha/);
+  await g.call("staff", "duties", { media: "accept", mediaNote: false });
+  g.advance(3);
+  assert.deepEqual(taken, [4], "the best one that fits, once");
+  mails = g.state.inbox.filter((m) => m.rlcStaff === "media_trainer");
+  assert.equal(mails.length, 3);
+  assert.equal((await g.call("staff", "duties", { media: "nonsense" })).ok, true);
+  assert.equal((await g.call("staff", "view")).media, "accept");
+});
+
+test("financial director: moves money only the way he was told, wages stay covered, nothing back and forth", async () => {
+  const b = { transfer: 1000000, room: 5000, weeks: 52, step: 1000, wageStep: 50 };
+  assert.equal(DUTY.budgetGoal("off", b), null);
+  assert.equal(DUTY.budgetGoal("shortfall", b), null);
+  assert.ok(DUTY.budgetGoal("transfers", b) > b.transfer);
+  assert.equal(DUTY.budgetGoal("wages", b), 1000);
+  const g = boot();
+  const t = g.state.teams[0];
+  g.L.budgetSplit = () => ({ transfer: t.budget, wage: t.wageBudget, weeks: 52 });
+  let moves = 0;
+  g.L.setTransferBudget = (s, x) => {
+    moves++;
+    t.wageBudget -= Math.round((x - t.budget) / 52 / 50) * 50;
+    t.budget = x;
+    return { ok: true };
+  };
+  await g.call("staff", "hire", { role: "financial_director", tier: 1 });
+  g.advance(3);
+  assert.equal(moves, 0);
+  await g.call("staff", "duties", { finance: "transfers" });
+  assert.ok(t.budget > 1000000 && g.L.wageRoom(g.state) >= 0);
+  const n = moves;
+  g.advance(20);
+  assert.equal(moves, n, "once is enough");
+  await g.call("staff", "duties", { finance: "shortfall" });
+  t.wageBudget -= 3000;
+  g.advance(1);
+  assert.ok(g.L.wageRoom(g.state) >= 0, "the wages are covered again");
+});
+
+test("assistant coach III: the chosen kickoff first, then the players again; who trains is up to the manager", async () => {
+  const g = boot();
+  g.state.facility = { tier: 4 };
+  const book = { delay: { weeks: 1, done: 0 }, wall: { weeks: 2, done: 0 } };
+  g.L.kickoffBookView = () => ({ strats: Object.entries(book).map(([id, k]) => ({ id, ...k, learned: k.done >= k.weeks })) });
+  g.engine.trainKickoffStrat = (s, id) => {
+    if (!g.L.trainingReady(s)) return { ok: false, error: "wait" };
+    s.training.lastDate = s.currentDate;
+    book[id].done++;
+    return { ok: true, learned: book[id].done >= book[id].weeks };
+  };
+  await g.call("staff", "hire", { role: "assistant_coach", tier: 3 });
+  assert.deepEqual((await g.call("staff", "view")).kickoffs.map((k) => k.id), ["delay", "wall"]);
+  await g.call("staff", "duties", { kickoff: "wall", trainMode: "repeat" });
+  const was = g.state.players[0].ratingExact;
+  g.advance(1);
+  assert.equal(book.wall.done, 1);
+  g.advance(5);
+  assert.equal(book.wall.done, 2);
+  assert.equal(g.state.players[0].ratingExact, was, "nobody trained meanwhile");
+  assert.equal((await g.call("staff", "view")).kickoff, null, "learned");
+  g.advance(5);
+  assert.equal(new Set(g.state.training.slots.map((s) => s.pid)).size, 1, "one player in every place");
+  assert.deepEqual(DUTY.trainees("varied", [1, 2, 3, 4], 2, () => 0), [1, 2]);
+});
+
+test("youth coach: young players can get further, and whoever fades at the start of a season loses less", async () => {
+  const g = boot();
+  g.state.facility = { tier: 4 };
+  const young = g.state.players[0], old = g.state.players[3], foe = g.state.players.find((p) => p.teamId === 1);
+  old.age = 27;
+  await g.call("staff", "hire", { role: "youth_coach", tier: 3 });
+  assert.equal(g.L.reachableCeiling(young), young.potential + 3);
+  assert.equal(g.L.reachableCeiling(old), old.potential);
+  assert.equal(g.L.reachableCeiling(foe), foe.potential);
+  young.rlcCoachPotential = 3;
+  assert.equal(g.L.reachableCeiling(young), young.potential, "he came to the academy with it");
+  const [y, o, f] = [young, old, foe].map((p) => p.ratingExact);
+  g.state.fade = { [young.id]: 1, [old.id]: 1, [foe.id]: 1 };
+  turn(g);
+  assert.ok(Math.abs(o - old.ratingExact - 0.5) < 1e-9, "half of it stays");
+  assert.ok(Math.abs(y - young.ratingExact - 1) < 1e-9 && Math.abs(f - foe.ratingExact - 1) < 1e-9, "nobody under 24, nobody of another club");
+});
+
+test("financial director: new staff is cheaper too, not his own successor", async () => {
+  const g = boot();
+  const wage = async (role) => (await g.call("staff", "view")).roles.find((r) => r.key === role).tiers[2].wage;
+  const [a, b] = [await wage("physio"), await wage("financial_director")];
+  await g.call("staff", "hire", { role: "financial_director", tier: 3 });
+  assert.ok((await wage("physio")) < a);
+  assert.equal(await wage("financial_director"), b);
+});
+
+test("reports: every mail of the staff in one list with who it is from", async () => {
+  const g = boot();
+  g.state.inbox.push({ id: 1, date: "2026-01-01", type: "scout_report", title: "Scout report", body: "x" }, { id: 2, date: "2026-01-02", type: "board", title: "Board", body: "y" });
+  await g.call("staff", "hire", { role: "financial_director", tier: 2 });
+  g.advance(1);
+  g.advance(30);
+  const list = await g.call("staff", "reports");
+  assert.deepEqual(list.map((m) => m.who), ["financial_director", "scout"]);
+  assert.ok(list.every((m) => m.title && m.date));
 });

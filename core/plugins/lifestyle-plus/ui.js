@@ -23,39 +23,31 @@ module.exports = function activate(ctx) {
 
   // Bespoke Luxury Atelier & Trophy Museum Broadcast OS styles
   ctx.ingame.addStyle(`
-    .lp-badge { flex: none; width: 58px; height: 58px; border-radius: 11px; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,.2); overflow: hidden; }
-    .lp-badge img { width: 34px; height: 34px; display: block; }
     .lp-pips { display: inline-flex; gap: 6px; align-items: center; }
     .lp-pip { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); display: inline-block; }
     .lp-pip.on { background: #e5b453; border-color: #f6d98e; box-shadow: 0 0 8px rgba(229,180,83,.7); }
     .lp-jgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
     .lp-jcard { padding: 14px 16px; border-radius: 10px; background: rgba(14,18,28,.85); border: 1.5px solid rgba(255,255,255,.12); border-top: 4px solid var(--jc, #e5b453); display: flex; flex-direction: column; gap: 4px; }
     .lp-jcard b { font-size: 19px; color: #fff; }
-    .lp-jcard small { font-size: 14.5px; color: var(--dim); }
+    .lp-jcard small { font-size: 16px; color: var(--dim); }
     .lp-tcard { padding: 12px 14px; border-radius: 10px; background: linear-gradient(145deg, rgba(229,180,83,.14), rgba(14,18,28,.9)); border: 1.5px solid rgba(229,180,83,.38); display: flex; flex-direction: column; gap: 3px; }
     .lp-tcard b { font-size: 17.5px; color: #f6d98e; }
-    .lp-tcard small { font-size: 14px; color: var(--dim); }
+    .lp-tcard small { font-size: 16px; color: var(--dim); }
     .lp-grad { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); margin-top: 6px; font-size: 16px; }
     .lp-grad b { color: #fff; }
     .lp-grad small { color: var(--dim); }
   `);
 
-  // Crisp vector SVG icons via data URI (0 innerHTML, 0 validator warnings — replaces initials!)
-  const LP_SVG = {
-    cafe: '<rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M8 20h8M12 16v4M7 9l2 2 4-4 4 4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
-    peripherals: '<path d="M6 9h12a4 4 0 0 1 3.8 5.2l-.7 2.1A2.5 2.5 0 0 1 18.7 18c-.8 0-1.5-.4-2-1l-1.5-2h-6.4l-1.5 2c-.5.6-1.2 1-2 1a2.5 2.5 0 0 1-2.4-1.7l-.7-2.1A4 4 0 0 1 6 9Z" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M8 12v2M7 13h2" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><circle cx="15.5" cy="12" r="1" fill="#fff"/><circle cx="17.5" cy="13.5" r="1" fill="#fff"/>',
-    bootcamp_center: '<path d="M12 3 4 6.5v5c0 4.8 3.4 8.7 8 9.9 4.6-1.2 8-5.1 8-9.9v-5L12 3Z" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M9 12.5 11 14.5 15.5 10" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
-    tier2_stake: '<path d="M4 18h16M6 15l4-4 3 2.5 5-6.5" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h3v3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
-    home_cat: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9Z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>',
-    car_cat: '<path d="M4 14l2-5h12l2 5v4h-2v-1.5H6V18H4v-4Z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7.5" cy="14" r="1.2" fill="#fff"/><circle cx="16.5" cy="14" r="1.2" fill="#fff"/>',
-    lan_cat: '<path d="M8 4h8l3 4-3 2v10H8V10L5 8l3-4Z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 4c0 1.4 4 1.4 4 0" fill="none" stroke="#fff" stroke-width="1.6"/>',
+  // The marks of the businesses, the lifestyle pages and the sponsors are drawn in one place (career-sync/brand-art.js)
+  const mark = (/** @type {any} */ id, /** @type {number} */ size, /** @type {any} */ name) => (mp()?.brandMark ? mp().brandMark(id, size, name) : null);
+  /** a button with the sponsor's mark before its words @param {any} button @param {any} sp */
+  const branded = (button, sp) => {
+    const m = mark(sp.brandId, 28, sp.brand);
+    if (m) button.prepend(m);
+    return button;
   };
-  const iconBadge = (/** @type {string} */ kind, /** @type {string} */ color) => {
-    const inner = LP_SVG[/** @type {keyof typeof LP_SVG} */ (kind)] || LP_SVG.cafe;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${inner}</svg>`;
-    const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-    return h("span", { class: "lp-badge", style: { background: `linear-gradient(145deg, ${color}, rgba(12,15,24,.92))` } }, h("img", { src, alt: "" }));
-  };
+  const partnerWall = (/** @type {any[]} */ list, /** @type {number} */ size) => h("div", { class: "lp-partners", style: "display:flex;flex-wrap:wrap;gap:12px" }, ...list.map((p) => h("span", { title: p.brand }, mark(p.brandId, size, p.brand))));
+  const SPONSORS = { en: "Sponsors", ru: "Спонсоры", de: "Sponsoren" };
 
   const isVisible = () => {
     const s = ctx.game.snapshot();
@@ -93,7 +85,7 @@ module.exports = function activate(ctx) {
     const hostCard = h(
       "div",
       { class: "mp-card d-economy", style: "--mp-i:0" },
-      h("div", { class: "mp-card-h" }, h("h3", null, tr({ en: "Home Parties & Bootcamps", ru: "Вечеринки и домашний буткемп", de: "Home-Partys & Bootcamps" })), pill(d.homeId ? d.homeId.toUpperCase() : "NO HOME", d.homeId ? "emerald" : "crimson")),
+      h("div", { class: "mp-card-h" }, mark("home_cat", 40), h("h3", { style: "flex:1" }, tr({ en: "Home Parties & Bootcamps", ru: "Вечеринки и домашний буткемп", de: "Home-Partys & Bootcamps" })), pill(d.homeId ? d.homeId.toUpperCase() : "NO HOME", d.homeId ? "emerald" : "crimson")),
       evDilD
         ? h("div", { class: "mp-row" },
             h("div", { class: "mp-row-l" }, h("b", null, `🌙 ${tr(evDilD.title)}`), h("span", null, tr(evDilD.desc))),
@@ -126,11 +118,11 @@ module.exports = function activate(ctx) {
     const carTunnelCard = h(
       "div",
       { class: "mp-card d-media", style: "--mp-i:1" },
-      h("div", { class: "mp-card-h" }, h("h3", null, tr({ en: "Car Paddock & LAN Tunnel Fits", ru: "Тачка в паддоке и образы на LAN", de: "Auto-Paddock & LAN-Look" })), pill(d.carId ? d.carId.toUpperCase() : "NO CAR", d.carId ? "violet" : "gold")),
+      h("div", { class: "mp-card-h" }, mark("car_cat", 40), h("h3", { style: "flex:1" }, tr({ en: "Car Paddock & LAN Tunnel Fits", ru: "Тачка в паддоке и образы на LAN", de: "Auto-Paddock & LAN-Look" })), pill(d.carId ? d.carId.toUpperCase() : "NO CAR", d.carId ? "violet" : "gold")),
       d.carId
         ? h("div", { class: "mp-actions" },
             ...(d.vlogConcepts || []).map((vc) => btn(tr(vc.label) + (vlogConcept === vc.id ? " ✓" : ""), () => { vlogConcept = vc.id; renderLifePlus(el); }, { key: `lp/vc/${vc.id}` })),
-            activeSpD ? btn(`Ad Plug (${activeSpD.brand}): ${vlogPlugSponsor ? "ON" : "OFF"}`, () => { vlogPlugSponsor = !vlogPlugSponsor; renderLifePlus(el); }, { key: "lp/vsp" }) : null
+            activeSpD ? branded(btn(`Ad Plug (${activeSpD.brand}): ${vlogPlugSponsor ? "ON" : "OFF"}`, () => { vlogPlugSponsor = !vlogPlugSponsor; renderLifePlus(el); }, { key: "lp/vsp" }), activeSpD) : null
           )
         : null,
       h(
@@ -142,7 +134,7 @@ module.exports = function activate(ctx) {
           ? btn({ en: `Gift Car to ${rookie.name}`, ru: `Подарить тачку ${rookie.name}`, de: `Auto an ${rookie.name}` }, () => run("giftCar", { mateId: rookie.id }, { en: `Gifted a car to ${rookie.name}!`, ru: `Ты подарил машину ${rookie.name}!`, de: `Auto geschenkt!` }), { key: "lp/gift" })
           : null
       ),
-      h("div", { class: "mp-row", style: "margin-top:10px" }, h("div", { class: "mp-row-l" }, h("b", null, tr({ en: "LAN Tunnel Fit", ru: "Образ «Выход в тоннеле» LAN", de: "LAN-Tunnel-Outfit" })), h("span", null, d.tunnelFit ? d.tunnelFit.style.toUpperCase() : tr({ en: "Pick your pre-LAN look", ru: "Выбери образ на медиа-день", de: "Wähle deinen Look" })))),
+      h("div", { class: "mp-row", style: "margin-top:10px" }, mark("lan_cat", 40), h("div", { class: "mp-row-l", style: "flex:1" }, h("b", null, tr({ en: "LAN Tunnel Fit", ru: "Образ «Выход в тоннеле» LAN", de: "LAN-Tunnel-Outfit" })), h("span", null, d.tunnelFit ? d.tunnelFit.style.toUpperCase() : tr({ en: "Pick your pre-LAN look", ru: "Выбери образ на медиа-день", de: "Wähle deinen Look" })))),
       h(
         "div",
         { class: "mp-actions" },
@@ -168,9 +160,10 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "mp-row" },
+          mark(v.id, 40),
           h(
             "div",
-            { class: "mp-row-l" },
+            { class: "mp-row-l", style: "flex:1" },
             h("b", null, `${tr(v.label)} ${v.owned ? `· L${v.owned.level} (${(v.owned.strategy || "balanced").toUpperCase()})` : ""}`),
             h("span", null, `${tr(v.desc)} (${fmtMoney(v.weeklyEst)}/wk)`)
           ),
@@ -254,7 +247,11 @@ module.exports = function activate(ctx) {
         : h("p", { class: "mp-sub" }, tr({ en: "Reach 100K subs, Twitch Partner, or release a limited merch drop to unlock showcase items.", ru: "Достигни 100K подписчиков, Twitch Partner или сделай лимитированный дроп мерча.", de: "Erreiche 100K Abos, Twitch Partner oder einen Merch-Drop." }))
     );
 
-    swap(el, h("div", { class: "mp-page" }, trophyCard, jerseyCard, mediaCard));
+    const partnerCard = (m.partners || []).length
+      ? h("div", { class: "mp-card d-media", style: "--mp-i:3" }, h("div", { class: "mp-card-h" }, h("h3", null, tr(SPONSORS)), pill(`${m.partners.length}`, "violet")), partnerWall(m.partners, 56))
+      : null;
+
+    swap(el, h("div", { class: "mp-page" }, trophyCard, jerseyCard, mediaCard, partnerCard));
   }
 
   ctx.ui.addTab({
@@ -293,14 +290,13 @@ module.exports = function activate(ctx) {
         const ownedCount = v.ventures.filter((x) => x.owned).length;
         const totalWeekly = v.ventures.reduce((a, x) => a + (x.owned ? x.weeklyEst : 0), 0);
         const conflictVenture = v.ventures.find((x) => x.owned && x.owned.conflictActive);
-        const vColors = { cafe: "#38bdf8", peripherals: "#a855f7", bootcamp_center: "#4fd48b", tier2_stake: "#f59e0b" };
         const ldV = ui.listDetail({
           id: "ig-lp/vld",
           card: true,
           items: v.ventures,
           key: (x) => x.id,
           row: (x) => ({
-            art: iconBadge(x.id, vColors[x.id] || "#e5b453"),
+            art: mark(x.id, 64),
             title: tr(x.label),
             lines: [
               x.owned ? `${fmtMoney(x.weeklyEst)}/wk · Level ${x.owned.level}/3` : `${tr({ en: "Est.", ru: "Доход", de: "Einkommen" })} ${fmtMoney(x.weeklyEst)}/wk`,
@@ -445,7 +441,6 @@ module.exports = function activate(ctx) {
       const cats = [
         {
           id: "home_cat",
-          color: "#4fd48b",
           title: tr({ en: "Home Events & Watch Parties", ru: "Домашние вечеринки и Буткемп", de: "Home-Events & Watch-Partys" }),
           sub1: evDil ? tr({ en: "ACTION: Mid-night dilemma waiting!", ru: "ДЕЙСТВИЕ: Ждёт ночная дилемма!", de: "AKTION: Entscheidung wartet!" }) : v.homeId ? `${tr({ en: "Residence", ru: "Жильё", de: "Wohnung" })}: ${v.homeId.toUpperCase()} · ${fmtMoney(estHostCost)}` : tr({ en: "Buy a home in Wealth → Home", ru: "Купи жильё в Деньги → Дом", de: "Haus in Vermögen → Zuhause" }),
           sub2: tr({ en: "Squad-wide chemistry, morale & form trade-offs", ru: "Химия, мораль и форма всего состава", de: "Chemie, Moral & Form für das Team" }),
@@ -453,7 +448,6 @@ module.exports = function activate(ctx) {
         },
         {
           id: "car_cat",
-          color: "#a855f7",
           title: tr({ en: "Car Paddock & Vlog Studio", ru: "Авто-паддок и Влог-студия", de: "Auto-Paddock & Vlog-Studio" }),
           sub1: v.carId ? `${tr({ en: "Garage", ru: "Авто", de: "Auto" })}: ${v.carId.toUpperCase()}${pickedMate ? ` · ${pickedMate.name}` : ""}` : tr({ en: "Buy a car in Wealth → Luxury", ru: "Купи авто в Деньги → Люкс", de: "Auto in Vermögen → Luxus" }),
           sub2: tr({ en: "Car vlogs, LAN hypercar flex & rookie gifts", ru: "Авто-влоги, приезд на LAN и подарок новичку", de: "Auto-Vlogs, Hypercar-Ankunft & Geschenk" }),
@@ -461,7 +455,6 @@ module.exports = function activate(ctx) {
         },
         {
           id: "lan_cat",
-          color: "#e5b453",
           title: tr({ en: "LAN Tunnel Walk Fit", ru: "Образ на LAN-сцену", de: "LAN-Tunnel-Look" }),
           sub1: v.tunnelFit ? `${tr({ en: "Active Look", ru: "Активный образ", de: "Aktiv" })}: ${v.tunnelFit.style.toUpperCase()}` : tr({ en: "Choose your media-day style", ru: "Выбери стиль для медиа-дня", de: "Wähle deinen Stil" }),
           sub2: tr({ en: "Boosts brand deals, merch (+28%), or coach trust", ru: "Буст сделок, мерча (+28%) или доверия тренера", de: "Boost für Deals, Merch oder Coach" }),
@@ -475,7 +468,7 @@ module.exports = function activate(ctx) {
         items: cats,
         key: (c) => c.id,
         row: (c) => ({
-          art: iconBadge(c.id, c.color),
+          art: mark(c.id, 64),
           title: c.title,
           lines: [c.sub1, c.sub2],
           side: c.side,
@@ -588,7 +581,7 @@ module.exports = function activate(ctx) {
                 guests.length > 1 || activeSp
                   ? ui.buttons(
                       guests.length > 1 ? ui.button("ig-lp/vg", `${tr({ en: "Guest", ru: "Гость", de: "Gast" })}: ${pickedMate?.name || "—"} ▸`, () => { vlogGuestIdx = (vlogGuestIdx + 1) % guests.length; page.draw(); }) : null,
-                      activeSp ? ui.button("ig-lp/vsp", `${tr({ en: "Ad Plug", ru: "Реклама", de: "Ad" })}: ${vlogPlugSponsor ? "ON ✓" : "OFF"}`, () => { vlogPlugSponsor = !vlogPlugSponsor; page.draw(); }) : null
+                      activeSp ? branded(ui.button("ig-lp/vsp", `${tr({ en: "Ad Plug", ru: "Реклама", de: "Ad" })}: ${vlogPlugSponsor ? "ON ✓" : "OFF"}`, () => { vlogPlugSponsor = !vlogPlugSponsor; page.draw(); }), activeSp) : null
                     )
                   : null,
                 ui.row({
@@ -697,6 +690,7 @@ module.exports = function activate(ctx) {
                   ? m.mediaPlaques.map((p, i) => ui.row({ key: `ig-mp/${p.id || i}`, title: p.title, side: String(p.tier || "").toUpperCase() }))
                   : [ui.line(tr({ en: "Reach 100K subs, Twitch Partner, or release a merch drop to unlock plaques.", ru: "Достигни 100K подписчиков, Twitch Partner или выпусти дроп мерча.", de: "Erreiche 100K Abos, Twitch Partner oder einen Merch-Drop." }), "dim")])
               ),
+              (m.partners || []).length ? ui.panel(tr(SPONSORS), partnerWall(m.partners, 64)) : null,
             ],
           },
         };

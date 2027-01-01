@@ -182,12 +182,12 @@ test("a hosted tournament and a cup on the Road to Pro, whose fixture is gone wh
   assert.deepEqual(y.d().waiting.map((w) => [w.grade, w.from]), [["uncommon", "series"], ["very-rare", "cup"]]);
 });
 
-test("one weekly goal a week, not the drill; a ranked season only with a game in Rocket League", () => {
+test("one weekly goal a week, the drill only when it was driven; a ranked season only with a game in Rocket League", () => {
   const x = setup();
-  x.main.emit("training:goal", { state: x.state, goal: "drill" });
-  assert.equal(x.d().waiting.length, 0, "a drill can be simulated");
-  x.main.emit("training:goal", { state: x.state, goal: "heat" });
-  x.main.emit("training:goal", { state: x.state, goal: "freeplay" });
+  x.main.emit("training:goal", { state: x.state, goal: "drill", played: false });
+  assert.equal(x.d().waiting.length, 0, "simulated");
+  x.main.emit("training:goal", { state: x.state, goal: "drill", played: true });
+  x.main.emit("training:goal", { state: x.state, goal: "freeplay", played: true });
   assert.deepEqual(x.d().waiting.map((w) => w.grade), ["rare"]);
   x.main.emit("ranked:game", { how: "sim" });
   x.main.emit("ranked:season-over", { state: x.state, season: 1, level: 5 });
@@ -205,7 +205,7 @@ test("opening: the same drop of the same save holds the same, in any order", asy
     const x = setup();
     play(x);
     play(x);
-    x.main.emit("training:goal", { state: x.state, goal: "heat" });
+    x.main.emit("training:goal", { state: x.state, goal: "heat", played: true });
     const out = {};
     for (const id of order) out[id] = (await x.main.invoke("open", { id })).item;
     assert.equal(x.d().waiting.length, 0);
@@ -265,7 +265,7 @@ test("without an inventory, owning everything or switched off: nothing happens a
     const x = setup(o);
     if (o.off) x.main.settings.set("on", false, x.state);
     play(x);
-    x.main.emit("training:goal", { state: x.state, goal: "heat" });
+    x.main.emit("training:goal", { state: x.state, goal: "heat", played: true });
     x.main.emit("ranked:game", { how: "rl" });
     x.main.emit("ranked:season-over", { state: x.state, season: 1, level: 5 });
     x.main.emit("game:day-advanced", { state: x.state });
@@ -369,7 +369,7 @@ test("an old save loaded again gives the same item, also under a new name; the s
   for (const extra of [{}, { startDate: undefined }, { userPlayerId: null, teams: [], players: [] }]) {
     const x = setup();
     Object.assign(x.state, extra);
-    x.main.emit("training:goal", { state: x.state, goal: "heat" });
+    x.main.emit("training:goal", { state: x.state, goal: "heat", played: true });
     assert.equal(x.d().waiting.length, 1);
     const old = JSON.stringify(x.state);
     const first = await x.main.invoke("open", { id: 1 });
@@ -617,6 +617,59 @@ test("a double press opens one drop and asks once in the shop", async () => {
     assert.ok(page);
   } finally {
     await wait(800);
+    win.restore();
+  }
+});
+
+test("several drops in one go: paid once for all, counted for the week, never more than the purse or the week allows", async () => {
+  const x = setup();
+  const v = await x.main.invoke("view");
+  const [g] = v.shop;
+  const had = v.purse;
+  assert.ok(had >= g.price * 3, "the rig has money for three");
+  const r = await x.main.invoke("buy", { ...g, left: v.left, n: 3 });
+  assert.equal(r.ok, true);
+  assert.equal(new Set(r.drops.map((d) => d.id)).size, 3);
+  let now = await x.main.invoke("view");
+  assert.deepEqual([now.purse, now.left, now.waiting.length], [had - 3 * g.price, v.left - 3, 3]);
+  assert.equal((await x.main.invoke("buy", { ...g, left: now.left, n: now.left + 1 })).why, "week");
+  for (const n of [0, -1, 1.5, "x"]) assert.equal((await x.main.invoke("buy", { ...g, left: now.left, n })).ok, false);
+  assert.deepEqual((await x.main.invoke("view")).purse, now.purse, "nothing paid for what was not sold");
+
+  const all = await x.main.invoke("open-all", { ids: [...r.drops.map((d) => d.id), r.drops[0].id, 999] });
+  assert.equal(all.ok, true);
+  assert.deepEqual(all.got.map((d) => d.id), r.drops.map((d) => d.id), "each one once");
+  now = await x.main.invoke("view");
+  assert.deepEqual([now.waiting.length, now.log.length], [0, 3]);
+  assert.equal((await x.main.invoke("open-all", { ids: [r.drops[0].id] })).why, "gone");
+});
+
+test("the dialog of a drop: how many, with the whole price, and all of them opened", async () => {
+  const x = setup();
+  const asked = [];
+  let many = 0;
+  const win = windowOf(x, "en", {
+    choose: (def) => {
+      asked.push(def);
+      const [range] = byKey(def.above, "dr/many");
+      assert.ok(range, "a slider");
+      range.value = String(many);
+      range.dispatchEvent({ type: "input" });
+      return 2;
+    },
+  });
+  try {
+    const shop = /** @type {any} */ (globalThis).RLC.dropShop;
+    await shop.load();
+    many = 3;
+    await shop.cards()[0].run();
+    assert.match(asked[0].above.textContent, /Buy 3 for/);
+    assert.equal(shows.length, 1);
+    assert.equal(x.d().waiting.length, 2, "one is open, two wait");
+    assert.ok(shows[0].next && /Open all \(2\)/.test(JSON.stringify(shows[0].all.label)));
+    await shows[0].all.run();
+    assert.equal(x.d().waiting.length, 0);
+  } finally {
     win.restore();
   }
 });

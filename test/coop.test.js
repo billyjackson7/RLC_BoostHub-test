@@ -1205,13 +1205,77 @@ test("co-op career for every player: the calendar waits for a friend who is not 
       return !!(me && me.train && me.train.day >= 150);
     }), "b hears what its training gave");
     assert.equal(player().rating, before + 1, "150 XP at 100 a point: one rating point");
-    // the daily limit (180): the next blocks give only what is left, then nothing
-    for (let k = 0; k < 2; k++) await bSvc.send(id, "train:block", { minutes: 5, touches: 40, ok: true });
+    // a mechanics lesson there counts like free play: nothing for nine clean runs, a block for the tenth
+    const day = async () => (await inv(b, "view")).me.train.day;
+    for (let k = 0; k < 9; k++) bSvc.friendLesson({ lesson: "half-1", clean: true });
+    assert.equal(bSvc.friendLesson({ lesson: "half-1", clean: false }), null);
+    await wait(150);
+    assert.equal(await day(), 150);
+    assert.equal(bSvc.friendLesson({ lesson: "half-1", clean: true }).set, true);
+    assert.ok(await until2(async () => (await day()) === 180), "30 more");
+    // the daily limit (180): the next block gives nothing any more
+    for (let k = 0; k < 1; k++) await bSvc.send(id, "train:block", { minutes: 5, touches: 40, ok: true });
     assert.ok(await until2(async () => {
       const me = (await inv(b, "view")).me;
       return !!(me && me.train && me.train.day === 180 && me.train.capped);
     }), "capped at the day's limit");
     assert.equal(player().rating, before + 1);
+  } finally {
+    a.stop();
+    b.stop();
+    await wait(400);
+    await relay.close();
+  }
+});
+
+test("co-op: ranked together, the day is over, the RLCS match: the host is asked about the friend, invites, and nobody starts with a bot (res)", async () => {
+  const relay = await fakeRelay();
+  const c = career("res", 74);
+  c.teams.push({ id: 11, name: "Rivals" });
+  c.players.push({ id: 5, name: "Mate", teamId: 10, rating: 70 }, { id: 20, name: "Opp", teamId: 11, rating: 70 }, { id: 21, name: "Opp2", teamId: 11, rating: 70 }, { id: 22, name: "Opp3", teamId: 11, rating: 70 });
+  const aGame = fakeGame(c);
+  aGame.run(`var started = 0, fx = { id: 500, homeId: 10, awayId: 11, bestOf: 3, games: [] };
+    function sideLineup(s, f) { return [1, 5, 2].filter(function (id) { return s.players.some(function (p) { return p.id === id; }); }); }
+    function lineupFor(s, t, f) { return [20, 21, 22]; }
+    var engine = { userSideId: function () { return 10; }, teamById: function (s, id) { return s.teams.find(function (t) { return t.id === id; }); }, playerById: function (s, id) { return s.players.find(function (p) { return p.id === id; }); }, sideLineup: function (s, f) { return sideLineup(s, f); }, lineupFor: function (s, t, f) { return lineupFor(s, t, f); }, fixtureById: function () { return fx; } };
+    function sendStatus() {}
+    function pauseUnfinishedMatch(m) { state.pendingMatch = null; }
+    function readMatchResult() { return null; }
+    function startNextSeriesGame() {}
+    async function playMatchRlbot(id, f) { started++; }`);
+  const a = hub(aGame, relay.url);
+  const b = hub(fakeGame(career("jalon", 70)), relay.url);
+  const until2 = async (fn, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await fn()) return true;
+    return false;
+  };
+  try {
+    const r = await inv(a, "invite");
+    await inv(b, "redeem", { code: r.code });
+    assert.ok(await until2(async () => (await inv(a, "view")).mates.some((m) => m.online && m.name === "jalon")));
+    const mate = async () => (await inv(a, "view")).mates[0];
+    const S = a.services.get("coop");
+    S.invite((await mate()).playerId, 2);
+    const yes = async () => {
+      assert.ok(await until2(async () => (await inv(b, "view")).invites.length > 0));
+      await inv(b, "answer", { id: (await inv(b, "view")).invites[0].id, yes: true });
+    };
+    await yes();
+    assert.ok(await until2(async () => (await mate()).inParty));
+    assert.equal(S.remove((await mate()).playerId, "closed"), true, "ranked's day is over");
+    assert.equal((await mate()).inParty, false);
+    aGame.run("state.pendingMatch = 500; playMatchRlbot(500, fx); 1");
+    assert.ok(await until2(() => inv(a, "matchQuestion")), "the host is asked");
+    const q = await inv(a, "matchQuestion");
+    assert.deepEqual([q.kind, q.names, aGame.run("started")], ["away", ["jalon"], 0]);
+    assert.deepEqual(await inv(a, "matchAnswer", { key: q.key, pick: "with" }), { ok: true });
+    await yes();
+    assert.ok(await until2(async () => (await mate()).inParty));
+    // his Rocket League is not on this PC: the host waits for him by name, no bot
+    assert.ok(await until2(async () => ((await inv(a, "matchWait")) || { names: [] }).names.includes("jalon")));
+    assert.equal(aGame.run("started"), 0);
+    aGame.run("state.pendingMatch = null; 1");
+    assert.ok(await until2(async () => (await inv(a, "matchWait")) == null));
   } finally {
     a.stop();
     b.stop();

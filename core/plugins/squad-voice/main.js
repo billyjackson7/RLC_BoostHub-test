@@ -12,6 +12,9 @@ const texts = require("./texts");
  *   sign / release   the coach takes it to the org, which answers after 1-3 days in the chat and the inbox.
  *                    A "yes" is a real transfer (the game's completeTransfer).
  *
+ * How much the user's word weighs is the game's trust and a little of what the coach thinks of him (the relation
+ * "coach:<team>"); the window shows both (view: trust, liking).
+ *
  * Everything runs through the shared career: morale (ctx.career.morale), relations and chemistry
  * (ctx.career.relate: wellbeing, rivals, Y and bot chemistry read them), the timeline (remember), news and Y
  * posts (the y-posts service). The chat lines are the game's own manager thread (chatSay), so they show
@@ -95,6 +98,8 @@ module.exports = function activate(ctx) {
   }
 
   const trustOf = (state) => Math.max(0, Math.min(100, Number(state.trust) || 0));
+  /** what the coach judges by: the trust and a little of what he thinks of the user (logic.standing) */
+  const standingOf = (state) => logic.standing(trustOf(state), ctx.career.score(`coach:${state.userTeamId}`, state.userPlayerId));
   const muted = (state) => (fn("managerMutedUntil") ? safe("managerMutedUntil", () => fn("managerMutedUntil")(state), null) : null);
   const windowOf = (state) => (fn("transferWindow") ? safe("transferWindow", () => fn("transferWindow")(state), null) : null);
   const rosterMin = (state) => (fn("rosterMin") ? safe("rosterMin", () => fn("rosterMin")(state), 3) : 3);
@@ -178,6 +183,7 @@ module.exports = function activate(ctx) {
       starters: f.pick.slice(),
       mates,
       trust: trustOf(state),
+      liking: standingOf(state).liking,
       why,
       changes: d.changes.map((c) => ({ in: c.in, out: c.out, inName: nameOf(state, c.in), outName: nameOf(state, c.out), series: c.series })),
       pending: d.pending.map((p) => ({ kind: p.kind, id: p.id, name: nameOf(state, p.id), due: p.due })),
@@ -261,9 +267,10 @@ module.exports = function activate(ctx) {
     iSay(state, say(kind === "bench" ? "ask.bench" : q.coachPicks ? "ask.startCoach" : "ask.start", vars, rnd));
 
     const d = store.get(state);
+    const word = standingOf(state).trust;
     const facts1 = {
       kind,
-      trust: trustOf(state),
+      trust: word,
       role: f.role,
       recent: logic.recentAsks(d.asks, state.currentDate),
       openness: setting("openness", state) || "normal",
@@ -295,8 +302,8 @@ module.exports = function activate(ctx) {
     const series = logic.SERIES[j.outcome];
     lines.push(say(`yes.${texts.has("yes." + j.reason) ? j.reason : "gut"}`, vars, rnd));
     lines.push(say(j.outcome === "yes" ? "then.yes" : "then.trial", { ...vars, n: series }, rnd));
-    const quiet = trustOf(state) >= 60;
-    if (trustOf(state) < 50) lines.push(say("then.onYou", vars, rnd));
+    const quiet = word >= 60;
+    if (word < 50) lines.push(say("then.onYou", vars, rnd));
     else if (quiet) lines.push(say("then.quiet", vars, rnd));
     coachSays(state, lines.join(" "));
 
@@ -424,7 +431,7 @@ module.exports = function activate(ctx) {
       const starters = f.pick.map((id) => rating(playerOf(state, id)));
       const facts1 = {
         kind: p.kind,
-        trust: trustOf(state),
+        trust: standingOf(state).trust, // (the coach puts in the word for it)
         role: f.role,
         recent: p.recent || 0,
         openness: setting("openness", state) || "normal",
@@ -537,6 +544,20 @@ module.exports = function activate(ctx) {
   function remember(state, type, text, players) {
     safe("remember", () => ctx.career.remember({ type, text, players: players.filter((x) => x != null), teams: [state.userTeamId] }, ctx.id), null);
   }
+
+  /** the user is burnt out (wellbeing writes it into the career's memory): the coach of the club says one line, once */
+  ctx.events.on("career:remember", (e) => {
+    if (!e || e.type !== "condition:burnout") return;
+    safe("burnout", () => {
+      const state = ctx.game.state();
+      if (!on(state) || !(e.players || []).includes(state.userPlayerId)) return;
+      const d = store.get(state);
+      const since = String((e.data && e.data.since) || e.date);
+      if (d.burnout === since) return;
+      d.burnout = since;
+      coachSays(state, say("burnout", {}, ctx.career.rand(`squad-voice:burnout:${since}`)), true);
+    }, null);
+  });
 
   ctx.events.on("game:day-advanced", ({ state }) => safe("tick", () => tick(state), null));
   ctx.events.on("game:career-loaded", ({ state }) => safe("tick", () => tick(state), null));

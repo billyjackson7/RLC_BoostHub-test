@@ -5,7 +5,8 @@
  * one system:
  *  - Home: the staff in one line in the page head (who is on it, wages, wage room, HQ), one even card per role.
  *  - One page per role (kit.subpages): who works there, upgrading and letting go (left), the three tiers (right),
- *    and for the assistant coach / playstyle coach their settings.
+ *    and for some of them what they do by themselves.
+ *  - Duties: all of that in one place. Reports: every mail of the staff, by who wrote it.
  * Manager careers only: the tab hides itself in player careers.
  * All texts about roles and effects come from the main part (action "view"), so they exist only once.
  */
@@ -28,6 +29,19 @@ module.exports = function activate(ctx) {
 
   let cache = null;
   let busy = false;
+  /** the reports: the list, whose are shown and which one is open */
+  let mails = null;
+  let whose = "all";
+  let open = null;
+  /** the game's own words for a region and a playstyle */
+  const word = (name, id) => {
+    try {
+      const f = ctx.game.get(name);
+      return (typeof f === "function" && f(id)) || id;
+    } catch (e) {
+      return id;
+    }
+  };
 
   async function load() {
     try {
@@ -53,6 +67,12 @@ module.exports = function activate(ctx) {
     ctx.game.render();
     ctx.ui.update();
   }
+  /** what somebody thinks of you in one word, the same words as for a player's own staff; whoever asked to leave says so */
+  const opinionWord = (m) => {
+    const o = Number(m.opinion) || 0;
+    if (m.asked) return t("Möchte gehen", "Wants to leave");
+    return t("Meinung von dir", "Opinion of you") + ": " + (o >= 40 ? t("Sehr gut", "Very good") : o >= 10 ? t("Gut", "Good") : o > -10 ? t("Neutral", "Neutral") : o > -30 ? t("Angespannt", "Strained") : t("Kurz vor dem Absprung", "About to leave"));
+  };
   const contract = (m) => (m.left == null ? t("Unbefristet", "Open-ended") : m.left === 1 ? t("Vertrag bis Saisonende", "Contract to the end of the season") : t("Vertrag: noch {n} Saisons", "Contract: {n} more seasons", { n: m.left }));
   /** a new contract in its last season: for how long, at the wage the person asks for */
   async function renew(m) {
@@ -81,6 +101,16 @@ module.exports = function activate(ctx) {
     ctx.ui.refresh();
   }
 
+  /** whom the playstyle coach teaches, or how one starts it */
+  const lessonText = (l) =>
+    !l
+      ? t("Er bringt gerade niemandem etwas Neues bei. Im Profil eines Spielers unter «Spielstil» fängst du damit an.", "He is teaching nobody anything new. You start it in a player's profile under \"Playstyle\".")
+      : l.paused
+        ? t("{name} lernt {style}, ohne Coach geht es nicht weiter.", "{name} is learning {style}, without a coach nothing moves on.", { name: l.player, style: l.name })
+        : l.left === 1
+          ? t("{name} lernt {style}, noch 1 Woche.", "{name} is learning {style}, 1 week to go.", { name: l.player, style: l.name })
+          : t("{name} lernt {style}, noch {n} Wochen.", "{name} is learning {style}, {n} weeks to go.", { name: l.player, style: l.name, n: l.left });
+
   // ------------------------------------------------------------------ pages
 
   const loading = (body) => body.append(kit.empty({ size: "inline", text: { de: "Lädt …", en: "Loading …" } }));
@@ -90,7 +120,15 @@ module.exports = function activate(ctx) {
     tab: TAB,
     home(body, nav, api) {
       const root = h("div", { class: "stf-root" });
-      body.append(root);
+      body.append(
+        h(
+          "div",
+          { class: "stf-top" },
+          kit.button(t("Aufgaben", "Duties"), { key: "stf/duties", icon: "gear", onClick: () => nav.open("duties") }),
+          kit.button(t("Berichte", "Reports"), { key: "stf/reports", icon: "inbox", onClick: () => nav.open("reports") })
+        ),
+        root
+      );
       if (cache) draw(root, cache, api);
       else loading(root);
       const before = JSON.stringify(cache);
@@ -110,6 +148,38 @@ module.exports = function activate(ctx) {
       });
     },
     pages: {
+      duties: {
+        title: () => t("Aufgaben", "Duties"),
+        render(body, p, nav, api) {
+          if (api && api.head) api.head({ sub: t("Was dein Staff von selbst erledigt", "What your staff does by itself") });
+          if (!cache) {
+            loading(body);
+            load().then((v) => v && ctx.ui.refresh());
+            return;
+          }
+          dutiesPage(body, cache);
+        },
+      },
+      reports: {
+        title: () => t("Berichte", "Reports"),
+        render(body, p, nav, api) {
+          if (api && api.head) api.head({ sub: t("Alle Mails deines Staffs", "All mails of your staff") });
+          const box = h("div", null);
+          body.append(box);
+          if (mails) reportsPage(box);
+          else loading(box);
+          const before = JSON.stringify(mails);
+          ctx.invoke("reports").then((l) => {
+            mails = Array.isArray(l) ? l : [];
+            if (!box.isConnected || JSON.stringify(mails) === before) return;
+            ctx.dom.keepFocus(box, () => {
+              box.textContent = "";
+              reportsPage(box);
+            });
+            ctx.focus.ensure();
+          });
+        },
+      },
       role: {
         title: (p) => {
           if (p.role === "others") return t("Weitere", "Others");
@@ -230,7 +300,7 @@ module.exports = function activate(ctx) {
               "div",
               { class: "stf-member" },
               h("span", { class: "stf-tier num" }, TIER[m.tier - 1]),
-              h("div", { class: "stf-member-text" }, h("b", null, m.name), h("span", null, ctx.t(m.effect)), h("span", null, contract(m)), away ? h("span", { class: "stf-busy" }, away) : null),
+              h("div", { class: "stf-member-text" }, h("b", null, m.name), h("span", null, ctx.t(m.effect)), valuesText(m) ? h("span", null, valuesText(m)) : null, h("span", null, `${contract(m)} · `, h("span", { class: m.asked || m.opinion <= -10 ? "stf-bad" : null }, opinionWord(m))), away ? h("span", { class: "stf-busy" }, away) : null),
               h("span", { class: "stf-wage num" }, money(m.wage)),
               next
                 ? kit.button(next.locked ? t("Stufe {n}: HQ fehlt", "Tier {n}: no HQ", { n: TIER[next.tier - 1] }) : t("Auf Stufe {n}", "To tier {n}", { n: TIER[next.tier - 1] }), {
@@ -239,6 +309,9 @@ module.exports = function activate(ctx) {
                     disabled: busy || next.locked,
                     onClick: () => hire(r, next, m.id),
                   })
+                : null,
+              m.ready
+                ? m.values.filter((x) => x.value < x.max).map((x) => kit.button("+1 " + ctx.t(x.name), { small: true, kind: "primary", key: `stf/train/${m.id}/${x.i}`, disabled: busy, onClick: () => run("train", { id: m.id, value: x.i }, () => t("{name} hat dazugelernt", "{name} has learned something", { name: m.name })) }))
                 : null,
               m.left === 1 && !v.autoRenew
                 ? kit.button(t("Verlängern", "Renew"), { small: true, key: "stf/renew/" + m.id, disabled: busy, onClick: () => renew(m) })
@@ -258,48 +331,15 @@ module.exports = function activate(ctx) {
         })
       );
 
-    if (key === "assistant_coach" && r.hired.length) {
-      const tier = r.hired[0].tier;
+    if (r.hired.some((m) => m.values.length))
       left.append(
-        h("div", { class: "stf-sec" }, t("Training", "Training")),
         kit.field({
-          label: t("Auto-Training", "Auto training"),
-          text: t("Trainiert, sobald die Pause von {n} Tagen vorbei ist.", "Trains as soon as the {n}-day break is over.", { n: v.cooldown }),
-          control: kit.toggle({
-            value: v.autoTrain,
-            key: "stf/auto",
-            disabled: busy,
-            onChange: () => run("autoTrain", { autoTrain: !v.autoTrain }, () => (v.autoTrain ? t("Auto-Training aus", "Auto training off") : t("Auto-Training an", "Auto training on"))),
-          }),
-        }),
-        tier >= 2
-          ? kit.field({
-              label: t("Leere Plätze füllen", "Fill empty slots"),
-              text: t("Setzt Spieler mit dem meisten Potenzial ein.", "Puts in the players with the most potential."),
-              control: kit.toggle({ value: v.autoFill, key: "stf/fill", disabled: busy, onChange: () => run("autoTrain", { autoFill: !v.autoFill }, () => t("Gespeichert", "Saved")) }),
-            })
-          : h("p", { class: "stf-line" }, t("Ab Stufe II stellt er die Trainingsgruppe selbst zusammen.", "From tier II he picks the training group himself."))
+          label: t("Lernt von selbst", "Learns by himself"),
+          text: t("Gilt für alle Mitarbeiter. Aus: Du wählst, was sie lernen", "Counts for all staff. Off: you choose what they learn"),
+          control: kit.toggle({ value: v.autoPoints, key: "stf/autopoints", disabled: busy, onChange: () => run("autoPoints", { on: !v.autoPoints }, () => t("Gespeichert", "Saved")) }),
+        })
       );
-    }
-    if (key === "playstyle_coach") {
-      left.append(h("div", { class: "stf-sec" }, t("Schwerpunkt", "Focus")));
-      if (!v.stylesOn) left.append(h("p", { class: "stf-line" }, t("Spielstile gibt es nur mit dem Bot-System V2 oder V3 und den Community-Bots.", "Playstyles exist only with bot system V2 or V3 and the community bots.")));
-      else
-        left.append(
-          kit.pills({
-            key: "stf/style",
-            className: "stf-styles",
-            value: v.styleFocus,
-            items: v.styles.map((st) => ({ id: st.key, title: st.name })),
-            onSelect: (id) => {
-              if (busy || id === v.styleFocus) return;
-              const st = v.styles.find((x) => x.key === id);
-              run("styleFocus", { style: id }, () => t("Schwerpunkt: {name}", "Focus: {name}", { name: st ? st.name : id }));
-            },
-          }),
-          h("p", { class: "stf-line" }, t("{n} Spieler im Kader passen zu diesem Stil.", "{n} players in the squad match this style.", { n: v.styleCount }))
-        );
-    }
+    if (dutyFields(v, r).length) left.append(h("div", { class: "stf-sec" }, t("Aufgaben", "Duties")), ...dutyFields(v, r));
 
     // right: the three tiers as rows
     const current = r.max === 1 && r.hired[0] ? r.hired[0].tier : 0;
@@ -348,6 +388,139 @@ module.exports = function activate(ctx) {
     body.append(h("div", { class: "stf-cols" }, left, right));
   }
 
+  /** "Efficiency 5 of 8 · Eye for talent 4 of 8 · knows Europe" */
+  function valuesText(m) {
+    const out = (m.values || []).map((x) => t("{name} {n} von {max}", "{name} {n} of {max}", { name: ctx.t(x.name), n: x.value, max: x.max }));
+    if (m.spec) out.push(specText(m.spec));
+    return out.join(" · ");
+  }
+  const specText = (spec) => (cache && cache.styles.some((s) => s.key === spec) ? t("Fachgebiet {name}", "speciality {name}", { name: word("playstyleName", spec) }) : t("kennt {name}", "knows {name}", { name: word("regionName", spec) }));
+
+  /** choices as a drop-down: what is picked, what there is */
+  const pickOne = (key, value, items, set) => h("select", { class: "stf-select", "data-focus-key": key, disabled: busy ? true : null, onchange: (e) => set(e.target.value) }, items.map(([id, label]) => h("option", { value: id, selected: id === value ? true : null }, label)));
+  const duty = (p) => run("duties", p, () => t("Gespeichert", "Saved"));
+
+  /** what this role does by itself, as fields; nothing while nobody has the job */
+  function dutyFields(v, r) {
+    const m = r.hired[0];
+    if (!m) return [];
+    const onoff = (key, label, text, value, set) => kit.field({ label, text, control: kit.toggle({ value, key, disabled: busy, onChange: set }) });
+    if (r.key === "assistant_coach") {
+      const learn = (v.kickoffs || []).filter((k) => !k.learned);
+      return [
+        onoff("stf/auto", t("Auto-Training", "Auto training"), t("Trainiert, sobald die Pause von {n} Tagen vorbei ist.", "Trains as soon as the {n}-day break is over.", { n: v.cooldown }), v.autoTrain, () =>
+          run("autoTrain", { autoTrain: !v.autoTrain }, () => (v.autoTrain ? t("Auto-Training aus", "Auto training off") : t("Auto-Training an", "Auto training on")))),
+        m.tier >= 2
+          ? onoff("stf/fill", t("Leere Plätze füllen", "Fill empty slots"), t("Er stellt die Trainingsgruppe selbst zusammen.", "He picks the training group himself."), v.autoFill, () => run("autoTrain", { autoFill: !v.autoFill }, () => t("Gespeichert", "Saved")))
+          : h("p", { class: "stf-line" }, t("Ab Stufe II stellt er die Trainingsgruppe selbst zusammen.", "From tier II he picks the training group himself.")),
+        m.tier >= 3 && v.autoFill
+          ? kit.field({ label: t("Wer trainiert", "Who trains"), text: t("Wen er in die leeren Plätze setzt.", "Whom he puts into the empty places."), control: pickOne("stf/mode", v.trainMode, [["varied", t("Alle mit viel Potenzial", "Everybody with potential")], ["repeat", t("Nur der mit am meisten", "Only the one with the most")], ["random", t("Zufällig", "At random")]], (x) => duty({ trainMode: x })) })
+          : null,
+        !v.kickoffs
+          ? null
+          : m.tier < 3
+            ? h("p", { class: "stf-line" }, t("Ab Stufe III bringt er dem Team neue Kickoffs bei.", "From tier III he teaches the team new kickoffs."))
+            : !learn.length
+              ? h("p", { class: "stf-line" }, t("Das Team kann alle Kickoffs.", "The team knows every kickoff."))
+              : kit.field({
+                  label: t("Kickoff lernen", "Learn a kickoff"),
+                  text: t("Kommt vor dem Training der Spieler, bis das Team ihn kann. Braucht Auto-Training.", "Comes before the players' training until the team knows it. Needs auto training."),
+                  control: pickOne("stf/kick", v.kickoff || "", [["", t("Keinen", "None")], ...learn.map((k) => [k.id, `${word("kickStratName", k.id)} (${k.done}/${k.weeks})`])], (x) => duty({ kickoff: x || null })),
+                }),
+      ].filter(Boolean);
+    }
+    if (r.key === "playstyle_coach") {
+      if (!v.stylesOn) return [h("p", { class: "stf-line" }, t("Spielstile gibt es nur mit dem Bot-System V2 oder V3 und den Community-Bots.", "Playstyles exist only with bot system V2 or V3 and the community bots."))];
+      return [
+        kit.pills({
+          key: "stf/style",
+          className: "stf-styles",
+          value: v.styleFocus,
+          items: v.styles.map((st) => ({ id: st.key, title: st.name })),
+          onSelect: (id) => {
+            if (busy || id === v.styleFocus) return;
+            const st = v.styles.find((x) => x.key === id);
+            run("styleFocus", { style: id }, () => t("Schwerpunkt: {name}", "Focus: {name}", { name: st ? st.name : id }));
+          },
+        }),
+        h("p", { class: "stf-line" }, (v.styleCount === 1 ? t("Ein Spieler im Kader passt zu diesem Stil.", "One player in the squad matches this style.") : t("{n} Spieler im Kader passen zu diesem Stil.", "{n} players in the squad match this style.", { n: v.styleCount })) + (m.spec === v.styleFocus ? " " + t("Es ist sein Fachgebiet: etwas mehr Chance.", "It is his speciality: a little more chance.") : "")),
+        // whom he teaches a new playstyle (plugin "playstyles")
+        v.lesson !== undefined ? h("div", { class: "stf-sec" }, t("Neuer Spielstil", "New playstyle")) : null,
+        v.lesson !== undefined ? h("p", { class: "stf-line" }, lessonText(v.lesson)) : null,
+      ].filter(Boolean);
+    }
+    if (r.key === "media_trainer")
+      return [
+        kit.field({
+          label: t("Medienangebote", "Media offers"),
+          text: t("Er nimmt nur, was zu keinem Match und keinem Event passt, bei dem der Spieler fehlen würde.", "He only takes what costs the player no match and no event."),
+          control: pickOne("stf/media", v.media, [["manual", t("Mache ich selbst", "I do it myself")], ["recommend", t("Per Mail empfehlen", "Recommend by mail")], ["accept", t("Bestes annehmen", "Take the best one")]], (x) => duty({ media: x })),
+        }),
+        v.media === "manual" ? null : onoff("stf/medianote", t("Auch melden, was nicht passt", "Also tell me what does not fit"), t("Mit dem Match oder Event, das im Weg steht.", "With the match or event in the way."), v.mediaNote, () => duty({ mediaNote: !v.mediaNote })),
+      ].filter(Boolean);
+    if (r.key === "financial_director")
+      return [
+        v.canFinance
+          ? kit.field({
+              label: t("Geld aufteilen", "Split the money"),
+              text: v.financeLast ? t("Zuletzt am {date}: {a} → {b} für Transfers.", "Last on {date}: {a} → {b} for transfers.", { date: fmtDate(v.financeLast.date), a: money(v.financeLast.from), b: money(v.financeLast.to) }) : t("Zwischen Transfers und Löhnen, die Löhne bleiben immer gedeckt.", "Between transfers and wages; the wages always stay covered."),
+              control: pickOne("stf/finance", v.finance, [["off", t("Mache ich selbst", "I do it myself")], ["shortfall", t("Nur wenn Löhne fehlen", "Only when wages are short")], ["transfers", t("Was übrig ist zu den Transfers", "What is left to transfers")], ["wages", t("Alles zu den Löhnen", "Everything to wages")]], (x) => duty({ finance: x })),
+            })
+          : null,
+        onoff("stf/bills", t("Offene Rechnungen bezahlen", "Pay open bills"), t("Fehlt Geld für die Akademie, bezahlt er, sobald es da ist.", "When there is no money for the academy, he pays as soon as there is."), v.payBills, () => duty({ payBills: !v.payBills })),
+      ].filter(Boolean);
+    return [];
+  }
+
+  /** everything they do by themselves in one place */
+  function dutiesPage(body, v) {
+    const cards = ["assistant_coach", "playstyle_coach", "media_trainer", "financial_director"].map((key) => {
+      const r = v.roles.find((x) => x.key === key);
+      const m = r.hired[0];
+      return h(
+        "div",
+        { class: "stf-card" },
+        h("div", { class: "stf-card-h" }, ctx.icon(r.icon, 18), h("b", null, ctx.t(r.name)), m ? h("small", null, `${m.name} · ${t("Stufe {n}", "Tier {n}", { n: TIER[m.tier - 1] })}`) : null),
+        m ? dutyFields(v, r) : [h("p", { class: "stf-line" }, t("Niemand hat diesen Job.", "Nobody has this job.")), h("div", null, kit.button(t("Einstellen", "Hire"), { small: true, key: "stf/to/" + key, onClick: () => nav.open("role", { role: key }) }))]
+      );
+    });
+    cards.push(
+      h(
+        "div",
+        { class: "stf-card" },
+        h("div", { class: "stf-card-h" }, ctx.icon("users", 18), h("b", null, t("Alle Mitarbeiter", "All staff"))),
+        kit.field({ label: t("Verträge von selbst verlängern", "Renew contracts by themselves"), text: t("Aus: Du verlängerst in der letzten Saison selbst.", "Off: you renew them yourself in the last season."), control: kit.toggle({ value: v.autoRenew, key: "stf/autorenew", disabled: busy, onChange: () => run("autoRenew", { on: !v.autoRenew }, () => t("Gespeichert", "Saved")) }) }),
+        kit.field({ label: t("Lernen von selbst", "Learn by themselves"), text: t("Aus: Du wählst, was sie lernen.", "Off: you choose what they learn."), control: kit.toggle({ value: v.autoPoints, key: "stf/autopoints", disabled: busy, onChange: () => run("autoPoints", { on: !v.autoPoints }, () => t("Gespeichert", "Saved")) }) })
+      )
+    );
+    body.append(h("div", { class: "stf-duties" }, cards));
+  }
+
+  /** the staff's mails: who wrote them, the list, the open one */
+  function reportsPage(box) {
+    const names = { contracts: t("Verträge und Schulung", "Contracts and training") };
+    for (const r of (cache && cache.roles) || []) names[r.key] = ctx.t(r.name);
+    const from = [...new Set(mails.map((m) => m.who))];
+    if (whose !== "all" && !from.includes(whose)) whose = "all";
+    const list = mails.filter((m) => whose === "all" || m.who === whose);
+    const again = () =>
+      ctx.dom.keepFocus(box, () => {
+        box.textContent = "";
+        reportsPage(box);
+      });
+    if (!mails.length) return void box.append(kit.empty({ size: "inline", text: { de: "Noch keine Berichte. Scouts, Datenanalyst, Trainer und die anderen schreiben dir hierher.", en: "No reports yet. Scouts, the data analyst, coaches and the others write to you here." } }));
+    const m = list.find((x) => x.id === open) || list[0];
+    box.append(
+      kit.pills({ key: "stf/whose", className: "stf-styles", value: whose, items: [{ id: "all", title: `${t("Alle", "All")} · ${mails.length}` }, ...from.map((id) => ({ id, title: `${names[id] || id} · ${mails.filter((x) => x.who === id).length}` }))], onSelect: (id) => ((whose = id), again()) }),
+      h(
+        "div",
+        { class: "stf-cols" },
+        h("div", { class: "stf-card" }, h("div", { class: "stf-rows" }, list.map((x) => h("button", { class: ["stf-mail", x === m && "on"], "data-focus-key": "stf/mail/" + x.id, onclick: () => ((open = x.id), again()) }, h("b", null, x.title), h("span", null, `${names[x.who] || x.who} · ${fmtDate(x.date)}`))))),
+        h("div", { class: "stf-card" }, h("div", { class: "stf-card-h" }, h("b", null, m.title)), h("p", { class: "stf-line" }, `${names[m.who] || m.who} · ${fmtDate(m.date)}`), h("p", { class: "stf-body" }, m.body))
+      )
+    );
+  }
+
   function othersPage(body, v, api) {
     if (api && api.head) api.head({ sub: t("Rollen, die dieses Plugin nicht kennt", "Roles this plugin does not know") });
     body.append(
@@ -384,7 +557,24 @@ module.exports = function activate(ctx) {
     return null;
   }
 
+  /** a free place: who of this month's people, and for how long? */
+  async function hireSomebody(role, tier) {
+    const c = await ctx.ui.choice({
+      title: t("{role}, Stufe {n}", "{role}, tier {n}", { role: ctx.t(role.name), n: TIER[tier.tier - 1] }),
+      text: tier.fee ? t("Handgeld {money}", "Signing fee {money}", { money: money(tier.fee) }) : "",
+      options: [...tier.people.map((x) => ({ label: x.name, tag: t("{money} pro Woche", "{money} a week", { money: money(x.wage) }), hint: [valuesText(x), x.back ? t("war schon bei dir", "worked for you before") : ""].filter(Boolean).join(" · "), value: x })), { label: t("Abbrechen", "Cancel"), value: null }],
+    });
+    if (!c) return;
+    const s = cache.seasons;
+    const years = await ctx.ui.choice({
+      title: t("{name}: wie lange?", "{name}: for how long?", { name: c.name }),
+      text: t("Der Lohn bleibt gleich, solange der Vertrag läuft.", "The wage stays the same as long as the contract runs."),
+      options: Array.from({ length: s.max - s.min + 1 }, (_, i) => s.min + i).map((n) => ({ label: n === 1 ? t("1 Saison", "1 season") : t("{n} Saisons", "{n} seasons", { n }), value: n, first: n === s.default })),
+    });
+    if (years) run("hire", { role: role.key, tier: tier.tier, candidate: c.i, name: c.name, seasons: years }, (r) => t("{name} arbeitet jetzt für dich", "{name} works for you now", { name: r.name }));
+  }
   function hire(role, tier, memberId) {
+    if (memberId == null && role.hired.length < role.max && (tier.people || []).length) return void hireSomebody(role, tier);
     const fee = tier.fee ? t(" · Handgeld {money}", " · signing fee {money}", { money: money(tier.fee) }) : "";
     run("hire", { role: role.key, tier: tier.tier, memberId }, (r) => t("{name} arbeitet jetzt auf Stufe {n}{fee}", "{name} now works at tier {n}{fee}", { name: r.name, n: TIER[tier.tier - 1], fee: r.fee ? fee : "" }));
   }
@@ -416,13 +606,13 @@ module.exports = function activate(ctx) {
 
   ctx.ui.addStyle(CSS);
   // the menu inside Rocket League draws the staff its own way
-  if (typeof RLC !== "undefined") RLC.staff = { view: () => ctx.invoke("view"), invoke: (name, payload) => ctx.invoke(name, payload), busy: busyText };
+  if (typeof RLC !== "undefined") RLC.staff = { view: () => ctx.invoke("view"), reports: () => ctx.invoke("reports"), invoke: (name, payload) => ctx.invoke(name, payload), busy: busyText, lesson: lessonText, opinion: opinionWord };
 };
 
 // the role cards are built like the player's own staff page (.ps-role in plugin player-staff)
 const CSS = `
 .stf-meta b { color: var(--rlc-text); font-family: var(--rlc-font-num); font-weight: 700; }
-.stf-meta b.stf-bad { color: var(--rlc-bad); }
+.stf-meta b.stf-bad, .stf-member-text span.stf-bad { color: var(--rlc-bad); }
 
 .stf-roles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
 .stf-role, .stf-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 20px 22px 18px; border-radius: 22px;
@@ -444,6 +634,17 @@ const CSS = `
 .stf-effect { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--rlc-line); color: var(--rlc-text); font-size: 13px; line-height: 1.4; }
 .stf-go { margin-top: auto; color: var(--rlc-gold); font-size: 14px; font-weight: 650; }
 
+.stf-top { display: flex; gap: 10px; margin-bottom: 16px; }
+.stf-duties { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 18px; align-items: start; }
+.stf-select { max-width: 280px; height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: inherit; font: inherit; font-size: 14px; }
+.stf-select option { background: #15181f; color: #e9edf3; }
+.stf-mail { flex: none; display: grid; gap: 3px; width: 100%; padding: 11px 12px; border: 0; border-top: 1px solid var(--rlc-line); border-radius: 10px; background: none; color: var(--rlc-text); font: inherit; text-align: left; }
+.stf-mail:first-child { border-top-color: transparent; }
+.stf-mail:hover, .stf-mail:focus-visible, .stf-mail.gp-focus { background: var(--rlc-gold-soft); }
+.stf-mail.on { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.stf-mail b { font-size: 15px; font-weight: 650; }
+.stf-mail span { color: var(--rlc-text-dim); font-size: 13px; }
+.stf-body { margin: 6px 0; white-space: pre-line; font-size: 15px; line-height: 1.55; max-height: calc(100vh - 480px); overflow: auto; }
 .stf-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 22px; align-items: start; }
 .stf-cols.one { grid-template-columns: minmax(0, 820px); }
 .stf-card { cursor: default; }

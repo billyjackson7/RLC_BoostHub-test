@@ -96,6 +96,8 @@ public:
 	int property(const void* obj, std::string_view prop);
 	/** a yes/no property: 1 or 0, -1 when there is none or its bit is not told in a way that makes sense */
 	int flag(const void* obj, std::string_view prop);
+	/** sets a yes/no property, its bit alone; false when flag() does not know it */
+	bool setFlag(void* obj, std::string_view prop, bool on);
 	/** an array property of objects (at most 64 of them); empty when none or unreadable */
 	std::vector<void*> objects(const void* obj, std::string_view prop);
 	/** calls a function of the object by name with the params block (the caller makes it the right size);

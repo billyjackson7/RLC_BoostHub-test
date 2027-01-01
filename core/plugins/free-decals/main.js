@@ -16,6 +16,10 @@
 const fs = require("fs");
 const path = require("path");
 const R = require("./rewards");
+const Shelf = require("./shelf");
+const packages = require("../car-presets/gift-package");
+const net = require("../car-presets/gift-net");
+const { asWrap } = require("../car-presets/gifts");
 
 module.exports = function activate(/** @type {any} */ ctx) {
   const decals = ctx.services.has("car-decals") ? ctx.services.get("car-decals") : null;
@@ -130,8 +134,12 @@ module.exports = function activate(/** @type {any} */ ctx) {
 
   const both = { duringMatch: true };
   const one = (/** @type {string} */ key) => ({ key, name: nameOf(key), thumb: thumb(key), anim: R.POOLS.animated.includes(key), open: R.open(data(), key) });
-  const waiting = () => (typeof decals.boxes === "function" ? safe("the drops with a code", () => decals.boxes()) || [] : []).filter((/** @type {any} */ b) => !data().boxes[b.id]);
-  /** { waiting: [{ id, name, kind }], pools: { animated, static: [{ key, name, thumb, anim, open }] } } */
+  /** every code of a drop is one drop: how many of them were opened */
+  const opened = (/** @type {string} */ id) => (data().boxes[id] ? data().times[id] || 1 : 0);
+  const waiting = () => (typeof decals.boxes === "function" ? safe("the drops with a code", () => decals.boxes()) || [] : [])
+    .map((/** @type {any} */ b) => ({ ...b, left: Math.max(1, Number(b.n) || 1) - opened(b.id) }))
+    .filter((/** @type {any} */ b) => b.left > 0);
+  /** { waiting: [{ id, name, kind, left }], pools: { animated, static: [{ key, name, thumb, anim, open }] } } */
   const boxes = () => ({ waiting: waiting(), pools: Object.fromEntries(Object.entries(R.POOLS).map(([k, list]) => [k, list.map(one)])) });
   ctx.actions.register("boxes", boxes, both);
   /** { id } -> { ok, kind, got, past } | { ok: false, why: "gone" | "all" }. What came out is written down before anybody sees it */
@@ -143,6 +151,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
     if (!key) return { ok: false, why: "all" }; // it waits for the next designs
     const pool = R.POOLS[/** @type {"animated" | "static"} */ (box.kind)];
     const past = Array.from({ length: 44 }, () => one(pool[Math.floor(Math.random() * pool.length)]));
+    d.times[box.id] = opened(box.id) + 1;
     d.boxes[box.id] = key;
     d.won.push(key);
     keep();
@@ -150,5 +159,27 @@ module.exports = function activate(/** @type {any} */ ctx) {
     if (typeof decals.told === "function") decals.told();
     return { ok: true, id: box.id, kind: box.kind, name: box.name, got: one(key), past };
   }, both);
+
+  // ------------------------------------------------------------------ new decals without an update (shelf.js)
+
+  const conf = net.config();
+  const shelf = Shelf.create({ dir: () => path.join(ctx.filesDir, "shelf"), url: conf.shelf || "", keys: conf.keys || [], fetchFile: net.fetchFile, open: (f, k) => packages.open(f, k, conf.keys || []), asWrap, log: ctx.log });
+  if (typeof decals.more === "function") off.push(decals.more(() => shelf.taken()));
+  const online = () => ctx.settings.get("shelf") !== false;
+  const pic = (/** @type {string | null} */ f) => (f ? safe("a decal's picture", () => "data:image/png;base64," + fs.readFileSync(f).toString("base64")) : null);
+  /** the player has it already, by a code */
+  const byCode = (/** @type {string} */ id) => !!safe("the garage's decals", () => decals.list().some((/** @type {any} */ d) => d.id === id));
+  /** { on, online, why, list }; look: ask the internet for the newest list */
+  ctx.actions.register("shelf", async (/** @type {any} */ p) => {
+    if (!shelf.on()) return { on: false, online: false, list: [] };
+    const r = online() ? await shelf.refresh(!!(p && p.look)) : { ok: true, why: "" };
+    return { on: true, online: online(), why: r.ok ? "" : r.why, list: (await shelf.list()).map((x) => ({ ...x, have: x.have || byCode(x.id), thumb: pic(x.thumb) })) };
+  }, both);
+  ctx.actions.register("shelfGet", async (/** @type {any} */ p) => {
+    const r = online() ? await shelf.get(String((p && p.id) || "")) : { ok: false, why: "off" };
+    if (r.ok && typeof decals.again === "function") decals.again(), decals.told();
+    return r;
+  }, both);
+  if (ctx.ui && typeof ctx.ui.snapshot === "function") ctx.ui.snapshot(() => ({ shelf: shelf.on() }));
   return { deactivate: () => off.forEach((f) => f()) };
 };

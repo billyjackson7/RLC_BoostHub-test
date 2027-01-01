@@ -398,7 +398,25 @@ function grantImpact(/** @type {number} */ totalPoints) {
 /** a player's numbers before his first match */
 const noStats = () => ({ games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 });
 
+/** gamer tags for players out of a youth program; two halves make a new one when all are taken */
+const YOUTH_TAGS = ["Vex", "Kairo", "Nox", "Rift", "Zyn", "Luma", "Sol", "Trix", "Aven", "Kova", "Dax", "Miro", "Sora", "Jett", "Lio", "Fenix", "Kael", "Nero", "Tavi", "Orin", "Quill", "Zeph", "Brisk", "Ivo", "Lumen", "Pax", "Remy", "Sable", "Tycho", "Umbra", "Wren", "Yuki", "Cinder", "Drift", "Echo", "Halo", "Indi", "Juno", "Koda", "Lyric", "Mako", "Nyx", "Onyx", "Pyro", "Rune", "Silas", "Talon", "Vanta", "Zuri", "Astro"];
+const HALVES = [["Vel", "Kor", "Nim", "Tar", "Lux", "Zan", "Mer", "Fyn", "Ryk", "Sol", "Dra", "Ely"], ["ix", "ari", "on", "eo", "ax", "is", "una", "or", "yn", "ero", "ak", "io"]];
+/** a name nobody has, without a number behind it @param {() => number} rand @param {Set<string>} used names in small letters; the new one is added */
+function youthName(rand, used) {
+  const pick = (/** @type {string[]} */ list) => {
+    const from = Math.floor(rand() * list.length);
+    for (let i = 0; i < list.length; i++) {
+      const name = list[(from + i) % list.length];
+      if (!used.has(name.toLowerCase())) return used.add(name.toLowerCase()), name;
+    }
+    return "";
+  };
+  const pairs = () => HALVES[0].flatMap((a) => HALVES[1].map((b) => a + b));
+  return pick(YOUTH_TAGS) || pick(pairs()) || pick(pairs().flatMap((a) => YOUTH_TAGS.map((b) => a + b.toLowerCase())));
+}
+
 module.exports = {
+  youthName,
   noStats,
   clamp,
   r1,

@@ -2,16 +2,23 @@
 
 const M = require("./model");
 const P = require("./prodigies");
+const X = require("./extras");
+const WORLD = require("./countries");
+const GRADUATE = require("./graduate");
 
 /**
  * Youth academy (manager careers).
  *
- * - The club builds the academy itself (its own price, levels 1-8; the staff's engineer makes it cheaper).
+ * - The club builds the academy itself (its own price, levels 1-10; the staff's engineer makes it cheaper).
  *   Extra places are bought one by one; facility, places and prospects cost upkeep every week (model.js).
- * - New prospects come on the season's intake days only (2-4, setting): scouts of the staff plugin search
- *   the club's region in the four weeks before an intake day; the found prospects come as a report on that day.
+ * - New prospects come on the season's intake days (2-4, setting): scouts of the staff plugin search in the four weeks
+ *   before an intake day; the found prospects come as a report on that day. For something better a scout can be sent away
+ *   for 2, 4 or 6 months, to any country, whenever he is free (extras.js).
+ * - From level 5 the academy has a specialisation (extras.js). A bill the club cannot pay is owed; after twelve weeks in a
+ *   row the academy stands still until it is paid (by the manager, by the next weekly bill or by the financial director).
  * - Prospects in the academy are not game players yet: they live in this plugin's career data and grow weekly
- *   (level, youth coach, setting). Signing one makes a real game player with the game's own makePlayer.
+ *   (level, youth coach, setting). Signing one makes a real game player with the game's own makePlayer; the career's
+ *   memory, the news and one post of the club on Y say so, with the youth coach's name (graduate.js).
  * - The squad can be loaned out while a loan manager is hired: graduates, and first-team players, who learn less there
  *   (SQUAD_GAIN) but whose wage the host pays a share of. Both share his places. Whoever played comes back content.
  *   A loan is a game absence ("on loan at X"):
@@ -101,13 +108,19 @@ module.exports = function activate(ctx) {
     if (!Array.isArray(state.ledger)) state.ledger = [];
     state.ledger.push({ date: state.currentDate, kind: "facility", amount: Math.round(amount), note });
   }
-  function mail(state, title, body) {
+  /** `who`: the staff member it comes from, so it stands among the staff's reports */
+  function mail(state, title, body, who) {
     if (!ctx.settings.get("mails", state)) return;
-    const msg = { type: "news", title: say(title), body: say(body) };
+    const s = who ? staff() : null;
+    const text = s && typeof s.signed === "function" ? s.signed(state, who, say(body)) : say(body);
+    const msg = { type: "news", title: say(title), body: text, ...(who ? { rlcStaff: who } : {}) };
     const f = fn("pushInbox");
-    if (f) return f(state, msg);
     if (!Array.isArray(state.inbox)) state.inbox = [];
-    state.inbox.push({ id: state.nextId++, date: state.currentDate, unread: true, resolved: false, ...msg });
+    const before = state.inbox.length;
+    if (f) f(state, msg);
+    else state.inbox.push({ id: state.nextId++, date: state.currentDate, unread: true, resolved: false, ...msg });
+    const last = state.inbox[state.inbox.length - 1];
+    if (who && last && state.inbox.length > before && !last.rlcStaff) last.rlcStaff = who;
   }
   function wageRoom(state) {
     const f = fn("wageRoom");
@@ -171,7 +184,22 @@ module.exports = function activate(ctx) {
     if (base == null) return null;
     return money(state, base * (1 - discount(state)), 1000);
   }
-  const searchFee = (state, only) => money(state, M.SEARCH_FEE * M.feeFactor(only || {}, (teamOf(state) || {}).region), 100);
+  const searchFee = (state, only) => (X.isHub(data(state)) ? 0 : money(state, M.SEARCH_FEE * M.feeFactor(only || {}, (teamOf(state) || {}).region) * (1 - discount(state)), 100));
+  /** a scout away for months: by how long and how far (a scouting hub: free) */
+  const longFee = (state, months, abroad) => (X.isHub(data(state)) ? 0 : tripFee(state, months, abroad));
+  const tripFee = (state, months, abroad) => money(state, X.LONG[months][abroad ? "abroad" : "home"] * (1 - discount(state)), 100);
+  const specPrice = (state, real) => money(state, real * (1 - discount(state)), 1000);
+  const seasonOf = (state) => Number(state.season) || 1;
+  const standsStill = () => fail("Die Akademie steht still, bis die offene Rechnung bezahlt ist.", "The academy stands still until the open bill is paid.");
+  /** something that costs money, taken from the club's budget @returns the error, or null when it is paid */
+  function charge(state, price, what) {
+    const team = teamOf(state);
+    if (!team) return fail("Kein Club gefunden.", "No club found.");
+    if ((Number(team.budget) || 0) < price) return fail("Zu wenig Budget.", "Not enough budget.");
+    team.budget = Math.round((Number(team.budget) || 0) - price);
+    ledger(state, price ? -price : 0, say(what));
+    return null;
+  }
 
   // ------------------------------------------------------------------ who a search looks for (issue 193)
 
@@ -256,6 +284,7 @@ module.exports = function activate(ctx) {
     const d = data(state);
     const price = nextPrice(state, d);
     if (price == null) return fail("Die Akademie ist schon voll ausgebaut.", "The academy is fully built.");
+    if (X.stopped(d)) return standsStill();
     const team = teamOf(state);
     if (!team) return fail("Kein Club gefunden.", "No club found.");
     if ((Number(team.budget) || 0) < price) return fail("Zu wenig Budget.", "Not enough budget.");
@@ -273,6 +302,7 @@ module.exports = function activate(ctx) {
     if (!d.level) return fail("Baue zuerst die Akademie.", "Build the academy first.");
     const price = placeCost(state, d);
     if (price == null) return fail("Mehr Plätze gehen nicht.", "No more places possible.");
+    if (X.stopped(d)) return standsStill();
     const team = teamOf(state);
     if (!team) return fail("Kein Club gefunden.", "No club found.");
     if ((Number(team.budget) || 0) < price) return fail("Zu wenig Budget.", "Not enough budget.");
@@ -288,6 +318,8 @@ module.exports = function activate(ctx) {
     if (!d.level) return fail("Baue zuerst die Akademie.", "Build the academy first.");
     const s = staff();
     if (!s) return fail("Das Staff-Plugin fehlt.", "The staff plugin is missing.");
+    if (X.stopped(d)) return standsStill();
+    if (p.months != null) return longSearch(state, d, s, p);
     const focus = M.FOCUS[p.focus] ? p.focus : "balanced";
     const scout = s.scouts(state).find((x) => String(x.id) === String(p.scoutId));
     if (!scout) return fail("Diesen Scout gibt es nicht mehr.", "This scout no longer exists.");
@@ -311,6 +343,100 @@ module.exports = function activate(ctx) {
     const entry = { id: d.nextId++, scoutId: scout.id, scoutName: scout.name, tier: scout.tier, width: scout.academy, focus, ...only, startDate: state.currentDate, endDate: end, days: plan.days };
     d.searches.push(entry);
     return { ok: true, search: entry, fee };
+  }
+
+  /** a scout goes away for months: anywhere, for one country or a whole region, and one playstyle if one likes */
+  function longSearch(state, d, s, p) {
+    const months = Number(p.months);
+    if (!X.MONTHS.includes(months)) return fail("So lange kann kein Scout weg.", "No scout can be away that long.");
+    const scout = s.scouts(state).find((x) => String(x.id) === String(p.scoutId));
+    if (!scout) return fail("Diesen Scout gibt es nicht mehr.", "This scout no longer exists.");
+    const home = (teamOf(state) || {}).region;
+    const nation = WORLD.REGION[p.nation] ? p.nation : null;
+    const region = nation ? WORLD.REGION[nation] : M.REGIONS.includes(p.region) ? p.region : home;
+    const abroad = region !== home;
+    const fee = longFee(state, months, abroad);
+    if ((Number((teamOf(state) || {}).budget) || 0) < fee) return fail("Zu wenig Budget für die Suche.", "Not enough budget for the search.");
+    const end = X.addMonths(state.currentDate, X.monthsOf(d, months));
+    const r = s.reserveScout(state, scout.id, "youth-academy", end);
+    if (!r || !r.ok) return r || fail("Der Scout ist nicht frei.", "The scout is not free.");
+    const no = charge(state, fee, fee ? L(`Talentsuche: ${scout.name}`, `Talent search: ${scout.name}`) : L(`Talentsuche: ${scout.name}, gratis (Scouting-Zentrum)`, `Talent search: ${scout.name}, free (scouting hub)`));
+    if (no) return s.releaseScout(state, scout.id), no;
+    const entry = { id: d.nextId++, scoutId: scout.id, scoutName: scout.name, tier: scout.tier, months, region, ...(nation ? { nation } : {}), ...(M.STYLES.includes(p.style) ? { style: p.style } : {}), abroad, eye: scout.eye || 0, own: scout.region === region, startDate: state.currentDate, endDate: end };
+    d.searches.push(entry);
+    return { ok: true, search: entry, fee };
+  }
+
+  // ------------------------------------------------------------------ specialisations and trial days
+
+  /** the first specialisation, or another one: that costs the change, once a season, and begins at rank I again */
+  function specialise(state, p) {
+    const d = data(state);
+    const id = String(p.id || "");
+    if (!X.SPECS[id]) return fail("Diese Spezialisierung gibt es nicht.", "There is no such specialisation.");
+    if (d.level < X.SPEC_FROM) return fail(`Eine Spezialisierung gibt es ab Stufe ${X.SPEC_FROM}.`, `Specialisations open at level ${X.SPEC_FROM}.`);
+    const now = X.specOf(d);
+    if (now && now.id === id) return fail("Darauf ist die Akademie schon spezialisiert.", "The academy has this specialisation already.");
+    if (X.stopped(d)) return standsStill();
+    if (now && d.specSeason === seasonOf(state)) return fail("Wechseln geht einmal pro Saison.", "It can be changed once a season.");
+    const price = specPrice(state, now ? X.SPEC_SWITCH : X.SPECS[id].prices[0]);
+    const name = X.SPECS[id].name;
+    const no = charge(state, price, L(`Akademie: ${name.de}`, `Academy: ${name.en}`));
+    if (no) return no;
+    d.spec = { id, rank: 1 };
+    if (now) d.specSeason = seasonOf(state);
+    return { ok: true, spec: d.spec, price };
+  }
+  function specialiseMore(state) {
+    const d = data(state);
+    const now = X.specOf(d);
+    if (!now) return fail("Wähle zuerst eine Spezialisierung.", "Choose a specialisation first.");
+    if (now.rank >= 2) return fail("Höher geht es nicht.", "There is no higher rank.");
+    if (d.level < X.SPEC_TWO) return fail(`Rang II gibt es ab Stufe ${X.SPEC_TWO}.`, `Rank II opens at level ${X.SPEC_TWO}.`);
+    if (X.stopped(d)) return standsStill();
+    const price = specPrice(state, X.SPECS[now.id].prices[1]);
+    const name = X.SPECS[now.id].name;
+    const no = charge(state, price, L(`Akademie: ${name.de} II`, `Academy: ${name.en} II`));
+    if (no) return no;
+    d.spec = { id: now.id, rank: 2 };
+    return { ok: true, spec: d.spec, price };
+  }
+  /** the trial days of this season that were held: "home", "abroad" */
+  const trialsHeld = (state, d) => (d.trials && d.trials.season === seasonOf(state) && Array.isArray(d.trials.used) ? d.trials.used : []);
+  /** a trial day: no scout, no waiting, the report is there at once */
+  function trial(state, p) {
+    const d = data(state);
+    const now = X.specOf(d);
+    if (!now || now.id !== "trials") return fail("Dafür braucht die Akademie die Spezialisierung Probetage.", "The academy needs the specialisation Open trials for this.");
+    if (X.stopped(d)) return standsStill();
+    const abroad = p.kind === "abroad";
+    if (abroad && now.rank < 2) return fail("Im Ausland geht es ab Rang II.", "Abroad opens with rank II.");
+    const used = trialsHeld(state, d);
+    if (used.includes(abroad ? "abroad" : "home")) return fail("Diesen Probetag gab es in dieser Saison schon.", "This trial day was held this season already.");
+    const home = (teamOf(state) || {}).region;
+    const region = abroad ? p.region : home;
+    if (!M.REGIONS.includes(region) || (abroad && region === home)) return fail("Wähle eine andere Region als deine eigene.", "Choose another region than your own.");
+    const fee = abroad ? tripFee(state, 2, true) : 0;
+    const no = fee ? charge(state, fee, L("Akademie: Probetag im Ausland", "Academy: trial day abroad")) : null;
+    if (no) return no;
+    d.trials = { season: seasonOf(state), used: [...used, abroad ? "abroad" : "home"] };
+    const def = X.SPECS.trials;
+    const found = finishSearch(state, d, { id: `trial:${seasonOf(state)}:${abroad ? "abroad" : "home"}`, months: 0, count: def.count[now.rank - 1], tier: def.tier[now.rank - 1], region, abroad, scoutName: say(def.name), ...(M.STYLES.includes(p.style) ? { style: p.style } : {}) });
+    return { ok: true, found: found.length, fee };
+  }
+
+  // ------------------------------------------------------------------ open bills
+
+  /** everything that is owed at once */
+  function payOwed(state) {
+    const d = data(state);
+    const owed = Number(d.owed) || 0;
+    if (!(owed > 0)) return fail("Es ist nichts offen.", "Nothing is owed.");
+    const no = charge(state, owed, L("Nachwuchs-Akademie: offene Rechnung", "Youth academy: open bill"));
+    if (no) return no;
+    delete d.owed;
+    delete d.missed;
+    return { ok: true, paid: owed };
   }
 
   function cancelSearch(state, p) {
@@ -349,7 +475,9 @@ module.exports = function activate(ctx) {
         return name;
       }
     }
-    const name = ownHandle(rand) + (taken.size % 100);
+    // (nearly everything is taken: longer ones until one is free)
+    let name = ownHandle(rand);
+    while (taken.has(name.toLowerCase())) name += ownHandle(rand).toLowerCase();
     taken.add(name.toLowerCase());
     return name;
   }
@@ -375,7 +503,17 @@ module.exports = function activate(ctx) {
   function finishSearch(state, d, entry) {
     const rand = M.rng(`${d.seed}:search:${entry.id}`);
     const taken = takenNames(state, d);
-    const found = M.makeProspects(rand, {
+    const coach = staff() && staff().youthCoach(state);
+    const long = entry.months != null;
+    const found = long ? X.findLong(rand, {
+      count: entry.count || X.LONG[entry.months].count,
+      tier: entry.tier,
+      odds: X.oddsOf({ tier: entry.tier, abroad: entry.abroad, eye: entry.eye, own: entry.own, talent: ctx.settings.get("talent", state) }),
+      coach: coach ? Number(coach.potential) || 0 : 0,
+      name: (r) => prospectName(state, r, taken, entry.style),
+      nation: (r) => entry.nation || nationFor(state, r, entry) || WORLD.COUNTRIES[entry.region][Math.floor(r() * WORLD.COUNTRIES[entry.region].length)],
+      nextId: nextId(d),
+    }) : M.makeProspects(rand, {
       level: d.level,
       focus: entry.focus,
       scoutTier: entry.tier,
@@ -387,18 +525,33 @@ module.exports = function activate(ctx) {
       nation: (r) => nationFor(state, r, entry),
       nextId: nextId(d),
     });
-    for (const p of found) Object.assign(p, { foundOn: state.currentDate, scoutName: entry.scoutName, focus: entry.focus });
+    for (const p of found) Object.assign(p, { foundOn: state.currentDate, scoutName: entry.scoutName, focus: entry.focus || "balanced" });
     d.prospects.push(...found);
     const s = staff();
-    if (s) s.releaseScout(state, entry.scoutId);
+    if (s && entry.scoutId != null) {
+      s.releaseScout(state, entry.scoutId);
+      s.work(state, "scout", "report", entry.scoutId);
+    }
     const names = found.map((p) => p.name).join(", ");
+    if (long) {
+      mail(
+        state,
+        found.length ? L(`Talentsuche: ${found.length} gefunden`, `Talent search: ${found.length} found`) : L("Talentsuche: niemand gefunden", "Talent search: nobody found"),
+        !found.length
+          ? L(`${entry.scoutName} ist zurück und hat niemanden gefunden, der zu euch passt. Wer länger sucht, bringt sicher jemanden mit.`, `${entry.scoutName} is back and found nobody who fits you. A longer search is sure to bring somebody.`)
+          : L(`${entry.scoutName} empfiehlt: ${names}. Du findest den Bericht unter Team → Akademie.`, `${entry.scoutName} recommends: ${names}. The report is under Team → Academy.`),
+        "scout"
+      );
+      return found;
+    }
     mail(
       state,
       L(`Talentsuche: ${found.length} gefunden`, `Talent search: ${found.length} found`),
       L(
         `Sichtungstag: ${entry.scoutName} ist zurück und empfiehlt: ${names}. Du findest den Bericht unter Team → Akademie.`,
         `Intake day: ${entry.scoutName} is back and recommends: ${names}. The report is under Team → Academy.`
-      )
+      ),
+      "scout"
     );
     return found;
   }
@@ -517,6 +670,26 @@ module.exports = function activate(ctx) {
     return { ok: true };
   }
 
+  /** another name for somebody in the academy: it goes with him into the squad */
+  function rename(state, p) {
+    const d = data(state);
+    const pr = findProspect(d, p.id);
+    if (!pr || pr.status !== "academy") return fail("Dieses Talent ist nicht mehr da.", "This prospect is gone.");
+    const name = X.cleanName(p.name);
+    if (!name) return fail("Ein Name hat 2 bis 24 Zeichen.", "A name has 2 to 24 characters.");
+    if (name.toLowerCase() !== pr.name.toLowerCase() && takenNames(state, d).has(name.toLowerCase())) return fail("Diesen Namen gibt es schon.", "This name is taken.");
+    // (the game reads the playstyle from the name: he keeps the one he has)
+    if (!pr.styleKept) pr.styleKept = styleOf(pr.name) || undefined;
+    pr.name = name;
+    return { ok: true, name };
+  }
+
+  /** a substitute earns less: the game's own share */
+  const subWage = (state, wage) => {
+    const round = fn("roundWage");
+    const w = wage * (Number(lg("SUB_WAGE")) || 0.6);
+    return round ? Number(round(state, w)) || Math.round(w) : Math.round(w);
+  };
   /** what the club would pay the prospect as a pro (the game's own wage formula) */
   function wageOf(state, pr) {
     const f = fn("wageFor");
@@ -539,14 +712,17 @@ module.exports = function activate(ctx) {
     const make = fn("makePlayer");
     const names = fn("usedNamesSet");
     if (!make) return fail("Diese Spielversion kann keine Spieler anlegen.", "This game version cannot create players.");
-    const wage = wageOf(state, pr);
+    const sub = p.role === "sub";
+    const full = wageOf(state, pr);
+    const wage = full != null && sub ? subWage(state, full) : full;
     if (wage != null && wage > wageRoom(state)) return fail("Zu wenig Spielraum im Lohnbudget.", "Not enough room in the wage budget.");
 
     const id = (state.players || []).reduce((max, x) => Math.max(max, Number(x && x.id) || 0), 0) + 1;
     const used = names ? names(state) : new Set((state.players || []).map((x) => x && x.name));
     const rand = M.rng(`${d.seed}:sign:${pr.id}`);
     let name = pr.name;
-    if (used.has(name)) name = `${name}${id % 100}`;
+    // somebody else took the name in the meantime: another one in the same style, never a number behind it (issue 217)
+    if (used.has(name)) name = prospectName(state, rand, new Set([...used].map((x) => String(x || "").toLowerCase())), styleOf(pr.name));
     used.add(name);
     const player = make(rand, used, { id, name, teamId: team.id, age: pr.age, rating: Math.floor(pr.rating), nation: pr.nation || null });
     if (!player || typeof player !== "object") return fail("Der Spieler konnte nicht angelegt werden.", "The player could not be created.");
@@ -557,6 +733,14 @@ module.exports = function activate(ctx) {
     player.signedDate = state.currentDate;
     const w = fn("wageFor");
     if (w) player.wage = Number(w(player, state)) || player.wage;
+    if (pr.coached) player.rlcCoachPotential = pr.coached;
+    const role = fn("setSquadRole");
+    if (sub) {
+      player.wage = subWage(state, Number(player.wage) || 0);
+      if (role) role(player, "sub");
+    }
+    // a changed name keeps its playstyle, where the career has a place for it
+    if (pr.styleKept && state.playstyles && typeof state.playstyles === "object" && !Array.isArray(state.playstyles)) state.playstyles[id] = { main: pr.styleKept, plus: false, extra: [] };
     if (!Array.isArray(state.players)) state.players = [];
     state.players.push(player);
     team.playerIds.push(id);
@@ -564,7 +748,27 @@ module.exports = function activate(ctx) {
     d.prospects = d.prospects.filter((x) => x !== pr);
     d.graduates.push({ playerId: id, name: player.name, signedOn: state.currentDate, fromRating: pr.startRating == null ? pr.rating : pr.startRating });
     if (d.graduates.length > 40) d.graduates.splice(0, d.graduates.length - 40);
+    d.signed = (Number(d.signed) || d.graduates.length - 1) + 1;
+    try {
+      celebrate(state, d, team, player);
+    } catch (e) {
+      log.warn("nobody heard of the graduate:", e);
+    }
     return { ok: true, playerId: id, name: player.name, wage: player.wage };
+  }
+
+  /** a talent of the academy is a pro now: the career remembers it, the news and the club's Y say it, with the youth coach's name */
+  function celebrate(state, d, team, player) {
+    const s = staff();
+    const coach = s && typeof s.members === "function" ? s.members(state, "youth_coach")[0] || null : null;
+    const text = (o, vars) => (typeof ctx.t === "function" ? ctx.t(o, vars, lang() === "de" ? "de" : undefined) : String(say(o)).replace(/\{(\w+)\}/g, (m, k) => (vars[k] == null ? m : String(vars[k]))));
+    const vars = { name: player.name, age: player.age, club: team.name, coach: coach ? coach.name : "" };
+    const w = GRADUATE.wordsFor((Number(d.seed) || 0) + d.signed, !!coach);
+    ctx.career.remember({ type: "academy.graduate", text: `${player.name} came up from the academy of ${team.name}${coach ? ` (youth coach: ${coach.name})` : ""}`, players: [player.id], teams: [team.id], data: { age: player.age, rating: player.rating, coach: coach ? coach.name : null } });
+    ctx.career.news({ headline: text(w.headline, vars), body: text(w.body, vars), category: "club", teamId: team.id, playerId: player.id }, state);
+    ctx.career.post({ kind: "club", authorId: -1, clubId: team.id, name: team.name, handle: team.handle || String(team.name).replace(/[^A-Za-z0-9]/g, ""), followers: Number(team.followers) || 0, verified: true, text: text(w.post, vars) }, state);
+    // (whoever brought the talent up is proud of it)
+    if (coach && typeof s.feel === "function") s.feel(state, "youth_coach", 4, `youth-academy: ${player.name} signed`);
   }
 
   // ------------------------------------------------------------------ loans
@@ -709,7 +913,8 @@ module.exports = function activate(ctx) {
       L(
         `Leihe bei ${loan.hostName}: ${loan.games} Spiele, ${loan.wins} Siege. Rating ${loan.startRating.toFixed(2)} → ${end.toFixed(2)}.`,
         `Loan at ${loan.hostName}: ${loan.games} games, ${loan.wins} wins. Rating ${loan.startRating.toFixed(2)} → ${end.toFixed(2)}.`
-      )
+      ),
+      "loan_manager"
     );
   }
 
@@ -768,6 +973,7 @@ module.exports = function activate(ctx) {
             p.ratingExact = now + g;
             p.rating = Math.floor(p.ratingExact + 1e-9);
             loan.gained += g;
+            if (staff()) staff().work(state, "loan_manager", "loan");
           }
         }
       }
@@ -782,7 +988,15 @@ module.exports = function activate(ctx) {
     const d = data(state);
     if (!d.level && !d.loans.length && !d.searches.length) return;
     const random = typeof rand === "function" ? rand : Math.random;
+    const s = staff();
+    const here = new Set(s ? s.scouts(state).map((x) => String(x.id)) : []);
     for (const entry of d.searches.slice()) {
+      // his contract ran out while he was away: nobody comes back with a report
+      if (s && !here.has(String(entry.scoutId))) {
+        d.searches = d.searches.filter((x) => x !== entry);
+        mail(state, L("Talentsuche abgebrochen", "Talent search ended"), L(`${entry.scoutName} arbeitet nicht mehr bei dir. Einen Bericht gibt es nicht.`, `${entry.scoutName} no longer works for you. There is no report.`), "scout");
+        continue;
+      }
       if (entry.endDate > state.currentDate) continue;
       d.searches = d.searches.filter((x) => x !== entry);
       finishSearch(state, d, entry);
@@ -793,6 +1007,31 @@ module.exports = function activate(ctx) {
     for (let n = 0; n < 60 && daysBetween(d.lastWeek, state.currentDate) >= 7; n++) {
       d.lastWeek = addDays(d.lastWeek, 7);
       week(state, d, random);
+    }
+    if (d.owed > 0 && s && s.paysBills(state)) payOwed(state);
+    monthEnd(state, d);
+  }
+
+  /** a new month: how the prospects came on, and how the loans go (after a long jump the last month only) */
+  function monthEnd(state, d) {
+    const month = String(state.currentDate).slice(0, 7);
+    const ended = d.month;
+    if (ended === month) return;
+    d.month = month;
+    if (!ended || ended > month) return;
+    const rows = enrolled(d).map((p) => ({ p, m: (p.log || []).filter((x) => x.month >= ended && x.month < month).pop() })).filter((x) => x.m);
+    if (rows.length) {
+      const text = rows.map(({ p, m }) => `${p.name} (${p.age}): ${m.from.toFixed(2)} → ${m.to.toFixed(2)}, +${Math.max(0, m.to - m.from).toFixed(2)}`).join("\n");
+      mail(state, L("Akademie: der Monat deiner Talente", "Academy: your prospects' month"), L(text, text), "youth_coach");
+    }
+    const loans = d.loans.map((l) => {
+      const was = l.at || { games: 0, wins: 0, gained: 0 };
+      l.at = { games: l.games, wins: l.wins, gained: l.gained };
+      return { l, games: l.games - was.games, wins: l.wins - was.wins, gained: l.gained - was.gained };
+    });
+    if (loans.length) {
+      const text = (/** @type {"de"|"en"} */ g) => loans.map((x) => (g === "de" ? `${x.l.name} bei ${x.l.hostName}: ${x.games} Spiele, ${x.wins} Siege, +${x.gained.toFixed(2)}. Zurück am ${dayText(x.l.endDate, "de")}.` : `${x.l.name} at ${x.l.hostName}: ${x.games} games, ${x.wins} wins, +${x.gained.toFixed(2)}. Back on ${dayText(x.l.endDate, "en")}.`)).join("\n");
+      mail(state, L("Leihen: der letzte Monat", "Loans: the last month"), L(text("de"), text("en")), "loan_manager");
     }
   }
 
@@ -814,9 +1053,14 @@ module.exports = function activate(ctx) {
       loan.weeks = (Number(loan.weeks) || 0) + 1;
     }
     if (!d.level || d.idle) return; // (taken over from the add-on and not touched yet: no training, no bill)
+    // the week passes, but nobody trains where nobody is paid
+    if (X.stopped(d)) return void payUpkeep(state, d);
     const coach = staff() && staff().youthCoach(state);
+    const extra = X.growth(d);
+    if (coach && enrolled(d).length) staff().work(state, "youth_coach", "academy");
     for (const pr of enrolled(d)) {
-      const g = M.growWeek(pr, d.level, coach ? coach.academy : 0, mult, random);
+      const g = M.growWeek(pr, d.level, coach ? coach.academy : 0, mult, random, extra);
+      X.note(pr, String(d.lastWeek).slice(0, 7), g);
       pr.lastGain = Math.round(g * 1000) / 1000;
       pr.gained = Math.round(((Number(pr.gained) || 0) + g) * 1000) / 1000;
       pr.week = (Number(pr.week) || 0) + 1;
@@ -829,9 +1073,18 @@ module.exports = function activate(ctx) {
     const team = teamOf(state);
     const u = upkeep(state, d);
     if (!team || !u.total) return;
-    team.budget = Math.round((Number(team.budget) || 0) - u.total);
-    ledger(state, -u.total, say(L(`Nachwuchs-Akademie: Unterhalt (${enrolled(d).length} Talente)`, `Youth academy: upkeep (${enrolled(d).length} prospects)`)));
-    d.lastUpkeep = { date: state.currentDate, amount: u.total };
+    const r = X.billWeek(d, u.total, Number(team.budget) || 0);
+    if (r.pay) {
+      team.budget = Math.round((Number(team.budget) || 0) - r.pay);
+      ledger(state, -r.pay, say(L(`Nachwuchs-Akademie: Unterhalt (${enrolled(d).length} Talente)`, `Youth academy: upkeep (${enrolled(d).length} prospects)`)));
+      d.lastUpkeep = { date: state.currentDate, amount: r.pay };
+    }
+    const owed = `$${Math.round(Number(d.owed) || 0).toLocaleString("en-US")}`;
+    if (r.say === "missed")
+      mail(state, L("Akademie: Rechnung nicht bezahlt", "Academy: bill not paid"), L(`Dem Club fehlt das Geld für den Unterhalt. Offen: ${owed}. Nach ${X.BILL.stop} Wochen ohne Zahlung steht die Akademie still, jetzt sind es ${d.missed}. Sobald genug Geld da ist, wird alles bezahlt.`, `The club has no money for the upkeep. Owed: ${owed}. After ${X.BILL.stop} weeks without a payment the academy stands still, now it is ${d.missed}. As soon as there is enough money, all of it is paid.`));
+    if (r.say === "stopped")
+      mail(state, L("Die Akademie steht still", "The academy stands still"), L(`${X.BILL.stop} Wochen lang wurde nichts bezahlt. Offen: ${owed}. Deine Talente bleiben, aber sie trainieren nicht, und niemand sucht neue. Unter Team → Akademie kannst du bezahlen.`, `Nothing was paid for ${X.BILL.stop} weeks. Owed: ${owed}. Your prospects stay, but they do not train and nobody looks for new ones. You can pay under Team → Academy.`));
+    if (r.say === "paid") mail(state, L("Die Akademie ist wieder offen", "The academy is open again"), L("Die offene Rechnung ist bezahlt. Deine Talente trainieren wieder.", "The open bill is paid. Your prospects train again."));
   }
 
   /** new season: loans end before the game's rollover; afterwards prospects are a year older */
@@ -963,11 +1216,17 @@ module.exports = function activate(ctx) {
     const u = upkeep(state, d, enrolledNow);
     const dates = intakes(state, d);
     const plan = M.searchPlan(dates, state.currentDate);
+    const extra = X.growth(d);
+    const spec = X.specOf(d);
+    const home = (team || {}).region;
+    const talent = ctx.settings.get("talent", state);
+    /** the chances of a long search for this scout: at home or abroad, in the region he knows best or not */
+    const oddsFor = (sc) => Object.fromEntries([false, true].flatMap((abroad) => [false, true].map((own) => [(abroad ? "abroad" : "home") + (own ? "Own" : ""), X.oddsOf({ tier: sc.tier, abroad, eye: sc.eye, own, talent })])));
     /** expected weekly gain of a prospect, from the scout's estimate (the true potential stays hidden) */
     const expWeek = (p) => {
       const lv = d.level || 1;
       const rating = p.status === "academy" ? Number(p.rating) : (Number(p.ratingLo) + Number(p.ratingHi)) / 2;
-      return M.expectedAcademyWeek(lv, coachBonus, mult, (Number(p.estLo) + Number(p.estHi)) / 2 - rating);
+      return M.expectedAcademyWeek(lv, coachBonus, mult, (Number(p.estLo) + Number(p.estHi)) / 2 - rating, extra);
     };
     return {
       manager: true,
@@ -994,11 +1253,12 @@ module.exports = function activate(ctx) {
         upkeep: money(state, x.upkeep, 10),
         cap: M.potentialCap(i + 1, coachTier(state), 3, ctx.settings.get("talent", state)),
       })),
-      chance: lv ? M.academyChance(d.level, coachBonus) : null,
-      gain: lv ? lv.gain * mult : null,
+      chance: lv ? M.academyChance(d.level, coachBonus, extra) : null,
+      gain: lv ? (lv.gain + extra.gain) * mult : null,
+      retry: extra.retry,
       /** expected weekly gain of a prospect with room to grow, at this level and the next */
-      expectedWeek: lv ? M.expectedAcademyWeek(d.level, coachBonus, mult) : M.expectedAcademyWeek(1, coachBonus, mult),
-      expectedNext: d.level < M.MAX_LEVEL ? M.expectedAcademyWeek(d.level + 1, coachBonus, mult) : null,
+      expectedWeek: lv ? M.expectedAcademyWeek(d.level, coachBonus, mult, 10, extra) : M.expectedAcademyWeek(1, coachBonus, mult),
+      expectedNext: d.level < M.MAX_LEVEL ? M.expectedAcademyWeek(d.level + 1, coachBonus, mult, 10, extra) : null,
       /** the best potential a search can find now (with the best scout) */
       potentialCap: M.potentialCap(d.level || 1, coachTier(state), 3, ctx.settings.get("talent", state)),
       upkeep: u,
@@ -1007,6 +1267,26 @@ module.exports = function activate(ctx) {
       nextPrice: nextPrice(state, d),
       discount: discount(state),
       searchFee: fee,
+      /** a scout away for months: to every country, with the chances of each scout */
+      long: {
+        months: X.MONTHS.map((n) => ({ months: n, takes: X.monthsOf(d, n), home: d.level ? longFee(state, n, false) : 0, abroad: d.level ? longFee(state, n, true) : 0, count: X.LONG[n].count })),
+        regions: M.REGIONS.map((id) => ({ id, nations: WORLD.COUNTRIES[id] })),
+        odds: Object.fromEntries(scouts.map((sc) => [sc.id, oddsFor(sc)])),
+      },
+      /** the specialisation: which one, what each would cost now, and what stands in the way */
+      spec: {
+        from: X.SPEC_FROM,
+        two: X.SPEC_TWO,
+        now: spec,
+        changed: !!spec && d.specSeason === seasonOf(state),
+        list: X.SPEC_IDS.map((id) => ({ id, icon: X.SPECS[id].icon, name: X.SPECS[id].name, ranks: [X.specText(id, 1), X.specText(id, 2)], own: !!spec && spec.id === id, price: specPrice(state, spec ? X.SPEC_SWITCH : X.SPECS[id].prices[0]), more: specPrice(state, X.SPECS[id].prices[1]) })),
+        trials: spec && spec.id === "trials" ? { held: trialsHeld(state, d), abroad: spec.rank >= 2, fee: tripFee(state, 2, true) } : null,
+      },
+      owed: Number(d.owed) || 0,
+      missed: Number(d.missed) || 0,
+      billStop: X.BILL.stop,
+      stopped: X.stopped(d),
+      paysBills: !!(s && s.paysBills(state)),
       /** the filters of a search: every region with its countries, the playstyles, and what each makes dearer */
       filters: { home: (teamOf(state) || {}).region, regions: M.REGIONS.map((id) => ({ id, nations: nationsOf(state, id) })), styles: M.STYLES, extra: M.FEE },
       searchDays: M.SEARCH_DAYS,
@@ -1019,7 +1299,7 @@ module.exports = function activate(ctx) {
       searches: d.searches,
       // the true potential stays hidden; a report also hides the exact rating
       prospects: d.prospects.map((p) => {
-        const out = { ...p, style: styleOf(p.name), potential: undefined, wage: p.status === "academy" ? wageOf(state, p) : null, expectedWeek: Math.round(expWeek(p) * 1000) / 1000 };
+        const out = { ...p, style: p.styleKept || styleOf(p.name), potential: undefined, coached: undefined, wage: p.status === "academy" ? wageOf(state, p) : null, subWage: p.status === "academy" && wageOf(state, p) != null ? subWage(state, wageOf(state, p)) : null, expectedWeek: Math.round(expWeek(p) * 1000) / 1000 };
         if (p.status !== "academy") out.rating = undefined;
         return out;
       }),
@@ -1061,6 +1341,11 @@ module.exports = function activate(ctx) {
   ctx.actions.register("addPlace", guard(runs(addPlace)), { saves: true });
   ctx.actions.register("search", guard(runs(search)), { saves: true });
   ctx.actions.register("cancelSearch", guard(cancelSearch), { saves: true });
+  ctx.actions.register("specialise", guard(runs(specialise)), { saves: true });
+  ctx.actions.register("specialiseMore", guard(runs(specialiseMore)), { saves: true });
+  ctx.actions.register("trial", guard(runs(trial)), { saves: true });
+  ctx.actions.register("payOwed", guard(payOwed), { saves: true });
+  ctx.actions.register("rename", guard(rename), { saves: true });
   ctx.actions.register("enroll", guard(runs(enroll)), { saves: true });
   ctx.actions.register("release", guard(release), { saves: true });
   ctx.actions.register("sign", guard(runs(sign)), { saves: true });
@@ -1068,7 +1353,7 @@ module.exports = function activate(ctx) {
   ctx.actions.register("recall", guard(recall), { saves: true });
   ctx.actions.register("pin", guard(pin), { saves: true });
 
-  return { build, addPlace, search, cancelSearch, enroll, release, sign, startLoan, recall, offers, tick, newSeason, view, data, intakes, pin };
+  return { build, addPlace, specialise, specialiseMore, trial, payOwed, rename, search, cancelSearch, enroll, release, sign, startLoan, recall, offers, tick, newSeason, view, data, intakes, pin };
 };
 
 const SYL = ["ze", "ka", "ri", "vo", "lu", "mi", "ty", "ro", "ne", "sa", "ki", "do", "va", "ly", "jo", "fe"];

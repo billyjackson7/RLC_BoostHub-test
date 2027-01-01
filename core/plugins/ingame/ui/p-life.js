@@ -494,24 +494,58 @@ module.exports = function activate(ctx) {
       return page.load();
     }
     stream.live = r.live;
-    feed(r.live.chat);
+    const whole = feed(r.live.chat);
     const box = document.querySelector(".pl-chat");
     if (!box) return;
-    const low = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-    box.replaceChildren(...stream.lines.map(chatLine));
-    if (low) box.scrollTop = box.scrollHeight;
+    if (whole) fill(box, () => box.replaceChildren(...stream.lines.map(chatLine)));
     const n = document.querySelector(".pl-live");
     if (n) n.replaceChildren(liveNumbers());
+    // the microphone's line and its switch, without drawing the row again
+    const v = document.querySelector(".pl-voice");
+    if (v && r.live.voice) {
+      const small = v.querySelector("small");
+      const end = v.querySelector(".g-end");
+      const text = Y().voiceText(r.live.voice);
+      if (small && small.textContent !== text) small.textContent = text;
+      if (end) end.textContent = t(r.live.voice.on ? L("Ein", "On") : L("Aus", "Off"));
+    }
     const g = document.querySelector(".pl-going");
     if (g) g.replaceChildren(...going());
   }
+  const fill = (box, change) => {
+    const low = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    change();
+    if (low) box.scrollTop = box.scrollHeight;
+  };
+  // ---- the chat's speed (creator-hub/speed.js). One that flies by comes a few lines at a time until the next look, and only
+  // those are drawn (every picture of this page costs Rocket League something); what matters stands still over it
+  const flies = () => Y().speed.now() > Y().speed.NORMAL;
+  let still = null;
+  let drip = null;
+  const dripped = (lines) => {
+    if (!stream) return drip.stop();
+    stream.lines = [...stream.lines, ...lines].slice(-Y().speed.KEPT);
+    const box = document.querySelector(".pl-chat");
+    if (!box) return;
+    fill(box, () => {
+      box.append(...lines.map(chatLine));
+      while (box.childNodes.length > Y().speed.KEPT) box.firstChild.remove();
+    });
+  };
+  /** the lines that are new; true: they are all there now, the box can be filled */
   const feed = (lines) => {
+    const fresh = [];
     for (const l of lines || []) {
       if (l.id && l.id <= stream.since) continue;
-      stream.lines.push(l);
+      fresh.push(l);
       stream.since = Math.max(stream.since, l.id || 0);
     }
-    stream.lines = stream.lines.slice(-120);
+    if (!still) ((still = Y().speed.still(chatLine, (change) => { const box = document.querySelector(".pl-chat"); box ? fill(box, change) : change(); })), (drip = Y().speed.drip(dripped, 2500)));
+    if (flies() && stream.lines.length) return (still.add(fresh), drip.add(fresh), false);
+    drip.flush();
+    still.clear();
+    stream.lines = [...stream.lines, ...fresh].slice(-120);
+    return true;
   };
   const liveNumbers = () => {
     const l = stream.live;
@@ -550,8 +584,8 @@ module.exports = function activate(ctx) {
       const box = h("div", { class: "pl-chat" }, stream.lines.length ? stream.lines.map(chatLine) : h("p", { class: "sys" }, t(L("Der Chat füllt sich gleich.", "The chat fills up in a moment."))));
       requestAnimationFrame(() => (box.scrollTop = box.scrollHeight));
       return {
-        left: { nodes: [ig.panel(null, h("div", { class: "pl-top" }, name(stream.live.title), h("em", { class: "pl-on" }, "LIVE")), h("div", { class: "pl-live" }, liveNumbers()), h("div", { class: "pl-going shb-going" }, going()), stream.live.games ? ig.line(t(L("{n} Spiele, {w} gewonnen", "{n} games, {w} won"), { n: stream.live.games, w: stream.live.wins }), "dim") : ig.line(L("Spiel los: Der Chat schaut zu.", "Go and play: the chat is watching."), "dim")), h("div", { class: "g-cards g-rows cr-top" }, tw.raidTargets && tw.raidTargets.length ? dial({ key: "tw/raid", label: L("Raid am Ende", "Raid at the end"), note: L("Er merkt es sich", "They will remember it"), value: t(raids[stream.raid] || raids[""]), step: (n) => ((stream.raid = turn(raids, stream.raid, n)), page.draw()) }) : null, chatRow(tw.live.ai), spotRow(page)), go("tw/end", "exit", L("Stream beenden", "End stream"), end, { soft: true })] },
-        right: { nodes: ig.panel(L("Chat", "Chat"), box) },
+        left: { nodes: [ig.panel(null, h("div", { class: "pl-top" }, name(stream.live.title), h("em", { class: "pl-on" }, "LIVE")), h("div", { class: "pl-live" }, liveNumbers()), h("div", { class: "pl-going shb-going" }, going()), stream.live.games ? ig.line(t(L("{n} Spiele, {w} gewonnen", "{n} games, {w} won"), { n: stream.live.games, w: stream.live.wins }), "dim") : ig.line(L("Spiel los: Der Chat schaut zu.", "Go and play: the chat is watching."), "dim")), h("div", { class: "g-cards g-rows cr-top" }, tw.raidTargets && tw.raidTargets.length ? dial({ key: "tw/raid", label: L("Raid am Ende", "Raid at the end"), note: L("Er merkt es sich", "They will remember it"), value: t(raids[stream.raid] || raids[""]), step: (n) => ((stream.raid = turn(raids, stream.raid, n)), page.draw()) }) : null, chatRow(tw.live.ai), voiceRow(page), speedRow(page), spotRow(page)), go("tw/end", "exit", L("Stream beenden", "End stream"), end, { soft: true })] },
+        right: { nodes: ig.panel(L("Chat", "Chat"), h("div", { class: "pl-room" }, still && still.el, box)) },
       };
     }
     stream = null;
@@ -596,6 +630,26 @@ module.exports = function activate(ctx) {
               if (stream && stream.page) tick(stream.page);
             },
           });
+  /** the microphone: the chat hears the streamer; what it understood last stands under it */
+  const voiceRow = (page) => {
+    const v = (stream && stream.live.voice) || {};
+    return ig.row({
+      key: "tw/voice",
+      cls: "pl-voice",
+      art: ctx.icon("mic", 30),
+      title: L("Mit dem Chat reden", "Talk to the chat"),
+      sub: Y().voiceText(v),
+      side: v.on ? L("Ein", "On") : L("Aus", "Off"),
+      run: async () => {
+        const r = await say("tw.voice", { on: !v.on, since: stream ? stream.since : 0 });
+        if (!r || !r.ok) return oops(r);
+        if (stream && r.live) ((stream.live = r.live), feed(r.live.chat));
+        page.draw();
+      },
+    });
+  };
+  /** how fast the chat goes by, here and while you play */
+  const speedRow = (page) => dial({ key: "tw/speed", label: Y().speed.NAME, value: Y().speed.text(Y().speed.now()), step: (n) => (void Y().speed.set(Y().speed.now() + n), page.draw()) });
   /** where the chat stands while you play: dragged with the mouse, or moved with left and right */
   const spotRow = (page) => ig.row({ key: "tw/spot", art: ctx.icon("chat", 30), title: L("Chat in Rocket League verschieben", "Move the chat in Rocket League"), sub: Y().spot.NAME[Y().spot.now().position], side: chev(), run: () => page.open("spot") });
   function spotPage(page) {

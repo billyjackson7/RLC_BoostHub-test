@@ -465,7 +465,7 @@ module.exports = function activate(ctx) {
         const vars2 = { day: dayName(state, s.date), mode: modeName(s.mode), bo: `Bo${s.bestOf}` };
         push(state, d, p.id, { by: "them", key: "scrim:yes", v: line(state, d, p.id, "them", T.ANSWER.scrim.yes, `scrimyes:${p.id}:${d.seq}`), vars: vars2 });
         push(state, d, p.id, { by: "note", key: "scrim", vars: vars2 });
-        result = { ok: true, scrim: true };
+        result = { ok: true, scrim: true, agreed: r.scrim || null };
       } else {
         const why = r.why === "rel" ? "rel" : r.why === "busy" ? "busy" : "no";
         push(state, d, p.id, { by: "them", key: `scrim:${why}`, v: line(state, d, p.id, "them", T.ANSWER.scrim[why], `scrim${why}:${p.id}:${d.seq}`) });
@@ -522,7 +522,7 @@ module.exports = function activate(ctx) {
       markAct(d, (a) => a.kind === "scrim" && a.id === offer.id, yes ? "yes" : "no");
       const vars = { day: dayName(state, offer.date), mode: modeName(offer.mode), bo: `Bo${offer.bestOf}` };
       push(state, d, offer.from, { by: "note", key: yes ? "scrim" : "scrimNo", vars });
-      return { ok: true, yes, name: offer.name, thread: threadView(state, d, offer.from) };
+      return { ok: true, yes, name: offer.name, scrim: r.scrim || null, thread: threadView(state, d, offer.from) };
     }
     if (kind === "challenge") {
       if (!rv) return { ok: false, error: "gone" };
@@ -684,6 +684,9 @@ module.exports = function activate(ctx) {
       const th = G.careerThread(state.careerChat, GAME_WHO[kind]);
       if (!th) return { ok: false, error: "gone" };
       n += G.markRead(th.thread);
+      // (a chat can stand in the save twice, each with a counter of its own)
+      const flat = state.careerChat && state.careerChat[GAME_WHO[kind]];
+      if (flat && flat !== th.thread) n += G.markRead(flat);
       if (th.holder) n += G.markRead(th.holder, /^agentUnread$/);
     } else if (kind === "creator") {
       const dm = dmOf(state, id);
@@ -734,6 +737,46 @@ module.exports = function activate(ctx) {
     // the user just wrote: the DM is read
     if (dm.unread) dm.unread = false;
     return { ok: true, chat: gameChat(state, "creator", cid) };
+  }
+
+  // ------------------------------------------------------------------ a burnout: a creator who is a friend, or a sponsor
+
+  /** the word gets round after this many days (the coach and the own staff see it at once) */
+  const CARE_DAYS = 2;
+  /** from here on a creator is a friend */
+  const CARE_FRIEND = 15;
+  ctx.events.on("career:remember", (e) =>
+    safe("a burnout", () => {
+      const state = ctx.game.state();
+      if (!e || e.type !== "condition:burnout" || !on(state) || !(e.players || []).includes(state.userPlayerId)) return;
+      data(state).care = { due: addDays(state.currentDate, CARE_DAYS) };
+    })
+  );
+  /** one line, from one of them, once; nobody there, nothing said */
+  function care(state, d) {
+    if (!d.care || !d.care.due || d.care.due > state.currentDate) return;
+    d.care = null;
+    const u = userOf(state);
+    const rand = ctx.career.rand(`social:care:${state.currentDate}`);
+    const pick = (list) => tr(list[Math.floor(rand() * list.length) % list.length]);
+    const roster = ctx.career.creators;
+    const friends = setting("dms") === false || !roster || typeof roster.get !== "function" ? [] : dmsOf(state)
+      .filter((dm) => dm && typeof dm === "object")
+      .map((dm) => ({ dm, c: roster.get({ gameId: dm.cid }) }))
+      .map((x) => ({ ...x, s: x.c ? score(x.c.key, u.id) : 0 }))
+      .filter((x) => x.s >= CARE_FRIEND)
+      .sort((a, b) => b.s - a.s);
+    for (const { dm } of friends) {
+      const raw = dmMsgs(dm);
+      const msg = raw && G.mirror(raw, "them", pick(T.CARE.creator), state.currentDate, creatorName(state, dm.cid));
+      if (!msg) continue;
+      raw.push(msg);
+      dm.unread = typeof dm.unread === "number" ? dm.unread + 1 : true;
+      return;
+    }
+    const agents = service("media-agents-drama");
+    const sponsor = agents && typeof agents.sponsorsOf === "function" ? (safe("sponsors", () => agents.sponsorsOf(state), []) || [])[0] : null;
+    if (sponsor) ctx.career.mail({ title: tr({ de: "{brand}: Nimm dir die Zeit", en: "{brand}: take your time" }, { brand: sponsor.brand }), body: pick(T.CARE.sponsor) }, state);
   }
 
   // ------------------------------------------------------------------ what players write on their own
@@ -815,6 +858,7 @@ module.exports = function activate(ctx) {
     if (!u) return;
     syncOffers(state, d);
     syncChallenges(state, d);
+    safe("care", () => care(state, d));
     if (d.day.date === state.currentDate) return;
     d.day = { date: state.currentDate, inbound: 0 };
     if (setting("dms") === false) {
@@ -928,7 +972,8 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ the window
 
-  const unreadOf = (d) => Object.values(d.threads).reduce((n, th) => n + (th.unread || 0), 0);
+  // (somebody who is not in the career any more cannot be opened: his messages do not count)
+  const unreadOf = (state, d) => Object.entries(d.threads).reduce((n, [id, th]) => n + (th.unread && th.m && th.m.length && playerOf(state, id) ? th.unread : 0), 0);
   /** answers waiting for the user: invites, scrim offers, challenges to him */
   const needsAnswer = (list) => list.filter((x) => x.kind === "clan" || x.kind === "party" || x.kind === "scrim" || x.kind === "challenge").length;
 
@@ -937,8 +982,8 @@ module.exports = function activate(ctx) {
     const d = data(state);
     return safe(
       "snapshot",
-      () => ({ on: true, unread: unreadOf(d), open: needsAnswer(openList(state)), dms: setting("dms") !== false }),
-      { on: true, unread: unreadOf(d), open: 0 }
+      () => ({ on: true, unread: unreadOf(state, d), open: needsAnswer(openList(state)), dms: setting("dms") !== false }),
+      { on: true, unread: unreadOf(state, d), open: 0 }
     );
   });
 
@@ -967,7 +1012,7 @@ module.exports = function activate(ctx) {
       const d = data(state);
       const ppl = people(state, d);
       const threads = Object.entries(d.threads)
-        .filter(([, th]) => th.m && th.m.length)
+        .filter(([id, th]) => th.m && th.m.length && playerOf(state, id))
         .map(([id, th]) => {
           const p = playerOf(state, Number(id));
           const t = p ? teamOf(state, p.teamId) : null;

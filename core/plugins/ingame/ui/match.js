@@ -151,6 +151,7 @@ module.exports = function activate(ctx) {
           { class: "m-act" },
           h("button", { class: "g-chip g-glass", "data-focus-key": "match/back", onclick: () => press("big-close") }, ctx.icon("back", 18), ...ig.keys("back"), h("span", null, t(L("Zurück", "Back")))),
           h("span", { class: "gap" }),
+          ig.wiki && ig.wiki(f.homeId != null && !f.duelId && !f.wcId && !(f.rlcEvent && f.rlcEvent.mixed) && { team: away ? f.homeId : f.awayId }, "match"),
           kick.length ? ig.btn2("match/kick", "flag", L("Anstoss", "Kickoff"), () => kickoffs()) : null,
           q('[data-action="preview-side"]') && !(own.length && other.length) ? ig.btn2("match/lineup", "users", label("preview-side"), () => press("preview-side")) : null,
           (q('[data-action="preview-kit"]') || {}).disabled === false ? ig.btn2("match/kit", "shirt", label("preview-kit"), () => press("preview-kit")) : null,

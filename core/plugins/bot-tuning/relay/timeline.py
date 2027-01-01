@@ -14,7 +14,7 @@ class Timeline:
         self.assists = {}
         self.elapsed = 0
 
-    def observe(self, packet, active):
+    def observe(self, packet, active, game_bots=()):
         info = packet.match_info
         remaining = abs(info.game_time_remaining)
         ot = info.is_overtime
@@ -31,7 +31,7 @@ class Timeline:
             team = int(player.team)
             if team not in (0, 1):
                 continue
-            who = dict(team=team, slot=slots[team], me=not player.is_bot, name=player.name)
+            who = dict(team=team, slot=slots[team], me=not player.is_bot and i not in game_bots, name=player.name)
             slots[team] += 1
             for stat in ("goals", "saves", "assists"):
                 n = getattr(player.score_info, stat)

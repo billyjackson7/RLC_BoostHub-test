@@ -4,12 +4,14 @@
  * Training: the numbers and rules, without the game or the core (main.js wires them up, test/training.test.js
  * checks them).
  *
- * Three ways to train, one day's limit:
+ * Four ways to train, one day's limit:
  *   - free play: every 5 minutes of real play (the car moving, the ball touched) gives a little XP;
+ *   - the mechanics lessons (plugin mechanics): every 10 clean runs are worth as much as such 5 minutes, and a lesson
+ *     that is learned as much again, once;
  *   - Heatseeker against a bot: a match of Rocket League's own Heatseeker mode, graded by the score;
  *   - the club's weekly drill (the game's own): unchanged, but every result goes into a record book, a personal
  *     best gives a little more, and good grades open the next drill without paying for it.
- * Free play and Heatseeker share the day's XP limit, so half an hour a day is worth it and more is not.
+ * Free play, lessons and Heatseeker share the day's XP limit, so half an hour a day is worth it and more is not.
  */
 
 // ------------------------------------------------------------------ dates
@@ -43,7 +45,16 @@ const RULES = {
   blockXp: 30,
   busyPerMinute: 12,
   busyBonus: 0.2,
-  /** the day's limit of free play and Heatseeker together (6 blocks = 30 minutes) */
+  /** mechanics lessons: one set is this many clean runs (two to four minutes), worth as much as a block of free play */
+  lessonSet: 10,
+  lessonXp: 30,
+  /** a lesson learned, once per career and lesson */
+  lessonDoneXp: 30,
+  lessonFatigue: 1,
+  /** what both do for the player's own mechanics (a drill at grade D gives 0.05, at grade A 0.2) */
+  lessonGrow: 0.05,
+  lessonDoneGrow: 0.1,
+  /** the day's limit of free play, lessons and Heatseeker together (6 blocks = 30 minutes) */
   dayCap: 180,
   /** load (fatigue) per block and per Heatseeker match */
   blockFatigue: 1,
@@ -118,6 +129,22 @@ function blockXp(/** @type {{ touches: number, ok: boolean, minutes: number }} *
   if (!b || !b.ok) return 0;
   const perMin = b.touches / Math.max(1, b.minutes);
   return Math.round(RULES.blockXp * scale * (perMin >= RULES.busyPerMinute ? 1 + RULES.busyBonus : 1));
+}
+
+// ------------------------------------------------------------------ the mechanics lessons
+
+/**
+ * One clean run of a lesson. box: { clean, done: { lesson: date } }, what this career has counted so far (clean: since the
+ * last full set). Returns the new box, whether a set is full now, and whether the lesson was learned by this run.
+ */
+function lessonStep(/** @type {any} */ box, /** @type {{ lesson: string, done?: boolean }} */ run, /** @type {string} */ date) {
+  const b = box && typeof box === "object" ? box : {};
+  const done = { ...(b.done && typeof b.done === "object" ? b.done : {}) };
+  const clean = (Number(b.clean) || 0) + 1;
+  const set = clean >= RULES.lessonSet;
+  const learned = !!run.done && !done[run.lesson];
+  if (learned) done[run.lesson] = date;
+  return { box: { clean: set ? 0 : clean, done }, set, learned };
 }
 
 // ------------------------------------------------------------------ Heatseeker
@@ -286,11 +313,12 @@ function simGrade(/** @type {any} */ best, /** @type {any} */ level) {
 // ------------------------------------------------------------------ the week's goals
 
 /**
- * Three goals a week, the same for the same week: free play minutes, Heatseeker wins, the club drill's grade.
+ * Three goals a week, the same for the same week: free play minutes, Heatseeker wins, the club drill's grade. With the
+ * mechanics lessons there is a fourth one: clean runs.
  * Each gives a little XP once (outside the day's limit: it is a reward for the week, not more grinding).
  */
 const GOAL_XP = 40;
-function weekGoals(/** @type {string} */ week, /** @type {number} */ seed = 0) {
+function weekGoals(/** @type {string} */ week, /** @type {number} */ seed = 0, /** @type {boolean} */ lessons = false) {
   let h = seed >>> 0;
   for (const c of String(week)) h = (Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0) ^ (h >>> 13);
   const pick = (/** @type {any[]} */ a, /** @type {number} */ n) => a[(h >>> n) % a.length];
@@ -298,15 +326,17 @@ function weekGoals(/** @type {string} */ week, /** @type {number} */ seed = 0) {
     { id: "freeplay", target: pick([30, 45, 60], 3) },
     { id: "heat", target: pick([1, 2, 3], 7) },
     { id: "drill", target: pick(["B", "B", "A"], 11) },
+    ...(lessons ? [{ id: "lesson", target: pick([10, 15, 20], 15) }] : []),
   ];
 }
 
 const GRADE_RANK = { A: 5, B: 4, C: 3, D: 2, F: 1 };
-/** how far a goal is: { now, of, done } from the week's counters { freeplayMin, heatWins, drillGrade } */
+/** how far a goal is: { now, of, done } from the week's counters { freeplayMin, heatWins, drillGrade, lessonRuns } */
 function goalProgress(/** @type {any} */ g, /** @type {any} */ w) {
   const c = w || {};
   if (g.id === "freeplay") return { now: Math.min(g.target, Number(c.freeplayMin) || 0), of: g.target, done: (Number(c.freeplayMin) || 0) >= g.target };
   if (g.id === "heat") return { now: Math.min(g.target, Number(c.heatWins) || 0), of: g.target, done: (Number(c.heatWins) || 0) >= g.target };
+  if (g.id === "lesson") return { now: Math.min(g.target, Number(c.lessonRuns) || 0), of: g.target, done: (Number(c.lessonRuns) || 0) >= g.target };
   const have = GRADE_RANK[/** @type {keyof typeof GRADE_RANK} */ (c.drillGrade)] || 0;
   const want = GRADE_RANK[/** @type {keyof typeof GRADE_RANK} */ (g.target)] || 5;
   return { now: have >= want ? 1 : 0, of: 1, done: have >= want };
@@ -331,6 +361,7 @@ module.exports = {
   streakBonus,
   freeplayStep,
   blockXp,
+  lessonStep,
   heatGrade,
   heatXp,
   heatOpen,

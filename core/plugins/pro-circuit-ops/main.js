@@ -38,6 +38,8 @@ module.exports = function activate(ctx) {
     }),
   });
 
+  /** only a creator (plugin "creator-path"): no club asks for them as a player */
+  const creatorOnly = (/** @type {any} */ s) => ctx.services.has("creator-path") && ctx.services.get("creator-path").only?.(s) === true;
   const sync = () => {
     try { return ctx.services.get("career-sync"); } catch { return null; }
   };
@@ -192,7 +194,7 @@ module.exports = function activate(ctx) {
 
     const u = me(state);
     // (without a club there is nothing to be bought out of: Road to Pro and the free agency bring their own offers)
-    if (u && hasProClub(state) && teams[0] && teams[0].id !== u.teamId) {
+    if (u && hasProClub(state) && !creatorOnly(state) && teams[0] && teams[0].id !== u.teamId) {
       const expires = addDays(state.currentDate || "2026-01-01", 3);
       d.urgentOffer = { id: `urg:${chain.id}`, clubId: teams[0].id, clubName: teams[0].name, expires, wage: Math.round((Number(u.wage) || 2000) * 1.25), status: "open" };
       ctx.career.mail({
@@ -272,6 +274,8 @@ module.exports = function activate(ctx) {
     const d = data(state);
     const u = me(state) || squadOf(state, false)[0];
     if (!d || !u) return null;
+    // Road to Pro's free agent: the stand-in is no club that could write clauses
+    if (standIn(state)) return null;
     if (!d.clauses) d.clauses = M.defaultClauses({ wage: u.wage || 2000, rating: u.rating || 75, scale: scaleOf(state) });
     // Enforce RLCS Players Association Anti-Contract-Jail buyout cap (#B3) if enacted!
     const paEnacted = state?.rlcCore?.plugins?.["live-meta-politics"]?.data?.pa?.enactedLaws || [];
@@ -340,7 +344,7 @@ module.exports = function activate(ctx) {
   function requestLoan(/** @type {any} */ state, /** @type {any} */ targetTeamId) {
     const u = me(state);
     const d = data(state);
-    if (!u || !d || !(u.teamId >= 0)) return { ok: false, error: "no-club", message: tr({ en: "Sign with a pro club first before requesting a loan.", ru: "Сначала подпиши контракт с клубом, чтобы запрашивать аренду.", de: "Unterschreibe zuerst bei einem Club für eine Leihe." }) };
+    if (!u || !d || !(u.teamId >= 0) || standIn(state)) return { ok: false, error: "no-club", message: tr({ en: "Sign with a pro club first before requesting a loan.", ru: "Сначала подпиши контракт с клубом, чтобы запрашивать аренду.", de: "Unterschreibe zuerst bei einem Club für eine Leihe." }) };
     if (d.loan) return { ok: false, error: "already-loaned", message: tr({ en: `Already on loan at ${d.loan.toTeamName} until ${d.loan.until}.`, ru: `Ты уже в аренде в ${d.loan.toTeamName} до ${d.loan.until}.`, de: `Bereits verliehen an ${d.loan.toTeamName}.` }) };
     const eligible = (state.teams || []).filter((/** @type {any} */ t) => t && t.id !== u.teamId && !t.national && !t.rlcFreeAgent);
     const dest = targetTeamId != null
@@ -359,6 +363,7 @@ module.exports = function activate(ctx) {
     const u = me(state);
     const d = data(state);
     if (!u || !d || !callingTeam) return { ok: false, reason: "invalid" };
+    if (creatorOnly(state)) return { ok: false, reason: "creator" };
     const teamPlayers = (state.players || []).filter((/** @type {any} */ p) => p && p.teamId === callingTeam.id && !p.retired);
     const avgOvr = teamPlayers.length ? teamPlayers.reduce((a, p) => a + (Number(p.rating) || 70), 0) / teamPlayers.length : 78;
     const bestRel = teamPlayers.reduce((best, p) => Math.max(best, Number(ctx.career.score(p.id, u.id)) || 0), -100);
@@ -406,7 +411,7 @@ module.exports = function activate(ctx) {
     u.followers = (Number(u.followers) || 0) + out.followersGain;
     d.emergencySub.status = "done";
     d.emergencySub.outcome = out;
-    if (out.offerType) {
+    if (out.offerType && !creatorOnly(state)) {
       ctx.career.mail({
         title: tr({ en: `${d.emergencySub.callingTeamName} want to sign you after Emergency Sub run!`, ru: `${d.emergencySub.callingTeamName} предлагают ${out.offerType === "buyout" ? "выкуп" : "трайаут"} после твоей игры стендином!`, de: `${d.emergencySub.callingTeamName} macht dir nach dem Einsatz ein Angebot!` }),
         body: tr({ en: `Exceptional stand-in performance! Offer type: ${out.offerType.toUpperCase()}.`, ru: `Выдающееся выступление! Тип оффера: ${out.offerType.toUpperCase()}.`, de: `Überragender Einsatz! Angebot: ${out.offerType.toUpperCase()}.` }),
@@ -449,6 +454,11 @@ module.exports = function activate(ctx) {
     if (tid == null || Number(tid) < 0) return false;
     const tm = (state.teams || []).find((/** @type {any} */ t) => t && t.id === Number(tid));
     return !!(tm && !tm.rlcFreeAgent);
+  };
+  /** the user's own player on Road to Pro's stand-in team: without a club (road-to-pro) */
+  const standIn = (/** @type {any} */ state) => {
+    const u = me(state);
+    return !!u && (state.teams || []).some((/** @type {any} */ t) => t && t.rlcFreeAgent && t.id === u.teamId);
   };
   const hasScrimSquad = (/** @type {any} */ state) => {
     if (hasProClub(state)) return true;
@@ -693,6 +703,7 @@ module.exports = function activate(ctx) {
               const hw = Number(doneFx.homeWins) || 0;
               const aw = Number(doneFx.awayWins) || 0;
               settleScrimResult(st, { won: hw >= aw, ourWins: hw, oppWins: aw, how: "rl" });
+              ctx.events.emit("match:played", { state: st, fixture: doneFx });
               uninstallScrimHooks();
               setTimeout(() => {
                 if (Array.isArray(st.fixtures)) st.fixtures = st.fixtures.filter((x) => x && x.id !== fid);
@@ -992,6 +1003,15 @@ module.exports = function activate(ctx) {
       d.urgentOffer.status = "expired";
     }
 
+    // without a club nothing of the last contract is left: the next one starts with clauses of its own
+    if (standIn(state)) {
+      d.clauses = null;
+      d.activeHouseEvent = null;
+      if (d.orgCrisis && d.orgCrisis.stage !== "orgless") d.orgCrisis = null;
+      if (d.loan && d.loan.toTeamId !== u.teamId) d.loan = null; // (it would take him back to a club he has left)
+      if (sync() && sync().hasTag(state, "contract_jail")) sync().removeTag(state, "contract_jail");
+    }
+
     // Check Contract Jail state (#13) using real RL Career Hub bench fields!
     const clauses = ensureClauses(state);
     if (u && clauses && M.isContractJailed({ benched: isBenched(u, state), clauses, rating: u.rating, scale: scaleOf(state) })) {
@@ -1009,7 +1029,7 @@ module.exports = function activate(ctx) {
     // (an evening from before v0.3.0-beta.37 spoke to a manager as if he played)
     if (!u && d.activeHouseEvent && d.activeHouseEvent.otherId == null) d.activeHouseEvent = null;
     // Periodic Teamhouse living event (#28 — works in BOTH Player & Manager careers!)
-    if (d.housingMode === "teamhouse" && setting("teamhouseEvents", state) && !d.activeHouseEvent && myTeamId >= 0) {
+    if (d.housingMode === "teamhouse" && setting("teamhouseEvents", state) && !d.activeHouseEvent && myTeamId >= 0 && !standIn(state)) {
       const gap = d.lastHouseEventDate ? daysBetween(d.lastHouseEventDate, state.currentDate) : 99;
       const rand = ctx.career.rand(`th-roll:${state.currentDate}:${u?.id || myTeamId}`);
       if (gap >= 9 && rand() < 0.14 * (sync() ? sync().dramaFactor(state) : 1)) {
@@ -1075,7 +1095,7 @@ module.exports = function activate(ctx) {
     }
 
     // Wealth-weighted Org Crisis check (#27) — 0% on rich flagship orgs!
-    if (setting("orgCrises", state) && !d.orgCrisis && myTeamId >= 0) {
+    if (setting("orgCrises", state) && !d.orgCrisis && myTeamId >= 0 && !standIn(state)) {
       const tm = (state.teams || []).find((/** @type {any} */ t) => t && t.id === myTeamId);
       const risk = M.orgCrisisRisk({ team: tm, dramaFactor: sync() ? sync().dramaFactor(state) : 1 });
       const rand = ctx.career.rand(`org-crisis:${state.currentDate}:${myTeamId}`);

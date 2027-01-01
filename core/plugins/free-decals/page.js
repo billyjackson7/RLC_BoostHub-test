@@ -89,7 +89,7 @@ function page(ctx, o) {
     }
     draw();
   }
-  const OLD = ".pg-old { display: grid; gap: 16px; justify-items: start; } .pg-two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; width: 100%; } .pg-two > div { display: grid; gap: 16px; align-content: start; } .pg-old p { margin: 6px 0; line-height: 1.5; } .pg-old .bad { color: #ff9a94; } .pg-old .good { color: #7fdca4; } .pg-old .dim { opacity: .7; } .pg-big { display: flex; gap: 28px; margin-bottom: 8px; } .pg-big b { display: block; font-size: 26px; } .pg-big small { opacity: .7; }\n";
+  const OLD = ".pg-old { display: grid; gap: 16px; justify-items: start; } .pg-two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; width: 100%; } .pg-two > div { display: grid; gap: 16px; align-content: start; } .pg-old p { margin: 6px 0; line-height: 1.5; } .pg-old .bad { color: #ff9a94; } .pg-old .good { color: #7fdca4; } .pg-old .dim { color: rgba(255, 255, 255, .66); } .pg-big { display: flex; gap: 28px; margin-bottom: 8px; } .pg-big b { display: block; font-size: 26px; } .pg-big small { opacity: .7; }\n";
 }
 
 module.exports = { page };

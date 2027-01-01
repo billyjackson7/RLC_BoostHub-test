@@ -109,6 +109,8 @@ button { cursor: pointer; }
   .rlc-nav-item, .rlc-nav-item.active { padding: 0 5px; min-width: 0; }
   .rlc-nav-label { font-size: 10.5px; letter-spacing: 0; }
 }
+/* a narrow window: only the open section keeps its word, or the sections slide under the items on the right */
+@media (max-width: 1700px) { .rlc-nav-item:not(.active) .rlc-nav-label { display: none; } .rlc-header > .rlc-bumper, .rlc-nav ~ .rlc-bumper { display: none; } }
 .rlc-nav-item.active .rlc-nav-label { color: var(--rlc-text); font-weight: 700; }
 .rlc-nav-item.active::after { left: 10px; right: 10px; }
 .rlc-nav-item .badge { position: absolute; top: 50%; left: 50%; margin: -24px 0 0 4px; transform: scale(.85); transform-origin: left center; }
@@ -180,6 +182,7 @@ button { cursor: pointer; }
 .rlc-quick-title span { display: block; margin-top: 2px; color: var(--rlc-text-dim); font-size: 13px; }
 .rlc-quick-list { flex: 1; overflow: auto; margin: 0 -6px; padding: 0 6px; }
 .rlc-quick-foot { margin: 14px -6px 0; padding: 14px 6px 0; border-top: 1px solid var(--rlc-line); display: grid; gap: 6px; }
+.rlc-quick-foot > * { min-width: 0; }
 .rlc-quick-foot.hidden { display: none; }
 .rlc-quick-sec { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .rlc-quick-sec:first-child { margin-top: 0; }

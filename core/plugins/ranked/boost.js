@@ -139,6 +139,7 @@ module.exports = function makeBoost(o) {
     else t.real++;
     const fx = o.load(state, d, u, res, mm.streak);
     d.pending = null;
+    if (res.how === "rl") ctx.events.emit("match:played", { state, kind: "boost", won: !!res.won, mode });
     const rb = R.rankOf(out.before, mode);
     const ra = R.rankOf(out.after, mode);
     const rated = (/** @type {any} */ e) => ({ key: e.key, name: e.name, mmr: e.mmr, i: R.rankOf(e.mmr, mode).i, div: R.rankOf(e.mmr, mode).div });
@@ -156,7 +157,7 @@ module.exports = function makeBoost(o) {
       placement: R.placement(mm.placed, placements(state)),
       before: out.before,
       rankBefore: { i: rb.i, div: rb.div, lo: rb.lo, hi: rb.hi },
-      rankAfter: { i: ra.i, div: ra.div, lo: ra.lo, hi: ra.hi },
+      rankAfter: { i: ra.i, div: ra.div, lo: ra.lo, hi: ra.hi, cuts: ra.cuts },
       lines: res.lines ? { ...res.lines, mine: (res.lines.mine || []).map((/** @type {any} */ l) => (l.me ? { ...l, name: a.name } : l)) } : null,
       forfeit: res.forfeit || null,
       pos: o.userPosition(state, as, w, mode, null),

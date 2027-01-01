@@ -39,7 +39,9 @@ function registerSettingsPage(RLC) {
       el.textContent = "";
       // the search sits in the page head on the right (DESIGN.md §5); without a head API right above the list
       if (api && typeof api.head === "function") {
-        api.head({ action: search });
+        // F10 leads here outside a career: "F10, redeem a code" is true in every menu (car-presets/gifts-ui.js)
+        const code = RLC.shell && RLC.shell.menuItems && RLC.shell.menuItems.get("car-presets.code");
+        api.head({ action: code ? h("div", { style: "display:flex;align-items:center;gap:12px" }, h("button", { class: "rlc-btn", "data-focus-key": "settings/code", onclick: () => code.run() }, t(code.title)), search) : search });
         el.append(top, list);
       } else el.append(top, h("div", { class: "rlc-settings-searchbar" }, search), list);
       const draw = (groups) => {
@@ -183,13 +185,13 @@ function registerSettingsPage(RLC) {
  */
 const CATEGORIES = [
   { id: "boosthub", title: { de: "BoostHub", en: "BoostHub" }, hint: { de: "Updates, Steuerung, Musik, Editor, Sprachen", en: "Updates, controls, music, editor, languages" }, plugins: ["core", "setup", "changelog", "community", "editor", "menu-music", "crew", "addon-guide", "lang-ru", "lang-pl", "lang-pt", "lang-fr"] },
-  { id: "rl", title: { de: "Rocket League & Bots", en: "Rocket League & bots" }, hint: { de: "Was im Spiel passiert: Autos, Tasten, Menüs, Titel, Bots", en: "What happens in the game: cars, keys, menus, titles, bots" }, plugins: ["keep-rl-open", "ingame", "car-presets", "bot-tuning", "titles", "clan-tag", "match-report", "commentator", "clips", "walkout", "free-decals", "crowd", "sim-rest", "mutators"] },
+  { id: "rl", title: { de: "Rocket League & Bots", en: "Rocket League & bots" }, hint: { de: "Was im Spiel passiert: Autos, Tasten, Menüs, Titel, Bots", en: "What happens in the game: cars, keys, menus, titles, bots" }, plugins: ["keep-rl-open", "ingame", "car-presets", "bot-tuning", "titles", "clan-tag", "match-report", "commentator", "clips", "montage", "walkout", "free-decals", "goal-explosions", "season-rewards", "crowd", "sim-rest", "mutators"] },
   // (also: settings of other plugins that belong here; they stand here and not under their plugin)
-  { id: "perf", title: { de: "Performance", en: "Performance" }, hint: { de: "Von Niedrig (mehr FPS) bis Maximum (schönstes Bild)", en: "From Low (more FPS) to Maximum (best picture)" }, plugins: ["performance"], also: ["core/lite", "ingame/still", "ingame/motion", "car-presets/decalMotion", "bot-tuning/lightBots", "clips/record"] },
-  { id: "career", title: { de: "Deine Karriere", en: "Your career" }, hint: { de: "Spielstand, Training, Form, Geld und Leben", en: "Save, training, form, money and life" }, plugins: ["career-settings", "career-setup", "road-to-pro", "career-ui", "career-history", "save-backups", "play-as-pro", "training", "wellbeing", "lifestyle", "inventory", "drops", "player-staff", "squad-voice", "club-offers", "agent-offers", "career-sync", "lifestyle-plus", "media-agents-drama", "legacy-pro-arc", "career-events", "boosting", "goal-music", "creator-challenges", "own-server", "rl-boom"] },
+  { id: "perf", title: { de: "Performance", en: "Performance" }, hint: { de: "Von Niedrig (mehr FPS) bis Maximum (schönstes Bild)", en: "From Low (more FPS) to Maximum (best picture)" }, plugins: ["performance"], also: ["core/lite", "ingame/still", "ingame/motion", "car-presets/decalMotion", "bot-tuning/lightBots", "clips/record", "goal-explosions/detail"] },
+  { id: "career", title: { de: "Deine Karriere", en: "Your career" }, hint: { de: "Spielstand, Training, Form, Geld und Leben", en: "Save, training, form, money and life" }, plugins: ["career-settings", "career-setup", "road-to-pro", "career-ui", "career-history", "save-backups", "play-as-pro", "training", "mechanics", "wellbeing", "lifestyle", "inventory", "drops", "boost-pass", "player-staff", "squad-voice", "playstyles", "club-offers", "agent-offers", "career-sync", "lifestyle-plus", "media-agents-drama", "legacy-pro-arc", "career-events", "boosting", "goal-music", "creator-challenges", "own-server", "rl-boom", "legend", "creator-path", "esports-shop"] },
   { id: "club", title: { de: "Team & Verein", en: "Team & club" }, hint: { de: "Staff, Nachwuchs, Spielerkarten, Fotos, Finanzen", en: "Staff, youth, player cards, photos, finances" }, plugins: ["staff", "analysis", "youth-academy", "club-business", "squad-cards", "attributes", "player-photos", "pro-circuit-ops"] },
   { id: "world", title: { de: "Turniere & Welt", en: "Tournaments & world" }, hint: { de: "Wettbewerbe, Rivalen, Rekorde, Archiv", en: "Competitions, rivals, records, archive" }, plugins: ["tournaments", "event-formats", "major-hosts", "historical", "ewc", "nations", "duo-picks", "world-plus", "transfer-market", "rivals", "records", "awards", "archives", "region-stats", "profiles", "live-meta-politics"] },
-  { id: "online", title: { de: "Ranked & Social", en: "Ranked & social" }, hint: { de: "Ranked, Co-op, Freunde, Y, Creator", en: "Ranked, co-op, friends, Y, creators" }, plugins: ["ranked", "coop", "together", "social", "y-social", "creator-hub", "browser", "creator-career", "ranked-tournaments"] },
+  { id: "online", title: { de: "Ranked & Social", en: "Ranked & social" }, hint: { de: "Ranked, Co-op, Freunde, Y, Creator", en: "Ranked, co-op, friends, Y, creators" }, plugins: ["ranked", "coop", "together", "social", "y-social", "creator-hub", "stream-watch", "browser", "creator-career", "ranked-tournaments"] },
 ];
 const MORE = { id: "more", title: { de: "Mehr", en: "More" }, hint: null };
 /** groups -> [{ id, title, hint, groups }] in the topics' order, empty topics left out */
@@ -288,7 +290,7 @@ function settingRow(RLC, owner, s) {
       s.options.map((o) => h("option", { selected: o.value === s.value }, t(o.label ?? String(o.value))))
     );
   } else if (s.type === "number" && s.min !== undefined && s.max !== undefined) {
-    const out = h("span", { class: "rlc-value" }, String(s.value));
+    const out = h("span", { class: "rlc-value" }, s.value + (s.unit || ""));
     control = h(
       "span",
       { style: "display:flex;align-items:center;gap:10px" },
@@ -299,7 +301,7 @@ function settingRow(RLC, owner, s) {
         max: String(s.max),
         step: String(s.step || 1),
         value: String(s.value),
-        oninput: (e) => (out.textContent = e.currentTarget.value),
+        oninput: (e) => (out.textContent = e.currentTarget.value + (s.unit || "")),
         onchange: (e) => save(Number(e.currentTarget.value)),
       }),
       out

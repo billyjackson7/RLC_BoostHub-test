@@ -20,6 +20,7 @@ const Discord = require("./discord");
 const World = require("./world");
 const Career = require("./career");
 const SixMans = require("./sixmans");
+const Trial = require("./trial");
 
 const RECAPS = 12;
 const MOMENTS = 40;
@@ -493,7 +494,7 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
         ...open.map((e) => ({ id: e.id, title: e.title, tier: e.tier, mode: e.mode, start: e.start, prize: e.prize, vote: vote(r, "cup:" + e.id, pid) })),
       ],
       six: { rank: six.rank, points: Math.round(six.points || 1000), w: six.wins || 0, l: six.losses || 0, left: lim.remaining, lobby: Boolean(six.lobby) },
-      deal: deal ? { kind: deal.kind, id: String(deal.id), club: deal.club, until: deal.expires, wins: deal.wins || 0, step: deal.step || 0, role: deal.role || "squad", both: inTeam, vote: vote(r, `deal:${deal.kind}:${deal.id}`, pid) } : null,
+      deal: deal ? { kind: deal.kind, id: String(deal.id), club: deal.club, until: deal.expires, wins: deal.kind === "trial" ? Math.min(Trial.NEED, Trial.look(deal).wins) : 0, step: deal.step || 0, role: deal.role || "squad", both: inTeam, vote: vote(r, `deal:${deal.kind}:${deal.id}`, pid) } : null,
       duo: { since: me.since || null, series: d.series, wins: d.wins, losses: d.losses, streak: d.streak, top: d.top, rw: d.rw, rl: d.rl, you: me.stats || num(), host: d.me },
       moments: d.moments.slice(0, 10),
       recaps: d.recaps.slice(0, 3).map((x) => recapFor(state, x, pid)),

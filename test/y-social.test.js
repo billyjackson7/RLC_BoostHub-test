@@ -31,12 +31,14 @@ const SLOTS = {
   record: "7 goals",
   club: "Vitality",
   oldclub: "GHT",
+  skill: "flip reset",
   author: "@zen",
   other: "@zen",
   otherteam: "Emerald",
   rank: "#3",
   mode: "3v3",
   city: "Paris",
+  region: "EU",
 };
 
 // ---------------------------------------------------------------- the text engine
@@ -526,6 +528,53 @@ test("y-social in the core: ignore marks it answered, posts nothing; settings sw
   assert.equal(state.social.posts.length, n, "nothing posted");
   assert.equal(rel(kernel, 156, 3), 0, "consequences off");
   kernel.stop();
+});
+
+test("y-social in the core: a ranked tournament won and a move learned get a small word, now and then, never a lost one", () => {
+  const run = (day, emit, settings) => {
+    const league = fakeLeague();
+    const kernel = boot(league, settings);
+    kernel.services.provide("mechanics", "mechanics", { move: (id) => (id === "gone" ? null : { title: { de: "Flip Reset", en: "Flip reset" }, last: id === "reset-4" }) });
+    const state = league.sandbox.state;
+    league.run("state.currentDate = __v", day);
+    state.social.posts.length = 0;
+    emit((name, x) => kernel.events.emit(name, { state: league.sandbox.state, ...x }), league);
+    const posts = state.social.posts.slice();
+    kernel.stop();
+    return posts;
+  };
+  // the biggest ones and a whole move always get their post
+  let p = run("2026-02-10", (emit) => emit("ranked-tournament:over", { family: "ssl", finish: "CHAMPION", forfeited: false }));
+  assert.equal(p.length, 1);
+  assert.ok(/@ikwy/i.test(p[0].text) && /a ranked tournament \(Supersonic Legend\)/i.test(p[0].text), p[0].text);
+  assert.match(p[0].textDe, /ein Ranked-Turnier \(Supersonic Legend\)/i);
+  p = run("2026-02-10", (emit) => emit("training:lesson", { lesson: "reset-4" }));
+  assert.equal(p.length, 1);
+  assert.ok(/@ikwy/i.test(p[0].text) && /flip reset/i.test(p[0].text) && !/\[/.test(p[0].text), p[0].text);
+  // nothing for a lost one, one given up, a lesson without a name
+  p = run("2026-02-10", (emit) => {
+    emit("ranked-tournament:over", { family: "ssl", finish: "FINALS", forfeited: false });
+    emit("ranked-tournament:over", { family: "ssl", finish: "CHAMPION", forfeited: true });
+    emit("training:lesson", { lesson: "gone" });
+  });
+  assert.equal(p.length, 0);
+  // a small one: not each time, and days apart
+  let n = 0;
+  p = run("2026-02-10", (emit, league) => {
+    for (let i = 10; i < 28; i++) {
+      league.run("state.currentDate = __v", `2026-02-${i}`);
+      for (let k = 0; k < 3; k++) emit("ranked-tournament:over", { family: "gold", finish: "CHAMPION", forfeited: false });
+      emit("training:lesson", { lesson: "reset-1" });
+    }
+  });
+  const days = (re) => p.filter((x) => re.test(x.text)).map((x) => Number(x.date.slice(-2))).sort((a, b) => a - b);
+  for (const [re, gap, most] of [[/ranked tournament/i, 5, 4], [/flip reset/i, 4, 5]]) {
+    const d = days(re);
+    n += d.length;
+    assert.ok(d.length >= 1 && d.length <= most, `${re}: ${d}`);
+    for (let i = 1; i < d.length; i++) assert.ok(d[i] - d[i - 1] >= gap, `${re}: ${d}`);
+  }
+  assert.equal(new Set(p.map((x) => x.text)).size, p.length, "none twice");
 });
 
 test("y-social in the core: quiet days stay within the weekly limit and never repeat", () => {

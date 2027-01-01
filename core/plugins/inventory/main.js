@@ -10,7 +10,9 @@
  *   owns(state, item)          may this career drive it? always true in "all", and for a decal the player made
  *   add(state, item, { from }) { ok, twice }: it is theirs now (twice: it already was)
  *   items(state)               what was started with, bought or won
- *   worth(item)                its price in the money of the open career
+ *   worth(item)                its price in BoostPoints, the same in every career (points.js)
+ *   points(state)              how many BoostPoints this career has
+ *   pay(state, n, note, from)  so many more or less (never below 0): true when it went through
  *   pool()                     every item that can be sold or dropped, with its grade
  *
  * An item is { kind: "game", slot, id, paint? } or { kind: "decal", id: "<16 digits>" }. Paint does not count: who owns
@@ -19,6 +21,7 @@
 
 const M = require("./model");
 const K = require("./collection");
+const B = require("./points");
 
 const DECAL = /^[a-f0-9]{16}$/;
 
@@ -33,6 +36,9 @@ module.exports = function activate(ctx) {
       trades: 0,
       limited: { round: "", id: 0 }, // which one of the limited five was bought
       fresh: { date: "", n: 0 }, // how often the daily shelf was changed today
+      bp: { n: 0, log: [] }, // BoostPoints, and what came and went: [{ date, n, note, from }]
+      week: null, // the bonuses of this week's ranked tournaments: { week, bonus: [n, n, n] }
+      market: { week: 0, bought: [], pressed: {} }, // what was bought from others this week, and the grades sales pushed down
       picked: false, // the player said what to keep when they switched over
     }),
   });
@@ -87,7 +93,7 @@ module.exports = function activate(ctx) {
   /** the decals that belong to the player, not to a career: made, earned, redeemed with a code, and the free ones */
   const theirs = (/** @type {string} */ id) => {
     const lib = service("car-decals");
-    return !!lib && lib.list().some((/** @type {any} */ x) => x.id === id);
+    return !!lib && (typeof lib.has === "function" ? lib.has(id) : lib.list().some((/** @type {any} */ x) => x.id === id));
   };
 
   function owns(/** @type {any} */ state, /** @type {any} */ item) {
@@ -186,15 +192,26 @@ module.exports = function activate(ctx) {
     const factor = manager ? Number(ctx.game.get("league", "FACILITY_LEGACY_SCALE")) : 0; // the game's own, as in club-business
     return { scale: !manager ? M.PROSPECT.player : factor > 0 ? factor : M.PROSPECT.club, manager };
   }
-  const priceIn = (/** @type {any} */ state, /** @type {any} */ item) => M.priceOf(item.slot, item.grade, economy(state));
   function worth(/** @type {any} */ item) {
     if (!item) return 0;
-    const state = ctx.game.state();
-    if (isDecal(item)) return DECAL.test(String(item.id)) ? priceIn(state, { slot: "decal", grade: "very-rare" }) : 0;
+    if (isDecal(item)) return DECAL.test(String(item.id)) ? B.worthOf("decal", "very-rare") : 0;
     catalogue();
     const x = byId.get(Math.floor(Number(item.id)));
-    return x ? priceIn(state, { slot: x.slot, grade: M.gradeOf(x) }) : 0;
+    return x ? B.worthOf(x.slot, M.gradeOf(x)) : 0;
   }
+  const priceIn = (/** @type {any} */ item) => B.worthOf(item.slot, item.grade);
+  /** the career's BoostPoints. Everybody has their own: they stand in the own save, also in a career lived together */
+  const points = (/** @type {any} */ state) => (isCareer(state) && store.has(state) ? Math.max(0, Math.floor(Number((store.get(state).bp || {}).n) || 0)) : 0);
+  const say = (/** @type {any} */ x) => (typeof x === "string" ? x : typeof ctx.t === "function" ? ctx.t(x) : x.en);
+  function pay(/** @type {any} */ state, /** @type {number} */ n, /** @type {any} */ note, /** @type {string} */ by) {
+    const change = Math.trunc(Number(n) || 0);
+    if (mode(state) !== "own" || !change || points(state) + change < 0) return false;
+    const d = dataOf(state);
+    const log = [{ date: state.currentDate || "", n: change, note: say(note).slice(0, 80), from: String(by || "") }, ...((d.bp && d.bp.log) || [])].slice(0, 30);
+    d.bp = { n: Math.min(B.MAX, points(state) + change), log };
+    return true;
+  }
+  /** money */
   const balance = (/** @type {any} */ state) => {
     if (ctx.career.isPlayer(state)) return Number(state.wallet && state.wallet.balance) || 0;
     const club = ctx.career.team(state);
@@ -209,6 +226,16 @@ module.exports = function activate(ctx) {
     add,
     items,
     worth,
+    points,
+    pay,
+    /** the editor */
+    setPoints(/** @type {any} */ state, /** @type {number} */ n) {
+      const to = Math.max(0, Math.min(B.MAX, Math.floor(Number(n) || 0)));
+      if (!isCareer(state)) return null;
+      if (to !== points(state)) pay(state, to - points(state), { de: "Editor", en: "Editor" }, "editor");
+      changed();
+      return to;
+    },
     pool() {
       catalogue();
       return given;
@@ -241,9 +268,35 @@ module.exports = function activate(ctx) {
     return f && f.date === state.currentDate ? Number(f.n) || 0 : 0;
   };
   /** the limited price ends on a round number too */
-  const limitedPrice = (/** @type {any} */ state, /** @type {any} */ x) => Math.max(10, Math.round((priceIn(state, x) * M.LIMITED_PRICE) / 10) * 10);
+  const limitedPrice = (/** @type {any} */ x) => B.round(priceIn(x) * M.LIMITED_PRICE);
   /** the one that was bought from this limited shelf, 0: none yet */
   const limitedOf = (/** @type {any} */ d, /** @type {any} */ s) => (d.limited && d.limited.round === s.round ? Number(d.limited.id) || 0 : 0);
+
+  // ------------------------------------------------------------------ the market
+
+  const quoteOf = (/** @type {any} */ state, /** @type {any} */ d, /** @type {any} */ x) => {
+    const w = wanted(state);
+    return B.quote(x, { seed: d.seed, date: state.currentDate, wanted: !!w && w.id === x.id, pressed: (d.market || {}).pressed });
+  };
+  /** what others offer this week. Who bought something here finds it gone */
+  function market(/** @type {any} */ state, /** @type {any} */ d) {
+    catalogue();
+    const sellers = (state.players || []).filter((/** @type {any} */ p) => p && p.name && !p.retired && !p.rlcCoop && p.id !== state.userPlayerId).map((/** @type {any} */ p) => p.name);
+    const bought = d.market && d.market.week === B.weekOf(state.currentDate) ? d.market.bought || [] : [];
+    return B.offersOn(shelf, { seed: d.seed, date: state.currentDate }, sellers).map((/** @type {any} */ x) => ({ ...x, sold: bought.includes(x.id) }));
+  }
+  /** what can be sold: collected here, and on no car. What somebody kept when they switched over was never paid for */
+  function mineToSell(/** @type {any} */ state, /** @type {any} */ d) {
+    const worn = new Set(wornBy(state).map((/** @type {any} */ x) => Number(x.id)));
+    return Object.entries(d.own)
+      .filter(([id, x]) => !["start", "worn", "kept"].includes(x.from) && byId.has(Number(id)))
+      .map(([id, x]) => {
+        const item = { slot: x.slot, id: Number(id), grade: graded(id) || "uncommon" };
+        const q = quoteOf(state, d, item);
+        return { ...item, name: byId.get(item.id).name, price: q.sell, way: q.way, wait: B.heldFor(x, state.currentDate), worn: worn.has(item.id) };
+      })
+      .sort((a, b) => b.price - a.price);
+  }
 
   function view() {
     const state = ctx.game.state();
@@ -252,7 +305,7 @@ module.exports = function activate(ctx) {
     const worn = new Set(wornBy(state).map((/** @type {any} */ x) => Number(x.id)));
     const mine = Object.entries(d.own).filter(([, x]) => x.from !== "start").map(([id, x]) => ({ id: Number(id), slot: x.slot, date: x.date, grade: graded(id), name: (byId.get(Number(id)) || {}).name || "" })).filter((x) => x.grade);
     const s = shop(state);
-    const offer = (/** @type {any} */ x) => ({ ...x, price: priceIn(state, x), owned: !!d.own[x.id] });
+    const offer = (/** @type {any} */ x) => ({ ...x, price: priceIn(x), owned: !!d.own[x.id] });
     return {
       mode: "own",
       style: style(state),
@@ -262,14 +315,22 @@ module.exports = function activate(ctx) {
       picked: d.picked,
       starters: d.picked ? null : [...M.STARTERS],
       own: Object.keys(d.own).map(Number),
+      points: points(state),
       balance: balance(state),
+      // BoostPoints for money, one way: the packs with their price in this career, and how much the purse can buy
+      packs: B.PACKS.map((bp) => ({ bp, cost: B.costOf(bp, economy(state)) })),
+      hundred: B.costOf(100, economy(state)),
+      canBuy: B.canBuy(balance(state), economy(state)),
+      log: ((d.bp && d.bp.log) || []).slice(0, 12),
+      market: market(state, d).map((/** @type {any} */ x) => ({ ...x, owned: !!d.own[x.id] })),
+      sell: mineToSell(state, d),
       club: !ctx.career.isPlayer(state),
       // taken: another one of the five was bought, this one is gone
-      limited: s.limited.map((/** @type {any} */ x) => ({ ...offer(x), price: limitedPrice(state, x), before: priceIn(state, x), taken: !!limitedOf(d, s) && limitedOf(d, s) !== x.id })),
+      limited: s.limited.map((/** @type {any} */ x) => ({ ...offer(x), price: limitedPrice(x), before: priceIn(x), taken: !!limitedOf(d, s) && limitedOf(d, s) !== x.id })),
       chosen: limitedOf(d, s),
       weekly: s.weekly.map(offer),
       daily: s.daily.map(offer),
-      refresh: M.refreshPrice(freshOf(state), economy(state)),
+      refresh: M.refreshPrice(freshOf(state)) * B.WORTH,
     };
   }
   const changed = () => ctx.ui.push("changed", null);
@@ -287,11 +348,8 @@ module.exports = function activate(ctx) {
     if (owns(state, x)) return { ok: false, why: "twice" };
     const d = dataOf(state);
     if (special && limitedOf(d, s)) return { ok: false, why: "one" };
-    const price = special ? limitedPrice(state, x) : priceIn(state, x);
-    const shopName = { de: "Item-Shop", en: "Item shop" };
-    const note = `${typeof ctx.t === "function" ? ctx.t(shopName) : shopName.en}: ${x.name}`;
-    // (ctx.career.money lets a club go into debt)
-    if (balance(state) < price || !ctx.career.money(-price, note, state)) return { ok: false, why: "money" };
+    const price = special ? limitedPrice(x) : priceIn(x);
+    if (!pay(state, -price, x.name, "shop")) return { ok: false, why: "points" };
     if (special) d.limited = { round: s.round, id: x.id };
     add(state, x, { from: "shop" });
     ctx.game.save();
@@ -305,14 +363,79 @@ module.exports = function activate(ctx) {
     if (mode(state) !== "own") return { ok: false, why: "mode" };
     if (!shop(state).daily.length) return { ok: false, why: "gone" };
     const n = freshOf(state);
-    const price = M.refreshPrice(n, economy(state));
+    const price = M.refreshPrice(n) * B.WORTH;
     if (price !== Number(p && p.price)) return { ok: false, why: "again" };
-    const note = { de: "Item-Shop: neue Auswahl", en: "Item shop: new selection" };
-    if (balance(state) < price || !ctx.career.money(-price, typeof ctx.t === "function" ? ctx.t(note) : note.en, state)) return { ok: false, why: "money" };
+    if (!pay(state, -price, { de: "Neue Auswahl", en: "New selection" }, "refresh")) return { ok: false, why: "points" };
     dataOf(state).fresh = { date: state.currentDate, n: n + 1 };
     ctx.game.save();
     changed();
     return { ok: true, view: view() };
+  });
+
+  /** BoostPoints for the career's money (a club's budget for a manager): { bp }. There is no way back */
+  ctx.actions.register("points", (/** @type {any} */ p) => {
+    const state = ctx.game.state();
+    if (mode(state) !== "own") return { ok: false, why: "mode" };
+    const bp = Math.floor(Number(p && p.bp) || 0);
+    if (bp < B.MIN_BUY || bp > B.MAX - points(state)) return { ok: false, why: "amount" };
+    const cost = B.costOf(bp, economy(state));
+    // (ctx.career.money lets a club go into debt)
+    if (balance(state) < cost || !ctx.career.money(-cost, "BoostPoints", state)) return { ok: false, why: "money" };
+    pay(state, bp, { de: "Gekauft", en: "Bought" }, "bought");
+    ctx.game.save();
+    changed();
+    return { ok: true, view: view() };
+  });
+
+  /** an item another player offers on the market: { id, price } as the page showed it */
+  ctx.actions.register("marketBuy", (/** @type {any} */ p) => {
+    const state = ctx.game.state();
+    if (mode(state) !== "own") return { ok: false, why: "mode" };
+    const d = dataOf(state);
+    const x = market(state, d).find((/** @type {any} */ y) => y.id === Number(p && p.id));
+    if (!x || x.sold) return { ok: false, why: "gone" };
+    if (owns(state, x)) return { ok: false, why: "twice" };
+    if (x.price !== Number(p.price)) return { ok: false, why: "again" };
+    if (!pay(state, -x.price, x.name, "market")) return { ok: false, why: "points" };
+    const week = B.weekOf(state.currentDate);
+    d.market = { ...(d.market || {}), week, bought: [...(d.market && d.market.week === week ? d.market.bought || [] : []), x.id] };
+    add(state, x, { from: "market" });
+    ctx.game.save();
+    changed();
+    return { ok: true, view: view() };
+  });
+
+  /** one of the player's own on the market: { id, price } as the page showed it */
+  ctx.actions.register("marketSell", (/** @type {any} */ p) => {
+    const state = ctx.game.state();
+    if (mode(state) !== "own") return { ok: false, why: "mode" };
+    const d = dataOf(state);
+    catalogue();
+    const x = mineToSell(state, d).find((/** @type {any} */ y) => y.id === Number(p && p.id));
+    if (!x) return { ok: false, why: "gone" };
+    if (x.worn) return { ok: false, why: "worn" };
+    if (x.wait) return { ok: false, why: "wait" };
+    if (x.price !== Number(p.price)) return { ok: false, why: "again" };
+    delete d.own[x.id];
+    d.market = { ...(d.market || {}), pressed: B.press((d.market || {}).pressed, x.grade, B.dayNo(state.currentDate)) };
+    pay(state, x.price, x.name, "sold");
+    ctx.game.save();
+    changed();
+    return { ok: true, view: view(), got: x.price };
+  });
+
+  /** a ranked tournament is over (ranked-tournaments): it pays BoostPoints, the week's three best their bonus */
+  ctx.events.on("ranked-tournament:over", (/** @type {any} */ ev) => {
+    const state = ev && ev.state;
+    if (!isCareer(state) || mode(state) !== "own" || ev.forfeited) return;
+    const d = dataOf(state);
+    const r = B.payout(ev.family, ev.finish, d.week, B.weekOf(state.currentDate));
+    d.week = r.slots;
+    if (r.total) pay(state, r.total, { de: "Ranked-Turnier", en: "Ranked tournament" }, "tournament");
+    // (the page of the tournament shows it)
+    ev.paid = { base: r.base, bonus: r.bonus, total: r.total, best: r.slots.bonus };
+    ctx.log.info(`BoostPoints: a ranked tournament (${ev.family}, ${ev.finish}) paid ${r.base} + ${r.bonus}`);
+    changed();
   });
 
   /** five items nobody drives make one of the next grade: { grade } */

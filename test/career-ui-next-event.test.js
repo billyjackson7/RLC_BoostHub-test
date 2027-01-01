@@ -144,3 +144,11 @@ test("a Road to Pro cup match stops the game's own Advance once, and pressing it
   assert.equal(roadStops(false, null, cup), false);
   assert.equal(roadStops(true, null, null), false);
 });
+
+test("next event: the day of an agreed scrim is known from the snapshot, also for the game's own Advance", () => {
+  assert.strictEqual(NE.scrimKey({}), null);
+  assert.strictEqual(NE.scrimKey({ rlcScrim: { id: 3, today: false } }), null);
+  assert.strictEqual(NE.scrimKey({ rlcScrim: { id: 3, today: true } }), "scrim:3");
+  assert.strictEqual(NE.roadStops(true, null, "scrim:3"), true);
+  assert.strictEqual(NE.roadStops(true, "scrim:3", "scrim:3"), false, "pressed again on that day it goes on");
+});

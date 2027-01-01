@@ -2,7 +2,7 @@
   "id": "agent-offers",
   "name": "Angebote über den Agenten",
   "title": { "de": "Angebote über den Agenten", "en": "Offers through your agent" },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "de": "Spieler-Karriere: Nennt dein Agent Clubs, die dich nehmen könnten, kannst du ihn bitten, von einem davon ein Angebot zu holen. Es kommt in ein paar Tagen.",
     "en": "Player career: when your agent names clubs that could take you, you can ask him to get an offer from one of them. It comes within a few days."

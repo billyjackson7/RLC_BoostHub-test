@@ -45,6 +45,7 @@ ctx.career.money(-5000, "my-plugin: new car");   // false when the user cannot p
 ctx.career.morale(player, -3);                    // ego and every morale modifier count
 const rnd = ctx.career.rand("my-plugin:" + state.currentDate);   // the same key gives the same numbers
 if (rnd() < 0.2) { /* ... */ }                    // rnd(): 0..1
+ctx.career.isPseudoClub(team);                    // true: no club (free agent, orgless, retired); let it never post as one
 ```
 
 Mail types follow the career (a player career hides manager mail types). Money goes to the wallet in a player

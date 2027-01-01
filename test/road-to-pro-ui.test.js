@@ -96,6 +96,65 @@ test("Road UI • the Overview's button does the thing it names, and a cup ends 
   }
 });
 
+test("Road UI • a cup says what it is: every stage leads to the bracket, a missing mate to #lft, the filter hides what is locked", async () => {
+  const lab = await Lab.start();
+  lab.advance(6);
+  const w = await open(lab, "en");
+  try {
+    const events = w.road.scene().events.filter((e) => e.start >= w.road.view.date);
+    const alone = events.find((e) => e.locks.length === 1 && e.locks[0].k === "team");
+    const two = events.find((e) => e.locks.length > 1 && e.locks[0].k === "team");
+    assert.ok(alone && two, "both kinds are there");
+    w.road.showCup(alone.id, "cups");
+    assert.match(w.show("cups"), /missing/);
+    const went = [];
+    const go = w.road.go;
+    w.road.go = (to) => went.push(to);
+    await w.press("rp/cup/find");
+    w.road.go = go;
+    assert.deepEqual(went, [{ tab: "discord", server: "hub", channel: "lft" }]);
+    // a mate alone does not open this one, so nobody says he would
+    w.road.showCup(two.id, "cups");
+    w.show("cups");
+    assert.equal(w.page().querySelectorAll(`[data-focus-key="rp/cup/find"]`).length, 0);
+    for (const s of two.format.stages) assert.ok(s.in > s.out);
+    for (let i = 0; i < two.format.stages.length; i++) {
+      await w.press("rp/cup/st/" + i);
+      assert.match(w.show("cups"), /Best of/);
+      await w.press("rp/cup/back");
+    }
+    const cells = () => (w.show("cups"), w.page().querySelectorAll(".rcp-cell").length);
+    const before = cells();
+    await w.press("rp/cup/only");
+    assert.ok(cells() < before, "only what is open");
+    // a link leads to its cup all the same
+    w.road.showCup(two.id, "cups");
+    assert.equal(cells(), before);
+  } finally {
+    w.close();
+    lab.stop();
+  }
+});
+
+test("Road UI • an Open of the RLCS is played from its qualifier on, and the page names that day", async () => {
+  const lab = await Lab.start();
+  Lab.team(lab);
+  const Circuit = require("../core/plugins/road-to-pro/circuit");
+  const first = (await lab.view()).scene.rlcsAhead.concat((await lab.view()).scene.events).filter((e) => e.kind === "open" && e.mode === 3).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
+  assert.ok(first.from < first.start, "a week before the main event");
+  const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  lab.advance(days(lab.state().currentDate, first.from) - 1);
+  const e = (await lab.view()).scene.events.find((x) => x.id === first.id);
+  if (!lab.scene().entries[e.id]) await lab.act("cup", { type: "register", eventId: e.id });
+  const mine = async () => (await lab.view()).scene.board.mine.find((x) => x.id === e.id);
+  assert.ok(await mine(), "entered: " + JSON.stringify(e.locks));
+  assert.equal((await mine()).due, false);
+  lab.advance();
+  assert.equal((await mine()).due, true, "its first match can be played on the first day of the qualifier");
+  assert.equal(Circuit.firstDay(e), lab.state().currentDate);
+  lab.stop();
+});
+
 test("Road UI • 6Mans on the page changes 6Mans points and no Ranked rating; the profile knows the series", async () => {
   const lab = await Lab.start();
   const w = await open(lab, "en");

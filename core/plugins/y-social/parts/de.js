@@ -257,6 +257,46 @@ module.exports = {
       },
     },
 
+    // the user won a ranked tournament
+    tourney: {
+      detail: ["Pokal ist Pokal.", "Was für ein Lauf."],
+      warm: {
+        core: ["{target} gewinnt mal eben {event}", "gg {target}, {event} an einem ganz normalen Abend", "{target} holt {event}, von Anfang bis Ende", "War in der Lobby, als {target} {event} gewonnen hat. Sauber gespielt", "Heute {event} gespielt? {target} hat es gewonnen"],
+        detail: ["Die Arbeit zahlt sich aus.", "Den Lauf hat niemand kommen sehen."],
+      },
+      tease: {
+        core: ["{target} gewinnt {event} und hatte den Titel garantiert nach einer Minute drauf", "{target} gewinnt {event} und verpasst trotzdem den Bus", "Turnierschreck {target} schlägt wieder zu: {event}", "{event} geht an {target}. Versteckt das nächste"],
+        detail: ["Lass uns auch was übrig.", "Geh mal raus."],
+      },
+    },
+
+    // the user learned something in the mechanics training; [done]: the whole move, [step]: a part of it
+    skill: {
+      detail: ["Keine Abkürzung.", "Stunden um Stunden."],
+      warm: {
+        core: [
+          "[done]{target} kann jetzt den {skill}. Schlechte Nachrichten für alle anderen",
+          "[done]Der {skill} von {target} ist echt, selber gesehen",
+          "[done]{target} hat den {skill} gelernt. Hat Stunden gedauert und sich gelohnt",
+          "[done]Respekt an {target}, so lange am {skill} geübt, bis er sitzt",
+          "[step]{target} steckt richtig Arbeit in den {skill}",
+          "[step]{target} sitzt seit Tagen am {skill}, und man sieht es",
+          "[step]Jedes Mal, wenn ich online komme, übt {target} den {skill}",
+          "[step]Der {skill} von {target} wird jeden Tag sauberer",
+        ],
+        detail: ["So macht man das.", "Sieht man gern."],
+      },
+      tease: {
+        core: [
+          "[done]{target} kann jetzt den {skill} und redet von nichts anderem mehr",
+          "[done]Ich wette, {target} versucht den {skill} beim nächsten Kickoff",
+          "[step]{target} hat den {skill} vierzigmal verhauen und nennt das eine gute Session",
+          "[step]Kann jemand {target} sagen, dass der {skill} auch im Match klappen muss",
+        ],
+        detail: ["Übung macht Lärm.", "Popcorn steht bereit."],
+      },
+    },
+
     transfer: {
       detail: ["Neues Kapitel.", "Grosser Wechsel."],
       warm: {

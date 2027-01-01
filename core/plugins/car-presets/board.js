@@ -144,6 +144,28 @@ function homeIsBlue(state, fx, userSideId) {
   return side == null || side === fx.homeId;
 }
 
+/**
+ * The colours of the two clubs of a match, for team-colours.js pair(): { blue: [main, second], orange, home } or null
+ * when it is not one club against another (ranked, 6Mans, a showmatch, a cup side without a club).
+ */
+function clubColours(state, fixtureId, opts = {}) {
+  const fx = (state && Array.isArray(state.fixtures) ? state.fixtures : []).find((f) => f && f.id === Number(fixtureId));
+  if (!fx || fx.rlcRanked || fx.rlcSixMans || fx.rlcShow) return null;
+  const rc = fx.rlcRoadCup;
+  if (rc && (rc.mySolo || rc.oppSolo)) return null;
+  const homeBlue = rc || homeIsBlue(state, fx, opts.userSideId);
+  const blue = teamOf(state, rc ? rc.myClubId : fx.rlcTrial ? fx.rlcTrial.clubId : homeBlue ? fx.homeId : fx.awayId);
+  const orange = teamOf(state, rc ? rc.realClubId : homeBlue ? fx.awayId : fx.homeId);
+  if (!blue || !orange) return null;
+  return { blue: blue.colors, orange: orange.colors, home: homeBlue ? "blue" : "orange" };
+}
+
+/** the board in the colours the cars drive in (team-colours.js pair()); pair null: as it is */
+function painted(p, pair) {
+  if (p && pair) for (const side of ["blue", "orange"]) if (p[side]) (p[side].color = pair[side].primary), (p[side].color2 = pair[side].secondary);
+  return p;
+}
+
 function teamPart(t) {
   if (!t) return null;
   const cols = Array.isArray(t.colors) ? t.colors : [];
@@ -583,4 +605,4 @@ function boardNames(list, how) {
   });
 }
 
-module.exports = { people, boardNames, rankShort, DESIGNS, DEFAULT, SETTING, PER, MODES, modeOf, settingFor, STAGES, design, choose, color, logoName, teamOf, userSide, profile, teamNames, botNames, shareable, forFriend };
+module.exports = { people, boardNames, rankShort, DESIGNS, DEFAULT, SETTING, PER, MODES, modeOf, settingFor, STAGES, design, choose, color, logoName, teamOf, userSide, clubColours, painted, profile, teamNames, botNames, shareable, forFriend };

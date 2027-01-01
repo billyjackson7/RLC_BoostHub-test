@@ -260,3 +260,9 @@ test("analysis page: every part draws in the menu, also with nothing played and 
   assert.match(text((await open(weak(), {}, "club")).el), /You have no data analyst/);
   assert.match(text((await open(career(), all, "matches")).el), /No match played yet/);
 });
+
+test("a player's part in the goals and his saves per goal against come from the matches he played", () => {
+  const a = A.analyse(own(career(), 3, () => [[ours(), theirs(1)]]));
+  const line = (id) => a.people.find((p) => p.id === id).line;
+  assert.deepEqual([line(1).part, line(3).part, line(3).svga], [0.667, 0.333, 1], "a goal and an assist of three goals; two saves, two goals against");
+});

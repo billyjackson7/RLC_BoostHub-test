@@ -2,7 +2,7 @@
   "id": "crowd",
   "name": "Publikum",
   "title": { "de": "Publikum bei LAN-Events", "en": "Crowd at LAN events" },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
     "de": "Bei Majors, der WM, dem EWC und anderen LAN-Turnieren ist das Publikum von Rocket League lauter zu hören. Aus: Es bleibt, wie du es in Rocket League eingestellt hast.",
     "en": "At Majors, the World Championship, the EWC and other LAN tournaments you hear Rocket League's crowd louder. Off: it stays as you set it in Rocket League."
@@ -19,6 +19,16 @@
   "careers": ["player", "manager"],
   "defaultEnabled": true,
   "settings": [
+    {
+      "key": "techPause",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Technische Pausen", "en": "Technical pauses" },
+      "description": {
+        "de": "Bei etwa jedem fünfzigsten LAN-Match wartet der Anstoss 10 bis 30 Sekunden, oben steht der Grund. Jede Taste macht sofort weiter. Braucht BakkesMod.",
+        "en": "In about one LAN match out of fifty the kickoff waits 10 to 30 seconds, with the reason at the top. Any key goes on at once. Needs BakkesMod."
+      }
+    },
     {
       "key": "mode",
       "type": "select",

@@ -69,7 +69,10 @@ test("a code: random, readable, a mistake is seen before anybody is asked; an ac
 
   assert.equal(codes.inText(`Thank you! Your code: ${c}, have fun`), c);
   assert.equal(codes.inText(codes.wordOf(Buffer.alloc(16, 9)) + "\r\n"), codes.wordOf(Buffer.alloc(16, 9)));
-  for (const none of ["my secret password", "BH-VIP-AAAA-BBBB-CCCC-DDDD", "BHD-AAAA", null]) assert.equal(codes.inText(none), "");
+  for (const none of ["my secret password", "BHD-AAAA", "BH-HELLO", null]) assert.equal(codes.inText(none), "");
+  // one window takes every code of ours, so the clipboard gives all of them
+  const friend = require("../core/plugins/coop/code").create().code, version = require("../core/boot/access").create("SUP");
+  for (const x of [friend, version]) assert.equal(codes.inText(`here: ${x} !`), x);
 
   for (const secret of [Buffer.alloc(16), Buffer.alloc(16, 255), crypto.randomBytes(16)]) {
     const word = codes.wordOf(secret);
@@ -387,6 +390,97 @@ test("the window: paste, redeem, put it on; every answer has its words; the word
   assert.equal(await got, D);
 });
 
+test("one window for every code: a friend's and a version's go to the part they belong to, from the game menu too", async (t) => {
+  const { install: fake, byKey, text } = require("../sdk/testing/fake-dom");
+  const DOM = require("../core/renderer/dom");
+  const { kindOf } = require("../core/plugins/car-presets/gifts-ui.js");
+  const coop = require("../core/plugins/coop/code"), access = require("../core/boot/access");
+  for (let i = 0; i < 200; i++) {
+    for (const door of [false, true]) {
+      const c = coop.create(door).code;
+      assert.deepEqual([c, c.toLowerCase().replace(/-/g, " "), c.replace(/-/g, "")].map(kindOf), ["friend", "friend", "friend"]);
+    }
+    for (const tag of ["SUP", "D", "DRAGON", "R", "A", "AAAAAA"]) assert.equal(kindOf(access.create(tag)), "version", tag);
+    assert.equal(kindOf(codes.newCode()), "gift");
+  }
+  for (const x of ["", "hello", "BHD-AAAA", codes.wordOf(Buffer.alloc(16, 9))]) assert.equal(kindOf(x), "gift");
+
+  const dom = fake();
+  const had = globalThis.RLC;
+  t.after(() => ((globalThis.RLC = had), dom.restore()));
+  const calls = [], wins = [], menu = [];
+  let answer = { ok: true };
+  globalThis.RLC = { invoke: async (...a) => (calls.push(a), answer) };
+  require("../core/plugins/car-presets/gifts-ui.js")({
+    dom: { h: DOM.h }, t: (x) => String(x && x.en ? x.en : x), invoke: async (what) => (calls.push([what]), { on: true, has: 0, missing: 0, away: 0 }),
+    ui: { addStyle() {}, toast() {}, addMenuItem: (x) => menu.push(x), overlay(def) { const el = dom.document.createElement("div"); def.render(el); const w = { el, close: (v) => def.onClose(v) }; wins.push(w); return w; } },
+    ownDecals: { load: async () => [], pic: () => DOM.h("i") },
+  });
+  assert.equal(menu[0].title.en, "Redeem a code");
+  menu[0].run();
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  await tick();
+  const [w] = wins;
+  const enter = async (code, a) => ((answer = a), (byKey(w.el, "gift/code")[0].value = code), byKey(w.el, "gift/go")[0].click(), await tick(), text(w.el));
+  const friend = coop.create().code, version = access.create("SUP");
+  assert.match(await enter(friend, { ok: true }), /Linked/);
+  assert.deepEqual(calls.at(-1), ["coop", "redeem", { code: friend }]);
+  assert.match(await enter(friend, { ok: false, error: "own" }), /your own code/);
+  assert.match(await enter(version, { ok: false, why: "wrong" }), /does not exist/);
+  assert.match(await enter(version, { ok: true }), /Your code is active/);
+  assert.deepEqual(calls.at(-1), ["core", "selfUpdate.code", { code: version }]);
+});
+
+test("what the bot shows: names, cars and pictures from the tool; the bot's own word; every package for another address", async (t) => {
+  const { serve } = await import(pathToFileURL(path.join(__dirname, "../server/local.mjs")).href);
+  const home = path.join(tempDir("bh-gift-owner-"), "decals");
+  const app = path.join(tempDir("bh-gift-app-"), "gifts.json");
+  fs.writeFileSync(app, '{"server":"","keys":[]}');
+  const said = [];
+  const me = tool({ home, app, say: (x) => said.push(x) });
+  const secret = (name) => new RegExp(`${name}.*:\\n([a-f0-9]{64})$`).exec(said.at(-1))[1];
+  me.setup();
+  const admin = secret("GIFTS_ADMIN");
+  me.bot();
+  const s = await serve({ admin, bot: secret("GIFTS_BOT"), sleep: async () => {}, log: () => {} });
+  t.after(() => s.close());
+  me.server(s.url);
+  me.bot(); // now it knows the address; the word stays
+  const env = Object.fromEntries(fs.readFileSync(path.join(home, "bot.env"), "utf8").trim().split("\n").map((x) => x.split(/=(.*)/s).slice(0, 2)));
+  const bot = async (body) => (await fetch(env.DECALS_URL, { method: "POST", headers: { "x-boosthub-bot": env.DECALS_WORD }, body: JSON.stringify({ v: 1, ...body }) })).json();
+
+  me.pack(design("00000000000000a1", "Made up"), null, null, {});
+  me.drop("static");
+  await me.upload("all");
+  await me.names();
+  assert.match(said.at(-1), /2 name\(s\).*without a picture: .*Made up/);
+  const pics = tempDir("bh-gift-pics-");
+  await assert.rejects(me.picture("all", pics), /no picture in this folder/);
+  const jpg = Buffer.from("/9j/2Q==", "base64");
+  fs.writeFileSync(path.join(pics, "00000000000000a1.jpg"), jpg);
+  await me.picture("all", pics);
+  await me.picture("Made up", path.join(pics, "00000000000000a1.jpg"));
+  assert.match(said.at(-1), /there already/);
+  await me.names();
+
+  const { items } = await bot({ do: "bot.catalog" });
+  const [d, drop] = ["Made up", "Static Drop"].map((n) => items.find((x) => x.name === n));
+  assert.deepEqual([d.cars, d.everybody, drop.group, drop.cars, /One of \d+ decals/.test(drop.about)], [["Octane"], false, "drops", [], true]);
+  const p = await bot({ do: "bot.picture", item: d.id });
+  assert.deepEqual([p.file, Buffer.from(await (await fetch(p.url)).arrayBuffer())], [d.picture, jpg]);
+
+  // a code from the bot goes the whole way in BoostHub, and the owner's list lives with codes it did not make
+  const { codes: made } = await bot({ do: "bot.make", item: d.id, count: 1, players: "unlimited", hours: 1, by: { id: "1", name: "x" } });
+  const pc = install({ config: JSON.parse(fs.readFileSync(app, "utf8")) }).start();
+  assert.equal((await pc.special.redeem(made[0])).ok, true);
+  await me.list();
+  assert.match(said.at(-1), /^0 code/);
+
+  const out = path.join(tempDir("bh-gift-mirror-"), "files");
+  me.mirror(out);
+  assert.deepEqual(fs.readdirSync(out).sort(), JSON.parse(fs.readFileSync(path.join(home, "decals.json"), "utf8")).map((x) => x.file).sort());
+});
+
 test("a drop of ours by code: made, uploaded, redeemed once; it is no decal, and an older BoostHub would wait for the next", async () => {
   const { serve } = await import(pathToFileURL(path.join(__dirname, "../server/local.mjs")).href);
   const home = tempDir("bh-gift-home-");
@@ -410,7 +504,15 @@ test("a drop of ours by code: made, uploaded, redeemed once; it is no decal, and
     assert.deepEqual([r.ok, r.fresh, r.missing], [true, true, 0]);
     assert.deepEqual(special.drops().map((d) => [d.id, d.name, d.kind]), [[r.ids[0], "Animated Drop", "animated"]]);
     assert.deepEqual(lib.list(), [], "not among the decals");
-    assert.equal((await special.redeem(spare)).spare, true, "the same drop twice: the code stays good for somebody else");
+    // every code is one drop: another code of the same drop brings one more, the same code never does
+    const twice = await special.redeem(spare);
+    assert.deepEqual([twice.ok, twice.fresh, twice.spare], [true, true, false]);
+    assert.deepEqual(special.drops().map((d) => d.n), [2]);
+    for (const c of [code, spare]) assert.deepEqual([(await special.redeem(c)).fresh, special.drops()[0].n], [false, 2], "the same code again");
+    // the account on another PC, by its word: both are there
+    const moved = install({ config: JSON.parse(fs.readFileSync(app, "utf8")) }).start();
+    assert.equal((await moved.special.redeem(special.words()[0])).ok, true);
+    assert.deepEqual(moved.special.drops().map((d) => d.n), [2]);
     assert.equal((await special.redeem(other)).ok, true);
     assert.deepEqual(pc.start().special.drops().map((d) => d.kind).sort(), ["animated", "static"], "there after a restart, without internet");
     const friend = install({ config: JSON.parse(fs.readFileSync(app, "utf8")) }).start();

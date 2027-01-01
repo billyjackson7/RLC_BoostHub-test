@@ -84,3 +84,13 @@ test("the browser does not open over a window of its own (the awards ceremony), 
   const src = require("fs").readFileSync(require("path").join(__dirname, "..", "core", "plugins", "browser", "ui.js"), "utf8");
   assert.equal(src.split("(win || !modalUp())").length, 3);
 });
+
+test("Esc closes Y and the browser with it: the page under it, which is the browser, does not open it again", () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "core", "plugins", "browser", "ui.js"), "utf8");
+  const select = src.slice(src.indexOf("shell.select = function"), src.indexOf("const redrawn = shell.refresh"));
+  const closes = select.search(/if \(win && win\.tab === "y" && seenY && !yWindow\(\)\) return close\(\);/);
+  assert.ok(closes > 0 && closes < select.indexOf("MOVED[id]()"), "asked before the browser is opened for the page");
+  // who asks for that page: the frame, as soon as a window of the game is gone
+  const shell = require("fs").readFileSync(require("path").join(__dirname, "..", "core", "renderer", "shell.js"), "utf8");
+  assert.match(shell, /if \(was && !on && !this\.page\) \{\s+const r = this\.replacingScreen\(\);\s+if \(r\) \{\s+this\.select\(r\.id\);/);
+});

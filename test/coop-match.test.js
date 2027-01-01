@@ -408,6 +408,8 @@ test("ranked together: the match gets our ranked board (with the ranks ranked ha
   };
   const r = co.play(state, d, deps);
   assert.equal(r.ok, true);
+  // every bot's rank goes along: the lower ranks play with Rocket League's own bots (bot-tuning)
+  assert.deepEqual(diffs[0].rlcRanks, { 3: 14, 9: 14 }, "the friend is no bot");
   assert.ok(diffs.length === 2 && diffs.every((x) => x.rlcRanked === true), "the bots are built as ranked ones: no strength settings on top");
   assert.equal(boards.length, 1, "the board goes out (playMatch, which sends it for ranked's own fixtures, never runs here)");
   assert.equal(boards[0].beforeStart, true, "before the coop start, which hands it on to the friend");

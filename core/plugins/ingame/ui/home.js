@@ -4,6 +4,34 @@
  * The career's menu: a few big entries; each slides away to the left and brings its own list. Play is two presses. The
  * first screen, with those entries, is a file of its own (ui/root.js): each design has its own one.
  */
+
+/** as many rows as a list shows without scrolling */
+const SHORT = 8;
+/**
+ * How a list is cut: what it shows, and what waits behind "More". One place for both: "More" once counted for itself, without
+ * the folders in the first list (Money, Stats), came to "all of it fits there" and stood empty.
+ * There are never less than three behind "More": one or two still fit in the list.
+ * @template T @param {T[]} pages @param {number} inside folders and places that stand in the list too
+ * @returns {{ first: T[], rest: T[] }}
+ */
+function cutList(pages, inside) {
+  const cut = pages.length + inside > SHORT + 1 ? Math.max(0, SHORT - inside - 1) : pages.length;
+  return { first: pages.slice(0, cut), rest: pages.slice(cut) };
+}
+
+/** as many ways to play as there is room for above the bar */
+const WAYS = 4;
+/**
+ * The ways to play, in their order. Never more than four: nothing is cut off, nobody has to scroll.
+ * What comes first: today's match, the cup of a Road to Pro day, else the next match (on a cup day the bar at the bottom
+ * still names it). On the rare day with a match and a cup the friends give way: they are at the top right on every screen.
+ * @template T @param {{ next?: T | null, today?: boolean, cup?: T | null, ranked?: T | null, training?: T | null, friends?: T | null }} o
+ * @returns {T[]}
+ */
+function waysToPlay(o) {
+  const first = o.cup ? [o.today ? o.next : null, o.cup] : [o.next];
+  return /** @type {T[]} */ ([...first, o.ranked, o.training, o.friends].filter(Boolean)).slice(0, WAYS);
+}
 module.exports = function activate(ctx) {
   const ig = ctx.ig;
   if (!ig) return;
@@ -32,11 +60,39 @@ module.exports = function activate(ctx) {
     return { d, s, over: !!safe(() => career().seasonOver(), false), choices: (ig.notMine && ig.notMine() ? null : d && d.choices) || [], busy: !!(s.next || s.running) };
   }
 
-  /** the week in five small days; it runs while the calendar moves */
+  /** is there a calendar in this career? (the season's page with its part "Calendar") */
+  const hasCalendar = () => {
+    const tab = RLC.shell.tabs.get("hub.season");
+    return !!(ig.calendarAt && tab && (!tab.visible || safe(() => tab.visible(), false)));
+  };
+  /** the calendar, on this day ("": today) @param {string} [iso] */
+  ig.toCalendar = (iso) => {
+    ig.calendarAt(iso || (ig.career() || {}).currentDate);
+    ig.openPage("hub.season", "cal");
+    if (ig.state.opened) ig.state.opened.stay = true; // (also from the first screen of Broadcast: Back leads there again)
+  };
+  ig.hasCalendar = hasCalendar;
+
+  let lastWeek = { now: "", days: /** @type {any[]} */ ([]) };
+  /** the week in five small days; it runs while the calendar moves. All of it opens the calendar, a day opens it there */
   function week(d) {
-    const days = (d.d && d.d.advance && d.d.advance.days) || [];
+    // (read off the hub's own home: back from another page it is not drawn yet, and the day that was pressed would be gone)
+    const now = [ig.world(), (ig.career() || {}).currentDate].join("|");
+    const fresh = (d.d && d.d.advance && d.d.advance.days) || [];
+    if (fresh.length) lastWeek = { now, days: fresh };
+    const days = lastWeek.now === now ? lastWeek.days : [];
     if (!days.length) return null;
-    return h("div", { class: ["ig-week g-glass mv", d.busy && "run"] }, days.map((x) => h("div", { class: [x.today && "today", x.match && "match", x.event && "event"] }, h("small", null, x.dow), h("b", null, x.num), x.crests.length ? h("span", null, x.crests.map((src) => h("img", { src, alt: "" }))) : null)));
+    const opens = hasCalendar();
+    const from = Date.parse(String((ig.career() || {}).currentDate || "").slice(0, 10) + "T12:00:00Z");
+    const first = Math.max(0, days.findIndex((x) => x.today));
+    const iso = (/** @type {number} */ i) => (Number.isFinite(from) ? new Date(from + (i - first) * 864e5).toISOString().slice(0, 10) : "");
+    const to = (/** @type {string} */ x) => (/** @type {any} */ e) => (e.stopPropagation(), ig.toCalendar(x));
+    return h(
+      "div",
+      { class: ["ig-week g-glass mv", d.busy && "run", opens && "opens"], onclick: opens ? to("") : null },
+      days.map((x, i) => h(opens ? "button" : "div", { class: ["d", x.today && "today", x.match && "match", x.event && "event"], "data-focus-key": opens ? "play/week/" + i : null, onclick: opens ? to(iso(i)) : null }, h("small", null, x.dow), h("b", null, x.num), x.crests.length ? h("span", null, x.crests.map((src) => h("img", { src, alt: "" }))) : null)),
+      opens ? h("button", { class: "all", "data-focus-key": "play/calendar", onclick: to("") }, h("span", null, t(L("Kalender", "Calendar"))), ctx.icon("chevron", 20)) : null
+    );
   }
 
   const menuHints = (back) => () => [["confirm", L("Auswählen", "Select")], ["back", back], ...(RLC.shell.sideAvailable ? [["menuR", L("Freunde", "Friends")]] : [])];
@@ -49,15 +105,14 @@ module.exports = function activate(ctx) {
     const p = INSIDE[/** @type {keyof typeof INSIDE} */ (id)];
     return p && all.some((g) => g.id === p && g.tabs.length) ? p : "";
   };
-  /** as many rows as a list shows without scrolling, and what stands on top in it */
-  const SHORT = 8;
+  /** what stands on top in a list */
   const FIRST = {
-    career: ["hub.agency", "hub.objectives", "wellbeing.main", "career-events.main", "rivals.main", "club-offers.main", "hub.inbox"],
+    career: ["coop.guide", "hub.agency", "hub.objectives", "wellbeing.main", "career-events.main", "rivals.main", "club-offers.main", "hub.inbox"],
     team: ["hub.squad", "hub.transfers", "career-ui.training", "staff.overview", "player-staff.staff", "youth-academy.main", "pro-circuit-ops.hub"],
     competitions: ["hub.season", "tournaments.main", "ewc.view", "live-meta-politics.hub"],
     wealth: ["lifestyle.overview", "club-business.main", "lifestyle.home", "lifestyle.lux", "lifestyle-plus.hub", "media-agents-drama.hub", "lifestyle.invest"],
-    stats: ["stats.me", "ranked.boards", "career-history.main", "records.main", "awards.history", "archives.main", "rl-boom.main"],
-    garage: ["car-presets.editor", "inventory.shop", "drops.main", "free-decals.rewards", "titles.pick", "clan-tag.garage", "goal-music.main"],
+    stats: ["stats.me", "ranked.boards", "career-history.main", "legend.main", "records.main", "awards.history", "archives.main", "rl-boom.main"],
+    garage: ["car-presets.editor", "boost-pass.main", "inventory.shop", "drops.main", "esports-shop.main", "free-decals.rewards", "titles.pick", "clan-tag.garage", "goal-explosions.main", "goal-music.main"],
   };
   /** one place for each menu: its list and all its pages stand there (Play has its own for ranked and training) */
   const PLACE = { "road-to-pro": "career", career: "career", team: "team", garage: "garage", competitions: "cups", wealth: "money", social: "social", stats: "stats" };
@@ -123,12 +178,28 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Play: the ways to a match, today's one selected
 
-  const ICON = { "ranked.play": "medal", "career-ui.training": "dumbbell" };
+  /** what one can do with friends: into one career, or a match for fun when there is somebody to play with */
+  const invite = () => (ig.clubOn && ig.clubOn() ? ig.club("invite") : ctx.ui.openSide("coop.side"));
+  const canInvite = () => RLC.shell.sideTabs.has("coop.side");
+  const fun = () => (ig.privateMatch ? ig.privateMatch() : null);
+  ig.screens.set("home/friends", {
+    shot: "play",
+    bareNow: () => !canInvite() && !fun(),
+    sig: () => JSON.stringify([canInvite(), !!fun()]),
+    draw(el) {
+      const items = [];
+      if (canInvite()) items.push({ id: "invite", icon: "users", title: L("Einladen", "Invite"), sub: L("Zusammen in eine Karriere", "One career together"), run: invite });
+      if (fun()) items.push({ id: "private", icon: "play", title: L("Privates Match", "Private match"), sub: L("Zum Spass mit Freunden", "For fun with friends"), run: () => (fun() || (() => {}))() });
+      el.append(ig.levelHead(L("Mit Freunden", "With friends"), () => up("play")), menuList(items, { id: "friends" }));
+    },
+    back: () => up("play"),
+    hints: menuHints(L("Zurück", "Back")),
+  });
   ig.screens.set("home/play", {
     shot: "play",
     sig: () => {
       const d = day();
-      return JSON.stringify([ig.facts(), !!(ig.privateMatch && ig.privateMatch()), d.choices.map((x) => [x.title, x.sub]), d.busy, d.over, ig.companySig && ig.companySig(), ig.roadToday ? (ig.roadToday() || {}).title : 0, d.s, d.d && d.d.advance && d.d.advance.days.map((x) => x.num + (x.today ? "*" : "")), (ig.groups()[0] || { tabs: [] }).tabs.map((x) => x.id), ig.entriesSig("play")]);
+      return JSON.stringify([ig.facts(), !!fun(), canInvite(), hasCalendar(), d.choices.map((x) => [x.title, x.sub]), d.busy, d.over, ig.companySig && ig.companySig(), ig.roadToday ? (ig.roadToday() || {}).title : 0, d.s, d.d && d.d.advance && d.d.advance.days.map((x) => x.num + (x.today ? "*" : "")), (ig.groups()[0] || { tabs: [] }).tabs.map((x) => x.id)]);
     },
     draw(el) {
       const f = ig.facts();
@@ -145,20 +216,21 @@ module.exports = function activate(ctx) {
       const duo = !d.over && ig.shared ? ig.shared(!!today, alone) : null;
       // the new season is the host's to start; it comes to everybody
       const main = duo ? duo.main : d.over && ig.guestOf && ig.guestOf() ? { title: alone.title, icon: "trophy", off: true, sub: t(L("{n} startet die neue Saison", "{n} starts the new season"), { n: ig.guestOf() }), run: () => {} } : alone;
-      let cards = [];
-      if (n || d.over) cards.push({ key: "play/next", on: true, first: true, art: d.over || !n ? ctx.icon("trophy", 80) : crest(n.logo, n.name), title: d.over ? L("Saison beendet", "Season complete") : "vs " + n.name, lines: d.over ? [t(L("Neue Saison, neue Titel", "New season, new titles"))] : [n.event, today ? t(L("Heute", "Today")) : `${ig.when(n.days)} · ${n.date}`], side: [ig.tag(today ? L("Matchtag", "Match day") : L("Als Nächstes", "Up next"))], run: main.run });
+      const next = n || d.over ? { key: "play/next", on: true, art: d.over || !n ? ctx.icon("trophy", 80) : crest(n.logo, n.name), title: d.over ? L("Saison beendet", "Season complete") : "vs " + n.name, lines: d.over ? [t(L("Neue Saison, neue Titel", "New season, new titles"))] : [n.event, today ? t(L("Heute", "Today")) : `${ig.when(n.days)} · ${n.date}`], side: [ig.tag(today ? L("Matchtag", "Match day") : L("Als Nächstes", "Up next"))], run: main.run } : null;
       // Road to Pro: the cup of the day
-      const cup = ig.roadToday ? ig.roadToday() : null;
-      if (cup) cards.push({ key: "play/road", on: !cards.length, first: !cards.length, art: ctx.icon("trophy", 78), title: cup.title, lines: [cup.sub], side: [ig.tag(L("Spieltag", "Match day"))], run: cup.run });
-      for (const tab of (ig.groups()[0] || { tabs: [] }).tabs) cards.push({ key: "play/" + tab.id, art: ctx.icon(ICON[/** @type {keyof typeof ICON} */ (tab.id)] || (tab.ingame && tab.ingame.icon) || "medal", 78), title: ig.nameOf(tab), lines: [ig.subOf(tab)], side: [ctx.icon("chevron", 26)], run: () => ig.openPage(tab.id) });
-      if (RLC.shell.sideTabs.has("coop.side")) cards.push({ key: "play/coop", art: ctx.icon("users", 78), title: L("Mit Freunden", "With friends"), lines: [t(L("Zusammen in eine Karriere", "One career together"))], side: t(L("Einladen", "Invite")), run: () => (ig.clubOn && ig.clubOn() ? ig.club("invite") : ctx.ui.openSide("coop.side")) });
-      const fun = ig.privateMatch ? ig.privateMatch() : null;
-      if (fun) cards.push({ key: "play/private", art: ctx.icon("play", 78), title: L("Privates Match", "Private match"), lines: [t(L("Zum Spass mit Freunden", "For fun with friends"))], side: ctx.icon("chevron", 26), run: fun });
-      const own = cards.length;
-      cards = ig.withEntries("play", cards, (x) => ({ key: "play/" + x.id, art: ctx.icon(x.icon, 78), title: x.title, lines: [x.sub], side: [x.badge ? ig.tag(x.badge === "dot" ? L("Neu", "New") : String(x.badge)) : ctx.icon("chevron", 26)], run: x.run }));
+      const due = ig.roadToday ? ig.roadToday() : null;
+      const cup = due ? { key: "play/road", on: !(next && today), art: ctx.icon("trophy", 78), title: due.title, lines: [due.sub], side: [ig.tag(L("Spieltag", "Match day"))], run: due.run } : null;
+      const tabs = (ig.groups()[0] || { tabs: [] }).tabs;
+      const way = (/** @type {string} */ id, /** @type {string} */ icon) => {
+        const tab = tabs.find((/** @type {any} */ x) => x.id === id);
+        return tab ? { key: "play/" + id, art: ctx.icon(icon, 78), title: ig.nameOf(tab), lines: [ig.subOf(tab)], side: [ctx.icon("chevron", 26)], run: () => ig.openPage(id) } : null;
+      };
+      const both = canInvite() && !!fun();
+      const friends = canInvite() || fun() ? { key: "play/coop", art: ctx.icon("users", 78), title: L("Mit Freunden", "With friends"), lines: [both ? L("Karriere oder Privates Match", "Career or private match") : canInvite() ? L("Zusammen in eine Karriere", "One career together") : L("Zum Spass mit Freunden", "For fun with friends")], side: both ? ctx.icon("chevron", 26) : canInvite() ? t(L("Einladen", "Invite")) : ctx.icon("chevron", 26), run: () => (both ? go("friends") : canInvite() ? invite() : (fun() || (() => {}))()) } : null;
+      const cards = waysToPlay({ next, today: !!today || d.over, cup, ranked: way("ranked.play", "medal"), training: way("career-ui.training", "dumbbell"), friends });
       el.classList.add("g-two");
       el.append(ig.head(L("Spielen", "Play"), [f.club, f.date].join(" • "), () => up("root")));
-      el.append(h("div", { class: "g-left" }, ig.sec(L("Wie willst du spielen?", "How do you want to play?")), cards.length > 4 && cards.length > own ? ig.scroll("play/cards", h("div", { class: "g-cards g-tight" }, cards.map((c, i) => ig.card({ ...c, i })))) : h("div", { class: ["g-cards", cards.length > 3 && "g-tight"] }, cards.map((c, i) => ig.card({ ...c, i })))));
+      el.append(h("div", { class: "g-left" }, ig.sec(L("Wie willst du spielen?", "How do you want to play?")), h("div", { class: ["g-cards", cards.length > 3 && "g-tight"] }, cards.map((c, i) => ig.card({ ...c, i, first: !i })))));
       const mates = (today || (ig.guest && ig.guest())) && ig.withYou ? ig.withYou() : null;
       if (mates) el.append(mates);
       const w = d.over || mates ? null : week(d);
@@ -196,28 +268,35 @@ module.exports = function activate(ctx) {
     const group = () => ig.groups().find((g) => g.id === id);
     const folders = () => {
       const all = ig.groups();
-      return more ? [] : all.filter((g) => parentOf(g.id, all) === id);
+      return all.filter((g) => parentOf(g.id, all) === id);
     };
     const back = () => up(more ? id : parentOf(id, ig.groups()) || "root");
+    /** what stands in it now */
+    const list = () => {
+      const g = group();
+      if (!g) return [];
+      const last = RLC.shell.lastTabOf;
+      const page = (/** @type {any} */ tab) => ({ id: tab.id, title: ig.nameOf(tab), sub: ig.subOf(tab), badge: ig.tabBadge(tab), on: last.get(tab.section) === tab.id, run: () => ig.openPage(tab.id, undefined, true) });
+      const inside = folders().map((x) => ({ id: "in-" + x.id, title: x.title, sub: x.sub, badge: ig.badgeOf(x.tabs), on: false, run: () => go(x.id) }));
+      if (id === "team" && ig.clubOn && ig.clubOn()) inside.push({ id: "club", title: L("Vereinsheim", "Clubhouse"), sub: L("Mit deinen Freunden", "With your friends"), badge: ig.clubBadge(), on: false, run: () => ig.club() });
+      // the pages people use every day first; what does not fit a short list waits behind "More"
+      const order = FIRST[/** @type {keyof typeof FIRST} */ (id)] || [];
+      const rank = (/** @type {any} */ x) => (order.includes(x.id) ? order.indexOf(x.id) : 100);
+      const pages = g.tabs.map((tab, i) => ({ tab, i })).sort((x, y) => rank(x.tab) - rank(y.tab) || x.i - y.i).map((x) => x.tab);
+      const { first, rest } = cutList(pages, inside.length);
+      if (more) return rest.map(page);
+      const rows = [...first.map(page), ...inside, ...(rest.length ? [{ id: id + "+", title: L("Mehr", "More"), sub: rest.slice(0, 3).map((x) => t(ig.nameOf(x))).join(", "), badge: ig.badgeOf(rest), on: false, run: () => go(id + "+") }] : [])];
+      return ig.withEntries(id, rows, (x) => ({ id: x.id, title: x.title, sub: x.sub, badge: x.badge, on: false, run: x.run }));
+    };
     ig.screens.set(key, {
       shot: () => placeOf(group()) || "home",
       mid: () => ig.midOf(placeOf(group())),
+      bareNow: () => !list().length,
       sig: () => JSON.stringify([(group() || { tabs: [] }).tabs.map((x) => [x.id, t(x.title), ig.tabBadge(x)]), ig.entriesSig(id), folders().map((g) => [g.id, ig.badgeOf(g.tabs)]), !!(ig.clubOn && ig.clubOn())]),
       draw(el) {
         const g = group();
         if (!g) return;
-        const last = RLC.shell.lastTabOf;
-        const page = (/** @type {any} */ tab) => ({ id: tab.id, title: ig.nameOf(tab), sub: ig.subOf(tab), badge: ig.tabBadge(tab), on: last.get(tab.section) === tab.id, run: () => ig.openPage(tab.id, undefined, true) });
-        const inside = folders().map((x) => ({ id: "in-" + x.id, title: x.title, sub: x.sub, badge: ig.badgeOf(x.tabs), on: false, run: () => go(x.id) }));
-        if (id === "team" && !more && ig.clubOn && ig.clubOn()) inside.push({ id: "club", title: L("Vereinsheim", "Clubhouse"), sub: L("Mit deinen Freunden", "With your friends"), badge: ig.clubBadge(), on: false, run: () => ig.club() });
-        // the pages people use every day first; what does not fit a short list waits behind "More"
-        const order = FIRST[/** @type {keyof typeof FIRST} */ (id)] || [];
-        const rank = (/** @type {any} */ x) => (order.includes(x.id) ? order.indexOf(x.id) : 100);
-        const pages = g.tabs.map((tab, i) => ({ tab, i })).sort((x, y) => rank(x.tab) - rank(y.tab) || x.i - y.i).map((x) => x.tab);
-        const cut = pages.length + inside.length > SHORT + 1 ? SHORT - inside.length - 1 : pages.length;
-        const rest = pages.slice(cut);
-        const rows = more ? rest.map(page) : [...pages.slice(0, cut).map(page), ...inside, ...(rest.length ? [{ id: id + "+", title: L("Mehr", "More"), sub: rest.slice(0, 3).map((x) => t(ig.nameOf(x))).join(", "), badge: ig.badgeOf(rest), on: false, run: () => go(id + "+") }] : [])];
-        el.append(ig.levelHead(more ? { de: `${t(g.title)}: ${t(L("Mehr", "More"))}`, en: `${t(g.title)}: ${t(L("Mehr", "More"))}` } : g.title, back), menuList(more ? rows : ig.withEntries(id, rows, (x) => ({ id: x.id, title: x.title, sub: x.sub, badge: x.badge, on: false, run: x.run })), { id: level_, fit: 10, cls: "" }));
+        el.append(ig.levelHead(more ? { de: `${t(g.title)}: ${t(L("Mehr", "More"))}`, en: `${t(g.title)}: ${t(L("Mehr", "More"))}` } : g.title, back), menuList(list(), { id: level_, fit: 10, cls: "" }));
       },
       back,
       hints: menuHints(L("Zurück", "Back")),
@@ -243,7 +322,7 @@ module.exports = function activate(ctx) {
       items.push(sub("look", "globe", L("Menü wechseln", "Change the menu"), L("Standard, Broadcast oder klassisch", "Standard, Broadcast or classic")));
       items.push(...systemRest(""));
       items = ig.withEntries("system", items, (x) => ({ id: x.id, icon: x.icon, title: x.title, sub: x.sub, badge: x.badge, run: x.run }));
-      el.append(ig.levelHead(L("Spielmenü", "Game menu"), () => up("root")), menuList(items, { id: "system", cls: items.length > 11 ? "long" : "" }));
+      el.append(ig.levelHead(L("Spielmenü", "Game menu"), () => up("root")), menuList(items, { id: "system", cls: items.length > 8 ? "long" : "" }));
     },
     back: () => up("root"),
     hints: menuHints(L("Zurück", "Back")),
@@ -327,6 +406,12 @@ module.exports = function activate(ctx) {
     const tab = RLC.shell.activeTab();
     if (tab && tab.section !== "home") return "";
     if (!["root", "play", "system"].includes(level)) groupScreen(level);
+    // what a list was about can be gone by now (a plugin was switched off, a friend left): never an empty one
+    const bare = (/** @type {any} */ s) => !!(s && s.bareNow && s.bareNow());
+    if (bare(ig.screens.get("home/" + level))) level = level === "friends" ? "play" : level.endsWith("+") ? level.slice(0, -1) : "root";
     return ig.screens.has("home/" + level) ? "home/" + level : "home/root";
   };
 };
+
+module.exports.cutList = cutList;
+module.exports.waysToPlay = waysToPlay;

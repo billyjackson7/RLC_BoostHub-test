@@ -29,6 +29,7 @@ const R = require("./relays");
 const { Channel } = require("./channel");
 const { Link } = require("./link");
 const P = require("./party");
+const G = require("./guide");
 const M = require("./match");
 const { makeGame } = require("./game");
 const CAREER = require("./career");
@@ -466,7 +467,7 @@ module.exports = function activate(ctx) {
       // what this hub can do (an older one sends none): "career-match" = career matches together (match:prepare,
       // the career kind of a result, a team in match:join)
       // "together" = a career lived in together (only with the menu that has its pages)
-      caps: ["career-match", ...(ctx.services.has("together") && ctx.services.get("together").active() ? ["together"] : [])],
+      caps: ["career-match", ...(ctx.core && ctx.core.version ? ["v" + ctx.core.version] : []), ...(ctx.services.has("together") && ctx.services.get("together").active() ? ["together"] : [])],
       // the career they can live in (together): its club and day, for the screen that offers it
       // is the career open here the one this code belongs to? Only there the other side can live (an older hub says
       // nothing: taken as yes). A player of theirs in another career of ours is a guest of the old kind
@@ -881,6 +882,10 @@ module.exports = function activate(ctx) {
       return l ? l.ch.send(type, body) : Promise.resolve(false);
     },
     mine: lookOf,
+    paint: (look) => {
+      const bm = bmSvc();
+      return bm && typeof bm.paintLook === "function" ? safe("team colours", () => bm.paintLook(look), look) : look;
+    },
     small: (hash) => (decalsSvc() ? safe("decal", () => decalsSvc().small(hash), null) : null),
     have: (hash) => (decalsSvc() ? safe("decal", () => decalsSvc().fileOf(hash), null) : null),
     motion: (hash, body, mine) => {
@@ -901,7 +906,7 @@ module.exports = function activate(ctx) {
     const me = safe("plugin status", () => (game.pluginStatus().coop || {}).me, "") || (run.names && run.names.me) || "";
     const own = lookOf();
     allCars.match(run.id, [
-      ...(me && own ? [{ name: me, look: own }] : []),
+      ...(me ? [{ name: me, look: own }] : []),
       ...run.friends.map((f) => ({ id: f.id, name: (run.joined.get(f.id) || {}).name || f.playerName || f.name, also: f.name })),
       ...safe("mates' cars", () => bm.crewLooks(), []).map((x) => ({ name: x.name, also: x.also, look: x })),
     ]);
@@ -967,6 +972,7 @@ module.exports = function activate(ctx) {
     result: null, // the last match:result
     away: false, // we said we are not ready (the party's calendar waits)
     readySent: null, // what we last told the host about us
+    lessons: null, // the clean runs of the mechanics lessons there (training's lessonStep)
     fp: null, // the free play tracker (training for our player in the host's career)
     train: null, // the last train:got
   };
@@ -1940,7 +1946,7 @@ module.exports = function activate(ctx) {
     coopMenu(run.mode, true, run.kind, run.label, run, true);
     // the bots leave once a ranked match is decided; in any other match with friends they stay (the last one's wish goes)
     const rk = ctx.services.has("ranked") ? safe("ranked", () => ctx.services.get("ranked"), null) : null;
-    if (rk && typeof rk.leaves === "function") safe("leaving", () => rk.leaves(run.num, (run.kind || "ranked") === "ranked"));
+    if (rk && typeof rk.leaves === "function") safe("leaving", () => rk.leaves(run.num, (run.kind || "ranked") === "ranked", run.id));
     // our own car: the preset from the garage (after freshPlugin: a plugin put in anew has forgotten it)
     const cars = bmSvc();
     if (cars && typeof cars.wearPreset === "function") safe("your preset", () => cars.wearPreset(m.fixture));
@@ -2032,7 +2038,7 @@ module.exports = function activate(ctx) {
     () =>
       safe("career life", () => {
         if (!friend.party) {
-          friend.fp = null;
+          friend.fp = friend.lessons = null;
           friend.readySent = null;
           return;
         }
@@ -2046,7 +2052,8 @@ module.exports = function activate(ctx) {
         // training: a career party's free play counts for our player in the host's career
         const rules = TM();
         const kind = (friend.state && friend.state.kind) || "ranked";
-        const fpNow = st && st.alive && st.where === "freeplay" && st.freeplay ? { touches: Number(st.freeplay.touches) || 0, activeMs: Number(st.freeplay.activeMs) || 0 } : null;
+        // (a lesson counts by its clean runs, friendLesson below, not by its time too)
+        const fpNow = st && st.alive && st.where === "freeplay" && !st.mechanicsOn && st.freeplay ? { touches: Number(st.freeplay.touches) || 0, activeMs: Number(st.freeplay.activeMs) || 0 } : null;
         if (!rules || kind !== "career" || !fpNow) {
           friend.fp = null;
           return;
@@ -2059,6 +2066,17 @@ module.exports = function activate(ctx) {
   );
   lifeWatch.unref && lifeWatch.unref();
   ctx.events.on("core:stopping", () => clearInterval(lifeWatch));
+
+  /** the friend: a clean run of a mechanics lesson. A full set and a lesson learned are worth a block of free play each, and
+   * go the same way: every host's version knows it */
+  function friendLesson(run) {
+    const rules = TM();
+    if (!friend.party || !rules || !friend.state || friend.state.kind !== "career" || !run || !run.clean || !run.lesson) return null;
+    const r = rules.lessonStep(friend.lessons, run, "");
+    friend.lessons = r.box;
+    for (let n = Number(r.set) + Number(r.learned); n > 0; n--) tell(friend.party, "train:block", { minutes: rules.RULES.blockMs / 60000, touches: rules.RULES.blockTouches, ok: true });
+    return r;
+  }
 
   /** the friend: "not ready yet" / "ready" for the party's calendar */
   ctx.actions.register(
@@ -2216,7 +2234,37 @@ module.exports = function activate(ctx) {
     eventName: (s, f) => eventLabel(s, f),
     gameStatus: () => game.pluginStatus(),
     elsewhere: (names) => ctx.ui.push("party", { kind: "elsewhere", names }),
-    far: (names) => ctx.ui.push("party", { kind: "far", names }),
+    /** everyone we are paired with, in the party or not: who could play and is not asked yet (not in a party of someone
+     *  else, and not where a career together seats everybody by itself) */
+    around: () => {
+      const tg = ctx.services.has("together") ? safe("together", () => ctx.services.get("together"), null) : null;
+      if (tg && tg.role() === "member") return [];
+      return allEntries().map((e) => {
+        const l = lineOf(e.id);
+        const peer = peerOf(e) || {};
+        const online = !!(l && l.ch.online);
+        // (what their hub can do comes with their first message: until then nobody calls it old)
+        return { id: e.id, pid: pidHere(e), name: peerName(e), online: online && Array.isArray(peer.caps), inParty: host.members.has(e.id), canCareer: (peer.caps || []).includes("career-match"), living: !!(tg && tg.lives(e.id)) };
+      });
+    },
+    invite: (id) => {
+      const e = entryById(id);
+      const tg = ctx.services.has("together") ? safe("together", () => ctx.services.get("together"), null) : null;
+      if (e && tg && tg.role() === "host" && tg.lives(id)) {
+        host.seated.add(id);
+        host.invited.set(id, { mode: 3, kind: "career", at: Date.now(), living: true });
+        tell(id, "party:invite", { mode: 3, kind: "career", host: (userOf(state()) || {}).name || "", career: careerName(state()), living: true });
+        return { ok: true };
+      }
+      if (e && friend.party === id) leaveFriendParty();
+      const r = careerInvite(e);
+      if (!r.ok) log.warn(`co-op career: the invite before the match did not go out: ${r.error}`);
+      return r;
+    },
+    ask: (q) => {
+      ctx.ui.push("ask", q);
+      if (q) gameToast("Co-op", lang() === "de" ? "BoostHub fragt dich etwas vor dem Match" : "BoostHub has a question before the match");
+    },
     setPhase: (ph) => {
       if (P.PHASES.includes(ph)) host.phase = ph;
       partyToAll();
@@ -2251,6 +2299,8 @@ module.exports = function activate(ctx) {
 
   /** the host's screens while a match together starts: whom it waits for, and not waiting any longer */
   ctx.actions.register("matchWait", () => careerPlay.waiting(), { duringMatch: true });
+  ctx.actions.register("matchQuestion", () => careerPlay.question(), { duringMatch: true });
+  ctx.actions.register("matchAnswer", (q) => ({ ok: careerPlay.answer(q && q.key, q && q.pick) }), { duringMatch: true });
   ctx.actions.register("playWithout", () => ({ ok: careerPlay.goOn() }), { duringMatch: true });
 
   // the hosted match ended in the game: ranked counts it
@@ -2696,6 +2746,25 @@ module.exports = function activate(ctx) {
   }
 
   ctx.actions.register("view", () => view(), { duringMatch: true });
+  /** "Play together": what is missing for each friend, and what to do next (guide.js) */
+  ctx.actions.register("guide", () => {
+    const s = state();
+    if (!isCareer(s)) return null;
+    const mine = ctx.core && ctx.core.version ? "v" + ctx.core.version : "";
+    const byId = new Map(friendsOnce().map((e) => [e.id, e]));
+    return {
+      road: !!(teamOf(s, s.userTeamId) || {}).rlcFreeAgent,
+      full: !!(ctx.services.has("together") && ctx.services.get("together").active()),
+      version: mine,
+      mates: view().mates.map((m) => {
+        const e = byId.get(m.id);
+        const caps = (e && peerOf(e) && peerOf(e).caps) || [];
+        const q = link && typeof link.quality === "function" ? link.quality(m.id.slice(0, 12)) : null;
+        const me = { version: mine };
+        return { id: m.id, name: m.name, quality: q, feel: G.feel(q), ...G.steps({ ...m, met: !m.code, version: caps.find((c) => /^v\d/.test(c)) || "" }, me) };
+      }),
+    };
+  }, { duringMatch: true });
   /** your name in your friends' careers (a friend without a career of their own has none) */
   const setName = (q) => {
     const name = String((q && q.name) || "")
@@ -3124,6 +3193,8 @@ module.exports = function activate(ctx) {
       }
       return [...out.values()];
     },
+    /** training hands over a lesson's clean run while we are in a friend's career */
+    friendLesson: (run) => safe("a lesson", () => friendLesson(run), null),
     /**
      * this hub is a friend in someone's party: { host, mode, kind, phase, mates, game, match } or null. In a party only
      * the host searches; the friend's own ranked must not queue on its own (it would play alone, with a bot).

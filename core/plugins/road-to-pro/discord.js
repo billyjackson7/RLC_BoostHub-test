@@ -15,7 +15,7 @@
  * - Never posts `#general` gossip as "BoostHub" — always picks a real community member!
  */
 
-const { seeded, addDays } = require("./logic");
+const { seeded, addDays, daysBetween } = require("./logic");
 const World = require("./world");
 const Standing = require("./standing");
 const SixMans = require("./sixmans");
@@ -24,6 +24,11 @@ const Talk = require("./talk");
 const Handles = require("./handles");
 const Recruit = require("./recruit");
 const Life = require("./life");
+const Lft = require("./lft");
+const Talks = require("./discord-dialogues");
+const Flow = require("./discord-flow");
+const Crowd = require("./crowd");
+const { RUDE } = Crowd;
 
 const ARCHETYPES = ["quiet", "mechanical", "captain", "clout", "loyal"];
 const ARCHETYPE_INFO = {
@@ -39,6 +44,7 @@ const LFT_TEMPLATES = [
   { id: "lf2_3s", label: "LF2 · 3v3 Ranked", build: (r) => `lf2 for 3s ranked (${rankFull(r.mmr3 || r.mmr, 3)}, ${r.mmr3 || r.mmr || 1450} mmr) · no tilters, dm me` },
   { id: "fastcup", label: "LFT · Fastcups / Community", build: (r) => `lft ${rankShort(r.mmr)} ${r.region.toLowerCase()} (${r.mmr || 1450} mmr, ${r.age || 15}yo) · lf chill non-toxic 3s stack for fastcups & u18 cups, dms open` },
   { id: "dtier", label: "LFT · D-Tier Quals", build: (r) => `lft ${rankShort(r.mmr)} ${r.region.toLowerCase()} · grinding 6mans rank ${r.six?.rank || "C"}, lf serious 3s roster for redirect & d-tier opens, hmu` },
+  { id: "org", label: "LFT · Team / Org", build: (r) => Lft.discord(r) },
 ];
 
 const GENERAL_PRESETS = [
@@ -136,7 +142,7 @@ function unreadChannelKey(channel) {
   return `hub:${channel}`;
 }
 
-const REACTIONS = ["🔥", "💀", "👀", "🏆", "❤️"];
+const REACTIONS = Talks.EMOJI;
 const GOSSIP_AUTHORS = ["kairo_rl", "vortex_eu", "milo99", "soren", "luka_rl", "nyx_gg", "dex_2s", "teo_rl"];
 
 const FEED_MAX = 320;
@@ -196,8 +202,6 @@ function post(r, channel, text, from = "BoostHub News", extra = {}) {
 const PREF = ["ka", "zo", "ri", "vex", "lu", "mi", "dra", "no", "sy", "kai", "ze", "ta", "ro", "fy", "jin", "ak", "el", "ny", "va", "sk", "ly", "ty", "ar", "go", "ix", "pe", "ru", "sha", "mo", "zy", "ha", "be", "lo", "fi", "dex", "nu", "ra", "vo", "ky", "en", "re", "so", "da", "ma", "te", "ne", "vi", "sa", "ko", "ja"];
 const MID = ["ro", "x", "n", "k", "v", "s", "l", "m", "z", "t", "r", "d", "p", "c", "f", "g", "h", "b", "w", "y"];
 const SUF = ["", "_rl", "rl", "x", "z", "99", "2s", "gg", "tv", "o", "y", "ix", "on", "er", "7", "jr", "fn", "fps", "k", "zz"];
-/** what the syllables must never spell (the same check as ranked/world.js) */
-const RUDE = /(?<![dg])r[a4]pe(?!x)|raping|n[i1]g(?!h)|f[a4]g|kys|p[e3]d[o0]|cum|nazi|anus|cunt|slut|whore|hitl|kike|coon|chink|t[a4]rd|porn|dick|cock|penis|\bsex/i;
 const REG_LIST = ["eu", "na", "sam", "mena", "oce", "apac", "ssa"];
 
 /** Build 2,500+ living Discord member pool (ALL native BoostHub pros + subs + ALL deduplicated 100-team regional pool + ALL Diamond I+ ranked + realistic stacks!) */
@@ -696,6 +700,32 @@ function onMatchDiscover(r, { teammateName, teammateMmr, playerId=null, won, sou
   return contact;
 }
 
+/** the career's own people of the big server (crowd.js): the same key, the same forty thousand */
+const crowdKey = (r) => (r.crowd ||= `${r.since || "2026"}:${r.name}`);
+/** somebody of them the way the lists of this file know a member: whoever you write to becomes one */
+function fromCrowd(r, name) {
+  const m = name && name !== r.name ? Crowd.of(crowdKey(r)).find(name) : null;
+  if (!m) return null;
+  const { crowd, role, ...rest } = m;
+  return { ...rest, playerId: null, clubId: null, clubTag: null, isHomeRegion: m.region === String(r.region || "EU").toLowerCase(), type: archetypeFor(m.name), teamRoster: null, stackName: null, stackTag: null };
+}
+
+/** now and then somebody you know asks for you in #general, or answers your post in #lft: that is a red number */
+function aboutYou(r, members) {
+  const rand = seeded(`call:${r.day}:${r.name}`), pick = (list) => list[Math.floor(rand() * list.length)];
+  const friends = [...new Set([...(r.stack || []), ...(r.friends || [])])].filter((n) => !r.humans?.includes(n));
+  if (friends.length && rand() < 0.12) {
+    const talk = pick(Talks.CALLS);
+    post(r, "general", Talks.fill(pick(talk.open), { me: r.name }), pick(friends), { th: talk.id + ":0" });
+  }
+  const mine = !r.club && (r.feed || []).find((m) => m.channel === "lft" && m.from === r.name), age = mine ? daysBetween(mine.date, r.day) : 99;
+  if (age >= 1 && age <= 3 && rand() < 0.45) {
+    const near = members.filter((m) => !m.pro && !m.club && m.region === String(r.region || "EU").toLowerCase() && m.name !== r.name && !r.stack?.includes(m.name) && Math.abs((m.mmr2 || 0) - (r.mmr2 || r.mmr || 1450)) <= 150);
+    const m = near.length && pick(near);
+    if (m) post(r, "lft", Talks.fill(pick(Talks.LFT_BACK), { me: r.name, rank: rankShort(m.mmr2, 2).toLowerCase(), region: m.region }), m.name);
+  }
+}
+
 function dailySocialTick(r, members = [], events = []) {
   const rand = seeded(`dsocial:${r.day}:${r.region}`);
   const homeReg = String(r.region || "EU").toLowerCase();
@@ -704,6 +734,9 @@ function dailySocialTick(r, members = [], events = []) {
   for (const x of Talk.generalExchange(r, members, rand)) post(r, "general", x.text, x.from);
   for (const x of Talk.lftPosts(r, members, rand, 1 + Math.floor(rand() * 3))) post(r, "lft", x.text, x.from);
   Talk.trimLft(r);
+  aboutYou(r, members);
+  // the rest of the day's chat is not kept (discord-flow.js): the channels only know that there is something new
+  for (const ch of ["general", ...(r.club ? [] : ["lft"]), "rlcs:general", ...(r.servers || []).map((n) => `t:${n}:general`)]) (r.softUnreadCh ||= {})[unreadChannelKey(ch)] = true;
 
   // 1b. Region-accurate RLCS Official #general lounge chatter (16 home + 8 global convos, deduplicated against recent feed so lines never repeat day after day!)
   const rlcsHome = (members || []).filter((m) => m && m.name !== r.name && m.region === homeReg && (m.pro || m.semi || m.mmr >= 1820));
@@ -980,6 +1013,11 @@ function joinStack(r, target) {
 function handleAction(r, q, members = [], events = [], syncCtx = null) {
   const byName = (name) => (members || []).find((m) => m && m.name.toLowerCase() === String(name || "").toLowerCase());
   const homeReg = String(r.region || "EU").toLowerCase();
+  /** who is angry with you right now answers that way (career-sync), and no other; made up again: nothing of it is left */
+  const grudgeOf = (name) => {
+    const tone = syncCtx && typeof syncCtx.resolveTone === "function" ? syncCtx.resolveTone(name) : null;
+    return tone && tone.overrideLine && ["hostile", "icy"].includes(tone.mood) ? tone.overrideLine : null;
+  };
 
   if (q.type === "joinServer") {
     const ev = (events || []).find((e) => e.name === q.name || e.id === q.eventId);
@@ -1212,6 +1250,17 @@ function handleAction(r, q, members = [], events = [], syncCtx = null) {
     return { ok: true, partner: chosen };
   }
 
+  // a talk with turns (discord-dialogues.js): you pick an answer, the next one comes back, the last one says goodbye
+  if (q.type === "talk") {
+    const at = Talks.turnOf(q.th), said = at && at.options[Number(q.option)], to = String(q.to || ""), ch = String(q.channel || "");
+    if (!said || !to || to === r.name || !Flow.kindOf(ch) || Handles.officialOf(to) || r.humans?.includes(to)) return { ok: false, why: "over", message: "This talk is over." };
+    const cold = grudgeOf(to), vars = { me: r.name, a: to };
+    post(r, ch, Talks.fill(said[0], vars), r.name, { replyTo: { from: to, text: String(q.text || "").slice(0, 110) } });
+    post(r, ch, cold || Talks.fill(said[1], vars), to, { replyTo: { from: r.name, text: said[0].slice(0, 110) }, ...(cold || at.last ? { replyable: false } : { th: `${at.talk.id}:${at.n + 1}` }) });
+    if (at.last && !cold && r.friendMeta?.[to]) warm(r, to, 2);
+    return { ok: true, end: Boolean(cold || at.last) };
+  }
+
   if (q.type === "replyMsg") {
     const ch = q.channel || "general";
     const text = String(q.text || "").trim();
@@ -1221,8 +1270,10 @@ function handleAction(r, q, members = [], events = [], syncCtx = null) {
     if (rt && rt.from && rt.from !== r.name && !Handles.officialOf(rt.from)) {
       const rand = seeded(`rep:${r.day}:${rt.from}:${r.feed.length}`);
       if (rand() < 0.88) {
-        const follow = Dialogue.getReplyFollowup(q.tone || "agree", r.name, rand);
-        post(r, ch, follow, rt.from, { replyTo: { from: r.name, text: text.slice(0, 110) } });
+        // in a channel such a talk ends after a few answers; your team and your friends always have time
+        const turn = Flow.kindOf(ch) ? (Number(q.turn) || 0) + 1 : 0, over = turn >= 4;
+        const follow = over ? Talks.BYE[Math.floor(rand() * Talks.BYE.length)] : Dialogue.getReplyFollowup(q.tone || "agree", r.name, rand);
+        post(r, ch, follow, rt.from, { replyTo: { from: r.name, text: text.slice(0, 110) }, ...(over ? { replyable: false } : turn ? { turn } : {}) });
         if (ch === "group:stack" || ch.startsWith("@")) {
           const dChem = q.tone === "spicy" ? (rand() < 0.5 ? -1 : 2) : 2;
           if (r.friendMeta?.[rt.from]) warm(r, rt.from, dChem);
@@ -1307,6 +1358,8 @@ function handleAction(r, q, members = [], events = [], syncCtx = null) {
     const tpl = LFT_TEMPLATES.find((x) => x.id === q.templateId);
     const text = (q.text && String(q.text).trim()) || (tpl ? tpl.build(r) : `lft ${rankShort(r.mmr)} ${r.region.toLowerCase()} dms open`);
     post(r, "lft", text, r.name);
+    // scouts read the channel too: two weeks (sendInvite)
+    r.lftUntil = new Date(Date.parse(String(r.day).slice(0, 10) + "T12:00:00Z") + 14 * 864e5).toISOString().slice(0, 10);
 
     const near = (members || [])
       .filter((m) => !m.pro && m.region === homeReg && m.name !== r.name && !r.stack.includes(m.name) && Math.abs((m.mmr || 1400) - (r.mmr || 1450)) <= 220)
@@ -1365,6 +1418,11 @@ function handleAction(r, q, members = [], events = [], syncCtx = null) {
     }
     const wasFriend = (r.friends || []).includes(target.name);
     post(r, "@" + target.name, text, r.name);
+    const cold = grudgeOf(target.name);
+    if (cold) {
+      post(r, "@" + target.name, cold, target.name);
+      return { ok: true, reply: cold, conflict: true, friendAdded: null, partyRequest: null };
+    }
 
     const gap = Math.abs((target.mmr || 1450) - (r.mmr || 1450));
     const rand = seeded(`dm:${r.day}:${target.name}:${r.feed.length}`);
@@ -1580,6 +1638,8 @@ module.exports = {
   onSoloCupWin,
   onMatchDiscover,
   dailySocialTick,
+  crowdKey,
+  fromCrowd,
   handleAction,
   joinStack,
 };

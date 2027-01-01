@@ -8,13 +8,10 @@
 const R = require("./records");
 const pictures = require("./pictures");
 const { REGION_ORDER, lineupFrom } = require("./squads");
+const { clubsOf, strengthOf, leagueOf, nameKey } = require("./worlds");
 const { PRESEASON } = require("./season");
 const { draft } = require("./rosters");
 const { addDays } = require("../ewc/engine").dates;
-
-/** the clubs of a season that had a line-up when it began */
-const clubsOf = (era) => era.clubs.filter((c) => c.by[0] && c.by[0][0] === 0);
-const strengthOf = (era, c) => Math.round(c.by[0][1].reduce((n, id) => n + era.ratings[id], 0) / 3);
 
 /** the seasons a career can start in */
 function seasons() {
@@ -26,12 +23,29 @@ function seasons() {
   });
 }
 
-/** the clubs of a region, the big ones first */
-function clubs(eraKey, region) {
+/** the clubs of a region, the big ones first @param {any} [world] as they are in a world of the user's (worlds.js open) */
+function clubs(eraKey, region, world) {
   const data = R.read();
   const era = data.eras.find((e) => e.key === eraKey);
   if (!era) throw new Error(`unknown season ${eraKey}`);
   const league = era.events.some((e) => e.key === `${region}/league`);
+  if (world)
+    return ((world.real.regions.find((r) => r.id === region) || {}).teams || [])
+      .map((t) => {
+        const c = world.names.get(t.origName || t.name);
+        const own = !!t.origName;
+        return {
+          key: c.key,
+          name: own ? t.name : c.name,
+          tag: t.abbrev,
+          colors: t.colors,
+          logo: t.logo || pictures.crest(own ? t.name : c.name, { tag: t.abbrev, colors: t.colors }, era.key),
+          strength: Math.round(t.players.slice(0, 3).reduce((n, p) => n + p.rating, 0) / Math.max(1, Math.min(3, t.players.length))),
+          qualifier: c.level === 0 || (league && c.level < 2),
+          players: t.players.map((p) => ({ name: p.name, nation: p.nation, rating: p.rating, age: p.age })),
+        };
+      })
+      .sort((a, b) => Number(a.qualifier) - Number(b.qualifier) || b.strength - a.strength || a.name.localeCompare(b.name));
   return clubsOf(era)
     .filter((c) => c.region === region)
     .map((c) => {
@@ -55,9 +69,21 @@ function clubs(eraKey, region) {
 }
 
 /** Road to Pro begins without a club: the career is made at the region's weakest one and leaves it at once (road-to-pro) */
-function weakest(eraKey, region) {
-  const list = clubs(eraKey, region).filter((c) => c.players.length >= 3);
+function weakest(eraKey, region, world) {
+  const list = clubs(eraKey, region, world).filter((c) => c.players.length >= 3);
   return list.length ? list.reduce((a, b) => (b.strength < a.strength ? b : a)).key : null;
+}
+
+/** how much stronger or weaker than on record somebody is in a world, for every season to come: { <player>: +7 } */
+function shifts(world, era) {
+  const out = {};
+  const set = world.real.rlcOverall || {};
+  const all = [...leagueOf(era).regions.flatMap((r) => r.teams.flatMap((t) => t.players)), ...Object.keys(era.ratings).map((id) => ({ historyKey: id, name: R.person(id, era.season).name }))];
+  for (const p of all) {
+    const n = Object.hasOwn(set, nameKey(p.name)) ? set[nameKey(p.name)] : null;
+    if (n != null && n !== era.ratings[p.historyKey]) out[p.historyKey] = n - era.ratings[p.historyKey];
+  }
+  return out;
 }
 
 /**
@@ -73,36 +99,24 @@ function build(game, q) {
   const picked = all.find((c) => c.key === q.club);
   if (!picked) throw new Error(`unknown club ${q.club}`);
   const player = q.mode === "player";
-  const names = new Map(); // the name a club goes into the game with -> the club (two regions may have one of a name)
-  const nameOf = new Map();
-  for (const c of all) {
-    const name = names.has(c.name) ? `${c.name} [${c.key}]` : c.name;
-    names.set(name, c);
-    nameOf.set(c, name);
-  }
-  const people = (c) => (drafted ? drafted.get(c.key) || [] : c.by[0].slice(1).flat().slice(0, 4)).map((id) => R.person(id, era.season));
-  const strengthNow = (c) => people(c).slice(0, 3).reduce((n, p) => n + p.rating, 0);
-  const regions = REGION_ORDER.filter((r) => all.some((c) => c.region === r)).map((id) => ({
-    id,
-    name: id,
-    short: id.toUpperCase(),
-    teams: all
-      .filter((c) => c.region === id)
-      .sort((a, b) => strengthNow(b) - strengthNow(a))
-      .map((c, i) => ({ name: nameOf.get(c), abbrev: data.looks[c.key].tag, colors: data.looks[c.key].colors, seed: i + 1, custom: true, logo: null, players: people(c).map((p) => ({ name: p.name, nation: p.nation, rating: p.rating, age: p.age, potential: p.potential, custom: true })) })),
-  }));
+  // the league of the time, or the user's own world of that season (q.world: worlds.js open)
+  const own = q.world || null;
+  const { names, nameOf, regions } = own ? { names: own.names, nameOf: new Map([...own.names].map(([n, c]) => [c, n])), regions: own.real.regions } : leagueOf(era, drafted ? (c) => drafted.get(c.key) || [] : undefined);
+  const raws = new Map(regions.flatMap((r) => r.teams).map((t) => [t.name, t]));
+  const mineRaw = [...raws.values()].find((t) => (t.origName || t.name) === nameOf.get(picked));
   const preset = q.seriesLength && q.seriesLength !== "historical" ? q.seriesLength : null;
   const state = game.generateLeague(
     {
       historical: true, // World plus leaves this world alone
       leagueName: "RLCS History",
-      teamName: nameOf.get(picked),
+      teamName: mineRaw.name,
       playerName: player ? q.playerName || "You" : q.playerName || "Manager",
       playerNation: q.playerNation || null,
       playerRating: player ? q.playerRating : null,
       playerAge: player && q.playerAge ? q.playerAge : null,
       mode: player ? "player" : undefined,
-      real: { season: 2027, regions },
+      // (without the clubs' strength: the game gives every club of these seasons the same money to begin with)
+      real: { season: 2027, regions: regions.map((r) => ({ id: r.id, name: r.id, short: r.id.toUpperCase(), teams: r.teams.map(({ strength, ...t }) => t) })), ...(own ? { customFreeAgents: own.real.customFreeAgents || [] } : {}) },
       difficulty: q.difficulty || "professional",
       seriesLength: preset || undefined,
       botSystem: q.botSystem || "switching",
@@ -115,18 +129,30 @@ function build(game, q) {
 
   // the game's clubs and players get their names on record; the squad filler it made up goes
   const byId = new Map(state.players.map((p) => [p.id, p]));
+  /** who of the world a player of the game is: somebody on record, or one the user made */
+  const known = (p, r) => {
+    if (r.historyKey) Object.assign(p, { historyKey: r.historyKey, historyBaseline: r.rating, historyName: r.name });
+    else p.historyOwn = r.customId;
+  };
   for (const t of state.teams) {
-    const c = names.get(t.name);
+    const raw = raws.get(t.name);
+    const c = raw && names.get(raw.origName || raw.name);
     if (!c) continue;
     t.historyKey = c.key;
-    t.name = t.historyName = c.name;
+    t.historyName = c.name;
+    if (raw.origName) t.historyOwn = 1; // the user's club in this one's place: it keeps its name, and goes on when the real one stops
+    else t.name = c.name;
     const made = t.playerIds.map((id) => byId.get(id)).filter((p) => p && !p.isUser);
-    for (const r of people(c)) {
-      const p = made.find((x) => x.name === r.name && !x.historyKey);
-      if (p) Object.assign(p, { historyKey: r.key, historyBaseline: r.rating, historyName: r.name });
+    for (const r of raw.players) {
+      const p = made.find((x) => x.name === r.name && !x.historyKey && !x.historyOwn);
+      if (p) known(p, r);
     }
   }
-  state.players = state.players.filter((p) => p.isUser || p.historyKey);
+  for (const r of (own && own.real.customFreeAgents) || []) {
+    const p = state.players.find((x) => x.name === r.name && x.freeAgent && !x.historyOwn);
+    if (p) known(p, r);
+  }
+  state.players = state.players.filter((p) => p.isUser || p.historyKey || p.historyOwn);
   const left = new Set(state.players.map((p) => p.id));
   for (const t of state.teams) {
     t.playerIds = t.playerIds.filter((id) => left.has(id));
@@ -145,7 +171,9 @@ function build(game, q) {
   state.season = era.season;
   state.currentDate = state.startDate;
   state.historical = { version: 2, inactive: [], marked: 1 };
-  if (q.rosters === "free" || q.rosters === "draft") state.historical.rosters = q.rosters;
+  // (in a world of the user's the squads stay as he made them and go on from there)
+  if (own) Object.assign(state.historical, { rosters: "free", world: own.name, shift: shifts(own, era) });
+  else if (q.rosters === "free" || q.rosters === "draft") state.historical.rosters = q.rosters;
   if (preset) state.historical.useSeriesPreset = true;
   if (q.eraBots) state.historical.eraBots = true;
   game.begin(state);

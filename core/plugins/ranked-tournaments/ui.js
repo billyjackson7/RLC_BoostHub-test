@@ -36,6 +36,46 @@ module.exports = function activate(ctx) {
       return r;
     }, okMsg ? tr(okMsg) : null);
 
+  // ------------------------------------------------------------------ started at once (the default): pick a mode, play
+
+  const NOW = [
+    { id: "3v3", title: { en: "3v3 Soccar", ru: "3v3 Обычный", de: "3v3 Soccar" } },
+    { id: "2v2", title: { en: "2v2 Soccar", ru: "2v2 Обычный", de: "2v2 Soccar" } },
+    { id: "2v2_heatseeker", title: { en: "Heatseeker 2v2", ru: "Heatseeker 2v2", de: "Heatseeker 2v2" } },
+    { id: "3v3_heatseeker", title: { en: "Heatseeker 3v3", ru: "Heatseeker 3v3", de: "Heatseeker 3v3" } },
+  ];
+  /** why no tournament can be started, or "" */
+  const nowWhy = (/** @type {any} */ v) =>
+    v.instant.guest
+      ? tr({ en: `${v.instant.host} starts the tournament for your party. You are in it by yourself.`, ru: `${v.instant.host} запускает турнир для пати. Ты попадёшь в него автоматически.`, de: `${v.instant.host} startet das Turnier für eure Party. Du bist dann von selbst dabei.` })
+      : !v.instant.left
+        ? tr({ en: "Played for today. The next tournament opens tomorrow.", ru: "На сегодня всё. Следующий турнир откроется завтра.", de: "Für heute gespielt. Das nächste Turnier öffnet morgen." })
+        : "";
+  const nowSub = (/** @type {any} */ v) =>
+    nowWhy(v) ||
+    (v.instant.second
+      ? tr({ en: "SECOND CHANCE: out in the first round, one more try today.", ru: "ВТОРОЙ ШАНС: вылет в первом раунде, ещё одна попытка сегодня.", de: "ZWEITE CHANCE: Raus in der ersten Runde, heute noch ein Versuch." })
+      : v.instant.limit
+        ? tr({ en: "32 teams, one tournament a day. It starts at once.", ru: "32 команды, один турнир в день. Старт сразу.", de: "32 Teams, ein Turnier pro Tag. Es geht sofort los." })
+        : tr({ en: "32 teams. It starts at once.", ru: "32 команды. Старт сразу.", de: "32 Teams. Es geht sofort los." }));
+  const tooBig = (/** @type {any} */ v, /** @type {string} */ id) => v.partyMates.length + 1 > Number(id[0]);
+  /** only friends in the team: it gets a name of its own */
+  const ownName = (/** @type {any} */ v, /** @type {string} */ id) => v.instant.full > 0 && v.instant.full + 1 === Number(id[0]);
+  const bpText = (/** @type {number} */ n) => `${Number(n || 0).toLocaleString("en-US")} BP`;
+  /** what the tournament paid (the item shop, inventory/points.js payout): lines of [what, how much] */
+  const paidRows = (/** @type {any} */ p) => !p ? [] : [
+    [tr({ en: "For the place", ru: "За место", de: "Für den Platz" }), `+${bpText(p.base)}`],
+    [p.bonus ? tr({ en: "Bonus, one of the week's three best", ru: "Бонус: топ-3 недели", de: "Bonus: unter den drei besten der Woche" }) : tr({ en: "No bonus: three better ones this week", ru: "Без бонуса: три результата недели лучше", de: "Kein Bonus: drei bessere diese Woche" }), p.bonus ? `+${bpText(p.bonus)}` : "–"],
+    [tr({ en: "Earned", ru: "Заработано", de: "Verdient" }), `+${bpText(p.total)}`, "good"],
+  ];
+  /** a guest of a party: with the host or against them */
+  const rivalText = (/** @type {any} */ v) => v.instant.rival
+    ? { title: tr({ en: "You play against your friend", ru: "Ты играешь против друга", de: "Du spielst gegen deinen Freund" }), sub: tr({ en: "A team of your own in the same bracket. Press to play together again", ru: "Своя команда в той же сетке. Нажми, чтобы снова играть вместе", de: "Ein eigenes Team im selben Turnierbaum. Drücken: wieder zusammen spielen" }) }
+    : { title: tr({ en: "Play against each other", ru: "Играть друг против друга", de: "Gegeneinander spielen" }), sub: tr({ en: "You get a team of your own in your friend's bracket", ru: "У тебя будет своя команда в сетке друга", de: "Du bekommst ein eigenes Team im Turnier deines Freundes" }) };
+  const RIVAL = { en: "Done. It counts for the next tournament your friend starts.", ru: "Готово. Со следующего турнира друга.", de: "Erledigt. Es gilt ab dem nächsten Turnier deines Freundes." };
+  const againstText = (/** @type {any} */ v) => tr({ en: `Against you: ${v.instant.against.join(", ")}`, ru: `Против тебя: ${v.instant.against.join(", ")}`, de: `Gegen dich: ${v.instant.against.join(", ")}` });
+  const STARTED = { en: "Your tournament is on. Good luck!", ru: "Турнир начался. Удачи!", de: "Dein Turnier läuft. Viel Glück!" };
+
   // Inject Ranked Tournaments styles into BoostHub Desktop Hub Shadow DOM!
   if (ctx.ui && typeof ctx.ui.addStyle === "function") {
     ctx.ui.addStyle(`
@@ -152,6 +192,7 @@ module.exports = function activate(ctx) {
   ctx.on("updated", () => refreshCache());
   ctx.on("started", (/** @type {any} */ info) => {
     refreshCache();
+    if (info && info.instant) return; // whoever pressed the button knows
     playStartChime();
     const label = info?.label ? ` (${info.label})` : "";
     const msg = tr({
@@ -238,13 +279,18 @@ module.exports = function activate(ctx) {
     .g-left:has(> .g-cards.g-4pack) { top: 246px !important; }
     .g-left:has(> .g-cards.g-4pack) .g-sec { margin-bottom: 8px !important; font-size: 24px !important; }
     #ig .ig-screen[data-screen="tab/ranked.play"] .rk-extra { margin-top: 8px !important; }
-    .g-cards.g-4pack { gap: 8px !important; }
-    .g-cards.g-4pack .g-card { min-height: 92px !important; grid-template-columns: 98px 1fr auto !important; padding: 8px 14px !important; }
-    .g-cards.g-4pack .g-card .g-art :is(img, svg) { width: 58px !important; height: 58px !important; }
-    .g-cards.g-4pack .g-card .g-txt { padding: 4px 0 !important; }
-    .g-cards.g-4pack .g-card .g-txt > b { font-size: 20px !important; line-height: 1.12 !important; margin-bottom: 2px !important; }
-    .g-cards.g-4pack .g-card .g-txt > span { font-size: 14.5px !important; line-height: 1.22 !important; }
-    .g-cards.g-4pack .g-side { height: 60px !important; width: 156px !important; }
+    /* four cards, the extra modes and the bar below share the height: 280 to 924 of 1080 lines */
+    .g-cards.g-4pack { gap: 10px !important; }
+    .g-cards.g-4pack .g-card { min-height: 124px !important; grid-template-columns: 124px 1fr auto !important; padding: 6px 14px 6px 6px !important; }
+    .g-cards.g-4pack .g-card .g-art :is(img, svg) { width: 76px !important; height: 76px !important; }
+    .g-cards.g-4pack .g-card .g-txt { padding: 2px 0 !important; }
+    .g-cards.g-4pack .g-card .g-txt > b { font-size: 25px !important; line-height: 1.14 !important; margin-bottom: 2px !important; }
+    .g-cards.g-4pack .g-card .g-txt > span { font-size: 17px !important; line-height: 1.3 !important; }
+    .g-cards.g-4pack .g-card .g-txt > span.l1 { font-size: 18.5px !important; }
+    .g-cards.g-4pack .g-card .g-txt > span span { display: inline; font-size: inherit; line-height: inherit; color: inherit; }
+    /* the tournament card has two lines instead of three: what it says may take two */
+    .g-cards.g-4pack .g-card[data-focus-key="ranked/mode/tournaments"] .g-txt > span.l1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; }
+    .g-cards.g-4pack .g-side { height: 84px !important; width: 164px !important; gap: 6px !important; }
     .rt-ig-top3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:10px; }
     .rt-ig-t3 { display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:9px; background:rgba(255,255,255,.05); border:1.5px solid rgba(146,178,208,.22); }
     .rt-ig-t3.p1 { border-color:rgba(229,180,83,.72); background:rgba(229,180,83,.14); }
@@ -264,8 +310,9 @@ module.exports = function activate(ctx) {
     sub: (v) => {
       if (!v || !v.active) return "";
       const cur = v.schedule.current;
+      if (v.instant) return `S${v.seasonNo} · ${tr({ en: "Tourney Rank", ru: "Ранг турниров", de: "Turnier-Rang" })}: ${v.tournRank.short} (${v.tournMmr} MMR)`;
       const clockTag = v.schedule.clock.isGuest ? ` · ${tr({ en: "Host Clock", ru: "Время хоста", de: "Host-Zeit" })}` : "";
-      return `S${v.seasonNum} · ${tr({ en: "Tourney Rank", ru: "Ранг турниров", de: "Turnier-Rang" })}: ${v.tournRank.short} (${v.tournMmr} MMR) · ${cur.clock} ${tr(cur.label)}${clockTag}`;
+      return `S${v.seasonNo} · ${tr({ en: "Tourney Rank", ru: "Ранг турниров", de: "Turnier-Rang" })}: ${v.tournRank.short} (${v.tournMmr} MMR) · ${cur.clock} ${tr(cur.label)}${clockTag}`;
     },
     place: "ranked",
     every: 2000,
@@ -275,7 +322,7 @@ module.exports = function activate(ctx) {
       return v;
     }),
     parts: (v) => [
-      { id: "schedule", title: { en: "Schedule & Check-In", ru: "Расписание и Регистрация", de: "Zeitplan & Anmeldung" } },
+      v && v.instant ? { id: "schedule", title: { en: "Play", ru: "Играть", de: "Spielen" }, badge: v.instant.second ? 1 : 0 } : { id: "schedule", title: { en: "Schedule & Check-In", ru: "Расписание и Регистрация", de: "Zeitplan & Anmeldung" } },
       { id: "bracket", title: { en: "32-Team Bracket", ru: "Сетка (32 команды)", de: "32-Team-Bracket" }, badge: v && v.bracket && v.bracket.status === "active" ? "LIVE" : 0 },
       { id: "titles", title: { en: "Titles, Collabs & History", ru: "Титулы, Коллабы и История", de: "Titel & Verlauf" }, badge: v && v.pendingCollab ? 1 : 0 },
     ],
@@ -306,10 +353,12 @@ module.exports = function activate(ctx) {
               nodes: [
                 ui.empty(
                   "trophy",
-                  reg
+                  v.instant
+                    ? tr({ en: "Pick a mode under Play", ru: "Выбери режим во вкладке «Играть»", de: "Wähle unter «Spielen» einen Modus" })
+                    : reg
                     ? tr({ en: `Registered for ${reg.clock} (${cdText})`, ru: `Регистрация на ${reg.clock} (${cdText})`, de: `Angemeldet für ${reg.clock} (${cdText})` })
                     : tr({ en: "No active bracket yet", ru: "Сетка пока не запущена", de: "Kein aktives Bracket" }),
-                  tr({ en: "Register on Schedule & Check-In — the 32-team bracket locks strictly at XX:00!", ru: "Зарегистрируйся на вкладке «Расписание» — сетка на 32 команды стартует ровно в XX:00!", de: "Melde dich im Zeitplan an – das 32-Team-Bracket startet genau um XX:00!" })
+                  v.instant ? "" : tr({ en: "Register on Schedule & Check-In — the 32-team bracket locks strictly at XX:00!", ru: "Зарегистрируйся на вкладке «Расписание» — сетка на 32 команды стартует ровно в XX:00!", de: "Melde dich im Zeitplan an – das 32-Team-Bracket startet genau um XX:00!" })
                 ),
               ],
             },
@@ -377,7 +426,8 @@ module.exports = function activate(ctx) {
                   [tr({ en: "Your Squad", ru: "Твой состав", de: "Dein Team" }), starLine(myTeam)],
                   oppTeam ? [tr({ en: "Opponents", ru: "Соперники", de: "Gegner" }), starLine(oppTeam)] : null,
                   [tr({ en: "Tourney MMR Shift", ru: "Сдвиг Tourney MMR", de: "Turnier-MMR" }), `${(b.mmrDeltaTotal || 0) >= 0 ? "+" : ""}${b.mmrDeltaTotal || 0}`, (b.mmrDeltaTotal || 0) >= 0 ? "good" : "bad"],
-                ]),
+                  ...paidRows(b.paid),
+                ].filter(Boolean)),
                 um
                   ? ui.buttons(
                       ui.button("ig-rt/play-rl", tr({ en: "Play in RL", ru: "Играть в RL", de: "In Rocket League spielen" }), () => igAct(page, "play", { how: "rl" }, { en: "Launching match in Rocket League!", ru: "Запуск матча в Rocket League!", de: "Match startet!" }), "play"),
@@ -398,7 +448,7 @@ module.exports = function activate(ctx) {
         const tp = v.titleProgress;
         return {
           left: {
-            title: tr({ en: `Season S${v.seasonNum} Colored Titles`, ru: `Цветные титулы сезона S${v.seasonNum}`, de: `Saison S${v.seasonNum} Titel` }),
+            title: tr({ en: `Season S${v.seasonNo} Colored Titles`, ru: `Цветные титулы сезона S${v.seasonNo}`, de: `Saison S${v.seasonNo} Titel` }),
             nodes: [
               ui.panel(
                 tr({ en: "Title Color Mechanics (1 Win vs 3 Wins)", ru: "Механика окрашенных титулов (1 vs 3 победы)", de: "Farbige Titel (1 vs 3 Siege)" }),
@@ -416,7 +466,7 @@ module.exports = function activate(ctx) {
                 tr({ en: "Earned Tournament Titles", ru: "Полученные титулы турниров", de: "Gewonnene Titel" }),
                 ...(v.earnedTitles.length
                   ? v.earnedTitles.slice(0, 6).map((et) => h("div", null, igTitleChip(et.text, et.look)))
-                  : [ui.line(tr({ en: "Win your first Ranked Tournament to unlock your S" + v.seasonNum + " title in Garage → Title!", ru: "Выиграй первый Ранкед-турнир, чтобы открыть титул S" + v.seasonNum + " в Гараже → Титулы!", de: "Gewinne dein erstes Turnier für deinen S" + v.seasonNum + "-Titel!" }), "dim")])
+                  : [ui.line(tr({ en: "Win your first Ranked Tournament to unlock your S" + v.seasonNo + " title in Garage → Title!", ru: "Выиграй первый Ранкед-турнир, чтобы открыть титул S" + v.seasonNo + " в Гараже → Титулы!", de: "Gewinne dein erstes Turnier für deinen S" + v.seasonNo + "-Titel!" }), "dim")])
               ),
             ],
           },
@@ -436,11 +486,11 @@ module.exports = function activate(ctx) {
               ui.panel(
                 tr({ en: "SSL Dominance & Recent Runs", ru: "Доминация в SSL и История", de: "SSL-Dominanz & Verlauf" }),
                 ui.kv([
-                  [tr({ en: "Dominant SSL Wins (S" + v.seasonNum + ")", ru: "Доминантные SSL победы (S" + v.seasonNum + ")", de: "Dominante SSL-Siege" }), `${v.sslDominantWins} / 2`, v.sslDominantWins >= 2 ? "good" : ""],
+                  [tr({ en: "Dominant SSL Wins (S" + v.seasonNo + ")", ru: "Доминантные SSL победы (S" + v.seasonNo + ")", de: "Dominante SSL-Siege" }), `${v.sslDominantWins} / 2`, v.sslDominantWins >= 2 ? "good" : ""],
                   [tr({ en: "Career Tourney Titles", ru: "Титулов за карьеру", de: "Turnier-Titel" }), String(v.tournTitlesCount || 0)],
                 ]),
                 ...(v.history.length
-                  ? v.history.slice(0, 6).map((hRow, i) => ui.row({ key: `ig-rt/h/${i}`, title: `S${hRow.season} · ${String(hRow.modeId).toUpperCase().replace("_", " ")} · ${hRow.placementShort || hRow.finish}${hRow.forfeited ? ` (${tr({ en: "Forfeit", ru: "Тех. луз", de: "Aufgabe" })})` : ""}`, sub: `${hRow.rankLabel} · ${hRow.date || ""}`, side: `${hRow.mmrDelta >= 0 ? "+" : ""}${hRow.mmrDelta} MMR` }))
+                  ? v.history.slice(0, 6).map((hRow, i) => ui.row({ key: `ig-rt/h/${i}`, title: `S${hRow.no} · ${String(hRow.modeId).toUpperCase().replace("_", " ")} · ${hRow.placementShort || hRow.finish}${hRow.forfeited ? ` (${tr({ en: "Forfeit", ru: "Тех. луз", de: "Aufgabe" })})` : ""}`, sub: `${hRow.rankLabel} · ${hRow.date || ""}`, side: `${hRow.mmrDelta >= 0 ? "+" : ""}${hRow.mmrDelta} MMR` }))
                   : [ui.line(tr({ en: "No completed tournaments yet.", ru: "Завершённых турниров пока нет.", de: "Noch keine Turniere beendet." }), "dim")])
               ),
             ],
@@ -461,7 +511,7 @@ module.exports = function activate(ctx) {
             ],
           },
           right: {
-            title: tr({ en: "Recent S" + v.seasonNum + " AI Tournament Winners", ru: "Недавние победители турниров S" + v.seasonNum, de: "Aktuelle Turniersieger S" + v.seasonNum }),
+            title: tr({ en: "Recent S" + v.seasonNo + " AI Tournament Winners", ru: "Недавние победители турниров S" + v.seasonNo, de: "Aktuelle Turniersieger S" + v.seasonNo }),
             nodes: [
               ui.panel(
                 tr({ en: "Scout Standout SSL/GC Grinders", ru: "Скаутинг звёзд турниров", de: "Top-Turnierspieler scouten" }),
@@ -492,8 +542,23 @@ module.exports = function activate(ctx) {
 
       return {
         left: {
-          title: tr({ en: "Current & Next 2 Tournaments", ru: "Текущий и 2 следующих турнира", de: "Aktuelles & nächste 2 Turniere" }),
-          nodes: [
+          title: v.instant ? tr({ en: "Start a tournament", ru: "Начать турнир", de: "Turnier starten" }) : tr({ en: "Current & Next 2 Tournaments", ru: "Текущий и 2 следующих турнира", de: "Aktuelles & nächste 2 Turniere" }),
+          nodes: v.instant ? [
+            ui.panel(null, ui.line(nowSub(v), v.instant.second ? "g-up" : ""), v.partyMates.length ? ui.line(tr({ en: `With ${v.partyMates.map((m) => m.name).join(", ")}`, ru: `Вместе с ${v.partyMates.map((m) => m.name).join(", ")}`, de: `Mit ${v.partyMates.map((m) => m.name).join(", ")}` }), "dim") : null, v.instant.against.length ? ui.line(againstText(v), "g-up") : null),
+            v.instant.guest ? ui.row({ key: "ig-rt/rival", on: v.instant.rival, art: ui.icon ? ui.icon("users", 28) : null, ...rivalText(v), run: () => igAct(page, "rival", { on: !v.instant.rival }, RIVAL) }) : null,
+            b && b.status === "active" && !b.userEliminated
+              ? ui.row({ key: "ig-rt/open-live", first: true, on: true, title: tr({ en: "Your bracket", ru: "Твоя сетка", de: "Dein Turnierbaum" }), sub: tr(v.roundsMeta[b.round]?.label || "Live"), side: "LIVE", run: () => page.go("bracket") })
+              : h("div", { class: "g-cards g-rows" }, NOW.map((m, i) => ui.row({
+                  key: `ig-rt/now/${m.id}`, i, first: i === 0, art: ui.icon ? ui.icon("trophy", 28) : null, title: tr(m.title),
+                  sub: ownName(v, m.id) ? tr({ en: `Your team: ${v.instant.teamName || "a name from the game"}`, ru: `Ваша команда: ${v.instant.teamName || "имя от игры"}`, de: `Euer Team: ${v.instant.teamName || "Name vom Spiel"}` }) : tooBig(v, m.id) ? tr({ en: `Your party has ${v.partyMates.length + 1} players`, ru: `В пати ${v.partyMates.length + 1} игрока`, de: `Eure Party hat ${v.partyMates.length + 1} Spieler` }) : tr({ en: "First rounds one match, from the semi-final on best of three", ru: "Первые раунды — одна игра, с полуфинала до двух побед", de: "Erste Runden ein Match, ab dem Halbfinale Best of 3" }),
+                  off: !!nowWhy(v) || tooBig(v, m.id),
+                  run: async () => {
+                    await igAct(page, "startNow", { modeId: m.id }, STARTED);
+                    openOnBracket = true;
+                    page.go("bracket");
+                  },
+                }))),
+          ].filter(Boolean) : [
             ui.panel(
               `${shownClock} · ${shownLabel} · ${tr({ en: "Starts in", ru: "Старт через", de: "Start in" })} ${cdText}`,
               ui.big([
@@ -568,7 +633,7 @@ module.exports = function activate(ctx) {
           title: tr({ en: "Independent Tournament Rank", ru: "Отдельный ранг турниров", de: "Eigener Turnier-Rang" }),
           nodes: [
             ui.panel(
-              `${tr({ en: "Season", ru: "Сезон", de: "Saison" })} S${v.seasonNum} · ${v.tournRank.label}`,
+              `${tr({ en: "Season", ru: "Сезон", de: "Saison" })} S${v.seasonNo} · ${v.tournRank.label}`,
               h("div", { style: "display:flex;align-items:center;gap:14px;margin-bottom:8px" }, rkEmb(v.tournRank.i, 64), h("div", null, h("b", { style: "font-size:22px;display:block" }, `${v.tournMmr.toLocaleString("en-US")} MMR`), h("small", { style: "opacity:.72;font-size:16px" }, `${tr({ en: "Peak", ru: "Пик", de: "Bestwert" })}: ${v.tournPeakMmr.toLocaleString("en-US")} · ${v.tournWins}W-${Math.max(0, v.tournGames - v.tournWins)}L`))),
               ui.kv([
                 [tr({ en: "Tournament Rank", ru: "Ранг в турнирах", de: "Turnier-Rang" }), `${v.tournRank.short} (${v.tournMmr} MMR)`, "good"],
@@ -610,9 +675,10 @@ module.exports = function activate(ctx) {
     const tier = cached ? cached.tournRank.i : (sn?.tier ?? -1);
     const rankShort = cached ? cached.tournRank.short : (sn?.rankShort || "—");
     const tMmr = cached ? cached.tournMmr : (sn?.tournMmr || 0);
-    const seasonNum = cached ? cached.seasonNum : (sn?.seasonNum || 24);
+    const seasonNum = cached ? cached.seasonNo : (sn?.seasonNo || 24);
     const isLive = cached ? !!(cached.bracket && cached.bracket.status === "active" && !cached.bracket.userEliminated) : !!sn?.liveBracket;
     const isReg = cached ? !!cached.registration : !!sn?.registered;
+    const now = cached ? !!cached.instant : !!sn?.instant;
     const nextClock = cached ? (cached.registration?.clock || cached.schedule.current.clock) : (sn?.regClock || sn?.nextClock || "XX:00");
     const nextLabel = cached
       ? tr(cached.registration ? (cached.schedule.current.slotId === cached.registration.slotId ? cached.schedule.current.label : { en: cached.registration.modeId.replace("_", " ").toUpperCase() }) : cached.schedule.current.label)
@@ -644,7 +710,7 @@ module.exports = function activate(ctx) {
       lines: [
         isLive
           ? tr({ en: `LIVE BRACKET · ${liveLabel}`, ru: `ЖИВАЯ СЕТКА · ${liveLabel}`, de: `LIVE-BRACKET · ${liveLabel}` })
-          : h("span", null, `${nextClock} · ${nextLabel} · `, tr({ en: "in ", ru: "через ", de: "in " }), cdSpan),
+          : now ? (cached && cached.instant ? nowSub(cached) : tr({ en: "32 teams, starts at once", ru: "32 команды, старт сразу", de: "32 Teams, startet sofort" })) : h("span", null, `${nextClock} · ${nextLabel} · `, tr({ en: "in ", ru: "через ", de: "in " }), cdSpan),
         `S${seasonNum} · ${tr({ en: "Tourney Rank", ru: "Турниры", de: "Turnier" })}: ${rankShort} (${Math.round(tMmr).toLocaleString("en-US")} MMR)`,
       ],
       side: isLive
@@ -665,6 +731,7 @@ module.exports = function activate(ctx) {
     const cd = targetMs ? fmtMMSS(targetMs - liveNowMs()) : "";
     const isLive = cached ? !!(cached.bracket && cached.bracket.status === "active" && !cached.bracket.userEliminated) : !!sn?.liveBracket;
     if (isLive) return tr({ en: "Tourney LIVE", ru: "Турнир LIVE", de: "Turnier LIVE" });
+    if (cached ? cached.instant : sn?.instant) return tr({ en: "Tournaments", ru: "Турниры", de: "Turniere" });
     return cd ? `${tr({ en: "Tournaments", ru: "Турниры", de: "Turniere" })} (${cd})` : tr({ en: "Tournaments", ru: "Турниры", de: "Turniere" });
   }
 
@@ -674,7 +741,7 @@ module.exports = function activate(ctx) {
     const isLive = cached ? !!(cached.bracket && cached.bracket.status === "active" && !cached.bracket.userEliminated) : !!sn?.liveBracket;
     if (isLive) return h("span", null, tr({ en: "Tourney LIVE", ru: "Турнир LIVE", de: "Turnier LIVE" }));
     const targetMs = cached ? (cached.registration?.startsAtMs || cached.schedule.current.startsAtMs) : (sn?.regStartsAtMs || sn?.nextStartsAtMs || 0);
-    if (!targetMs) return h("span", null, tr({ en: "Tournaments", ru: "Турниры", de: "Turniere" }));
+    if (!targetMs || (cached ? cached.instant : sn?.instant)) return h("span", null, tr({ en: "Tournaments", ru: "Турниры", de: "Turniere" }));
     const cdSpan = h("span", null, fmtMMSS(targetMs - liveNowMs()));
     const iv = setInterval(() => {
       if (!alive || typeof document === "undefined" || !cdSpan.isConnected) {
@@ -814,7 +881,7 @@ module.exports = function activate(ctx) {
       if (tmr.unref) tmr.unref();
 
       const emb = typeof RLC !== "undefined" && RLC.ranked && typeof RLC.ranked.emblem === "function" ? RLC.ranked.emblem(v.tournRank.i, 42) : null;
-      const slots = [cur, ...v.schedule.upcoming];
+      const slots = v.instant ? [] : [cur, ...v.schedule.upcoming];
       const stepLabel = (i) => (v.schedule.scheduleMode === "15min" ? `+${i * 15}m` : `+${i}h`);
 
       // Ensure user's own match (including separateTeam VS Guest in match 8!) is always shown in Electron bracket preview
@@ -847,7 +914,7 @@ module.exports = function activate(ctx) {
       host.replaceChildren(
         h(
           "section",
-          { class: ["rt-banner", cur.heatseeker && "heatseeker", (reg || b) && "registered"] },
+          { class: ["rt-banner", !v.instant && cur.heatseeker && "heatseeker", (reg || b) && "registered"] },
           h(
             "div",
             { class: "rt-head" },
@@ -858,13 +925,13 @@ module.exports = function activate(ctx) {
               h(
                 "div",
                 null,
-                h("h3", { class: "rt-title" }, `${tr({ en: "Ranked Tournaments", ru: "Ранкед-турниры", de: "Ranked-Turniere" })} · S${v.seasonNum}`),
+                h("h3", { class: "rt-title" }, `${tr({ en: "Ranked Tournaments", ru: "Ранкед-турниры", de: "Ranked-Turniere" })} · S${v.seasonNo}`),
                 h("div", { class: "rt-sub" }, v.careerMode === "manager"
                   ? tr({ en: "Manager Tournament Scouting Radar · Live Hourly Schedule", ru: "Менеджерский радар турниров · Почасовое расписание", de: "Manager Turnier-Scouting" })
                   : `${tr({ en: "Tourney Rank", ru: "Ранг турниров", de: "Turnier-Rang" })}: ${v.tournRank.label} (${v.tournMmr} MMR)${v.rankedCompare ? ` · ${tr({ en: "Ranked", ru: "Ranked", de: "Ranked" })}: ${v.rankedCompare.short}` : ""}`)
               )
             ),
-            h("div", { class: "rt-actions" }, titleChip(tp.text, tp.wins >= 3 ? tp.coloredLook : tp.baseLook), progressPips(tp.wins, tp.coloredLook), cdEl)
+            h("div", { class: "rt-actions" }, titleChip(tp.text, tp.wins >= 3 ? tp.coloredLook : tp.baseLook), progressPips(tp.wins, tp.coloredLook), v.instant ? null : cdEl)
           ),
           h(
             "div",
@@ -879,7 +946,10 @@ module.exports = function activate(ctx) {
               )
             )
           ),
+          v.instant && !b ? h("p", { class: "rt-sub", style: { color: v.instant.second ? "#4fd48b" : "" } }, nowSub(v)) : null,
           bracketEl,
+          b && b.paid ? h("div", { class: "rt-paid" }, paidRows(b.paid).map(([what, much]) => h("div", null, h("span", null, what), h("b", null, much)))) : null,
+          v.instant && v.instant.against.length ? h("p", { class: "rt-sub" }, againstText(v)) : null,
           v.careerMode === "player"
             ? h(
                 "div",
@@ -908,7 +978,13 @@ module.exports = function activate(ctx) {
                     ? h("button", { type: "button", class: "rt-btn danger", "data-focus-key": "rt/dismiss", onclick: () => doAct("dismiss", {}, { en: "Bracket closed.", ru: "Сетка закрыта.", de: "Geschlossen." }) }, tr({ en: b.status === "done" ? "Close Bracket" : "Leave Bracket", ru: b.status === "done" ? "Закрыть сетку" : "Выйти из сетки", de: "Schliessen" }))
                     : reg
                       ? h("button", { type: "button", class: "rt-btn danger", "data-focus-key": "rt/unreg", onclick: () => doAct("unregister", {}, { en: "Registration cancelled — Ranked unlocked!", ru: "Регистрация отменена — Ranked открыт!", de: "Abgemeldet!" }) }, tr({ en: `Cancel ${reg.clock} Registration`, ru: `Отменить регистрацию (${reg.clock})`, de: `Abmelden (${reg.clock})` }))
-                      : [
+                      : v.instant && v.instant.guest
+                        ? h("button", { type: "button", class: "rt-btn", "data-focus-key": "rt/rival", title: rivalText(v).sub, onclick: () => doAct("rival", { on: !v.instant.rival }, RIVAL) }, rivalText(v).title)
+                      : v.instant
+                        ? NOW.map((m) => h("button", { type: "button", class: "rt-btn gold", "data-focus-key": `rt/now/${m.id}`, disabled: !!nowWhy(v) || tooBig(v, m.id) || null, onclick: async () => {
+                            await doAct("startNow", { modeId: m.id }, STARTED);
+                          } }, tr(m.title)))
+                        : [
                           h("button", { type: "button", class: "rt-btn gold", "data-focus-key": "rt/reg", onclick: () => doAct("register", { separateTeam: false }, { en: `Registered for ${cur.clock} Tournament! Ranked locked until start.`, ru: `Ты зарегистрирован на ${cur.clock}! Ranked заблокирован до старта.`, de: "Angemeldet!" }) }, tr({ en: `Register for ${cur.clock} (${tr(cur.label)})`, ru: `Регистрация на ${cur.clock} (${tr(cur.label)})`, de: `Anmelden für ${cur.clock}` })),
                           v.schedule && v.schedule.clock && v.schedule.clock.isGuest
                             ? h("button", { type: "button", class: "rt-btn", "data-focus-key": "rt/reg-vs", onclick: () => doAct("register", { separateTeam: true }, { en: `Registered Separate Team (VS Friends) for ${cur.clock}!`, ru: `Регистрация отдельной командой (против друзей) на ${cur.clock}!`, de: `Als eigenes Team für ${cur.clock} angemeldet!` }) }, tr({ en: "Register Separate Team (VS Friends)", ru: "Отдельной командой (VS друзья)", de: "Eigenes Team (VS Freunde)" }))

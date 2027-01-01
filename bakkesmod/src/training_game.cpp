@@ -55,6 +55,7 @@ void RLCareerCore::trainingLoad() {
 		if (now - fpLastTouch_.load() < kTouchGapMs) return;
 		fpLastTouch_ = now;
 		fpTouches_++;
+		mechHit_ = true;
 	});
 }
 
@@ -122,7 +123,7 @@ void RLCareerCore::handleTrainingToast(const Json& c) {
 }
 
 void RLCareerCore::drawTrainingCanvas(CanvasWrapper canvas) {
-	if (where_ != Where::Freeplay || showroom_) return;
+	if (where_ != Where::Freeplay || showroom_ || mechOn_) return;
 	TrainingHud t;
 	{
 		Lock lk(mx_);
@@ -149,7 +150,7 @@ void RLCareerCore::drawTrainingCanvas(CanvasWrapper canvas) {
 	const float px = x + 18.f * s;
 	color(canvas, 229, 180, 83, 235);
 	canvas.SetPosition(Vector2F{px, y + 12.f * s});
-	canvas.DrawString(t.de ? "TRAINING  ·  FREEPLAY" : "TRAINING  ·  FREE PLAY", 0.95f * s, 0.95f * s, true);
+	canvas.DrawString(t.de ? "TRAINING  -  FREEPLAY" : "TRAINING  -  FREE PLAY", 0.95f * s, 0.95f * s, true);
 	if (t.full) {
 		color(canvas, 255, 255, 255, 225);
 		canvas.SetPosition(Vector2F{px, y + 38.f * s});

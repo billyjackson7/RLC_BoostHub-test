@@ -6,6 +6,7 @@ const { guardSaves } = require("./saves");
 const { guardWalkovers } = require("./walkover");
 const { guardSeasonTurn } = require("./season-turn");
 const { guardFormats } = require("./own-formats");
+const { guardPseudoClubs } = require("./pseudo-clubs");
 
 /**
  * Everything the core knows about the game's main process lives here, and only here.
@@ -157,6 +158,7 @@ class GameAdapter {
     if (this.scopes.league && !guardWalkovers(k, (name) => this.scopeGet("league", name), this.log)) this.log.debug("the game's match simulation was not found: a team without players may stop a day");
     if (this.scopes.league && !guardSeasonTurn(k, (name) => this.scopeGet("league", name), this.log)) this.log.debug("the game's step into the next season was not found");
     if (this.scopes.league && !guardFormats(k, this.log)) this.log.debug("the game's event day was not found: an event with a format of its own needs the plugin event-formats");
+    if (this.scopes.league && !guardPseudoClubs(k, this.log)) this.log.debug("the game's club posts were not found: a free agent's own side may post like a club");
     this.saves = guardSaves(k, (name) => this.scopeGet("main", name), this.log);
     if (!this.sponsorsForPlayers()) this.log.debug("the game's sponsor call was not found: a player may not be able to accept offers");
   }

@@ -11,22 +11,35 @@
  * After a fix we look again a moment later: a DLL that was copied and is gone (or empty) then means the antivirus
  * took it. Links open in the browser; nothing is downloaded by BoostHub.
  *
- * ctx.data: { done: { at, version } | undefined, placed: { hub, own } } (placed: when a fix put that DLL in place)
+ * On a new install the wizard also asks about everything BoostHub could put on the PC (boot/first-setup.js): "choose" keeps
+ * the answer and does what belongs to it, "skipRest" leaves the open ones for later. Nothing of it happens before.
+ *
+ * ctx.data: { done: { at, version } | undefined, placed: { hub, own } } (placed: when a fix put that DLL in place);
+ * extras: { <id>: when }: the things that are off until somebody wants them, and were asked about (extras.js)
  */
 
 const path = require("path");
 const probe = require("./probe");
 const checks = require("./checks");
 const replays = require("./replay-commands");
+const first = require("../../boot/first-setup");
+const EX = require("./extras");
 
 const L = (de, en) => ({ de, en });
 
 /**
  * @param {any} ctx
  * @param {any} [env] probe.defaultEnv() unless a test gives its own
+ * @param {{ desktop?: ((why: string) => any) | null }} [o]
  */
-function start(ctx, env) {
+function start(ctx, env, o = {}) {
   env = env || probe.defaultEnv();
+  const dataDir = first.dirOf(ctx);
+  const asked = () => (dataDir ? first.read(dataDir) : null);
+  /** the bots on their way into this install's folder (bots-copy.js) */
+  const bots = dataDir && asked() ? require("./bots-copy").create({ userData: path.dirname(dataDir), log: ctx.log, onDone: (r) => (first.did(dataDir, "bots", r.ok ? { mb: r.mb } : { error: r.why }), ctx.ui.push("progress", {})) }) : null;
+  // a copy that was cut off goes on by itself: the player said yes to it
+  if (bots && bots.pending() && first.answerOf(dataDir, "bots") === "yes") bots.start();
   const hub = probe.hubApi(ctx);
   const data = () => {
     const d = ctx.data.load();
@@ -38,6 +51,9 @@ function start(ctx, env) {
   /** facts + what they mean; payload from the window: { plugins, restartNeeded, refresh } */
   async function look(p = {}) {
     const facts = await probe.collect(ctx, env, { refresh: !!p.refresh, plugins: p.plugins || null, restartNeeded: !!p.restartNeeded, updates: p.updates || null, placed: data().placed });
+    facts.first = asked();
+    facts.voices = p.voices || null;
+    facts.copying = bots ? bots.status() : null;
     if (facts.saves) facts.saves.broken = ctx.game.unreadableSaves ? ctx.game.unreadableSaves() : [];
     return { facts: publicFacts(facts), ...checks.view(facts) };
   }
@@ -78,6 +94,8 @@ function start(ctx, env) {
     const svc = ctx.services.get("bm-plugin");
     if (!svc || typeof svc.installNow !== "function") return { ok: false, why: L("Das Plugin \"Auto-Presets\" läuft nicht.", "The \"Auto-Presets\" plugin is not running.") };
     if ((await probe.running(hub, "RocketLeague.exe")) === true) return { ok: false, why: L("Rocket League läuft: schliesse es zuerst.", "Rocket League is running: close it first.") };
+    // whoever presses "install" has said yes
+    if (dataDir && first.waits(dataDir, "bm")) first.answer(dataDir, "bm", "yes");
     const before = svc.state();
     const after = await svc.installNow();
     const ok = !!(after && after.dll && after.line && after.same);
@@ -93,6 +111,8 @@ function start(ctx, env) {
   // the hub's commands that save a match's replay (replay-commands.js): before every match, for at the start the hub
   // does not know BakkesMod's folder yet
   const allowReplays = () => {
+    const bm = dataDir ? first.answerOf(dataDir, "bm") : undefined;
+    if (bm !== undefined && bm !== "yes") return; // nothing of ours in BakkesMod, as the player wanted
     try {
       const machine = hub.get("machine");
       const added = replays.allow(machine && machine.bmDir);
@@ -103,7 +123,65 @@ function start(ctx, env) {
   };
   ctx.events.on("game:match-starting", allowReplays);
 
-  ctx.actions.register("status", () => ({ done: !!data().done }));
+  ctx.actions.register("status", () => {
+    const j = asked();
+    const open = j ? Object.keys(j.answers).filter((k) => j.answers[k] === null || j.answers[k] === "later") : [];
+    return { done: !!data().done, ...(j ? { first: true, open } : {}) };
+  });
+  /**
+   * The player's answer to one of the questions of a new install: { key, value: "yes" | "no" | "later" }. The settings that
+   * go with it are the window's part (ui.js); here is what has to be done on the PC.
+   */
+  ctx.actions.register("choose", async (p) => {
+    const key = String((p && p.key) || "");
+    const value = String((p && p.value) || "");
+    if (!dataDir || !first.answer(dataDir, key, value)) return { ok: false, why: L("Das liess sich nicht speichern.", "This could not be saved.") };
+    ctx.log.info(`setup: ${key} = ${value}`);
+    if (value === "later") return { ok: true };
+    if (key === "saves") return { ok: true, restart: value === "yes" };
+    if (key === "bots" && value === "yes") {
+      const j = asked();
+      return bots && bots.start(path.join(j.from, "rlbot")) ? { ok: true } : { ok: false, why: L("Die Bots von RL Career Hub sind nicht mehr da.", "The bots of RL Career Hub are not there any more.") };
+    }
+    if (key === "bm" && value === "yes") {
+      const r = await fixOwn();
+      // the menu can come into Rocket League from the next start on
+      return { ...r, ok: true, restart: true, why: null };
+    }
+    if (key === "desktop" && o.desktop) await o.desktop("setup");
+    return { ok: true };
+  });
+  /** "skip" in the wizard: what is not answered stays open, and nothing of it happens */
+  ctx.actions.register("skipRest", () => {
+    const j = asked();
+    if (j) for (const k of Object.keys(j.answers)) if (j.answers[k] === null) first.answer(dataDir, k, "later");
+    return true;
+  });
+  // hubs that are started for a test are asked nothing (as with the menu's design)
+  const testing = () => process.env.BOOSTHUB_ASK_EXTRAS !== "1" && !!(process.env.BOOSTHUB_TWIN || process.env.BOOSTHUB_INGAME);
+  /** the list (extras.js) and which of it nobody was asked about yet; only once the setup itself is through */
+  ctx.actions.register("extras", () => ({ list: EX.EXTRAS, ask: data().done && !testing() ? EX.open(data().extras, asked()) : [] }), { duringMatch: true });
+  ctx.actions.register("extrasAsked", (p) => {
+    const d = data();
+    d.extras = d.extras && typeof d.extras === "object" ? d.extras : {};
+    for (const x of EX.EXTRAS) if (((p && p.ids) || []).includes(x.id)) d.extras[x.id] = new Date().toISOString();
+    ctx.data.saveNow();
+    return true;
+  }, { duringMatch: true });
+  ctx.actions.register("extrasOpen", () => {
+    ctx.ui.push("extras", {});
+    return null;
+  });
+  /** what is still open, said at three starts and then no more */
+  ctx.actions.register("reminder", () => {
+    const j = asked();
+    const d = data();
+    const open = j && d.done ? Object.keys(j.answers).filter((k) => j.answers[k] === "later") : [];
+    if (!open.length || (d.reminded || 0) >= 3) return { open: [] };
+    d.reminded = (d.reminded || 0) + 1;
+    ctx.data.save();
+    return { open };
+  });
   /**
    * Rocket League newer than BakkesMod: after a Rocket League update BakkesMod needs its own, and until then it asks
    * "inject anyway?" or stays out of the game, and every match in the hub fails without a clear reason (2026-12-18,
@@ -133,7 +211,7 @@ function start(ctx, env) {
     const id = p && p.id;
     let result;
     try {
-      result = id === "hub-bm" ? await fixHub() : id === "own-bm" ? await fixOwn() : { ok: false, why: L("Unbekannte Reparatur.", "Unknown fix.") };
+      result = id === "hub-bm" ? await fixHub() : id === "own-bm" ? await fixOwn() : id === "bots" && bots ? { ok: bots.start(path.join(String((asked() || {}).from || ""), "rlbot")), why: L("Die Bots von RL Career Hub sind nicht mehr da.", "The bots of RL Career Hub are not there any more.") } : { ok: false, why: L("Unbekannte Reparatur.", "Unknown fix.") };
     } catch (e) {
       ctx.log.warn(`fix ${id} failed:`, e);
       const msg = String((e && e.message) || e);
@@ -205,9 +283,11 @@ function desktop(ctx, io) {
   let busy = Promise.resolve();
   const apply = (why) => {
     busy = busy.then(async () => {
+      // a new install: until the setup asked, the old icon stays as it is ("keep")
+      const waits = first.waits(first.dirOf(ctx), "desktop");
       const on = ctx.settings.get("desktopHub") !== false;
       try {
-        const out = await io.run(script, { BH_ROOT: io.root, BH_HUBDIR: io.hubDir || "", BH_MODE: on ? "on" : "off" });
+        const out = await io.run(script, { BH_ROOT: io.root, BH_HUBDIR: io.hubDir || "", BH_MODE: waits ? "keep" : on ? "on" : "off" });
         const changed = String(out || "")
           .split(/\r?\n/)
           .filter((l) => l.startsWith("CHANGED="))
@@ -313,10 +393,10 @@ function realUninstall() {
 }
 
 module.exports = function activate(ctx) {
-  start(ctx);
-  uninstall(ctx, realUninstall());
   // a moment after the start, so the menu is not held up
   const apply = desktop(ctx, realDesktop());
+  start(ctx, undefined, { desktop: apply });
+  uninstall(ctx, realUninstall());
   if (apply) setTimeout(() => apply("start"), 4000).unref();
 };
 module.exports.desktop = desktop;

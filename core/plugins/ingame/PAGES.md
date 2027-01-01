@@ -25,10 +25,16 @@ broadcast/home.css too: test/menu-designs.test.js says so. Look at a new page on
 
 ## The look
 
-- 1920 x 1080 always (the window scales itself). Free middle: roughly x 745-1247. Car and platform stand there.
+- 1920 x 1080 always (the window scales itself). Free middle: roughly x 745-1247. The car stands there, on the arena's own ground.
 - `left` is 672 wide, `right` 600, both from y 289 (302 with parts). A bar at the bottom sits at y 924-1030.
 - `wide: true`: left 1100, right 600 (brackets, tables, line-ups). `full`: the whole width, for the rare page that needs it.
 - Columns must not run off the picture: put long content in `ig.scroll(id, ...)`. The page itself never scrolls.
+- **Nothing scrolls that need not.** ui/room.js gives a column the room down to the bar. A little too high: it is set tighter,
+  in two steps (css/room.css: less air, never smaller text). Only a long list scrolls, and then it ends with a whole row and
+  the next one fades. So no `max-height` for a list in a page's own css. A block of your own with a lot of air gets its two
+  tighter steps in css/room.css (`.g-t1`, `.g-t2`).
+- `node scripts/menu-check.js` opens every page in four careers, both designs and three sizes, and says what scrolls, is cut or
+  ends in "...". `--only <page>` while you build, `--shots` for the pictures. Run all of it before a release.
 - Colours only through the variables in css/look.css: `--glass --glass-2 --edge --edge-2 --text --dim --faint --coral
   --cyan --green --amber --cta`. Coral = selected or the main button. Orange = the opponent. Amber = stars, medals,
   money. Blue bars = progress. No other accent colours, no gradients of your own behind text, no solid dark boxes.
@@ -64,6 +70,10 @@ ig.own("stats.me", {
 `page.open(x)` shows a page inside the page (`page.sub === x` in view; Back returns), `page.go(part)`,
 `page.do(fn, okText)` runs an action, says what went wrong and loads again, `page.draw()`.
 
+A page inside the page that is about one player, club, event or match gets the button "Wiki" beside Back by itself when its
+`kind` says so (`{ kind: "player", pid }`, `"team"`, `"event"`); any other names it: `wiki: { team: 4 }` on the page or in what
+`view` gives back (`player`, `team`, `event`, `match`). In a panel: `ig.wiki({ player: id })`, a button like the others.
+
 What the hub shows in a window of its own (backups, My world, the ranked party) is a page over whatever is there:
 `ig.own("over.name", { over: true, ... })`, opened with `page.show()`; Back returns to where it was opened. Its hub
 window hands over when `RLC.ingame.<opener>` is there (see world-plus/ui.js). Forms are lists of values:
@@ -92,7 +102,7 @@ press shot car career`. Read those three files first, they are short.
 
 A menu has one place in the arena for its list and all its pages (`PLACE` in ui/home.js); `place:` counts only for pages
 outside of those menus and in Play. Selecting something never moves the scene. The car never slides: another place comes
-after a blink, `ig.car("go")` lets it drive off and in at the next shot, `{ in: true }` lets it drive in.
+after a blink (a page with `ownPlace: true` has a place of its own all the same: an explosion needs a goal in the picture), `ig.car("go")` lets it drive off and in at the next shot, `{ in: true }` lets it drive in.
 
 ## Data of another plugin
 
@@ -110,3 +120,12 @@ The hub may get a page this menu already has a place for (the season calendar: i
 Season page). Then the hub's tab gets no page here at all: put it in `INSTEAD` (ui/frame.js) with the page and the part
 it belongs to. It is never listed, its badge counts for that page, and whatever opens it (a mail, a card,
 `ig.openPage`, `ctx.ui.select`) lands on that part. The hub's own window keeps its page.
+(A page that wants to decide itself what such a link means has `page.enter(part)`: the training opens an area for a player,
+a part for a manager.)
+
+## The lists
+
+`waysToPlay` in ui/home.js is the only place that says what stands in Play and in which order: four at most, above the bar,
+nothing scrolls. A page or an entry a plugin wants there stands in Competitions (`ig.homeOf` in ui/frame.js). `cutList` says
+what a list shows and what waits behind "More", for both of them. test/menu-lists.test.js goes through every list with four
+real careers.

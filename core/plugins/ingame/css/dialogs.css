@@ -9,6 +9,8 @@
 :host-context(html.rlc-ingame) .rlc-ov-title { font-size: 36px; font-weight: 450; font-stretch: 86%; line-height: 1.1; text-transform: uppercase; letter-spacing: .01em; }
 :host-context(html.rlc-ingame) .rlc-ov-text { font-size: 20px; line-height: 1.45; color: #d3dce7 !important; }
 :host-context(html.rlc-ingame) .rlc-ov-x { width: 40px; height: 40px; border-radius: 8px; border: 1.5px solid var(--edge-2) !important; background: var(--glass-2) !important; color: var(--dim); }
+/* over the whole page: the X beside the title. It stood below the bar at the top, which such a page covers, and so behind its content */
+:host-context(html.rlc-ingame) .rlc-ov.full:has(.rlc-ov-head) .rlc-ov-x { top: 30px; right: 32px; z-index: 5; }
 :host-context(html.rlc-ingame) .rlc-ov-body { padding: 16px 32px; font-size: 19px; }
 :host-context(html.rlc-ingame) .rlc-ov-opts { gap: 9px; padding: 20px 32px 32px; }
 :host-context(html.rlc-ingame) .rlc-ov-opt { min-height: 66px; padding: 11px 22px; border-radius: 9px; border: 1.5px solid var(--edge-2) !important; background: var(--glass-2) !important; transition: transform .2s cubic-bezier(.16, .9, .24, 1), border-color .15s, box-shadow .15s; }

@@ -8,7 +8,8 @@
  *  - head: Player Career · Training Center;
  *  - Weekly progress (the game's drill week, the club drill, today's XP against the daily limit) and the coach's
  *    recommendation (the user's own coach from player-staff, else the club coach; worked out from real results);
- *  - four areas with the game's own drill pictures: Mechanics (aerial rings, dribbling, parkour, free play),
+ *  - four areas with the game's own drill pictures: Mechanics (half flip and speed flip, the lessons of the plugin
+ *    mechanics; aerial rings, dribbling, parkour, free play),
  *    Shooting (shooting, Heatseeker), Defense (saving), Teamplay (the kickoff strats); "Start training" opens the
  *    area with the game's own buttons (begin through its map choice, simulate, buy) and ours (free play, Heatseeker);
  *  - on the right: the weekly goals, personal records, recent results.
@@ -44,6 +45,7 @@ module.exports = function activate(ctx) {
     where: L("Zählt nicht: du bist in Rocket League nicht im Freeplay.", "Not counting: you are not in free play in Rocket League."),
     match: L("Pause: erst das Match fertig spielen.", "Paused: finish the match first."),
     drill: L("Pause: ein Drill läuft.", "Paused: a drill is running."),
+    lesson: L("Pause: eine Lektion läuft, sie zählt für sich.", "Paused: a lesson is running, it counts by itself."),
     heat: L("Pause: ein Heatseeker-Match läuft.", "Paused: a Heatseeker match is running."),
     editor: L("Pause: der Auto-Editor ist offen.", "Paused: the car editor is open."),
     old: L("Das BakkesMod-Plugin ist veraltet: schliesse Rocket League einmal.", "The BakkesMod plugin is out of date: close Rocket League once."),
@@ -96,6 +98,13 @@ module.exports = function activate(ctx) {
     }
   };
   const highestOpen = (s) => ["hard", "medium", "easy"].find((l) => s.heat[l] && s.heat[l].open) || "easy";
+  /** the mechanics lessons (plugin mechanics), or null while they are off */
+  const teach = () => (typeof RLC !== "undefined" && RLC.mechanics && RLC.mechanics.on() ? RLC.mechanics : null);
+  const lessonName = (id) => {
+    const m = teach();
+    const l = m && m.lessons.find((x) => x.id === id);
+    return l ? `${t(m.move(l.move).title)} · ${t(l.title)}` : "";
+  };
   const pickedLevel = (s) => (level && s.heat[level] && s.heat[level].open ? level : highestOpen(s));
   const drillOf = (tr, kind) => ((tr && tr.drills) || []).find((d) => d.kind === kind) || null;
   const mapOf = (tr, id) => ((tr && tr.maps) || []).find((m) => m.id === id) || null;
@@ -125,6 +134,7 @@ module.exports = function activate(ctx) {
     for (const e of s.recent || []) if (e.kind === "drill" && !last[e.drill]) last[e.drill] = e;
     const owned = ((tr && tr.drills) || []).filter((d) => d.owned && !d.closed);
     const gain = (d) => (d && d.growth && d.growth.xp && d.growth.xp.gain) || null;
+    if (s.rest) return { quote: L("Heute ist Ruhetag.", "Today is a rest day."), why: REST, area: null, badge: null };
     if (s.club && !s.club.done && owned.length) {
       const d = owned[owned.length - 1];
       return { quote: L("Spiel diese Woche deinen Club-Drill.", "Play your club drill this week."), why: L("Der erste Drill der Woche bringt Form und das Vertrauen des Trainers. Weitere Drills zählen danach als eigenes Training.", "The first drill of the week brings form and the coach's trust. More drills count as your own training after it."), area: AREA_OF[d.kind] || "mechanics", badge: gain(d) ? { k: t(L("Bis zu", "Up to")), v: `+${gain(d)} XP` } : null };
@@ -132,6 +142,12 @@ module.exports = function activate(ctx) {
     const weak = owned.map((d) => ({ d, e: last[d.kind] })).filter((x) => x.e && "DF".includes(x.e.grade))[0];
     if (weak) {
       return { quote: t(L("Arbeite diese Woche an {d}.", "Work on {d} this week."), { d: weak.d.name }), why: t(L("Dein letzter Lauf dort war eine {g}. Spiel ihn noch einmal und hol dir einen Rekord.", "Your last run there was a {g}. Play it again and set a record."), { g: weak.e.grade }), area: AREA_OF[weak.d.kind] || "mechanics", badge: { k: t(L("Letzte Note", "Last grade")), v: weak.e.grade } };
+    }
+    // a lesson a day, until all of them are learned
+    const next = teach() && s.lessons && !s.lessons.today && s.xp < s.cap && s.lessons.next ? teach().lessons.find((l) => l.id === s.lessons.next) : null;
+    if (next) {
+      const move = teach().move(next.move);
+      return { quote: t(L("Üb heute den {m}.", "Practise the {m} today."), { m: t(move.title) }), why: t(L("Als Nächstes kommt: {l}. Ein paar saubere Versuche reichen.", "Next comes: {l}. A few clean runs are enough."), { l: t(next.title) }), area: "mechanics", lesson: next.id, badge: { k: t(L("Gelernt", "Learned")), v: `${move.done} / ${move.of}` } };
     }
     const fresh = owned.find((d) => !Object.values(s.records).some((r) => r.kind === d.kind));
     if (fresh) {
@@ -142,6 +158,8 @@ module.exports = function activate(ctx) {
     }
     return { quote: L("Gute Woche. Ruh dich auch mal aus.", "Good week. Rest a little too."), why: L("Dein Tageslimit ist voll. Morgen zählt Training wieder.", "Your daily limit is full. Training counts again tomorrow."), area: null, badge: null };
   }
+
+  const REST = L("Ruhetag: Training zählt nach deiner Pause wieder.", "Rest day: training counts again after your break.");
 
   const initials = (name) =>
     String(name || "")
@@ -199,7 +217,7 @@ module.exports = function activate(ctx) {
     if (first && first.difficulty) diff = `${ICON.bars}${tx("Schwierigkeit", "Difficulty")}: <b>${esc(t(DIFF[first.difficulty] || L(first.difficulty, first.difficulty)))}</b>`;
     else if (a.kickoff) diff = `${ICON.bars}${tx("Kickoff-Strats", "Kickoff strats")}`;
     else if (!owned.length && ds.length) diff = `${ICON.lock}${tx("Noch gesperrt", "Still locked")}`;
-    const extra = [a.freeplay ? tx("Freeplay", "Free play") : "", a.heat ? "Heatseeker" : ""].filter(Boolean).join(" · ");
+    const extra = [id === "mechanics" && teach() ? tx("{n} Lektionen", "{n} lessons", { n: teach().lessons.length }) : "", a.freeplay ? tx("Freeplay", "Free play") : "", a.heat ? "Heatseeker" : ""].filter(Boolean).join(" · ");
     return (
       `<div class="rtr-area" data-action="rtr-area" data-area="${id}" role="button" tabindex="0">` +
       areaPicture(tr, id, kickoffSvg) +
@@ -215,6 +233,8 @@ module.exports = function activate(ctx) {
     const goalName = (g) =>
       g.id === "freeplay"
         ? tx("{n} Minuten Freeplay", "{n} minutes of free play", { n: g.target })
+        : g.id === "lesson"
+          ? tx("{n} saubere Versuche in den Lektionen", "{n} clean runs in the lessons", { n: g.target })
         : g.id === "heat"
           ? g.target === 1
             ? tx("1 Heatseeker-Sieg", "1 Heatseeker win")
@@ -268,12 +288,16 @@ module.exports = function activate(ctx) {
           badge = e.left ? `<span class="rtr-grade gF">–</span>` : `<span class="rtr-grade g${esc(e.grade)}">${esc(e.grade)}</span>`;
           title = `Heatseeker · ${esc(t(LEVEL[e.level] || L(e.level, e.level)))}`;
           sub = e.left ? `${esc(when)} · ${tx("abgebrochen", "left early")}` : `${esc(when)} · ${e.for} : ${e.against}`;
+        } else if (e.kind === "lesson") {
+          badge = `<span class="rtr-grade fp">${ICON.target}</span>`;
+          title = esc(lessonName(e.lesson)) || tx("Lektion", "Lesson");
+          sub = `${esc(when)} · ${e.learned ? tx("gelernt", "learned") : tx("{n} saubere Versuche", "{n} clean runs", { n: e.clean })}`;
         } else {
           badge = `<span class="rtr-grade fp">FP</span>`;
           title = tx("Freeplay", "Free play");
           sub = `${esc(when)} · ${tx("{m} Min., {n} Ballkontakte", "{m} min, {n} touches", { m: e.minutes, n: e.touches })}`;
         }
-        return `<div class="rtr-list-row">${badge}<div class="rtr-grow"><b>${title}</b><small>${sub}</small></div><span class="rtr-xp">${e.xp ? `+${e.xp} XP` : ""}</span></div>`;
+        return `<div class="rtr-list-row">${badge}<div class="rtr-grow"><b>${title}</b><small>${sub}</small></div><span class="rtr-xp">${e.xp ? `+${e.xp} XP` : e.rest ? tx("Ruhetag", "Rest day") : ""}</span></div>`;
       });
     const recent =
       `<div class="rtr-card rtr-side-card"><div class="rtr-side-h">${ICON.clock}<b>${tx("Letzte Ergebnisse", "Recent Results")}</b></div>` +
@@ -366,7 +390,7 @@ module.exports = function activate(ctx) {
     const full = s.xp >= s.cap;
     const busy = !!s.launching;
     const inFp = fp.counting || fp.why === "editor";
-    const status = full ? tx("Tageslimit erreicht: morgen zählt Freeplay wieder.", "Daily limit reached: free play counts again tomorrow.") : fp.counting ? tx("Zählt gerade: {a} / 5:00 · {n} Ballkontakte", "Counting: {a} / 5:00 · {n} touches", { a: clock(fp.activeMs), n: fp.touches }) : esc(t(WHY[fp.why] || WHY.where));
+    const status = s.rest ? esc(t(REST)) : full ? tx("Tageslimit erreicht: morgen zählt Freeplay wieder.", "Daily limit reached: free play counts again tomorrow.") : fp.counting ? tx("Zählt gerade: {a} / 5:00 · {n} Ballkontakte", "Counting: {a} / 5:00 · {n} touches", { a: clock(fp.activeMs), n: fp.touches }) : esc(t(WHY[fp.why] || WHY.where));
     const dis = busy ? tx("Startet gerade …", "Starting …") : inFp ? tx("Du bist im Freeplay", "You are in free play") : !fp.on ? esc(t(WHY.off)) : "";
     return (
       `<div class="rtr-item"><div class="rtr-item-pic icon">${ICON.ball}</div>` +
@@ -406,7 +430,11 @@ module.exports = function activate(ctx) {
 
   function areaView(s, tr, id, hasKickoff) {
     const a = AREAS[id];
+    const m = id === "mechanics" ? teach() : null;
+    const deeper = m && m.classic.deeper();
+    if (deeper) return deeper;
     const rows = [
+      m ? m.classic.rows() : "",
       ...a.drills.map((k) => drillRow(s, tr, k)),
       a.freeplay ? freeplayRow(s) : "",
       a.heat ? heatRow(s) : "",
@@ -523,6 +551,7 @@ module.exports = function activate(ctx) {
       const a = el.getAttribute("data-action");
       if (a === "rtr-area") {
         area = el.getAttribute("data-area") || null;
+        if (teach()) teach().classic.close();
         redraw();
       } else if (a === "rtr-heat-level") {
         level = el.getAttribute("data-level");
@@ -557,13 +586,14 @@ module.exports = function activate(ctx) {
     const s = snap();
     const blockMs = (s && s.freeplay.blockMs) || 300000;
     const line = document.getElementById("rtr-fp-line");
-    if (line && s && s.xp < s.cap) line.textContent = fp.counting ? t(L("Zählt gerade: {a} / 5:00 · {n} Ballkontakte", "Counting: {a} / 5:00 · {n} touches"), { a: clock(fp.activeMs), n: fp.touches }) : t(WHY[fp.why] || WHY.where);
+    if (line && s && !s.rest && s.xp < s.cap) line.textContent = fp.counting ? t(L("Zählt gerade: {a} / 5:00 · {n} Ballkontakte", "Counting: {a} / 5:00 · {n} touches"), { a: clock(fp.activeMs), n: fp.touches }) : t(WHY[fp.why] || WHY.where);
     const el = document.querySelector("#rtr-fp-bar i");
     if (el) el.style.width = pct(fp.activeMs / blockMs);
   });
 
   const refresh = () => ctx.game.refresh().catch(() => {});
   ctx.on("block", refresh);
+  ctx.on("lesson", (m) => m && (m.learned || m.set) && refresh());
   ctx.on("freeplay", (m) => {
     refresh();
     if (m && m.stage === "failed") ctx.ui.toast(L("Freeplay ist nicht gestartet", "Free play did not start"), "error");
@@ -573,7 +603,7 @@ module.exports = function activate(ctx) {
     if (!m) return;
     if (m.stage === "done" && m.result) {
       const r = m.result;
-      ctx.ui.notify({ kicker: "Heatseeker", title: `${r.for} : ${r.against} · ${t(L("Note", "Grade"))} ${r.grade}`, text: `+${r.xp} XP` });
+      ctx.ui.notify({ kicker: "Heatseeker", title: `${r.for} : ${r.against} · ${t(L("Note", "Grade"))} ${r.grade}`, text: r.rest ? t(REST) : `+${r.xp} XP` });
     } else if (m.stage === "failed") ctx.ui.toast(L("Heatseeker ist ohne Ergebnis zu Ende gegangen", "Heatseeker ended without a result"), "error");
   });
   ctx.on("drill", (r) => {
@@ -588,7 +618,7 @@ module.exports = function activate(ctx) {
   });
   ctx.on("goal", (m) => {
     refresh();
-    if (m) ctx.ui.notify({ kicker: t(L("Training", "Training")), title: t(L("Wochenziel geschafft", "Weekly goal done")), text: `+${m.xp} XP` });
+    if (m) ctx.ui.notify({ kicker: t(L("Training", "Training")), title: t(L("Wochenziel geschafft", "Weekly goal done")), text: m.rest ? t(L("Die XP kommen nach deiner Pause.", "The XP comes after your break.")) : `+${m.xp} XP` });
   });
 
   // the menu inside Rocket League draws the training its own way: the numbers and the steps come from here
@@ -600,8 +630,12 @@ module.exports = function activate(ctx) {
     levels: LEVELS,
     levelName: LEVEL,
     why: WHY,
+    rest: REST,
     run,
     maps: () => ctx.invoke("maps"),
     setMap: (map) => ctx.invoke("freeplay-map", { map }),
+    lessonName,
+    /** the classic training opens with this area @param {string} id */
+    openArea: (id) => void (area = AREAS[id] ? id : null),
   };
 };

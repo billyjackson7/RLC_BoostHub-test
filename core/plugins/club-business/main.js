@@ -46,6 +46,11 @@ module.exports = function activate(ctx) {
       const f = fn("league", "ledgerMine");
       if (f) f(state, team, kind, amount, note);
     },
+    /** the staff's engineer builds for less */
+    discount(state) {
+      const s = ctx.services.get("staff");
+      return s && typeof s.engineerDiscount === "function" ? Number(s.engineerDiscount(state)) || 0 : 0;
+    },
     text: (key, vars) => texts.text(key, vars, lang(), tr),
     money(v) {
       const f = fn("league", "fmtMoney");
@@ -75,8 +80,14 @@ module.exports = function activate(ctx) {
     },
   };
 
+  /** a media trainer on the staff brings the buildings as much more as he brings the sponsors */
+  function mediaBonus(state) {
+    const s = ctx.services.get("staff");
+    const e = s && typeof s.effect === "function" ? s.effect(state, "media_trainer") : null;
+    return e ? Number(e.sponsor) || 0 : 0;
+  }
   const opts = (state) => ({
-    incomeScale: ctx.settings.get("incomeScale", state) || 100,
+    incomeScale: (ctx.settings.get("incomeScale", state) || 100) * (1 + mediaBonus(state)),
     studioFollowers: ctx.settings.get("studioFollowers", state) !== false,
     bootcampPerSeason: ctx.settings.get("bootcampPerSeason", state) ?? 3,
     mails: ctx.settings.get("rentMails", state) !== false,

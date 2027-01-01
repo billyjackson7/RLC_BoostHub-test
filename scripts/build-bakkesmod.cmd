@@ -45,8 +45,13 @@ echo Building RLCareerCore.dll (%GEN%) ...
 
 echo Self test ...
 "%OUT%\rlcc_selftest.exe" || (echo The self test failed: the DLL is not copied. & exit /b 1)
+"%OUT%\montage_test.exe" || (echo The montage test failed: the DLL is not copied. & exit /b 1)
+rem ---- every button of the montage editor, pressed beside the game (half a minute; needs Node and a graphics card)
+where node >nul 2>nul && (node "%ROOT%\scripts\montage-desk.js" || (echo The montage editor failed: the DLL is not copied. & exit /b 1))
 
 if not exist "%DEST%" mkdir "%DEST%"
 copy /y "%OUT%\RLCareerCore.dll" "%DEST%\RLCareerCore.dll" >nul || exit /b 1
+if not exist "%ROOT%\core\plugins\montage\bakkesmod" mkdir "%ROOT%\core\plugins\montage\bakkesmod"
+copy /y "%OUT%\BoostHubMontage.dll" "%ROOT%\core\plugins\montage\bakkesmod\BoostHubMontage.dll" >nul || exit /b 1
 echo Done: %DEST%\RLCareerCore.dll
 exit /b 0

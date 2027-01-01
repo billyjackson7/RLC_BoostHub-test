@@ -14,7 +14,9 @@
  *   matchLength     how long a career match lasts (career-settings)
  *   humanBots       weaker bots play like people (bot-tuning; every career)
  *   items           everything in the garage, or an inventory of your own (inventory)
+ *   rtpHype         Road to Pro: the start strength, what the scouts expect of you (road-to-pro standing.js)
  *   roadToPro       a player career starts without a club, as a free agent (road-to-pro)
+ *   creatorPath     the path as a creator beside it; creatorOnly: nothing but that, no offers as a player (creator-path)
  *
  * The choices wait here ("pending") from the start button until the game makes the career (engine:generateLeague),
  * then go to the plugins that own them, once. A career made without the setup changes nothing.
@@ -30,11 +32,16 @@ const SETTINGS = {
   rlBots: ["off", "gold", "platinum", "diamond"],
   items: ["all", "own"],
   roadToPro: [false, true],
+  creatorPath: [false, true],
+  creatorOnly: [false, true],
+  titlesLock: [false, true],
+  rtpHype: [0, ...Array.from({ length: 43 }, (_, i) => 50 + i)], // the start strength: 0 "Unranked", 50 to 92
   rtpPacing: ["realistic", "fast"],
   rtpAge: [13, 14, 15],
   rtpSubRegion: ["UK", "France", "CIS", "DACH", "Iberia", "Nordics", "US-East", "US-West", "Canada", "Mexico", "Brazil", "Argentina", "Chile", "Saudi Arabia", "UAE", "Egypt", "Australia", "New Zealand", "Japan", "Korea", "SEA", "South Africa", "Kenya", "Nigeria"],
 };
 const PENDING_MS = 10 * 60 * 1000;
+const P = require("./profiles");
 
 /** the choices as they may be: anything unknown is left out (the plugins keep their own defaults) */
 function clean(q) {
@@ -71,11 +78,69 @@ const HUB_PAGE = "https://github.com/Elekid123/RLCareerHub-releases/releases/lat
 
 module.exports = function activate(ctx) {
   const log = ctx.log;
-  let pending = null; // { at, settings }
+  let pending = null; // { at, settings, profile, carry }
+
+  // ---------------------------------------------------------------- profiles: who one was in another career (profiles.js)
+
+  /** which profile a career belongs to: { id } */
+  const mine = ctx.store && ctx.store.define ? ctx.store.define({ version: 1, defaults: () => ({ id: "" }) }) : null;
+  const profiles = () => (ctx.data ? P.read(ctx.data.get().profiles) : []);
+  const keep = (/** @type {any[]} */ list) => {
+    ctx.data.get().profiles = list;
+    ctx.data.save();
+  };
+  const seen = () => profiles().map(({ looks, ...p }) => ({ ...p, presets: P.worth(looks) ? looks.presets.length : 0 }));
+  ctx.actions.register("profiles", seen, { duringMatch: true });
+  /** a new career begins: who it is, and the garage of the profile that was picked. What was done, for the log */
+  function begin(/** @type {any} */ state, /** @type {any} */ profile, /** @type {string} */ from) {
+    const done = [];
+    const p = P.clean(profile);
+    const old = from ? profiles().find((x) => x.id === String(from)) : null;
+    const looks = old && P.worth(old.looks) ? JSON.parse(JSON.stringify(old.looks)) : null;
+    try {
+      if (p && ctx.data && mine) {
+        keep(P.put(profiles(), p, Date.now()));
+        mine.set(state, { id: p.id });
+        done.push("profile");
+      }
+      const car = looks && svc("car-looks");
+      if (car) done.push(`${car.carry(state, looks)} preset(s)`);
+    } catch (e) {
+      log.warn("career setup: the profile did not reach the new career:", e);
+    }
+    return done;
+  }
+  if (ctx.services && typeof ctx.services.provide === "function") ctx.services.provide("career-profiles", { list: seen, begin });
+  ctx.actions.register("profileForget", (/** @type {any} */ q) => {
+    const all = profiles();
+    keep(all.filter((p) => p.id !== String(q && q.id)));
+    return { ok: true };
+  });
+  /** the player of a career that was there before there were profiles */
+  const fromCareer = (/** @type {any} */ state) => {
+    const u = state && state.mode === "player" && !state.kickoff ? (state.players || []).find((/** @type {any} */ p) => p && p.id === state.userPlayerId && p.isUser) : null;
+    return u ? { kind: "player", name: u.name, pronoun: state.pronoun, nation: u.nation, age: null, rating: null } : null;
+  };
+  if (ctx.data && ctx.events)
+    ctx.events.on("car-presets:kept", (/** @type {any} */ { state, looks }) => {
+      try {
+        if (!mine || !P.worth(looks)) return;
+        const id = (mine.get(state) || {}).id;
+        const p = id ? profiles().find((x) => x.id === id) : fromCareer(state);
+        // (one that was removed does not come back by itself)
+        if (!p || (id && JSON.stringify(p.looks) === JSON.stringify(looks))) return;
+        const list = P.put(profiles(), { ...p, looks }, Date.now());
+        keep(list);
+        if (!id && list[0]) mine.set(state, { id: list[0].id });
+      } catch (e) {
+        log.warn("career setup: the profile was not kept:", e);
+      }
+    });
+
   const svc = (id) => (ctx.services.has(id) ? ctx.services.get(id) : null);
 
   ctx.actions.register("pending", (q) => {
-    pending = { at: Date.now(), settings: clean(q) };
+    pending = { at: Date.now(), settings: clean(q), profile: q && q.profile, carry: String((q && q.carry) || "") };
     log.info(`career setup: waiting for the new career (${Object.entries(pending.settings).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing"})`);
     return { ok: true, settings: pending.settings };
   });
@@ -120,7 +185,7 @@ module.exports = function activate(ctx) {
       (next, ...args) => {
         const state = next(...args);
         if (!pending || Date.now() - pending.at > PENDING_MS || !state || typeof state !== "object") return state;
-        const s = pending.settings;
+        const { settings: s, profile, carry } = pending;
         pending = null;
         const done = [];
         const call = (id, fn, arg, label) => {
@@ -138,15 +203,19 @@ module.exports = function activate(ctx) {
         if (s.humanBots !== undefined) call("bot-ranks", "setHumanBots", [s.humanBots], "bots");
         if (s.rlBots !== undefined) call("bot-ranks", "setRlBots", [s.rlBots], "Rocket League's bots");
         if (s.items === "own") call("inventory", "configureNew", [state, { mode: s.items }], "inventory");
+        done.push(...begin(state, profile, carry));
         // a player career that starts without a club (road-to-pro): last, once the rest of the career is set
         if (s.roadToPro === true) {
           call(
             "road-to-pro",
             "armNew",
-            [state, { age: s.rtpAge, pacingMode: s.rtpPacing, subRegion: s.rtpSubRegion, mmr1: s.rtpMmr1, mmr2: s.rtpMmr2, mmr3: s.rtpMmr3 }],
+            [state, { age: s.rtpAge, pacingMode: s.rtpPacing, subRegion: s.rtpSubRegion, mmr1: s.rtpMmr1, mmr2: s.rtpMmr2, mmr3: s.rtpMmr3, hype: s.rtpHype, creator: s.creatorOnly === true }],
             "road to pro"
           );
         }
+        if (s.titlesLock === true) call("titles", "configureNew", [state, { locked: true }], "titles");
+        // the path as a creator beside it (creator-path); its channels are there on the first day
+        if (s.creatorPath === true || s.creatorOnly === true) call("creator-path", "configureNew", [state, { only: s.creatorOnly === true }], "creator path");
         log.info(`career setup: the new career took ${done.join(", ") || "nothing"}`);
         return state;
       },

@@ -87,6 +87,7 @@ module.exports = function activate(ctx) {
     points: L("Punkte", "Points"),
     titles: L("Titel", "Titles"),
     in: L("Zugang", "New arrival"),
+    trivia: L("Trivia", "Trivia"),
     out: L("Abgang", "Departure"),
     none: L("Bisher kein Wechsel und kein Titel in dieser Karriere.", "No move and no title in this career so far."),
     more: L("Alle zeigen ({n})", "Show all ({n})"),
@@ -119,7 +120,11 @@ module.exports = function activate(ctx) {
   function seen(id) {
     try {
       const c = career();
-      if (c && id === c.userPlayerId) return true;
+      if (c && id === c.userPlayerId) {
+        // Road to Pro: his own number is unknown to him too, until a club or a deep run has rated him
+        const me = (c.players || []).find((p) => p && p.id === id);
+        return !(me && me.roadBadge && !me.roadBadge.unlocked);
+      }
       const v = ctx.game.has("viewOf") ? ctx.game.get("viewOf")(id) : null;
       return !!(v && v.ratingKnown);
     } catch (e) {
@@ -148,6 +153,7 @@ module.exports = function activate(ctx) {
         ) + rest(list.length, all)
       : "";
 
+  const trivia = (d) => ((d.trivia || []).length ? head(WORD.trivia) + `<ul class="pf-trivia">${d.trivia.map((x) => `<li${x.record ? ' class="rec"' : ""}>${esc(x.text)}</li>`).join("")}</ul>` : "");
   function playerHtml(d, all) {
     const seasons = d.seasons.length
       ? head(WORD.seasons) +
@@ -166,7 +172,7 @@ module.exports = function activate(ctx) {
         rest(d.moves.length, all)
       : "";
     const won = d.honours.length ? head(WORD.honours) + chips(d.titles) + honours(d.honours, true, all) : "";
-    return seasons + moves + won + (moves || won ? "" : `<p class="pf-note">${esc(t(WORD.none))}</p>`);
+    return trivia(d) + seasons + moves + won + (moves || won ? "" : `<p class="pf-note">${esc(t(WORD.none))}</p>`);
   }
   function teamHtml(d, all) {
     const seasons = d.seasons.length
@@ -183,7 +189,7 @@ module.exports = function activate(ctx) {
       : "";
     const note = notes(d, false);
     const gone = d.ended && d.ended.on ? `<p class="pf-note pf-gone">${esc(t(d.ended.by ? WORD.bought : WORD.closed, { d: date(d.ended.on), org: d.ended.by || "" }))}</p>` : "";
-    return gone + won + seasons + moves + (note ? `<p class="pf-note">${esc(note)}</p>` : "");
+    return gone + trivia(d) + won + seasons + moves + (note ? `<p class="pf-note">${esc(note)}</p>` : "");
   }
   const HTML = { player: playerHtml, team: teamHtml };
 

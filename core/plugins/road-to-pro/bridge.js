@@ -10,6 +10,7 @@ const { seeded } = require("./logic");
 const { rankShort } = require("./ranks");
 const Talk = require("./talk");
 const Discord = require("./discord");
+const Talks = require("./discord-dialogues");
 
 /** known well enough for strangers on Y: a prospect, a signed player, somebody who made it before */
 const famous = (r) => Boolean(r.club || r.proGraduated || (Number(r.standing?.level) || 1) >= 4 || r.officialTeam);
@@ -52,7 +53,9 @@ module.exports = function bridge(ctx) {
     return { id, by: by.name };
   }
 
-  const tell = (r, posts) => posts.forEach((x) => Discord.post(r, x.channel, x.text, x.from));
+  const tell = (r, posts) => posts.forEach((x) => Discord.post(r, x.channel, x.text, x.from, x.th ? { th: x.th } : {}));
+  /** the first of them can be answered: a short talk about it (discord-dialogues.js) */
+  const talkable = (posts, th) => (posts[0] && posts[0].channel === "general" && (posts[0].th = th), posts);
 
   /** a finished 6Mans series */
   function six(state, r, rec, members) {
@@ -73,7 +76,18 @@ module.exports = function bridge(ctx) {
     else if (at > seen[mode]) {
       seen[mode] = at;
       const peers = members.filter((m) => rankShort(m["mmr" + mode], mode) === now);
-      tell(r, Talk.buzz(r, peers, `rank:${mode}:${now}`, [`@${r.name} ${now} in ${mode}s, gg. took me ages to get here`, `another one in ${now} lobbies lol, gl up here @${r.name}`], now === "SSL" ? `SSL???? BRO. we're celebrating this one` : `${now} in ${mode}s!! knew u had it`));
+      tell(r, talkable(Talk.buzz(r, peers, `rank:${mode}:${now}`, [`@${r.name} ${now} in ${mode}s, gg. took me ages to get here`, `another one in ${now} lobbies lol, gl up here @${r.name}`], now === "SSL" ? `SSL???? BRO. we're celebrating this one` : `${now} in ${mode}s!! knew u had it`), "gzrank:0"));
+    }
+    // Champion is worth a word too, from somebody you know if there is one
+    const low = ["C1", "C2", "C3"].indexOf(now), key = "c" + mode;
+    if (low >= 0 || at >= 0) {
+      const was = seen[key], is = at >= 0 ? 3 : low;
+      if (was != null && is > was && is < 3) {
+        const friend = [...(r.stack || []), ...(r.friends || [])].find((n) => !r.humans?.includes(n)), list = Talks.CONGRATS.rank.open, rand = seeded(`gz:${mode}:${now}:${r.day}`);
+        const text = Talks.fill(list[Math.floor(rand() * list.length)], { me: r.name, myrank: now });
+        tell(r, friend ? [{ channel: "general", from: friend, text, th: "gzrank:0" }] : talkable(Talk.buzz(r, members.filter((m) => rankShort(m["mmr" + mode], mode) === now), `rank:${mode}:${now}`, [text]), "gzrank:0"));
+      }
+      if (was == null || is > was) seen[key] = is;
     }
     if (info.won && r.rankedStreak === 7) tell(r, Talk.buzz(r, members, `rstreak:${r.day}`, [], `7 wins in a row wtf, let me in the party next time`));
     const top = r.rankedRegionRank != null && r.rankedRegionRank <= 100;
@@ -81,6 +95,12 @@ module.exports = function bridge(ctx) {
       r.top100Told = r.day;
       tell(r, Talk.buzz(r, members, `top100:${r.day}`, [`wait @${r.name} is top 100 ${r.region} now??`], `top 100 in ${r.region} man, that's actually insane`, 1700));
     }
+  }
+
+  /** a contract: the channel you came from is proud */
+  function signed(r, club, members) {
+    const list = Talks.CONGRATS.club.open, text = Talks.fill(list[Math.floor(seeded(`gzclub:${r.day}:${club}`)() * list.length)], { me: r.name, club });
+    tell(r, talkable(Talk.buzz(r, members, `club:${r.day}:${club}`, [text, `gg @${r.name}, well earned`]), "gzclub:0"));
   }
 
   /** a finished cup */
@@ -106,5 +126,5 @@ module.exports = function bridge(ctx) {
     else tell(r, Talk.buzz(r, members, `echo:${p.id}`, [`${who} posting about @${r.name} on Y now, he's getting known`]));
   }
 
-  return { six, ranked, cup, echo, yPost, famous };
+  return { six, ranked, signed, cup, echo, yPost, famous };
 };

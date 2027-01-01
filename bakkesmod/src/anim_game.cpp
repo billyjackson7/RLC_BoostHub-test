@@ -76,6 +76,27 @@ bool RLCareerCore::carSeen(void* car, void* mesh) {
 	return true;  // this Rocket League does not say: then it is
 }
 
+/** the hub's "live-numbers": how many goals the player has scored in all ({ goals }; below 0: nobody knows) */
+void RLCareerCore::handleLiveNumbers(const Json& c) { animGoals_ = c.has("goals") ? c["goals"].asInt(-1) : -1; }
+
+/**
+ * What a decal may show of the car that wears it: its boost, its speed, its goals in this match, and of the player's own
+ * all goals. The hub counts a match when it is over, so until then this match's goals come on top of what it said before it.
+ */
+void RLCareerCore::animLive(CarWrapper& car, float* live) {
+	BoostWrapper boost = car.GetBoostComponent();
+	live[1] = boost.IsNull() ? 0.f : std::max(0.f, std::min(1.f, boost.GetCurrentBoostAmount()));
+	const Vector v = car.GetVelocity();
+	live[2] = std::max(0.f, std::min(1.f, std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z) / 2200.f));
+	PriWrapper pri = car.GetPRI(), me = localPri();
+	const int scored = pri.IsNull() ? 0 : std::max(0, pri.GetMatchGoals());
+	live[3] = static_cast<float>(scored);
+	live[0] = -1.f;
+	if (pri.IsNull() || me.IsNull() || me.memory_address != pri.memory_address || animGoals_ < 0) return;
+	if (where_ != Where::Offline || !scored || animBefore_ < 0) animBefore_ = animGoals_;
+	live[0] = static_cast<float>(where_ == Where::Offline ? std::max(animGoals_, animBefore_ + scored) : animGoals_);
+}
+
 /** once a picture, after wrapsFrame: what moves in the next one */
 void RLCareerCore::animFrame(int64_t now) {
 	if (animOut_ && now > animOut_) animOut_ = 0, picturesEach(nullptr);
@@ -111,12 +132,12 @@ void RLCareerCore::animFrame(int64_t now) {
 			CarWrapper c(address);
 			if (!carSeen(reinterpret_cast<void*>(address), car.mesh)) continue;
 			w.draw = true;
-			if (!eye) continue;
 			const Vector at = c.GetLocation();
 			const float x = at.X - from.X, y = at.Y - from.Y, z = at.Z - from.Z;
-			nearest = std::min(nearest, std::sqrt(x * x + y * y + z * z));
+			const float away = std::sqrt(x * x + y * y + z * z);
+			if (away < nearest) nearest = away, animLive(c, w.live);
 		}
-		w.soft = nearest < 1e8f ? point * nearest : 0.f;
+		w.soft = eye && nearest < 1e8f ? point * nearest : 0.f;
 		wants.push_back(std::move(w));
 	}
 

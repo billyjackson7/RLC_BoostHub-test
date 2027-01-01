@@ -173,7 +173,11 @@ it("the friend is away: the user plays with their car driven by the AI, the game
     const v = await duo.act("view");
     assert.equal(v.scene.duo.mates[0].inParty, false);
     assert.equal((await playAsked(duo, id)).ok, true);
-    assert.equal(duo.game.run("ownStarts"), 1, "the game's own start");
+    // online, but not in the party: the host says that the AI drives, it does not start by itself
+    const q = await until(() => duo.hostCoop("matchQuestion"), "the question");
+    assert.deepEqual([q.kind, q.names, duo.game.run("ownStarts")], ["away", ["zen"], 0]);
+    assert.equal((await duo.hostCoop("matchAnswer", { key: q.key, pick: "bot" })).ok, true);
+    await until(() => duo.game.run("ownStarts") === 1, "the game's own start");
     await duo.act("cancelLive");
     const res = await duo.act("cup", { type: "play", how: "sim", eventId: id, round: 0, stageIdx: 0 });
     assert.equal(res.ok, true);

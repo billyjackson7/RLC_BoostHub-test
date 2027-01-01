@@ -403,7 +403,10 @@ function loadoutFor(preset, opts) {
     const ownColors = (ownSide && ownSide.colors) || null;
     let colors = ownColors;
     const worn = kit && (kit[side] || kit);
-    if (worn && worn.primary) {
+    if (o.paint) {
+      colors = o.paint[side]; // both teams in their clubs' colours (team-colours.js): over everything else
+      touched = true;
+    } else if (worn && worn.primary) {
       colors = { primary: worn.primary, secondary: worn.secondary || [255, 255, 255] };
       touched = true;
     } else if (preset && preset.colors) {

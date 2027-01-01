@@ -567,16 +567,14 @@ module.exports = function activate(ctx) {
     const club = state.userTeamId >= 0 ? (state.teams || []).find((/** @type {any} */ t) => t && t.id === state.userTeamId) : null;
     const benefactor = u ? u.name : (club ? club.name : "Club Academy");
     const rand = ctx.career.rand(`grant-grad:${seedTag}:${nation}:${(d.grants.graduateIds || []).length}`);
-    const tags = ["Vex", "Kairo", "Nox", "Rift", "Zyn", "Luma", "Sol", "Trix", "Aven", "Kova", "Dax", "Miro", "Sora", "Jett", "Lio", "Fenix", "Kael", "Nero"];
+    const used = new Set(state.players.map((/** @type {any} */ p) => String((p && p.name) || "").toLowerCase()));
     const spawned = [];
     if (!Array.isArray(d.grants.graduateIds)) d.grants.graduateIds = [];
 
     for (let i = 0; i < count; i++) {
       const nextId = Math.max(Number(state.nextId) || 1000, ...state.players.map((/** @type {any} */ p) => (Number(p?.id) || 0) + 1));
       state.nextId = nextId + 1;
-      const baseTag = tags[Math.floor(rand() * tags.length)];
-      const suffix = d.grants.graduateIds.length + 1;
-      const rName = `${baseTag}${suffix > 1 ? suffix : ""}`;
+      const rName = M.youthName(rand, used);
       const ovr = Math.min(84, 67 + impact.ratingBoost + Math.floor(rand() * 4));
       const pot = Math.min(96, ovr + 11 + impact.ratingBoost);
       const regen = {
@@ -859,7 +857,9 @@ module.exports = function activate(ctx) {
   function trophyRoomView(/** @type {any} */ state) {
     const u = me(state);
     const d = data(state);
-    const trophies = [...(d?.trophies || [])];
+    // (a won ranked tournament of RLCS History: with its season as it was called)
+    const rt = state?.historical && ctx.services.has("ranked-tournaments") ? ctx.services.get("ranked-tournaments") : null;
+    const trophies = (d?.trophies || []).map((/** @type {any} */ t) => (rt && typeof rt.titleCalled === "function" && String(t?.id).startsWith("rtour:") ? rt.titleCalled(state, t) : t));
     // Pull ONLY this player's / club's titles & awards from career memory
     const memFilter = u ? { limit: 120, player: u.id } : { limit: 120 };
     for (const mem of ctx.career.memory(memFilter)) {
@@ -887,8 +887,15 @@ module.exports = function activate(ctx) {
     for (const drop of merchDrops.slice(0, 6)) {
       mediaPlaques.push({ id: `merch:${drop.id}`, title: `${tr(drop.itemLabelObj || drop.itemLabel)} (${drop.sold}/${drop.batch})`, tier: drop.sold >= drop.batch ? "gold" : "cyan" });
     }
+    // every sponsor he ever had, each one once, the newest first
+    /** @type {any[]} */
+    const partners = [];
+    for (const sp of state?.rlcCore?.plugins?.["media-agents-drama"]?.data?.sponsors || []) {
+      if (sp && !partners.some((x) => x.brand === sp.brand)) partners.push({ brandId: sp.brandId, brand: sp.brand });
+    }
     return {
       trophies,
+      partners,
       jerseys: Object.values(d?.jerseys || {}),
       mediaPlaques,
       ambassador: M.grantImpact(d?.grants?.points || 0).ambassador,
@@ -971,7 +978,7 @@ module.exports = function activate(ctx) {
       pendingEventDilemma: d.pendingEventDilemma ? { ...d.pendingEventDilemma, def: M.EVENT_DILEMMAS[/** @type {keyof typeof M.EVENT_DILEMMAS} */ (d.pendingEventDilemma.id)] } : null,
       carId,
       vlogConcepts: Object.values(M.VLOG_CONCEPTS),
-      activeSponsors: (s?.rlcCore?.plugins?.["media-agents-drama"]?.data?.sponsors || []).filter((/** @type {any} */ x) => x && x.active).map((/** @type {any} */ x) => ({ id: x.id, brand: x.brand })),
+      activeSponsors: (s?.rlcCore?.plugins?.["media-agents-drama"]?.data?.sponsors || []).filter((/** @type {any} */ x) => x && x.active).map((/** @type {any} */ x) => ({ id: x.id, brandId: x.brandId, brand: x.brand })),
       hasWatch: !!(ls?.lux?.watch),
       tunnelFit: d.tunnelFit,
       lastHostDate: d.lastHostDate,

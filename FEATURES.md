@@ -14,6 +14,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 
 ## 🧩 Platform & Installation
 - ✅ **Install with a double-click** (`Install.bat`). Your saves are carried over, the game itself stays unchanged. Only a few lines are appended.
+- 🛠️ **New installs ask first.** The installer only places BoostHub itself; the setup asks for the careers, bots, BakkesMod plugin, posters, voices, desktop icon and updates one by one, with size and place. Once after that it asks which extras you want on, and says what has to be downloaded.
 - ✅ **Setup wizard.** Opens once on the first start: checks Rocket League, BakkesMod and its parts, bots, plugins and saves, says what each is for, fixes with one click where it can, explains "BakkesMod did not connect", and ends with what works and what is missing. Again under Settings → Setup.
 - ✅ **Plug and play.** Unpack, double-click `Install.bat`, play: no questions, no Node.js, hub found by itself, every plugin on, BakkesMod optional.
 - ✅ **Repair & update.** The installer detects the current state and rebuilds. After a game update, a double-click is all it takes.
@@ -61,8 +62,12 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Start where you want to go.** Every page starts on its main tile: the match preview on "Play match", the screen after a match on "Continue", Kick Off on "Play". Text fields (the settings search too) take every key, Q and E included.
 - 🛠️ **Easy to find**: every section named in the top bar, Ranked and Training one press from Home, Training as a tab of Team, every page (Settings too) in the quick navigation.
 - 🛠️ **One look for every page, like the Ranked page.** The same head on every page (the area, the name, one line, one button), one gold button at most, rows instead of boxes, nothing shown twice, every page on one screen at 1920×1080. The game's own screens and the Training Center get the same head.
+- 🛠️ **Spotify in the hold-L2 menu.** Switch between Spotify and your own music. Song, cover, back, play/pause, next, shuffle and volume of your Spotify app, without a sign-in and without Premium; in a match it plays on, gets quieter or pauses, as you choose
 - 🛠️ **Menu music from your own folder.** Your files from BoostHub's `music` folder (`Documents\RL Career Core\music`, or `AppData\Local\RLC BoostHub\music` when Documents is in OneDrive) play in the menus, pause while you play and when the hub is in the background (both can be switched off), with a small card (back, play/pause, next, volume in steps of 1, 5 by default) behind a speaker on the start screens, the same controls in the hold-L2 menu, and moving bars on its chip while a track plays. BoostHub ships no music.
 - 🛠️ **Goal music.** Garage → Goal music. A song of your own after your goals (or your team's, or all), like Rocket League's player anthems: choose the file, the part, the length and the volume, and listen. It plays in Rocket League itself until the kickoff; only you hear it.
+- 🛠️ **Season rewards.** Ranked → Rewards. From the second ranked season on, a decal or a goal explosion for each rank: decals for every car that show your goals, your boost or your speed, and explosions with a kraken, a pyramid, a hammer or a bomb. This season's can be looked at before they are earned, on the car and in the goal behind the menu.
+- 🛠️ **Every decal on every car.** Decals of BoostHub that were made for one car go on all cars whose shape can be read, the ones with a code too.
+- 🛠️ **BoostHub's own goal explosion.** Garage → Goal explosion. The ball falls into a black hole and the arena becomes space with planets. A gift for everybody who opens BoostHub from January 1 to 3, 2027, for good; off until you put it on. Only with BoostHub, never on Rocket League's servers.
 - 🛠️ **Update logs and credits in the main menu.** Every version, what is in the works and planned, all features with their marks, and the credits: the crew, the testers, the thanks and the parts BoostHub uses.
 - ✅ **L1/R1 and L2/R2.** Sections and tabs, in game windows too (tournaments, events, tables).
 - ✅ **Quick navigation.** Holding L2 shows every page of the career in one list (on the left).
@@ -109,6 +114,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Earned custom titles** for records, awards, achievements, ranked ranks and rivalries, e.g. "Nemesis Slayer".
 
 ## 📚 History & Stats
+- 🛠️ **Your legend.** Records with a holder, trivia for every player and club, a nickname out of your matches, fan signs, "at your age", LAN types.
 - 🛠️ **Profiles that tell a career.** Players: every season with club, overall at its start and numbers, every move with its fee, titles and places. Clubs: titles and places at the big events, rank and points of every season, players in and out. All from the career's start on; what you have not scouted stays hidden.
 - 🛠️ **Player moves.** Who went where and for how much, every club on one page, by season, region and kind, with a search.
 - 🛠️ **Wiki.** Every player, club and coach of the career to look up, with their profile; in a player career you suggest anybody to your org from there.
@@ -186,9 +192,13 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 
 ## 🎯 Ranked & Training 👤
 
-- 🛠️ **Ranked tournaments** (by slipz). Every full hour, 2v2, 3v3 and Heatseeker, 32 teams, a tournament rank and coloured titles, with or against friends.
+- 🛠️ **Mechanics training.** A part of Training: half flip, speed flip kickoff, fast aerial, wall aerial and flip reset in twenty lessons in Rocket League: the game waits before every move, a coach speeds it up, every mistake is named with what helps, and a second car drives the perfect run next to you.
+- 🛠️ **Life in ranked.** The party on top of every page with a Discord call, opponents who are live, fans who recognise you, bots with nerves, and strangers who drive the decal your club sells (Esports shop).
+- 🛠️ **Ranked tournaments** (by slipz). At once or every full hour, one a day with a second chance, 2v2, 3v3 and Heatseeker, 32 teams, a tournament rank and coloured titles, with or against friends.
 - ✅ **Road to Pro.** Start a player career without a club: "Road to Pro" is a way of its own for players in the career setup (beside a start in a club, in any year from 2016 to today; then the region instead of a club, then your own player). The scouts only look once you are placed in a ranked mode. The calendar keeps running while you grind ranked and the open 1v1 and 2v2 events. In 2.0 a team of three also plays the RLCS from the open bracket on: six Opens, two Majors, the Last Chance Qualifiers and Worlds, on the career's own dates and by the official rules of 2026. Clubs of your region notice you by your ranked rank, your rating and the region ladder, against the bar of their starting spots, and invite you to a trial: one game with two of their players, played in Rocket League or simulated. A good trial brings an offer (starter or squad player, wage, length), signed through the game's own free-agent signing. A bid the game makes itself is signed the same way. The Road to Pro section shows it all. Streaming and videos help a little: a following on Twitch and YouTube gets you noticed a bit earlier (small and capped, never instead of ranked), and an invite may say the scouts saw your stream. **Version 2 (slipz, v0.2.0-beta.74):** six pages (Overview, Discord, 6Mans, Team, Cups & RLCS, Career); 6Mans in six ranks with a monthly table; your own team with a market, trials, an agreement on shares and practice, stand-ins with their club's permission; cups from G-Tier to the RLCS with real brackets; three Opens decide a Major by points, the whole season and the Last Chance Qualifiers decide Worlds; sponsors; back to free agency in the same career.
+- ✅ **Cups & RLCS, a page of its own look.** One cup fills the picture with its tier, format, ranks, days, the prize of every place and all its stages; below stand all cups in one row, the locked ones with the reason. The whole bracket of every cup (single elimination, groups, Swiss, RLCS playoffs), how closely scouts look, who plays, and a way to #lft when only a mate is missing. The same in all three menus.
   - 🛠️ **Together with a friend (co-op):** pick them in the career setup or bring them in later. They are a real player of your team: cups, 6Mans and trials together in Rocket League, a contract for each of you, a page with your numbers, moments and chat, and their own view of the road with suggestions and votes. Up to two friends (three people make a full team).
+  - 🛠️ **Free agent page and start strength:** a page of your own while no club has you, a "looking for team" post, a start from 50 to 92 or unranked, and scouts who judge your last 25 matches and say why.
 - ✅ **Own ranked system** for 1v1, 2v2 and 3v3 with MMR and the real ranks.
   - At the start you choose where you begin (e.g. Champion 1) and work your way up.
   - Placement matches, streaks, top 100 leaderboards worldwide and per region; your co-op friends are on them with the MMR of their own career.
@@ -209,6 +219,10 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Match found with a countdown; the first kickoff waits until you're ready.
   - Opponents can forfeit, in teams by vote; so can you (pause menu, when behind). A match that ends without a result is noticed once you are back in the menu.
   - Or a quick sim instead of playing.
+- 🛠️ **The end of a ranked match as in Rocket League:** everybody's rank and MMR change, season reward, promotions, "Play again", and the search along the top edge. BoostHub's own end screen with heatmap and highlights is one setting away.
+- 🛠️ **Opponents do not forget:** demolish-happy bots say "Oops!", take your payback with an "Okay.", and cannot believe your goal at 0:00.
+- 🛠️ **Party emblem on the scoreboard:** who queued together in ranked wears Rocket League's own emblem, you and your party and the duos and trios among the others.
+- 🛠️ **No bot for a friend without asking:** when a friend is missing before a career match, BoostHub says why and lets you invite them, wait, or play with a bot.
 - 🛠️ **Private matches with friends, just for fun:** 1v1 to 3v3, against each other or together, with bots and mutators if you like. Nothing counts, only your record against each other stays.
 - 🛠️ **Everybody leaves right after a ranked match,** as online: whoever lost at once, some winners after the podium. Can be switched off.
 - 🛠️ **Co-op: ranked with a real friend.** Send a code once (Social panel → Co-op); your friend becomes a player of your team and you see each other online. Invite them in Ranked → Play, they join with one click, you search together, your game hosts the match, your friend joins it directly, your PC brings the bots, and the MMR counts for both. No server: the hubs find each other through public relays (sealed data only), the game runs from PC to PC.
@@ -228,6 +242,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 🛠️ **Drills any day.** The first drill of the week is the club's; every one after it counts as your own training within the daily limit.
 - 🛠️ **Simulated drills with your best result.** Simulating gives at least the grade you have played in that drill yourself, one grade less per level on a harder map; it counts for half.
 - 🛠️ **Everybody's MMR on the scoreboard.** In ranked, 6Mans and the cups of Road to Pro the MMR stands left of every name on Rocket League's own scoreboard, then the clan tag; rank and MMR as a choice.
+- 🛠️ **Team colours.** A match between two clubs in both clubs' colours as a choice: when they look alike the away club takes its second colour, checked for colour-blind players too. "Wear my club's colours" never puts you in the other team's colour. (Idea: SmokyBird)
 - 🛠️ **Drills by playing.** Good grades open the next drill without buying it; buying is a cheaper shortcut.
 - ✅ **Ranked connects.** Duo and trio mates remember you: wins build friendships, losses frustration. Friends invite you to 2s, ranked duels can make rivals, and orgs notice you on the ladder.
 - ✅ **Win streak bonus.** From the third win in a row every ranked mode gives a little extra MMR, growing with the streak (+1 up to +4). Shown on the mode card, the match screen, the result, the recent games and the home card. Normal, Light or Off.
@@ -284,6 +299,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Ironman mode.** A single save without reloading; decisions stick.
 
 ## 📱 Y, Media & Story
+- 🛠️ **Creator path.** A career as a content creator: content contracts with clubs, co-streams of the RLCS, invitations to Majors, creator of the year. Talk in other streams and stream together.
 - 🛠️ **Social Hub.** Career › Socials is a page of cards:
   - switch between Y, YouTube and Twitch with L1/R1; a profile card with all three numbers;
   - **All channels:** players, clubs and creators ranked by their reach, in total or per platform;
@@ -292,14 +308,18 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - a red count on Y, YouTube and Twitch (and on the Socials tab) shows where something new is, until you look.
   - 🛠️ **Boosting:** strangers in Discord pay you to play their account up to a higher rank, with career money; switch the account, play ranked on it, and do not get caught;
   - 🛠️ **One browser for all of it:** Y, YouTube, Twitch, BoosTok, Studio and Discord (every chat and invitation, your own server, the servers of Road to Pro) as tabs over the menu, looking like the real sites, in Rocket League and in the hub (B, on a controller View or the touchpad);
+  - 🛠️ **Wiki:** a site about your career's world with players, teams, events and their whole bracket, every series, transfers and all seasons, and the real RLCS before it.
+  - 🛠️ **BoosTok like TikTok on the web:** endless 3D clips out of the career's own world, search, Explore, a profile for every player and creator, a page for every clip, up to three pinned clips of your own.
 - 🛠️ **YouTube videos.** Upload a video from presets that need something that really happened (latest games, champion run, MVP highlights, tutorial, rival, ranked, event vlog, settings, Q&A) or with your own title; a thumbnail with your face; views, likes, comments and new subscribers day by day; a monthly payout. Club videos in a manager career.
   - YouTube like the real thing: most views come in the first days, some videos flop, and now and then one goes viral (rare, more likely for a title, an overtime winner or a game against a famous pro; how often is a setting). Likes, dislikes and the mood of the comments follow how good and how controversial the video is.
   - Comments that fit the video: they talk about the opponent, the score, the title, the tutorial's mechanic, the rival, mixed with "first!", timestamps, questions, hate and the inside jokes of the channel's regulars. The top comment shows first; you can heart, pin or answer one (a few short answers), and your fans notice.
   - Collabs with people of your career (team-mates, pros, the scene's creators): they say yes or no by their relation to you and their size. A collab brings both audiences, new subscribers from the other side and a better relation.
   - Analytics on the channel page: views per video, average view duration, click rate, subscribers gained, the best video.
+- 🛠️ **Watch other people's streams** (0.1.0, stream-watch): their Ranked games and 6Mans series in 3D in the small Twitch player, with four cameras, the Tab scoreboard, a chat that reacts, streams together and results that count for the leaderboards; three games or one series per streamer and in-game day.
 - 🛠️ **Twitch streams.** Go live for your next matches: a streamer view with a chat that reacts to what happens (a 0:10 brings "L" and "push yourself"); viewers, follows, subs and raids; a LIVE badge in the hub and a red LIVE ring on your avatar on every screen; monthly sub and ad payouts.
   - the chat follows the match: the opponent and their best-known player before kickoff, every goal with the score (opener, equaliser, new lead, lost lead, big lead or deficit, comeback), overtime and its winner, shutouts, where a series stands, and after a match in Rocket League the MVP, a hat trick or a lot of saves;
   - 🛠️ **the chat sees what you do** (0.8.0): your goals, assists, saves, demolitions, aerials, flip resets, hard shots and the post, free play, drops, cars and titles; emotes and emojis are pictures in Rocket League;
+  - 🛠️ **talk to the chat** (0.9.0): it picks words out of what you say and answers, remembers what you promise, counts your favourite words, asks you things and waits for the answer; Windows' own speech recognition on your PC, off by default;
   - 🛠️ **the channel grows as on Twitch** (0.8.0): new, Affiliate (50 followers, 3 streams), Partner (12 streams with 75 viewers on average); subs, bits, channel points, polls and predictions open with Affiliate, mods come with the followers;
   - 🛠️ **predictions and channel points** (0.8.0): yes or no on the match, started by a mod or by you, paid by the odds; regulars save up, go broke or buy a VIP badge; wishes that Rocket League checks, gifted subs, bits, a hype train, polls;
   - regulars come back stream after stream, each in their own style: the hype guy, the backseater, the troll, the lurker who hardly writes, the mod; mod, VIP and sub badges, coloured names like on Twitch;
@@ -345,7 +365,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Fan events & merch.** Meet & greets, signing sessions, your own merch line.
 - 📋 **Transfer deadline day.** A live ticker with last-minute offers.
 
-- 🛠️ **Agents, sponsors, podcasts and merch** (by slipz). Three agents, 20 sponsors, contracts to negotiate, all of it earned by rating and followers.
+- 🛠️ **Agents, sponsors, podcasts and merch** (by slipz). Three agents, 20 sponsors with logos of their own, contracts to negotiate, all of it earned by rating and followers.
 - 🛠️ **World sync** (by slipz). A quarrel or a party shows in chats, on Y, in Discord and in how your team plays.
 ## 🏟️ Competitions & Events
 - 📋 **Season 2026/27 like the real one.** Club Kickoff instead of Majors, so more matches per season.
@@ -375,7 +395,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 🛠️ **Every real org of the scene** (World plus): up to 128 clubs per region (Europe about 105, North America about 60 ...) from Liquipedia, plus 60 legendary teams of the past with their players (FlipSid3 Tactics, iBUYPOWER, Gale Force ...; put together by M8 Poulet; one switch leaves them out), each with a crest of its own drawn for it (shape, colours, tag), the colours and tag also its kit and scoreboard tag; clubs past the best 16 play a qualifier for the Opens; your own club plays it itself when it is not seeded (knockout, best of 5, the last 4 standing are in, lose and you miss the Open).
 - ✅ **Every club complete** (World plus, new careers). 212 real clubs in all seven regions with their current rosters, coaches, colours and short names, as strong as their RLCS 2026 results; a crest in the club's own colours and a drawn portrait for every player without a free photo.
 - ✅ **More real players** (World plus). 935 real players on Liquipedia the game does not have, as free agents of a new career, each with their nation: legends of the early RLCS years (Markydooda, gReazymeister, Deevo, torment, Gibbs, Shogun ...) with the legends switch, active players such as 0ver Zer0 and Alpha54, and a few talents. Ratings estimated from their level.
-- ✅ **World editor with every club** (main menu → More). All clubs, players and free agents of World plus, by region and with a search; your own clubs with logo and colours, your own players, any swap between squads; export and import as a file, all inside Rocket League and with a controller.
+- ✅ **World editor with every club** (main menu → More). All clubs, players and free agents of World plus, by region and with a search; your own clubs with logo and colours, your own players, any swap between squads; export and import as a file, all inside Rocket League and with a controller. For every year since 2016 as well, with a career that starts in it.
 - ✅ **My world: your own orgs and staff** (World plus → My world, or Settings → Editor). New orgs (name, tag, region, colours, coach, 3 to 5 players: a pro the game knows moves to you, a new name becomes a new player with the rating you give) come into a new career in addition, never in place of another org, and get their region's place first (up to 32 orgs a region); "Into this career" puts one into the career you have loaded. Your own staff: club coaches, and coaches, mental coaches, physios, analysts, social media managers and scouts who are offered first when a club or you hire someone.
 - ✅ **Host a tournament: premium setup.** A template carousel (controller left/right; prize pool, teams, LAN/Online and format big on every card), large choice tiles in every step, step headers and a live summary of your picks and budget.
 - ✅ **1v1 & 2v2 lineup** 🧠. Your 1v1 player and your 2v2 duo for the game's events.
@@ -389,6 +409,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 
 - 🛠️ **Pick'Em, stream bounties, all-star vote and players' association** (by slipz).
 ## 🚗 Match & Rocket League
+- 🛠️ **Casters with voices.** Rex Halloran and Miles Ashdown call your RLCS and LAN matches aloud, with the arena under them at a LAN. Off until you switch them on. With a free voice model they say your names too, made on your own PC.
 - ✅ **Steady bots.** Until now, weaker bots are made weaker by randomness: sometimes they play like pros, sometimes completely clueless, and a different bot plays at every kickoff. Now they pick their best action, stay the same per player and are evenly weaker (reacting later instead of randomly missing).
   - Teammates like in a real team: no bumping, leaving the ball, boost discipline, passes and centres to you, quick chat.
   - ✅ **Quick chat in Rocket League's chat:** "I got it!", "Nice shot!" … under the bot's name in the chat feed, team-mates' calls with [TEAM] (through our BakkesMod plugin; RLBot's text as a setting).
@@ -426,8 +447,13 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - 🛠️ **Decals of your own**, above Rocket League's in the list: paint one (shapes, text, strokes, pictures, layers) with the car in 3D beside it, upload a finished design, or take the template of your car and a ready text to an AI or a drawing program. Hand one on as a plain picture that knows its car.
   - 🛠️ **What your team drives:** one of your presets for each team mate, or one for the whole team.
   - 🛠️ **With friends** everybody sees everybody's car and decals: they travel between the hubs before the match.
-- 🛠️ **Drops.** Only with an inventory of your own: weekly goals, won series, tournament places and ranked seasons played in Rocket League give drops, six grades from Uncommon to Black Market. What can be in one and every chance in per cent stands there before you open it. The item is on your car at the end, what you already own turns into career money. Two a week can be bought for career money. Nothing expires; a switch turns it off. They open like the old crates: the items run past, slow down and stop on yours, and the rarer it is, the bigger the show.
+- 🛠️ **Drops.** Only with an inventory of your own: weekly goals, won series, tournament places and ranked seasons played in Rocket League give drops, six grades from Uncommon to Black Market. What can be in one and every chance in per cent stands there before you open it. The item is on your car at the end, what you already own turns into BoostPoints. Twenty a week can be bought, also several at once, and all of them opened in one go. Nothing expires; a switch turns it off. They open like the old crates: the items run past, slow down and stop on yours, and the rarer it is, the bigger the show.
 - 🛠️ **Items in motion.** In the shop and the garage inside Rocket League: goal explosions go off in the goal, the boost burns, the trail drives past with the camera beside it, engines rev, anthems play. Can be switched off.
+- 🛠️ **Item shop and an inventory of your own.** Choose it for a career (start or settings, off by default): you start with a few items and buy the rest with BoostPoints, a currency of the shop: bought with career money, earned with ranked tournaments and by selling items on a market whose prices rise and fall. Featured items for three days, new ones every day, each on your own car before you buy.
+- 🛠️ **Profiles for new careers.** Pick who you were in another career: name, pronouns, country, age, rating and car presets come along. Players and managers apart, also for past seasons.
+- 🛠️ **Boost Pass.** 40 levels every season with a theme of its own, 12 of them free, the rest for career money: cars, items and drops from Rocket League, and 200 decals by BoostHub (100 of them move) that go on about 130 cars. XP comes from playing and from missions that adapt to you.
+- 🛠️ **Montage editor inside Rocket League.** Watch a replay, cut scenes on a timeline with pictures, drag styles and words into the film, put another world, words and pictures behind the car, cut to the beat of your music and save one video. A clip out of free play with one key (F8). In the browser under Studio. A BakkesMod plugin of its own; the setup asks before it goes in.
+- 🛠️ **Drops.** Only with an inventory of your own: weekly goals, won series, tournament places and ranked seasons played in Rocket League give drops, six grades from Uncommon to Black Market. What can be in one and every chance in per cent stands there before you open it. The item is on your car at the end, what you already own turns into career money. Two a week can be bought for career money. Nothing expires; a switch turns it off. They open like the old crates: the items run past, slow down and stop on yours, and the rarer it is, the bigger the show.
 - 🛠️ **Item shop and an inventory of your own.** Choose it for a career (start or settings, off by default): you start with a few items and buy the rest with career money. Featured items for three days, new ones every day, each on your own car before you buy.
 - ✅ **Play as a pro** 👤. Start the player career as a real pro of your club.
 - ✅ **New scoreboard.** Esports Pro, Minimal Broadcast or Cyber Tournament at the top of the match, with the career's teams, logos, colours, series and competition; "Automatic" picks by competition. Drawn over Rocket League's own (BakkesMod plugin).
@@ -489,13 +515,17 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Engineer: cheaper facilities.
   - Physio, youth coach and loan manager.
   - 🛠️ Playstyle coach: pick one of the six playstyles; players of that style (main or extra) who played improve after a series, more often after a win.
+  - 🛠️ Playstyles: in a player's profile you choose how he plays, from those he knows; the playstyle coach teaches new ones, at most three a player. A bot of that style plays him, at the same strength.
   - 🛠️ Financial director: lower wage demands in transfers, renewals, free agents and creator DMs; a monthly finance report from tier II.
   - 🛠️ Data analyst: a monthly report (results, best players, things to watch); from tier II an opponent report before every series, from tier III with head-to-head and playstyles.
   - 🛠️ Social media manager: posts for the club on Y, announces videos and streams, grows the club's channels (see the Social Hub).
-- 📋 **Media coach takes media offers.** He accepts the best offer that fits the schedule by himself, or recommends it by mail.
+- 🛠️ **Staff with values** (by Billy). Values from 3 to 20, training points by themselves or by hand, specialities (a scout's region, a coach's style), contracts, and people who left come back on the market.
+- 🛠️ **Media coach takes media offers** (by Billy). He accepts the best offer that fits every match and event by himself, or recommends it by mail.
+- 🛠️ **Duties and reports** (by Billy). The financial director splits the budget and pays open bills, the assistant coach picks who trains and teaches kickoffs; all the staff's mails in one place, filtered by role.
 - 📋 **Loans of first-team players.** Loan out squad players, not only academy graduates.
 - 🛠️ **Small start.** A new manager career begins with one scout instead of three, so wages are affordable at the beginning (setting).
 - ✅ **Youth academy.** Build it, scout talents worldwide, develop, sign and loan them out. An academy of Billy's Youth Academy add-on comes along.
+- 🛠️ **The bigger academy** (by Billy). Ten levels, five specialisations, long searches in 204 countries with the chances shown, unpaid bills that stop it, monthly development reports.
 - 🛠️ **Young prodigies.** Team → Academy → Prodigies: children of 7 to 12 who stand out on the ranked ladder, far too young for the RLCS. Put up to 12 on your scouting board and watch their MMR month by month; at 15 they come to the academy as a report. About one in a hundred is special, one in ten thousand a wonder.
 - ✅ **Club offers.** Other clubs try to poach you, depending on your reputation over several seasons; after being fired, you get a fresh start.
 - ✅ **Club business.** Club shop, stream studio and bootcamp rentals with weekly income.

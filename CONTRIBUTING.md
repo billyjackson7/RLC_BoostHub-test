@@ -56,8 +56,9 @@ Features share one career through `ctx.career`: read and write there, so the oth
   on your machine and skip when it is not there.
 - **No copyrighted pictures.** Only our own pictures or pictures with a free licence (CC0, CC-BY, CC-BY-SA, public
   domain), credited. No Rocket League item pictures, logos or screenshots from Psyonix/Epic, no pictures from
-  RL Career Hub. Item pictures are read from the player's own Rocket League at run time. The one exception, decided
-  by the maintainer: Rocket League's rank emblems in `core/assets/ranks/rl/` (credited in THIRD_PARTY_NOTICES).
+  RL Career Hub. Item pictures are read from the player's own Rocket League at run time. The exceptions, decided
+  by the maintainer: Rocket League's rank emblems in `core/assets/ranks/rl/` and the logos of real tournaments in
+  `core/assets/tournaments/logos/` (credited in THIRD_PARTY_NOTICES).
 - **Ideas from other add-ons are welcome, their code is not** (unless its licence allows it and it is credited).
   Credit the idea in FEATURES.md.
 - **Keep technical names.** Plugin ids, setting keys, save keys (`rlcCore`), IPC channels (`rlccore:*`), CSS

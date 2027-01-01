@@ -12,6 +12,7 @@
  *   regions.js   your region and the others, stored the way the game stores them
  *   slim.js      keeps the save small
  *   start.js     makes a new career
+ *   worlds.js    the seasons as years of the game's World editor, and a career that starts in a world made there
  *   pictures.js, arenas.js, cars.js   crests and faces, the arenas and cars of the time
  *   logos.js     the user's own club logos, from a folder
  *   kickoff.js   clubs of past seasons in Kick Off
@@ -28,6 +29,7 @@ const kickoff = require("./kickoff");
 const { typeOf } = require("./view");
 const { mapFor } = require("./map");
 const rosters = require("./rosters");
+const worlds = require("./worlds");
 const path = require("node:path");
 
 module.exports = function activate(ctx) {
@@ -80,11 +82,26 @@ module.exports = function activate(ctx) {
     const list = (name) => (Array.isArray(league(name)) ? league(name).map((x) => ({ id: x.id, name: x.name, blurb: x.blurb || "" })) : []);
     return { seasons: starter.seasons(), rating: { min: rating.min, max: rating.max, default: rating.default }, lengths: list("SERIES_LENGTHS"), difficulties: list("DIFFICULTIES"), bots: list("BOT_SYSTEMS") };
   });
+  ctx.actions.register("profiles", () => (svc("career-profiles") ? svc("career-profiles").list() : []));
   ctx.actions.register("seasonNames", () => records.read().eras.map((e) => ({ key: e.key, label: e.label })));
   ctx.actions.register("clubs", (q) => {
     drawing();
-    return starter.clubs(String(q && q.era), String(q && q.region));
+    const world = q && q.world ? worldOf(q.world, String(q.era)) : null;
+    return starter.clubs(String(q && q.era), String(q && q.region), world);
   });
+
+  // ------------------------------------------------------------------ worlds of the user's own, for these seasons too
+
+  const editor = worlds.attach(ctx, { own: hooks.own, drawing });
+  /** the years a world can be made for, newest first: [{ year, label, era }]; the game's own two are not in it */
+  ctx.actions.register("worldYears", () => (editor ? [...worlds.years()].map(([year, era]) => ({ year, era: era.key, label: worlds.label(year) })).reverse() : []));
+  /** a saved world of a season; what is wrong with it is said the way it is said in the editor */
+  function worldOf(id, era) {
+    const w = worlds.open(ctx, id);
+    if (!w.error && w.era.key !== era) w.error = { de: "Diese Welt gehört zu einem anderen Jahr.", en: "That world belongs to another year." };
+    if (w.error) throw Object.assign(new Error(w.error.en), { say: w.error });
+    return w;
+  }
 
   /** the draft before a career: whose turn it is after the picks so far; turn null: everybody has his three */
   ctx.actions.register("draft", (q) => {
@@ -108,8 +125,10 @@ module.exports = function activate(ctx) {
         begin: (state) => hooks.start(state),
       };
       const opts = clean(q);
-      if (opts.road) opts.club = starter.weakest(opts.era, opts.region);
-      const { state, club, label } = starter.build(engine, { ...opts, seed: Date.now() % 100000 });
+      const world = opts.world ? worldOf(opts.world, opts.era) : null;
+      if (opts.road) opts.club = starter.weakest(opts.era, opts.region, world);
+      const { state, club, label } = starter.build(engine, { ...opts, world, seed: Date.now() % 100000 });
+      if (world && svc("attributes") && svc("attributes").fromWorld) svc("attributes").fromWorld(state, world.real);
       state.profile = { ...(main("PROFILE_BLANK") || {}) };
       // the RLCS of the time is the calendar; tournaments of your own still work
       for (const [id, o] of [["tournaments", { circuit: "off" }], ["career-settings", { matchLength: opts.matchLength }]]) {
@@ -119,14 +138,24 @@ module.exports = function activate(ctx) {
       if (opts.road) {
         const road = svc("road-to-pro");
         const r = road && road.armNew(state, { ...opts.road, age: opts.playerAge });
+        const path = opts.road.creator && svc("creator-path");
+        if (path) path.configureNew(state, { only: true });
         if (!r || !r.ok || r.armed) throw new Error("Road to Pro did not take the new career");
         season.bornFor(state, opts.playerAge);
       }
-      const name = opts.road ? `Road to Pro · ${label}` : String((q && q.saveName) || `${club} · ${label}`).slice(0, 40);
+      const name = opts.road ? `${opts.road.creator ? "Creator" : "Road to Pro"} · ${label}` : String((q && q.saveName) || `${club} · ${label}`).slice(0, 40);
+      const people = svc("career-profiles");
+      if (people && String((q && q.playerName) || "").trim())
+        people.begin(state, { kind: opts.mode, name: opts.playerName, nation: opts.playerNation, age: opts.mode === "player" ? opts.playerAge : null, rating: opts.mode === "player" && !opts.road ? opts.playerRating : null }, String((q && q.carry) || ""));
       const id = makeSaveId(name);
-      writeSave(id, { name, state });
-      log.info(`new career: ${opts.road ? "Road to Pro, " + opts.region : club}, ${label}, ${opts.mode}, save ${id}`);
+      // (the pictures of a world lie in the save, as the game does it: the career keeps them when the world is deleted)
+      const art = world ? artOf(state, world.art) : null;
+      writeSave(id, art ? { name, state, art } : { name, state });
+      log.info(`new career: ${opts.road ? (opts.road.creator ? "Creator, " : "Road to Pro, ") + opts.region : club}, ${label}, ${opts.mode}${world ? ", world " + opts.world : ""}, save ${id}`);
       return { ok: true, id, name };
+    } catch (e) {
+      if (!e.say) throw e;
+      return { ok: false, message: e.say };
     } finally {
       if (!hooks.isH(open)) hooks.detach();
     }
@@ -262,6 +291,12 @@ module.exports = function activate(ctx) {
   return { deactivate: hooks.detach };
 };
 
+/** the pictures of a world that are used in a career: { key: data URL }, null when there are none */
+function artOf(state, art) {
+  const used = [...state.teams.map((t) => String(t.logo || "").replace(/^custom:/, "")), ...state.players.map((p) => p.customPhoto)].filter((k) => k && Object.hasOwn(art || {}, k));
+  return used.length ? Object.fromEntries(used.map((k) => [k, art[k]])) : null;
+}
+
 /** what the start page sent, as it may be */
 function clean(q) {
   const s = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
@@ -271,8 +306,9 @@ function clean(q) {
   const road = mode === "player" && q.road ? require("../career-setup/main").clean(typeof q.road === "object" ? q.road : {}) : null;
   return {
     era: s(q && q.era, 8),
+    world: /^[a-z0-9-]{1,48}$/.test(String((q && q.world) || "")) ? String(q.world) : null,
     region: s(q && q.region, 8),
-    road: road ? { pacingMode: road.rtpPacing || "realistic", subRegion: road.rtpSubRegion, mmr1: road.rtpMmr1, mmr2: road.rtpMmr2, mmr3: road.rtpMmr3 } : null,
+    road: road ? { ...(road.creatorOnly ? { creator: true } : {}), pacingMode: road.creatorOnly ? "fast" : road.rtpPacing || "realistic", subRegion: road.rtpSubRegion, mmr1: road.rtpMmr1, mmr2: road.rtpMmr2, mmr3: road.rtpMmr3, hype: road.rtpHype } : null,
     club: s(q && q.club, 80),
     mode,
     playerName: s(q && q.playerName, 24),

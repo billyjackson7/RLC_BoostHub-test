@@ -143,7 +143,8 @@ module.exports = function base(ctx) {
     const src = kind === "boosthub" ? coreAsset("boosthub.png") : "";
     if (kind === "bracket" && logo) wrap.append(tournamentLogoEl(logo, Math.round(size * 0.82)));
     else if (src) wrap.append(h("img", { src, alt: "", draggable: "false" }));
-    else wrap.innerHTML = kind === "rlcs" ? Emblems.logoSvg({ kind: "rlcs" }, size) : Emblems.officialSvg(kind, size);
+    else if (kind === "rlcs" || kind === "ewc") wrap.append(tournamentLogoEl({ kind }, Math.round(size * 0.82)));
+    else wrap.innerHTML = Emblems.officialSvg(kind, size);
     return wrap;
   }
 
@@ -255,7 +256,10 @@ module.exports = function base(ctx) {
   function tournamentLogoEl(logo, size = 40) {
     const px = { width: `${size}px`, height: `${size}px` };
     const box = h("span", { class: "rtp-logo-svg", style: px });
-    box.innerHTML = Emblems.logoSvg(logo, size);
+    const draw = () => (box.innerHTML = Emblems.logoSvg(logo, size));
+    const src = coreAsset(Emblems.logoFile(logo));
+    if (src) box.append(h("img", { src, alt: "", draggable: "false", decoding: "async", onerror: draw }));
+    else draw();
     return box;
   }
   const sixMansCrestSvg = Emblems.crestSvg;
@@ -347,7 +351,7 @@ module.exports = function base(ctx) {
     if (res && res.fixtureId != null) roadFixtures.add(Number(res.fixtureId));
     if (!res || res.ok === false) ctx.ui.toast(X(res?.message || WHY[res?.why] || L("Das geht gerade nicht.", "That is not possible right now.")), "error");
     else if (done) ctx.ui.toast(X(done));
-    else if (action === "plan" && res.text) ctx.ui.toast(X(res.text));
+    else if (action === "plan" && res.text && !res.told) ctx.ui.toast(X(res.text));
     await loadView();
     ctx.ui.refresh();
     return res;
@@ -381,14 +385,14 @@ module.exports = function base(ctx) {
   function roleClassOf(m) {
     if (!m) return "role-dim";
     const mmr = m.mmr2 || m.mmr || 0;
-    return m.pro ? "role-pro" : m.semi || mmr >= 1860 ? "role-ssl" : mmr >= 1435 ? "role-gc" : mmr >= 1075 ? "role-champ" : "role-dia";
+    return m.pro ? "role-pro" : m.semi || mmr >= 1860 ? "role-ssl" : mmr >= 1435 ? "role-gc" : mmr >= 1075 ? "role-champ" : mmr && mmr < 835 ? "role-plat" : "role-dia";
   }
   const rankLabelOfMmr = (mmr, mode = 2) => Ranks.rankInfo(mmr, mode).short.replace("Unranked", t(L("Ohne Rang", "Unranked")));
   const rankIconUrlForMmr = (mmr, mode = 2) => coreAsset(Ranks.rankIcon(mmr, mode));
 
   const scene = () => viewCache?.scene || null;
   const board = () => scene()?.board || null;
-  const memberOf = (name) => (scene()?.members || []).find((m) => m.name.toLowerCase() === String(name || "").toLowerCase()) || null;
+  const memberOf = (name) => (scene()?.members || []).find((m) => m.name.toLowerCase() === String(name || "").toLowerCase()) || road.stranger?.(name) || null;
 
   /** a page's card: a heading, something on its right, then rows */
   const card = (title, right, ...body) => h("section", { class: "rp-card" }, title ? h("div", { class: "rp-card-h" }, h("h3", null, X(title)), right ? h("div", { class: "rp-card-r" }, typeof right === "string" || right.de ? h("small", null, X(right)) : right) : null) : null, ...body);

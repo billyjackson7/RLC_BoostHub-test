@@ -258,6 +258,10 @@ function stageDate(e, stageIdx) {
   return e.mainEnd || e.end || addDays(e.mainStart, 2); // Weekend 2 (Sun, +2d): Top 6 Semifinals & Grand Final
 }
 
+/** the day an event begins (an Open of the RLCS with its qualifier, a week before its main event), and the day its stage is played */
+const firstDay = (e) => e.qualStart || e.start;
+const playDay = (e, stageIdx = 0) => (e.qualStart ? stageDate(e, stageIdx) : e.start);
+
 /** True during the Mon-Thu off-days between Weekend 1 Qualifiers and Weekend 2 Main Event. */
 function isOffDay(e, date) {
   if (!e || e.kind !== "open" || e.mode !== 3 || !e.qualEnd || !e.mainStart || !date) return false;
@@ -373,7 +377,10 @@ function playerCard(m, mode) {
   };
 }
 
-/** the teams (or individual 1v1 players) of a region that play an open event: its clubs and the strongest without one */
+/**
+ * The teams (or individual 1v1 players) of a region that play an open event: its clubs and the strongest without one. Who was
+ * named for it before (r.notable, known) is in it, or the page would have promised somebody who does not come.
+ */
 function field(r, e, region, size, first = [], members = null) {
   const mode = Number(e.mode) || 3;
   const regLow = String(region || "EU").toLowerCase();
@@ -382,6 +389,7 @@ function field(r, e, region, size, first = [], members = null) {
   // a cup for some ranks only: the field is of its level as far as they go
   const within = (n) => (caps ? Math.max(capLo + 60, Math.min(capHi - 40, n)) : n);
   const rand = seeded(e.id + region);
+  const named = new Set(region === (r.region || region) ? r.notable?.[e.id]?.keys || [] : []);
 
   // 1v1 tournaments draw individual players on the 1v1 MMR scale (never 3v3 clubs at 1450+ MMR!)
   if (mode === 1) {
@@ -460,7 +468,7 @@ function field(r, e, region, size, first = [], members = null) {
     const rank = isRlcs(e)
       ? (t) => (first.includes(t.key) ? -1e6 + first.indexOf(t.key) : -(t.mmr + rand() * 110))
       : (t) => Math.abs(target - t.mmr) + rand() * 120 + (caps && (t.mmr < capLo || t.mmr > capHi) ? 900 : 0);
-    return pool.map((t) => [rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
+    return pool.map((t) => [named.has(t.key) ? -2e6 : rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
   }
 
   const w = r.world?.[region], pool = [], seen = new Set(r.club ? [] : [r.teamName]);
@@ -538,7 +546,7 @@ function field(r, e, region, size, first = [], members = null) {
   const rank = isRlcs(e)
     ? (t) => (first.includes(t.key) ? -1e6 + first.indexOf(t.key) : -(t.mmr + rand() * 160))
     : (t) => Math.abs(target - t.mmr) + rand() * 220 + (caps && (t.mmr < capLo || t.mmr > capHi) ? 900 : 0);
-  const chosen = pool.map((t) => [rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
+  const chosen = pool.map((t) => [named.has(t.key) ? -2e6 : rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
   if (caps) {
     for (const t of chosen) {
       t.mmr = Math.max(capLo, Math.min(capHi, Math.round(t.mmr || target)));
@@ -580,6 +588,13 @@ function seatGuests(teams, guests) {
     if (at < 0) teams.forEach((x, i) => x.human == null && x.key !== "user" && (at < 0 || Math.abs((x.mmr || 0) - g.mmr) < Math.abs((teams[at].mmr || 0) - g.mmr)) && (at = i));
     if (at >= 0) teams[at] = { ...g, region: teams[at].region };
   }
+}
+
+/** how an event of the circuit is played: its phases, how many teams there are, how many of them skip the first stage */
+function layout(r, e) {
+  if (e.tier === "S") return { teams: fieldSize(e), phases: phasesOf(e, e.kind === "worlds" && e.mode === 3 ? Array(12).fill("") : []) };
+  const byes = byesOf(r, e, String(r.region || "EU").toUpperCase()).length === 8 ? Array(8).fill("") : [];
+  return { teams: byes.length ? 56 : 64, phases: phasesOf(e, byes) };
 }
 
 /** the draw of an event. roster: the user's team mates (null: the user is not in it); guests: the friends in it */
@@ -811,7 +826,7 @@ function settle(r, state) {
 function path(r, season = plan(r).season) {
   const p = plan(r), region = String(r.region || "EU").toUpperCase();
   const events = p.season === season ? p.events : Object.values(r.circuit || {}).filter((x) => x.season === season).map((x) => ({ ...x, start: x.end }));
-  return events.map((x) => ({ title: name(x, region), kind: x.kind, mode: x.mode, split: x.split || 0, index: x.index || 0, season, tier: ["major", "worlds", "ewc"].includes(x.kind) ? "S" : "A", start: x.start, own: Boolean(x.own), done: x.own ? (x.winner ? { winner: x.winner, points: x.me ? [{ key: "user", place: x.me, points: 0 }] : [] } : null) : record(r, { ...x, season }) }));
+  return events.map((x) => ({ title: name(x, region), kind: x.kind, mode: x.mode, split: x.split || 0, index: x.index || 0, season, tier: ["major", "worlds", "ewc"].includes(x.kind) ? "S" : "A", start: firstDay(x), own: Boolean(x.own), done: x.own ? (x.winner ? { winner: x.winner, points: x.me ? [{ key: "user", place: x.me, points: 0 }] : [] } : null) : record(r, { ...x, season }) }));
 }
 
 /** the rule of a final: { size, slots: { region: n }, lcq } */
@@ -883,7 +898,7 @@ function convert(r, season) {
 }
 
 module.exports = {
-  scheduled, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, prizeSplit, lcqRegions, convert, stagesOf, stageDate, isOffDay, isRlcs,
+  scheduled, layout, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, prizeSplit, lcqRegions, convert, stagesOf, stageDate, firstDay, playDay, isOffDay, isRlcs,
   adopt: Bracket.adopt, lastLife: Bracket.lastLife, possible: Bracket.possible, opponent: Bracket.opponent, over: Bracket.over, teamOf: Bracket.teamOf, alive: Bracket.alive, open: Bracket.open, placeOf: Bracket.placeOf, roundNow: Bracket.roundNow, isHuman: Bracket.isHuman,
   onward: (t, e) => Bracket.settle(t, seedOf(t, e)),
 };

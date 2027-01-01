@@ -36,7 +36,15 @@ function boot(hostArgs) {
   const debug = !!readJson(path.join(dataDir, "settings.json")).values?.core?.debug;
   const logger = new Logger({ file: path.join(installRoot, "logs", "core.log"), level: debug ? "debug" : "info" });
   const log = logger.child("boot");
+  /** @type {[string, string][]} */ const took = [];
+  try {
+    // the player said yes to the careers of RL Career Hub: now, before the game reads its folder
+    require("./first-setup").takeSaves(userData, (level, text) => void took.push([level, text]));
+  } catch (e) {
+    took.push(["warn", `the careers were not taken over: ${/** @type {any} */ (e).message}`]);
+  }
   log.info(`---- BoostHub ${coreVersion} on RL Career Hub ${gameVersion} ----`);
+  for (const [level, text] of took) level === "warn" ? log.warn(text) : log.info(text);
   try {
     const semver = require("../kernel/semver");
     if (semver.parse(gameVersion) && semver.compare(gameVersion, "0.2.0-beta.38") < 0) log.warn(`RL Career Hub ${gameVersion} is older than BoostHub is made for (0.2.0-beta.38): some features miss game parts`);

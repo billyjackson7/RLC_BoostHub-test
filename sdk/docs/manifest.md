@@ -85,6 +85,7 @@ and stores it. You never build a settings screen.
 | `key` | letters, digits, `_`, `-`, `.`; starts with a letter. Never rename it. |
 | `type` | `boolean` (switch), `number` (slider with `min`/`max`/`step`), `select` (needs `options`), `text`, `color` (`#rrggbb`), `action` (a button, see below) |
 | `default` | used until the player changes it (defaults per type: `false`, `min` or 0, the first option, `""`, `#ffffff`) |
+| `unit` | `number` only: stands behind the value as it is (`"/5"`, `" %"`) |
 | `label`, `description` | texts, both languages |
 | `scope` | `"global"` (default): one value for the whole game. `"save"`: one value per career, stored in the save; it can only be changed with a career loaded. |
 | `section` | groups rows of your plugin under a small heading (a text, `{ de, en }` or a key you added) |

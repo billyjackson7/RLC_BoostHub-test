@@ -581,9 +581,12 @@ it("both windows, in German and English: entering, waiting, meeting, the results
     r.mmr1 = 4000;
     await play(duo, id, "sim");
     await duo.act("duo", { type: "read" });
-    for (const lang of ["de", "en"]) await hostPage(lang, id, (page) => {
+    for (const lang of ["de", "en"]) await hostPage(lang, id, async (page, w) => {
       assert.match(page, lang === "de" ? /Du bist eine Runde weiter.*wartet auf zen.*Simulieren und weiter/ : /You are through to the next round.*waits for zen.*Simulate and go on/);
-      assert.match(page, lang === "de" ? /Diese Runde/ : /This round/);
+      // who plays whom stands behind "More" (and in the bracket)
+      await w.press("rp/cup/more");
+      assert.match(w.show("cups"), lang === "de" ? /Diese Runde/ : /This round/);
+      await w.press("rp/cup/back");
     });
     await until(async () => (await mine(duo, id))?.vs === "scene", "the friend's own match");
     await friendPage("en", (page, f) => {

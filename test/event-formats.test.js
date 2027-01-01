@@ -360,6 +360,30 @@ test("event formats: places by strength move after the season, with a word about
   assert.equal(state.inbox.length, 1);
 });
 
+test("event formats: a new career's Major places live, a running one keeps what it has; who gained a place pulls players", async () => {
+  const fresh = Object.assign(career2(), { season: 1 });
+  for (const e of fresh.events) e.stage = "pending";
+  const a = plugin(fresh);
+  a.main.emit("game:career-loaded", { state: fresh });
+  const v = (await a.main.invoke("view")).kinds.find((k) => k.kind === "major").now.places;
+  assert.deepEqual([v.mode, P.sum(v.slots)], ["strength", 16]);
+  assert.deepEqual(v.slots, RLCS, "the first season as in the RLCS");
+  const old = Object.assign(career2(), { season: 3 });
+  const b = plugin(old);
+  b.main.emit("game:career-loaded", { state: old });
+  assert.equal((await b.main.invoke("view")).kinds.find((k) => k.kind === "major").now.places.mode, "rlcs");
+  // the season ends with MENA on top
+  const of = (r, n) => fresh.teams.filter((t) => t.region === r).slice(0, n).map((t) => t.id);
+  const order = [...of("mena", 2), ...of("eu", 5), ...of("sam", 2), ...of("oce", 1), ...of("apac", 1), ...of("ssa", 1), ...of("na", 4)];
+  Object.assign(fresh.events[2], { stage: "done", standings: order.map((teamId, i) => ({ teamId, placement: i + 1 })) });
+  a.hook("league:startNextSeason")((s) => (a.hook("league:startSeasonEvents")(() => (s.events = career2().events), s), s.season++, "ok"), fresh);
+  const svc = a.main.services.get("event-formats");
+  assert.deepEqual([svc.pull(fresh).mena, svc.pull(fresh).na], [1, -1]);
+  assert.ok(svc.coefficients(fresh)[0].r.mena.points > 0);
+  assert.ok(a.main.career.post.length >= 1, "people talk about it");
+  assert.deepEqual(a.main.logs.filter((l) => l.level === "error"), []);
+});
+
 test("event formats: a club that was bought or closed in the summer still counts for its region", async () => {
   const state = career2();
   const { main, hook } = plugin(state);

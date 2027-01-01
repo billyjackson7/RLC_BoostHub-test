@@ -387,33 +387,47 @@ function generateCalendar(r, date) {
   return events;
 }
 
-function checkEligibility(r, e) {
-  if (!e) return "Unavailable";
-  if(require("./career").closed(r,e)) return "Completed";
+/** why the user cannot enter, the first reason as a sentence; "" when nothing stands in the way */
+const checkEligibility = (r, e) => blockers(r, e)[0]?.why || "";
+
+/**
+ * Everything that keeps the user out of an event, in the order it is checked: [{ k, why, ... }]. k says what kind of reason
+ * it is, so a page can show it in a word, and whether a team mate alone would solve it (only { k: "team" } is left then):
+ *   team { have, need }, tier { tier }, rank { from, to, low } (low: your rank is below it), age { under }, student, region { region },
+ *   orgless, club, closed { date }, rlcs, over
+ */
+function blockers(r, e) {
+  const out = [], no = (k, why, more) => out.push({ k, why, ...more });
+  if (!e) return no("over", "Unavailable"), out;
+  if (require("./career").closed(r, e)) return no("over", "Completed"), out;
   // a club plays the RLCS and the EWC in the career's own season, with you in its line-up
-  if (r.club && e.kind && e.mode === 3) return "Your club plays this event in its own season";
+  if (r.club && e.kind && e.mode === 3) return no("club", "Your club plays this event in its own season"), out;
   // the draw is made on the first day: whoever is not entered by then watches
-  if (r.day && r.day > e.start && !r.entries?.[e.id]) return "Entries closed on " + e.start;
+  if (r.day && r.day > e.start && !r.entries?.[e.id]) return no("closed", "Entries closed on " + e.start, { date: e.start }), out;
   const hasTeam = Boolean(r.club);
   const stackFull = hasTeam || (r.stack && r.stack.length + 1 >= (e.mode || 3));
-  if (e.mode > 1 && !stackFull) return `Need ${e.mode} players in stack (${(r.stack?.length || 0) + 1}/${e.mode})`;
-  if (e.tier === "C" && !(r.standing?.level>=4) && !hasTeam && (r.bestTierIdx || 0) < 1) return "Play a D-Tier event first";
-  if (e.tier === "B" && !(r.standing?.level>=5) && !hasTeam && (r.bestTierIdx || 0) < 2) return "Play a C-Tier event first";
-  if (e.kind) return Circuit.qualified(r, e);
+  if (e.mode > 1 && !stackFull) no("team", `Need ${e.mode} players in stack (${(r.stack?.length || 0) + 1}/${e.mode})`, { have: (r.stack?.length || 0) + 1, need: e.mode });
+  if (e.tier === "C" && !(r.standing?.level>=4) && !hasTeam && (r.bestTierIdx || 0) < 1) no("tier", "Play a D-Tier event first", { tier: "D" });
+  if (e.tier === "B" && !(r.standing?.level>=5) && !hasTeam && (r.bestTierIdx || 0) < 2) no("tier", "Play a C-Tier event first", { tier: "C" });
+  if (e.kind) {
+    const why = Circuit.qualified(r, e);
+    if (why) no("rlcs", why);
+    return out;
+  }
 
   const f = e.filter || "Open";
-  if (f === "Orgless" && (hasTeam || r.orgSigned)) return "Orgless stacks only";
+  if (f === "Orgless" && (hasTeam || r.orgSigned)) no("orgless", "Orgless stacks only");
   const caps = capsOf(f, e.mode || 3);
   if (caps) {
     const mode = Number(e.mode) || 3;
     const m = mode === 1 ? (r.mmr1 || 0) : mode === 2 ? (r.mmr2 || r.mmr || 0) : (r.mmr3 || r.mmr || 0);
-    if (m < caps.lo || m > caps.hi) return `${f} MMR cap only`;
+    if (m < caps.lo || m > caps.hi) no("rank", `${f} MMR cap only`, { from: caps.lo, to: caps.hi, low: m < caps.lo });
   }
-  if (/^U\d+$/.test(f) && (r.age || 15) >= Number(f.slice(1))) return `${f} age limit`;
-  if (f === "Collegiate" && !r.student) return "Collegiate players only";
+  if (/^U\d+$/.test(f) && (r.age || 15) >= Number(f.slice(1))) no("age", `${f} age limit`, { under: Number(f.slice(1)) });
+  if (f === "Collegiate" && !r.student) no("student", "Collegiate players only");
   const subs = SUB_REGIONS[r.region] || [];
-  if (subs.includes(f) && r.subRegion && r.subRegion !== f) return `${f} sub-region only`;
-  return "";
+  if (subs.includes(f) && r.subRegion && r.subRegion !== f) no("region", `${f} sub-region only`, { region: f });
+  return out;
 }
 
 /** events an official team is entered for without asking: the RLCS/EWC Opens, and the finals it has qualified for */
@@ -733,6 +747,7 @@ module.exports = {
   generateCalendar,
   applyLengths,
   checkEligibility,
+  blockers,
   eventStatus,
   entryState,
   sameStart,

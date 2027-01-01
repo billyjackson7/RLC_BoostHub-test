@@ -27,6 +27,7 @@ struct State {
 	std::string head;    // "WIN 3:1 · +9 MMR"
 	std::string sub;     // "Champion II · 1234 MMR"
 	int mode = 0;        // 1, 2 or 3 (players a side)
+	bool rl = false;     // Rocket League's look: a bar along the top edge
 	int64_t waitMs = 0;  // the search's length (stage Search), for its clock
 };
 

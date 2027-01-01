@@ -658,7 +658,7 @@ test("bot-tuning: the toml the game writes is chained through our relay, with a 
   const spec = JSON.parse(fs.readFileSync(file.replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
   assert.equal(spec.cmd, ".\\python.exe hub_bot.py t0s0");
   assert.equal(spec.cwd, "C:/Hub/python");
-  assert.deepEqual(spec.chat, { amount: "few", lang: "de", opponents: false, sorry: true, where: "game", box: null, ranked: false, tier: 19 }, "no BakkesMod plugin: RLBot's text (not ranked: no banter)");
+  assert.deepEqual(spec.chat, { amount: "few", lang: "de", opponents: false, sorry: true, grudge: true, mood: { starts: {}, nerve: 0 }, where: "game", box: null, ranked: false, tier: 19 }, "no BakkesMod plugin: RLBot's text (not ranked: no banter)");
   // with our BakkesMod plugin: its link folder goes to the relay, for the lines in Rocket League's own chat
   const specOf = () => JSON.parse(fs.readFileSync(game.main.run(`botTomlFor(state.players[1], 0, {}, "t0s0")`).replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
   kernel.services.provide("bm-plugin", "car-presets", { linkDir: () => "C:/BM/data/rlcareercore" });
@@ -770,6 +770,11 @@ test("bot-tuning: original bots with quick chat: a process beside the match talk
     assert.equal(calls.length, 1);
     assert.equal(calls[0].timeline, path.join(os.tmpdir(), "boosthub-" + token + ".json"), "ranked's record comes from it");
     assert.equal(calls[0].quick, path.join(os.tmpdir(), "boosthub-" + token + ".qc"), "it hears the player's own quick chat");
+    assert.equal(calls[0].chat.where, "game");
+    set("chatWhere", "rlbot");
+    await game.main.run("launchBotMatch()");
+    assert.equal(calls.pop().chat.where, "game", "RLBot's text is not for a guest: with it the original bots were silent");
+    set("chatWhere", "game");
     assert.deepEqual([calls[0].chat.amount, calls[0].chat.lang, calls[0].chat.ranked, calls[0].rules, calls[0].hold], ["many", "de", true, undefined, undefined]);
     // a preset plays no original bot, and does not set how much they talk
     set("presetMates", "builtin:game");
@@ -1180,6 +1185,77 @@ test("bot-tuning: Rocket League's own bots for the lower ranks: below the chosen
   kernel.stop();
 });
 
+test("bot-tuning: ranked below Platinum: Rocket League's own bots by the MMR's rank, also with the original bots, watched from beside the match", async () => {
+  const dir = tempDir("rlc-bt-low-");
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  game.main.run(`async function launchBotMatch() { return { ok: true, error: null }; }`);
+  const kernel = start(game, { originalBots: true, chatAmount: "few" });
+  const token = "c".repeat(32);
+  const fixture = (/** @type {any} */ mark) => {
+    game.main.run(`fixtures = state.fixtures = [Object.assign(state.fixtures[0], { rlcRanked: undefined, rlcTourney: undefined, lineups: { 20: [4, 5] } }, ${JSON.stringify(mark)})]; state.pendingMatch = state.fixtures[0].id;`);
+  };
+  const cars = (diff = {}) => [[1, 0], [3, 1], [4, 1]].map(([i, team], seat) => game.main.run(`botCarFor(state.players[${i}], ${team}, 0, null, false, ${JSON.stringify(diff)}, ${seat})`));
+  const cp = require("child_process");
+  const real = cp.spawn;
+  const calls = [];
+  cp.spawn = /** @type {any} */ ((exe, args, o) => {
+    if (!/watcher\.py$/.test(String(args && args[0]))) return real(exe, args, o);
+    calls.push(JSON.parse(fs.readFileSync(args[1], "utf8")));
+    fs.rmSync(args[1]);
+    return { exitCode: null, on() {}, unref() {}, kill() {} };
+  });
+  const set = (k, v) => kernel.settings.set("bot-tuning", k, v);
+  try {
+    assert.equal(kernel.settings.get("bot-tuning", "rankedRlBots"), "platinum");
+    const ids = [1, 3, 4].map((i) => game.main.run(`state.players[${i}].id`));
+    const tiers = (...t) => Object.fromEntries(ids.map((id, i) => [id, t[i]]));
+    fixture({ rlcRanked: { timeline: token, tiers: tiers(1, 3, 6) } });
+    assert.deepEqual(cars().map((c) => [c.type, c.skill]), [["psyonix", "Beginner"], ["psyonix", "Rookie"], ["psyonix", "Pro"]]);
+    await game.main.run("launchBotMatch()");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].gameBots, true);
+    assert.equal(calls[0].timeline, path.join(os.tmpdir(), "boosthub-" + token + ".json"), "ranked keeps its record");
+    // without quick chat, and with BoostHub's bots: the record all the same
+    set("originalChat", false);
+    cars();
+    await game.main.run("launchBotMatch()");
+    assert.equal(calls[1].chat.amount, "off");
+    set("originalChat", true);
+    set("originalBots", false);
+    assert.ok(cars().every((c) => c.type === "psyonix"));
+    await game.main.run("launchBotMatch()");
+    assert.deepEqual([calls.length, calls[2].gameBots, calls[2].timeline], [3, true, calls[0].timeline]);
+    set("originalBots", true);
+    // a match around the limit is one kind of bots for everybody
+    fixture({ rlcRanked: { timeline: token, tiers: tiers(8, 9, 10) } });
+    assert.ok(cars().every((c) => c.type === "rlbot"), "Platinum on average");
+    fixture({ rlcRanked: { timeline: token, tiers: tiers(8, 8, 9) } });
+    assert.ok(cars().every((c) => c.type === "psyonix" && c.skill === "AllStar"));
+    // Rumble needs the relay; a scrim has no ranks; a tournament counts, Heatseeker does not
+    fixture({ rlcRanked: { timeline: token, extra: "rumble", tiers: tiers(1, 1, 1) } });
+    assert.ok(cars().every((c) => c.type === "rlbot"));
+    fixture({ rlcRanked: { scrim: 1, bots: {} } });
+    assert.ok(cars().every((c) => c.type === "rlbot"));
+    fixture({ rlcTourney: { gameMode: "Soccar", tiers: tiers(4, 4, 4) } });
+    assert.ok(cars().every((c) => c.type === "psyonix"));
+    fixture({ rlcTourney: { gameMode: "Heatseeker", tiers: tiers(4, 4, 4) } });
+    assert.ok(cars().every((c) => c.type === "rlbot"));
+    // with friends: no fixture, the start brings the ranks; a career match together afterwards is not watched as one
+    game.main.run("state.pendingMatch = null");
+    assert.ok(cars({ rlcRanked: true, rlcRanks: tiers(2, 2, 2) }).every((c) => c.type === "psyonix"));
+    assert.ok(cars({ rlcCoop: true }).every((c) => c.type === "rlbot"));
+    await game.main.run("launchBotMatch()");
+    assert.equal(calls[calls.length - 1].gameBots, undefined);
+    // off: as before
+    set("rankedRlBots", "off");
+    fixture({ rlcRanked: { timeline: token, tiers: tiers(1, 1, 1) } });
+    assert.ok(cars().every((c) => c.type === "rlbot"));
+  } finally {
+    cp.spawn = real;
+    kernel.stop();
+  }
+});
+
 test("bot-tuning: community bots: an installed one plays the middle ranks, with its own bot.toml; Rocket League's bots keep the lower ranks", () => {
   const game = fakeGame(packLadder());
   const appData = tempDir("rlc-cb-");
@@ -1555,4 +1631,40 @@ test("bot-tuning: a well-rehearsed team: off by default; on, its three cars shar
     else process.resourcesPath = before.res;
     for (const d of [dir, appData, res]) fs.rmSync(d, { recursive: true, force: true });
   }
+});
+
+test("bot-tuning: a playstyle the manager chose: a bot of that style, the same strength; nobody else changes", () => {
+  const game = fakeGame(packLadder());
+  const ladders = { fury: { ...packLadder(), name: "Fury" }, galactus: { ...packLadder(), name: "Galactus" } };
+  const load = game.pb.load;
+  game.pb.load = () => ({ ladders: { floor: 40, bots: { ...load().ladders.bots, ...ladders } }, assignments: { playstyles: { "ripple-1.0": { main: "bruiser" }, fury: { main: "anticipate" }, galactus: { main: "trickster", extra: ["technical"] } } } });
+  const kernel = start(game, { chemistry: false, rival: false, dayForm: "off", strengthOpponents: 0, humanBots: false });
+  const one = (i, slot, system = "switching") => plainOf(game.main.run(`calls.length = 0; botTomlFor(state.players[${i}], 0, { botSystem: "${system}" }, "${slot}"); calls[0]`));
+  const before = [one(1, "t0s0"), one(2, "t0s1"), one(3, "t1s0")];
+  assert.equal(before[0].own, null, "Nexto, the closest above his strength, as always");
+  let pick = null;
+  kernel.services.provide("playstyles", "car-presets", { chosen: (p) => (p.id === 2 ? pick : null) });
+  assert.deepEqual([one(1, "t0s0"), one(2, "t0s1"), one(3, "t1s0")], before, "nobody chose anything: as before");
+  pick = "anticipate";
+  const now = one(1, "t0s0");
+  assert.equal(now.own.id, "fury");
+  assert.equal(now.points, 0, "his strength stays");
+  assert.equal(now.system, "players", "one bot all match: the group of a switching one has other styles");
+  assert.deepEqual([one(2, "t0s1"), one(3, "t1s0")], before.slice(1));
+  pick = "technical";
+  assert.equal(one(1, "t0s0").own.id, "galactus", "nobody has it as his main style: one with it as an extra");
+  pick = "tiki_taka";
+  assert.equal(one(1, "t0s0").own, null, "no such bot: the usual pick");
+  // what the player's page says beforehand
+  const ask = () => plainOf(kernel.services.get("bot-styles").forPlayer(game.main.run("state"), game.main.run("state.players[1]")));
+  assert.deepEqual(ask(), { why: null, brain: false, bots: { bruiser: "Team bot", relentless: null, tiki_taka: null, anticipate: "Fury", technical: "Galactus", trickster: "Galactus" } });
+  game.main.run('state.botSystem = "classic"');
+  assert.equal(ask().why, "v1");
+  game.main.run('state.botSystem = "players"');
+  kernel.settings.set("bot-tuning", "originalBots", true);
+  assert.equal(ask().why, "original");
+  kernel.settings.set("bot-tuning", "originalBots", false);
+  kernel.settings.set("bot-tuning", "presetMates", "builtin:game");
+  assert.equal(ask().why, "original");
+  kernel.stop();
 });

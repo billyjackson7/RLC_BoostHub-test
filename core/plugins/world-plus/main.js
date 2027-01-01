@@ -389,6 +389,8 @@ module.exports = function activate(ctx) {
   /** the merged copy of a real-data object (cached per object and settings), or null when nothing is switched on */
   function mergedFor(real) {
     if (!real || typeof real !== "object" || !Array.isArray(real.regions) || !active()) return null;
+    // (a recorded season in the World editor, plugin "historical": the clubs of the time and no others)
+    if (real.rlcPast) return null;
     // a world of the World editor: made from the merged world, so everything is in it already
     if (worldMade.has(real)) return worldMade.get(real);
     const onDate = startDay(real);

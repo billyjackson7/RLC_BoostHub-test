@@ -45,8 +45,24 @@ module.exports = function activate(ctx) {
   const swap = (el, node) => (ctx.dom.keepFocus ? ctx.dom.keepFocus(el, () => el.replaceChildren(node)) : el.replaceChildren(node));
   let hypeTargetIdx = 0;
   let hypeChannel = "y_post";
-  ctx.ingame.addStyle(".leg-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0 14px; } .leg-how .g-btn2 { flex-direction: column; justify-content: center; gap: 0; width: 100%; min-width: 0; height: 66px; padding: 0 8px !important; } .leg-how .g-btn2 span { font-size: 18px; white-space: nowrap; } .leg-how .g-btn2 small { font-size: 15px; color: var(--amber); } .leg-how .g-btn2.on { border-color: var(--coral) !important; background: var(--glass-2) !important; box-shadow: inset 0 0 0 1px var(--coral); } .leg-publish { width: 100%; height: 66px; min-width: 0; }");
+  ctx.ingame.addStyle(".leg-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0 14px; } .leg-how .g-btn2 { flex-direction: column; justify-content: center; gap: 0; width: 100%; min-width: 0; height: 66px; padding: 0 8px !important; } .leg-how .g-btn2 span { font-size: 18px; white-space: nowrap; } .leg-how .g-btn2 small { font-size: 16px; color: var(--amber); } .leg-how .g-btn2.on { border-color: var(--coral) !important; background: var(--glass-2) !important; box-shadow: inset 0 0 0 1px var(--coral); } .leg-publish { width: 100%; height: 66px; min-width: 0; }");
   let camFormat = "thread";
+
+  // ---- who plays a festival: the picked team-mate per festival, a face with a name for each
+  /** @type {Record<string, number>} */ const festMate = {};
+  const mateOf = (/** @type {any} */ f) => (f.mates || []).find((/** @type {any} */ m) => m.id === festMate[f.id]) || (f.mates || [])[0] || null;
+  const KIND = { club: { en: "Your club", ru: "Твой клуб", de: "Dein Club" }, friend: { en: "You follow each other", ru: "Взаимная подписка", de: "Ihr folgt euch" }, creator: { en: "Creator", ru: "Креатор", de: "Creator" } };
+  const kindText = (/** @type {any} */ m) => (m.kind === "club" ? tr(KIND.club) : [tr(KIND[/** @type {"friend"|"creator"} */ (m.kind)]), m.club].filter(Boolean).join(" · "));
+  const festFace = (/** @type {any} */ p, /** @type {number} */ size) => {
+    const s = /** @type {any} */ (ctx.game.snapshot() || {}), ph = s.photoById ? s.photoById[p.id] : null;
+    const src = ph && (ph.src || (ph.file ? "players/" + encodeURI(ph.file) : ""));
+    return h("span", { class: "lpa-face", style: { width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.42)}px`, ...(src ? { backgroundImage: `url("${src}")`, backgroundPosition: `${ph.x == null ? 50 : ph.x}% ${ph.y == null ? 50 : ph.y}%` } : {}) } }, src ? null : String(p.name || "?").slice(0, 1).toUpperCase());
+  };
+  const AGAINST = { en: "Your opponents", ru: "Твои соперники", de: "Deine Gegner" }, WITH = { en: "Who plays with you?", ru: "Кто играет с тобой?", de: "Wer spielt mit dir?" };
+  const FACE = ".lpa-face { flex: none; display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; background: linear-gradient(150deg, #3a4a66, #1b2333) center / cover no-repeat; color: #fff; font-weight: 700; } .lpa-them { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0 4px; } .lpa-them > div { display: flex; align-items: center; gap: 12px; min-width: 0; } .lpa-them b, .lpa-them small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lpa-them small { opacity: .75; } .lpa-them span + span { min-width: 0; }";
+  const themEl = (/** @type {any} */ f, /** @type {number} */ size) => h("div", { class: "lpa-them" }, (f.opponents || []).map((/** @type {any} */ p) => h("div", null, festFace(p, size), h("span", null, h("b", null, p.name), h("small", null, p.club || "–")))));
+  ctx.ui.addStyle(FACE + " .lpa-fest { gap: 6px !important; flex: 1; } .lpa-fest > small { margin-top: 4px; font-size: 12px; opacity: .8; } .mp-row-l .lpa-them .lpa-face { color: #fff; } .lpa-fest select { max-width: 340px; }");
+  ctx.ingame.addStyle(FACE + " .lpa-them b { font-size: 21px; } .lpa-them small { font-size: 16.5px; }");
 
   const festToast = (/** @type {any} */ r) => {
     if (!r) return null;
@@ -130,10 +146,12 @@ module.exports = function activate(ctx) {
         : null,
       ...d.festivals.map((f) =>
         h("div", { class: "mp-row" },
-          h("div", { class: "mp-row-l" }, h("b", null, tr(f.label)), h("span", null, f.eligible ? `$${(f.scaledPrize || f.prize).toLocaleString("en-US")} · +${f.followers.toLocaleString("en-US")} fans` : f.reason)),
+          h("div", { class: "mp-row-l lpa-fest" }, h("b", null, tr(f.label)), h("span", null, f.eligible ? `$${(f.scaledPrize || f.prize).toLocaleString("en-US")} · +${f.followers.toLocaleString("en-US")} fans` : f.reason),
+            f.eligible ? [h("small", null, tr(AGAINST)), themEl(f, 34)] : null,
+            f.eligible && mateOf(f) ? [h("small", null, tr(WITH)), ctx.ui.kit.select({ value: String(mateOf(f).id), key: `leg/fmate/${f.id}`, options: f.mates.map((/** @type {any} */ m) => ({ value: String(m.id), label: `${m.name} · ${kindText(m)}` })), onChange: (/** @type {string} */ x) => (festMate[f.id] = Number(x)) })] : null),
           h("div", { class: "mp-row-r" },
-            btn({ en: "Play RL", ru: "Играть RL", de: "RL spielen" }, () => run("festival", { offerId: f.id, decision: "accept", how: "rl" }, festToast), { kind: "gold", key: `leg/frl/${f.id}`, disabled: !d.offSeason?.open || !f.eligible }),
-            btn({ en: "Sim", ru: "Сим", de: "Sim" }, () => run("festival", { offerId: f.id, decision: "accept", how: "sim" }, festToast), { key: `leg/fsim/${f.id}`, disabled: !d.offSeason?.open || !f.eligible })
+            btn({ en: "Play RL", ru: "Играть RL", de: "RL spielen" }, () => run("festival", { offerId: f.id, decision: "accept", how: "rl", mateId: mateOf(f)?.id }, festToast), { kind: "gold", key: `leg/frl/${f.id}`, disabled: !d.offSeason?.open || !f.eligible }),
+            btn({ en: "Sim", ru: "Сим", de: "Sim" }, () => run("festival", { offerId: f.id, decision: "accept", how: "sim", mateId: mateOf(f)?.id }, festToast), { key: `leg/fsim/${f.id}`, disabled: !d.offSeason?.open || !f.eligible })
           )
         )
       ),
@@ -381,8 +399,8 @@ module.exports = function activate(ctx) {
       }
 
       // Default part: Clean listDetail for Off-Season Festivals (zero vertical overflow!)
-      const festColors = { heatseeker_cup: "#f59e0b", charity_2v2: "#4fd48b", creator_challenge: "#a855f7" };
-      const festTag = { heatseeker_cup: "HS", charity_2v2: "2v2", creator_challenge: "PRO" };
+      const festColors = { heatseeker_cup: "#f59e0b", charity_2v2_mix: "#4fd48b", handicap_1v2: "#a855f7" };
+      const festTag = { heatseeker_cup: "HS", charity_2v2_mix: "2v2", handicap_1v2: "PRO" };
       const ldFest = ui.listDetail({
         id: "ig-leg/fests-ld",
         card: true,
@@ -406,19 +424,23 @@ module.exports = function activate(ctx) {
               ui.kv([
                 [tr({ en: "Winner Prize", ru: "Приз за победу", de: "Preisgeld" }), `$${(f.scaledPrize || f.prize).toLocaleString("en-US")}`, "good"],
                 [tr({ en: "Follower Gain", ru: "Прирост фанатов", de: "Follower" }), `+${f.followers.toLocaleString("en-US")}`],
-                [tr({ en: "Format", ru: "Формат", de: "Format" }), f.heatseeker ? "2v2 Heatseeker" : f.id === "charity_2v2" ? "2v2 Charity Mix" : "Showmatch Showcase"],
+                [tr({ en: "Format", ru: "Формат", de: "Format" }), f.heatseeker ? "2v2 Heatseeker" : f.id === "charity_2v2_mix" ? "2v2 Charity Mix" : "Showmatch Showcase"],
               ]),
               !f.eligible ? ui.inset(ui.line(f.reason, "dim")) : null,
+              f.eligible ? [ui.line(tr(AGAINST), "dim"), themEl(f, 52)] : null,
               unlocked
                 ? ui.buttons(
-                    ui.button(`ig-leg/frl/${f.id}`, tr({ en: "Play in Rocket League", ru: "Играть в Rocket League", de: "In RL spielen" }), () => igAct(page, "festival", { offerId: f.id, decision: "accept", how: "rl" }, festToast), "play"),
-                    ui.button(`ig-leg/fsim/${f.id}`, tr({ en: "Simulate Match", ru: "Симулировать матч", de: "Simulieren" }), () => igAct(page, "festival", { offerId: f.id, decision: "accept", how: "sim" }, festToast), "forward")
+                    ui.button(`ig-leg/frl/${f.id}`, tr({ en: "Play in RL", ru: "Играть в Rocket League", de: "In RL spielen" }), () => igAct(page, "festival", { offerId: f.id, decision: "accept", how: "rl", mateId: mateOf(f)?.id }, festToast), "play"),
+                    ui.button(`ig-leg/fsim/${f.id}`, tr({ en: "Simulate Match", ru: "Симулировать матч", de: "Simulieren" }), () => igAct(page, "festival", { offerId: f.id, decision: "accept", how: "sim", mateId: mateOf(f)?.id }, festToast), "forward")
                   )
                 : null,
               v.festivalInvite?.status === "pending"
                 ? ui.buttons(ui.button("ig-leg/f-dec", tr({ en: "Decline Invite (Zero Penalty)", ru: "Отказаться (без штрафа)", de: "Ablehnen" }), () => igAct(page, "festival", { decision: "decline" }, festToast), "close"))
                 : null
             ),
+            f.eligible && mateOf(f)
+              ? ui.panel(tr(WITH), ...f.mates.map((/** @type {any} */ m) => ui.row({ key: `ig-leg/fm/${f.id}/${m.id}`, on: m.id === mateOf(f).id, art: festFace(m, 46), title: m.name, sub: kindText(m), side: m.id === mateOf(f).id ? "✓" : "", run: () => ((festMate[f.id] = m.id), page.draw()) })))
+              : null,
             v.lastFestivalResult
               ? ui.panel(
                   tr({ en: "Last Festival Result", ru: "Прошлый фестиваль", de: "Letztes Ergebnis" }),
@@ -435,7 +457,7 @@ module.exports = function activate(ctx) {
 
       return {
         left: { title: tr({ en: "Off-Season Festivals (Optional)", ru: "Межсезонные фестивали", de: "Off-Season Festivals" }), nodes: [ui.scroll("ig-leg/f-list", ldFest.list)] },
-        right: { title: tr({ en: "Event Details & Launch", ru: "Детали и Запуск", de: "Details & Start" }), nodes: [ldFest.detail] },
+        right: { title: tr({ en: "Event Details & Launch", ru: "Детали и Запуск", de: "Details & Start" }), nodes: [ui.scroll("ig-leg/f-detail", ldFest.detail)] },
       };
     },
   }));

@@ -38,11 +38,11 @@ module.exports = function activate(ctx) {
     .lmp-art { position: relative; display: block; width: 100%; height: 100%; min-height: 128px; overflow: hidden; border-right: 1.5px solid var(--tone); border-radius: 10px 0 0 10px; }
     .lmp-art svg { position: absolute; inset: 0; width: 100% !important; height: 100% !important; filter: none; } .lmp-art.shut svg { filter: grayscale(.85) brightness(.6); }
     .lmp-art b { position: absolute; right: 9px; bottom: 5px; font-size: 32px; line-height: 1; font-weight: 800; font-style: italic; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 12px rgba(0,0,0,.8); }
-    .lmp-art i { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(6,9,16,.78); border: 1px solid var(--tone); font-style: normal; font-size: 14px; font-weight: 750; color: #fff; }
+    .lmp-art i { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(6,9,16,.78); border: 1px solid var(--tone); font-style: normal; font-size: 16px; font-weight: 750; color: #fff; }
     .lmp-pe-cta { width: 100%; padding: 16px 20px !important; border-radius: 12px; border: 1.5px solid #f6d98e !important; background: linear-gradient(135deg, rgba(229,180,83,.30), rgba(168,120,28,.16)) !important; display: flex !important; justify-content: space-between; align-items: center; box-shadow: 0 0 28px rgba(229,180,83,.28); margin-top: 10px; cursor: pointer; }
     .lmp-pe-cta b { font-size: 19px; color: #fff7df; display: block; }
-    .lmp-pe-cta small { font-size: 13.5px; color: #f6d98e; display: block; margin-top: 2px; }
-    .lmp-pe-cta em { font-style: normal; padding: 6px 13px; border-radius: 8px; background: linear-gradient(135deg, #fbe6ab, #dda935); color: #161003; font-weight: 800; font-size: 13px; letter-spacing: .05em; }
+    .lmp-pe-cta small { font-size: 16px; color: #f6d98e; display: block; margin-top: 2px; }
+    .lmp-pe-cta em { font-style: normal; padding: 6px 13px; border-radius: 8px; background: linear-gradient(135deg, #fbe6ab, #dda935); color: #161003; font-weight: 800; font-size: 16px; letter-spacing: .03em; }
 
     /* OBS-GOLD BROADCAST PICK'EM */
     .og-frame { border-radius: 16px; border: 1.5px solid rgba(229,184,75,.32); background: radial-gradient(820px 380px at 85% 10%, rgba(229,184,75,.11), transparent 62%), linear-gradient(165deg, rgba(16,18,24,.96), rgba(9,10,15,.98)); box-shadow: 0 24px 64px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,241,196,.16); overflow: hidden; }

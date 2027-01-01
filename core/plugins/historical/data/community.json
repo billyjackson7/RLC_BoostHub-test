@@ -1,0 +1,49 @@
+{
+ "note": "Line-ups players told us about themselves; not on record at Liquipedia (issue 218: jalon). They join the records when these are read (records.js), so a new build of rlcs.json.gz does not lose them.",
+ "eras": {
+  "2024": {
+   "clubs": [
+    {
+     "key": "na:next2nu",
+     "name": "Next2Nu Esports",
+     "region": "na",
+     "level": 1,
+     "by": [
+      [
+       0,
+       [
+        "jalon",
+        "ayeoca",
+        "yukon"
+       ]
+      ],
+      [
+       1,
+       [
+        "jalon",
+        "ayeoca",
+        "yukon"
+       ]
+      ]
+     ]
+    }
+   ],
+   "ratings": {
+    "jalon": 66,
+    "ayeoca": 65,
+    "yukon": 67
+   }
+  }
+ },
+ "players": {
+  "jalon": {
+   "n": "jalon"
+  },
+  "ayeoca": {
+   "n": "ayeoca"
+  },
+  "yukon": {
+   "n": "yukon"
+  }
+ }
+}

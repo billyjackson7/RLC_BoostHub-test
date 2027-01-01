@@ -157,4 +157,4 @@ function shopOn(shelf, seed, date, fresh = 0) {
   return { round: `${seed}:${round}`, limited, weekly, daily };
 }
 
-module.exports = { GRADES, SLOTS, START, STARTERS, PROSPECT, LIMITED_DAYS, LIMITED_PRICE, SHOWY, slotOf, chance, gradeOf, priceOf, refreshPrice, sellable, poolOf, shelves, shopOn };
+module.exports = { GRADES, SLOTS, START, STARTERS, PROSPECT, LIMITED_DAYS, LIMITED_PRICE, SHOWY, SEEN, row, slotOf, chance, gradeOf, priceOf, refreshPrice, sellable, poolOf, shelves, shopOn };

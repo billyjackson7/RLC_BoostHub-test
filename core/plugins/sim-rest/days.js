@@ -81,6 +81,13 @@ module.exports = function days(ctx) {
           end = "error"; // (nothing moved: never round and round)
           break;
         }
+        // an agreed scrim is today: it stops here, ranked asks what to do
+        const rk = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
+        const scrim = rk && typeof rk.scrims === "function" ? (rk.scrims() || {}).next : null;
+        if (scrim && scrim.today && state.currentDate !== before) {
+          end = "scrim";
+          break;
+        }
         if (Date.now() - shown > SHOW_MS) {
           shown = Date.now();
           ctx.ui.push("days", { from, to, now: state.currentDate, results: results.slice(-6) });

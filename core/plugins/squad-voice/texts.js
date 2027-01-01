@@ -111,6 +111,22 @@ const T = {
     en: ["{w}-{l} with {in}. No clear picture, from now on I pick the side again."],
   },
 
+  // ---------------------------------------------------------------- a burnout: he sees it himself
+  burnout: {
+    de: [
+      "Ich sehe, dass du am Ende bist. Nimm dir einen Ruhetag, bevor ich dich dazu zwingen muss.",
+      "Dein Boost ist bei null, und damit meine ich nicht das Spiel. Lade erst mal wieder auf.",
+      "Lieber ein Training weniger als einen Spieler weniger. Mach ein paar Tage langsam.",
+      "Mir musste das niemand sagen, man sieht es dir an. Schlaf dich aus.",
+    ],
+    en: [
+      "I can see you're running on empty. Take a rest day before I have to make you.",
+      "You're at zero boost, and I don't mean in the game. Go and fill up first.",
+      "Better one session less than one player less. Take it easy for a few days.",
+      "Nobody had to tell me, it shows. Get some sleep.",
+    ],
+  },
+
   // ---------------------------------------------------------------- Y posts
   "y.in": {
     de: ["Danke für das Vertrauen! Jetzt liefern wir.", "Endlich wieder von Anfang an dabei. Danke, Leute!"],

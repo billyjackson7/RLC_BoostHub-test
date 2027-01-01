@@ -32,6 +32,23 @@ module.exports = function activate(/** @type {any} */ ctx) {
       return [];
     }
   };
+  /** the folder for songs after goals (music\goal songs), and what lies in it; "" without the menu music plugin */
+  const goalDir = () => {
+    try {
+      return service("menu-music").goalDir() || "";
+    } catch (e) {
+      return "";
+    }
+  };
+  const goalSongs = () => {
+    try {
+      return service("menu-music").goalFiles() || [];
+    } catch (e) {
+      return [];
+    }
+  };
+  /** does the chosen song lie among the menu's songs? */
+  const among = (/** @type {any} */ s) => !!s && folderSongs().some((/** @type {any} */ x) => String(x.file).toLowerCase() === s.file.toLowerCase());
   /** @returns {{ file: string, title: string, start: number, length: number, volume: number, key?: string } | null} */
   const song = () => (d().song && typeof d().song.file === "string" ? d().song : null);
   const ready = () => {
@@ -64,6 +81,10 @@ module.exports = function activate(/** @type {any} */ ctx) {
   ctx.events.on("game:match-starting", () => void send());
   ctx.settings.onChange(() => (send(), ctx.ui.push("changed", {})));
 
+  // the menu music leaves this one out: it is for goals, unless the player wants it in both
+  if (typeof ctx.services.provide === "function")
+    ctx.services.provide("goal-music", { notInMenu: () => (song() && ctx.settings.get("inMenu") !== true ? /** @type {any} */ (song()).file : null) });
+
   // ------------------------------------------------------------------ what the window asks
 
   const act = (/** @type {string} */ name, /** @type {Function} */ fn) => ctx.actions.register(name, (/** @type {any} */ p) => fn(p || {}), { duringMatch: true });
@@ -73,14 +94,17 @@ module.exports = function activate(/** @type {any} */ ctx) {
       ok: true,
       on: ctx.settings.get("on") !== false,
       who: ctx.settings.get("who") || "mine",
-      song: s && { title: s.title, start: s.start, length: s.length, volume: s.volume, there: fs.existsSync(s.file), ready: ready() },
-      songs: folderSongs().map((/** @type {any} */ x) => ({ id: x.id, title: x.title })),
+      song: s && { title: s.title, start: s.start, length: s.length, volume: s.volume, there: fs.existsSync(s.file), ready: ready(), among: among(s) },
+      inMenu: ctx.settings.get("inMenu") === true,
+      folder: !!goalDir(),
+      songs: [...goalSongs().map((/** @type {any} */ x) => ({ id: x.id, title: x.title, own: true })), ...folderSongs().map((/** @type {any} */ x) => ({ id: x.id, title: x.title }))],
       kinds: [...EXT].map((x) => x.slice(1).toUpperCase()),
     };
   };
   act("view", view);
   act("set", (/** @type {any} */ p) => {
     if (typeof p.on === "boolean") ctx.settings.set("on", p.on);
+    if (typeof p.inMenu === "boolean") ctx.settings.set("inMenu", p.inMenu);
     if (["mine", "team", "all"].includes(p.who)) ctx.settings.set("who", p.who);
     return { ok: true };
   });
@@ -92,7 +116,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
   /** id: a song of the menu music's folder; without one the player picks a file */
   act("choose", async (/** @type {any} */ p) => {
     if (p.id != null) {
-      const x = folderSongs().find((/** @type {any} */ y) => y.id === p.id);
+      const x = [...goalSongs(), ...folderSongs()].find((/** @type {any} */ y) => y.id === p.id);
       return x ? take(x.file) : fail(L("Diese Datei gibt es nicht mehr.", "This file is gone."));
     }
     let dialog = null;
@@ -109,6 +133,18 @@ module.exports = function activate(/** @type {any} */ ctx) {
     if (!file) return { ok: true, none: true };
     if (!EXT.has(path.extname(file).toLowerCase())) return fail(L("Das ist keine Musikdatei.", "This is no music file."));
     return take(file);
+  });
+  act("openFolder", () => {
+    const dir = goalDir();
+    if (!dir) return fail(L("Das Plugin Menü-Musik ist aus.", "The menu music plugin is off."));
+    let shell = null;
+    try {
+      shell = require("electron").shell;
+    } catch (e) {
+      shell = null;
+    }
+    if (shell) shell.openPath(dir);
+    return { ok: true, dir };
   });
   /** the whole file, for the window to read the music out of it */
   act("read", async () => {

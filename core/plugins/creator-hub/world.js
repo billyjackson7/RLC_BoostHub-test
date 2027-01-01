@@ -34,8 +34,8 @@ const STAR = [
 ];
 const starTitle = (/** @type {number} */ day) => (day <= 0 ? STAR[0] : STAR[1 + ((day - 1) % (STAR.length - 1))]);
 const LIVE = /** @type {Record<string, any[]>} */ ({
-  pro: [L("Ranked bis Platz 1", "Ranked until top 1"), L("2v2 mit dem Team", "2v2 with the team"), L("Scrims vorbei, jetzt Ranked", "Scrims are over, ranked now"), L("1v1 gegen Zuschauer", "1v1 against viewers")],
-  creator: [L("Road to SSL, Tag {n}", "Road to SSL, day {n}"), L("Wir schauen eure Replays an", "We watch your replays"), L("Community-Turnier mit Preisen", "Community tournament with prizes"), L("Custom Maps mit euch", "Custom maps with you")],
+  pro: [L("Ranked bis Platz 1", "Ranked until top 1"), L("2v2 mit dem Team", "2v2 with the team"), L("Scrims vorbei, jetzt Ranked", "Scrims are over, ranked now"), L("1v1 gegen Zuschauer", "1v1 against viewers"), L("Solo Queue bis es wehtut", "Solo queue until it hurts"), L("3v3 mit dem Team", "3v3 with the team")],
+  creator: [L("Road to SSL, Tag {n}", "Road to SSL, day {n}"), L("Wir schauen eure Replays an", "We watch your replays"), L("Community-Turnier mit Preisen", "Community tournament with prizes"), L("Custom Maps mit euch", "Custom maps with you"), L("Ranked 2v2: noch ein Sieg", "Ranked 2v2: one more win"), L("1v1 bis zum nächsten Rang", "1v1 until the next rank"), L("Ranked 3v3 am Abend", "Ranked 3v3 tonight"), L("Ranked mit euch im Chat", "Ranked with you in chat")],
   other: [L("Nur noch ein Game (gelogen)", "Just one more game (a lie)"), L("Was ist neu? + Rocket League später", "What's new? + Rocket League later")],
 });
 const CHAT = [
@@ -112,7 +112,7 @@ function make(state, o) {
     const kind = m.kind === "player" ? "pro" : m.focus === "rl" ? "creator" : "other";
     const x = pick(LIVE[kind], rand());
     const n = String(1 + Math.floor(rand() * 90));
-    live.push({ id: `${m.kind}${m.id}`, by: m, title: { de: x.de.replace("{n}", n), en: x.en.replace("{n}", n) }, viewers: Math.max(8, Math.round(m.size * (m.focus === "rl" || m.kind === "player" ? 0.006 : 0.0016) * (0.5 + rand()))), rl: kind !== "other" });
+    live.push({ id: `${m.kind}${m.id}`, by: m, title: { de: x.de.replace("{n}", n), en: x.en.replace("{n}", n) }, viewers: Math.max(8, Math.round(m.size * (m.focus === "rl" || m.kind === "player" ? 0.006 : 0.0016) * (0.5 + rand()))), rl: kind !== "other" || x === LIVE.other[0] });
   }
   const key = (/** @type {any} */ v) => v.views * Math.pow(0.82, v.age);
   return { videos: videos.sort((a, b) => key(b) - key(a)).slice(0, 40), live: live.sort((a, b) => b.viewers - a.viewers).slice(0, 28) };

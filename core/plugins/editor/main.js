@@ -5,6 +5,7 @@ const E = require("./logic");
 const C = require("./clubs");
 const PICS = require("./pictures");
 const P = require("./people");
+const worlds = require("./worlds");
 
 /**
  * Editor (main process): the window asks for teams and players and changes one value at a time; every change is
@@ -17,6 +18,7 @@ const WHY_CHEM = "editor: set by hand";
 const MAX_LOGO = 716800;
 
 module.exports = function activate(ctx) {
+  worlds(ctx);
   const on = (state) => !!state && Array.isArray(state.players) && Array.isArray(state.teams) && ctx.game.runsFor(state) && ctx.settings.get("enabled") !== false;
   const current = () => {
     const state = ctx.game.state();
@@ -61,6 +63,14 @@ module.exports = function activate(ctx) {
     // his six attributes: { shape: how far each is from his overall, edited } (plugin "attributes", null when it is off)
     attrs: attributes() ? attributes().view(p) : null,
   });
+  const shopSvc = (state) => {
+    const i = ctx.services.has("inventory") ? ctx.services.get("inventory") : null;
+    return i && typeof i.setPoints === "function" && i.mode(state) === "own" ? i : null;
+  };
+  const titlesSvc = () => {
+    const s = ctx.services.has("titles") ? ctx.services.get("titles") : null;
+    return s && typeof s.setLocked === "function" ? s : null;
+  };
   const attributes = () => (ctx.services.has("attributes") ? ctx.services.get("attributes") : null);
   /** another player's ranked MMR: { [mode]: { mmr, tier, div } } or null */
   const mmrsOf = (id) => {
@@ -110,6 +120,10 @@ module.exports = function activate(ctx) {
       free: state.players.filter((p) => p && p.teamId === -1 && !p.retired).length,
       manager: isManager(state),
       wallet: state.wallet && typeof state.wallet.balance === "number" ? Math.round(state.wallet.balance) : null,
+      // BoostPoints: only with an inventory of one's own
+      points: shopSvc(state) ? shopSvc(state).points(state) : null,
+      // earned titles only? (plugin titles)
+      titlesLock: titlesSvc() ? titlesSvc().isLocked(state) : null,
       user: user ? playerOut(user) : null,
       mates: matesOut(state),
       // "World plus" runs: its "My world" (your own orgs and staff) opens from here
@@ -412,6 +426,18 @@ module.exports = function activate(ctx) {
       state[field] = v;
       ctx.log.info(`editor: ${field} = ${v}`);
       return saved({ ok: true, [field]: v });
+    }
+    if (kind === "titlesLock") {
+      if (!titlesSvc()) return { ok: false, error: "titles" };
+      titlesSvc().setLocked(state, !!v);
+      ctx.log.info(`editor: titles ${v ? "earned only" : "free to choose"}`);
+      return saved({ ok: true, titlesLock: titlesSvc().isLocked(state) });
+    }
+    if (kind === "points") {
+      const to = shopSvc(state) ? shopSvc(state).setPoints(state, v) : null;
+      if (to == null) return { ok: false, error: "points" };
+      ctx.log.info(`editor: BoostPoints = ${to}`);
+      return saved({ ok: true, points: to });
     }
     if (kind === "wallet") {
       if (!state.wallet || typeof state.wallet !== "object") return { ok: false, error: "wallet" };

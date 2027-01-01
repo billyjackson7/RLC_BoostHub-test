@@ -17,6 +17,7 @@
 
 const { coreBox } = require("./storage");
 const { Roster, loadRoster } = require("./creators");
+const { isPseudoClub, isPseudoPost } = require("../game/pseudo-clubs");
 
 const TIMELINE_MAX = 600;
 /** entries kept in the player's wallet book */
@@ -129,6 +130,7 @@ class Career {
   post(/** @type {any} */ item, /** @type {any} */ s) {
     const state = this.state(s);
     if (!state || !item || !item.text) return false;
+    if (isPseudoPost(item)) return false; // a free agent's own side is no club and has no account
     const out = { ...item };
     if (out.mine) {
       const u = this.isPlayer(state) ? this.player(state) : null; // (a manager's career has a hidden player too)
@@ -552,6 +554,8 @@ class Career {
       mail: (/** @type {any} */ m, /** @type {any} */ s) => c.mail(m, s),
       news: (/** @type {any} */ n, /** @type {any} */ s) => c.news(n, s),
       post: (/** @type {any} */ p, /** @type {any} */ s) => c.post(p, s),
+      /** no club at all: none, the free agent's own side (Road to Pro), "Orgless", "Retired". Takes a team or its name */
+      isPseudoClub: (/** @type {any} */ team) => isPseudoClub(team),
       money: (/** @type {number} */ a, /** @type {string} */ note, /** @type {any} */ s) => c.money(a, note, s, owner),
       walletBook: (/** @type {any} */ q, /** @type {any} */ s) => c.walletBook(q, s),
       morale: (/** @type {any} */ p, /** @type {number} */ d) => c.morale(p, d),

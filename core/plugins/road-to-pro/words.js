@@ -26,7 +26,17 @@ const LEVEL = {
 const GOAL = {
   "Top 100 in doubles": "Top 100 im 2v2", "Find a consistent trio": "Festes Trio finden", "Climb in duels": "Im 1v1 aufsteigen", "Win the trial": "Das Probespiel bestehen", "Keep the rhythm": "Im Rhythmus bleiben",
 };
-const word = (x) => ROLE[x] || SLOT[x] || STAGE[x] || LEVEL[x] || GOAL[x] || x;
+/** an event of the story, the answer to it and what came of it (story.js) */
+const STORY = {
+  "Rumour about you": "Gerücht über dich", "Contract offer": "Vertragsangebot", "Offer for your teammate": "Angebot für deinen Mitspieler", "Your team waits for a decision": "Dein Team wartet auf eine Entscheidung",
+  "Invitation to a trial": "Einladung zum Probetraining", Trial: "Probetraining",
+  Confirm: "Bestätigen", "Correct it": "Richtigstellen", "No comment": "Kein Kommentar", "No answer": "Keine Antwort", Accept: "Annehmen", Decline: "Ablehnen", "Walk away": "Abbrechen",
+  "Finish the cups first": "Erst die Cups zu Ende spielen", "Talk them into staying": "Zum Bleiben überreden", "Let them go": "Ziehen lassen",
+  "Part as friends": "In Freundschaft trennen", "Stay together": "Zusammenbleiben", "Decide after the next cup": "Nach dem nächsten Cup entscheiden",
+  "The rumour is over.": "Das Gerücht ist vorbei.", "It is in the Discord news.": "Es steht in den Discord-News.", "Nothing came of it.": "Daraus wurde nichts.",
+  "The trial can begin.": "Das Probetraining kann beginnen.", "Trial passed": "Probetraining bestanden", "Trial not passed": "Probetraining nicht bestanden",
+};
+const word = (x) => ROLE[x] || SLOT[x] || STAGE[x] || LEVEL[x] || GOAL[x] || STORY[x] || x;
 
 /** [English line, German line]. $1 is taken as it is, #1 is a word from the lists above, @1 is a line of its own */
 const LINES = [
@@ -157,6 +167,7 @@ const LINES = [
   [/^(.+) left for a trial with (.+)$/, "$1 ist zum Probetraining bei $2 gewechselt"],
   [/^Moved to (.+)$/, "Gewechselt zu $1"],
   [/^Back on the free agent market$/, "Wieder ohne Verein"],
+  [/^Posted: looking for a team$/, "Gepostet: Team gesucht"],
   [/^Two appearances delivered$/, "Beide zugesagten Einsätze bekommen"],
   [/^Minutes promise missed · open to a move$/, "Zugesagte Einsätze nicht bekommen · offen für einen Wechsel"],
   [/^Withdrawn on transfer · (.+)$/, "Wegen des Wechsels abgemeldet · $1"],
@@ -204,9 +215,23 @@ const LINES = [
   [/^Rematch requested: (.+)$/, "Revanche gefordert: $1"],
   [/^Shared: (.+)$/, "Veröffentlicht: $1"],
   [/^Verified series sent for review$/, "Belegte Serien an die Scouts geschickt"],
-  [/^No comment$/, "Kein Kommentar"],
+  [/^No comment · (.+)$/, "Kein Kommentar · @1"],
+  // the events of the story: what was asked, what came of it
+  [/^(Contract offer|Offer for your teammate|Your team waits for a decision|Invitation to a trial|Trial) · (.+)$/, "#1 · #2"],
+  [/^(.+) invite you to a trial$/, "$1 lädt dich zum Probetraining ein"],
+  [/^Trial with (.+)$/, "Probetraining bei $1"],
+  [/^(.+) want to sign you$/, "$1 will dich verpflichten"],
+  [/^(.+) want to sign your team$/, "$1 will dein Team verpflichten"],
+  [/^(.+) want (.+) for a tryout$/, "$1 will $2 zum Tryout holen"],
+  [/^(.+) has (\d+) MMR, you have (\d+)$/, "$1 hat $2 MMR, du hast $3"],
+  [/^(.+) stays for now$/, "$1 bleibt vorerst"],
+  [/^(.+) stays with you$/, "$1 bleibt bei dir"],
+  [/^(.+) leaves the team$/, "$1 verlässt das Team"],
+  [/^(.+) signed you$/, "$1 hat dich verpflichtet"],
+  [/^(.+) will stay away for 30 days\.$/, "$1 meldet sich danach 30 Tage nicht."],
   // money
   [/^(.+) · signing grant$/, "$1 · Startgeld"],
+  [/^(.+) · signing bonus$/, "$1 · Bonus bei der Unterschrift"],
   [/^Independent partner appearance$/, "Auftritt für den Partner"],
   // plain place, last: "X · Top 8"
   [/^(.+) · Top (\d+)$/, "$1 · Top $2"],
@@ -237,6 +262,6 @@ function say(text) {
 /** is there a German line for it? (the tests ask) */
 const known = (text) => typeof say(text) !== "string";
 
-module.exports = { say, word, known, ROLE, SLOT, STAGE, LEVEL, GOAL };
+module.exports = { say, word, known, ROLE, SLOT, STAGE, LEVEL, GOAL, STORY };
 // in the game window the files of a plugin share its ctx: ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.roadWords = module.exports;

@@ -25,6 +25,20 @@ const ROLE_WEIGHT = { key: 0.55, starter: 0.3, rotation: 0, prospect: -0.25, sub
 /** how open coaches are, by the plugin's setting */
 const OPENNESS = { strict: -0.45, normal: 0, open: 0.45 };
 
+/** how much of what the coach thinks of the user counts next to the trust: a fifth, ten points at most */
+const LIKING = { share: 0.2, most: 10 };
+/**
+ * What the user's word weighs for the coach: the game's trust, and a little of how well the two get on (the relation
+ * "coach:<team>", which scrims, interviews, kept and broken promises move).
+ * @param {number} trust 0..100 @param {number} relation -100..100
+ * @returns {{ trust: number, liking: number }} trust: what he judges by; liking: how much of it is sympathy (or the lack of it)
+ */
+function standing(trust, relation) {
+  const t = clamp(num(trust, 50), 0, 100);
+  const all = clamp(t + clamp(Math.round(num(relation) * LIKING.share), -LIKING.most, LIKING.most), 0, 100);
+  return { trust: all, liking: Math.round(all - t) };
+}
+
 /** one named part of a judgement */
 const part = (name, value) => [name, Math.round(value * 1000) / 1000];
 
@@ -211,7 +225,7 @@ function addDays(date, n) {
 const chemistry = (a, b) => Math.round(((num(a) + num(b)) / 2) * 10) / 10;
 
 function newData() {
-  return { changes: [], asks: [], pending: [] };
+  return { changes: [], asks: [], pending: [], burnout: null };
 }
 
 module.exports = {
@@ -221,6 +235,7 @@ module.exports = {
   ORG_DAYS,
   ROLE_WEIGHT,
   OPENNESS,
+  standing,
   lineupParts,
   orgParts,
   decide,

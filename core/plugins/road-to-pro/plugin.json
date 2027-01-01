@@ -5,12 +5,20 @@
     "de": "Road to Pro",
     "en": "Road to Pro"
   },
-  "version": "2.1.13",
+  "version": "2.1.16",
   "description": {
     "de": "Der Weg vom Spieler ohne Verein bis in die RLCS: Ranked, 6Mans, ein eigenes Team, Cups und der erste Vertrag.",
     "en": "The way from a player without a club to the RLCS: Ranked, 6Mans, a team of your own, cups and the first contract."
   },
   "features": [
+    {
+      "de": "Eine eigene Seite ohne Verein: was offen ist, wie gut die Scouts dich sehen, deine Einnahmen und «Team gesucht» auf Y und im Discord",
+      "en": "A page of your own without a club: what is open, how well scouts see you, your income and \"looking for team\" on Y and in the Discord"
+    },
+    {
+      "de": "Startstärke von 50 bis 92 oder ohne Bewertung; die Scouts urteilen nach deinen letzten 25 Matches und sagen, warum",
+      "en": "A start strength from 50 to 92 or unranked; scouts judge your last 25 matches and say why"
+    },
     {
       "de": "Übersicht mit der nächsten Entscheidung, ihrer Frist und dem Stand im Split",
       "en": "An overview with the next decision, its deadline and where you stand in the split"
@@ -52,14 +60,26 @@
   "renderer": [
     "words.js",
     "ranks.js",
+    "cups.js",
     "handles.js",
+    "crowd.js",
+    "discord-dialogues.js",
+    "discord-lft.js",
+    "discord-flow.js",
     "emblems.js",
     "styles.js",
+    "discord-styles.js",
+    "deals-css.js",
+    "cups-css.js",
     "base.js",
     "person.js",
+    "discord-live.js",
     "discord-ui.js",
     "sixmans-ui.js",
     "pages.js",
+    "deals-ui.js",
+    "cups-ui.js",
+    "desk.js",
     "duo-ui.js",
     "ui.js"
   ],
@@ -124,6 +144,43 @@
         "de": "Gilt nur in einer Karriere mit Road to Pro im realistischen Tempo. Simulierte und gespielte Spiele zählen zusammen. Im schnellen Tempo gibt es dieses Limit nicht.",
         "en": "Only in a Road to Pro career at the realistic pace. Simulated and played games count together. The fast pace has no such limit."
       }
+    },
+    {
+      "key": "discordPace",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "label": {
+        "de": "Discord: wie viel los ist",
+        "en": "Discord: how busy it is"
+      },
+      "description": {
+        "de": "Wie oft in den Kanälen geschrieben wird, auch an Tagen, an denen du nicht da bist. Mit dem Chat deines Streams hat das nichts zu tun.",
+        "en": "How often people write in the channels, also on days you are not there. This is not the chat of your stream."
+      },
+      "options": [
+        {
+          "value": "quiet",
+          "label": {
+            "de": "Ruhig",
+            "en": "Calm"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "bustling",
+          "label": {
+            "de": "Viel los",
+            "en": "Lively"
+          }
+        }
+      ]
     },
     {
       "key": "cupLength",

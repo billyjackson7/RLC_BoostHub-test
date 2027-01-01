@@ -268,6 +268,18 @@ int Reflect::flag(const void* obj, std::string_view prop) {
 	return (bits & mask) ? 1 : 0;
 }
 
+bool Reflect::setFlag(void* obj, std::string_view prop, bool on) {
+	const int is = flag(obj, prop);  // (finds the bit too)
+	if (is < 0) return false;
+	if (is == (on ? 1 : 0)) return true;
+	const int off = property(obj, prop);
+	const uint32_t mask = masks_[keyOf(classIndex(classOf(obj)), prop)].value;
+	uint32_t bits = 0;
+	if (!mask || !get(obj, static_cast<size_t>(off), &bits)) return false;
+	bits = on ? bits | mask : bits & ~mask;
+	return write(static_cast<uint8_t*>(obj) + off, &bits, sizeof bits);
+}
+
 std::vector<void*> Reflect::objects(const void* obj, std::string_view prop) {
 	std::vector<void*> out;
 	const int off = property(obj, prop);

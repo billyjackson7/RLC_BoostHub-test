@@ -297,6 +297,8 @@ module.exports = function activate(ctx) {
     if (r.player) keep(r.player);
     if (r.team) Object.assign(E.teams.teams.find((x) => x.id === r.team.id) || {}, r.team);
     if (r.wallet != null) E.teams.wallet = r.wallet;
+    if (r.points != null) E.teams.points = r.points;
+    if (r.titlesLock != null) E.teams.titlesLock = r.titlesLock;
     if (r.mate && E.teams.mates) Object.assign(E.teams.mates.find((x) => x.id === r.mate.id) || {}, r.mate);
   }
   const store = (kind, id, field, value) => later([kind, id, field].join("/"), () => ED().invoke("set", { kind, id, field, value }));
@@ -381,6 +383,7 @@ module.exports = function activate(ctx) {
       p.isUser ? null : { id: "role", type: "pick", amount: true, label: L("Rolle", "Role"), about: L("Ein Ersatzspieler ist nicht unzufrieden, wenn er nicht spielt.", "A substitute is not unhappy when he does not play."), options: [{ value: "starter", label: L("Will spielen", "Wants to play") }, { value: "sub", label: L("Ersatz", "Substitute") }], value: p.role, set: (v) => ((p.role = v), later("role/" + p.id, () => ED().invoke("player.change", { id: p.id, what: "role", value: v }))) },
       { ...one("followers", L("Follower", "Followers"), 0, 50000000, 100000, null, n0), amount: true, step: 1000, long: 10000 },
       wallet ? { id: "wallet", type: "num", label: L("Kontostand", "Balance"), amount: true, min: -1000000, max: 1000000000, step: 1000, long: 10000, jump: 100000, fmt: money, value: E.teams.wallet, set: (v) => ((E.teams.wallet = v), store("wallet", 0, "balance", v)) } : null,
+      p.isUser && E.teams.points != null ? { id: "points", type: "num", label: "BoostPoints", amount: true, min: 0, max: 99999999, step: 100, long: 1000, jump: 10000, fmt: n0, value: E.teams.points, set: (v) => ((E.teams.points = v), store("points", 0, "bp", v)) } : null,
       // another player's ranked MMR (your own is under "You")
       ...(p.ranked && !p.isUser
         ? [
@@ -699,6 +702,7 @@ module.exports = function activate(ctx) {
         : null,
       v.trust != null ? { id: "trust", type: "num", art: ctx.icon("chat", 32), label: L("Vertrauen des Coachs", "The coach's trust"), about: L("Entscheidet mit, ob du spielst und was er dir erlaubt.", "Has a say in whether you play and what he lets you do."), min: 0, max: 100, step: 1, jump: 10, value: v.trust, fmt: String, set: (x) => ((v.trust = x), store("career", 0, "trust", x)) } : null,
       v.strikes != null ? { id: "strikes", type: "num", art: ctx.icon("alert", 32), label: L("Verwarnungen des Vorstands", "Warnings from the board"), about: L("Beim dritten Mal wirst du entlassen.", "The third one gets you sacked."), min: 0, max: 2, step: 1, value: v.strikes, fmt: String, set: (x) => ((v.strikes = x), store("career", 0, "strikes", x)) } : null,
+      v.titlesLock != null ? { id: "titlesLock", type: "switch", art: ctx.icon("trophy", 32), label: L("Nur verdiente Titel", "Earned titles only"), about: L("An: Du trägst nur, was du gewonnen hast. Aus: Du wählst jeden Titel frei.", "On: you only wear what you won. Off: you choose any title freely."), value: v.titlesLock, set: (x) => ((v.titlesLock = x), store("titlesLock", 0, "titlesLock", x ? 1 : 0)) } : null,
       rk ? { id: "ranked", type: "go", art: ctx.icon("medal", 32), label: L("Ranked", "Ranked"), sub: L("Dein MMR und die Regeln der Saison", "Your MMR and the season's rules"), run: () => page.open({ kind: "ranked" }), more: () => ig.panel(L("Dein MMR", "Your MMR"), h("div", { class: "tl-ranks" }, [1, 2, 3].map((m) => h("div", null, rankPic(rk.modes[m]), h("b", null, rk.modes[m] && rk.modes[m].mmr != null ? String(rk.modes[m].mmr) : "–"), h("small", null, `${m}v${m}`))))) } : null,
       {
         id: "mine", type: "go", off: !v.worldPlus, art: ctx.icon("globe", 32), label: L("Eigene Orgs und Staff", "Your own orgs and staff"), sub: L("Für neue Karrieren", "For new careers"), run: () => ED().openMine(),

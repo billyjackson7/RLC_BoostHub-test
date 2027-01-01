@@ -99,6 +99,14 @@ class HumanTest(unittest.TestCase):
         out = s.controls(after, GROUND, (3000.0, 3000.0, 93.0), 6.0, False)
         self.assertEqual(out["throttle"], -1.0)
 
+    def test_the_late_start_counts_from_go_not_from_the_countdown(self):
+        s = H.Shaper(H.Profile(0), seed=5)
+        full = want(throttle=1.0, boost=True)
+        for i in range(4):                              # three seconds nobody can drive in
+            s.controls(full, GROUND, (0.0, 0.0, 93.0), float(i), True, True)
+        self.assertEqual(s.controls(full, GROUND, (0.0, 0.0, 93.0), 3.01, True)["throttle"], 0.0)
+        self.assertEqual(s.controls(full, GROUND, (0.0, 0.0, 93.0), 3.5, True), full)
+
     def test_kickoff_starts_later_and_landing_is_slow(self):
         p = H.Profile(0)
         s = H.Shaper(p, seed=5)

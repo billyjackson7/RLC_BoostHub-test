@@ -49,10 +49,12 @@ const hashesOf = (/** @type {any} */ look) => (look && look.wrap ? [look.wrap.bl
  * @param {{ tell: (id: string, type: string, body: any) => void, fast: (id: string, type: string, body: any) => boolean, sure: (id: string, type: string, body: any) => Promise<boolean>,
  *   motion?: (hash: string, body: number, mine: boolean) => any,
  *   mine: () => any, small: (hash: string) => Buffer | null, have: (hash: string) => string | null, take: (hash: string, data: Buffer) => Promise<string | null>,
- *   show: (list: any[], opts: { host: boolean }) => void, log: any, now?: () => number }} o
+ *   show: (list: any[], opts: { host: boolean }) => void, log: any, now?: () => number,
+ *   paint?: (look: any) => any }} o  paint: the host's match may be played in the clubs' colours, everybody's car then
  */
 function create(o) {
   const now = o.now || Date.now;
+  const paint = (/** @type {any} */ look) => (o.paint ? cleanLook(o.paint(look)) : look);
   /** what each of the others drives @type {Map<string, any>} */ const looks = new Map();
   /** @type {Map<string, Parcels>} */ const lines = new Map();
   /** pictures that are not here yet: who has them, when they were last asked for (0: not yet), how often @type {Map<string, { from: string, at: number, tries: number }>} */ const asked = new Map();
@@ -178,7 +180,7 @@ function create(o) {
      * told), look for ourselves and the bots.
      */
     match(/** @type {string} */ id, /** @type {any[]} */ people) {
-      const list = people.map((p) => ({ id: p.id || null, name: text(p.name, 48), also: text(p.also, 48), look: p.id ? looks.get(p.id) || null : cleanLook(p.look) })).filter((p) => p.name);
+      const list = people.map((p) => ({ id: p.id || null, name: text(p.name, 48), also: text(p.also, 48), look: paint(p.id ? looks.get(p.id) || null : cleanLook(p.look)) })).filter((p) => p.name);
       if (!run || run.match !== id) run = { match: id, people: list, shown: "", sent: new Map() };
       else run.people = list;
       refresh();
@@ -225,7 +227,7 @@ function create(o) {
         else looks.delete(id);
         fetch(id, hashesOf(look));
         if (run) {
-          run.people = run.people.map((p) => (p.id === id ? { ...p, look } : p));
+          run.people = run.people.map((p) => (p.id === id ? { ...p, look: paint(look) } : p));
           refresh();
           spread();
         }

@@ -4,8 +4,8 @@
  * How a new career begins (game window): first who you are, then the way and the year.
  *
  *   1  manager or player
- *   2  a player's way (in a club, or Road to Pro) and the year, 2016 to today
- *   3  the club, or the region on the Road to Pro
+ *   2  a player's way (in a club, Road to Pro, or only a creator) and the year, 2016 to today
+ *   3  the club, or the region without one
  *   4  the details
  *
  * This holds what is picked and starts it. The window draws it as a page (ui.js), the menu inside Rocket League with
@@ -36,18 +36,28 @@ function yearsFrom(seasons) {
 }
 
 /** what is picked; a new object for every new career */
-const fresh = () => ({ step: "role", role: "", path: "club", year: TODAY, half: 0 });
+const fresh = () => ({ step: "role", role: "", path: "club", year: TODAY, half: 0, world: "" });
 
 /** a pick that cannot be is brought back to one that can: a manager has no Road to Pro, a year may have one season only */
 function settle(s, years) {
   const y = years.find((x) => x.year === s.year) || years[years.length - 1];
   s.year = y.year;
-  if (!["club", "road"].includes(s.path) || s.role !== "player") s.path = "club";
+  if (!["club", "road", "creator"].includes(s.path) || s.role !== "player") s.path = "club";
   if (!(s.half >= 0 && s.half < y.seasons.length)) s.half = 0;
   return y;
 }
 
-module.exports = { TODAY, yearOf, yearsFrom, fresh, settle };
+/** without a club: the Road to Pro, and a creator who wants no place in a squad (plugin "creator-path") @param {string} path */
+const clubless = (path) => path === "road" || path === "creator";
+
+/**
+ * The user's own worlds (World editor) that begin with this pick: of the recorded season, or of that year of the game's
+ * own. `number`: what a world of a recorded season calls its year (plugin "historical"), null without one.
+ * @param {any[]} list @param {any} year @param {number | null} number
+ */
+const worldsFor = (list, year, number) => (list || []).filter((w) => w && (Number(w.rosterYear) === year.year || (number != null && Number(w.rosterYear) === number)));
+
+module.exports = { TODAY, yearOf, yearsFrom, fresh, settle, worldsFor, clubless };
 
 if (typeof ctx === "object" && ctx && ctx.game) {
   const L = (de, en) => ({ de, en });
@@ -60,6 +70,16 @@ if (typeof ctx === "object" && ctx && ctx.game) {
     seen: [],
     years: () => yearsFrom(flow.seasons),
     now: () => settle(flow.s, flow.years()),
+    /** the user's own worlds for this pick; there is nothing to pick without one */
+    worlds: () => {
+      const season = flow.season();
+      const y = season && typeof RLC !== "undefined" && RLC.worldYears ? RLC.worldYears.all().find((x) => x.era === season.key) : null;
+      return worldsFor(ctx.game.has("worldsList") ? ctx.game.get("worldsList") : [], flow.now(), y ? y.year : null);
+    },
+    /** the picked one of them, null: the real one */
+    world: () => flow.worlds().find((w) => w.id === flow.s.world) || null,
+    /** the recorded season the career starts in, null when the game's own start makes it (today, or a world of its 2026) */
+    recorded: () => (flow.world() && !(typeof RLC !== "undefined" && RLC.worldYears && RLC.worldYears.of(flow.world().rosterYear)) ? null : flow.season()),
     /** the recorded season that is picked, null for today */
     season: () => flow.now().seasons[flow.s.half] || null,
     /** the recorded seasons, asked for once */
@@ -92,29 +112,49 @@ if (typeof ctx === "object" && ctx && ctx.game) {
     /** on to the club or the region: the game's own step for today, the recorded season's for a year before */
     go() {
       const { role, path } = flow.s;
-      const season = flow.season();
-      if (season) return RLC.historical.openNew({ mode: role, road: path === "road", era: season.key });
+      const season = flow.recorded();
+      const world = flow.world();
+      if (season) return RLC.historical.openNew({ mode: role, road: clubless(path), creator: path === "creator", era: season.key, world: world ? { id: world.id, name: world.name } : null });
+      // (a world picked here is the one the club page shows; one picked there stays until another is picked here)
+      const to = world ? world.id : flow.sent && ctx.game.get("preWorld") === flow.sent ? null : undefined;
+      if (to !== undefined && to !== ctx.game.get("preWorld")) for (const [k, v] of Object.entries({ preWorld: to, preRegions: null, preRegion: 0, preClub: 0 })) ctx.game.set(k, v);
+      flow.sent = world ? world.id : null;
       const app = document.querySelector("#app");
       if (!app) return;
       const b = document.createElement("button");
       b.style.display = "none";
       b.setAttribute("data-action", "pre-mode");
       b.setAttribute("data-mode", role);
-      if (path === "road") b.setAttribute("data-rlc-rtp", "1"); // (ui.js sees it before the game does)
+      if (clubless(path)) b.setAttribute("data-rlc-rtp", path === "creator" ? "creator" : "1"); // (ui.js sees it before the game does)
       app.append(b);
       b.click();
       b.remove();
     },
     // ---- the words, the same everywhere
     question: () => (flow.s.role === "player" ? L("Wie und wann fängst du an?", "How and when do you start?") : L("In welchem Jahr fängst du an?", "Which year do you start in?")),
-    onward: () => (flow.s.path === "road" ? L("Weiter zur Region", "On to the region") : L("Weiter zum Verein", "On to the club")),
+    onward: () => (clubless(flow.s.path) ? L("Weiter zur Region", "On to the region") : L("Weiter zum Verein", "On to the club")),
+    WORLD: L("Welt", "World"),
+    REAL: L("Die echte", "The real one"),
     ROLES: [
       { id: "manager", icon: "briefcase", title: L("Manager", "Manager"), line: L("Du führst den Verein", "You run the club"), text: L("Kader, Transfers, Aufstellung und Geld: Du entscheidest, der Vorstand schaut dir zu.", "Squad, transfers, line-up and money: you decide, and the board is watching.") },
       { id: "player", icon: "user", title: L("Spieler", "Player"), line: L("Du sitzt selbst im Auto", "You are the one in the car"), text: L("Spiel deine Matches selbst: vom Ersatzspieler zum Star, oder ganz ohne Verein von unten.", "Play your own matches: from substitute to star, or from the very bottom without a club.") },
     ],
-    PATHS: [
+    /** the next way, for the buttons that turn through them @param {number} by */
+    turn(by) {
+      const all = flow.PATHS.map((p) => p.id);
+      flow.set({ path: all[(all.indexOf(flow.s.path) + by + all.length) % all.length] });
+    },
+    clubless,
+    /** what a career without a club is called on the steps that follow */
+    wayName: () => (flow.s.path === "creator" ? L("Creator", "Creator") : L("Road to Pro", "Road to Pro")),
+    /** (the creator's way only while its plugin is on) */
+    get PATHS() {
+      return flow.WAYS.filter((p) => p.id !== "creator" || (typeof RLC !== "undefined" && RLC.creatorPath));
+    },
+    WAYS: [
       { id: "club", icon: "shield", title: L("Im Verein", "In a club"), line: L("Du hast schon einen Vertrag", "You already have a contract") },
       { id: "road", icon: "star", title: L("Road to Pro", "Road to Pro"), line: L("Ohne Verein, von ganz unten", "No club, from the very bottom") },
+      { id: "creator", icon: "play", title: L("Creator", "Creator"), line: L("Nur dein Kanal", "Just your channel") },
     ],
     /** the small line on a year: "Season 1 · 2", "2021/22", "Heute" */
     label(y) {
@@ -123,12 +163,14 @@ if (typeof ctx === "object" && ctx && ctx.game) {
     },
     /** what the picked year is: { title, text, rows: [name, value][], end } */
     about() {
-      const y = flow.now(), s = flow.season(), road = flow.s.path === "road";
-      const roadLine = L("Du suchst dir den ersten Verein über Ranked, 6Mans und Cups.", "You find your first club through ranked, 6Mans and cups.");
-      if (y.today)
+      const y = flow.now(), s = flow.recorded(), road = clubless(flow.s.path), creator = flow.s.path === "creator", own = flow.world();
+      const CREATOR = L("Du lebst von Videos, Streams und Content-Verträgen. Ranked und Cups spielst du zum Spass.", "You live from videos, streams and content contracts. Ranked and cups are for fun.");
+      const roadLine = creator ? CREATOR : L("Du suchst dir den ersten Verein über Ranked, 6Mans und Cups.", "You find your first club through ranked, 6Mans and cups.");
+      const mine = own ? ctx.t(L("Deine Welt: die Clubs und Spieler, wie du sie gemacht hast.", "Your world: the clubs and players the way you made them.")) : "";
+      if (y.today || !s)
         return {
-          title: ctx.t(L("Die Saison von heute", "Today's season")),
-          text: ctx.t(L("Die aktuelle RLCS mit den Clubs und Spielern von heute.", "The current RLCS with today's clubs and players.")),
+          title: y.today ? ctx.t(L("Die Saison von heute", "Today's season")) : (flow.season() || { label: String(y.year) }).label,
+          text: mine || ctx.t(L("Die aktuelle RLCS mit den Clubs und Spielern von heute.", "The current RLCS with today's clubs and players.")),
           rows: [[L("Regionen", "Regions"), ctx.t(L("Alle", "All"))], [L("So lange geht es", "How long it goes"), ctx.t(L("Ohne Ende, Saison um Saison", "No end, season after season"))]],
           end: road ? ctx.t(roadLine) : "",
         };
@@ -136,14 +178,14 @@ if (typeof ctx === "object" && ctx && ctx.game) {
       const month = (iso, year) => new Date(iso + "T12:00:00Z").toLocaleDateString(ctx.i18n.locale(), { month: "long", ...(year ? { year: "numeric" } : {}) });
       return {
         title: s.label,
-        text: ctx.t(H.text.ABOUT[s.key]),
+        text: mine || ctx.t(H.text.ABOUT[s.key]),
         rows: [
           [L("Zeitraum", "Dates"), `${month(s.start, s.start.slice(0, 4) !== s.end.slice(0, 4))} – ${month(s.end, true)}`],
           [L("Regionen", "Regions"), s.regions.length > 4 ? ctx.t(L("Alle", "All")) : s.regions.map((r) => ctx.t(H.text.REGION[r])).join(", ")],
           s.champion ? [L("Damals gewann", "Back then the winner was"), s.champion] : null,
           [L("So lange geht es", "How long it goes"), ctx.t(L("Bis Dezember 2026", "Until December 2026"))],
         ].filter(Boolean),
-        end: ctx.t(road ? L("Die RLCS der Zeit spielst du, sobald du einen Verein hast.", "You play the RLCS of the time as soon as you have a club.") : L("Alle Clubs, Spieler und Formate sind so, wie sie damals waren.", "Every club, player and format is the way it was back then.")),
+        end: ctx.t(creator ? CREATOR : road ? L("Die RLCS der Zeit spielst du, sobald du einen Verein hast.", "You play the RLCS of the time as soon as you have a club.") : own ? L("Die Turniere und ihre Formate sind die von damals.", "The tournaments and their formats are those of the time.") : L("Alle Clubs, Spieler und Formate sind so, wie sie damals waren.", "Every club, player and format is the way it was back then.")),
       };
     },
   };

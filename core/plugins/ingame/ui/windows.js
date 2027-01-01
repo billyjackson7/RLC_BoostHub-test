@@ -35,7 +35,8 @@ module.exports = function activate(ctx) {
     const bar = box.querySelector(".modal-h, .ow-title");
     const out = /** @type {any[]} */ ([]);
     const walk = (el) => {
-      if (el === bar || el.hidden || (el instanceof SVGElement)) return;
+      // (the way into the Wiki stands beside "Back" here, as on every page)
+      if (el === bar || el.hidden || (el instanceof SVGElement) || el.matches("[data-wiki]")) return;
       if (el.matches(HEAD)) return void out.push({ k: "head", el });
       if (el.matches(TITLE)) return void out.push({ k: "title", text: words(el) });
       if (el.matches(".statchips")) return void out.push({ k: "chips", list: [...el.children].map((c) => ({ value: words(c.querySelector(".v")), label: words(c.querySelector(".k")) })) });
@@ -217,6 +218,8 @@ module.exports = function activate(ctx) {
     }
     el.classList.toggle("g-two", !!right.length);
     el.append(ig.head(w.title, "", leave, L("Zurück", "Back")));
+    const more = modal() && modal().querySelector("[data-wiki]");
+    if (more && ig.wikiAt) ig.wikiAt(el, null, { wiki: { path: more.dataset.wiki } });
     el.append(h("div", { class: "g-left" }, ig.scroll("win/l", left)));
     // (a profile with its history has wide tables: the right side gets the room the left one leaves)
     const past = modal().querySelector(".pf");

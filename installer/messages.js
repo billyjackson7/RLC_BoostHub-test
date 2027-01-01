@@ -93,6 +93,14 @@ const MESSAGES = {
 
   bmInstalled: { de: "BakkesMod-Plugin RLCareerCore eingerichtet.", en: "BakkesMod plugin RLCareerCore set up." },
   bmCurrent: { de: "BakkesMod-Plugin RLCareerCore ist schon aktuell.", en: "BakkesMod plugin RLCareerCore is already up to date." },
+  asksLater: {
+    de: (v) => `Neue Installation: es wird nur ${v.app} selbst angelegt.${v.saves || v.bots ? ` Gefunden in RL Career Hub: ${v.saves} Spielstände${v.bots ? `, Bots (${v.bots} MB)` : ""}. Sie werden nicht einfach kopiert.` : ""}`,
+    en: (v) => `New install: only ${v.app} itself is put on this PC.${v.saves || v.bots ? ` Found in RL Career Hub: ${v.saves} saves${v.bots ? `, bots (${v.bots} MB)` : ""}. They are not copied without asking.` : ""}`,
+  },
+  asksNow: {
+    de: (v) => `Alles Weitere entscheidest du in ${v.app}: die Einrichtung öffnet sich beim ersten Start und fragt bei jedem Teil nach.`,
+    en: (v) => `The rest is up to you in ${v.app}: the setup opens on the first start and asks about every part.`,
+  },
   bmOff: { de: "BakkesMod-Plugin: in den Einstellungen ausgeschaltet, bleibt draussen.", en: "BakkesMod plugin: turned off in the settings, left out." },
   bmMissing: {
     de: "BakkesMod nicht gefunden: kein Problem. Installierst du BakkesMod später, richtet BoostHub sein Plugin beim Spielstart selbst ein.",

@@ -228,6 +228,8 @@ function loadMain(dir, opts = {}) {
     /** where the menu is: opts.menu "game" (default), "window" or "old" */
     menu: { place: opts.menu || "game", full: opts.menu !== "old", inGame: (opts.menu || "game") === "game", inWindow: opts.menu === "window", host: null },
     plugins: shared.forPlugin(id),
+    /** a { de, en } text in the language of the test, as the core gives it */
+    t: (/** @type {any} */ x, /** @type {any} */ v) => textIn(x, opts.language || "de", v || null),
   };
   // the core's real panels and moments, on a Rocket League that is only said to be there
   const rlStatus = { alive: true, panels: true, where: "offline-match" };
@@ -337,6 +339,7 @@ function fakeCareer(/** @type {() => any} */ cur, /** @type {Record<string, any[
     mail: (/** @type {any} */ msg) => (rec.mail.push(msg), true),
     news: (/** @type {any} */ n) => (rec.news.push(n), true),
     post: (/** @type {any} */ p) => (rec.post.push(p), true),
+    isPseudoClub: (/** @type {any} */ team) => team == null || !!team.rlcFreeAgent || /^(free ?agents?|fa|orgless|no club|retired|unattached)$/i.test(String(typeof team === "object" ? team.name || "" : team).trim()),
     money(/** @type {number} */ amount, /** @type {string} */ note, /** @type {any} */ s) {
       const state = st(s);
       if (!state || !amount) return false;

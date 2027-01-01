@@ -1,0 +1,23 @@
+{
+  "id": "playstyles",
+  "name": "Spielstile",
+  "title": { "de": "Spielstile", "en": "Playstyles" },
+  "version": "0.1.1",
+  "description": {
+    "de": "Sag jedem Spieler deines Clubs, wie er spielen soll: Du wählst aus den Spielstilen, die er kann. Einen neuen lernt er beim Spielstil-Coach.",
+    "en": "Tell every player of your club how to play: you choose from the playstyles he knows. He learns a new one with the playstyle coach."
+  },
+  "features": [
+    { "de": "Den Spielstil im Profil eines Spielers wählen, er gilt ab dem nächsten Match", "en": "Choose the playstyle in a player's profile, it counts from the next match" },
+    { "de": "Neue Spielstile lernen, höchstens drei pro Spieler", "en": "Learn new playstyles, at most three a player" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["playstyles"],
+  "careers": ["manager"],
+  "defaultEnabled": true
+}

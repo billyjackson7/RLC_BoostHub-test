@@ -38,8 +38,9 @@ function workerMain() {
   // what the main thread asks synchronously: which pairings are linked, the port
   const state = () => {
     const linked = {};
-    for (const id of link.peers.keys()) linked[id] = link.linked(id);
-    parentPort.postMessage({ t: "state", port: link.port, sock: !!link.sock, linked });
+    const good = {};
+    for (const id of link.peers.keys()) (linked[id] = link.linked(id)), (good[id] = link.quality(id));
+    parentPort.postMessage({ t: "state", port: link.port, sock: !!link.sock, linked, good });
   };
   const timer = setInterval(state, STATE_MS);
   parentPort.on("message", async (m) => {
@@ -78,6 +79,7 @@ class LinkThread extends EventEmitter {
     this.port = o.port == null ? 7790 : o.port;
     this.sock = null;
     this.linkedNow = {};
+    this.good = {};
     this.calls = new Map();
     this.seq = 0;
     const data = { __boosthubLink: true, port: o.port, gamePort: o.gamePort, stunServers: o.stunServers };
@@ -100,6 +102,7 @@ class LinkThread extends EventEmitter {
       this.port = m.port;
       this.sock = m.sock ? true : null;
       this.linkedNow = m.linked || {};
+      this.good = m.good || {};
     } else if (m.t === "result") {
       const c = this.calls.get(m.id);
       if (!c) return;
@@ -149,6 +152,9 @@ class LinkThread extends EventEmitter {
     if (!this.linked(id) || !fits(type, body)) return false;
     this.call("sendMsg", id, type, body).catch(() => {});
     return true;
+  }
+  quality(id) {
+    return this.linked(id) ? this.good[id] || null : null;
   }
   linked(id) {
     return !!this.linkedNow[id];

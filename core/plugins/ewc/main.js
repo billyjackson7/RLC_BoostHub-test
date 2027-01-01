@@ -177,6 +177,12 @@ module.exports = function activate(ctx) {
   // plugin event-formats: this season's EWC and the series lengths it has by itself
   ctx.services.provide("esports-world-cup", {
     lengths: (state) => EWC.lengths(state, { bestOf: ctx.settings.get("series", state), bestOfFor: gameEv && typeof gameEv.bestOfFor === "function" ? (kind, stage, len) => gameEv.bestOfFor(kind, stage, len) : null }),
+    /** ranked tournaments: which clubs are at the EWC, and when (ewc.js travel) */
+    travel(state) {
+      if (!state || state.historical || !Array.isArray(state.events) || (isManager(state) && !on(state))) return null;
+      const box = isManager(state) && state.rlcCore && state.rlcCore.plugins && state.rlcCore.plugins[ctx.id];
+      return EWC.travel(state, box ? box.data : null);
+    },
     event(state) {
       if (!on(state)) return null;
       // (before the season's first day nothing is planned yet: looked at without writing it down)

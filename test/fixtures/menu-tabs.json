@@ -1,0 +1,805 @@
+{
+ "full": [
+  {
+   "id": "home",
+   "title": {
+    "de": "Home",
+    "en": "Home"
+   },
+   "icon": "home",
+   "order": 0,
+   "tabs": [
+    { "id": "home.dashboard", "title": { "de": "Home", "en": "Home" }, "order": 0
+    }
+   ]
+  },
+  {
+   "id": "career",
+   "title": {
+    "de": "Karriere",
+    "en": "Career"
+   },
+   "icon": "trophy",
+   "order": 10,
+   "tabs": [
+    { "id": "coop.guide", "title": { "de": "Zusammen spielen", "en": "Play together" }, "order": 8, "ingame": { "group": "career", "sub": { "de": "Was geht, und was noch fehlt", "en": "What you can do, and what is missing" }, "icon": "users" }
+    },
+    { "id": "wellbeing.main", "title": { "de": "Zustand", "en": "Condition" }, "order": 8
+    },
+    { "id": "rivals.main", "title": { "de": "Rivalen", "en": "Rivals" }, "order": 9
+    },
+    { "id": "hub.objectives", "title": "Objectives", "order": 12
+    },
+    { "id": "hub.agency", "title": "Agency", "order": 15
+    },
+    { "id": "creator-path.main", "title": { "de": "Creator-Weg", "en": "Creator path" }, "order": 44, "ingame": { "group": "career", "sub": { "de": "Vom kleinen Kanal zum Star der Szene", "en": "From a small channel to a star of the scene" }, "icon": "play" }
+    },
+    { "id": "browser.open", "title": { "de": "Browser", "en": "Browser" }, "order": 45, "action": true
+    },
+    { "id": "career-events.main", "title": { "de": "Ereignisse", "en": "Events" }, "order": 62, "ingame": { "group": "career", "sub": { "de": "Was passiert ist und was du daraus machst", "en": "What happened and what you make of it" }, "icon": "alert" }
+    },
+    { "id": "career-sync.monitor", "title": { "en": "World sync", "ru": "Синхронизация мира", "de": "Welt-Sync" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "Live chemistry, conflicts & active match buffs", "ru": "Живая химия, конфликты и баффы на матчи", "de": "Live-Chemie, Konflikte & Match-Buffs" } }
+    },
+    { "id": "legacy-pro-arc.hub", "title": { "en": "Legacy", "ru": "Наследие", "de": "Vermächtnis" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "All-Time GOAT Race, Pre-Match Hype & Public Guarantees", "ru": "Зал Славы GOAT, раскрутка матчей и публичные гарантии", "de": "GOAT-Index, Hype & Versprechen" } }
+    },
+    { "id": "legacy-pro-arc.life", "title": { "en": "School & breaks", "ru": "Учёба и отдых", "de": "Schule & Pausen" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "School / Uni Balance, Off-Season Festivals & The Last Dance", "ru": "Учёба, межсезонные фестивали и «Последний танец»", "de": "Schule, Off-Season Festivals & Last Dance" } }
+    },
+    { "id": "media-agents-drama.hub", "title": { "en": "Agents & merch", "ru": "Агенты и мерч", "de": "Agenten & Merch" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "Agents, 20 Sponsor Brands, Podcasts, Insiders & Merch Studio", "ru": "Агенты, 20 брендов спонсоров, подкасты, инсайдеры и мерч", "de": "Agenten, 20 Sponsoren, Podcasts & Merch-Studio" } }
+    }
+   ]
+  },
+  {
+   "id": "lifestyle",
+   "title": {
+    "de": "Vermögen",
+    "en": "Wealth"
+   },
+   "icon": "coin",
+   "order": 15,
+   "tabs": [
+    { "id": "lifestyle.overview", "title": { "de": "Übersicht", "en": "Overview" }, "order": 0
+    },
+    { "id": "lifestyle.home", "title": { "de": "Zuhause", "en": "Home" }, "order": 10
+    },
+    { "id": "lifestyle.invest", "title": { "de": "Investitionen", "en": "Investments" }, "order": 20
+    },
+    { "id": "lifestyle.bets", "title": { "de": "Wetten", "en": "Betting" }, "order": 30
+    },
+    { "id": "lifestyle.lux", "title": { "de": "Luxus", "en": "Luxury" }, "order": 40
+    },
+    { "id": "lifestyle-plus.hub", "title": { "en": "Ventures", "ru": "Бизнес", "de": "Geschäfte" }, "order": 100, "ingame": { "group": "wealth", "sub": { "en": "Parties, cars, LAN fits, ventures & grants", "ru": "Вечеринки, тачки, образы, бизнес и гранты", "de": "Partys, Autos, Geschäfte & Förderung" } }
+    },
+    { "id": "lifestyle-plus.museum", "title": { "en": "Trophy Room", "ru": "Трофейная комната", "de": "Trophäenraum" }, "order": 100, "ingame": { "group": "wealth", "sub": { "en": "Trophies, club jerseys & media showcase", "ru": "Кубки, джерси и медиа-витрина", "de": "Pokale, Trikots & Media-Vitrine" } }
+    }
+   ]
+  },
+  {
+   "id": "team",
+   "title": {
+    "de": "Team",
+    "en": "Team"
+   },
+   "icon": "users",
+   "order": 20,
+   "tabs": [
+    { "id": "hub.squad", "title": "Squad", "order": 11
+    },
+    { "id": "career-ui.training", "title": { "de": "Training", "en": "Training" }, "order": 12
+    },
+    { "id": "profiles.moves", "title": { "de": "Wechsel", "en": "Player moves" }, "order": 13
+    },
+    { "id": "player-staff.staff", "title": { "de": "Staff", "en": "Staff" }, "order": 30
+    },
+    { "id": "legacy-pro-arc.synergy", "title": { "en": "Synergy", "ru": "Синергия", "de": "Zusammenspiel" }, "order": 100, "ingame": { "group": "team", "sub": { "en": "Trio Playstyle Synergy, 3-Week Retraining & !camera Influence", "ru": "Синергия плейстайлов состава, переобучение и влияние !camera", "de": "Spielstil-Synergie, Umschulung & Einfluss" } }
+    },
+    { "id": "pro-circuit-ops.hub", "title": { "en": "Backstage", "ru": "Закулисье", "de": "Backstage" }, "order": 100, "ingame": { "group": "team", "sub": { "en": "Meta Era, Team Scrims, Contracts, Bootcamps & Teamhouse", "ru": "Эпохи, командные скримы, контракты, буткемп и тимхаус", "de": "Meta-Ära, Scrims, Verträge, Bootcamps & Teamhaus" } }
+    }
+   ]
+  },
+  {
+   "id": "garage",
+   "title": {
+    "de": "Garage",
+    "en": "Garage"
+   },
+   "icon": "car",
+   "order": 25,
+   "tabs": [
+    { "id": "car-presets.editor", "title": { "de": "Auto", "en": "Car" }, "order": 10
+    },
+    { "id": "boost-pass.main", "title": { "de": "Boost Pass", "en": "Boost Pass" }, "order": 12, "ingame": { "sub": { "de": "Belohnungen für diese Saison", "en": "Rewards for this season" }, "icon": "star" }
+    },
+    { "id": "inventory.shop", "title": { "de": "Item-Shop", "en": "Item shop" }, "order": 15, "ingame": { "sub": { "de": "Neue Items für dein Auto", "en": "New items for your car" } }
+    },
+    { "id": "esports-shop.main", "title": { "de": "Esports-Shop", "en": "Esports shop" }, "order": 16, "ingame": { "group": "garage", "sub": { "de": "Die Decals deines Clubs und ihre Verkäufe", "en": "Your club's decals and their sales" }, "icon": "chart" }
+    },
+    { "id": "goal-music.main", "title": { "de": "Tor-Musik", "en": "Goal music" }, "order": 16
+    },
+    { "id": "inventory.collection", "title": { "de": "Sammlung", "en": "Collection" }, "order": 17, "ingame": { "sub": { "de": "Was dein Auto dir bringt", "en": "What your car does for you" } }
+    },
+    { "id": "free-decals.rewards", "title": { "de": "Belohnungen", "en": "Rewards" }, "order": 18, "ingame": { "sub": { "de": "Aufkleber, die du dir verdienst", "en": "Decals you earn by playing" }, "icon": "trophy" }
+    },
+    { "id": "goal-explosions.main", "title": { "de": "Torexplosion", "en": "Goal explosion" }, "order": 19, "ingame": { "sub": { "de": "Deine von BoostHub", "en": "Your own by BoostHub" }, "icon": "star" }
+    },
+    { "id": "titles.pick", "title": { "de": "Titel", "en": "Title" }, "order": 20
+    },
+    { "id": "clan-tag.garage", "title": { "en": "Clan-tag", "de": "Clan-Kürzel" }, "order": 30
+    },
+    { "id": "drops.main", "title": { "de": "Drops", "en": "Drops" }, "order": 60, "ingame": { "sub": { "de": "Öffnen, was du erspielt hast", "en": "Open what you earned by playing" }, "icon": "star" }
+    }
+   ]
+  },
+  {
+   "id": "competitions",
+   "title": {
+    "de": "Wettbewerbe",
+    "en": "Competitions"
+   },
+   "icon": "bracket",
+   "order": 30,
+   "tabs": [
+    { "id": "hub.season", "title": { "de": "Saison", "en": "Season" }, "order": 13
+    },
+    { "id": "tournaments.season", "title": { "de": "Saisonkalender", "en": "Season calendar" }, "order": 44
+    },
+    { "id": "tournaments.main", "title": { "de": "Turniere", "en": "Tournaments" }, "order": 45
+    },
+    { "id": "live-meta-politics.hub", "title": { "en": "Pick'Em & bounties", "ru": "Pick'Em и баунти", "de": "Pick'Em & Bounties" }, "order": 100, "ingame": { "group": "competitions", "sub": { "en": "Momentum, All-Star, Pick'Em/Fantasy, Live Bounties, Org & PA", "ru": "Моментум, All-Star, Pick'Em, живые баунти, орга и Совет Игроков", "de": "Momentum, All-Star, Pick'Em, Bounties & Politik" } }
+    }
+   ]
+  },
+  {
+   "id": "ranked",
+   "title": {
+    "de": "Ranked",
+    "en": "Ranked"
+   },
+   "icon": "medal",
+   "order": 35,
+   "tabs": [
+    { "id": "ranked.play", "title": { "de": "Spielen", "en": "Play" }, "order": 1
+    },
+    { "id": "ranked.boards", "title": { "de": "Ranglisten", "en": "Leaderboards" }, "order": 2
+    },
+    { "id": "season-rewards.main", "title": { "de": "Saison-Belohnungen", "en": "Season rewards" }, "order": 3, "ingame": { "sub": { "de": "Für jeden Rang etwas anderes", "en": "Something else for each rank" }, "icon": "trophy" }
+    }
+   ]
+  },
+  {
+   "id": "stats",
+   "title": {
+    "de": "Statistiken",
+    "en": "Stats"
+   },
+   "icon": "chart",
+   "order": 40,
+   "tabs": [
+    { "id": "stats.me", "title": { "de": "Meine Karriere", "en": "My career" }, "order": 0
+    },
+    { "id": "analysis.main", "title": { "de": "Analyse", "en": "Analysis" }, "order": 5, "ingame": { "group": "stats", "sub": { "de": "Die letzten Matches, Club und Spieler", "en": "The last matches, club and players" } }
+    },
+    { "id": "career-history.main", "title": { "de": "Laufbahn", "en": "Career path" }, "order": 5
+    },
+    { "id": "rl-boom.main", "title": { "de": "Rocket League heute", "en": "Rocket League today" }, "order": 5, "ingame": { "group": "stats", "sub": { "de": "Spielerzahlen und Booms", "en": "Player numbers and booms" }, "icon": "globe" }
+    },
+    { "id": "legend.main", "title": { "de": "Deine Legende", "en": "Your legend" }, "order": 12, "ingame": { "group": "stats", "sub": { "de": "Rekorde, Spitzname, in deinem Alter", "en": "Records, nickname, at your age" }, "icon": "star" }
+    },
+    { "id": "archives.main", "title": { "de": "Archiv", "en": "Archive" }, "order": 20
+    },
+    { "id": "awards.history", "title": { "de": "Awards", "en": "Awards" }, "order": 30
+    },
+    { "id": "records.main", "title": { "de": "Rekorde", "en": "Records" }, "order": 40
+    },
+    { "id": "region-stats.main", "title": { "de": "Weltstatistik", "en": "World stats" }, "order": 45
+    },
+    { "id": "profiles.wiki", "title": { "de": "Wiki", "en": "Wiki" }, "order": 46
+    }
+   ]
+  }
+ ],
+ "fresh": [
+  {
+   "id": "home",
+   "title": {
+    "de": "Home",
+    "en": "Home"
+   },
+   "icon": "home",
+   "order": 0,
+   "tabs": [
+    { "id": "home.dashboard", "title": { "de": "Home", "en": "Home" }, "order": 0
+    }
+   ]
+  },
+  {
+   "id": "career",
+   "title": {
+    "de": "Karriere",
+    "en": "Career"
+   },
+   "icon": "trophy",
+   "order": 10,
+   "tabs": [
+    { "id": "coop.guide", "title": { "de": "Zusammen spielen", "en": "Play together" }, "order": 8, "ingame": { "group": "career", "sub": { "de": "Was geht, und was noch fehlt", "en": "What you can do, and what is missing" }, "icon": "users" }
+    },
+    { "id": "wellbeing.main", "title": { "de": "Zustand", "en": "Condition" }, "order": 8
+    },
+    { "id": "rivals.main", "title": { "de": "Rivalen", "en": "Rivals" }, "order": 9
+    },
+    { "id": "hub.objectives", "title": "Objectives", "order": 12
+    },
+    { "id": "hub.agency", "title": "Agency", "order": 15
+    },
+    { "id": "creator-path.main", "title": { "de": "Creator-Weg", "en": "Creator path" }, "order": 44, "ingame": { "group": "career", "sub": { "de": "Vom kleinen Kanal zum Star der Szene", "en": "From a small channel to a star of the scene" }, "icon": "play" }
+    },
+    { "id": "browser.open", "title": { "de": "Browser", "en": "Browser" }, "order": 45, "action": true
+    },
+    { "id": "career-events.main", "title": { "de": "Ereignisse", "en": "Events" }, "order": 62, "ingame": { "group": "career", "sub": { "de": "Was passiert ist und was du daraus machst", "en": "What happened and what you make of it" }, "icon": "alert" }
+    },
+    { "id": "career-sync.monitor", "title": { "en": "World sync", "ru": "Синхронизация мира", "de": "Welt-Sync" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "Live chemistry, conflicts & active match buffs", "ru": "Живая химия, конфликты и баффы на матчи", "de": "Live-Chemie, Konflikte & Match-Buffs" } }
+    },
+    { "id": "legacy-pro-arc.hub", "title": { "en": "Legacy", "ru": "Наследие", "de": "Vermächtnis" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "All-Time GOAT Race, Pre-Match Hype & Public Guarantees", "ru": "Зал Славы GOAT, раскрутка матчей и публичные гарантии", "de": "GOAT-Index, Hype & Versprechen" } }
+    },
+    { "id": "legacy-pro-arc.life", "title": { "en": "School & breaks", "ru": "Учёба и отдых", "de": "Schule & Pausen" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "School / Uni Balance, Off-Season Festivals & The Last Dance", "ru": "Учёба, межсезонные фестивали и «Последний танец»", "de": "Schule, Off-Season Festivals & Last Dance" } }
+    },
+    { "id": "media-agents-drama.hub", "title": { "en": "Agents & merch", "ru": "Агенты и мерч", "de": "Agenten & Merch" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "Agents, 20 Sponsor Brands, Podcasts, Insiders & Merch Studio", "ru": "Агенты, 20 брендов спонсоров, подкасты, инсайдеры и мерч", "de": "Agenten, 20 Sponsoren, Podcasts & Merch-Studio" } }
+    }
+   ]
+  },
+  {
+   "id": "lifestyle",
+   "title": {
+    "de": "Vermögen",
+    "en": "Wealth"
+   },
+   "icon": "coin",
+   "order": 15,
+   "tabs": [
+    { "id": "lifestyle.overview", "title": { "de": "Übersicht", "en": "Overview" }, "order": 0
+    },
+    { "id": "lifestyle.home", "title": { "de": "Zuhause", "en": "Home" }, "order": 10
+    },
+    { "id": "lifestyle.invest", "title": { "de": "Investitionen", "en": "Investments" }, "order": 20
+    },
+    { "id": "lifestyle.bets", "title": { "de": "Wetten", "en": "Betting" }, "order": 30
+    },
+    { "id": "lifestyle.lux", "title": { "de": "Luxus", "en": "Luxury" }, "order": 40
+    },
+    { "id": "lifestyle-plus.hub", "title": { "en": "Ventures", "ru": "Бизнес", "de": "Geschäfte" }, "order": 100, "ingame": { "group": "wealth", "sub": { "en": "Parties, cars, LAN fits, ventures & grants", "ru": "Вечеринки, тачки, образы, бизнес и гранты", "de": "Partys, Autos, Geschäfte & Förderung" } }
+    },
+    { "id": "lifestyle-plus.museum", "title": { "en": "Trophy Room", "ru": "Трофейная комната", "de": "Trophäenraum" }, "order": 100, "ingame": { "group": "wealth", "sub": { "en": "Trophies, club jerseys & media showcase", "ru": "Кубки, джерси и медиа-витрина", "de": "Pokale, Trikots & Media-Vitrine" } }
+    }
+   ]
+  },
+  {
+   "id": "team",
+   "title": {
+    "de": "Team",
+    "en": "Team"
+   },
+   "icon": "users",
+   "order": 20,
+   "tabs": [
+    { "id": "hub.squad", "title": "Squad", "order": 11
+    },
+    { "id": "career-ui.training", "title": { "de": "Training", "en": "Training" }, "order": 12
+    },
+    { "id": "profiles.moves", "title": { "de": "Wechsel", "en": "Player moves" }, "order": 13
+    },
+    { "id": "player-staff.staff", "title": { "de": "Staff", "en": "Staff" }, "order": 30
+    },
+    { "id": "legacy-pro-arc.synergy", "title": { "en": "Synergy", "ru": "Синергия", "de": "Zusammenspiel" }, "order": 100, "ingame": { "group": "team", "sub": { "en": "Trio Playstyle Synergy, 3-Week Retraining & !camera Influence", "ru": "Синергия плейстайлов состава, переобучение и влияние !camera", "de": "Spielstil-Synergie, Umschulung & Einfluss" } }
+    },
+    { "id": "pro-circuit-ops.hub", "title": { "en": "Backstage", "ru": "Закулисье", "de": "Backstage" }, "order": 100, "ingame": { "group": "team", "sub": { "en": "Meta Era, Team Scrims, Contracts, Bootcamps & Teamhouse", "ru": "Эпохи, командные скримы, контракты, буткемп и тимхаус", "de": "Meta-Ära, Scrims, Verträge, Bootcamps & Teamhaus" } }
+    }
+   ]
+  },
+  {
+   "id": "garage",
+   "title": {
+    "de": "Garage",
+    "en": "Garage"
+   },
+   "icon": "car",
+   "order": 25,
+   "tabs": [
+    { "id": "car-presets.editor", "title": { "de": "Auto", "en": "Car" }, "order": 10
+    },
+    { "id": "boost-pass.main", "title": { "de": "Boost Pass", "en": "Boost Pass" }, "order": 12, "ingame": { "sub": { "de": "Belohnungen für diese Saison", "en": "Rewards for this season" }, "icon": "star" }
+    },
+    { "id": "inventory.shop", "title": { "de": "Item-Shop", "en": "Item shop" }, "order": 15, "ingame": { "sub": { "de": "Neue Items für dein Auto", "en": "New items for your car" } }
+    },
+    { "id": "esports-shop.main", "title": { "de": "Esports-Shop", "en": "Esports shop" }, "order": 16, "ingame": { "group": "garage", "sub": { "de": "Die Decals deines Clubs und ihre Verkäufe", "en": "Your club's decals and their sales" }, "icon": "chart" }
+    },
+    { "id": "goal-music.main", "title": { "de": "Tor-Musik", "en": "Goal music" }, "order": 16
+    },
+    { "id": "inventory.collection", "title": { "de": "Sammlung", "en": "Collection" }, "order": 17, "ingame": { "sub": { "de": "Was dein Auto dir bringt", "en": "What your car does for you" } }
+    },
+    { "id": "free-decals.rewards", "title": { "de": "Belohnungen", "en": "Rewards" }, "order": 18, "ingame": { "sub": { "de": "Aufkleber, die du dir verdienst", "en": "Decals you earn by playing" }, "icon": "trophy" }
+    },
+    { "id": "goal-explosions.main", "title": { "de": "Torexplosion", "en": "Goal explosion" }, "order": 19, "ingame": { "sub": { "de": "Deine von BoostHub", "en": "Your own by BoostHub" }, "icon": "star" }
+    },
+    { "id": "titles.pick", "title": { "de": "Titel", "en": "Title" }, "order": 20
+    },
+    { "id": "clan-tag.garage", "title": { "en": "Clan-tag", "de": "Clan-Kürzel" }, "order": 30
+    },
+    { "id": "drops.main", "title": { "de": "Drops", "en": "Drops" }, "order": 60, "ingame": { "sub": { "de": "Öffnen, was du erspielt hast", "en": "Open what you earned by playing" }, "icon": "star" }
+    }
+   ]
+  },
+  {
+   "id": "competitions",
+   "title": {
+    "de": "Wettbewerbe",
+    "en": "Competitions"
+   },
+   "icon": "bracket",
+   "order": 30,
+   "tabs": [
+    { "id": "hub.season", "title": { "de": "Saison", "en": "Season" }, "order": 13
+    },
+    { "id": "tournaments.season", "title": { "de": "Saisonkalender", "en": "Season calendar" }, "order": 44
+    },
+    { "id": "tournaments.main", "title": { "de": "Turniere", "en": "Tournaments" }, "order": 45
+    },
+    { "id": "live-meta-politics.hub", "title": { "en": "Pick'Em & bounties", "ru": "Pick'Em и баунти", "de": "Pick'Em & Bounties" }, "order": 100, "ingame": { "group": "competitions", "sub": { "en": "Momentum, All-Star, Pick'Em/Fantasy, Live Bounties, Org & PA", "ru": "Моментум, All-Star, Pick'Em, живые баунти, орга и Совет Игроков", "de": "Momentum, All-Star, Pick'Em, Bounties & Politik" } }
+    }
+   ]
+  },
+  {
+   "id": "ranked",
+   "title": {
+    "de": "Ranked",
+    "en": "Ranked"
+   },
+   "icon": "medal",
+   "order": 35,
+   "tabs": [
+    { "id": "ranked.play", "title": { "de": "Spielen", "en": "Play" }, "order": 1
+    },
+    { "id": "ranked.boards", "title": { "de": "Ranglisten", "en": "Leaderboards" }, "order": 2
+    },
+    { "id": "season-rewards.main", "title": { "de": "Saison-Belohnungen", "en": "Season rewards" }, "order": 3, "ingame": { "sub": { "de": "Für jeden Rang etwas anderes", "en": "Something else for each rank" }, "icon": "trophy" }
+    }
+   ]
+  },
+  {
+   "id": "stats",
+   "title": {
+    "de": "Statistiken",
+    "en": "Stats"
+   },
+   "icon": "chart",
+   "order": 40,
+   "tabs": [
+    { "id": "stats.me", "title": { "de": "Meine Karriere", "en": "My career" }, "order": 0
+    },
+    { "id": "analysis.main", "title": { "de": "Analyse", "en": "Analysis" }, "order": 5, "ingame": { "group": "stats", "sub": { "de": "Die letzten Matches, Club und Spieler", "en": "The last matches, club and players" } }
+    },
+    { "id": "career-history.main", "title": { "de": "Laufbahn", "en": "Career path" }, "order": 5
+    },
+    { "id": "rl-boom.main", "title": { "de": "Rocket League heute", "en": "Rocket League today" }, "order": 5, "ingame": { "group": "stats", "sub": { "de": "Spielerzahlen und Booms", "en": "Player numbers and booms" }, "icon": "globe" }
+    },
+    { "id": "legend.main", "title": { "de": "Deine Legende", "en": "Your legend" }, "order": 12, "ingame": { "group": "stats", "sub": { "de": "Rekorde, Spitzname, in deinem Alter", "en": "Records, nickname, at your age" }, "icon": "star" }
+    },
+    { "id": "archives.main", "title": { "de": "Archiv", "en": "Archive" }, "order": 20
+    },
+    { "id": "awards.history", "title": { "de": "Awards", "en": "Awards" }, "order": 30
+    },
+    { "id": "records.main", "title": { "de": "Rekorde", "en": "Records" }, "order": 40
+    },
+    { "id": "region-stats.main", "title": { "de": "Weltstatistik", "en": "World stats" }, "order": 45
+    },
+    { "id": "profiles.wiki", "title": { "de": "Wiki", "en": "Wiki" }, "order": 46
+    }
+   ]
+  }
+ ],
+ "manager": [
+  {
+   "id": "home",
+   "title": {
+    "de": "Home",
+    "en": "Home"
+   },
+   "icon": "home",
+   "order": 0,
+   "tabs": [
+    { "id": "home.dashboard", "title": { "de": "Home", "en": "Home" }, "order": 0
+    }
+   ]
+  },
+  {
+   "id": "career",
+   "title": {
+    "de": "Karriere",
+    "en": "Career"
+   },
+   "icon": "trophy",
+   "order": 10,
+   "tabs": [
+    { "id": "club-offers.main", "title": { "de": "Vereinsangebote", "en": "Club offers" }, "order": 6
+    },
+    { "id": "club-business.main", "title": { "de": "Vereinsgeschäft", "en": "Club business" }, "order": 7
+    },
+    { "id": "coop.guide", "title": { "de": "Zusammen spielen", "en": "Play together" }, "order": 8, "ingame": { "group": "career", "sub": { "de": "Was geht, und was noch fehlt", "en": "What you can do, and what is missing" }, "icon": "users" }
+    },
+    { "id": "wellbeing.main", "title": { "de": "Zustand", "en": "Condition" }, "order": 8
+    },
+    { "id": "hub.inbox", "title": "Office", "order": 15
+    },
+    { "id": "browser.open", "title": { "de": "Browser", "en": "Browser" }, "order": 45, "action": true
+    },
+    { "id": "career-events.main", "title": { "de": "Ereignisse", "en": "Events" }, "order": 62, "ingame": { "group": "career", "sub": { "de": "Was passiert ist und was du daraus machst", "en": "What happened and what you make of it" }, "icon": "alert" }
+    },
+    { "id": "career-sync.monitor", "title": { "en": "World sync", "ru": "Синхронизация мира", "de": "Welt-Sync" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "Live chemistry, conflicts & active match buffs", "ru": "Живая химия, конфликты и баффы на матчи", "de": "Live-Chemie, Konflikte & Match-Buffs" } }
+    },
+    { "id": "legacy-pro-arc.hub", "title": { "en": "Legacy", "ru": "Наследие", "de": "Vermächtnis" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "All-Time GOAT Race, Pre-Match Hype & Public Guarantees", "ru": "Зал Славы GOAT, раскрутка матчей и публичные гарантии", "de": "GOAT-Index, Hype & Versprechen" } }
+    },
+    { "id": "legacy-pro-arc.life", "title": { "en": "School & breaks", "ru": "Учёба и отдых", "de": "Schule & Pausen" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "School / Uni Balance, Off-Season Festivals & The Last Dance", "ru": "Учёба, межсезонные фестивали и «Последний танец»", "de": "Schule, Off-Season Festivals & Last Dance" } }
+    },
+    { "id": "media-agents-drama.hub", "title": { "en": "Agents & merch", "ru": "Агенты и мерч", "de": "Agenten & Merch" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "Agents, 20 Sponsor Brands, Podcasts, Insiders & Merch Studio", "ru": "Агенты, 20 брендов спонсоров, подкасты, инсайдеры и мерч", "de": "Agenten, 20 Sponsoren, Podcasts & Merch-Studio" } }
+    }
+   ]
+  },
+  {
+   "id": "lifestyle",
+   "title": {
+    "de": "Vermögen",
+    "en": "Wealth"
+   },
+   "icon": "coin",
+   "order": 15,
+   "tabs": [
+    { "id": "lifestyle-plus.hub", "title": { "en": "Ventures", "ru": "Бизнес", "de": "Geschäfte" }, "order": 100, "ingame": { "group": "wealth", "sub": { "en": "Parties, cars, LAN fits, ventures & grants", "ru": "Вечеринки, тачки, образы, бизнес и гранты", "de": "Partys, Autos, Geschäfte & Förderung" } }
+    },
+    { "id": "lifestyle-plus.museum", "title": { "en": "Trophy Room", "ru": "Трофейная комната", "de": "Trophäenraum" }, "order": 100, "ingame": { "group": "wealth", "sub": { "en": "Trophies, club jerseys & media showcase", "ru": "Кубки, джерси и медиа-витрина", "de": "Pokale, Trikots & Media-Vitrine" } }
+    }
+   ]
+  },
+  {
+   "id": "team",
+   "title": {
+    "de": "Team",
+    "en": "Team"
+   },
+   "icon": "users",
+   "order": 20,
+   "tabs": [
+    { "id": "hub.squad", "title": "Squad", "order": 11
+    },
+    { "id": "career-ui.training", "title": { "de": "Training", "en": "Training" }, "order": 12
+    },
+    { "id": "hub.transfers", "title": "Transfers", "order": 12
+    },
+    { "id": "profiles.moves", "title": { "de": "Wechsel", "en": "Player moves" }, "order": 13
+    },
+    { "id": "staff.overview", "title": { "de": "Staff", "en": "Staff" }, "order": 30
+    },
+    { "id": "youth-academy.main", "title": { "de": "Akademie", "en": "Academy" }, "order": 31
+    },
+    { "id": "legacy-pro-arc.synergy", "title": { "en": "Synergy", "ru": "Синергия", "de": "Zusammenspiel" }, "order": 100, "ingame": { "group": "team", "sub": { "en": "Trio Playstyle Synergy, 3-Week Retraining & !camera Influence", "ru": "Синергия плейстайлов состава, переобучение и влияние !camera", "de": "Spielstil-Synergie, Umschulung & Einfluss" } }
+    },
+    { "id": "pro-circuit-ops.hub", "title": { "en": "Backstage", "ru": "Закулисье", "de": "Backstage" }, "order": 100, "ingame": { "group": "team", "sub": { "en": "Meta Era, Team Scrims, Contracts, Bootcamps & Teamhouse", "ru": "Эпохи, командные скримы, контракты, буткемп и тимхаус", "de": "Meta-Ära, Scrims, Verträge, Bootcamps & Teamhaus" } }
+    }
+   ]
+  },
+  {
+   "id": "garage",
+   "title": {
+    "de": "Garage",
+    "en": "Garage"
+   },
+   "icon": "car",
+   "order": 25,
+   "tabs": [
+    { "id": "car-presets.editor", "title": { "de": "Auto", "en": "Car" }, "order": 10
+    },
+    { "id": "boost-pass.main", "title": { "de": "Boost Pass", "en": "Boost Pass" }, "order": 12, "ingame": { "sub": { "de": "Belohnungen für diese Saison", "en": "Rewards for this season" }, "icon": "star" }
+    },
+    { "id": "inventory.shop", "title": { "de": "Item-Shop", "en": "Item shop" }, "order": 15, "ingame": { "sub": { "de": "Neue Items für dein Auto", "en": "New items for your car" } }
+    },
+    { "id": "esports-shop.main", "title": { "de": "Esports-Shop", "en": "Esports shop" }, "order": 16, "ingame": { "group": "garage", "sub": { "de": "Die Decals deines Clubs und ihre Verkäufe", "en": "Your club's decals and their sales" }, "icon": "chart" }
+    },
+    { "id": "goal-music.main", "title": { "de": "Tor-Musik", "en": "Goal music" }, "order": 16
+    },
+    { "id": "inventory.collection", "title": { "de": "Sammlung", "en": "Collection" }, "order": 17, "ingame": { "sub": { "de": "Was dein Auto dir bringt", "en": "What your car does for you" } }
+    },
+    { "id": "free-decals.rewards", "title": { "de": "Belohnungen", "en": "Rewards" }, "order": 18, "ingame": { "sub": { "de": "Aufkleber, die du dir verdienst", "en": "Decals you earn by playing" }, "icon": "trophy" }
+    },
+    { "id": "goal-explosions.main", "title": { "de": "Torexplosion", "en": "Goal explosion" }, "order": 19, "ingame": { "sub": { "de": "Deine von BoostHub", "en": "Your own by BoostHub" }, "icon": "star" }
+    },
+    { "id": "titles.pick", "title": { "de": "Titel", "en": "Title" }, "order": 20
+    },
+    { "id": "clan-tag.garage", "title": { "en": "Clan-tag", "de": "Clan-Kürzel" }, "order": 30
+    },
+    { "id": "drops.main", "title": { "de": "Drops", "en": "Drops" }, "order": 60, "ingame": { "sub": { "de": "Öffnen, was du erspielt hast", "en": "Open what you earned by playing" }, "icon": "star" }
+    }
+   ]
+  },
+  {
+   "id": "competitions",
+   "title": {
+    "de": "Wettbewerbe",
+    "en": "Competitions"
+   },
+   "icon": "bracket",
+   "order": 30,
+   "tabs": [
+    { "id": "hub.season", "title": { "de": "Saison", "en": "Season" }, "order": 13
+    },
+    { "id": "tournaments.season", "title": { "de": "Saisonkalender", "en": "Season calendar" }, "order": 44
+    },
+    { "id": "tournaments.main", "title": { "de": "Turniere", "en": "Tournaments" }, "order": 45
+    },
+    { "id": "live-meta-politics.hub", "title": { "en": "Pick'Em & bounties", "ru": "Pick'Em и баунти", "de": "Pick'Em & Bounties" }, "order": 100, "ingame": { "group": "competitions", "sub": { "en": "Momentum, All-Star, Pick'Em/Fantasy, Live Bounties, Org & PA", "ru": "Моментум, All-Star, Pick'Em, живые баунти, орга и Совет Игроков", "de": "Momentum, All-Star, Pick'Em, Bounties & Politik" } }
+    }
+   ]
+  },
+  {
+   "id": "ranked",
+   "title": {
+    "de": "Ranked",
+    "en": "Ranked"
+   },
+   "icon": "medal",
+   "order": 35,
+   "tabs": [
+    { "id": "ranked.boards", "title": { "de": "Ranglisten", "en": "Leaderboards" }, "order": 2
+    }
+   ]
+  },
+  {
+   "id": "stats",
+   "title": {
+    "de": "Statistiken",
+    "en": "Stats"
+   },
+   "icon": "chart",
+   "order": 40,
+   "tabs": [
+    { "id": "stats.me", "title": { "de": "Meine Karriere", "en": "My career" }, "order": 0
+    },
+    { "id": "analysis.main", "title": { "de": "Analyse", "en": "Analysis" }, "order": 5, "ingame": { "group": "stats", "sub": { "de": "Die letzten Matches, Club und Spieler", "en": "The last matches, club and players" } }
+    },
+    { "id": "career-history.main", "title": { "de": "Laufbahn", "en": "Career path" }, "order": 5
+    },
+    { "id": "rl-boom.main", "title": { "de": "Rocket League heute", "en": "Rocket League today" }, "order": 5, "ingame": { "group": "stats", "sub": { "de": "Spielerzahlen und Booms", "en": "Player numbers and booms" }, "icon": "globe" }
+    },
+    { "id": "legend.main", "title": { "de": "Deine Legende", "en": "Your legend" }, "order": 12, "ingame": { "group": "stats", "sub": { "de": "Rekorde, Spitzname, in deinem Alter", "en": "Records, nickname, at your age" }, "icon": "star" }
+    },
+    { "id": "archives.main", "title": { "de": "Archiv", "en": "Archive" }, "order": 20
+    },
+    { "id": "awards.history", "title": { "de": "Awards", "en": "Awards" }, "order": 30
+    },
+    { "id": "records.main", "title": { "de": "Rekorde", "en": "Records" }, "order": 40
+    },
+    { "id": "region-stats.main", "title": { "de": "Weltstatistik", "en": "World stats" }, "order": 45
+    },
+    { "id": "profiles.wiki", "title": { "de": "Wiki", "en": "Wiki" }, "order": 46
+    }
+   ]
+  }
+ ],
+ "road": [
+  {
+   "id": "home",
+   "title": {
+    "de": "Home",
+    "en": "Home"
+   },
+   "icon": "home",
+   "order": 0,
+   "tabs": [
+    { "id": "home.dashboard", "title": { "de": "Home", "en": "Home" }, "order": 0
+    }
+   ]
+  },
+  {
+   "id": "career",
+   "title": {
+    "de": "Karriere",
+    "en": "Career"
+   },
+   "icon": "trophy",
+   "order": 10,
+   "tabs": [
+    { "id": "coop.guide", "title": { "de": "Zusammen spielen", "en": "Play together" }, "order": 8, "ingame": { "group": "career", "sub": { "de": "Was geht, und was noch fehlt", "en": "What you can do, and what is missing" }, "icon": "users" }
+    },
+    { "id": "wellbeing.main", "title": { "de": "Zustand", "en": "Condition" }, "order": 8
+    },
+    { "id": "rivals.main", "title": { "de": "Rivalen", "en": "Rivals" }, "order": 9
+    },
+    { "id": "hub.objectives", "title": "Objectives", "order": 12
+    },
+    { "id": "hub.agency", "title": "Agency", "order": 15
+    },
+    { "id": "creator-path.main", "title": { "de": "Creator-Weg", "en": "Creator path" }, "order": 44, "ingame": { "group": "career", "sub": { "de": "Vom kleinen Kanal zum Star der Szene", "en": "From a small channel to a star of the scene" }, "icon": "play" }
+    },
+    { "id": "browser.open", "title": { "de": "Browser", "en": "Browser" }, "order": 45, "action": true
+    },
+    { "id": "career-events.main", "title": { "de": "Ereignisse", "en": "Events" }, "order": 62, "ingame": { "group": "career", "sub": { "de": "Was passiert ist und was du daraus machst", "en": "What happened and what you make of it" }, "icon": "alert" }
+    },
+    { "id": "career-sync.monitor", "title": { "en": "World sync", "ru": "Синхронизация мира", "de": "Welt-Sync" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "Live chemistry, conflicts & active match buffs", "ru": "Живая химия, конфликты и баффы на матчи", "de": "Live-Chemie, Konflikte & Match-Buffs" } }
+    },
+    { "id": "legacy-pro-arc.hub", "title": { "en": "Legacy", "ru": "Наследие", "de": "Vermächtnis" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "All-Time GOAT Race, Pre-Match Hype & Public Guarantees", "ru": "Зал Славы GOAT, раскрутка матчей и публичные гарантии", "de": "GOAT-Index, Hype & Versprechen" } }
+    },
+    { "id": "legacy-pro-arc.life", "title": { "en": "School & breaks", "ru": "Учёба и отдых", "de": "Schule & Pausen" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "School / Uni Balance, Off-Season Festivals & The Last Dance", "ru": "Учёба, межсезонные фестивали и «Последний танец»", "de": "Schule, Off-Season Festivals & Last Dance" } }
+    },
+    { "id": "media-agents-drama.hub", "title": { "en": "Agents & merch", "ru": "Агенты и мерч", "de": "Agenten & Merch" }, "order": 100, "ingame": { "group": "career", "sub": { "en": "Agents, 20 Sponsor Brands, Podcasts, Insiders & Merch Studio", "ru": "Агенты, 20 брендов спонсоров, подкасты, инсайдеры и мерч", "de": "Agenten, 20 Sponsoren, Podcasts & Merch-Studio" } }
+    }
+   ]
+  },
+  {
+   "id": "road-to-pro",
+   "title": {
+    "de": "Road to Pro",
+    "en": "Road to Pro"
+   },
+   "icon": "target",
+   "order": 12,
+   "tabs": [
+    { "id": "road-to-pro.page", "title": { "de": "Übersicht", "en": "Overview" }, "order": 1
+    },
+    { "id": "road-to-pro.duo", "title": { "de": "Zu zweit", "en": "Together" }, "order": 1.5
+    },
+    { "id": "road-to-pro.sixmans", "title": "6Mans", "order": 3
+    },
+    { "id": "road-to-pro.stack", "title": { "de": "Team", "en": "Team" }, "order": 4
+    },
+    { "id": "road-to-pro.cups", "title": { "de": "Cups & RLCS", "en": "Cups & RLCS" }, "order": 5
+    },
+    { "id": "road-to-pro.career", "title": { "de": "Karriere", "en": "Career" }, "order": 6
+    }
+   ]
+  },
+  {
+   "id": "lifestyle",
+   "title": {
+    "de": "Vermögen",
+    "en": "Wealth"
+   },
+   "icon": "coin",
+   "order": 15,
+   "tabs": [
+    { "id": "lifestyle.overview", "title": { "de": "Übersicht", "en": "Overview" }, "order": 0
+    },
+    { "id": "lifestyle.home", "title": { "de": "Zuhause", "en": "Home" }, "order": 10
+    },
+    { "id": "lifestyle.invest", "title": { "de": "Investitionen", "en": "Investments" }, "order": 20
+    },
+    { "id": "lifestyle.bets", "title": { "de": "Wetten", "en": "Betting" }, "order": 30
+    },
+    { "id": "lifestyle.lux", "title": { "de": "Luxus", "en": "Luxury" }, "order": 40
+    },
+    { "id": "lifestyle-plus.hub", "title": { "en": "Ventures", "ru": "Бизнес", "de": "Geschäfte" }, "order": 100, "ingame": { "group": "wealth", "sub": { "en": "Parties, cars, LAN fits, ventures & grants", "ru": "Вечеринки, тачки, образы, бизнес и гранты", "de": "Partys, Autos, Geschäfte & Förderung" } }
+    },
+    { "id": "lifestyle-plus.museum", "title": { "en": "Trophy Room", "ru": "Трофейная комната", "de": "Trophäenraum" }, "order": 100, "ingame": { "group": "wealth", "sub": { "en": "Trophies, club jerseys & media showcase", "ru": "Кубки, джерси и медиа-витрина", "de": "Pokale, Trikots & Media-Vitrine" } }
+    }
+   ]
+  },
+  {
+   "id": "team",
+   "title": {
+    "de": "Team",
+    "en": "Team"
+   },
+   "icon": "users",
+   "order": 20,
+   "tabs": [
+    { "id": "hub.squad", "title": "Squad", "order": 11
+    },
+    { "id": "career-ui.training", "title": { "de": "Training", "en": "Training" }, "order": 12
+    },
+    { "id": "profiles.moves", "title": { "de": "Wechsel", "en": "Player moves" }, "order": 13
+    },
+    { "id": "player-staff.staff", "title": { "de": "Staff", "en": "Staff" }, "order": 30
+    },
+    { "id": "legacy-pro-arc.synergy", "title": { "en": "Synergy", "ru": "Синергия", "de": "Zusammenspiel" }, "order": 100, "ingame": { "group": "team", "sub": { "en": "Trio Playstyle Synergy, 3-Week Retraining & !camera Influence", "ru": "Синергия плейстайлов состава, переобучение и влияние !camera", "de": "Spielstil-Synergie, Umschulung & Einfluss" } }
+    },
+    { "id": "pro-circuit-ops.hub", "title": { "en": "Backstage", "ru": "Закулисье", "de": "Backstage" }, "order": 100, "ingame": { "group": "team", "sub": { "en": "Meta Era, Team Scrims, Contracts, Bootcamps & Teamhouse", "ru": "Эпохи, командные скримы, контракты, буткемп и тимхаус", "de": "Meta-Ära, Scrims, Verträge, Bootcamps & Teamhaus" } }
+    }
+   ]
+  },
+  {
+   "id": "garage",
+   "title": {
+    "de": "Garage",
+    "en": "Garage"
+   },
+   "icon": "car",
+   "order": 25,
+   "tabs": [
+    { "id": "car-presets.editor", "title": { "de": "Auto", "en": "Car" }, "order": 10
+    },
+    { "id": "boost-pass.main", "title": { "de": "Boost Pass", "en": "Boost Pass" }, "order": 12, "ingame": { "sub": { "de": "Belohnungen für diese Saison", "en": "Rewards for this season" }, "icon": "star" }
+    },
+    { "id": "inventory.shop", "title": { "de": "Item-Shop", "en": "Item shop" }, "order": 15, "ingame": { "sub": { "de": "Neue Items für dein Auto", "en": "New items for your car" } }
+    },
+    { "id": "esports-shop.main", "title": { "de": "Esports-Shop", "en": "Esports shop" }, "order": 16, "ingame": { "group": "garage", "sub": { "de": "Die Decals deines Clubs und ihre Verkäufe", "en": "Your club's decals and their sales" }, "icon": "chart" }
+    },
+    { "id": "goal-music.main", "title": { "de": "Tor-Musik", "en": "Goal music" }, "order": 16
+    },
+    { "id": "inventory.collection", "title": { "de": "Sammlung", "en": "Collection" }, "order": 17, "ingame": { "sub": { "de": "Was dein Auto dir bringt", "en": "What your car does for you" } }
+    },
+    { "id": "free-decals.rewards", "title": { "de": "Belohnungen", "en": "Rewards" }, "order": 18, "ingame": { "sub": { "de": "Aufkleber, die du dir verdienst", "en": "Decals you earn by playing" }, "icon": "trophy" }
+    },
+    { "id": "goal-explosions.main", "title": { "de": "Torexplosion", "en": "Goal explosion" }, "order": 19, "ingame": { "sub": { "de": "Deine von BoostHub", "en": "Your own by BoostHub" }, "icon": "star" }
+    },
+    { "id": "titles.pick", "title": { "de": "Titel", "en": "Title" }, "order": 20
+    },
+    { "id": "clan-tag.garage", "title": { "en": "Clan-tag", "de": "Clan-Kürzel" }, "order": 30
+    },
+    { "id": "drops.main", "title": { "de": "Drops", "en": "Drops" }, "order": 60, "ingame": { "sub": { "de": "Öffnen, was du erspielt hast", "en": "Open what you earned by playing" }, "icon": "star" }
+    }
+   ]
+  },
+  {
+   "id": "competitions",
+   "title": {
+    "de": "Wettbewerbe",
+    "en": "Competitions"
+   },
+   "icon": "bracket",
+   "order": 30,
+   "tabs": [
+    { "id": "historical.season", "title": { "de": "RLCS History", "en": "RLCS History" }, "order": 2
+    },
+    { "id": "hub.season", "title": { "de": "Saison", "en": "Season" }, "order": 13
+    },
+    { "id": "tournaments.season", "title": { "de": "Saisonkalender", "en": "Season calendar" }, "order": 44
+    },
+    { "id": "tournaments.main", "title": { "de": "Turniere", "en": "Tournaments" }, "order": 45
+    },
+    { "id": "live-meta-politics.hub", "title": { "en": "Pick'Em & bounties", "ru": "Pick'Em и баунти", "de": "Pick'Em & Bounties" }, "order": 100, "ingame": { "group": "competitions", "sub": { "en": "Momentum, All-Star, Pick'Em/Fantasy, Live Bounties, Org & PA", "ru": "Моментум, All-Star, Pick'Em, живые баунти, орга и Совет Игроков", "de": "Momentum, All-Star, Pick'Em, Bounties & Politik" } }
+    }
+   ]
+  },
+  {
+   "id": "ranked",
+   "title": {
+    "de": "Ranked",
+    "en": "Ranked"
+   },
+   "icon": "medal",
+   "order": 35,
+   "tabs": [
+    { "id": "ranked.play", "title": { "de": "Spielen", "en": "Play" }, "order": 1
+    },
+    { "id": "ranked.boards", "title": { "de": "Ranglisten", "en": "Leaderboards" }, "order": 2
+    }
+   ]
+  },
+  {
+   "id": "stats",
+   "title": {
+    "de": "Statistiken",
+    "en": "Stats"
+   },
+   "icon": "chart",
+   "order": 40,
+   "tabs": [
+    { "id": "stats.me", "title": { "de": "Meine Karriere", "en": "My career" }, "order": 0
+    },
+    { "id": "analysis.main", "title": { "de": "Analyse", "en": "Analysis" }, "order": 5, "ingame": { "group": "stats", "sub": { "de": "Die letzten Matches, Club und Spieler", "en": "The last matches, club and players" } }
+    },
+    { "id": "career-history.main", "title": { "de": "Laufbahn", "en": "Career path" }, "order": 5
+    },
+    { "id": "rl-boom.main", "title": { "de": "Rocket League heute", "en": "Rocket League today" }, "order": 5, "ingame": { "group": "stats", "sub": { "de": "Spielerzahlen und Booms", "en": "Player numbers and booms" }, "icon": "globe" }
+    },
+    { "id": "legend.main", "title": { "de": "Deine Legende", "en": "Your legend" }, "order": 12, "ingame": { "group": "stats", "sub": { "de": "Rekorde, Spitzname, in deinem Alter", "en": "Records, nickname, at your age" }, "icon": "star" }
+    },
+    { "id": "archives.main", "title": { "de": "Archiv", "en": "Archive" }, "order": 20
+    },
+    { "id": "awards.history", "title": { "de": "Awards", "en": "Awards" }, "order": 30
+    },
+    { "id": "records.main", "title": { "de": "Rekorde", "en": "Records" }, "order": 40
+    },
+    { "id": "region-stats.main", "title": { "de": "Weltstatistik", "en": "World stats" }, "order": 45
+    },
+    { "id": "profiles.wiki", "title": { "de": "Wiki", "en": "Wiki" }, "order": 46
+    }
+   ]
+  }
+ ]
+}

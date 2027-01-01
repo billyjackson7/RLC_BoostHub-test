@@ -196,6 +196,7 @@ module.exports = function activate(ctx) {
       select("pw/m/region", M.region, [{ id: "", title: WORD.allRegions }, ...regions()], (v) => setM({ region: v }, rows)),
       kit.pills({ key: "pw/m/mine", value: M.mine ? "mine" : "all", items: [{ id: "all", title: WORD.everybody }, { id: "mine", title: WORD.mine }], onSelect: (v) => setM({ mine: v === "mine" }, draw) }),
       search("pw/m/find", M.query, (v) => setM({ query: v }, rows)),
+      P().site ? P().site.button({ path: "transfers" }) : null,
     ],
     rows: async () => {
       regionStill(M);
@@ -264,6 +265,7 @@ module.exports = function activate(ctx) {
       kit.pills({ key: "pw/w/part", value: Q.part, items: parts(), onSelect: (v) => setQ({ part: v }, draw) }),
       select("pw/w/region", Q.region, [{ id: "", title: WORD.allRegions }, ...regions()], (v) => setQ({ region: v }, rows)),
       search("pw/w/find", Q.query, (v) => setQ({ query: v }, rows)),
+      P().site ? P().site.button({ path: Q.part === "clubs" ? "teams" : "players" }) : null,
     ],
     rows: async () => {
       if (!career()) return { total: 0, rows: [] };

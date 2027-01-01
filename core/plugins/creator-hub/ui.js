@@ -1336,6 +1336,66 @@ module.exports = function activate(ctx) {
     show(SPOT.place(spotNow(), w, hi));
     return screen;
   }
+  // ---- how fast the chat goes by (speed.js; also for the menu inside Rocket League, RLC.creatorHub.speed)
+
+  const SPEED = ctx.creatorHubSpeed || (typeof require === "function" ? require("./speed") : null);
+  const SPEED_NAME = L("Chat-Tempo", "Chat speed");
+  /** what was just chosen, until the window's settings know it too */
+  let speedSet = null;
+  const speedNow = () => speedSet || SPEED.clean(ctx.settings.get("chatSpeed"));
+  async function setSpeed(/** @type {number} */ n) {
+    const mine = (speedSet = SPEED.clean(Math.max(SPEED.MIN, Math.min(SPEED.MAX, n))));
+    try {
+      await ctx.settings.set("chatSpeed", mine);
+      if (typeof RLC !== "undefined") await RLC.settings.describe();
+    } catch (e) {
+      ctx.log.warn("changing the chat's speed failed:", e);
+      ctx.ui.toast(t("Das hat nicht geklappt.", "That did not work."), "error");
+    }
+    if (speedSet === mine) speedSet = null;
+  }
+  const speedText = (/** @type {number} */ n) => `${n}/${SPEED.MAX}`;
+  /** what matters stands still over a chat that flies by: { el, add, clear }; row: how a line looks; around: does the change
+   *  (the chat under it gets shorter or longer, and must stay at its newest line) */
+  function stillBox(/** @type {(l: any) => any} */ row, around = (/** @type {() => void} */ change) => change(), places = 3) {
+    const el = h("div", { class: "shb-still" });
+    let hold = SPEED.createHold();
+    /** @type {any} */ let timer = null;
+    /** @type {any[]} */ let shown = [];
+    const draw = () => {
+      const rows = hold.rows(places, Date.now());
+      if (rows.length !== shown.length || rows.some((/** @type {any} */ l, /** @type {number} */ i) => l !== shown[i])) around(() => el.replaceChildren(...rows.map(row)));
+      shown = rows;
+      if (!hold.empty()) return;
+      clearInterval(timer);
+      timer = null;
+    };
+    return {
+      el,
+      add(/** @type {any[]} */ lines) {
+        for (const l of lines) hold.add(l, Date.now());
+        if (!hold.empty() && !timer) timer = setInterval(draw, 500);
+        draw();
+      },
+      clear() {
+        hold = SPEED.createHold();
+        draw();
+      },
+    };
+  }
+
+  /** how the microphone is doing, in one line (also for the menu in Rocket League) */
+  function voiceText(/** @type {any} */ v) {
+    if (!v || !v.on) return t("Rede mit deinem Chat. Das Mikrofon ist nur offen, solange du streamst.", "Talk to your chat. The microphone is only open while you stream.");
+    if (v.state === "none" && v.speaks === "fr") return t("Windows hat keine französische Spracherkennung. Füge sie in den Windows-Einstellungen unter Zeit und Sprache hinzu.", "Windows has no French speech recognition. Add it in the Windows settings under Time and language.");
+    if (v.state === "none") return v.speaks === "de" ? t("Windows hat keine deutsche Spracherkennung. Füge sie in den Windows-Einstellungen unter Zeit und Sprache hinzu.", "Windows has no German speech recognition. Add it in the Windows settings under Time and language.") : t("Windows hat keine englische Spracherkennung. Füge sie in den Windows-Einstellungen unter Zeit und Sprache hinzu.", "Windows has no English speech recognition. Add it in the Windows settings under Time and language.");
+    if (v.state === "nomic") return t("Kein Mikrofon gefunden. Wähle es in Windows als Standard-Eingabegerät.", "No microphone found. Choose it as the default input device in Windows.");
+    if (v.state === "broken") return t("Die Spracherkennung startet nicht. Schalte sie aus und wieder ein.", "The speech recognition does not start. Switch it off and on again.");
+    if (v.state !== "on") return t("Das Mikrofon geht gleich an.", "The microphone is about to open.");
+    if (v.heard) return t("Verstanden: {t}", "Heard: {t}", { t: v.heard });
+    if (v.waits) return t("{n} wartet auf deine Antwort.", "{n} is waiting for your answer.", { n: v.waits });
+    return v.level > 8 ? t("Du bist zu hören.", "You can be heard.") : t("Der Chat hört zu.", "The chat is listening.");
+  }
   function spotCard() {
     const inner = h("div", { class: "shb-spot-card" });
     const draw = () => {
@@ -1427,9 +1487,52 @@ module.exports = function activate(ctx) {
       if (mine) input.focus({ preventScroll: true });
     }
 
+    /** the microphone: a switch and what it understood last */
+    const ears = h("div", { class: "shb-ears" });
+    let earsAs = "";
+    function drawEars() {
+      const v = live && live.voice;
+      const text = v ? voiceText(v) : "";
+      const as = v ? `${v.on}:${v.state}:${text}` : "";
+      if (as === earsAs) return;
+      earsAs = as;
+      ctx.dom.keepFocus(ears, () => {
+        ears.replaceChildren();
+        if (!v) return;
+        ears.append(
+          kit.button(v.on ? L("Mikrofon aus", "Microphone off") : L("Mit dem Chat reden", "Talk to the chat"), {
+            small: true,
+            icon: "mic",
+            key: `${TAB}/voice`,
+            onClick: async () => {
+              const r = await ctx.invoke("tw.voice", { on: !v.on, since }).catch(() => null);
+              if (r && r.ok && r.live && box.isConnected) ((live = r.live), addLines(r.live.chat), drawStats());
+            },
+          }),
+          h("span", { class: "shb-dim" + (v.on && v.state === "on" ? " on" : "") }, text)
+        );
+      });
+    }
+
+    /** the picture is built once; after that only its numbers and the title change (it flickered every few seconds) */
+    function drawPicture() {
+      const fresh = stage(v, live, true);
+      const old = picture.querySelector(".shb-stage");
+      const parts = [".shb-stage-viewers", ".shb-stage-score"];
+      // (the first game of the evening brings a line that was not there: then it is built once more)
+      if (!old || parts.some((x) => !old.querySelector(x) !== !fresh.querySelector(x))) return void picture.replaceChildren(fresh, h("h2", { class: "shb-video-title" }, live.title));
+      for (const x of parts) {
+        const [a, b] = [old.querySelector(x), fresh.querySelector(x)];
+        if (a && a.textContent !== b.textContent) a.textContent = b.textContent;
+      }
+      const title = picture.querySelector(".shb-video-title");
+      if (title.textContent !== live.title) title.textContent = live.title;
+    }
     function drawStats() {
       if (!live) return;
+      drawSpeed();
       drawFoot();
+      drawEars();
       stats.textContent = "";
       stats.append(
         kit.stats([
@@ -1439,19 +1542,44 @@ module.exports = function activate(ctx) {
           { label: L("Neue Abos", "New subs"), value: "+" + compact(live.subs) },
         ])
       );
-      picture.textContent = "";
-      picture.append(stage(v, live, true), h("h2", { class: "shb-video-title" }, live.title));
+      drawPicture();
       now.replaceChildren(...going(live));
     }
+    /** the slider of the chat's speed; it follows when the speed is changed somewhere else */
+    const speed = kit.slider({ value: speedNow(), min: SPEED.MIN, max: SPEED.MAX, step: 1, format: speedText, key: `${TAB}/speed`, onChange: (/** @type {number} */ n) => void setSpeed(n).then(poll) });
+    function drawSpeed() {
+      const r = /** @type {any} */ (speed.querySelector("input"));
+      if (!r || speedSet || !live.speed || Number(r.value) === live.speed) return;
+      r.value = String(live.speed);
+      r.dispatchEvent(new Event("input"));
+    }
+    /** a chat that flies by: what matters stands still over it, the rest comes line by line until the next look */
+    const still = stillBox(chatLine, (/** @type {() => void} */ change) => low(change));
+    const drip = SPEED.createDrip((/** @type {any[]} */ lines) => (box.isConnected ? showLines(lines) : drip.stop()), 2500);
     function addLines(lines) {
-      const atBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 40;
+      const fresh = [];
       for (const l of lines || []) {
         if (l.id && l.id <= since) continue; // (what was written came back at once, the next look has it too)
-        chatBox.append(chatLine(l));
+        fresh.push(l);
         since = Math.max(since, l.id || 0);
       }
-      while (chatBox.childNodes.length > 150) chatBox.removeChild(chatBox.firstChild);
+      if (speedNow() > SPEED.NORMAL && chatBox.firstChild) return (still.add(fresh), drip.add(fresh));
+      drip.flush();
+      still.clear();
+      showLines(fresh);
+    }
+    /** whoever reads the newest line stays there, whoever scrolled up stays where he is */
+    function low(/** @type {() => void} */ change) {
+      const atBottom = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 40;
+      change();
       if (atBottom || !chatBox.scrollTop) chatBox.scrollTop = chatBox.scrollHeight;
+    }
+    function showLines(lines) {
+      low(() => {
+        for (const l of lines) chatBox.append(chatLine(l));
+        const most = speedNow() > SPEED.NORMAL ? SPEED.KEPT : 150;
+        while (chatBox.childNodes.length > most) chatBox.removeChild(chatBox.firstChild);
+      });
     }
     async function poll() {
       if (!box.isConnected) return stop();
@@ -1550,7 +1678,7 @@ module.exports = function activate(ctx) {
           }),
           spotCard()
         ),
-        h("div", { class: "shb-chat" }, h("div", { class: "shb-chat-head" }, t("Stream-Chat", "Stream chat")), chatBox, foot)
+        h("div", { class: "shb-chat" }, h("div", { class: "shb-chat-head" }, h("span", null, t("Stream-Chat", "Stream chat")), h("label", { class: "shb-speed" }, h("span", null, ctx.t(SPEED_NAME)), speed)), still.el, chatBox, ears, foot)
       )
     );
     drawStats();
@@ -1690,7 +1818,7 @@ module.exports = function activate(ctx) {
   const SITES = ctx.hubSites || (typeof require === "function" ? require("./sites") : null);
   const sites = SITES && SITES.create(ctx, {
     nav: () => nav, view: () => cache, invoke: (name, data) => ctx.invoke(name, data), artwork, face, compact, live: () => liveNow(),
-    clock: (sec) => clock(sec), nameColor: (n) => nameColor(n),
+    clock: (sec) => clock(sec), nameColor: (n) => nameColor(n), speed: () => speedNow(), still: (/** @type {any} */ row) => stillBox(row),
     ownTile: (v, x) => videoTile(v, x),
   });
   if (sites) ctx.ui.addStyle(sites.CSS);
@@ -1801,6 +1929,7 @@ module.exports = function activate(ctx) {
     });
     ctx.ui.addStyle(`
       .shb-head-live { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(232,102,95,.55); background: rgba(232,102,95,.14); color: #fff; font: inherit; font-weight: 800; font-size: 13px; letter-spacing: .04em; cursor: pointer; }
+      @media (max-width: 1700px) { .shb-head-live { display: none; } } /* (the avatar says LIVE too) */
       .shb-head-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--rlc-bad); box-shadow: 0 0 8px var(--rlc-bad); animation: shb-pulse 1.4s ease-in-out infinite; }
       .shb-head-live span { color: var(--rlc-text-dim); font-weight: 700; letter-spacing: 0; }
       @keyframes shb-pulse { 50% { opacity: .35; } }
@@ -2052,7 +2181,12 @@ module.exports = function activate(ctx) {
     .shb-raid .rlc-pills { margin: 8px 0 14px; }
     .shb-chat { display: flex; flex-direction: column; height: max(360px, calc(100vh - 400px)); overflow: hidden; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
     .shb-chat-head { padding: 16px 22px 12px; border-bottom: 1px solid var(--rlc-line); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; font-size: 12.5px; color: var(--rlc-text-dim); }
+    .shb-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .shb-speed { display: flex; align-items: center; gap: 10px; letter-spacing: 0; text-transform: none; font-weight: 500; white-space: nowrap; } .shb-speed .rlc-range { width: 110px; min-width: 0; } .shb-speed .rlc-value { min-width: 24px; color: var(--rlc-text); }
+    .shb-still { display: flex; flex-direction: column; gap: 6px; padding: 10px 22px; border-bottom: 1px solid var(--rlc-line); background: rgba(255,255,255,.05); font-size: 14px; line-height: 1.35; } .shb-still:empty { display: none; }
     .shb-chat-lines { flex: 1; overflow-y: auto; padding: 10px 22px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.35; }
+    .shb-ears { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; border-top: 1px solid var(--rlc-line); } .shb-ears:empty { display: none; } .shb-ears + .shb-chat-foot { border-top: 0; }
+    .shb-ears button { flex: none; } .shb-ears span { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .shb-ears span.on { color: var(--rlc-text); }
     .shb-chat-foot { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 14px; border-top: 1px solid var(--rlc-line); }
     .shb-chat-foot:empty { display: none; }
     .shb-chat-write { display: flex; gap: 8px; align-items: center; }
@@ -2114,6 +2248,8 @@ module.exports = function activate(ctx) {
       return v;
     },
     invoke: (/** @type {string} */ name, /** @type {any} */ data) => ctx.invoke(name, data),
+    voiceText,
+    speed: { NAME: SPEED_NAME, MIN: SPEED.MIN, NORMAL: SPEED.NORMAL, MAX: SPEED.MAX, KEPT: SPEED.KEPT, now: speedNow, set: setSpeed, text: speedText, drip: SPEED.createDrip, still: stillBox },
     spot: { POSITIONS: SPOT.POSITIONS, MAX: SPOT.MAX, NAME: SPOT_NAME, now: spotNow, move: moveSpot, screen: spotScreen },
     mount, live: liveNow, going, openY, reloadGame, toStaff, staffOff, thumb, face, meFace, newsCount, markSeen, compact, dollars, ago, clock, percent, nameColor, KIND_NAME, CHANCE, TIER_NAMES, shown: inCareer,
   };

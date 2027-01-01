@@ -2,7 +2,7 @@
   "id": "ranked",
   "name": "Ranked",
   "title": { "de": "Ranked", "en": "Ranked" },
-  "version": "0.5.51",
+  "version": "0.5.61",
   "description": {
     "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
     "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
@@ -185,6 +185,80 @@
       "description": {
         "de": "Die Ranglisten zeigen neben den Profis auch die unbekannten Grinder.",
         "en": "The leaderboards show the unknown grinders next to the pros."
+      }
+    },
+    {
+      "key": "liveLobby",
+      "type": "select",
+      "default": "normal",
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Gegner, die gerade streamen",
+        "en": "Opponents who are live"
+      },
+      "description": {
+        "de": "Pros und Creator in deiner Lobby sind manchmal live. Triffst du gegen sie, folgen dir ihre Zuschauer.",
+        "en": "Pros and creators in your lobby are sometimes live. Score against them and their viewers follow you."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    },
+    {
+      "key": "livePanel",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "LIVE in Rocket League anzeigen",
+        "en": "Show LIVE in Rocket League"
+      },
+      "description": {
+        "de": "Eine kleine Tafel oben rechts nennt Gegner, die gerade streamen. Braucht das BakkesMod-Plugin.",
+        "en": "A small panel at the top right names opponents who are live. Needs the BakkesMod plugin."
+      }
+    },
+    {
+      "key": "voicePanel",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Discord-Anruf in Rocket League anzeigen",
+        "en": "Show the Discord call in Rocket League"
+      },
+      "description": {
+        "de": "Links steht, wer im Anruf ist. Wer gerade im Quick-Chat schreibt, leuchtet kurz grün. Braucht das BakkesMod-Plugin.",
+        "en": "On the left stands who is on the call. Whoever writes in the quick chat lights up green for a moment. Needs the BakkesMod plugin."
+      }
+    },
+    {
+      "key": "fanLobby",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Fans in Ranked",
+        "en": "Fans in ranked"
+      },
+      "description": {
+        "de": "Bist du bekannt, erkennt dich ab und zu ein Gegner. Dann spielt er vor Aufregung schlechter oder das Match seines Lebens.",
+        "en": "Once you are known, an opponent recognises you now and then. They then play worse out of nerves, or the match of their life."
       }
     },
     {
@@ -775,6 +849,23 @@
       }
     },
     {
+      "key": "partyEmblem",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Party-Zeichen auf der Anzeigetafel",
+        "en": "Party emblem on the scoreboard"
+      },
+      "description": {
+        "de": "Wer in Ranked zusammen gesucht hat, trägt auf der Anzeigetafel das Party-Zeichen von Rocket League: du und deine Party, und Duos oder Trios unter den anderen. Aus: Niemand trägt es.",
+        "en": "Whoever queued together in ranked wears Rocket League's party emblem on the scoreboard: you and your party, and duos or trios among the others. Off: nobody wears it."
+      }
+    },
+    {
       "key": "pictures",
       "type": "boolean",
       "default": true,
@@ -875,6 +966,39 @@
         "de": "Nur Ranked in Rocket League, wenn du zurückliegst: Pause drücken, dann Viereck (Xbox: X) oder F 1.5 Sekunden halten. Zählt als Niederlage mit dem aktuellen Stand. Braucht das BakkesMod-Plugin von BoostHub.",
         "en": "Ranked in Rocket League only, when you are behind: pause, then hold Square (Xbox: X) or F for 1.5 seconds. Counts as a loss with the current score. Needs the BoostHub BakkesMod plugin."
       }
+    },
+    {
+      "key": "postMatch",
+      "type": "select",
+      "default": "rl",
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Endansicht nach einem Ranked-Match",
+        "en": "End screen after a ranked match"
+      },
+      "description": {
+        "de": "Wie in Rocket League: die Anzeigetafel mit Rang und MMR aller Spieler, unten Saisonbelohnung und Rang mit Auf- und Abstieg, «Nochmals spielen» und «Freies Spiel» am Rand, die Suche als Balken oben. Oder die Ansicht von BoostHub mit Statistiken, Heatmap und Highlights.",
+        "en": "As in Rocket League: the scoreboard with everybody's rank and MMR, the season reward and your rank going up or down below, \"Play again\" and \"Free play\" on the edge, the search as a bar on top. Or BoostHub's own with stats, heatmap and highlights."
+      },
+      "options": [
+        {
+          "value": "rl",
+          "label": {
+            "de": "Wie in Rocket League",
+            "en": "As in Rocket League"
+          }
+        },
+        {
+          "value": "boosthub",
+          "label": {
+            "de": "BoostHub",
+            "en": "BoostHub"
+          }
+        }
+      ]
     },
     {
       "key": "nextInGame",

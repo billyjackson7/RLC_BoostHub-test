@@ -5,6 +5,14 @@ const fs = require("fs");
 const path = require("path");
 const M = require("./model");
 const R = require("../ranked/rating");
+const { REGION_OF_NATION } = require("../ranked/texts");
+/** the region of a host city; without that plugin nobody travels @type {Map<string, string>} */
+let REGION_OF = new Map();
+try {
+  REGION_OF = require("../major-hosts/hosts").REGION_OF;
+} catch (e) {
+  /* then everybody plays at home */
+}
 
 const HEATSEEKER_SCRIPT = path.join(__dirname, "rlbot", "heatseeker_match.py");
 const SKIP_PRIORITY = 1e6;
@@ -45,6 +53,7 @@ module.exports = function activate(ctx) {
       lastCollabDate: null,
       lastOrgInterestDate: null,
       scheduleSeed: "rl-tourney-v1",
+      day: null, // { date, used, second }: started today (start at once), and the second chance after a loss in round 1
     }),
   });
 
@@ -71,6 +80,9 @@ module.exports = function activate(ctx) {
   };
 
   // Ephemeral runtime state (co-op sync + live match hooks)
+  /** friends in my party who want to play against me, for the tournaments I start by hand @type {Map<string, { name: string, mmr: number }>} */
+  const rivals = new Map();
+  let asRival = false; // my own wish, in a friend's party
   const peerRegs = new Map(); // slotId -> Map<peerId, { peerId, pid, name, mmr, separateTeam }>
   let guestSync = null; // { hostId, hostName, hostClockOffsetMs, tzOffsetMinutes, scheduleMode, slotRegs, activeBracket, updatedAt }
   let liveHooksOff = null;
@@ -285,12 +297,40 @@ module.exports = function activate(ctx) {
     d.seeded = true;
   }
 
-  /** Sync season number with Ranked season + calendar date (S24 -> S25 -> S26...) */
-  function currentSeasonNum(/** @type {any} */ state, /** @type {any} */ d) {
+  /** ranked's running season (n) and the number the tournaments count it with (num) */
+  function seasonNow(/** @type {any} */ state) {
     const rk = rankedSvc();
     const rkInfo = rk && typeof rk.getSeasonInfo === "function" ? safe("seasonInfo", () => rk.getSeasonInfo(state), null) : null;
-    const rkN = rkInfo?.n || state?.rlcCore?.plugins?.ranked?.data?.season?.n || 1;
-    const num = M.resolveSeasonNumber({ currentDate: state?.currentDate, startDate: state?.startDate, rankedSeasonN: rkN });
+    const n = rkInfo?.n || state?.rlcCore?.plugins?.ranked?.data?.season?.n || 1;
+    return { n, num: M.resolveSeasonNumber({ currentDate: state?.currentDate, startDate: state?.startDate, rankedSeasonN: n }) };
+  }
+  /**
+   * How a season of the tournaments is called: { no, tag }. In RLCS History as the Ranked page says it (Ripss: "S15" stood
+   * under "Season 1"): Rocket League began to count at 1 again when it became free, and a career that starts in 2021
+   * counts from somewhere else here. So it goes by the distance to ranked's running season. Everywhere else it is the number.
+   */
+  function seasonCalled(/** @type {any} */ state, /** @type {any} */ season) {
+    const k = Number(season) || 1;
+    const rk = state && state.historical ? rankedSvc() : null;
+    const then = rk && typeof rk.seasonThen === "function" ? safe("seasonThen", () => rk.seasonThen(state), null) : null;
+    if (!then) return { no: k, tag: `S${k}` };
+    const now = seasonNow(state);
+    return then(Math.max(1, now.n - (now.num - k)));
+  }
+  /** something with a title's text as the save has it, as it is shown; tour: the season of Rocket League's own title, 0: it has none */
+  function titleCalled(/** @type {any} */ state, /** @type {any} */ x) {
+    if (!x || !state || !state.historical) return x;
+    const k = Number((/^rtour:(\d+):[a-z]+:\d$/.exec(String(x.code || "")) || /^S(\d+) /.exec(String(x.text || x.title || x.titleText || "")) || [])[1]) || 0;
+    if (!k) return x;
+    const then = seasonCalled(state, k);
+    const out = { ...x, tour: then.tag === `S${then.no}` ? then.no : 0 };
+    for (const f of ["text", "title", "titleText", "src"]) if (out[f]) out[f] = M.calledThen(out[f], k, then);
+    return out;
+  }
+
+  /** Sync season number with Ranked season + calendar date (S24 -> S25 -> S26...) */
+  function currentSeasonNum(/** @type {any} */ state, /** @type {any} */ d) {
+    const { num } = seasonNow(state);
     if (d.seasonNum == null) {
       d.seasonNum = num;
     } else if (num > d.seasonNum && !(d.activeBracket && d.activeBracket.status === "active")) {
@@ -322,7 +362,7 @@ module.exports = function activate(ctx) {
     return {
       nowMs: localNow,
       tzOffsetMinutes: new Date(localNow).getTimezoneOffset(),
-      scheduleMode: String(setting("scheduleMode", state) || "hourly") === "15min" ? "15min" : "hourly",
+      scheduleMode: String(setting("scheduleMode", state) || "now") === "15min" ? "15min" : "hourly",
       clockSource: "local",
       hostName: null,
       isGuest: false,
@@ -477,7 +517,8 @@ module.exports = function activate(ctx) {
       // only from the host whose bracket I was in, and once for each tournament
       if (!guestSync || guestSync.hostId !== ev.id || guestSync.activeBracket?.slotId !== b.slotId || d.lastRewardSlot === b.slotId) return;
       d.lastRewardSlot = b.slotId;
-      const seasonNum = Number(b.seasonNum) || currentSeasonNum(state, d);
+      // (one of RLCS History, here or there, says nothing in the other career: then it counts for the season it is here)
+      const seasonNum = (!b.past && !state.historical && Number(b.seasonNum)) || currentSeasonNum(state, d);
       const famKey = String(b.family || M.tourneyRankOf(d.tournMmr).family);
       if (Number(b.mmrDelta)) {
         d.tournMmr = Math.round(R.clamp(d.tournMmr + Number(b.mmrDelta), 0, 3200));
@@ -501,8 +542,21 @@ module.exports = function activate(ctx) {
           safe("guest trophy", () => lp.awardTrophy(state, { id: `rtour:${b.slotId}`, title: `${topT.text} (${b.modeId || "Tourney"})`, date: state.currentDate, kind: topT.colored ? "colored-tourney" : "tourney" }), null);
         }
       }
+      // everybody has BoostPoints of their own: the friend's hub pays them here
+      if (b.finish) {
+        const over = /** @type {any} */ ({ state, family: famKey, finish: String(b.finish).slice(0, 12), forfeited: false, real: (Array.isArray(b.real) ? b.real : []).slice(0, 15).map(Boolean), mode: Number(b.mode) || 0 });
+        safe("over", () => ctx.events.emit("ranked-tournament:over", over), null);
+        if (over.paid) d.guestPaid = { slotId: b.slotId, ...over.paid };
+      }
       saveQuietly();
       ctx.ui.push("updated", { guestReward: true });
+      return;
+    }
+
+    if (ev.type === "rtour:rival" && ev.body) {
+      if (ev.body.on) rivals.set(ev.id, { name: String(ev.body.name || "Friend").slice(0, 24), mmr: Math.round(Number(ev.body.mmr) || d.tournMmr || 1200) });
+      else rivals.delete(ev.id);
+      ctx.ui.push("updated", { rival: ev.id });
       return;
     }
 
@@ -611,6 +665,47 @@ module.exports = function activate(ctx) {
     return { ok: true, registration: d.registration };
   }
 
+  /** no waiting for a full hour (the default): how many are left today, one and a second chance */
+  const instant = (/** @type {any} */ state) => String(setting("scheduleMode", state) || "now") === "now";
+  function dayOf(/** @type {any} */ state, /** @type {any} */ d) {
+    if (!d.day || d.day.date !== state.currentDate) d.day = { date: state.currentDate, used: 0, second: false };
+    const limit = setting("onePerDay", state) !== false;
+    const left = !limit ? 1 : d.day.used === 0 ? 1 : d.day.used === 1 && d.day.second ? 1 : 0;
+    return { left, second: limit && d.day.used === 1 && d.day.second, limit };
+  }
+  /** pick a mode and play: the bracket stands at once, the friends of the party are in it */
+  function startNow(/** @type {any} */ state, /** @type {{ modeId?: string }} */ q = {}) {
+    const no = (/** @type {string} */ error, /** @type {any} */ message) => ({ ok: false, error, message: tr(message) });
+    if (!enabled(state)) return no("disabled", { en: "Ranked Tournaments are disabled.", ru: "Ранкед-турниры отключены.", de: "Ranked-Turniere sind ausgeschaltet." });
+    const d = data(state);
+    const u = me(state);
+    if (!d || !u) return { ok: false, error: "career" };
+    const mode = M.MODES[/** @type {keyof typeof M.MODES} */ (String(q.modeId || "3v3"))];
+    if (!mode) return { ok: false, error: "mode" };
+    const clock = nowInfo(state);
+    if (clock.isGuest) return no("host", { en: `${clock.hostName} starts the tournament for your party.`, ru: `${clock.hostName} запускает турнир для вашей пати.`, de: `${clock.hostName} startet das Turnier für eure Party.` });
+    const closed = ctx.services.has("career-events") ? ctx.services.get("career-events").rankedBlock(state) : null;
+    if (closed) return { ok: false, error: "closed", message: closed.message };
+    if (d.activeBracket && d.activeBracket.status === "active" && !d.activeBracket.userEliminated) return no("active", { en: "Finish your current tournament bracket first.", ru: "Сначала заверши текущий турнир.", de: "Beende zuerst dein laufendes Turnier." });
+    const rkData = state?.rlcCore?.plugins?.ranked?.data;
+    if (rkData && rkData.pending) return no("in-ranked", { en: "Cancel your Ranked search or finish your match first.", ru: "Сначала отмени поиск Ranked или доиграй матч.", de: "Brich zuerst die Ranked-Suche ab oder spiel das Match zu Ende." });
+    const against = rivalsNow();
+    const isAgainst = (/** @type {any} */ m) => m.coop && against.some((r) => (r.pid != null ? r.pid === m.id : r.name.toLowerCase() === String(m.name).toLowerCase()));
+    const size = getPartyMates(state).filter((m) => !isAgainst(m)).length + 1;
+    if (size > mode.teamSize) return no("party-size", { en: `Your party has ${size} players. Pick 3v3 or make it smaller.`, ru: `В пати ${size} игрока. Выбери 3v3 или уменьши пати.`, de: `Eure Party hat ${size} Spieler. Nimm 3v3 oder mach sie kleiner.` });
+    if (!dayOf(state, d).left) return no("tomorrow", { en: "That was today's tournament. The next one opens tomorrow.", ru: "Турнир на сегодня сыгран. Следующий откроется завтра.", de: "Das war das Turnier für heute. Das nächste öffnet morgen." });
+    d.activeBracket = null;
+    const n = d.day.used + 1;
+    d.registration = { slotId: `now:${state.currentDate}:${n}:${clock.nowMs}`, startsAtMs: clock.nowMs, modeId: mode.id, teamSize: mode.teamSize, gameMode: mode.gameMode, heatseeker: mode.heatseeker, clock: "", registeredAt: clock.nowMs, separateTeam: false, partyMemberIds: getPartyMates(state).map((m) => m.id) };
+    // a friend who wants to play against us has a team of their own in the same bracket
+    if (against.length) peerRegs.set(d.registration.slotId, new Map(against.map((r) => [r.peerId, { ...r, separateTeam: true }])));
+    const r = startTournamentBracket(state, { nowMs: clock.nowMs, instant: true });
+    if (!r.ok) d.registration = null;
+    // counted at the start: no bracket is thrown away for a better one
+    else (d.day.used = n), saveQuietly();
+    return r;
+  }
+
   function unregisterTournament(/** @type {any} */ state, /** @type {{ nowMs?: number }} */ q = {}) {
     const d = data(state);
     if (!d || !d.registration) return { ok: false, error: "not-registered" };
@@ -631,6 +726,22 @@ module.exports = function activate(ctx) {
     return { ok: true };
   }
 
+  /** the friends of my party who play against me: [{ peerId, pid, name, mmr }] */
+  function rivalsNow() {
+    const cs = coopSvc();
+    if (!rivals.size || !cs || typeof cs.friends !== "function") return [];
+    return (safe("friends", () => cs.friends(), []) || []).filter((/** @type {any} */ f) => f && f.inParty && rivals.has(f.id)).map((/** @type {any} */ f) => ({ peerId: f.id, pid: f.pid ?? null, .../** @type {any} */ (rivals.get(f.id)) }));
+  }
+  /** a guest of a party: with the host or against them @param {any} state @param {boolean} yes */
+  function setRival(state, yes) {
+    const clock = nowInfo(state), cs = coopSvc(), d = data(state);
+    if (!clock.isGuest || !cs || typeof cs.send !== "function") return { ok: false, error: "party", message: tr({ en: "Only in a friend's party.", ru: "Только в пати друга.", de: "Nur in der Party eines Freundes." }) };
+    asRival = yes;
+    safe("rival", () => cs.send(clock.hostId, "rtour:rival", { on: yes, name: me(state)?.name, mmr: d?.tournMmr }), null);
+    ctx.ui.push("updated", { rival: true });
+    return { ok: true, on: yes };
+  }
+
   function getPartyMates(/** @type {any} */ state) {
     const rkData = state?.rlcCore?.plugins?.ranked?.data;
     const party = rkData?.me?.party;
@@ -645,16 +756,48 @@ module.exports = function activate(ctx) {
   }
 
   /** Build pool of real career pros, creators, and ranked world randoms for 32-team bracket seeding */
-  function buildWorldPool(/** @type {any} */ state, /** @type {number} */ targetMmr) {
+  /**
+   * Who is where today: a player plays the tournaments of the region they are in. Around a Major or Worlds (four days before
+   * until the last day) the clubs that play there are in the host's region, and missing at home.
+   */
+  function places(/** @type {any} */ state) {
+    const day = (/** @type {any} */ iso) => Date.parse(String(iso || "").slice(0, 10) + "T12:00:00Z") / 864e5;
+    const now = day(state.currentDate);
+    /** @type {Map<any, string>} */ const away = new Map();
+    for (const e of state.events || []) {
+      if (!e || !["major", "worlds"].includes(String(e.kind)) || !e.city || e.stage === "done") continue;
+      if (!(now >= day(e.startDate) - 4 && now <= day(e.endDate))) continue;
+      const host = REGION_OF.get(e.city);
+      if (host) for (const x of [...(e.field || []), ...(e.teamIds || [])]) away.set(x && typeof x === "object" ? x.teamId ?? x.id : x, host);
+    }
+    // the EWC is played in Riyadh (the plugin ewc, in a manager's and in a player's career)
+    const cup = ctx.services.has("esports-world-cup") ? safe("ewc", () => ctx.services.get("esports-world-cup").travel(state), null) : null;
+    if (cup && now >= day(cup.from) - 4 && now <= day(cup.to)) for (const id of cup.teams) away.set(id, cup.region);
+    const teams = new Map((state.teams || []).map((/** @type {any} */ t) => [t && t.id, t]));
+    return (/** @type {any} */ p) => {
+      const t = teams.get(p.teamId);
+      return away.get(p.teamId) || (t && !t.rlcFreeAgent && t.region) || p.home || REGION_OF_NATION[p.nation] || "eu";
+    };
+  }
+  /** Build pool of real career pros, creators, and ranked world randoms for 32-team bracket seeding */
+  function buildWorldPool(/** @type {any} */ state, /** @type {number} */ targetMmr, /** @type {number} */ size = 2) {
     const u = me(state);
     const pool = [];
     const rk = rankedSvc();
     const rkData = state?.rlcCore?.plugins?.ranked?.data;
-    const worldSnap = rk && typeof rk.getWorldSnapshot === "function" ? safe("worldSnap", () => rk.getWorldSnapshot(state), null) : null;
+    const worldSnap = rk && typeof rk.getWorldSnapshot === "function" ? safe("worldSnap", () => rk.getWorldSnapshot(state, size === 3 ? 3 : 2), null) : null;
+    const where = places(state);
+    const here = u ? where(u) : "eu";
+    const guestRand = ctx.career.rand(`rtour:guests:${state.currentDate}`);
+    // now and then one or two from another region farm a title here
+    let guests = guestRand() < 0.15 ? 1 + Math.floor(guestRand() * 2) : 0;
+    const clubs = new Map((state.teams || []).map((/** @type {any} */ t) => [t && t.id, t]));
 
     // 1) Career pros (with independent realistic tournament MMR variance!)
     for (const p of state.players || []) {
       if (!p || p.retired || (u && p.id === u.id) || p.rlcCoop) continue;
+      if (where(p) !== here && !(guests > 0 && Number(p.rating) >= 80 && guestRand() < 0.02 && guests--)) continue;
+      const club = clubs.get(p.teamId);
       const baseMmr = (worldSnap?.proMmr && worldSnap.proMmr[p.id]) || R.skillOfRating(Number(p.rating) || 62, 2);
       // Realistic tourney MMR independence: some pros barely play tourneys (-180), grinders sit higher (+90)
       const shift = ((M.hash32(`ptm:${p.id}:${state.season || 1}`) % 270) - 180);
@@ -664,6 +807,8 @@ module.exports = function activate(ctx) {
         id: p.id,
         name: p.name,
         tournMmr: Math.round(R.clamp(baseMmr + shift, 600, 2350)),
+        real: Math.round(baseMmr),
+        ...(club && !club.rlcFreeAgent && !club.national ? { club: club.id, tag: String(club.abbrev || club.tag || club.name || "").slice(0, 12) } : {}),
         isPro: true,
         isCreator: false,
       });
@@ -695,7 +840,8 @@ module.exports = function activate(ctx) {
           kind: "r",
           id: r.id,
           name: r.name,
-          tournMmr: Math.round(Number(r.mmr) || targetMmr),
+          tournMmr: Math.round(R.clamp((Number(r.mmr) || targetMmr) - M.skew(M.makeRand(`skew:${r.id}:${state.season || 1}`)), 180, 2600)),
+          real: Math.round(Number(r.mmr) || targetMmr),
           isPro: false,
           isCreator: false,
         });
@@ -714,7 +860,7 @@ module.exports = function activate(ctx) {
     return f && f.id ? { peerId: f.id } : {};
   }
 
-  function startTournamentBracket(/** @type {any} */ state, /** @type {{ nowMs?: number, forceForTest?: boolean }} */ opts = {}) {
+  function startTournamentBracket(/** @type {any} */ state, /** @type {{ nowMs?: number, forceForTest?: boolean, instant?: boolean }} */ opts = {}) {
     const d = data(state);
     const u = me(state);
     if (!d || !u || !d.registration) return { ok: false, error: "not-registered" };
@@ -731,7 +877,10 @@ module.exports = function activate(ctx) {
       return { ok: false, error: "expired", message: tr({ en: "Join window expired (30 min) — Round 1 forfeit recorded. Register for the next XX:00 slot.", ru: "Окно входа (30 мин) истекло — засчитано тех. поражение в 1 раунде. Зарегистрируйся на следующий слот.", de: "Beitrittszeit (30 Min.) abgelaufen – Niederlage gewertet." }) };
     }
     const mode = M.MODES[/** @type {keyof typeof M.MODES} */ (reg.modeId)] || M.MODES["3v3"];
-    const partyMates = getPartyMates(state).slice(0, mode.teamSize - 1);
+    const apart = [...(peerRegs.get(reg.slotId)?.values() || [])].filter((r) => r.separateTeam);
+    const partyMates = getPartyMates(state)
+      .filter((m) => !(m.coop && apart.some((r) => (r.pid != null ? r.pid === m.id : String(r.name).toLowerCase() === String(m.name).toLowerCase()))))
+      .slice(0, mode.teamSize - 1);
     const userPlayers = [
       { key: `p${u.id}`, kind: "p", id: u.id, name: u.name, mmr: d.tournMmr, isPro: false, isCreator: false, isHuman: true, isUser: true },
       ...partyMates.map((m) => ({ key: `p${m.id}`, kind: "p", id: m.id, name: m.name, mmr: m.mmr || d.tournMmr, isPro: !m.coop, isCreator: false, isHuman: !!m.coop, ...(m.coop ? friendId(m.id) : {}) })),
@@ -747,7 +896,7 @@ module.exports = function activate(ctx) {
           userPlayers.push({ key: `p${pr.pid ?? pr.peerId}`, kind: "p", id: pr.pid, name: pr.name, mmr: pr.mmr, isPro: false, isCreator: false, isHuman: true, peerId: pr.peerId });
         } else if (pr.separateTeam) {
           rivalHumanTeams.push({
-            name: `${pr.name}'s Stack`,
+            name: "",
             ownerPeerId: pr.peerId,
             ownerPid: pr.pid,
             players: [{ key: `p${pr.pid ?? pr.peerId}`, kind: "p", id: pr.pid, name: pr.name, mmr: pr.mmr, isPro: false, isCreator: false, isHuman: true, peerId: pr.peerId }],
@@ -757,11 +906,12 @@ module.exports = function activate(ctx) {
     }
 
     const partyMmr = Math.round(R.avg(userPlayers.map((p) => p.mmr || d.tournMmr)));
-    const pool = buildWorldPool(state, partyMmr);
+    const pool = buildWorldPool(state, partyMmr, mode.teamSize);
     const bracket = M.generateBracket({
       slotId: reg.slotId,
       mode,
-      userTeam: { name: `${u.name}'s Squad`, players: userPlayers },
+      // a full party has its own name, strangers get one from the game
+      userTeam: { name: userPlayers.length === mode.teamSize && userPlayers.every((p) => p.isHuman) ? M.NAMES.typed(setting("teamName", state)) : "", players: userPlayers },
       rivalHumanTeams,
       poolPlayers: pool,
       targetMmr: partyMmr,
@@ -772,6 +922,8 @@ module.exports = function activate(ctx) {
     bracket.startedAtMs = reg.startsAtMs || clock.nowMs;
     bracket.joinDeadlineMs = (reg.startsAtMs || clock.nowMs) + JOIN_WINDOW_MS;
     bracket.joinedOnce = false;
+    // started by hand: it waits for the player, there is no window to miss
+    if (opts.instant) Object.assign(bracket, { instant: true, joinedOnce: true, joinDeadlineMs: 0 });
 
     d.activeBracket = bracket;
     d.registration = null;
@@ -780,7 +932,7 @@ module.exports = function activate(ctx) {
     saveQuietly();
     // Alert player even if currently inside Freeplay / Training in Rocket League!
     safe("rl notice start", () => {
-      if (ctx.rl && typeof ctx.rl.notice === "function") {
+      if (!opts.instant && ctx.rl && typeof ctx.rl.notice === "function") {
         ctx.rl.notice(
           tr({
             en: `Ranked Tournament STARTED (${tr(mode.label)})! Open Ranked → Join the Match within 30 min.`,
@@ -790,7 +942,7 @@ module.exports = function activate(ctx) {
         );
       }
     }, null);
-    ctx.ui.push("started", { slotId: bracket.slotId, modeId: bracket.modeId, label: tr(mode.label), joinDeadlineMs: bracket.joinDeadlineMs });
+    ctx.ui.push("started", { slotId: bracket.slotId, modeId: bracket.modeId, label: tr(mode.label), instant: !!opts.instant, joinDeadlineMs: bracket.joinDeadlineMs });
     return { ok: true, bracket };
   }
 
@@ -991,7 +1143,8 @@ module.exports = function activate(ctx) {
     const rk = rankedSvc();
     const top = (rk && typeof rk.topAnchor === "function" ? safe("topAnchor", () => rk.topAnchor(state, b.teamSize), null) : null) || { mmr: 2200, rating: 90, top: "compact" };
     // as in ranked, without a floor: below 40 every Bronze to Gold bot played alike
-    const botRatingOf = (/** @type {any} */ p) => Math.round(R.botRatingFor(p.mmr || b.targetMmr, b.teamSize, top, top.top) * 10) / 10;
+    // (what they play like is their ranked MMR in this mode, not what they reached in tournaments)
+    const botRatingOf = (/** @type {any} */ p) => Math.round(R.botRatingFor(p.real || p.mmr || b.targetMmr, b.teamSize, top, top.top) * 10) / 10;
     /** a made-up player's own rating stays one the game knows; the rest goes on top as points */
     const bodyRating = (/** @type {number} */ want) => Math.round(R.clamp(want, 40, 99));
     const eff = league("effRating");
@@ -1007,6 +1160,9 @@ module.exports = function activate(ctx) {
       }
       const engine = safe("engine", () => ctx.game.get("main", "engine"), null);
       const diff = engine ? { ...engine.difficultyOf(state), botSystem: engine.botSystemOf(state).id, rlcRanked: true } : { rlcRanked: true };
+      // every bot's rank: the lower ranks play with Rocket League's own bots (bot-tuning, lowRanked)
+      if (b.gameMode !== "Heatseeker")
+        /** @type {any} */ (diff).rlcRanks = Object.fromEntries([...myTeam.players, ...oppTeam.players].filter((p) => !p.isUser && !p.isHuman).map((p) => [p.id, M.tourneyRankOf(Number(p.real) || Number(p.mmr) || b.targetMmr).i]));
       const homeClub = (state.teams || []).find((t) => t && t.id === state.userTeamId) || (state.teams || [])[0];
       const awayClub = (state.teams || []).find((t) => t && t.id !== homeClub?.id && !t.national) || homeClub;
       const friends = [];
@@ -1096,7 +1252,7 @@ module.exports = function activate(ctx) {
     const meta = {};
     const regPlayer = (/** @type {any} */ p, /** @type {number} */ idx) => {
       const want = botRatingOf(p);
-      const pMmr = Math.round(Number(p.mmr) || b.targetMmr);
+      const pMmr = Math.round(Number(p.real) || Number(p.mmr) || b.targetMmr); // (their title tells who they are in ranked)
       const real = (state.players || []).find((x) => x && x.id === p.id);
       if (real) {
         bots[real.id] = want;
@@ -1262,7 +1418,7 @@ module.exports = function activate(ctx) {
     }
   });
   ctx.events.on("game:career-loaded", (/** @type {any} */ ev) => {
-    peerRegs.clear();
+    peerRegs.clear(), rivals.clear(), (asRival = false);
     guestSync = null;
     purgeOrphanTourneyFixtures(ev?.state || ctx.game.state());
   });
@@ -1301,10 +1457,13 @@ module.exports = function activate(ctx) {
     const out = M.recordGameResult(b, matchId, { aGoals, bGoals, ot: !!res.ot }, `${state.currentDate}:${d.tournGames}`);
     d.activeMatch = null;
     if (!out.ok) return out;
+    if (res.how !== "sim") b.real = [...(b.real || []), res.userGoals > res.oppGoals]; // what was really played of it, won or lost
 
     let mmrDelta = 0;
     const applyMmr = !b.heatseeker || setting("heatseekerMmr", state) === true;
     if (out.seriesFinished) {
+      // out in the first round: a second chance on the same day
+      if (b.instant && !out.userWonSeries && match.round === 0) dayOf(state, d), (d.day.second = true);
       d.tournGames++;
       if (out.userWonSeries) d.tournWins++;
       if (applyMmr && oppTeam && myTeam) {
@@ -1372,7 +1531,7 @@ module.exports = function activate(ctx) {
         }
         ctx.career.remember({
           type: "ranked-tournament:win",
-          text: `${u.name} won a ${M.MODES[b.modeId]?.label?.en || b.modeId} Ranked Tournament (S${seasonNum} ${rankAtStart.familyMeta?.display?.en || ""})`,
+          text: `${u.name} won a ${M.MODES[b.modeId]?.label?.en || b.modeId} Ranked Tournament (S${seasonCalled(state, seasonNum).no} ${rankAtStart.familyMeta?.display?.en || ""})`,
           players: [u.id],
           data: { seasonNum, family: famKey, colored: newTitles.some((x) => x.colored), heatseeker: b.heatseeker },
         });
@@ -1383,7 +1542,7 @@ module.exports = function activate(ctx) {
       if (cs && typeof cs.send === "function") {
         for (const pl of myTeam.players || []) {
           if (pl.isHuman && !pl.isUser && pl.peerId) {
-            safe("guest reward push", () => cs.send(pl.peerId, "rtour:reward", { slotId: b.slotId, modeId: b.modeId, seasonNum, family: famKey, tierIdx: rankAtStart.i, won: !!out.userWonTournament, mmrDelta: b.mmrDeltaTotal || 0 }), null);
+            safe("guest reward push", () => cs.send(pl.peerId, "rtour:reward", { slotId: b.slotId, real: b.real || [], mode: b.heatseeker ? 0 : b.teamSize, finish: b.userFinish, modeId: b.modeId, seasonNum, ...(state.historical ? { past: true } : {}), family: famKey, tierIdx: rankAtStart.i, won: !!out.userWonTournament, mmrDelta: b.mmrDeltaTotal || 0 }), null);
           }
         }
       }
@@ -1475,12 +1634,16 @@ module.exports = function activate(ctx) {
       });
       if (d.history.length > 35) d.history.length = 35;
       uninstallLiveHooks();
+      // (the item shop pays BoostPoints for it)
+      const over = /** @type {any} */ ({ state, family: famKey, finish: b.userFinish, forfeited: false, real: b.real || [], mode: b.heatseeker ? 0 : b.teamSize });
+      safe("over", () => ctx.events.emit("ranked-tournament:over", over), null);
+      if (over.paid) (b.paid = over.paid), (d.history[0].bp = over.paid.total);
     }
 
     broadcastSync(state);
     saveQuietly();
     ctx.ui.push("updated", { matchDone: true, tournamentDone: out.tournamentDone });
-    return { ok: true, ...out, mmrDelta, tournMmr: d.tournMmr, awardedTitles, fallout };
+    return { ok: true, ...out, mmrDelta, tournMmr: d.tournMmr, awardedTitles: awardedTitles.map((x) => titleCalled(state, x)), fallout };
   }
 
   function respondCollab(/** @type {any} */ state, /** @type {"accept"|"decline"} */ decision) {
@@ -1633,6 +1796,7 @@ module.exports = function activate(ctx) {
         active: true,
         careerMode: "manager",
         seasonNum,
+        seasonNo: seasonCalled(state, seasonNum).no,
         schedule: sched,
         registration: null,
         blockedQueue: null,
@@ -1643,7 +1807,7 @@ module.exports = function activate(ctx) {
         tournGames: 0,
         tournWins: 0,
         tournTitlesCount: 0,
-        titleProgress: M.seasonTitleProgress({ seasonNum, tierIdx: R.SSL, winsByFamily: {} }),
+        titleProgress: titleCalled(state, M.seasonTitleProgress({ seasonNum, tierIdx: R.SSL, winsByFamily: {} })),
         sslDominantWins: 0,
         sslWins: 0,
         earnedTitles: [],
@@ -1655,7 +1819,7 @@ module.exports = function activate(ctx) {
         peerRegistrations: [],
         pendingCollab: null,
         history: [],
-        aiWinners: d.aiWinners.slice(0, 12),
+        aiWinners: d.aiWinners.slice(0, 12).map((x) => titleCalled(state, x)),
       };
     }
 
@@ -1663,7 +1827,7 @@ module.exports = function activate(ctx) {
     pruneStaleRegistration(state, overrideNowMs);
     const tRank = M.tourneyRankOf(d.tournMmr);
     const winsByFamily = d.seasonWins[seasonNum] || {};
-    const titleProg = M.seasonTitleProgress({ seasonNum, tierIdx: tRank.i, winsByFamily });
+    const titleProg = titleCalled(state, M.seasonTitleProgress({ seasonNum, tierIdx: tRank.i, winsByFamily }));
 
     // Grab regular Ranked 2v2/3v3 rank purely for side-by-side comparison (proving independence!)
     const rkModes = state?.rlcCore?.plugins?.ranked?.data?.me?.modes || {};
@@ -1688,6 +1852,7 @@ module.exports = function activate(ctx) {
         bracket = { ...bracket, userTeamId: myGuestTeam.id };
       }
     }
+    if (sched.clock.isGuest && bracket && d.guestPaid && d.guestPaid.slotId === bracket.slotId) bracket = { ...bracket, paid: d.guestPaid };
     const userMatch = bracket ? M.findUserMatch(bracket) : null;
     const slotRegs = sched.clock.isGuest
       ? guestSync?.slotRegs || []
@@ -1697,8 +1862,10 @@ module.exports = function activate(ctx) {
       active: true,
       careerMode: "player",
       seasonNum,
+      seasonNo: seasonCalled(state, seasonNum).no,
       schedule: sched,
       registration: d.registration,
+      instant: instant(state) ? { ...dayOf(state, d), guest: sched.clock.isGuest, host: sched.clock.hostName, rival: sched.clock.isGuest && asRival, against: rivalsNow().map((r) => r.name), teamName: M.NAMES.typed(setting("teamName", state)), full: getPartyMates(state).filter((m) => m.coop).length } : null,
       blockedQueue: isRegisteredBlockingQueue(state, overrideNowMs),
       tournMmr: d.tournMmr,
       tournPeakMmr: d.tournPeakMmr,
@@ -1710,7 +1877,7 @@ module.exports = function activate(ctx) {
       titleProgress: titleProg,
       sslDominantWins: Number(winsByFamily.sslDominant) || 0,
       sslWins: Number(winsByFamily.ssl) || 0,
-      earnedTitles: d.earnedTitles.slice(0, 20),
+      earnedTitles: d.earnedTitles.slice(0, 20).map((x) => titleCalled(state, x)),
       bracket,
       userMatch,
       activeMatch: d.activeMatch,
@@ -1719,8 +1886,8 @@ module.exports = function activate(ctx) {
       peerRegistrations: slotRegs,
       pendingCollab: d.pendingCollab,
       weeklyTop3: weeklyTop3Of(state, d),
-      history: d.history.slice(0, 15),
-      aiWinners: d.aiWinners.slice(0, 12),
+      history: d.history.slice(0, 15).map((x) => ({ ...x, no: seasonCalled(state, x.season).no, ...(x.awardedTitles ? { awardedTitles: x.awardedTitles.map((/** @type {any} */ a) => titleCalled(state, a)) } : {}) })),
+      aiWinners: d.aiWinners.slice(0, 12).map((x) => titleCalled(state, x)),
     };
   }
 
@@ -1732,6 +1899,7 @@ module.exports = function activate(ctx) {
     registerForTournament,
     unregisterTournament,
     startTournamentBracket,
+    startNow,
     playRoundMatch,
     resolveMatchGame,
     respondCollab,
@@ -1742,6 +1910,8 @@ module.exports = function activate(ctx) {
     scoutTourneyWinner,
     viewOf,
     currentSeasonNum: (/** @type {any} */ s) => currentSeasonNum(s, data(s)),
+    /** a stored title or trophy of a tournament with its season as it was called (titles, lifestyle-plus) */
+    titleCalled,
   };
   ctx.services.provide("ranked-tournaments", api);
   ctx.plugins.share(api);
@@ -1765,7 +1935,9 @@ module.exports = function activate(ctx) {
     ev.core.plugins["ranked-tournaments"] = {
       active: true,
       careerMode: u ? "player" : "manager",
+      instant: instant(s),
       seasonNum,
+      seasonNo: seasonCalled(s, seasonNum).no,
       tournMmr: u ? d.tournMmr : 1860,
       tier: tRank.i,
       rankShort: R.rankShort(tRank),
@@ -1793,6 +1965,8 @@ module.exports = function activate(ctx) {
   const SAVES = { saves: true };
   ctx.actions.register("view", () => viewOf(ctx.game.state()), { duringMatch: true }); // (the page is still open while the match loads)
   ctx.actions.register("register", (q) => registerForTournament(ctx.game.state(), q || {}), SAVES);
+  ctx.actions.register("startNow", (q) => startNow(ctx.game.state(), q || {}), SAVES);
+  ctx.actions.register("rival", (q) => setRival(ctx.game.state(), !!(q && q.on)));
   ctx.actions.register("unregister", () => unregisterTournament(ctx.game.state()), SAVES);
   ctx.actions.register("play", (q) => playRoundMatch(ctx.game.state(), q || {}), SAVES);
   ctx.actions.register("collab", (q) => respondCollab(ctx.game.state(), q?.decision || "decline"), SAVES);

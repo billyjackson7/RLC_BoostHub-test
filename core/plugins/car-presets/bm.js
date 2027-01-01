@@ -25,11 +25,12 @@ const notices = require("./notices");
 const board = require("./board");
 const { boardPictures } = require("./board-picture");
 const { matchToken } = require("../ranked/quick-chat");
+const firstSetup = require("../../boot/first-setup");
 
 /** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
 /** how long the look at the installed plugin counts */
 const INSTALLED_MS = 5000;
-const FOR_MATCH = new Set(["board", "match-length", "crowd", "mutators", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "crew-look", "title-fx", "insta-leave"]);
+const FOR_MATCH = new Set(["board", "match-length", "crowd", "mutators", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "crew-look", "title-fx", "insta-leave", "party"]);
 
 /**
  * @param {any} ctx the plugin's ctx
@@ -105,6 +106,7 @@ module.exports = function bakkes(ctx, api) {
     if (itemsIdx) log.info(`the game's item list: ${itemsIdx.count} products (from our BakkesMod plugin)`);
     merged = null;
     if (api.onItems) api.onItems(itemsIdx);
+    gamePicturesSoon(); // (what a page showed without one before the list was there)
     return itemsIdx;
   }
 
@@ -179,6 +181,7 @@ module.exports = function bakkes(ctx, api) {
   let lastInstall = null;
   async function ensureInstalled() {
     if (installing) return;
+    if (firstSetup.waits(firstSetup.dirOf(ctx), "bm")) return sayOnce("BakkesMod plugin: the setup asks first");
     const dir = bmDir();
     if (!dir) return;
     forgetInstalled();
@@ -286,6 +289,8 @@ module.exports = function bakkes(ctx, api) {
       },
       /** what your team mates (bots) of the match being built drive: [{ name, also, code, wrap }] */
       crewLooks: () => (typeof api.crewLooks === "function" ? api.crewLooks() : []),
+      /** co-op host: somebody's look in their team's colours of this match; the same look when it has none */
+      paintLook: (look) => (typeof api.paintLook === "function" ? api.paintLook(look) : look),
       /** co-op: the people's cars and decals in this Rocket League; host: this one is the server and puts the presets on */
       guestLooks(list, host) {
         const f = files();
@@ -458,6 +463,13 @@ module.exports = function bakkes(ctx, api) {
     } else if (ev.event === "move") {
       // what the player at this PC does with the car, in the hub's match and in free play (moves.h)
       ctx.events.emit("bm:move", { type: String(ev.type || ""), my: true, you: true, practice: ev.practice === true, ...(Number(ev.kph) > 0 ? { kph: Math.min(300, Math.round(Number(ev.kph))) } : {}), at: Date.now() });
+    } else if (ev.event === "mechanics") {
+      // the mechanics training: what a run was, and how far the player is (the plugin "mechanics" checks and keeps it)
+      const state = ev.state && typeof ev.state === "object" ? ev.state : null;
+      ctx.events.emit("bm:mechanics", { off: ev.off === true, lesson: String(ev.lesson || "").slice(0, 20), clean: ev.clean === true, done: ev.done === true, state });
+    } else if (ev.event === "kickoff-held") {
+      // the first kickoff of the hub's match waits now (hold-kickoff), at most this long
+      ctx.events.emit("bm:kickoff-held", { match: ev.match, timeout: Number(ev.timeout) || 0 });
     } else if (ev.event === "kickoff-released") {
       // the held first kickoff of the hub's match goes on: a key or button ("input"), the "timeout", or "failed"
       const how = typeof ev.how === "string" ? ev.how : "";
@@ -558,7 +570,8 @@ module.exports = function bakkes(ctx, api) {
     if (!file || !fs.existsSync(file) || Date.now() - fs.statSync(file).mtimeMs < 1500) return; // being written
     const text = fs.readFileSync(file, "utf8").replace(/\s+/g, " ").trim().slice(0, 400);
     fs.renameSync(file, path.join(f.dir, "freeze-last.txt"));
-    if (text) log.warn(`${text} (the picture of its threads: ${path.join(f.dir, "freeze.dmp")})`);
+    if (/^Rocket League is closing\b/.test(text)) log.info(text); // no freeze: it does not tick while it closes
+    else if (text) log.warn(`${text} (the picture of its threads: ${path.join(f.dir, "freeze.dmp")})`);
   }
 
   /** decals that move were too much for this PC and Rocket League's side turned them down: said once */
@@ -983,9 +996,11 @@ module.exports = function bakkes(ctx, api) {
     } catch (e) {
       log.warn("game menu:", e);
     }
+    const colours = typeof api.coloursFor === "function" ? api.coloursFor(st, { id: fixtureId }) : null;
     // for the friends of a co-op match (the coop plugin hands it on): whatever this PC draws itself
     try {
       const sh = board.shareable(st, fixtureId, { lang: lang(), userSideId: leagueFn("userSideId") });
+      if (sh) board.painted(sh.profile, colours);
       shared = sh ? { ...sh, people, at: Date.now() } : null;
     } catch (e) {
       shared = null;
@@ -995,6 +1010,7 @@ module.exports = function bakkes(ctx, api) {
       p[side].name = clans[side].name;
       p[side].tag = clans[side].tag;
     }
+    board.painted(p, colours);
     if (p && p.ivory) ivoryFont(f);
     // the match start and the first game's locker both send: the same profile goes once
     const sig = JSON.stringify(p);
@@ -1366,7 +1382,6 @@ module.exports = function bakkes(ctx, api) {
     notes = N.createNotes({ file: path.join(f.dir, "thumbs-none.json"), stamp: N.gameStamp(dir) });
     unmakeable = notes.ours;
     gameNone = notes.game;
-    gameOff = gameOff || notes.isOff();
     return notes;
   }
   let fileIdx = null;
@@ -1421,8 +1436,14 @@ module.exports = function bakkes(ctx, api) {
         if (m.result === "made") {
           gameMade++;
           unmakeable.delete(String(m.pkg).toLowerCase());
+          gameNone.delete(String(m.pkg).toLowerCase());
           gamePicturesSoon();
-        } else gameNone.add(String(m.pkg).toLowerCase());
+        } else {
+          // not there after all: a page that shows it may ask again (an empty one counts as none, a file that could not be
+          // read does not)
+          gameHave.delete(String(m.pkg).toLowerCase());
+          if (m.result === "none") gameNone.add(String(m.pkg).toLowerCase());
+        }
         return;
       }
       // the plugin looks for a missing picture again every few seconds: no need to tell it
@@ -1482,11 +1503,29 @@ module.exports = function bakkes(ctx, api) {
   // plugin lets the game's own loader open them and hands the pixels over (pictures_game.cpp); here they become the
   // same small PNGs as all the others. Asked once the pass over the readable packages is through, while the game
   // is there; what was made stays on disk, so every picture is asked for once.
-  const gameAsked = new Map(); // package (lower case) -> when it was asked
+  // Thousands of them wait after an update of Rocket League, and the plugin works them off in the order they come: so it
+  // gets a few at a time, and what a page shows right now goes in front of all the others.
+  const GAME_MOST = 64; // with the plugin at a time
+  const GAME_SILENT_MS = 90000;
+  const GAME_LOW = 40; // so many left: the next ones go out (it answers after every 24)
+  const gameOpen = new Set(); // packages (lower case) the plugin has, no answer yet
+  const gameHave = new Set(); // read by the game, in this session or an earlier one
+  const gameShown = new Map(); // a page shows them without a picture: package (lower case) -> { id, pkg }
+  const gameAgain = new Set(); // "has none", asked once more in this session because a page shows it
+  let gameLeft = /** @type {{ id: number, pkg: string }[] | null} */ (null); // all the others, in the list's order
   let gameNone = /** @type {any} */ (new Set()); // the game has no picture for these either
-  let gameOff = false; // this Rocket League gives no way to its pictures
+  // This Rocket League gives no way to its pictures: true for this start of it, and for a while. It was kept for a month
+  // once, and came from nothing more than a game that was minimised for 20 seconds: no picture ever again.
+  let gameOff = false;
+  let gameOffAt = 0;
+  const GAME_OFF_MS = 600000;
+  let gamePid = /** @type {any} */ (undefined);
   let gameQuiet = 0; // asked so many times in a row without one word back
-  let gameEventAt = 0;
+  // how long the plugin could have answered and did not: only the time in the menu and in free play counts. By the clock
+  // alone three matches in a row looked like three times no answer, and the rest of the evening had no pictures
+  let gameSilent = GAME_SILENT_MS + 1;
+  let gameSeenAt = 0;
+  const gameFront = new Map(); // asked because a page shows them, no answer yet: package -> { id, pkg }
   let gameMade = 0;
   let gameSoon = null;
 
@@ -1501,78 +1540,182 @@ module.exports = function bakkes(ctx, api) {
     if (gameSoon.unref) gameSoon.unref();
   }
 
+  const PKG = /^[A-Za-z0-9_\-]+$/;
+
+  /** every picture only the game can read and that is not on the disk yet */
+  function gameBacklog(f, idx, cooked) {
+    const thumbsMod = require("./thumbs");
+    const left = [];
+    const seen = new Set();
+    for (const list of Object.keys(idx.lists || {}))
+      for (const x of idx.lists[list] || []) {
+        const pkg = idx.thumb(x[0]);
+        const k = pkg ? pkg.toLowerCase() : "";
+        if (!k || seen.has(k) || gameNone.has(k) || gameHave.has(k) || !PKG.test(pkg)) continue;
+        seen.add(k);
+        if (!unmakeable.has(k) && thumbsMod.exactFile(cooked, pkg)) continue; // ours to read
+        if (fs.existsSync(path.join(f.thumbs, pkg + ".png"))) gameHave.add(k); // made in an earlier session
+        else left.push({ id: x[0], pkg });
+      }
+    return left;
+  }
+
+  /** the list an item's picture package belongs to */
+  let pkgLists = /** @type {Map<string, string>} */ (new Map());
+  let pkgListsOf = /** @type {any} */ (null);
+  function listOfPkg(pkg) {
+    const idx = items();
+    if (idx && pkgListsOf !== idx) {
+      pkgListsOf = idx;
+      pkgLists = new Map();
+      for (const list of Object.keys(idx.lists)) for (const x of idx.lists[list]) pkgLists.set(String(idx.thumb(x[0]) || "").toLowerCase(), list);
+    }
+    return pkgLists.get(String(pkg).toLowerCase()) || "";
+  }
+
+  let shownSoon = null;
+  /**
+   * A page shows this item and there is no picture of it: the game is asked for it before all others. One it had none for
+   * is asked once more: on a slow disk a picture can come too late and was then written down as missing for good.
+   */
+  function pictureShown(id) {
+    if (!thumbsWanted()) return;
+    const pkg = thumbOf(id);
+    const k = pkg ? pkg.toLowerCase() : "";
+    if (!k || !PKG.test(pkg) || gameOpen.has(k) || gameHave.has(k) || gameShown.has(k)) return;
+    readNotes();
+    if (gameNone.has(k)) {
+      if (gameAgain.has(k)) return;
+      gameAgain.add(k);
+    }
+    gameShown.set(k, { id, pkg });
+    if (shownSoon) return;
+    shownSoon = setTimeout(() => {
+      shownSoon = null;
+      askGame();
+    }, 150);
+    if (shownSoon.unref) shownSoon.unref();
+  }
+
+  /** the plugin has none of them any more (another start of the game, or it gave up): what pages show is asked for again */
+  function gameLost() {
+    gameOpen.clear();
+    gameLeft = null;
+    for (const [k, x] of gameFront) if (!gameShown.has(k)) gameShown.set(k, x);
+    gameFront.clear();
+  }
+
   function askGame() {
-    if (gameOff || !thumbsWanted() || sweeping || !swept) return;
+    if (!thumbsWanted()) return;
+    const all = swept && !sweeping; // the others wait until it is known which ones we can read ourselves
+    if (!all && !gameShown.size && !gameFront.size) return;
     const f = files();
     const idx = items();
     const cooked = cookedFiles();
     if (!f || !idx || !cooked || !installed().dll) return;
     // only where the plugin works on them: in a match the 2700 names alone made the game wait, every 90 seconds
     const st = link.readStatus(f);
-    if (!st.alive || (st.where !== "menu" && st.where !== "freeplay")) return;
+    const now = Date.now();
+    const since = gameSeenAt ? Math.min(now - gameSeenAt, 10000) : 0;
+    gameSeenAt = 0;
+    if (!st.alive) return;
+    if (st.pid !== gamePid) {
+      // another start of Rocket League: everything from the beginning
+      if (gamePid !== undefined) gameLost();
+      gameAgain.clear();
+      gamePid = st.pid;
+      gameOff = false;
+      gameQuiet = 0;
+      gameSilent = GAME_SILENT_MS + 1;
+    }
+    if (st.where !== "menu" && st.where !== "freeplay") return;
     // a match is about to start: Rocket League still says "menu", and would read the packages while it loads (a host's log)
     if ((ctx.game.state() || {}).pendingMatch != null) return;
-    const thumbsMod = require("./thumbs");
-    const now = Date.now();
-    // asked, and the plugin went quiet since (the game was closed with pictures still waiting): asked again
-    const quiet = now - gameEventAt > 90000;
-    const want = [];
-    const seen = new Set();
-    for (const list of Object.keys(idx.lists || {}))
-      for (const x of idx.lists[list] || []) {
-        const pkg = idx.thumb(x[0]);
-        const k = pkg ? pkg.toLowerCase() : "";
-        if (!k || seen.has(k) || gameNone.has(k) || !/^[A-Za-z0-9_\-]+$/.test(pkg)) continue;
-        seen.add(k);
-        if (!unmakeable.has(k) && thumbsMod.exactFile(cooked, pkg)) continue; // ours to read
-        const at = gameAsked.get(k);
-        if (at && !(quiet && now - at > 90000)) continue;
-        if (fs.existsSync(path.join(f.thumbs, pkg + ".png"))) {
-          gameAsked.set(k, Infinity); // made in an earlier session
-          continue;
-        }
-        want.push({ id: x[0], pkg });
-      }
-    if (!want.length) return;
-    if (gameQuiet >= 2) {
-      // a user's log: 221 times in one evening, and never an answer
-      gameOff = true;
-      log.info("item pictures: Rocket League does not answer: not asked again until the next start");
-      return;
+    if (gameOff) {
+      if (now - gameOffAt < GAME_OFF_MS) return;
+      gameOff = false;
+      gameQuiet = 0;
+      gameSilent = GAME_SILENT_MS + 1;
     }
-    gameQuiet++;
-    for (let i = 0; i < want.length; i += 250) link.send(f, "game-thumbs", { want: want.slice(i, i + 250) });
-    for (const w of want) gameAsked.set(w.pkg.toLowerCase(), now);
-    gameEventAt = now;
-    log.info(`item pictures: ${want.length} asked of Rocket League itself (packages only the game opens)`);
+    gameSeenAt = now;
+    gameSilent += since;
+    // asked, and the plugin went quiet since (the game was closed with pictures still waiting): asked again
+    const quiet = gameSilent > GAME_SILENT_MS;
+    if (quiet && gameOpen.size) gameLost();
+    const want = [...gameShown.values()].slice(0, 250);
+    const first = want.length;
+    if (all && gameOpen.size <= GAME_LOW) {
+      if (!gameLeft) {
+        gameLeft = gameBacklog(f, idx, cooked);
+        if (gameLeft.length) log.info(`item pictures: ${gameLeft.length} to ask of Rocket League itself (packages only the game opens)`);
+      }
+      while (gameLeft.length && gameOpen.size + want.length < GAME_MOST) {
+        const x = /** @type {{ id: number, pkg: string }} */ (gameLeft.shift());
+        const k = x.pkg.toLowerCase();
+        if (!gameOpen.has(k) && !gameHave.has(k) && !gameNone.has(k) && !gameShown.has(k)) want.push(x);
+      }
+    }
+    if (!want.length) return;
+    if (quiet) {
+      if (gameQuiet >= 2) {
+        // a user's log: 221 times in one evening, and never an answer
+        gameOff = true;
+        gameOffAt = now;
+        log.info("item pictures: Rocket League does not answer: asked again after its next start, or in ten minutes");
+        return;
+      }
+      gameQuiet++;
+      gameSilent = 0;
+    }
+    link.send(f, "game-thumbs", { want, first });
+    want.forEach((w, i) => {
+      gameOpen.add(w.pkg.toLowerCase());
+      gameShown.delete(w.pkg.toLowerCase());
+      if (i < first) gameFront.set(w.pkg.toLowerCase(), w);
+    });
   }
 
   /** the plugin made pictures (raw files) or found none */
   function gamePictures(ev) {
-    gameEventAt = Date.now();
+    gameSilent = 0;
     gameQuiet = 0;
     if (ev.off) {
       gameOff = true;
-      if (readNotes()) notes.setOff(true);
-      log.info("item pictures: this Rocket League gives no way to the pictures in its closed packages");
+      gameOffAt = Date.now();
+      gameLost();
+      log.info("item pictures: Rocket League hands over no pictures of its closed packages right now: asked again after its next start, or in ten minutes");
       return;
     }
-    for (const p of Array.isArray(ev.none) ? ev.none : []) if (typeof p === "string") gameNone.add(p.toLowerCase());
+    gameOff = false; // (it answers after all)
+    for (const p of Array.isArray(ev.none) ? ev.none : [])
+      if (typeof p === "string") {
+        gameOpen.delete(p.toLowerCase());
+        gameFront.delete(p.toLowerCase());
+        gameShown.delete(p.toLowerCase());
+        gameNone.add(p.toLowerCase());
+      }
     const f = files();
     const made = (Array.isArray(ev.made) ? ev.made : []).filter((p) => typeof p === "string" && /^[A-Za-z0-9_\-]+$/.test(p));
+    for (const p of made) {
+      gameOpen.delete(p.toLowerCase());
+      gameFront.delete(p.toLowerCase());
+      gameShown.delete(p.toLowerCase());
+      gameHave.add(p.toLowerCase());
+    }
+    askGame(); // the next ones
     if (!f || !made.length) return;
     const thumbsMod = require("./thumbs");
     const cache = api.pictureCache ? api.pictureCache() : null;
     const cooked = cookedFiles();
     const w = startWorker();
-    if (!w) return;
+    if (!w) return void made.forEach((p) => gameHave.delete(p.toLowerCase()));
     w.postMessage({
       raw: made.map((pkg) => {
         const name = cache ? thumbsMod.cacheName(cooked, pkg) : null;
-        return { pkg, file: path.join(f.thumbsRaw, pkg + ".raw"), also: name ? path.join(cache, name) : null };
+        return { pkg, file: path.join(f.thumbsRaw, pkg + ".raw"), also: name ? path.join(cache, name) : null, big: name ? path.join(cache, "big", name) : null, light: thumbsMod.LIGHT.has(listOfPkg(pkg)) };
       }),
     });
-    if (ev.left === 0) log.info(`item pictures: Rocket League read ${gameMade + made.length} itself so far`);
+    if (ev.left === 0 && !(gameLeft && gameLeft.length)) log.info(`item pictures: Rocket League read ${gameMade + made.length} itself so far`);
   }
 
   /** thousands of pictures the first time: they wait while a match runs, and while one starts */
@@ -1639,6 +1782,7 @@ module.exports = function bakkes(ctx, api) {
     lists,
     find,
     thumbOf,
+    pictureShown,
     thumbsDir,
     unpaintable,
     absent,
@@ -1651,6 +1795,8 @@ module.exports = function bakkes(ctx, api) {
     sendBoard,
     dispose() {
       clearTimeout(first);
+      clearTimeout(/** @type {any} */ (shownSoon));
+      clearTimeout(/** @type {any} */ (gameSoon));
       for (const t of timers) clearInterval(t);
       try {
         const f = files();

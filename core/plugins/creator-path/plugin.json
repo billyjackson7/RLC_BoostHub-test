@@ -1,0 +1,27 @@
+{
+  "id": "creator-path",
+  "name": "Creator path",
+  "title": { "de": "Creator-Weg", "en": "Creator path" },
+  "version": "0.1.1",
+  "description": {
+    "de": "Eine Karriere als Content Creator: vom kleinen Kanal bis zum Star der Szene, mit Verträgen bei Clubs, Co-Streams der RLCS, Einladungen zu Majors und einem Preis am Ende der Saison.",
+    "en": "A career as a content creator: from a small channel to a star of the scene, with contracts at clubs, co-streams of the RLCS, invitations to Majors and an award at the end of the season."
+  },
+  "features": [
+    { "de": "Sechs Stufen, jede öffnet etwas Neues", "en": "Six steps, each opens something new" },
+    { "de": "Content-Verträge bei echten Clubs, ganz ohne Platz im Kader", "en": "Content contracts at real clubs, without a place in the squad" },
+    { "de": "Die RLCS auf deinem Kanal mitstreamen, solange du nicht selbst spielst", "en": "Co-stream the RLCS on your channel while you do not play yourself" },
+    { "de": "Creator des Jahres: Wachstum zählt mehr als Grösse", "en": "Creator of the year: growth counts more than size" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["page.js", "ui.js"],
+  "provides": ["creator-path"],
+  "dependsOn": { "creator-hub": ">=0.1.0" },
+  "careers": ["player"],
+  "defaultEnabled": true,
+  "settings": []
+}

@@ -16,6 +16,11 @@ const inWindow = require("./window");
 const design = require("./design");
 const logoTone = require("./logo-tone");
 
+/** DFH Stadium: where the RLCS plays its big events in the game */
+const STAGE = "Stadium_Foggy_P";
+/** a Major or Worlds is on today (the same rule as in the window, ui/frame.js) @param {any} s */
+const eventDay = (s) => !!s && !s.kickoff && Array.isArray(s.events) && s.events.some((/** @type {any} */ e) => e && ["major", "worlds"].includes(String(e.kind)) && e.stage !== "done" && String(e.startDate) <= s.currentDate && String(e.endDate) >= s.currentDate);
+
 /** the phases in which a drill (the game's drills.js) or a co-op game (our plugin's status) has Rocket League */
 const DRILL_BUSY = new Set(["preparing", "launching", "loading", "ready", "running", "choice", "between", "restarting", "closing"]);
 const COOP_BUSY = new Set(["wait", "opening", "listening", "joining", "joined", "playing"]);
@@ -441,7 +446,9 @@ module.exports = function activate(ctx) {
     const what = next({ alive: !!s.alive, where: String(s.where), busy: busy(s), asked: now - askedAt < 60000 && now - endedAt >= PODIUM_MS && !searchesInGame(), menuFor: menuSince ? now - menuSince : 0, sentFor: now - sentAt, fresh: !!s.pid && s.pid === pid && (s.ingame !== false || now - sentAt < 8000), first: !!s.pid && s.pid !== pid && !told.playing, left });
     if (what !== "scene") return;
     const last = arena || ARENAS[Math.floor(Math.random() * ARENAS.length)];
-    const map = arenaAfter(String(ctx.settings.get("arena")), last);
+    // the days of a Major or Worlds stand in the stadium those are known from (issue 216), unless an arena was picked
+    const stage = ctx.settings.get("arena") === "auto" && ctx.settings.get("eventLook") === true && eventDay(ctx.game.state());
+    const map = stage ? STAGE : arenaAfter(String(ctx.settings.get("arena")), last);
     const o = sceneNow(map);
     if (!link.send("ingame", shot ? { ...o, ...shotOf(shot, map), t: undefined } : o)) return;
     arena = map;
@@ -466,6 +473,17 @@ module.exports = function activate(ctx) {
     if (quietSince) quietSince = Date.now(); // it gets its time again
     if (rl && typeof rl.open === "function") rl.open();
     if (rl && typeof rl.toGame === "function" && !quietSince) rl.toGame("BoostHub was started again");
+  };
+  // the button of the small window while nothing answers. An open Rocket League was left as it is, so with a BakkesMod
+  // that hangs the button did nothing at all: then both start anew
+  host.on.retry = async () => {
+    const rl = rlWindow();
+    const silent = () => !(((bm() && typeof bm().status === "function" && bm().status()) || {}).alive);
+    if (rl && typeof rl.restart === "function" && typeof rl.running === "function" && silent() && (await rl.running()) === true) {
+      quietSince = Date.now();
+      return void Promise.resolve(rl.restart({ bakkes: true })).catch((/** @type {any} */ e) => ctx.log.warn("Rocket League and BakkesMod could not be restarted:", e));
+    }
+    host.on.open();
   };
   // this menu lives in Rocket League: it opens with the hub, whatever "Open with the hub" says
   const opening = setTimeout(() => host.on.open && host.on.open(), 2500);
@@ -526,7 +544,7 @@ module.exports = function activate(ctx) {
     clearInterval(timer);
     clearTimeout(opening);
     if (typeof offArena === "function") offArena();
-    host.on.show = host.on.open = host.on.window = host.on.free = host.on.restart = host.on.again = host.on.dead = host.on.skip = null;
+    host.on.show = host.on.open = host.on.retry = host.on.window = host.on.free = host.on.restart = host.on.again = host.on.dead = host.on.skip = null;
     clearInterval(saying);
     clearTimeout(covering);
     if (coverSince) uncover();
@@ -536,3 +554,4 @@ module.exports = function activate(ctx) {
     designs();
   };
 };
+module.exports.eventDay = eventDay;

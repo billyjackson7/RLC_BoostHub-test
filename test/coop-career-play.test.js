@@ -87,7 +87,7 @@ function world(o = {}) {
     talkBoostFor: () => 0,
     fixtureById: () => fx,
   };
-  const calls = { applied: [], status: [], paused: [], gameStart: 0, nextGame: 0, tells: [], started: [], cancelled: [], you: 0, boards: [], lengths: [], forfeits: [], exports: [], rcon: [], elsewhere: [] };
+  const calls = { asked: [], invited: [], applied: [], status: [], paused: [], gameStart: 0, nextGame: 0, tells: [], started: [], cancelled: [], you: 0, boards: [], lengths: [], forfeits: [], exports: [], rcon: [], elsewhere: [] };
   const hooks = new Map();
   const listeners = new Map();
   const hooked = {
@@ -175,7 +175,16 @@ function world(o = {}) {
     gameStatus: () => o.status || null,
     askMs: o.askMs,
     elsewhere: (names) => calls.elsewhere.push(names),
-    far: (names) => calls.elsewhere.push("far " + names.join()),
+    around: () => [{ ...friend, inParty: o.party !== false }, ...(o.others || [])],
+    invite: (id) => (calls.invited.push(id), o.joins && (o.party = true), { ok: true }),
+    inviteMs: o.inviteMs || 60,
+    // the host at the window: answers what o.answers says, else "with a bot"; null: nobody is there
+    ask: (q) => {
+      if (!q || calls.asked.some((x) => x.key === q.key)) return;
+      calls.asked.push(q);
+      const pick = o.answers === null ? null : (o.answers || []).shift() || "bot";
+      if (pick) setTimeout(() => play.answer(q.key, pick), 0);
+    },
     linkMs: 30,
     lobbyMs: o.lobbyMs || 60000,
     prepareMs: o.prepareMs || 200,
@@ -198,6 +207,8 @@ test("co-op career: a match of the club with a friend of the party: played toget
   // the line-up through the hook: the friend plays, the club's weakest sits out
   assert.deepEqual(w.run("league:sideLineup", () => [1, 5, 6], w.s, w.fx), [1, 7, 5]);
   const p = w.main.playMatchRlbot(500, w.fx);
+  const said = [];
+  w.ctx.events.on("match:played", (x) => said.push([x.fixture.id, x.fixture.played, x.state === w.s]));
   await until(() => w.calls.started.length === 1);
   assert.equal(w.calls.gameStart, 0, "not the game's own RLBot match");
   const m = w.calls.started[0];
@@ -243,6 +254,7 @@ test("co-op career: a match of the club with a friend of the party: played toget
   const last = w.calls.tells.filter((t) => t.type === "match:result").pop();
   assert.deepEqual(last.body.series, { game: 2, us: 2, them: 0, bestOf: 3, over: true });
   assert.equal(w.calls.started.length, 2, "the series is over: no third game");
+  assert.deepEqual(said, [[500, true, true]], "the host's Boost Pass and drops hear of the series, once, when it is over");
 });
 
 test("co-op career: a drafted match (Mixed Duos): the friend plays by the draft's line-up, whatever club their player is at", async () => {
@@ -436,7 +448,8 @@ test("co-op career: no direct connection to a friend: a short wait, then the mat
   await w.main.playMatchRlbot(500, w.fx);
   assert.equal(w.calls.started.length, 0);
   assert.equal(w.calls.gameStart, 1);
-  assert.deepEqual(w.calls.elsewhere, ["far Zen"], "the host reads why");
+  assert.equal(w.calls.asked.length, 1);
+  assert.match(w.calls.asked[0].why, /No direct connection to Zen/, "the host reads why, and decides");
   assert.ok(w.calls.tells.some((t) => t.type === "match:over" && t.body.why === "no link"), "and so does the friend");
 });
 
@@ -516,6 +529,88 @@ test("co-op career: a friend on an older hub (no career matches together): the g
   await w.main.playMatchRlbot(500, w.fx);
   assert.equal(w.calls.gameStart, 1);
   assert.equal(w.calls.tells.length, 0, "nothing sent to the old hub");
+  assert.deepEqual(w.calls.asked.map((q) => [q.kind, q.names]), [["old", ["Zen"]]], "the host hears it");
+});
+
+test("co-op career: a friend of the club who is online but not in the party: asked, invited, played together (res: a bot played for the friend)", async () => {
+  const w = world({ party: false, answers: ["with"], joins: true });
+  await w.main.playMatchRlbot(500, w.fx);
+  assert.deepEqual([w.calls.asked[0].kind, w.calls.asked[0].picks, w.calls.asked.length], ["away", ["with", "bot", "cancel"], 1]);
+  assert.deepEqual(w.calls.invited, ["f1"]);
+  assert.deepEqual([w.calls.started.length, w.calls.gameStart], [1, 0]);
+  assert.deepEqual(w.calls.started[0].friends.map((f) => f.id), ["f1"]);
+  assert.equal(w.play.question(), null);
+});
+
+test("co-op career: nobody answers the question: no bot, no start; the friend who comes by himself ends it", async () => {
+  const o = { party: false, answers: null };
+  const w = world(o);
+  const p = w.main.playMatchRlbot(500, w.fx);
+  await until(() => w.play.question());
+  await tick(150);
+  assert.deepEqual([w.calls.started.length, w.calls.gameStart], [0, 0]);
+  assert.equal(w.play.answer("an old question", "bot"), false);
+  assert.equal(w.play.answer(w.play.question().key, "wait"), false, "no such answer here");
+  o.party = true;
+  await p;
+  assert.equal(w.calls.started.length, 1);
+});
+
+test("co-op career: a friend who lives in this career comes in by himself, nobody is asked", async () => {
+  const w = world({ party: false, joins: true, answers: null });
+  w.friend.living = true;
+  await w.main.playMatchRlbot(500, w.fx);
+  assert.deepEqual([w.calls.asked.length, w.calls.invited.length, w.calls.started.length], [0, 1, 1]);
+});
+
+test("co-op career: the invite is not answered: asked again; not started when the host says so", async () => {
+  const w = world({ party: false, answers: ["with", "wait", "cancel"] });
+  await w.main.playMatchRlbot(500, w.fx);
+  assert.deepEqual(w.calls.asked.map((q) => q.kind), ["away", "late", "late"]);
+  assert.equal(w.calls.invited.length, 2);
+  assert.deepEqual([w.calls.started.length, w.calls.gameStart, w.calls.paused.length], [0, 0, 1]);
+});
+
+test("co-op career: not ready in time: the host waits on, and the friend plays; nobody ready and the host cancels", async () => {
+  const w = world({ game: "off", prepareMs: 60, answers: ["wait"] });
+  const p = w.main.playMatchRlbot(500, w.fx);
+  await until(() => w.calls.asked.length === 1);
+  assert.match(w.calls.asked[0].why, /Zen/);
+  await tick(20);
+  w.friend.game = "ready";
+  await p;
+  assert.deepEqual([w.calls.started.length, w.calls.gameStart], [1, 0]);
+  const c = world({ game: "off", prepareMs: 30, answers: ["cancel"] });
+  await c.main.playMatchRlbot(500, c.fx);
+  assert.deepEqual([c.calls.started.length, c.calls.gameStart, c.calls.paused.length], [0, 0, 1]);
+  assert.ok(c.calls.tells.some((t) => t.type === "match:over" && t.body.why === "cancelled"));
+});
+
+test("co-op career: gone between two games: asked, invited back, the next game together; a chosen bot is not asked about again", async () => {
+  const o = { answers: ["wait"], joins: true };
+  const w = world(o);
+  await w.main.playMatchRlbot(500, w.fx);
+  o.party = false;
+  await playOne(w, 1);
+  await until(() => w.calls.started.length === 2);
+  assert.deepEqual([w.calls.gameStart, w.calls.asked.length, w.calls.invited.length], [0, 1, 1]);
+  assert.match(w.calls.asked[0].why, /not in the party/);
+  const b = world({ party: false });
+  await b.main.playMatchRlbot(500, b.fx);
+  await b.main.playMatchRlbot(500, b.fx);
+  assert.deepEqual([b.calls.asked.length, b.calls.gameStart], [1, 2]);
+});
+
+test("co-op career: who is not asked about: offline, at a third club, no seat left, matches together off", async () => {
+  const none = async (o, change) => {
+    const w = world({ party: false, answers: null, ...o });
+    if (change) change(w);
+    await w.main.playMatchRlbot(500, w.fx);
+    assert.deepEqual([w.calls.asked.length, w.calls.gameStart], [0, 1]);
+  };
+  await none({}, (w) => (w.friend.online = false));
+  await none({}, (w) => (w.s.players.find((p) => p.id === 7).teamId = 99));
+  await none({ on: false });
 });
 
 test("co-op career: called off while waiting for the friends: they hear it", async () => {

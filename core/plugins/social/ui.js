@@ -818,7 +818,8 @@ module.exports = function activate(ctx) {
       }
       api.refresh();
       if (r.party) toast(t("Ihr seid jetzt eine Party. Ab in Ranked!", "You are a party now. Off to ranked!"), "ok");
-      if (r.scrim) toast(t("Scrim abgemacht.", "Scrim agreed."), "ok");
+      if (r.agreed && scrimAgreed(r.agreed)) void 0;
+      else if (r.scrim) toast(t("Scrim abgemacht.", "Scrim agreed."), "ok");
       refreshGame();
     } catch (e) {
       toast(errText("error"), "error");
@@ -1139,11 +1140,17 @@ module.exports = function activate(ctx) {
     return box;
   }
 
+  /** ranked's window: against whom, when and what happens then; false where ranked has none */
+  const scrimAgreed = (n) => {
+    const f = typeof RLC !== "undefined" && RLC.ranked && RLC.ranked.scrimAgreed;
+    return !!(f && n && n.date) && (f(n), true);
+  };
   async function answerAct(api, a, yes, pid) {
     try {
       const r = await ctx.invoke("answer", { kind: a.kind, pid: a.pid, id: a.id, yes });
       if (!r || !r.ok) toast(errText(r && r.error), "error");
       else if (a.kind === "party") toast(yes && r.yes ? t("{n} ist in deiner Party.", "{n} joined your party.", { n: r.name }) : yes ? t("{n} kann gerade nicht.", "{n} can't right now.", { n: r.name }) : t("Abgesagt.", "Declined."), yes && r.yes ? "ok" : "");
+      else if (a.kind === "scrim" && r.scrim && scrimAgreed(r.scrim)) void 0;
       else if (a.kind === "scrim") toast(yes ? t("Scrim abgemacht.", "Scrim agreed.") : t("Abgesagt.", "Declined."), yes ? "ok" : "");
       else if (a.kind === "challenge") toast(yes ? (r.when ? t("1v1 angenommen: {d}.", "1v1 accepted: {d}.", { d: r.when }) : t("1v1 angenommen.", "1v1 accepted.")) : t("Abgelehnt.", "Declined."), yes ? "ok" : "");
       if (r && r.thread && pid != null) threads.set(pid, r.thread);
@@ -1730,7 +1737,8 @@ module.exports = function activate(ctx) {
   if (typeof RLC !== "undefined") RLC.social = {
     on,
     rows: deskRows,
-    unread: () => (Number(snap().unread) || 0) + staffUnread() + talkUnread(),
+    // (off, as in a manager career: nothing can be read here, so nothing counts either; issue 215)
+    unread: () => (on() ? (Number(snap().unread) || 0) + staffUnread() + talkUnread() : 0),
     open: () => Number(snap().open) || 0,
     /** again: something new came in it, it is read once more */
     draw: (el, row, api, again) => {

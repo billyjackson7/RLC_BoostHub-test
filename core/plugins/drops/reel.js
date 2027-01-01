@@ -9,8 +9,9 @@
  *
  *   RLC.dropReel.play({ title, items, at, label, note, next, onShown, onClose })
  *     items   what runs past: [{ name, grade, gradeName, type, art() }], at: the place of the one that was drawn
+ *     crate   () => the drop's own picture, in place of the box of its grade
  *     instant it was bought, not drawn: only the end
- *     next    { label, run } a second button at the end, note: { text, good }
+ *     next    { label, run } a second button at the end, all: the same for a third, note: { text, good }
  */
 
 const RUN_MS = 6800;
@@ -65,7 +66,7 @@ if (typeof ctx === "object" && ctx && ctx.ui && ctx.dom) {
 .dr-c { position: absolute; left: 0; width: 246px; height: 196px; margin-top: -98px; box-sizing: border-box; display: grid; grid-template-rows: 1fr 40px; place-items: center; border-radius: 10px; border: 1.5px solid rgba(120, 170, 220, .16); background: linear-gradient(180deg, rgba(6, 12, 22, .96) 35%, color-mix(in srgb, var(--dr) 46%, #050b16)); }
 .dr-c.on { border-color: #ff9d3c; box-shadow: 0 0 22px rgba(255, 157, 60, .5); }
 .dr-c small { max-width: 226px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; color: var(--dr); }
-.dr-c .dr-a { width: 150px; height: 132px; } .dr-a { position: relative; display: grid; place-items: center; color: var(--dr); } .dr-a > svg { width: 62%; height: 62%; opacity: .8; } .dr-a:has([style*="url"]) > svg { display: none; }
+.dr-c .dr-a { width: 150px; height: 132px; } .dr-a { position: relative; display: grid; place-items: center; color: var(--dr); } .dr-a > svg { width: 62%; height: 62%; opacity: .8; } .dr-a:has([style*="url"], [data-pic]) > svg { display: none; }
 .dr-a > :not(svg) { position: absolute; inset: 0; width: 100% !important; height: 100% !important; background: center / contain no-repeat; } .dr-a > [style*="aspect-ratio"] { inset: 0 !important; width: auto !important; height: 100% !important; justify-self: center; background-size: cover; }
 .dr-g-uncommon { --dr: #7fc4e8; } .dr-g-rare { --dr: #5b8cff; } .dr-g-very-rare { --dr: #a87bff; } .dr-g-import { --dr: #ff6464; } .dr-g-exotic { --dr: #f4d35e; } .dr-g-black-market { --dr: #ff4fd8; } .dr-g-animated { --dr: #ff7a1f; } .dr-g-static { --dr: #28d3b4; }
 
@@ -88,7 +89,8 @@ if (typeof ctx === "object" && ctx && ctx.ui && ctx.dom) {
 .dr-win > :is(b, strong, .dr-gr, .dr-a, p) { position: relative; } .dr-win > .dr-gr { padding: 7px 24px; border-radius: 9px; font-size: 24px; font-weight: 800; letter-spacing: .2em; text-indent: .2em; text-transform: uppercase; color: #06101e; background: var(--dr); box-shadow: 0 0 34px var(--dr); animation: dr-stamp .4s .3s cubic-bezier(.2, 1.4, .4, 1) both; } @keyframes dr-stamp { from { transform: scale(2.6); opacity: 0; } }
 .dr-win > b { margin-top: 12px; max-width: 1200px; font-size: 68px; line-height: 1.05; font-weight: 700; text-transform: uppercase; text-shadow: 0 4px 30px rgba(0, 0, 0, .6); animation: dr-up .45s .45s both; } .dr-win > strong { font-size: 24px; font-weight: 500; opacity: .85; animation: dr-up .45s .55s both; } .dr-win > p { margin: 14px 0 0; font-size: 21px; animation: dr-up .45s .7s both; } .dr-win > p.good { color: #8df0a6; }
 @keyframes dr-up { from { transform: translateY(26px); opacity: 0; } }
-.dr-look.rlc-ov.full { overflow: hidden; background: #0a0c10; } .dr-look.rlc-ov .rlc-ov-box { height: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; } .dr-look .rlc-ov-head { padding: 34px 90px 10px 60px; } .dr-look .rlc-ov-title { font-size: 40px; font-weight: 800; text-transform: uppercase; } .dr-look.rlc-ov .rlc-ov-body { overflow: auto; padding: 10px 60px 70px; }
+.dr-many { display: grid; gap: 14px; padding: 0 2px 8px; } .dr-many .rlc-ov-text { margin: 0; } .dr-many .rlc-field-control { width: 100%; gap: 18px; } .dr-many .rlc-range { flex: 1; width: auto; } .dr-many .rlc-value { min-width: 58px; text-align: right; font-size: 22px; font-weight: 700; }
+.dr-look.rlc-ov.full { overflow: hidden; background: #05101f; } .dr-look.rlc-ov .rlc-ov-box { height: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; } .dr-look .rlc-ov-head { padding: 34px 90px 10px 60px; } .dr-look .rlc-ov-title { font-size: 40px; font-weight: 800; text-transform: uppercase; } .dr-look.rlc-ov .rlc-ov-body { overflow: auto; padding: 10px 60px 70px; }
 .dr-look-g { position: sticky; top: -10px; z-index: 5; display: flex; gap: 10px; padding: 12px 0 16px; background: #0a0c10; } .dr-look-g button { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 12px 16px; text-align: left; color: #fff; background: #14181f; border: 1.5px solid rgba(255, 255, 255, .14); box-shadow: inset 0 -4px 0 var(--dr); border-radius: 12px; font: inherit; cursor: pointer; opacity: .7; } .dr-look-g button.on { opacity: 1; background: color-mix(in srgb, var(--dr) 34%, #14181f); } .dr-look-g button:is(:hover, .rlc-gp-focus, .gp-focus, :focus-visible) { opacity: 1; outline: 3px solid #fff; } .dr-look-g b { font-size: 18px; text-transform: uppercase; } .dr-look-g em { font-style: normal; font-size: 18px; font-weight: 800; } .dr-look-g small { grid-column: 1 / -1; opacity: .7; } .dr-look .rlc-btn { margin: 20px auto 0; display: block; }
 .dr-tier-uncommon { --dr: #7fc4e8; } .dr-tier-rare { --dr: #5b8cff; } .dr-tier-very-rare { --dr: #a87bff; } .dr-tier-import { --dr: #ff6464; } .dr-tier-exotic { --dr: #f4d35e; } .dr-tier-black-market { --dr: #ff4fd8; }
 .dr-push { animation: dr-push .5s linear both; } @keyframes dr-push { 10%, 50% { transform: translate(var(--by), calc(var(--by) * -.7)); } 30%, 70% { transform: translate(calc(var(--by) * -1), calc(var(--by) * .6)); } 90% { transform: translate(calc(var(--by) * .3), 0); } }
@@ -248,7 +250,7 @@ if (typeof ctx === "object" && ctx && ctx.ui && ctx.dom) {
     const stage = h(
       "div",
       { class: `dr-stage dr-g-${def.grade || "uncommon"}` },
-      quiet || def.instant ? null : [h("i", { class: "dr-ring slam" }), h("div", { class: "dr-crate" }, box(def.grade))],
+      quiet || def.instant ? null : [h("i", { class: "dr-ring slam" }), h("div", { class: "dr-crate" }, def.crate ? def.crate() : box(def.grade))],
       h("div", { class: "dr-col" }, strip),
       h("div", { class: "dr-line" }),
       h("div", { class: "dr-side l" }, h("b", null, t(def.label || L("Wird geöffnet", "Opening"))), h("span", null, t(def.title))),
@@ -332,7 +334,7 @@ if (typeof ctx === "object" && ctx && ctx.ui && ctx.dom) {
         tell();
         // the buttons come a moment later: a press that was meant for "skip" does not close it
         later(() => {
-          o.foot.append(...[def.next ? button("reel/next", def.next.label, "primary", () => (o.close(), def.next.run())) : null, button("reel/ok", L("Fertig", "Done"), def.next ? "" : "primary", () => o.close())].filter(Boolean));
+          o.foot.append(...[def.next ? button("reel/next", def.next.label, "primary", () => (o.close(), def.next.run())) : null, def.all ? button("reel/all", def.all.label, "", () => (o.close(), def.all.run())) : null, button("reel/ok", L("Fertig", "Done"), def.next ? "" : "primary", () => o.close())].filter(Boolean));
           ctx.focus && ctx.focus.ensure && ctx.focus.ensure();
         }, quiet ? 0 : 650);
       }, wait);

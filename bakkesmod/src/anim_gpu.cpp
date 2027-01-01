@@ -1,5 +1,6 @@
 // The graphics card's side of anim_gpu.h.
 #include "anim_gpu.h"
+#include "goalfx_kept.h"
 
 #include <algorithm>
 #include <cmath>
@@ -74,6 +75,10 @@ SamplerState rep : register(s1);
 cbuffer Now : register(b0) { float4 all; float4 how[3]; };
 float fxNoise(float3 cell) { return noise.SampleLevel(rep, cell / 8.0, 0); }
 float fxAngle(float y, float x) { return atan2(y, x); }
+float fxGoals() { return how[1].x; }
+float fxBoost() { return how[1].y; }
+float fxSpeed() { return how[1].z; }
+float fxScored() { return how[1].w; }
 )";
 /** its pictures, each with the three ways to read it; one it does not have is black */
 std::string imagesOf(const Design& d) {
@@ -245,12 +250,6 @@ bool Painter::ready(ID3D11DeviceContext* ctx) {
 	D3D11_DEPTH_STENCIL_DESC ds{};
 	ds.DepthFunc = D3D11_COMPARISON_ALWAYS;
 	ok = ok && SUCCEEDED(dev_->CreateDepthStencilState(&ds, reinterpret_cast<ID3D11DepthStencilState**>(&depth_)));
-	ID3D11Device1* d1 = nullptr;
-	ok = ok && SUCCEEDED(ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), &ctx1_)) && SUCCEEDED(dev_->QueryInterface(__uuidof(ID3D11Device1), reinterpret_cast<void**>(&d1)));
-	const D3D_FEATURE_LEVEL level = dev_->GetFeatureLevel();
-	const UINT flags = dev_->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED ? D3D11_1_CREATE_DEVICE_CONTEXT_STATE_SINGLETHREADED : 0;
-	ok = ok && SUCCEEDED(d1->CreateDeviceContextState(flags, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr, reinterpret_cast<ID3DDeviceContextState**>(&state_)));
-	if (d1) d1->Release();
 	for (Query& q : q_) {
 		D3D11_QUERY_DESC qd{D3D11_QUERY_TIMESTAMP_DISJOINT, 0}, qt{D3D11_QUERY_TIMESTAMP, 0};
 		dev_->CreateQuery(&qd, reinterpret_cast<ID3D11Query**>(&q.span));
@@ -339,6 +338,7 @@ void Painter::draw(ID3D11DeviceContext* ctx, const std::vector<Want>& wants, dou
 		return;
 	}
 	const double t0 = nowMs();
+	const goalfx::Kept kept(ctx_);  // (over the copies, too: what the game only draws on a condition would hold for them)
 	for (auto it = pictures_.begin(); it != pictures_.end();) {
 		const auto w = std::find_if(wants.begin(), wants.end(), [&](const Want& x) { return x.key == it->first; });
 		const bool stays = w != wants.end() && w->texture == it->second.target && w->moves == it->second.moves;
@@ -371,9 +371,6 @@ void Painter::draw(ID3D11DeviceContext* ctx, const std::vector<Want>& wants, dou
 	Query& q = q_[qAt_];
 	const bool ask = q.span && q.from && q.to && !q.asked;
 	if (ask) ctx_->Begin(static_cast<ID3D11Query*>(q.span)), ctx_->End(static_cast<ID3D11Query*>(q.from));
-	auto* c1 = static_cast<ID3D11DeviceContext1*>(ctx1_);
-	ID3DDeviceContextState* theirs = nullptr;
-	c1->SwapDeviceContextState(static_cast<ID3DDeviceContextState*>(state_), &theirs);
 	{
 		ID3D11DeviceContext* c = ctx_;
 		ID3D11SamplerState* s[2] = {static_cast<ID3D11SamplerState*>(lin_), static_cast<ID3D11SamplerState*>(rep_)};
@@ -392,7 +389,7 @@ void Painter::draw(ID3D11DeviceContext* ctx, const std::vector<Want>& wants, dou
 			const Moves& m = *p.moves;
 			Numbers n{};
 			n.all[0] = static_cast<float>(p.w), n.all[1] = w.soft, n.all[2] = m.map ? 1.f : 0.f;
-			if (m.design) n.how[0][0] = m.design->at(seconds);
+			if (m.design) n.how[0][0] = m.design->at(seconds), std::memcpy(n.how[1], w.live, sizeof w.live);
 			for (size_t k = 0; k < m.tracks.size() && k < static_cast<size_t>(kTracks); k++) {
 				const Track& t = m.tracks[k];
 				const float how[4] = {t.at(seconds), t.whole ? 0.f : 1.f / t.scale, t.strength, t.dir};
@@ -421,10 +418,7 @@ void Painter::draw(ID3D11DeviceContext* ctx, const std::vector<Want>& wants, dou
 			c->Draw(3, 0);
 			t_.decals++;
 		}
-		c->ClearState();
 	}
-	c1->SwapDeviceContextState(theirs, nullptr);
-	if (theirs) theirs->Release();
 	if (ask) ctx_->End(static_cast<ID3D11Query*>(q.to)), ctx_->End(static_cast<ID3D11Query*>(q.span)), q.asked = true, qAt_ = (qAt_ + 1) % 8;
 	const double ms = nowMs() - t0;
 	t_.drawn++, t_.cpuMs += ms, t_.cpuWorst = std::max(t_.cpuWorst, ms);
@@ -466,7 +460,6 @@ void Painter::release() {
 	maps_.clear();
 	for (Query& q : q_) drop<ID3D11Query>(q.span), drop<ID3D11Query>(q.from), drop<ID3D11Query>(q.to), q.asked = false;
 	qAt_ = 0;
-	drop<ID3DDeviceContextState>(state_), drop<ID3D11DeviceContext1>(ctx1_);
 	drop<ID3D11ShaderResourceView>(boxV_), drop<ID3D11Texture3D>(box_);
 	drop<ID3D11DepthStencilState>(depth_), drop<ID3D11RasterizerState>(raster_), drop<ID3D11BlendState>(blend_), drop<ID3D11SamplerState>(rep_), drop<ID3D11SamplerState>(lin_);
 	drop<ID3D11VertexShader>(vs_);
@@ -488,8 +481,17 @@ std::string stateOf(ID3D11DeviceContext* c) {
 	};
 	ID3D11RenderTargetView* rt[8] = {};
 	ID3D11DepthStencilView* dv = nullptr;
+	ID3D11UnorderedAccessView* ua[8] = {};
 	c->OMGetRenderTargets(8, rt, &dv);
 	say("targets ", rt, sizeof rt), say("depth ", &dv, sizeof dv), let(rt, 8), let(&dv, 1);
+	c->OMGetRenderTargetsAndUnorderedAccessViews(0, nullptr, nullptr, 0, 8, ua), say("writes ", ua, sizeof ua), let(ua, 8);
+	std::memset(ua, 0, sizeof ua);
+	c->CSGetUnorderedAccessViews(0, 8, ua), say("cs writes ", ua, sizeof ua), let(ua, 8);
+	ID3D11Buffer* so[4] = {};
+	c->SOGetTargets(4, so), say("stream out ", so, sizeof so), let(so, 4);
+	ID3D11Predicate* only = nullptr;
+	BOOL onlyIf = FALSE;
+	c->GetPredication(&only, &onlyIf), say("only ", &only, sizeof only), say("only if ", &onlyIf, sizeof onlyIf), let(&only, 1);
 	ID3D11BlendState* bs = nullptr;
 	float f[4];
 	UINT m = 0;
@@ -514,21 +516,28 @@ std::string stateOf(ID3D11DeviceContext* c) {
 	DXGI_FORMAT xf;
 	ID3D11Buffer* ib = nullptr;
 	c->IAGetIndexBuffer(&ib, &xf, &m), say("indices ", &ib, sizeof ib), say("format ", &xf, sizeof xf), let(&ib, 1);
-	ID3D11VertexShader* vs = nullptr;
-	ID3D11PixelShader* ps = nullptr;
-	ID3D11GeometryShader* gs = nullptr;
-	c->VSGetShader(&vs, nullptr, nullptr), c->PSGetShader(&ps, nullptr, nullptr), c->GSGetShader(&gs, nullptr, nullptr);
-	say("vs ", &vs, sizeof vs), say("ps ", &ps, sizeof ps), say("gs ", &gs, sizeof gs), let(&vs, 1), let(&ps, 1), let(&gs, 1);
-	ID3D11Buffer* k[14] = {};
-	c->VSGetConstantBuffers(0, 14, k), say("vs numbers ", k, sizeof k), let(k, 14);
-	std::memset(k, 0, sizeof k);
-	c->PSGetConstantBuffers(0, 14, k), say("ps numbers ", k, sizeof k), let(k, 14);
-	ID3D11ShaderResourceView* sr[32] = {};
-	c->PSGetShaderResources(0, 32, sr), say("ps textures ", sr, sizeof sr), let(sr, 32);
-	std::memset(sr, 0, sizeof sr);
-	c->VSGetShaderResources(0, 32, sr), say("vs textures ", sr, sizeof sr), let(sr, 32);
-	ID3D11SamplerState* sm[16] = {};
-	c->PSGetSamplers(0, 16, sm), say("samplers ", sm, sizeof sm), let(sm, 16);
+	ID3D11DeviceContext1* c1 = nullptr;
+	c->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&c1));
+	// every stage: its shader, and all it reads
+	const auto stage = [&](const char* name, auto* none, auto shader, auto views, auto samplers, auto numbers, auto pieces) {
+		out += name;
+		auto* sh = none;
+		(c->*shader)(&sh, nullptr, nullptr), say(" shader ", &sh, sizeof sh), let(&sh, 1);
+		ID3D11ShaderResourceView* sr[128] = {};
+		(c->*views)(0, 128, sr), say(" textures ", sr, sizeof sr), let(sr, 128);
+		ID3D11SamplerState* sm[16] = {};
+		(c->*samplers)(0, 16, sm), say(" samplers ", sm, sizeof sm), let(sm, 16);
+		ID3D11Buffer* k[14] = {};
+		(c->*numbers)(0, 14, k), say(" numbers ", k, sizeof k), let(k, 14);
+		if (!c1) return;
+		UINT from[14] = {}, count[14] = {};
+		std::memset(k, 0, sizeof k);
+		(c1->*pieces)(0, 14, k, from, count), say(" from ", from, sizeof from), say(" count ", count, sizeof count), let(k, 14);
+	};
+#define STAGE(x, type) stage(#x, static_cast<type*>(nullptr), &ID3D11DeviceContext::x##GetShader, &ID3D11DeviceContext::x##GetShaderResources, &ID3D11DeviceContext::x##GetSamplers, &ID3D11DeviceContext::x##GetConstantBuffers, &ID3D11DeviceContext1::x##GetConstantBuffers1)
+	STAGE(VS, ID3D11VertexShader), STAGE(HS, ID3D11HullShader), STAGE(DS, ID3D11DomainShader), STAGE(GS, ID3D11GeometryShader), STAGE(PS, ID3D11PixelShader), STAGE(CS, ID3D11ComputeShader);
+#undef STAGE
+	if (c1) c1->Release();
 	return out;
 }
 

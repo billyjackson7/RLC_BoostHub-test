@@ -100,6 +100,8 @@ class SelfUpdater {
   }
 
   auto() {
+    // a new install asks first (first-setup.js)
+    if (this.kernel.dataDir && require("./first-setup").waits(this.kernel.dataDir, "updates")) return false;
     return this.kernel.settings.get("core", "autoUpdate") !== false;
   }
   betas() {
@@ -230,6 +232,9 @@ class SelfUpdater {
   hold(on) {
     const was = this.held;
     this.held = on;
+    // (the setup may have said yes to them meanwhile)
+    this.state.auto = this.auto();
+    if (was && !on && this.state.auto && this.state.phase === "off") this.set({ phase: "idle" });
     if (was && !on) this.schedule(3000);
     return this.view();
   }

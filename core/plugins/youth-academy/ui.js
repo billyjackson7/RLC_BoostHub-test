@@ -26,6 +26,10 @@ module.exports = function activate(ctx) {
   let focus = "balanced";
   /** the filters of the next search: "" = anything */
   const only = { region: "", nation: "", style: "" };
+  /** how long the next search takes: 0 = until the intake day, else months */
+  let trip = 0;
+  /** reports of one scout only ("" = all) */
+  let byScout = "";
   let confirm = null;
   let busy = false;
   /** scroll position of the prospect list per filter, kept over redraws */
@@ -180,7 +184,17 @@ module.exports = function activate(ctx) {
       root.append(buildCard(v));
       return;
     }
-    root.append(h("div", { class: "ya-stage" }, levelCard(v), prospects(v), h("div", { class: "ya-side" }, searchCard(v), loanCard(v))));
+    if (v.owed) root.append(owedBanner(v));
+    root.append(h("div", { class: "ya-stage" }, h("div", { class: "ya-side" }, levelCard(v), specCard(v)), prospects(v), h("div", { class: "ya-side" }, searchCard(v), loanCard(v))), levelsCard(v));
+  }
+  /** what is owed, what happens and the way out */
+  function owedBanner(v) {
+    return kit.banner(
+      v.stopped
+        ? t("Die Akademie steht still: {money} sind offen. Niemand trainiert, bis bezahlt ist.", "The academy stands still: {money} are owed. Nobody trains until it is paid.", { money: money(v.owed) })
+        : t("Offene Rechnung: {money}. Nach {max} Wochen ohne Zahlung steht die Akademie still, jetzt sind es {n}.", "Open bill: {money}. After {max} weeks without a payment the academy stands still, now it is {n}.", { money: money(v.owed), max: v.billStop, n: v.missed }) + (v.paysBills ? " " + t("Dein Finanzdirektor bezahlt, sobald genug Geld da ist.", "Your financial director pays as soon as there is enough money.") : ""),
+      { icon: "coin", actions: [kit.button(t("Bezahlen", "Pay"), { small: true, key: "ya/pay", disabled: busy || v.budget < v.owed, onClick: () => run("payOwed", {}, () => t("Bezahlt", "Paid")) })] }
+    );
   }
 
   // ------------------------------------------------------------------ cards
@@ -198,8 +212,8 @@ module.exports = function activate(ctx) {
         "p",
         { class: "ya-text" },
         t(
-          "An {n} Sichtungstagen pro Saison bringen deine Scouts 15- und 16-Jährige aus deiner Region. Die besten nimmst du in die Akademie auf, wo sie jede Woche besser werden. Wenn sie so weit sind, bekommen sie einen Profivertrag. Mit einem Leihmanager sammeln Absolventen Spielpraxis bei anderen Clubs und entwickeln sich dort schneller. Plätze kaufst du so viele dazu, wie dein Budget hergibt.",
-          "On {n} intake days a season your scouts bring 15 and 16 year olds from your region. You take the best into the academy, where they improve every week. When they are ready, they get a pro contract. With a loan manager, graduates get game time at other clubs and grow faster there. Buy as many places as your budget allows.",
+          "An {n} Sichtungstagen pro Saison bringen deine Scouts 15- und 16-Jährige, und für seltene Talente schickst du sie monatelang in jedes Land der Welt. Die besten nimmst du in die Akademie auf, wo sie jede Woche besser werden. Wenn sie so weit sind, bekommen sie einen Profivertrag. Mit einem Leihmanager sammeln Absolventen Spielpraxis bei anderen Clubs und entwickeln sich dort schneller. Plätze kaufst du so viele dazu, wie dein Budget hergibt.",
+          "On {n} intake days a season your scouts bring 15 and 16 year olds, and for rare talents you send them to any country in the world for months. You take the best into the academy, where they improve every week. When they are ready, they get a pro contract. With a loan manager, graduates get game time at other clubs and grow faster there. Buy as many places as your budget allows.",
           { n: v.intakeCount }
         )
       ),
@@ -280,6 +294,86 @@ module.exports = function activate(ctx) {
     return c;
   }
 
+  /** from level 5 the academy is good at one thing */
+  function specCard(v) {
+    const s = v.spec;
+    const now = s.now && s.list.find((x) => x.own);
+    const c = card("target", t("Spezialisierung", "Specialisation"), now ? t("Rang {n}", "Rank {n}", { n: s.now.rank === 2 ? "II" : "I" }) : null);
+    if (v.level < s.from) {
+      c.append(h("p", { class: "ya-line" }, t("Ab Stufe {n} wird die Akademie in einer Sache besonders gut: Training, Fortschritt, zweite Chancen, Probetage oder Talentsuche.", "From level {n} the academy becomes especially good at one thing: training, progress, second chances, trial days or talent search.", { n: s.from })));
+      return c;
+    }
+    const act = h("div", { class: "ya-act" });
+    if (now) {
+      c.append(h("p", { class: "ya-text" }, h("b", null, ctx.t(now.name)), h("br"), ctx.t(now.ranks[s.now.rank - 1].text, now.ranks[s.now.rank - 1].vars)));
+      if (s.trials) {
+        const held = (k) => s.trials.held.includes(k);
+        act.append(kit.button(held("home") ? t("Probetag gemacht", "Trial day held") : t("Probetag · gratis", "Trial day · free"), { small: true, key: "ya/trial/home", disabled: busy || held("home") || v.stopped, onClick: () => run("trial", { kind: "home", style: only.style }, (r) => t("{n} Talente im Bericht", "{n} prospects in the report", { n: r.found }), () => (filter = "report")) }));
+        if (s.trials.abroad)
+          act.append(kit.button(held("abroad") ? t("Im Ausland gemacht", "Abroad: held") : t("Im Ausland · {money}", "Abroad · {money}", { money: money(s.trials.fee) }), { small: true, key: "ya/trial/abroad", disabled: busy || held("abroad") || v.stopped || v.budget < s.trials.fee, onClick: () => trialAbroad(v) }));
+      }
+      if (s.now.rank < 2 && v.level >= s.two)
+        act.append(kit.button(t("Rang II · {money}", "Rank II · {money}", { money: money(now.more) }), { small: true, key: "ya/spec/more", disabled: busy || v.stopped || v.budget < now.more, onClick: () => run("specialiseMore", {}, () => t("Rang II erreicht", "Rank II reached")) }));
+      if (s.now.rank < 2) c.append(h("p", { class: "ya-hint" }, t("Rang II ab Stufe {n}: {what}.", "Rank II from level {n}: {what}.", { n: s.two, what: ctx.t(now.ranks[1].text, now.ranks[1].vars) })));
+    } else c.append(h("p", { class: "ya-line" }, t("Deine Akademie kann in einer Sache besonders gut werden.", "Your academy can become especially good at one thing.")));
+    act.append(
+      kit.button(now ? t("Wechseln", "Change") : t("Wählen", "Choose"), {
+        small: true,
+        kind: now ? "ghost" : "",
+        key: "ya/spec",
+        disabled: busy || v.stopped || (now && s.changed),
+        onClick: async () => {
+          const id = await ctx.ui.choice({
+            title: now ? t("Andere Spezialisierung", "Another specialisation") : t("Spezialisierung wählen", "Choose a specialisation"),
+            text: now ? t("Kostet {money}, geht einmal pro Saison und beginnt wieder bei Rang I.", "Costs {money}, works once a season and begins at rank I again.", { money: money(s.list[0].price) }) : t("Wechseln kannst du später, das kostet aber viel.", "You can change it later, but that costs a lot."),
+            options: [...s.list.filter((x) => !x.own).map((x) => ({ label: x.name, tag: money(x.price), hint: ctx.t(x.ranks[0].text, x.ranks[0].vars), value: x.id })), { label: t("Abbrechen", "Cancel"), value: null }],
+          });
+          const x = id && s.list.find((y) => y.id === id);
+          if (x) run("specialise", { id }, () => t("Spezialisierung: {name}", "Specialisation: {name}", { name: ctx.t(x.name) }));
+        },
+      })
+    );
+    c.append(act);
+    return c;
+  }
+  async function trialAbroad(v) {
+    const region = await ctx.ui.choice({
+      title: t("Probetag im Ausland", "Trial day abroad"),
+      text: t("Kostet {money}. Welche Region?", "Costs {money}. Which region?", { money: money(v.spec.trials.fee) }),
+      options: [...v.long.regions.filter((r) => r.id !== v.filters.home).map((r) => ({ label: word("regionName", r.id), value: r.id })), { label: t("Abbrechen", "Cancel"), value: null }],
+    });
+    if (region) run("trial", { kind: "abroad", region, style: only.style }, (r) => t("{n} Talente im Bericht", "{n} prospects in the report", { n: r.found }), () => (filter = "report"));
+  }
+
+  /** all levels at a glance, with what the specialisation adds to each */
+  function levelsCard(v) {
+    const now = v.spec.now;
+    const x = now && now.id === "training" ? { chance: [0.05, 0.1][now.rank - 1] } : now && now.id === "lab" ? { gain: [0.1, 0.15][now.rank - 1] } : now && now.id === "second" ? { retry: [0.25, 0.5][now.rank - 1] } : {};
+    const plus = (s) => h("em", null, " +" + s);
+    const c = card("chart", t("Alle Stufen", "All levels"), null);
+    c.append(
+      h(
+        "table",
+        { class: "ya-table" },
+        h("tr", null, [t("Stufe", "Level"), t("Plätze", "Places"), t("Chance pro Woche", "Weekly chance"), t("Fortschritt", "Gain"), x.retry ? t("Zweiter Versuch", "Second try") : null, t("Potenzial bis", "Potential up to"), t("Unterhalt", "Upkeep")].filter(Boolean).map((s) => h("th", null, s))),
+        v.levels.map((l) =>
+          h(
+            "tr",
+            { class: l.level === v.level ? "on" : null },
+            h("td", null, String(l.level)),
+            h("td", null, String(l.places), v.extraPlaces ? plus(String(v.extraPlaces)) : null),
+            h("td", null, pct(l.chance), x.chance ? plus(pct(x.chance)) : null),
+            h("td", null, "+" + l.gain.toFixed(2), x.gain ? plus(x.gain.toFixed(2)) : null),
+            x.retry ? h("td", null, h("em", null, pct(x.retry))) : null,
+            h("td", null, String(l.cap)),
+            h("td", null, money(l.upkeep))
+          )
+        )
+      )
+    );
+    return c;
+  }
+
   /** the game's own words for a region and a playstyle */
   const word = (name, id) => {
     try {
@@ -289,7 +383,11 @@ module.exports = function activate(ctx) {
       return id;
     }
   };
+  const tripOf = (v) => v.long.months.find((m) => m.months === trip) || null;
+  const abroadNow = (v) => !!only.region && only.region !== v.filters.home;
   function feeNow(v) {
+    const m = tripOf(v);
+    if (m) return abroadNow(v) ? m.abroad : m.home;
     const f = v.filters;
     if (!f) return v.searchFee;
     const x = 1 + (only.region && only.region !== f.home ? f.extra.abroad : 0) + (only.nation ? f.extra.nation : 0) + (only.style ? f.extra.style : 0);
@@ -298,18 +396,37 @@ module.exports = function activate(ctx) {
   /** region, country and playstyle a search looks for */
   function filterRow(v, again) {
     const f = v.filters;
-    const at = f.regions.find((r) => r.id === (only.region || f.home)) || f.regions[0];
+    // away for months he goes to any country in the world; for the intake day to the countries players come from
+    const regions = trip ? v.long.regions : f.regions;
+    const at = regions.find((r) => r.id === (only.region || f.home)) || regions[0];
+    const extra = (x) => (trip ? "" : " (+" + Math.round(x * 100) + " %)");
     const pick = (key, label, items, set) =>
       h("label", { class: "ya-filter" }, h("span", null, label), h("select", { "data-focus-key": "ya/only/" + key, onchange: (e) => (set(e.target.value), again()) }, items.map(([id, name]) => h("option", { value: id, selected: only[key] === id ? true : null }, name))));
     return h("div", { class: "ya-filters" },
-      pick("region", t("Region", "Region"), f.regions.map((r) => [r.id === f.home ? "" : r.id, word("regionName", r.id) + (r.id === f.home ? "" : " (+" + Math.round(f.extra.abroad * 100) + " %)")]), (x) => ((only.region = x), (only.nation = ""))),
+      pick("region", t("Region", "Region"), f.regions.map((r) => [r.id === f.home ? "" : r.id, word("regionName", r.id) + (r.id === f.home ? "" : extra(f.extra.abroad))]), (x) => ((only.region = x), (only.nation = ""))),
       pick("nation", t("Land", "Country"), [["", t("Alle", "All")], ...at.nations.map((n) => [n, word("nationText", n)])], (x) => (only.nation = x)),
       pick("style", t("Spielstil", "Playstyle"), [["", t("Alle", "All")], ...f.styles.map((x) => [x, word("playstyleName", x)])], (x) => (only.style = x)));
   }
 
   function searchCard(v) {
-    const open = !!(v.plan && v.plan.open);
-    const c = card("target", t("Talentsuche", "Talent search"), t("{money} pro Suche", "{money} a search", { money: money(feeNow(v)) }));
+    const m = tripOf(v);
+    const open = !v.stopped && (!!m || !!(v.plan && v.plan.open));
+    const fee = feeNow(v);
+    const c = card("target", t("Talentsuche", "Talent search"), fee ? t("{money} pro Suche", "{money} a search", { money: money(fee) }) : t("Gratis", "Free"));
+    const again = () => c.replaceWith(searchCard(v));
+    c.append(
+      kit.pills({
+        key: "ya/trip",
+        className: "ya-pills ya-trip",
+        value: String(trip),
+        items: [{ id: "0", title: t("Sichtungstag", "Intake day") }, ...v.long.months.map((x) => ({ id: String(x.months), title: t("{n} Mon.", "{n} mo.", { n: x.takes }) }))],
+        onSelect: (id) => {
+          trip = Number(id);
+          only.nation = "";
+          ctx.dom.keepFocus(c.parentNode, again);
+        },
+      })
+    );
     const pills = kit.pills({
       key: "ya/focus",
       className: "ya-pills",
@@ -324,34 +441,42 @@ module.exports = function activate(ctx) {
         }
       },
     });
-    c.append(pills);
-    if (v.filters) c.append(filterRow(v, () => c.replaceWith(searchCard(v))));
+    if (!m) c.append(pills);
+    if (v.filters) c.append(filterRow(v, again));
     if (!v.scouts.length) c.append(h("p", { class: "ya-line" }, t("Du hast keine Scouts. Stelle unter Team › Staff welche ein.", "You have no scouts. Hire some under Team › Staff.")));
     else
       c.append(
         h(
           "div",
-          { class: "ya-rows" },
+          { class: "ya-rows ya-who" },
           v.scouts.map((s) =>
             h(
               "div",
               { class: "ya-row" },
               h("span", { class: "ya-tier num" }, ["I", "II", "III"][s.tier - 1]),
-              h("div", { class: "ya-row-text" }, h("b", null, s.name), h("span", { class: s.search ? "ya-busy" : null }, scoutState(s))),
+              h("div", { class: "ya-row-text" }, h("b", null, s.name), h("span", { class: s.search ? "ya-busy" : null }, scoutState(s, m)), m && !s.search && !s.busy ? h("span", null, oddsText(v, s)) : null),
               s.search
                 ? kit.button(t("Abbrechen", "Cancel"), { small: true, kind: "ghost", key: "ya/cancel/" + s.search.id, disabled: busy, onClick: () => run("cancelSearch", { id: s.search.id }, () => t("Suche abgebrochen", "Search cancelled")) })
                 : kit.button(t("Suchen", "Search"), {
                     small: true,
                     key: "ya/search/" + s.id,
                     disabled: busy || !!s.busy || !open,
-                    onClick: () => run("search", { scoutId: s.id, focus, ...only }, (r) => t("{name} sucht bis zur Sichtung am {date}", "{name} searches until the intake on {date}", { name: s.name, date: fmtDate(r.search.endDate) })),
+                    onClick: () => m ? run("search", { scoutId: s.id, months: trip, ...only }, (r) => t("{name} ist bis am {date} unterwegs", "{name} is away until {date}", { name: s.name, date: fmtDate(r.search.endDate) })) : run("search", { scoutId: s.id, focus, ...only }, (r) => t("{name} sucht bis zur Sichtung am {date}", "{name} searches until the intake on {date}", { name: s.name, date: fmtDate(r.search.endDate) })),
                   })
             )
           )
         )
       );
-    c.append(h("p", { class: "ya-hint" }, intakeText(v)));
+    c.append(h("p", { class: "ya-hint" }, m ? t("Bringt {a} bis {b} Talente von 15 Jahren. Unter 80 ist normales Potenzial, 80 bis 89 vielversprechend, ab 90 aussergewöhnlich. Je länger er weg ist, desto mehr findet er; im Ausland gibt es öfter Aussergewöhnliche.", "Brings {a} to {b} prospects aged 15. Below 80 is a normal potential, 80 to 89 promising, from 90 exceptional. The longer he is away, the more he finds; abroad there are more exceptional ones.", { a: m.count[0], b: m.count[1] }) : intakeText(v)));
     return c;
+  }
+  /** what a long search of this scout brings: normal, promising, exceptional */
+  function oddsText(v, s) {
+    const o = v.long.odds[s.id];
+    const own = s.region === (only.region || v.filters.home);
+    const x = o && o[(abroadNow(v) ? "abroad" : "home") + (own ? "Own" : "")];
+    if (!x) return "";
+    return t("Potenzial 80+: {a} · 90+: {b}", "Potential 80+: {a} · 90+: {b}", { a: pct(x.promising + x.prodigy), b: pct(x.prodigy) }) + (own ? " · " + t("kennt die Region", "knows the region") : "");
   }
   /** the season's intake days and what the scouts can do now */
   function intakeText(v) {
@@ -363,10 +488,12 @@ module.exports = function activate(ctx) {
     if (p.open) return head + " " + t("Scouts können jetzt für die Sichtung am {date} los (noch {n} Tage).", "Scouts can go now for the intake on {date} ({n} days left).", { date: fmtDate(p.intake), n: p.days }) + tail;
     return head + " " + t("Nächste Sichtung am {date}: Scouts können ab dem {from} los.", "Next intake on {date}: scouts can go from {from}.", { date: fmtDate(p.intake), from: fmtDate(p.opens) }) + tail;
   }
-  function scoutState(s) {
+  function scoutState(s, long) {
+    if (s.search && s.search.months) return t("Unterwegs bis {date}: {where}", "Away until {date}: {where}", { date: fmtDate(s.search.endDate), where: s.search.nation ? word("nationText", s.search.nation) : word("regionName", s.search.region) });
     if (s.search) return t("Talentsuche bis zur Sichtung am {date}", "Talent search until the intake on {date}", { date: fmtDate(s.search.endDate) });
     if (s.busy === "job") return s.watching ? t("Beobachtet {name}", "Watching {name}", { name: s.watching }) : t("Unterwegs", "Away");
     if (s.busy) return t("Beschäftigt", "Busy");
+    if (long) return (s.values || []).map((x) => `${ctx.t(x.name)} ${x.value}`).join(" · ");
     return t("Frei · schätzt auf ±{n}", "Free · estimates within ±{n}", { n: s.academy });
   }
 
@@ -430,10 +557,14 @@ module.exports = function activate(ctx) {
       detail.append(...detailOf(v, groups, key));
       detail.scrollTop = 0;
     };
+    const finders = [...new Set(groups.report.map((p) => p.scoutName).filter(Boolean))];
+    if (!finders.includes(byScout)) byScout = "";
     const fill = () => {
       listEl.textContent = "";
       items.length = 0;
-      const list = groups[filter];
+      const list = filter === "report" && byScout ? groups.report.filter((p) => p.scoutName === byScout) : groups[filter];
+      if (filter === "report" && finders.length > 1)
+        listEl.append(h("label", { class: "ya-filter" }, h("span", null, t("Gefunden von", "Found by")), h("select", { "data-focus-key": "ya/by", onchange: (e) => ((byScout = e.target.value), fill()) }, [["", t("Alle", "All")], ...finders.map((n) => [n, n])].map(([id, name]) => h("option", { value: id, selected: id === byScout ? true : null }, name)))));
       if (!list.length) {
         listEl.append(h("p", { class: "ya-line ya-empty" }, emptyText()));
         detail.textContent = "";
@@ -529,9 +660,13 @@ module.exports = function activate(ctx) {
       row(t("Erwartet", "Expected"), t("im Schnitt +{m} pro Monat · +{s} in einem halben Jahr", "about +{m} a month · +{s} in half a year", { m: (p.expectedWeek * 4).toFixed(2), s: (p.expectedWeek * 26).toFixed(1) }));
     }
     if (p.status === "academy") {
-      if (p.wage != null) row(t("Lohn als Profi", "Wage as a pro"), money(p.wage));
+      if (p.wage != null) row(t("Lohn als Profi", "Wage as a pro"), p.subWage != null ? t("{money} · als Ersatz {sub}", "{money} · as a substitute {sub}", { money: money(p.wage), sub: money(p.subWage) }) : money(p.wage));
     } else if (v.upkeep) row(t("Kosten in der Akademie", "Cost in the academy"), t("{money} pro Woche", "{money} a week", { money: money(v.upkeep.perProspect) }));
     const out = [detailHead(p.name, p.status === "report" ? t("Scout-Bericht", "Scout report") : t("In der Akademie", "In the academy")), kit.kv(rows)];
+    if (p.status === "academy" && (p.log || []).length) {
+      const last = p.log.slice(-6).reverse();
+      out.push(h("div", { class: "ya-sec" }, t("Die letzten Monate", "The last months")), h("table", { class: "ya-table" }, last.map((m) => h("tr", null, h("td", null, fmtMonth(m.month)), h("td", null, `${m.from.toFixed(2)} → ${m.to.toFixed(2)}`), h("td", null, h("em", null, "+" + Math.max(0, m.to - m.from).toFixed(2))), h("td", null, m.hits === 1 ? t("1 gute Woche", "1 good week") : t("{n} gute Wochen", "{n} good weeks", { n: m.hits }))))));
+    }
     const act = h("div", { class: "ya-act" });
     // the one gold button of the page: the step for the prospect on screen (take in, or a pro contract)
     if (p.status === "report") {
@@ -552,7 +687,32 @@ module.exports = function activate(ctx) {
           kind: full ? "" : "gold",
           key: "ya/sign/" + p.id,
           disabled: busy || full,
-          onClick: () => run("sign", { id: p.id }, (r) => t("{name} hat einen Profivertrag", "{name} signed a pro contract", { name: r.name }), moveOn(groups.academy, key, "ya/sign")),
+          onClick: async () => {
+            const role = p.subWage == null ? "starter" : await ctx.ui.choice({
+              title: t("Profivertrag für {name}", "Pro contract for {name}", { name: p.name }),
+              text: t("Drei Saisons. Als was kommt er in den Kader?", "Three seasons. What does he join the squad as?"),
+              options: [{ label: t("Stammspieler", "Starter"), tag: t("{money} pro Woche", "{money} a week", { money: money(p.wage) }), value: "starter" }, { label: t("Ersatz", "Substitute"), tag: t("{money} pro Woche", "{money} a week", { money: money(p.subWage) }), value: "sub" }, { label: t("Abbrechen", "Cancel"), value: null }],
+            });
+            if (role) run("sign", { id: p.id, role }, (r) => t("{name} hat einen Profivertrag", "{name} signed a pro contract", { name: r.name }), moveOn(groups.academy, key, "ya/sign"));
+          },
+        }),
+        kit.button(t("Umbenennen", "Rename"), {
+          kind: "ghost",
+          key: "ya/rename/" + p.id,
+          disabled: busy,
+          onClick: () => {
+            const input = h("input", { class: "ya-name", type: "text", maxlength: 24, value: p.name, "aria-label": t("Name", "Name") });
+            let ok = false;
+            const o = ctx.ui.overlay({
+              title: t("Wie soll er heissen?", "What should he be called?"),
+              text: t("Der Name bleibt auch als Profi.", "The name stays when he turns pro."),
+              render: (el) => el.append(input),
+              buttons: [{ label: t("Übernehmen", "Apply"), kind: "primary", onClick: () => void (ok = true) }, { label: t("Abbrechen", "Cancel") }],
+              onClose: () => ok && input.value.trim() && input.value.trim() !== p.name && run("rename", { id: p.id, name: input.value }, (r) => t("Heisst jetzt {name}", "Is called {name} now", { name: r.name })),
+            });
+            input.addEventListener("keydown", (e) => e.key === "Enter" && ((ok = true), o.close()));
+            setTimeout(() => (input.focus(), input.select()), 60);
+          },
         }),
         kit.button(t("Entlassen", "Release"), {
           kind: "ghost",
@@ -683,6 +843,12 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ helpers
 
   const pct = (x) => Math.round((x || 0) * 100) + " %";
+  function fmtMonth(ym) {
+    const m = /^(\d{4})-(\d{2})/.exec(ym || "");
+    if (!m) return ym || "–";
+    const lang = typeof RLC !== "undefined" && RLC.i18n ? RLC.i18n.language : "en";
+    return new Intl.DateTimeFormat(lang, { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(+m[1], +m[2] - 1, 1)));
+  }
   const fmtRating = (r) => (r == null ? "–" : Number(r).toFixed(2));
   function money(v) {
     return ctx.ui.money(v || 0);
@@ -707,6 +873,13 @@ const CSS = `
 .ya-meta b { color: var(--rlc-text); font-family: var(--rlc-font-num); font-weight: 700; }
 .ya-meta b.ya-bad { color: var(--rlc-bad); }
 
+.ya-root > .rlc-banner { margin-bottom: 18px; } .ya-stage + .ya-card { margin-top: 22px; }
+.ya-table { width: 100%; border-collapse: collapse; font-size: 14px; font-family: var(--rlc-font-num); }
+.ya-table th { padding: 6px 10px; text-align: left; color: var(--rlc-text-faint); font: 600 12.5px var(--rlc-font, inherit); }
+.ya-table td { padding: 7px 10px; border-top: 1px solid var(--rlc-line); color: var(--rlc-text-dim); }
+.ya-table tr.on td { color: var(--rlc-text); font-weight: 700; background: rgba(229,180,83,.08); } .ya-table em { color: var(--rlc-good, #6fd08c); font-style: normal; }
+.ya-name { width: 100%; padding: 2px 8px; border-radius: 9px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.07); color: var(--rlc-text); font: 800 24px inherit; font-size: 24px; font-weight: 800; }
+.ya-trip .rlc-pill { padding: 0 11px; } .ya-trip.rlc-pills { flex-wrap: nowrap; } .ya-rows.ya-who { max-height: 270px; }
 .ya-stage { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(320px, 410px); gap: 22px; align-items: start; }
 .ya-side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .ya-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 20px 26px 18px; border-radius: 22px;

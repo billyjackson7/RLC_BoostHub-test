@@ -17,11 +17,14 @@
  *   quarantine   { hub, own, rcon }: a DLL we (or BakkesMod) put in place is gone or empty now
  *   saves        { root, install: install.json or null, dir, count, broken: [{ id, why }] }
  *   plugins      [{ id, name, enabled, source, status }] or null; restartNeeded
+ *   first        a new install: the file of boot/first-setup.js, else null; copying: bots-copy.js status(); voices: the casters' voices
  *   updates      { auto, betas, dev } (BoostHub's own updates, core settings) or null
  *
  * A step: { id, title, what, state, headline, lines: [[label, value]], items: [{ label, state, text }],
  *           notes: [{ kind, text }], fix: { id, label, blocked } | null, actions: [{ id, label }],
  *           toggles: [{ key, label, text, value }] (core settings the player switches right here) }
+ * On a new install (facts.first: boot/first-setup.js) also choice: { key, value, rows: [{ label, value }], options: [{ id, label }] }
+ * and part 0..1 with the states "ask" (the player decides, nothing happened yet) and "work" (it is being copied or loaded).
  * state: "ok" (all good), "fix" (one click fixes it), "you" (needs the player), "info" (nothing to do), "off" (not
  * possible yet, an earlier step comes first). Texts are { de, en }.
  */
@@ -451,9 +454,133 @@ function offStep(s, text) {
   return s;
 }
 
+// ------------------------------------------------------------------ a new install: what the player decides (boot/first-setup.js)
+
+const mbText = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)} GB` : `${Math.max(1, Math.round(n))} MB`);
+const R = (label, value) => ({ label, value });
+const SIZE = L("Grösse", "Size"), WHERE = L("Kommt hierhin", "Goes here"), WITHOUT = L("Ohne das", "Without it"), OFF = L("Später ändern", "Change it later");
+const YES = L("Ja, installieren", "Yes, install it"), NO = L("Nein, weglassen", "No, leave it out");
+
+/** the parts of BoostHub a player can leave out as a whole; what is not listed is needed by the rest */
+const PARTS = [
+  { id: "online", label: L("Ranked und mit Freunden", "Ranked and with friends"), text: L("Rangliste, Turniere, gemeinsame Karriere", "Ranked ladder, tournaments, a career together"), plugins: ["ranked", "ranked-tournaments", "together", "coop", "rivals"] },
+  { id: "social", label: L("Social Media und Streams", "Social media and streams"), text: L("Y, Creator-Karriere, Livestream", "Y, creator career, livestream"), plugins: ["y-social", "creator-hub", "creator-career", "creator-path", "creator-challenges"] },
+  { id: "life", label: L("Leben neben dem Spiel", "Life besides the game"), text: L("Geld, Alltag, Form, Medien und Berater", "Money, daily life, form, media and agents"), plugins: ["lifestyle", "lifestyle-plus", "media-agents-drama", "live-meta-politics", "wellbeing"] },
+  { id: "sound", label: L("Ton", "Sound"), text: L("Menümusik, Tormusik, Kommentar, Publikum", "Menu music, goal music, casters, crowd"), plugins: ["menu-music", "goal-music", "commentator", "crowd", "squad-voice"] },
+  { id: "items", label: L("Decals und Drops", "Decals and drops"), text: L("Gratis-Decals, Inventar, Drops, Shop", "Free decals, inventory, drops, shop"), plugins: ["free-decals", "inventory", "drops", "boost-pass", "esports-shop", "goal-explosions", "season-rewards"] },
+];
+
+function stepPosters(f) {
+  const s = base("posters", L("Plakate in der Arena", "Posters in the arena"), L(
+    "Bei Majors und Opens hängen die Banner der Gastgeberstadt in der Arena. Das ist ein Teil von RL Career Hub: vor dem Match legt es dafür Dateien in den Ordner von Rocket League, danach nimmt es sie wieder weg.",
+    "At Majors and Opens the host city's banners hang in the arena. This is a part of RL Career Hub: before the match it puts files into Rocket League's folder for that, and takes them away afterwards."
+  ));
+  const at = String((f.rl && (f.rl.exe || f.rl.dir)) || "").replace(/[\\/]+Binaries[\\/].*$/i, "").replace(/[\\/]+[^\\/]*\.exe$/i, "");
+  s.dir = at ? `${at}\\TAGame\\CookedPCConsole\\mods\\rlcareer` : null;
+  return s;
+}
+function stepVoices(f) {
+  const s = base("voices", L("Stimmen der Kommentatoren", "The casters' voices"), L(
+    "Zwei Kommentatoren reden während deiner Spiele. Die Stimmen sind am Computer gemacht (freies Modell), kein echter Mensch. Sie werden erst jetzt aus dem Internet geladen, wenn du sie willst.",
+    "Two casters talk during your matches. The voices are made by a computer (a free model), no real person. They are only loaded from the internet now, if you want them."
+  ));
+  const v = f.voices;
+  if (v && v.installed) (s.state = "ok"), (s.headline = L("Installiert.", "Installed."));
+  else if (v && v.loading) (s.state = "work"), (s.part = v.part), (s.headline = L("Werden geladen …", "Loading …"));
+  else if (v && v.error) (s.state = "fix"), (s.headline = L("Das Laden hat nicht geklappt.", "Loading did not work."));
+  return s;
+}
+function stepDesktop() {
+  return base("desktop", L("Symbol auf dem Desktop", "Icon on the desktop"), L(
+    "Du hast jetzt zwei Symbole: «RLC BoostHub» und das alte «RL Career Hub». Viele klicken aus Versehen auf das alte und wundern sich, dass BoostHub fehlt. Wenn du willst, öffnen beide BoostHub.",
+    "You have two icons now: \"RLC BoostHub\" and the old \"RL Career Hub\". Many click the old one by mistake and wonder where BoostHub is. If you like, both open BoostHub."
+  ));
+}
+
+/** what one can choose at a step: rows that say what it means, and the answers. Nothing is chosen beforehand */
+function choiceOf(key, s, f) {
+  const j = f.first;
+  const bmDir = f.bm && f.bm.dir;
+  const opt = (id, label) => ({ id, label });
+  if (key === "saves") return { rows: [R(L("Gefunden", "Found"), L(`${j.saves} Spielstände von RL Career Hub`, `${j.saves} saves of RL Career Hub`)), R(SIZE, mbText(j.savesMb || 1)), R(L("Von hier", "From here"), j.from), R(WITHOUT, L("Du fängst leer an. Im normalen RL Career Hub bleibt alles, wie es ist.", "You start empty. In the plain RL Career Hub everything stays as it is.")), R(L("Wann", "When"), L("Beim Neustart am Ende der Einrichtung, als Kopie", "At the restart at the end of the setup, as a copy"))], options: [opt("yes", L("Ja, kopieren", "Yes, copy them")), opt("no", L("Nein, leer anfangen", "No, start empty"))] };
+  if (key === "bots") return { rows: [R(SIZE, L(`${mbText(j.bots.mb)}, ${j.bots.files} Dateien`, `${mbText(j.bots.mb)}, ${j.bots.files} files`)), R(L("Von hier", "From here"), L("Kopie aus deinem RL Career Hub, kein Download", "A copy from your RL Career Hub, no download")), R(WITHOUT, L("Keine 1v1- und 2v2-Spiele und kein Zuschauen. RL Career Hub fragt dich in der Karriere noch einmal.", "No 1v1 and 2v2 matches and no watching. RL Career Hub asks you once more in the career.")), R(L("Dauer", "Takes"), L("Je nach PC unter einer Minute bis ein paar Minuten. Du kannst solange weitermachen.", "From under a minute to a few minutes, by PC. You can go on meanwhile."))], options: [opt("yes", L("Ja, kopieren", "Yes, copy them")), opt("no", NO)] };
+  if (key === "bm") return { rows: [R(SIZE, L("2 kleine Dateien (Menü und Montage-Editor) und 2 Zeilen in der Plugin-Liste von BakkesMod", "2 small files (menu and montage editor) and 2 lines in BakkesMod's list of plugins")), R(WHERE, bmDir ? `${bmDir}\\plugins` : L("In den Ordner von BakkesMod, sobald es da ist", "Into BakkesMod's folder, once it is there")), R(WITHOUT, L("Das Menü läuft in einem eigenen Fenster statt in Rocket League. Kein Auto-Editor, keine Decals und keine Hinweise im Spiel.", "The menu runs in its own window instead of inside Rocket League. No car editor, no decals and no notices in the game.")), R(OFF, L("Einstellungen, Auto-Presets, Editor in Rocket League", "Settings, Auto-Presets, Editor in Rocket League"))], options: [opt("yes", YES), opt("no", NO)] };
+  if (key === "posters") return { rows: [R(SIZE, L("Etwa 10 MB pro Arena", "About 10 MB for each arena")), R(WHERE, s.dir || L("In den Ordner von Rocket League", "Into Rocket League's folder")), R(WITHOUT, L("Du siehst die normalen Banner. Sonst ändert sich nichts.", "You see the normal banners. Nothing else changes.")), R(OFF, L("Einstellungen, Rocket League offen lassen, Event-Plakate", "Settings, Keep Rocket League open, Event posters"))], options: [opt("yes", L("Ja, erlauben", "Yes, allow it")), opt("no", L("Nein, nichts in diesen Ordner", "No, nothing into that folder"))] };
+  if (key === "voices") return { rows: [R(SIZE, L(`${(f.voices && f.voices.mb) || 115} MB Download`, `${(f.voices && f.voices.mb) || 115} MB download`)), R(WHERE, L("In den Ordner von BoostHub", "Into BoostHub's folder")), R(WITHOUT, L("Der Kommentar kommt nur als Text.", "The casters only come as text.")), R(OFF, L("Einstellungen, Kommentar", "Settings, Commentary"))], options: [opt("yes", L("Ja, laden", "Yes, load them")), opt("no", NO)] };
+  if (key === "plugins") return { rows: [R(SIZE, L("Schon dabei, es wird nichts geladen", "Already here, nothing is loaded")), R(WITHOUT, L("Diese Seiten fehlen dann im Menü.", "Those pages are then missing in the menu.")), R(OFF, L("Einstellungen, Plugins", "Settings, Plugins"))], options: [opt("yes", L("Alles behalten", "Keep everything")), opt("no", L("Selber auswählen", "Choose myself"))] };
+  if (key === "desktop") return { rows: [R(L("Was sich ändert", "What changes"), L("Nur dieses eine Symbol. RL Career Hub selbst bleibt und steht weiter im Startmenü.", "Only this one icon. RL Career Hub itself stays, and is still in the Start menu.")), R(OFF, L("Einstellungen, Setup", "Settings, Setup"))], options: [opt("yes", L("Beide öffnen BoostHub", "Both open BoostHub")), opt("no", L("Altes Symbol so lassen", "Leave the old icon"))] };
+  if (key === "updates") return { rows: [R(WITHOUT, L("BoostHub fragt nie selbst im Internet nach. Du suchst neue Versionen von Hand unter Einstellungen.", "BoostHub never asks the internet by itself. You look for new versions by hand in the settings.")), R(OFF, L("Einstellungen, BoostHub", "Settings, BoostHub"))], options: [opt("yes", L("Automatisch", "Automatic")), opt("no", L("Nur wenn ich suche", "Only when I look"))] };
+  return null;
+}
+const SAID = {
+  saves: { no: L("Du fängst leer an.", "You start empty.") },
+  bots: { no: L("Nicht kopiert.", "Not copied.") },
+  bm: { no: L("Nicht installiert, wie du es wolltest.", "Not installed, as you wanted.") },
+  posters: { yes: L("Erlaubt.", "Allowed."), no: L("Es kommt nichts in den Ordner von Rocket League.", "Nothing goes into Rocket League's folder.") },
+  voices: { no: L("Nicht geladen.", "Not loaded.") },
+  plugins: { yes: L("Alles bleibt an.", "Everything stays on."), no: L("Selber ausgewählt.", "Chosen by yourself.") },
+  desktop: { yes: L("Beide Symbole öffnen BoostHub.", "Both icons open BoostHub."), no: L("Das alte Symbol bleibt, wie es war.", "The old icon stays as it was.") },
+  updates: {},
+};
+const STEP_OF = { saves: "saves", bots: "bots", bm: "own-bm", posters: "posters", voices: "voices", plugins: "plugins", desktop: "desktop", updates: "updates" };
+
+/** a step of a new install: asked (state "ask"), or what came of the answer */
+function decide(s, key, f) {
+  const j = f.first;
+  const a = j.answers[key];
+  s.choice = { key, value: a, ...choiceOf(key, s, f) };
+  if (key === "saves") s.what = L("BoostHub ist eine eigene Kopie von RL Career Hub mit eigenen Spielständen. Du hast schon Karrieren in RL Career Hub. Sollen sie auch hier sein?", "BoostHub is its own copy of RL Career Hub, with its own saves. You have careers in RL Career Hub already. Shall they be here too?");
+  if (key === "plugins") s.what = L("BoostHub besteht aus vielen Teilen. Im Moment sind alle an. Du kannst Teile ausschalten, die du nicht willst.", "BoostHub is made of many parts. Right now all of them are on. You can switch off parts you do not want.");
+  if (key === "updates") s.toggles = a === "yes" ? s.toggles.filter((t) => t.key === "updateBetas") : [];
+  if (a === null || a === "later") {
+    if (s.state === "ok" && key === "bots") return delete s.choice, s; // they came another way
+    s.state = "ask";
+    s.fix = null;
+    s.items = [];
+    s.notes = [];
+    s.lines = [];
+    s.headline = a === "later" ? L("Noch offen. Bis dahin passiert hier nichts.", "Still open. Until then nothing happens here.") : ["plugins", "desktop", "updates"].includes(key) ? L("Du entscheidest.", "You decide.") : L("Noch nichts installiert. Du entscheidest.", "Nothing installed yet. You decide.");
+    return s;
+  }
+  const words = SAID[key][a];
+  if (words) {
+    s.headline = words;
+    s.state = a === "yes" ? "ok" : "info";
+    if (a === "no") (s.fix = null), (s.notes = []), (s.items = []);
+  }
+  if (a === "yes" && key === "saves") {
+    const d = j.did.saves;
+    s.notes = [];
+    if (j.todo.saves) (s.lines = []), (s.state = d && d.error ? "you" : "ok"), (s.headline = d && d.error ? L(`Nicht kopiert: ${d.error}`, `Not copied: ${d.error}`) : L("Werden beim Neustart kopiert.", "Copied at the restart."));
+    else (s.state = "ok"), (s.choice = null);
+  }
+  if (a === "yes" && key === "bots") {
+    const w = f.copying;
+    if (w && w.working) (s.state = "work"), (s.part = w.part), (s.notes = []), (s.headline = L(`Werden kopiert: ${mbText(w.mb)} von ${mbText(w.totalMb || j.bots.mb)}`, `Copying: ${mbText(w.mb)} of ${mbText(w.totalMb || j.bots.mb)}`));
+    else if (s.state !== "ok") {
+      s.state = "fix";
+      s.notes = [];
+      s.headline = w && w.error === "space" ? L("Zu wenig Platz auf dem Laufwerk.", "Not enough space on the drive.") : L("Noch nicht fertig kopiert.", "Not copied completely yet.");
+      s.fix = { id: "bots", label: L("Weiter kopieren", "Go on copying"), blocked: null };
+    } else s.choice = null;
+  }
+  if (a === "yes" && key === "voices" && s.state === "fix") s.fix = { id: "voices", label: L("Nochmal laden", "Load again"), blocked: null };
+  if (key === "plugins" && a === "no") {
+    s.choice.rows = [];
+    const on = new Map((f.plugins || []).map((p) => [p.id, p.enabled]));
+    s.toggles = PARTS.filter((p) => p.plugins.some((id) => on.has(id))).map((p) => ({ key: "part:" + p.id, label: p.label, text: p.text, value: p.plugins.some((id) => on.get(id)) }));
+  }
+  return s;
+}
+
 /** every step, in order @param {any} facts */
 function steps(facts) {
   const f = facts || {};
+  if (f.first && f.first.answers) {
+    const list = [stepRl(f), stepBakkesMod(f), stepHubPart(f), stepSaves(f), stepBots(f), stepOwnPart(f), stepPosters(f), stepVoices(f), stepPlugins(f), stepDesktop(), stepUpdates(f), stepTrouble(f)];
+    for (const [key, id] of Object.entries(STEP_OF)) if (key in f.first.answers) decide(list.find((s) => s.id === id), key, f);
+    return list.filter((s) => s.choice || !["posters", "voices", "desktop"].includes(s.id));
+  }
   return [stepRl(f), stepBakkesMod(f), stepHubPart(f), stepOwnPart(f), stepBots(f), stepPlugins(f), stepUpdates(f), stepSaves(f), stepTrouble(f)];
 }
 
@@ -475,7 +602,7 @@ function summary(list, facts) {
       means: L("Deine Spiele lassen sich nur simulieren, nicht in Rocket League spielen. Alles andere geht.", "Your matches can only be simulated, not played in Rocket League. Everything else works."),
     });
   if (ok("own-bm")) works.push(L("Auto-Editor und Hinweise direkt in Rocket League", "Car editor and notices right in Rocket League"));
-  else if (by["own-bm"] && by["own-bm"].state !== "off")
+  else if (by["own-bm"] && by["own-bm"].state !== "off" && !(by["own-bm"].choice && by["own-bm"].choice.value !== "yes"))
     missing.push({ step: "own-bm", title: L("BoostHub in BakkesMod", "BoostHub in BakkesMod"), means: L("Kein Auto-Editor, keine Hinweise, kein Aufgeben und kein Anstoss-Halten in Rocket League. Alles andere geht.", "No car editor, no notices, no forfeit and no kickoff hold in Rocket League. Everything else works.") });
   if (ok("bots")) works.push(L("1v1, 2v2 und Zuschauen mit den Community-Bots", "1v1, 2v2 and watching with the community bots"));
   else if (by.bots && by.bots.state === "you") missing.push({ step: "bots", title: L("Bots", "Bots"), means: L("Keine 1v1- und 2v2-Spiele und kein Zuschauen.", "No 1v1 and 2v2 matches and no watching.") });
@@ -483,13 +610,16 @@ function summary(list, facts) {
   if (by.plugins && by.plugins.state === "fix")
     missing.push({ step: "plugins", title: L("Plugins aus", "Plugins off"), means: L("Diese Teile von BoostHub fehlen, bis du sie einschaltest: " + by.plugins.items.filter((x) => x.state === "warn").map((x) => x.label).join(", "), "These parts of BoostHub are missing until you turn them on: " + by.plugins.items.filter((x) => x.state === "warn").map((x) => x.label).join(", ")) });
   if (by.trouble && by.trouble.state === "you" && canPlay) missing.push({ step: "trouble", title: L("Wenn ein Spiel nicht startet", "When a match does not start"), means: L("Ein Grund, warum der Hub BakkesMod im Spiel nicht erreichen könnte; siehe dort.", "A reason why the hub might not reach BakkesMod in the match; see there.") });
-  return { ready: missing.length === 0, works, missing, restartNeeded: !!(facts && facts.restartNeeded) };
+  // a new install: every answer once more, in one place
+  const chose = list.filter((s) => s.choice !== undefined || (facts && facts.first && s.id === "saves" && facts.first.answers.saves)).map((s) => ({ step: s.id, title: s.title, state: s.state, text: s.headline }));
+  const open = list.filter((s) => s.state === "ask").length;
+  return { ready: missing.length === 0 && !open, works, missing, chose, open, restartNeeded: !!(facts && facts.restartNeeded) };
 }
 
 /** steps and summary in one object, what the window draws @param {any} facts */
 function view(facts) {
   const list = steps(facts);
-  return { steps: list, summary: summary(list, facts) };
+  return { steps: list, summary: summary(list, facts), ...(facts && facts.first ? { first: true, parts: PARTS.map((p) => ({ id: p.id, plugins: p.plugins })) } : {}) };
 }
 
-module.exports = { ORDER, LINKS, steps, summary, view };
+module.exports = { ORDER, LINKS, PARTS, STEP_OF, steps, summary, view };

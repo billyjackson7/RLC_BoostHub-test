@@ -12,9 +12,9 @@ module.exports = function pages(ctx) {
   const T = (de, en) => t(L(de, en));
   const refresh = () => ctx.ui.refresh();
   const more = (label, key, onClick) => h("button", { class: "rp-more", "data-focus-key": key, onclick: onClick }, X(label), ctx.icon("chevron", 14));
-  const pills = (tab, items) => {
+  const pills = (tab, items, then) => {
     const value = items.some((x) => x.id === road.pageView[tab]) ? road.pageView[tab] : items[0].id;
-    return { value, el: kit.pills({ key: `rp/${tab}/view`, value, items, onSelect: (id) => ((road.pageView[tab] = id), refresh()) }) };
+    return { value, el: kit.pills({ key: `rp/${tab}/view`, value, items, onSelect: (id) => ((road.pageView[tab] = id), then && then(), refresh()) }) };
   };
   // ------------------------------------------------------------------ a tryout: in the market and in the message thread
 
@@ -45,8 +45,6 @@ module.exports = function pages(ctx) {
   };
 
   const place = (n) => (n ? T(`Platz ${n}`, `Place ${n}`) : "–");
-  /** a cup of several days: it has begun and is not over yet */
-  const running = (e) => (road.daysTo(e.start) < 0 && road.daysTo(e.end || e.start) >= 0 ? `${fmtDay(e.start)}, ${T("läuft", "under way")}` : when(e.start));
   const when = (iso) => (iso ? `${fmtDay(iso)}, ${inDays(road.daysTo(iso))}` : "");
 
   // ------------------------------------------------------------------ Overview
@@ -87,7 +85,7 @@ module.exports = function pages(ctx) {
       kv(L("Deine RLCS-Punkte", "Your RLCS points"), fmtNum(r.points)),
       kv(L("Platz in der Region", "Place in the region"), place(r.place)),
       kv(L("Grenze", "Line"), r.line == null ? "–" : r.gap == null ? pts(r.line) : r.gap >= 0 ? T(`${pts(r.gap)} darüber`, `${pts(r.gap)} above`) : T(r.gap === -1 ? "1 Punkt fehlt" : `${pts(-r.gap)} fehlen`, `${pts(-r.gap)} short`)),
-      more(L("Zur Tabelle", "Open the table"), "rp/home/table", () => ((road.pageView.cups = "rlcs"), (cup.table = r.id), ctx.ui.select(road.TAB.cups)))
+      more(L("Zur Tabelle", "Open the table"), "rp/home/table", () => ((road.pageView.cups = "rlcs"), (cup.table = r.id), (cup.at = { kind: "table" }), ctx.ui.select(road.TAB.cups)))
     );
   }
 
@@ -141,43 +139,11 @@ module.exports = function pages(ctx) {
 
   // ------------------------------------------------------------------ Cups & RLCS
 
-  const cup = { open: null, table: null, season: null, region: "", mode: 0 };
-  road.showCup = (id, view) => {
-    road.pageView.cups = view || "cups";
-    if (id) cup.open = id;
-  };
+  /** the table that is open, and the page inside the page: { kind: "bracket" | "more" | "table", id, i }, null for the cups */
+  const cup = { table: null, season: null, region: "", at: null };
+  road.cupBack = () => (cup.at = null);
 
   const LOGO = (e, size) => h("span", { class: "rp-logo" }, tournamentLogoEl(e.logo, size));
-  const stateWord = (e, mine) => {
-    if (mine?.waits) return [T("Wartet", "Waiting"), ""];
-    if (mine) return mine.due ? [mine.ready || mine.live ? T("Heute spielen", "Play today") : T("Blockiert", "Blocked"), mine.ready || mine.live ? "gold" : "bad"] : [T("Angemeldet", "Entered"), "ok"];
-    const code = e.state?.code;
-    if (code === "refused") return [T("Nicht angemeldet", "Not entered"), "bad"];
-    if (code === "open" && !e.eligibility) return e.auto ? [T("Automatisch", "Automatic"), ""] : [T("Offen", "Open"), "gold"];
-    if (code === "done") return [T("Vorbei", "Over"), ""];
-    return [T("Gesperrt", "Locked"), ""];
-  };
-
-  function cupList(sc, b) {
-    const mine = new Map(b.mine.map((x) => [x.id, x]));
-    // what is over and was not yours is no longer a choice
-    const rows = sc.events.filter((e) => mine.has(e.id) || e.start >= road.view.date || sc.soloCups?.[e.id]).sort((x, y) => Number(mine.has(y.id) && mine.get(y.id).due) - Number(mine.has(x.id) && mine.get(x.id).due) || (x.start < y.start ? -1 : 1)).filter((e) => !cup.mode || e.mode === cup.mode);
-    if (!rows.some((e) => e.id === cup.open)) cup.open = (rows.find((e) => mine.has(e.id)) || rows.find((e) => e.state?.code === "open" && !e.eligibility) || rows[0])?.id || null;
-    return [
-      rows,
-      h(
-        "section",
-        { class: "rp-card grow" },
-        h("div", { class: "rp-card-h" }, h("h3", null, T("Termine", "Dates")), h("div", { class: "rp-card-r" }, kit.pills({ key: "rp/cups/mode", value: String(cup.mode), items: [["0", T("Alle", "All")], ["1", "1v1"], ["2", "2v2"], ["3", "3v3"]].map(([id, title]) => ({ id, title })), onSelect: (id) => ((cup.mode = Number(id)), refresh()) }))),
-        rows.length
-          ? scroller("cups", "", rows.map((e) => {
-              const [word, tone] = stateWord(e, mine.get(e.id));
-              return h("button", { class: ["rp-cup", e.id === cup.open && "on"], "data-focus-key": "rp/cup/" + e.id, "aria-pressed": String(e.id === cup.open), onclick: () => ((cup.open = e.id), refresh()) }, LOGO(e, 40), h("div", { class: "rp-cup-t" }, h("b", null, e.title), h("small", null, `${running(e)} · ${e.mode}v${e.mode} · ${X(e.official || e.kind ? "RLCS" : tierName(e.tier))}`)), h("span", { class: ["rp-state", tone] }, word));
-            }))
-          : empty(L("In diesem Modus ist kein Cup ausgeschrieben.", "No cup is announced in this mode."))
-      ),
-    ];
-  }
   const tierName = (x) => ({ G: L("Community-Turnier", "Community Tournament"), D: L("Stufe D", "D-Tier"), C: L("Stufe C", "C-Tier"), B: L("Stufe B", "B-Tier"), A: "RLCS", S: L("Stufe S", "S-Tier") })[x] || x;
 
   function cupDetail(e, sc, b) {
@@ -186,7 +152,7 @@ module.exports = function pages(ctx) {
     const v = sc.lifeVersion, plan = (type, label, o = {}) => offerButton({ action: "plan", payload: { type, id: e.id, version: v }, label, ...o }, `rp/cup/act/${type}`);
     const say = (text, tone = "") => h("p", { class: ["rp-say", tone] }, X(text));
     const parts = [
-      h("div", { class: "rp-cup-h" }, LOGO(e, 72), h("div", null, h("h2", null, e.title), h("span", null, [`${fmtDateShort(e.start)}`, `${e.mode}v${e.mode}`, `Best of ${m?.bestOf || e.bestOf}${!m && e.bestOfFinals > e.bestOf ? " / " + e.bestOfFinals : ""}`, e.filter && e.filter !== "Open" ? X(e.filter) : null].filter(Boolean).join(" · "))), tierTag(e.tier)),
+      h("div", { class: "rp-cup-h" }, LOGO(e, 72), h("div", null, h("h2", null, e.title), h("span", null, [`${fmtDateShort(e.from || e.start)}`, `${e.mode}v${e.mode}`, `Best of ${m?.bestOf || e.bestOf}${!m && e.bestOfFinals > e.bestOf ? " / " + e.bestOfFinals : ""}`, e.filter && e.filter !== "Open" ? X(e.filter) : null].filter(Boolean).join(" · "))), tierTag(e.tier)),
     ];
     if (m) {
       const myName = m.mySide?.name || sc.club || sc.teamName || sc.name;
@@ -253,7 +219,7 @@ module.exports = function pages(ctx) {
         );
       } else if (m.waits) parts.push(say(L("Du bist eine Runde weiter.", "You are through to the next round."), "ok"), say(m.why || ""), road.soloBusy(e.id) ? note(L("Das Match läuft gerade.", "That match is being played right now.")) : h("div", { class: "rp-acts" }, kit.button(road.goOnText, { key: "rp/cup/goon", onClick: () => road.goOn(e.id) })));
       else if (m.due) parts.push(say(m.why, "bad"), h("div", { class: "rp-acts" }, kit.button(L("Team ansehen", "Open the team"), { kind: "gold", key: "rp/cup/team", onClick: () => road.go({ tab: "team" }) })));
-      else parts.push(say(L(`Beginn ${when(e.start)}.`, `Starts ${when(e.start)}.`)), m.clash ? note(L(`Läuft an denselben Tagen wie ${m.clash}. Du kannst beide spielen, jede Serie kostet Energie.`, `Runs on the same days as ${m.clash}. You can play both, every series costs energy.`)) : null);
+      else parts.push(say(L(`Beginn ${when(e.from || e.start)}.`, `Starts ${when(e.from || e.start)}.`)), m.clash ? note(L(`Läuft an denselben Tagen wie ${m.clash}. Du kannst beide spielen, jede Serie kostet Energie.`, `Runs on the same days as ${m.clash}. You can play both, every series costs energy.`)) : null);
       if (!m.live) parts.push(h("div", { class: "rp-acts" },
         m.opponent && !m.prepared ? plan("prep", L("Gegner im Training nachstellen", "Rehearse against them"), { hint: L("Energie −12, drei Tage Vorteil", "Energy −12, three days of advantage"), off: b.today.free < 1 }) : null,
         m.opponent && !m.prepared && m.film ? plan("film", L("Alte Spiele ansehen", "Watch old games"), { hint: L("Kostet eine Zeit des Tages, drei Tage Vorteil", "Costs one slot of the day, three days of advantage"), off: b.today.free < 1 }) : null,
@@ -310,7 +276,7 @@ module.exports = function pages(ctx) {
       const code = e.state?.code, open = code === "open" && !e.eligibility;
       if (open) parts.push(road.duoVote("cup:" + e.id));
       parts.push(
-        open ? say(e.auto ? L("Euer Team wird von selbst angemeldet.", "Your team is entered by itself.") : L(`Die Anmeldung ist offen, Beginn ${when(e.start)}.`, `Entries are open, start ${when(e.start)}.`)) : say(code === "refused" ? e.state.why : e.eligibility || e.status, code === "refused" ? "bad" : ""),
+        open ? say(e.auto ? L("Euer Team wird von selbst angemeldet.", "Your team is entered by itself.") : L(`Die Anmeldung ist offen, Beginn ${when(e.from || e.start)}.`, `Entries are open, start ${when(e.from || e.start)}.`)) : say(code === "refused" ? e.state.why : e.eligibility || e.status, code === "refused" ? "bad" : ""),
         h("div", { class: "rp-acts" }, open && !e.auto ? h("button", { class: "rp-go", "data-focus-key": "rp/cup/enter", "data-focus-default": "", onclick: () => act("cup", { type: "register", eventId: e.id }, L(`Angemeldet: ${e.title}`, `Entered: ${e.title}`)) }, T("Anmelden", "Enter")) : null, e.mode > 1 && !open && !sc.club ? kit.button(L("Team ansehen", "Open the team"), { key: "rp/cup/team", onClick: () => road.go({ tab: "team" }) }) : null)
       );
     }
@@ -393,30 +359,49 @@ module.exports = function pages(ctx) {
     );
   }
 
-  function archive(b) {
-    return h(
-      "section",
-      { class: "rp-card grow" },
-      h("div", { class: "rp-card-h" }, h("h3", null, T("Gespielte Cups", "Played cups")), h("div", { class: "rp-card-r" }, h("small", null, T(`${b.runs.length} Cups, ${b.runs.filter((x) => x.won).length} gewonnen`, `${b.runs.length} cups, ${b.runs.filter((x) => x.won).length} won`)))),
-      b.runs.length
-        ? scroller("runs", "", b.runs.map((x) => h("button", { class: "rp-tr runs", "data-focus-key": "rp/run/" + x.id, onclick: () => road.run(x.id) }, h("span", { class: "num dim" }, fmtDateShort(x.date)), h("b", { class: "rp-cut" }, x.title), h("span", { class: "rp-cut dim" }, x.team || x.roster.join(", ")), h("b", { class: x.won ? "gold" : "" }, x.won ? T("Gewonnen", "Won") : x.place ? `Top ${x.place}` : X(x.stage)), h("span", { class: "num" }, x.points != null ? pts(x.points) : ""), h("span", { class: "num" }, x.money ? money(x.money) : ""))))
-        : empty(L("Du hast noch keinen Cup zu Ende gespielt.", "You have not finished a cup yet."), kit.button(L("Cups ansehen", "Look at the cups"), { small: true, key: "rp/runs/to", onClick: () => ((road.pageView.cups = "cups"), refresh()) }))
-    );
+  /**
+   * The picture of cups-ui.js at the size there is room for: as wide as the page, and as high as the window lets it. In a low
+   * window it stays readable and the page scrolls. The width it counts with is known before it is drawn (the bracket needs it).
+   */
+  const roomOf = (el, high) => {
+    const box = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null, w = (box && box.width) || 1400;
+    const tall = typeof window === "object" && window.innerHeight ? window.innerHeight : 1000, k = Math.max(0.74, Math.min(1.1, (tall - Math.max(0, (box && box.top) || 0) - 150) / high || 0.8));
+    return { k, wide: Math.max(1180, Math.round(w / k)) };
+  };
+  function fitted(node, high, room) {
+    const box = h("div", { class: "rcp-fit" }, node);
+    const k = Math.min(room.k, (room.k * room.wide) / 1180);
+    Object.assign(node.style, { width: room.wide + "px", transform: `scale(${k})` });
+    box.style.height = Math.ceil(high * k) + "px";
+    // the window changed its size: drawn anew, once it stands still
+    if (typeof ResizeObserver === "function") {
+      let was = 0, soon = 0;
+      new ResizeObserver(() => {
+        const w = box.clientWidth;
+        if (was && w && Math.abs(w - was) > 3) (clearTimeout(soon), (soon = setTimeout(() => box.isConnected && refresh(), 180)));
+        was = w || was;
+      }).observe(box);
+    }
+    return box;
   }
 
   function renderCups(el, api) {
-    const v = road.view, sc = v.scene, b = sc.board;
-    const p = pills("cups", [{ id: "cups", title: L("Cups", "Cups"), badge: b.mine.filter((x) => x.due).length || undefined }, { id: "rlcs", title: "RLCS" }, { id: "archive", title: L("Archiv", "Archive") }]);
+    const v = road.view, sc = v.scene, b = sc.board, C = road.cups, at = cup.at, e = at?.id ? C.find(at.id) : null;
+    if (at && at.kind !== "table" && !e) cup.at = null;
+    const p = pills("cups", [{ id: "cups", title: L("Cups", "Cups"), badge: b.mine.filter((x) => x.due).length || undefined }, { id: "rlcs", title: "RLCS" }, { id: "archive", title: L("Archiv", "Archive") }], () => (cup.at = null));
     const due = b.mine.find((x) => x.due);
     api.head({ sub: due ? T(`${due.title}: heute ist Spieltag.`, `${due.title}: today is match day.`) : b.mine[0] ? T(`Als Nächstes: ${b.mine[0].title}, ${inDays(b.mine[0].days)}.`, `Next up: ${b.mine[0].title}, ${inDays(b.mine[0].days)}.`) : T("Du bist gerade für nichts angemeldet.", "You are not entered in anything right now."), center: p.el });
-    let body;
-    if (p.value === "rlcs") body = rlcs(sc, b);
-    else if (p.value === "archive") body = archive(b);
+    const to = (x) => ((cup.at = x), refresh());
+    const room = roomOf(el, 720), o = { key: "rp/cup", wide: room.wide, high: 550, hub: true, run: (fn) => fn, bracket: (x, i) => to({ kind: "bracket", id: x.id, i }), more: (x) => to({ kind: "more", id: x.id }), open: (x) => road.run(x.id), ended: (x) => road.run(x.id), mark: (x) => x.focus?.() };
+    const back = kit.button(L("Zurück", "Back"), { small: true, icon: "back", className: "first", key: "rp/cup/back", onClick: () => to(null) });
+    const inside = cup.at && (cup.at.kind === "table" ? p.value === "rlcs" : true) ? cup.at : null;
+    if (inside?.kind === "table") el.append(h("div", { class: "rp-cups-bar" }, back), h("div", { class: "rp-page fill" }, rlcs(sc, b)));
+    else if (inside?.kind === "more") el.append(h("div", { class: "rp-cups-bar" }, back), h("div", { class: "rp-page fill" }, cupDetail(e, sc, b)));
+    else if (inside) el.append(h("div", { class: "rp-cups-bar" }, back, h("b", null, C.nameOf(e)), h("small", { class: "dim" }, C.bracketSub(e))), h("div", { class: "rp-page" }, fitted(C.bracket(e, inside.i, o), 700, room)));
     else {
-      const [rows, list] = cupList(sc, b);
-      body = h("div", { class: "rp-two cups" }, list, cupDetail(rows.find((e) => e.id === cup.open), sc, b));
+      const tools = p.value === "cups" ? [kit.pills({ key: "rp/cups/mode", value: String(C.S.mode), items: C.MODES, onSelect: (id) => ((C.S.mode = Number(id)), refresh()) }), C.only(o, refresh)] : p.value === "rlcs" && b.tables.length ? [kit.button(L("Punktetabelle", "Points table"), { small: true, icon: "chart", key: "rp/rlcs/open", onClick: () => to({ kind: "table" }) })] : null;
+      el.append(tools ? h("div", { class: "rp-cups-bar" }, tools) : "", h("div", { class: "rp-page" }, fitted(C.page(p.value, o), 720, room)));
     }
-    el.append(h("div", { class: "rp-page fill" }, body));
   }
 
   // ------------------------------------------------------------------ Team
@@ -599,6 +584,14 @@ module.exports = function pages(ctx) {
   // ------------------------------------------------------------------ Career
 
   const LEVELS = ["Unknown", "Local Grinder", "Grassroots Name", "Bubble Prospect", "RLCS Contender", "Tier-2 Threat", "Main Event Pro", "Global Elite"];
+  /** the estimate of all three scouts: from the lowest to the highest */
+  const spanOf = (list) => { const all = list.map((x) => x.ovr), lo = Math.min(...all), hi = Math.max(...all); return lo === hi ? String(lo) : `${lo}–${hi}`; };
+  /** why the scouts think so (film.js): what they saw in the last 25 matches */
+  function scoutNotes(sc) {
+    const list = sc.scoutNotes || [], f = sc.film || {};
+    if (!list.length && !f.n) return null;
+    return h("div", { class: "rp-list" }, h("h4", null, T("Was sie gesehen haben", "What they have seen")), f.n ? kv(t(L("Letzte {n} Matches", "Last {n} matches"), { n: f.n }), t(L("{w} gewonnen", "{w} won"), { w: f.won })) : null, list.map((x) => h("p", { class: ["rp-say", x.mood === "down" && "bad", x.mood === "up" && "ok"] }, t(x.text, x.vars))));
+  }
   function standingView(v, sc, b) {
     const now = sc.standing?.level || 1, peak = sc.standing?.peakLegacy || 1;
     const games = (sc.rankedGamesPlayed || 0) + (sc.six?.totalPlayed || 0) + (sc.cupGames || 0);
@@ -615,59 +608,21 @@ module.exports = function pages(ctx) {
           h("div", { class: "rp-ratings" }, [1, 2, 3].map((mode) => h("div", null, h("small", null, `${mode}v${mode}`), sc["mmr" + mode] ? h("img", { src: rankIconUrlForMmr(sc["mmr" + mode], mode), alt: "" }) : null, h("b", { class: "num" }, fmtNum(sc["mmr" + mode] || null)), h("span", null, sc["mmr" + mode] ? rankLabelOfMmr(sc["mmr" + mode], mode) : T("Ohne Rang", "Unranked"))))),
           kv(L("Form", "Form"), `${sc.standing?.form || 65} / 100`), kv(L("Bekanntheit", "Buzz"), `${Math.round(sc.standing?.buzz || 0)} / 100`), kv(L("Preisgeld bisher", "Prize money so far"), money(sc.cash)), kv("Liquipedia", sc.wikiUnlocked ? T("eigene Seite", "own page") : T("noch keine Seite", "no page yet"))
         ),
-        proCard(sc) || card(
+        proCard(sc) || (v.creatorOnly ? null : card(
           seen ? L("Dein Rating", "Your rating") : L("Was Scouts schätzen", "What scouts think"), seen ? null : T(`${Math.min(3, games)} von 3 Spielen gesehen`, `${Math.min(3, games)} of 3 games seen`),
           seen ? h("div", { class: "rp-ovr" }, h("b", { class: "num" }, String(sc.officialOvr || v.level || "–")), h("span", null, T("offiziell bewertet", "officially rated"))) : null,
+          !seen && (sc.scoutEvals || []).length ? h("div", { class: "rp-ovr" }, h("b", { class: "num" }, spanOf(sc.scoutEvals)), h("span", null, T("OVR, geschätzt", "OVR, estimated"))) : null,
+          !seen && sc.hypeWord ? note(sc.hypeWord) : null,
+          scoutNotes(sc),
           (sc.scoutEvals || []).length ? sc.scoutEvals.map((x) => h("div", { class: "rp-scout" }, h("div", null, h("b", null, x.club), h("small", null, `${X(x.focus)} · ${X(x.next)}`)), h("b", { class: "num" }, String(x.ovr)))) : seen ? null : [bar(Math.min(3, games) / 3), note(L("Spiel drei Matches in Ranked, 6Mans oder einem Cup. Danach geben die ersten Scouts eine Einschätzung ab.", "Play three matches in Ranked, 6Mans or a cup. Then the first scouts give an estimate."))]
-        ),
+        )),
         card(
-          L("Was du Vereinen zeigst", "What you show to clubs"), b.portfolio.length ? T("belegte Auftritte", "proven runs") : null,
+          v.creatorOnly ? L("Deine besten Cups", "Your best cups") : L("Was du Vereinen zeigst", "What you show to clubs"), b.portfolio.length ? T("belegte Auftritte", "proven runs") : null,
           b.portfolio.length
-            ? scroller("shows", "shows", b.portfolio.map((x) => h("div", { class: "rp-show" }, h("button", { class: "rp-name", "data-focus-key": "rp/show/" + x.id, onclick: () => road.run(String(x.id).split("/")[0]) }, x.title), h("small", null, `${fmtDay(x.date)} · ${x.place === 1 ? T("Gewonnen", "Won") : `Top ${x.place}`}${x.sent ? T(` · liegt bei Scouts bis ${fmtDay(x.sent)}`, ` · with scouts until ${fmtDay(x.sent)}`) : ""}`), h("div", { class: "rp-acts" }, x.sent ? null : offerButton({ ...x.send, label: L("An Scouts schicken", "Send to scouts") }, "rp/show/send/" + x.id), x.open ? h("small", { class: "dim" }, T("öffentlich", "public")) : offerButton({ ...x.publish, label: L("Veröffentlichen", "Publish") }, "rp/show/pub/" + x.id)))))
-            : note(L("Jeder Cup, den du zu Ende spielst, wird hier zu einem Nachweis für Vereine.", "Every cup you finish becomes proof for clubs here."))
+            ? scroller("shows", "shows", b.portfolio.map((x) => h("div", { class: "rp-show" }, h("button", { class: "rp-name", "data-focus-key": "rp/show/" + x.id, onclick: () => road.run(String(x.id).split("/")[0]) }, x.title), h("small", null, `${fmtDay(x.date)} · ${x.place === 1 ? T("Gewonnen", "Won") : `Top ${x.place}`}${x.sent ? T(` · liegt bei Scouts bis ${fmtDay(x.sent)}`, ` · with scouts until ${fmtDay(x.sent)}`) : ""}`), h("div", { class: "rp-acts" }, x.sent || v.creatorOnly ? null : offerButton({ ...x.send, label: L("An Scouts schicken", "Send to scouts") }, "rp/show/send/" + x.id), x.open ? h("small", { class: "dim" }, T("öffentlich", "public")) : offerButton({ ...x.publish, label: L("Veröffentlichen", "Publish") }, "rp/show/pub/" + x.id)))))
+            : note(v.creatorOnly ? L("Jeder Cup, den du zu Ende spielst, steht dann hier.", "Every cup you finish is shown here.") : L("Jeder Cup, den du zu Ende spielst, wird hier zu einem Nachweis für Vereine.", "Every cup you finish becomes proof for clubs here."))
         )
       )
-    );
-  }
-
-  function trialCard(v) {
-    if (v.invite) return card(T(`Einladung von ${v.invite.club}`, `Invitation from ${v.invite.club}`), T(`bis ${fmtDay(v.invite.expires)}, ${inDays(road.daysTo(v.invite.expires))}`, `until ${fmtDay(v.invite.expires)}, ${inDays(road.daysTo(v.invite.expires))}`), note(L("Vier Tests, zwei Siege reichen. Eine Absage kostet dich 30 Tage bei diesem Verein.", "Four tests, two wins are enough. Declining costs you 30 days with this club.")), v.invite.evalOvr ? kv(L("Ihre Einschätzung", "Their estimate"), String(v.invite.evalOvr)) : null, v.invite.along?.length ? note(L(`Eingeladen seid ihr zusammen: Einen Vertrag bekommt ihr beide oder keiner.`, `You are invited together: a contract is for both of you or for nobody.`)) : null, road.duoVote("deal:invite:" + v.invite.id), h("div", { class: "rp-acts" }, kit.button(L("Annehmen", "Accept"), { kind: "gold", key: "rp/invite/yes", onClick: () => act("accept") }), kit.button(L("Ablehnen", "Decline"), { small: true, key: "rp/invite/no", onClick: () => act("decline") })));
-    if (!v.trial) return null;
-    const x = v.trial, step = x.step || 0;
-    const STEPS = [L("Mit der ersten Mannschaft", "With the first team"), L("Mit der Rotation", "With the rotation"), L("Unter Druck", "Under pressure"), L("Mit der geplanten Aufstellung", "With the projected line-up")];
-    return card(
-      T(`Probetraining bei ${x.club}`, `Trial with ${x.club}`), T(`bis ${fmtDay(x.expires)}`, `until ${fmtDay(x.expires)}`),
-      STEPS.map((s, i) => kv(s, i < step ? T("gespielt", "played") : i === step ? T("als Nächstes", "next") : "–", i === step ? "gold" : "")),
-      kv(L("Siege", "Wins"), T(`${x.wins || 0} von 2 nötigen`, `${x.wins || 0} of 2 needed`)),
-      road.duoLine((road.scene().duo?.mates || []).filter((m) => m.inTeam && m.online).map((m) => m.name), "rp/trial/party"),
-      road.duoVote("deal:trial:" + x.id),
-      h("div", { class: "rp-acts" }, kit.button(L("In Rocket League spielen", "Play in Rocket League"), { kind: "gold", disabled: !x.canPlay, key: "rp/trial/rl", onClick: () => act("play", { how: "rl" }) }), kit.button(L("Test simulieren", "Simulate this test"), { small: true, key: "rp/trial/step", onClick: () => act("play", { how: "sim", step: true }) }), kit.button(L("Alle simulieren", "Simulate them all"), { small: true, key: "rp/trial/all", onClick: () => act("play", { how: "sim" }) }), kit.button(L("Abbrechen", "Walk away"), { kind: "danger", small: true, key: "rp/trial/no", onClick: async () => { if (await kit.confirm({ title: T("Probetraining abbrechen?", "Walk away from the trial?"), text: T(`${x.club} meldet sich danach 30 Tage nicht.`, `${x.club} will stay away for 30 days.`), yes: T("Abbrechen", "Walk away"), danger: true })) act("decline"); } }))
-    );
-  }
-
-  function offersView(v, b) {
-    const list = b.offers, trial = trialCard(v);
-    const ROWS = [["kind", L("Was es ist", "What it is")], ["evalOvr", L("Club-Einschätzung (OVR)", "Club OVR Evaluation")], ["sure", L("Sicher", "Guaranteed")], ["bonus", L("Bonus", "Bonus")], ["role", L("Rolle", "Role")], ["term", L("Laufzeit", "Term")], ["who", L("Wer mitkommt", "Who comes along")], ["duty", L("Bedingung", "Condition")], ["orgless", L("Cups ohne Organisation", "Cups without an organisation")]];
-    const cells = `190px repeat(${list.length}, minmax(180px, 1fr))`;
-    return h(
-      "div",
-      { class: "rp-col" },
-      trial,
-      list.length
-        ? h(
-            "section",
-            { class: "rp-card" },
-            h("div", { class: "rp-card-h" }, h("h3", null, T("Deine Angebote im Vergleich", "Your offers side by side"))),
-            v.offer ? road.duoVote("deal:offer:" + v.offer.id) : null,
-            h(
-              "div",
-              { class: "rp-offers" },
-              h("div", { class: "rp-offer-r head", style: { gridTemplateColumns: cells } }, h("span"), list.map((o) => h("div", null, h("b", null, X(o.name)), h("small", null, o.until ? T(`bis ${fmtDay(o.until)}, ${inDays(road.daysTo(o.until))}`, `until ${fmtDay(o.until)}, ${inDays(road.daysTo(o.until))}`) : T("ohne Frist", "no deadline"))))),
-              ROWS.map(([k, label]) => h("div", { class: "rp-offer-r", style: { gridTemplateColumns: cells } }, h("span", null, X(label)), list.map((o) => h("div", null, o[k] ? X(o[k]) : "–")))),
-              h("div", { class: "rp-offer-r foot", style: { gridTemplateColumns: cells } }, h("span"), list.map((o) => h("div", { class: "rp-acts" }, o.actions.map((a, i) => offerButton({ ...a, askTitle: L(`${X(o.name)}: unterschreiben?`, `${X(o.name)}: sign?`), askText: o.duty }, `rp/offer/${o.id}/${i}`)))))
-            )
-          )
-        : trial ? null : h("section", { class: "rp-card" }, empty(b.club ? L("Du stehst unter Vertrag. Neue Angebote kommen über den Verein.", "You are under contract. New offers come through the club.") : L("Gerade liegt kein Angebot vor. Vereine achten auf Ranked, 6Mans und vor allem auf Cups.", "There is no offer right now. Clubs watch Ranked, 6Mans and above all cups."), b.club ? null : kit.button(L("Cups ansehen", "Look at the cups"), { small: true, key: "rp/offers/cups", onClick: () => road.go({ tab: "cups" }) })))
     );
   }
 
@@ -694,16 +649,45 @@ module.exports = function pages(ctx) {
     );
   }
 
+  /** the picture in front of an entry of the timeline, by what it is about; also for the menu in Rocket League */
+  const LOG_ICON = { rumor: "chat", cup: "trophy", trial: "target", contract: "briefcase", team: "users", form: "pulse" };
+  const logIcon = (x, px) => ctx.icon(LOG_ICON[x.type] || "calendar", px);
+  const quoted = (x) => T(`„${X(x)}“`, `“${X(x)}”`);
+  /** an entry that is more than its line: an answer, or something that changed */
+  const logFull = (x) => Boolean(x.choice || x.about || x.effects.length || x.followUp);
+  const logKey = (x) => `${x.date}/${X(x.text)}/${x.about ? X(x.about) : ""}/${x.choice ? X(x.choice) : ""}`;
+  let logAt = null;
+  /** what happened, what you answered, what came of it */
+  function logCard(x) {
+    const came = x.effects.length || x.outcome || x.followUp;
+    const el = card(x.text, fmtDay(x.date),
+      x.about ? [h("h4", null, T("Was passiert ist", "What happened")), h("p", { class: "rp-log-p" }, X(x.about))] : null,
+      x.choice ? [h("h4", null, T("Deine Antwort", "Your answer")), h("p", { class: "rp-log-a" }, quoted(x.choice))] : null,
+      came ? h("h4", null, T("Was daraus wurde", "What came of it")) : null,
+      x.effects.length ? h("div", { class: "rp-log-e" }, x.effects.map((e) => h("span", { class: e.tone }, road.effectText(e)))) : null,
+      x.outcome ? h("p", { class: "rp-log-p" }, X(x.outcome)) : null,
+      x.followUp ? h("p", { class: "rp-log-p" }, h("small", { class: "num" }, fmtDay(x.followUp.date)), " ", X(x.followUp.text)) : null);
+    el.classList.add("rp-log-c");
+    return el;
+  }
+  Object.assign(road, { logIcon, logFull, quoted, effectText: (e) => `${X(e.label)}${e.who ? ` ${e.who}` : ""} ${e.delta}` });
+
   function storyView(b) {
     const c = b.chronicle;
+    const at = c.log.find((x) => logKey(x) === logAt) || c.log.find((x) => x.choice) || null;
+    const logRow = (x, i) => {
+      const full = logFull(x), press = full ? () => ((logAt = logKey(x)), refresh()) : x.run ? () => road.run(x.run) : null;
+      return h(press ? "button" : "div", { class: ["rp-log", x === at && "on"], ...(press ? { "data-focus-key": "rp/log/" + i, onclick: press } : {}) }, h("span", { class: "num dim" }, fmtDay(x.date)), logIcon(x, 18), h("span", null, X(x.text), x.choice ? h("small", null, quoted(x.choice)) : null), press ? ctx.icon("chevron", 14) : null);
+    };
     return h(
       "div",
       { class: "rp-two side" },
-      h("section", { class: "rp-card grow" }, h("div", { class: "rp-card-h" }, h("h3", null, T("Verlauf", "Timeline"))), c.log.length ? scroller("log", "", c.log.map((x, i) => h(x.run ? "button" : "div", { class: "rp-log", ...(x.run ? { "data-focus-key": "rp/log/" + i, onclick: () => road.run(x.run) } : {}) }, h("span", { class: "num dim" }, fmtDay(x.date)), h("span", null, X(x.text)), x.run ? ctx.icon("chevron", 14) : null))) : empty(L("Deine Geschichte beginnt mit dem ersten Tag.", "Your story starts with the first day."))),
+      h("section", { class: "rp-card grow" }, h("div", { class: "rp-card-h" }, h("h3", null, T("Verlauf", "Timeline"))), c.log.length ? scroller("log", "", c.log.map(logRow)) : empty(L("Deine Geschichte beginnt mit dem ersten Tag.", "Your story starts with the first day."))),
       h(
         "div",
         { class: "rp-col" },
         c.rumor ? card(L("Ein Gerücht über dich", "A rumour about you"), T(`bis ${fmtDay(c.rumor.until)}`, `until ${fmtDay(c.rumor.until)}`), h("p", { class: "rp-say" }, X(c.rumor.text)), h("div", { class: "rp-acts" }, c.rumor.actions.map((a) => offerButton(a, "rp/rumor/" + a.payload.type)))) : null,
+        at ? logCard(at) : null,
         card(L("Rivalen", "Rivals"), null, b.rivals.length ? b.rivals.map((x) => h("button", { class: "rp-line two", "data-focus-key": "rp/rival/" + x.name, onclick: () => road.rival(x.name) }, h("b", null, x.name), h("span", { class: "num" }, T(`${x.w} Siege, ${x.l} Niederlagen`, `${x.w} won, ${x.l} lost`)))) : note(L("Wer dir zweimal in Cups begegnet, wird hier zum Rivalen.", "Whoever you meet twice in cups becomes a rival here."))),
         card(L("Frühere Splits", "Earlier splits"), null, c.past.length ? c.past.map((x) => h("div", { class: "rp-list" }, h("h4", null, T(`Saison ${x.season}, Split ${x.split}`, `Season ${x.season}, split ${x.split}`)), x.items.map((m, i) => moment(m, `rp/past/${x.season}/${x.split}/${i}`)))) : note(L("Am Ende eines Splits bleiben hier seine drei stärksten Momente.", "At the end of a split its three strongest moments stay here.")))
       )
@@ -713,9 +697,9 @@ module.exports = function pages(ctx) {
   function renderCareer(el, api) {
     const v = road.view, sc = v.scene, b = sc.board;
     const waiting = (v.invite ? 1 : 0) + (v.trial ? 1 : 0) + (v.offer ? 1 : 0) + (sc.orgPickupOffers || []).length;
-    const p = pills("career", [{ id: "standing", title: L("Ansehen", "Standing") }, { id: "offers", title: L("Angebote", "Offers"), badge: waiting || undefined }, { id: "money", title: L("Geld", "Money") }, { id: "story", title: L("Geschichte", "Story") }]);
+    const p = pills("career", [{ id: "standing", title: L("Ansehen", "Standing") }, ...(v.desk ? [{ id: "desk", title: L("Vereinslos", "Free agent") }] : []), ...(v.creatorOnly && !waiting && !b.offers.length ? [] : [{ id: "offers", title: L("Angebote", "Offers"), badge: waiting || undefined }]), { id: "money", title: L("Geld", "Money") }, { id: "story", title: L("Geschichte", "Story") }]);
     api.head({ sub: [sc.name, T(`${sc.age} Jahre`, `aged ${sc.age}`), `${sc.region}${sc.subRegion && sc.subRegion !== sc.region ? ` (${sc.subRegion})` : ""}`, X(sc.standingInfo?.label)].join(" · "), center: p.el });
-    el.append(h("div", { class: ["rp-page", p.value !== "offers" && p.value !== "standing" && "fill"] }, p.value === "offers" ? offersView(v, b) : p.value === "money" ? moneyView(sc, b) : p.value === "story" ? storyView(b) : standingView(v, sc, b)));
+    el.append(h("div", { class: ["rp-page", !["offers", "standing", "desk"].includes(p.value) && "fill"] }, p.value === "desk" ? road.deskView() : p.value === "offers" ? road.dealsView(v, b) : p.value === "money" ? moneyView(sc, b) : p.value === "story" ? storyView(b) : standingView(v, sc, b)));
   }
 
   // ------------------------------------------------------------------ the road is done

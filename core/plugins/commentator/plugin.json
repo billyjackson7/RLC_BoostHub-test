@@ -2,7 +2,7 @@
   "id": "commentator",
   "name": "Commentator",
   "title": { "de": "Kommentar und Interviews", "en": "Commentary and interviews" },
-  "version": "0.2.4",
+  "version": "0.3.1",
   "description": {
     "de": "Zwei Caster wie bei einer RLCS-Übertragung kommentieren deine Karriere- und Ranked-Spiele, und nach einem Karrierespiel stehst du (oder als Manager dein Coach) auf der Bühne und beantwortest Fragen.",
     "en": "Two casters like on an RLCS broadcast call your career and ranked matches, and after a career match you (or, as a manager, your coach) take questions on stage."
@@ -42,7 +42,7 @@
   "core": ">=0.1.0",
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
-  "renderer": ["ui.js"],
+  "renderer": ["voice-ui.js", "ui.js"],
   "careers": ["player", "manager"],
   "provides": ["commentator"],
   "defaultEnabled": true,
@@ -71,6 +71,50 @@
         { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
         { "value": "lot", "label": { "de": "Viel", "en": "A lot" } }
       ]
+    },
+    {
+      "key": "voices",
+      "type": "select",
+      "default": "off",
+      "label": { "de": "Stimmen der Caster", "en": "The casters' voices" },
+      "description": {
+        "de": "Rex Halloran und Miles Ashdown sprechen Englisch, wie bei der RLCS. Bei einem LAN hörst du die Halle dazu. Unten kannst du Stimmen laden, die auch eure Namen sagen.",
+        "en": "Rex Halloran and Miles Ashdown speak English, as at the RLCS. At a LAN you hear the arena too. Below you can get voices that also say your names."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus, nur Text", "en": "Off, text only" } },
+        { "value": "rlcs", "label": { "de": "RLCS und LANs", "en": "RLCS and LANs" } },
+        { "value": "all", "label": { "de": "Alle Karriere-Matches", "en": "All career matches" } },
+        { "value": "every", "label": { "de": "Jedes Match, auch Ranked", "en": "Every match, ranked too" } }
+      ]
+    },
+    {
+      "key": "voiceVolume",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "default": 70,
+      "label": { "de": "Lautstärke der Caster", "en": "Volume of the casters" }
+    },
+    {
+      "key": "voiceName",
+      "type": "text",
+      "default": "",
+      "label": { "de": "So sprechen sie deinen Namen aus", "en": "How they say your name" },
+      "description": { "de": "Nur wenn es falsch klingt: Schreib ihn so, wie ein Engländer ihn lesen soll, zum Beispiel «ick wee».", "en": "Only if it sounds wrong: write it the way an English speaker should read it, for example \"ick wee\"." }
+    },
+    { "key": "voiceSample", "type": "action", "action": "voiceSample", "label": { "de": "Caster anhören", "en": "Listen to the casters" }, "button": { "de": "Anhören", "en": "Listen" } },
+    {
+      "key": "voiceInstall",
+      "type": "action",
+      "action": "voiceInstall",
+      "label": { "de": "Stimmen, die eure Namen sagen", "en": "Voices that say your names" },
+      "description": {
+        "de": "Lädt einmalig 115 MB (das freie Sprachmodell Kokoro). Die Sätze entstehen vor dem Match auf deinem PC. Ohne den Download reden die Caster auch, nur ohne Namen.",
+        "en": "Loads 115 MB once (the free voice model Kokoro). The lines are made on your PC before the match. Without the download the casters talk too, only without names."
+      },
+      "button": { "de": "Laden", "en": "Load" }
     },
     {
       "key": "interviews",

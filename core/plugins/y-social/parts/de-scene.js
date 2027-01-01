@@ -230,6 +230,30 @@ module.exports = {
       },
     },
 
+    org_signing: {
+      plain: true,
+      detail: ["Los geht's.", "Macht Lärm."],
+      warm: {
+        core: ["Willkommen bei {myteam}, {other}!", "{other} kommt zu {myteam}. Willkommen!", "Neuer Name in unserem Roster: {other}. Willkommen bei {myteam}", "Es ist offiziell: {other} spielt jetzt für {myteam}. Willkommen!"],
+        detail: ["Schön, dass du da bist.", "Sagt Hallo."],
+      },
+    },
+
+    media_free_signing: {
+      plain: true,
+      neutral: {
+        core: ["Nicht länger vereinslos: {other} unterschreibt bei {club}", "{other} war Free Agent. Jetzt ist es {club}", "{club} holt Free Agent {other}", "Vom Free Agent zu {club}: {other} hat unterschrieben"],
+        detail: ["Offiziell.", "Der Deal steht."],
+      },
+    },
+    media_free_cups: {
+      plain: true,
+      neutral: {
+        core: ["Nach {region}-Cups als Free Agent unterschreibt {other} bei {club}", "{region}-Cups als Free Agent, jetzt ein Vertrag: {other} kommt zu {club}", "{other} hat {region}-Cups als Free Agent gespielt. Jetzt hat {club} unterschrieben", "Von {region}-Cups als Free Agent zu {club}: {other} hat unterschrieben"],
+        detail: ["Offiziell.", "Der Deal steht."],
+      },
+    },
+
     org_matchday: {
       plain: true,
       detail: ["Los geht's.", "Schaltet ein.", "Macht Lärm."],

@@ -5,7 +5,7 @@
  *
  * Slots: {target} the user's @handle, {name} the user's name, {team} the user's team, {opp} the team the user played,
  * {myteam} the author's team, {event}, {score}, {stat}, {streak}, {rivalHistory}, {award}, {record}, {club} (new club),
- * {oldclub}, {author} (@handle of the post's author, for media posts).
+ * {oldclub}, {skill} (a mechanics move), {author} (@handle of the post's author, for media posts).
  * A line is only used when every slot in it has a value. Lines starting with "!" are only used on "spicy".
  * No pronouns for the user (the game lets the player pick them): write around them.
  * Rules: trash talk about the game is fine; never insults about real-world traits, never slurs.
@@ -275,6 +275,46 @@ module.exports = {
       salty: {
         core: ["{target} for {award}? the voters were busy", "{award} to {target}. i had someone else but ok", "{target} gets {award}. sure"],
         detail: ["whatever.", "my vote was elsewhere."],
+      },
+    },
+
+    // the user won a ranked tournament
+    tourney: {
+      detail: ["a trophy is a trophy.", "what a bracket run."],
+      warm: {
+        core: ["{target} just won {event}. just like that", "gg {target}, {event} on a normal evening", "{target} took {event}, start to finish", "was in the lobby when {target} won {event}. clean stuff", "played {event} tonight? {target} won it"],
+        detail: ["the grind pays off.", "nobody saw that run coming."],
+      },
+      tease: {
+        core: ["{target} won {event} and changed the title within a minute, guaranteed", "{target} wins {event} and still has time to miss the bus", "bracket demon {target} strikes again: {event}", "{event} goes to {target}. somebody hide the next one"],
+        detail: ["save some for the rest of us.", "go outside."],
+      },
+    },
+
+    // the user learned something in the mechanics training; [done]: the whole move, [step]: a part of it
+    skill: {
+      detail: ["no shortcuts.", "hours and hours."],
+      warm: {
+        core: [
+          "[done]{target} has the {skill} down now. bad news for everybody else",
+          "[done]that {skill} from {target} is real, saw it myself",
+          "[done]{target} learned the {skill}. took hours, worth every one",
+          "[done]respect to {target} for grinding the {skill} until it stuck",
+          "[step]{target} is putting real work into the {skill}",
+          "[step]{target} has been on the {skill} for days, and it shows",
+          "[step]every time i log on {target} is practising the {skill}",
+          "[step]the {skill} from {target} gets cleaner every day",
+        ],
+        detail: ["that's how it's done.", "love to see it."],
+      },
+      tease: {
+        core: [
+          "[done]{target} can do the {skill} now and talks about nothing else",
+          "[done]calling it now: {target} tries the {skill} at the next kickoff",
+          "[step]{target} missed the {skill} forty times and called it a good session",
+          "[step]somebody tell {target} the {skill} has to work in a match too",
+        ],
+        detail: ["practice makes noise.", "bring popcorn."],
       },
     },
 

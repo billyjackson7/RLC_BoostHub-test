@@ -55,6 +55,7 @@ const TEXT = {
 
 module.exports = function activate(ctx) {
   const log = ctx.log;
+  // pull: { season, by: { region: +1 | -1 } }, who won and who lost a place for this season; past: the regions' points, season by season
   const store = ctx.store.define({ version: 1, defaults: () => ({ now: {}, next: {} }) });
   const league = (name) => ctx.game.get("league", name);
   const svc = (id) => (ctx.services.has(id) ? ctx.services.get(id) : null);
@@ -458,6 +459,9 @@ module.exports = function activate(ctx) {
     }
     d.now = F.copy(d.next);
     if (moved.length) d.told = moved;
+    d.pull = { season: state.season + 1, by: {} };
+    for (const m of moved) (d.pull.by[m.to] = 1), (d.pull.by[m.from] = -1);
+    d.past = [{ s: state.season, r: P.results(evs, (id) => region.get(id), (n) => league("ev").pointsFor("major", n)) }, ...list(d.past)].slice(0, 6);
   }
   around("startSeasonEvents", (next, state, ...rest) => {
     // (state.events are still the ones of the season that is over)
@@ -465,8 +469,36 @@ module.exports = function activate(ctx) {
     return next(state, ...rest);
   }, { anyCareer: true, priority: 950 });
   const EVENT = { major: L("Majors", "Majors"), worlds: L("Weltmeisterschaft", "World Championship"), ewc: L("Esports World Cup", "Esports World Cup") };
+  /** a new career of today: the Major places move with what the regions do at the LANs, as the setting says */
+  function living(state) {
+    if (!state || state.historical || state.kickoff || state.season !== 1 || peek(state) || ctx.settings.get("livingPlaces") === false || !hasPlaces(state, "major")) return;
+    const majors = eventsOf(state, "major");
+    if (!majors.length || list(state.events).some((e) => e && e.stage === "done")) return;
+    const rule = ruleFrom(state, "major", { size: 16, places: { mode: "strength" } });
+    if (!rule || !rule.places) return;
+    const d = store.get(state);
+    d.next.major = rule;
+    d.now.major = F.copy(rule);
+    log.info(`the regions' Major places move with their results from now on: ${JSON.stringify(rule.places.slots)}`);
+  }
+  ctx.events.on("game:career-loaded", (e) => safe("living places", () => living(e && e.state)));
+  /** what it does to people: panic at home, stars who follow the easier way */
+  function drama(state, moves) {
+    const m = moves[0];
+    if (!ctx.career || typeof ctx.career.post !== "function" || !m) return;
+    const to = regionName(state, m.to), from = regionName(state, m.from);
+    const rand = league("makeRand")(state.season * 1231);
+    ctx.career.post({ kind: "fan", authorId: -1, name: "RL Esports Daily", handle: "rlesportsdaily", verified: true, followers: 210000, text: ctx.t(L("{to} holt sich einen Major-Platz von {from}. Das wird im Sommer noch laut 🍿", "{to} takes a Major place from {from}. This summer is going to be loud 🍿"), { to, from }) }, state);
+    const teams = new Map(list(state.teams).map((t) => [t.id, t]));
+    const stars = list(state.players).filter((p) => p && !p.isUser && !p.rlcCoop && !p.retired && Number(p.rating) >= 82 && (teams.get(p.teamId) || {}).region === m.from && p.teamId !== state.userTeamId).sort((a, b) => Number(b.rating) - Number(a.rating)).slice(3, 12);
+    const p = stars[Math.floor(rand() * stars.length)];
+    if (!p) return;
+    p.wantsOut = true;
+    ctx.career.post({ kind: "player", authorId: p.id, name: p.name, handle: String(p.name).replace(/\W+/g, "").toLowerCase(), club: (teams.get(p.teamId) || {}).name || "", followers: Number(p.followers) || 0, verified: true, text: ctx.t(L("Ein Platz weniger bei uns. Ich hör mir jetzt auch Angebote aus {to} an, ehrlich gesagt.", "One place fewer over here. Honestly, I'm listening to offers from {to} now too."), { to }) }, state);
+  }
   around("startNextSeason", (next, state, rand, ...rest) => {
     const out = next(state, rand, ...rest);
+    safe("what the places do", () => drama(state, ((peek(state) || {}).told) || []));
     safe("news of the places", () => {
       const d = peek(state);
       if (!d || !d.told) return;
@@ -642,6 +674,10 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("event-formats", {
+    /** the regions that won (+1) or lost (-1) a Major place for the running season */
+    pull: (state) => ((d) => (d && d.pull && d.pull.season === state.season ? d.pull.by : null))(peek(state)),
+    /** the regions' points at the LANs of the last seasons, newest first: [{ s, r: { region: { points, places } } }] */
+    coefficients: (state) => list((peek(state) || {}).past),
     /** how many clubs an Open has (World plus asks for its qualifier) */
     openSize: (state, ev) => (ours(state) ? sizeOf(state, ev && ev.kind ? ev : { kind: "open" }) : 16),
     rule: ruleOf,

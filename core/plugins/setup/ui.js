@@ -21,6 +21,10 @@ module.exports = function activate(ctx) {
 
   ctx.ui.addStyle(CSS);
 
+  const NAMES = {
+    saves: L("Spielstände", "Saves"), bots: L("Bots", "Bots"), bm: L("BoostHub in BakkesMod", "BoostHub in BakkesMod"), posters: L("Plakate in der Arena", "Posters in the arena"),
+    voices: L("Stimmen der Kommentatoren", "The casters' voices"), plugins: L("BoostHub-Plugins", "BoostHub plugins"), desktop: L("Symbol auf dem Desktop", "Icon on the desktop"), updates: L("Updates", "Updates"),
+  };
   /** the open wizard: { o, root, page, view, busy, working, results, error } or null */
   let wiz = null;
 
@@ -30,6 +34,8 @@ module.exports = function activate(ctx) {
     you: [L("Braucht dich", "Needs you"), "bad"],
     info: [L("Info", "Info"), ""],
     off: [L("Noch nicht möglich", "Not possible yet"), ""],
+    ask: [L("Deine Wahl", "Your choice"), "warn"],
+    work: [L("Läuft", "Working"), "ok"],
   };
   const ITEM_CHIP = { ok: [L("OK", "OK"), "ok"], warn: [L("Prüfen", "Check"), "warn"], bad: [L("Problem", "Problem"), "bad"], info: [L("Info", "Info"), ""] };
 
@@ -55,6 +61,43 @@ module.exports = function activate(ctx) {
       return null;
     }
   }
+  /** the casters' voices: { installed, loading, part, error, mb }, null when their plugin is off */
+  async function voices() {
+    return core ? core.invoke("commentator", "voiceStatus").catch(() => null) : null;
+  }
+  /** the settings that go with an answer in the setup of a new install: [plugin, key] */
+  const SETTING = { bm: ["car-presets", "inGame"], posters: ["keep-rl-open", "eventPosters"], desktop: ["setup", "desktopHub"], updates: ["core", "autoUpdate"] };
+  /**
+   * An answer on a new install: kept first, then its setting, then what has to be done. Nothing happens for "later".
+   * @returns {Promise<{ ok: boolean, why?: any }>}
+   */
+  async function choose(step, value) {
+    const key = step.choice.key;
+    const r = (await ctx.invoke("choose", { key, value })) || { ok: true };
+    if (r.ok && value !== "later" && core) {
+      if (SETTING[key]) await core.settings.set(SETTING[key][0], SETTING[key][1], value === "yes");
+      if (key === "voices" && value === "yes") {
+        await core.invoke("commentator", "voiceInstall");
+        await core.settings.set("commentator", "voices", "rlcs"); // (they are off until somebody wants them)
+      }
+      if (key === "plugins" && value === "yes") for (const { id: p } of wizParts() || []) await setPart(p, true);
+      if (r.restart) core.state.restartNeeded = true;
+    }
+    return r;
+  }
+  /** a part of BoostHub on or off: all its plugins (their answer comes back with the plugins that go along) */
+  async function setPart(id, on) {
+    const p = ((wizParts() || []).find((x) => x.id === id) || {}).plugins || [];
+    const have = new Map(((await pluginList()) || []).map((x) => [x.id, x.enabled]));
+    for (const one of p) if (have.has(one) && have.get(one) !== on) {
+      await core.invoke("core", "plugins.setEnabled", { id: one, enabled: on });
+      core.state.restartNeeded = true;
+    }
+  }
+  let known = null;
+  const wizParts = () => known;
+  /** a switch on a step: a core setting, or a part of BoostHub ("part:<id>") */
+  const setAny = (key, on) => (key.startsWith("part:") ? setPart(key.slice(5), on) : core.settings.set("core", key, on));
   /** the updater waits while the wizard is open: the player decides first @param {boolean} on */
   const holdUpdates = (on) => {
     if (core) core.invoke("core", "selfUpdate.hold", { on }).catch(() => {});
@@ -63,13 +106,13 @@ module.exports = function activate(ctx) {
   async function setCore(key, on) {
     if (!core) return;
     try {
-      await core.settings.set("core", key, on);
+      await setAny(key, on);
     } catch (e) {
       ctx.log.warn(`setting ${key}:`, errText(e));
     }
     if (!wiz || !wiz.view) return;
     const u = await updates();
-    const v = await ctx.invoke("look", { refresh: false, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: u }).catch(() => null);
+    const v = await ctx.invoke("look", { refresh: false, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: u, voices: await voices() }).catch(() => null);
     if (wiz && v) {
       wiz.view = v;
       draw();
@@ -82,9 +125,10 @@ module.exports = function activate(ctx) {
     wiz.busy = refresh ? L("Prüfe nochmal …", "Checking again …") : L("Prüfe deinen PC …", "Checking your PC …");
     draw();
     try {
-      const v = await ctx.invoke("look", { refresh: !!refresh, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: await updates() });
+      const v = await ctx.invoke("look", { refresh: !!refresh, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: await updates(), voices: await voices() });
       if (!wiz) return;
       wiz.view = v;
+      known = v.parts || known;
       wiz.error = null;
     } catch (e) {
       if (wiz) wiz.error = errText(e);
@@ -106,12 +150,15 @@ module.exports = function activate(ctx) {
         if (off.length && core) core.state.restartNeeded = true;
         result = { ok: true, text: L("Eingeschaltet. Sie starten nach dem Neustart am Ende.", "Turned on. They start after the restart at the end.") };
         await look(false);
+      } else if (step.fix.id === "voices") {
+        await core.invoke("commentator", "voiceInstall");
+        await look(false);
       } else {
         // "Editor in Rocket League" was off: switch it on first (car-presets then installs by itself too)
         if (step.fix.enable && core) await core.settings.set("car-presets", "inGame", true);
-        const r = await ctx.invoke("fix", { id: step.fix.id, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: await updates() });
+        const r = await ctx.invoke("fix", { id: step.fix.id, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: await updates(), voices: await voices() });
         if (!wiz) return;
-        wiz.view = { steps: r.steps, summary: r.summary, facts: r.facts };
+        wiz.view = r;
         result = r.result || null;
       }
     } catch (e) {
@@ -159,6 +206,7 @@ module.exports = function activate(ctx) {
     if (restart && core) core.invoke("core", "app.restart").catch(() => {});
   }
   function skip() {
+    ctx.invoke("skipRest").catch(() => {});
     finish(false);
     ctx.ui.toast(ctx.t(L("Du findest die Einrichtung jederzeit unter Einstellungen → Setup.", "You find the setup any time under Settings → Setup.")));
   }
@@ -166,10 +214,16 @@ module.exports = function activate(ctx) {
   // ---------------------------------------------------------------- open / close
 
   /** the same questions and answers for another look at them (the menu inside Rocket League has a page of its own) */
-  const facts = async () => ({ plugins: await pluginList(), restartNeeded: restartNeeded(), updates: await updates() });
+  const facts = async () => ({ plugins: await pluginList(), restartNeeded: restartNeeded(), updates: await updates(), voices: await voices() });
   if (core)
     core.setup = {
-      look: async (refresh) => ctx.invoke("look", { refresh: !!refresh, ...(await facts()) }),
+      look: async (refresh) => {
+        const v = await ctx.invoke("look", { refresh: !!refresh, ...(await facts()) });
+        known = v.parts || known;
+        return v;
+      },
+      /** nothing was put on this PC without asking: is this a new install that still has questions? */
+      status: () => ctx.invoke("status"),
       /** @returns {Promise<{ ok: boolean, text?: any, why?: any, errors?: string[] } | null>} */
       fix: async (step) => {
         if (step.fix.id === "plugins") {
@@ -179,11 +233,15 @@ module.exports = function activate(ctx) {
           return { ok: true, text: L("Eingeschaltet. Sie starten nach dem nächsten Neustart.", "Turned on. They start after the next restart.") };
         }
         if (step.fix.enable) await core.settings.set("car-presets", "inGame", true);
+        if (step.fix.id === "voices") return await core.invoke("commentator", "voiceInstall"), { ok: true };
         const r = await ctx.invoke("fix", { id: step.fix.id, ...(await facts()) });
         return r.result || null;
       },
       action: (a) => action(a),
-      set: (key, on) => core.settings.set("core", key, on),
+      set: (key, on) => setAny(key, on),
+      choose,
+      skipRest: () => ctx.invoke("skipRest"),
+      hold: holdUpdates,
       restartNeeded,
       done: () => ctx.invoke("finish"),
     };
@@ -204,6 +262,7 @@ module.exports = function activate(ctx) {
         draw();
       },
       onClose() {
+        clearInterval(w.timer);
         if (w.offAction) w.offAction();
         if (wiz === w) wiz = null;
         holdUpdates(false);
@@ -224,6 +283,7 @@ module.exports = function activate(ctx) {
         return act === "menu" || act === "quick";
       });
     }
+    w.timer = setInterval(() => onItsWay() && quiet(), 2000);
     holdUpdates(true);
     look(false);
   }
@@ -231,6 +291,7 @@ module.exports = function activate(ctx) {
     if (!wiz) return;
     const w = wiz;
     wiz = null;
+    clearInterval(w.timer);
     if (w.offAction) w.offAction();
     if (w.o) w.o.close();
   }
@@ -350,6 +411,7 @@ module.exports = function activate(ctx) {
         )
       );
     }
+    if (s.choice) out.push(...choiceOf(w, s));
     if (s.toggles && s.toggles.length) {
       out.push(
         kit.list(
@@ -365,6 +427,7 @@ module.exports = function activate(ctx) {
         )
       );
     }
+    if (s.part != null && s.state === "work") out.push(h("div", { class: "su-bar" }, h("i", { style: { width: Math.round(s.part * 100) + "%" } })));
     for (const note of s.notes) out.push(h("div", { class: ["su-note", note.kind] }, ctx.t(note.text)));
     const res = w.results[s.id];
     if (res) {
@@ -395,6 +458,35 @@ module.exports = function activate(ctx) {
     return out;
   }
 
+  /** the question of a new install: what it means, then the answers; none is chosen beforehand */
+  function choiceOf(w, s) {
+    const c = s.choice;
+    return [
+      c.rows.length && kit.card({ body: h("dl", { class: "su-rows" }, c.rows.flatMap((r) => [h("dt", null, ctx.t(r.label)), h("dd", null, ctx.t(r.value))])) }),
+      h(
+        "div",
+        { class: "su-pick" },
+        c.options.map((o) => h("button", { class: ["su-opt", c.value === o.id && "on"], "data-focus-key": `setup/pick/${s.id}/${o.id}`, "aria-pressed": String(c.value === o.id), disabled: w.busy || w.working ? true : null, onclick: () => pick(s, o.id) }, h("i", null, c.value === o.id ? "✓" : ""), ctx.t(o.label)))
+      ),
+    ].filter(Boolean);
+  }
+  async function pick(s, value) {
+    if (!wiz || wiz.working) return;
+    wiz.working = s.id;
+    draw();
+    let r = null;
+    try {
+      r = await choose(s, value);
+    } catch (e) {
+      r = { ok: false, why: errText(e) };
+    }
+    if (!wiz) return;
+    wiz.working = null;
+    if (r && !r.ok) wiz.results[s.id] = r;
+    else delete wiz.results[s.id];
+    await look(false);
+  }
+
   function done(w) {
     const sum = w.view.summary;
     const restart = restartNeeded() || sum.restartNeeded;
@@ -402,7 +494,7 @@ module.exports = function activate(ctx) {
     const indexOf = (id) => steps.findIndex((s) => s.id === id) + 1;
     return [
       h("div", { class: "su-kicker" }, ctx.t(L("Fertig", "All set"))),
-      h("h1", { class: "su-title" }, ctx.t(sum.ready ? L("Alles bereit", "Everything is ready") : L("Fast fertig", "Almost done"))),
+      h("h1", { class: "su-title" }, ctx.t(sum.ready ? L("Alles bereit", "Everything is ready") : sum.open && !sum.missing.length ? L("Fertig, wenn du willst", "Done, if you like") : L("Fast fertig", "Almost done"))),
       h(
         "p",
         { class: "su-what" },
@@ -417,13 +509,19 @@ module.exports = function activate(ctx) {
         sum.works.map((t) => kit.row({ title: t, icon: "check" })),
         { title: L("Das geht", "What works") }
       ),
+      (sum.chose || []).length
+        ? kit.list(
+            sum.chose.map((c) => kit.row({ title: c.title, text: c.text, icon: c.state === "ok" || c.state === "work" ? "check" : "info", right: c.state === "ask" ? kit.chip(L("Noch offen", "Still open"), "warn") : null, key: `setup/chose/${c.step}`, onClick: () => go(indexOf(c.step)) })),
+            { title: L("Das hast du entschieden", "What you decided") }
+          )
+        : null,
       sum.missing.length
         ? kit.list(
             sum.missing.map((m) => kit.row({ title: m.title, text: m.means, icon: "info", key: `setup/missing/${m.step}`, onClick: () => go(indexOf(m.step)) })),
             { title: L("Das fehlt noch", "Still missing") }
           )
         : null,
-      restart ? h("div", { class: "su-note warn" }, ctx.t(L("Plugins, die du eingeschaltet hast, starten nach einem Neustart. \"Neu starten\" erledigt das.", "Plugins you turned on start after a restart. \"Restart\" does that."))) : null,
+      restart ? h("div", { class: "su-note warn" }, ctx.t(w.view.first ? L("Ein Teil deiner Auswahl gilt erst nach einem Neustart. \"Neu starten\" erledigt das.", "Some of what you chose only counts after a restart. \"Restart\" does that.") : L("Plugins, die du eingeschaltet hast, starten nach einem Neustart. \"Neu starten\" erledigt das.", "Plugins you turned on start after a restart. \"Restart\" does that."))) : null,
     ];
   }
 
@@ -433,6 +531,8 @@ module.exports = function activate(ctx) {
     const left = page > 0 ? kit.button(L("Zurück", "Back"), { key: "setup/back", icon: "back", onClick: () => go(page - 1) }) : kit.button(L("Überspringen", "Skip"), { key: "setup/skip", onClick: skip });
     let right;
     if (page === 0) right = kit.button(L("Los geht's", "Let's go"), { kind: "gold", key: "setup/next", onClick: () => go(1) });
+    else if (page < last && w.view && w.view.steps[page - 1].state === "ask")
+      right = kit.button(L("Später entscheiden", "Decide later"), { key: "setup/next", onClick: () => (w.view.steps[page - 1].choice.value === null ? pick(w.view.steps[page - 1], "later") : null, go(page + 1)) });
     else if (page < last) right = kit.button(page === last - 1 ? L("Zur Übersicht", "To the summary") : L("Weiter", "Next"), { kind: "primary", key: "setup/next", disabled: !w.view, onClick: () => go(page + 1) });
     else {
       const restart = restartNeeded() || (w.view && w.view.summary.restartNeeded);
@@ -441,7 +541,109 @@ module.exports = function activate(ctx) {
     return h("div", { class: "su-foot" }, left, h("span", { class: "grow" }), right);
   }
 
+  // ---------------------------------------------------------------- what is off until somebody wants it (extras.js)
+
+  let extrasUp = false;
+  /** one short list of switches, the same window in all three menus @param {any[]} items */
+  async function extras(items) {
+    if (extrasUp || !core) return;
+    extrasUp = true;
+    const ids = items.map((x) => x.id);
+    const on = {};
+    const before = {};
+    const v = (await voices()) || {};
+    const gift = ids.includes("goal-explosion") ? await core.invoke("goal-explosions", "view").catch(() => null) : null;
+    // (a part of BoostHub that is switched off has nothing to switch on; the explosion only for whom it belongs to)
+    const have = new Set(((await pluginList()) || []).filter((p) => p.enabled).map((p) => p.id));
+    const list = items.filter((x) => have.has((x.set ? x.set[0] : x.call)[0]) && (x.id !== "goal-explosion" || (gift && gift.have)));
+    for (const x of list) on[x.id] = before[x.id] = x.set ? core.settings.get(x.set[0][0], x.set[0][1]) === x.set[0][2] : !!(gift && gift.on);
+    on.names = before.names = !!(v.installed || v.loading);
+    if (!list.length) return void ((extrasUp = false), ctx.invoke("extrasAsked", { ids }).catch(() => {}));
+    const o = ctx.ui.overlay({
+      kind: "wide",
+      className: "su-extras",
+      title: L("Was möchtest du einschalten?", "What would you like to switch on?"),
+      text: L("Du kannst es jederzeit ändern: Einstellungen → Setup.", "You can change it at any time: Settings → Setup."),
+      render(body) {
+        const box = h("div", { class: "su-ex" });
+        body.append(box);
+        const line = (id, title, text, sub, fixed) =>
+          h(
+            "button",
+            {
+              type: "button",
+              class: ["su-ex-row", sub && "sub", on[id] && "on"],
+              role: "switch",
+              "aria-checked": String(!!on[id]),
+              "data-focus-key": "setup/extra/" + id,
+              disabled: fixed ? true : null,
+              onclick: () => {
+                on[id] = !on[id];
+                paint(id);
+              },
+            },
+            h("span", { class: "su-ex-t" }, h("b", null, ctx.t(title)), h("span", null, text)),
+            h("span", { class: ["rlc-toggle", on[id] && "on"], "aria-hidden": "true" })
+          );
+        function paint(/** @type {string} */ at) {
+          box.replaceChildren(
+            ...list.flatMap((x) => [
+              line(x.id, x.title, ctx.t(x.text)),
+              x.more && on[x.id] ? line(x.more.id, x.more.title, v.installed ? ctx.t(x.more.have) : ctx.t(x.more.text, { n: v.mb || 115 }), true, !!v.installed) : null,
+            ]).filter(Boolean)
+          );
+          const b = at && box.querySelector(`[data-focus-key="setup/extra/${at}"]`);
+          if (b) b.focus();
+        }
+        paint("");
+      },
+      buttons: [{ label: L("Fertig", "Done"), kind: "primary" }],
+      // back is the same as "Done": what was switched is switched
+      async onClose() {
+        extrasUp = false;
+        ctx.invoke("extrasAsked", { ids }).catch(() => {});
+        try {
+          for (const x of list) {
+            if (on[x.id] === before[x.id]) continue;
+            for (const [plugin, key, yes, no] of x.set || []) if ((on[x.id] ? yes : no) !== null) await core.settings.set(plugin, key, on[x.id] ? yes : no);
+            if (x.call) await core.invoke(x.call[0], x.call[1], { [x.call[2]]: on[x.id] });
+          }
+          if (on.casters && on.names && !before.names) {
+            const r = await core.invoke("commentator", "voiceInstall");
+            if (r && r.toast) ctx.ui.toast(r.toast, "ok");
+          }
+        } catch (e) {
+          ctx.ui.toast(errText(e), "error");
+        }
+      },
+    });
+    return o;
+  }
+  ctx.on("extras", async () => {
+    const r = await ctx.invoke("extras").catch(() => null);
+    if (r) extras(r.list);
+  });
+  /** asked once, when nothing else is on the screen: after the setup, the question about the menu and a match */
+  async function askExtras() {
+    const free = () => {
+      const w = core.ingame && core.ingame.where ? core.ingame.where() : null;
+      const o = core.shell && core.shell.overlays;
+      return !wiz && !(o && o.open) && !(w && (w.busy || w.wait));
+    };
+    for (;;) {
+      const r = await ctx.invoke("extras").catch(() => null);
+      if (!r) return;
+      const s = r.ask.length ? null : await ctx.invoke("status").catch(() => null);
+      if (!r.ask.length && (!s || s.done)) return;
+      const c = core.game && core.game.get ? (core.game.get("S") || {}).career : null;
+      if (r.ask.length && free() && !(c && c.pendingMatch != null)) return void extras(r.list.filter((x) => r.ask.includes(x.id)));
+      await new Promise((done) => setTimeout(done, 1500));
+    }
+  }
+
   // ---------------------------------------------------------------- when it opens
+
+  ctx.events.on("core:ui-ready", () => setTimeout(() => askExtras().catch((e) => ctx.log.warn("the switches:", errText(e))), 2500));
 
   // the settings page's "Run setup again" (main pushes "open")
   ctx.on("open", () => open());
@@ -508,11 +710,42 @@ module.exports = function activate(ctx) {
       })
       .catch((e) => ctx.log.warn("setup status:", errText(e)));
   });
+  // while something is copied or loaded the open wizard shows how far it is
+  const onItsWay = () => !!(wiz && wiz.view && !wiz.busy && !wiz.working && wiz.view.steps.some((s) => s.state === "work"));
+  ctx.on("progress", () => wiz && !wiz.busy && look(false));
+  async function quiet() {
+    const v = await ctx.invoke("look", { refresh: false, ...(await facts()) }).catch(() => null);
+    if (wiz && v && !wiz.working) (wiz.view = v), draw();
+  }
+  // what was left for later, said at a few starts
+  ctx.events.on("core:ui-ready", () => {
+    setTimeout(async () => {
+      const r = wiz ? null : await ctx.invoke("reminder").catch(() => null);
+      if (!r || !r.open || !r.open.length || !ctx.ui.notify) return;
+      ctx.ui.notify({
+        kicker: L("Einrichtung", "Setup"),
+        title: L("Da ist noch etwas offen", "Something is still open"),
+        text: `${r.open.map((k) => ctx.t(NAMES[k] || k)).join(", ")}. ${ctx.t(L("Das ist noch nicht installiert, weil du später entscheiden wolltest.", "This is not installed yet, because you wanted to decide later."))}`,
+        action: { label: L("Einrichtung öffnen", "Open the setup"), run: () => open() },
+        timeout: 20000,
+      });
+    }, 9000);
+  });
   // for tests and other window code: open / close by hand
   globalThis.__rlcSetup = { open, close, isOpen: () => !!wiz };
 };
 
 const CSS = `
+/* what is off until somebody wants it (extras.js): one line each, the whole line is the switch */
+.su-ex { display: grid; gap: 10px; padding-top: 6px; }
+.su-ex-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 18px; width: 100%; padding: 14px 18px; text-align: left; border-radius: var(--rlc-radius);
+  border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.03); color: var(--rlc-text); font: inherit; cursor: pointer; }
+.su-ex-row.sub { margin-left: 34px; width: calc(100% - 34px); }
+.su-ex-row:hover, .su-ex-row.gp-focus { border-color: var(--rlc-gold); } .su-ex-row:disabled { opacity: .7; cursor: default; }
+.su-ex-t { display: grid; gap: 3px; min-width: 0; } .su-ex-t b { font-size: 17px; } .su-ex-t span { color: var(--rlc-text-dim); font-size: 14px; line-height: 1.4; }
+.su-ex-row .rlc-toggle { pointer-events: none; }
+/* in the menu people read it from a sofa: nothing under 16 points (ingame/PAGES.md) */
+:host-context(html.rlc-ingame) .su-ex-t b { font-size: 19px; } :host-context(html.rlc-ingame) .su-ex-t span { font-size: 16.5px; line-height: 1.35; } :host-context(html.rlc-ingame) .su-ex-row { padding: 12px 18px; }
 /* the whole window, above the core's frame; the button bar (always on top) keeps its strip at the bottom */
 .su-ov .rlc-ov-body { padding: 0; overflow: hidden; height: calc(100vh - var(--rlc-ui-bottom, 0px)); }
 .su-host { height: 100%; }
@@ -548,6 +781,15 @@ const CSS = `
 .su-note.ok { border-color: rgba(79,200,131,.35); box-shadow: inset 3px 0 0 var(--rlc-ok); }
 .su-note.warn { border-color: rgba(229,180,83,.35); box-shadow: inset 3px 0 0 var(--rlc-gold); }
 .su-note.bad { border-color: rgba(232,102,95,.4); box-shadow: inset 3px 0 0 var(--rlc-bad); }
+.su-rows { display: grid; grid-template-columns: 150px 1fr; gap: 12px 20px; margin: 0; font-size: 15px; line-height: 1.5; } .su-rows dt { color: var(--rlc-text-dim); } .su-rows dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.su-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 18px; }
+.su-opt { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: var(--rlc-radius-sm); border: 1.5px solid var(--rlc-line-2); background: var(--rlc-surface); color: var(--rlc-text); font: 650 16px var(--rlc-font); text-align: left; cursor: pointer; }
+.su-opt i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--rlc-line-2); font: 700 13px var(--rlc-font-num); }
+.su-opt:hover, .su-opt.gp-focus { border-color: var(--rlc-gold); }
+.su-opt.on { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); } .su-opt.on i { border-color: transparent; background: var(--rlc-gold); color: #14100a; }
+.su-opt:disabled { opacity: .5; cursor: default; }
+.su-bar { height: 8px; margin: 6px 0 14px; border-radius: 4px; background: var(--rlc-line); overflow: hidden; } .su-bar i { display: block; height: 100%; background: var(--rlc-gold); }
+.su-dot.ask { border-color: var(--rlc-gold); color: var(--rlc-gold); } .su-dot.work { border-color: transparent; background: var(--rlc-gold-soft); color: var(--rlc-gold-2); }
 .su-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
 .su-blocked { color: var(--rlc-text-dim); font-size: 13.5px; }
 .su-busy { display: flex; align-items: center; gap: 12px; margin: -6px 0 18px; color: var(--rlc-text-dim); font-size: 14px; }

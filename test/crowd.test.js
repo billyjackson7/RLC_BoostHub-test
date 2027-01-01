@@ -64,3 +64,51 @@ test("only there: online and ranked are silent, Kick Off stays as in Rocket Leag
   h.play(4);
   assert.equal(h.sent.length, 5);
 });
+
+const T = require("../core/plugins/crowd/techpause");
+test("technical pause: rare, 10 to 30 seconds, and only names where there are some", () => {
+  let seed = 5;
+  const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  let n = 0;
+  for (let i = 0; i < 20000; i++) {
+    const x = T.roll(rand, ["A", "B"]);
+    if (!x) continue;
+    n++;
+    assert.ok(x.seconds >= 10 && x.seconds <= 30);
+  }
+  assert.ok(n > 300 && n < 500, String(n));
+  for (let i = 0; i < 300; i++) assert.ok(!T.roll(rand, [], 1).reason.who);
+  assert.equal(new Set(T.chat(rand).map((x) => x.en)).size, 5);
+});
+test("technical pause: off nothing is held; on the kickoff waits, the panel goes when somebody presses, a match that never came leaves no hold", () => {
+  const { main, state } = hub({});
+  const sent = [];
+  main.services.set("bm-plugin", { send: (cmd, p) => (sent.push([cmd, p]), true) });
+  main.ctx.settings.set("techPause", false);
+  state.teams = [];
+  state.players = [];
+  const play = (id) => main.ctx.events.emit("game:match-starting", { state, args: [id] });
+  const add = () => state.fixtures.push({ id: 100 + state.fixtures.length, eventId: 10 });
+  for (let i = 0; i < 400; i++) add();
+  for (const f of state.fixtures) play(f.id);
+  assert.equal(sent.length, 0, "switched off");
+  main.ctx.settings.set("techPause", true);
+  let hit = null;
+  for (const f of state.fixtures) {
+    play(f.id);
+    const x = sent.find(([c, p]) => c === "hold-kickoff" && p.on);
+    if (x) {
+      hit = x[1];
+      break;
+    }
+  }
+  assert.ok(hit && hit.timeout >= 10 && hit.timeout <= 30);
+  main.ctx.events.emit("bm:kickoff-held", { match: hit.match });
+  assert.match(main.rl.panels().tech.title, /Techni/);
+  main.ctx.events.emit("bm:kickoff-released", {});
+  assert.equal(main.rl.panels().tech, undefined);
+  sent.length = 0;
+  play(hit.match);
+  play(2);
+  assert.deepEqual(sent.filter(([c]) => c === "hold-kickoff").map(([, p]) => p.on), [true, false]);
+});

@@ -1,0 +1,50 @@
+{
+  "id": "montage",
+  "name": "Montage-Editor",
+  "title": { "de": "Montage-Editor", "en": "Montage editor" },
+  "version": "0.1.4",
+  "description": {
+    "de": "Ein Schnittprogramm in Rocket League: Replays ansehen, Szenen schneiden, die Welt hinter dem Auto ändern, Text und Musik dazu, und alles als ein Video speichern.",
+    "en": "An editing program inside Rocket League: watch replays, cut scenes, change the world behind the car, add words and music, and save it all as one video."
+  },
+  "features": [
+    { "de": "Schwarze Löcher, Neon-Räume, Galaxien oder eine eigene Welt hinter Auto und Ball", "en": "Black holes, neon rooms, galaxies or a world of your own behind car and ball" },
+    { "de": "Jeder Wert kann sich in der Szene verändern", "en": "Every value can change within a scene" },
+    { "de": "Clips aus dem Freeplay mit einer Taste", "en": "Clips from free play with one key" },
+    { "de": "Schneiden auf den Beat, Film in 60 oder 120 Bildern", "en": "Cut to the beat, films with 60 or 120 frames" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "dependencies": {},
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "clipKey",
+      "type": "select",
+      "default": "F8",
+      "label": { "de": "Taste für Clips", "en": "Key for clips" },
+      "description": { "de": "Im Freeplay und in Matches: behält die letzten Sekunden als Replay für den Montage-Editor.", "en": "In free play and in matches: keeps the last seconds as a replay for the montage editor." },
+      "options": [
+        { "value": "", "label": { "de": "Keine", "en": "None" } },
+        { "value": "F3", "label": { "de": "F3", "en": "F3" } },
+        { "value": "F4", "label": { "de": "F4", "en": "F4" } },
+        { "value": "F7", "label": { "de": "F7", "en": "F7" } },
+        { "value": "F8", "label": { "de": "F8", "en": "F8" } },
+        { "value": "F9", "label": { "de": "F9", "en": "F9" } }
+      ]
+    },
+    {
+      "key": "clipSeconds",
+      "type": "number",
+      "default": 20,
+      "min": 5,
+      "max": 120,
+      "step": 5,
+      "label": { "de": "Länge eines Clips (Sekunden)", "en": "Length of a clip (seconds)" },
+      "description": { "de": "So viel vor dem Tastendruck gehört zum Clip.", "en": "This much before the press belongs to the clip." }
+    }
+  ]
+}

@@ -6,7 +6,7 @@
     "ru": "Агенты, Спонсоры, Подкасты и Мерч",
     "de": "Agenten, Sponsoren, Podcasts & Merch"
   },
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": {
     "en": "Progression-driven esports representation and media machine: 3 Agent Archetypes with OVR/follower gating, Package Deal pacts (with betrayal drama), 8 real Clean & Shady Sponsor brands with switching/termination & Apology Videos, invitation-only Scene Podcasts, ShiftPulseRL Transfer Insiders, multi-thesis TwitLonger builder, and Limited Merch/Controller Drops.",
     "ru": "Реалистичная медийка и представительство с прогрессией: 3 архетипа агентов (берут только сильных или медийных), Пакетная сделка, 8 реальных брендов спонсоров (чистые и серые, смена/разрыв и извинения), подкасты по приглашениям, инсайдеры ShiftPulseRL, конструктор TwitLonger и студия дропов мерча.",
@@ -26,7 +26,7 @@
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
   "renderer": ["ui.js"],
-  "dependsOn": { "career-sync": "^1.0.0" },
+  "dependsOn": { "career-sync": "^1.0.2" },
   "provides": ["media-agents-drama"],
   "careers": ["player", "manager"],
   "defaultEnabled": true,

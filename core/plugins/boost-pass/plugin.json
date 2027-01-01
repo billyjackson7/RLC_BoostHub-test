@@ -1,0 +1,36 @@
+{
+  "id": "boost-pass",
+  "name": "Boost Pass",
+  "title": { "de": "Boost Pass", "en": "Boost Pass" },
+  "version": "0.2.4",
+  "description": {
+    "de": "Jede Saison ein Pass mit 40 Stufen und einem eigenen Thema: Autos, Räder, Boosts und Drops aus Rocket League, dazu Aufkleber von BoostHub. XP gibt es fürs Spielen und für Missionen, bezahlt wird nur mit Karrieregeld.",
+    "en": "A pass of 40 levels every season with a theme of its own: cars, wheels, boosts and drops from Rocket League, and decals by BoostHub. XP comes from playing and from missions, and you only ever pay with career money."
+  },
+  "features": [
+    { "de": "40 Belohnungen pro Saison, 12 davon für alle, dazu Bonusstufen ohne Ende", "en": "40 rewards a season, 12 of them for everybody, and bonus levels without an end" },
+    { "de": "Zehn Themen mit 200 eigenen Aufklebern, 100 davon bewegen sich, auf rund 130 Autos", "en": "Ten themes with 200 decals of our own, 100 of them moving, on about 130 cars" },
+    { "de": "Jedes Thema mit zwei eigenen Drops: einer mit animierten, einer mit stehenden Aufklebern, nur aus diesem Thema", "en": "Two drops for every theme: one with its animated decals, one with its still ones, and nothing else" },
+    { "de": "Drei Missionen pro Woche, die sich dir anpassen, und Ziele für die ganze Saison", "en": "Three missions a week that adapt to you, and goals for the whole season" },
+    { "de": "Jede Belohnung vorher am Auto ansehen", "en": "See every reward on the car before you have it" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["show.js", "crates.js", "ui.js"],
+  "provides": ["boost-pass"],
+  "dependsOn": { "car-presets": ">=0.5.11" },
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    { "key": "on", "type": "boolean", "default": true, "scope": "save", "label": { "de": "Boost Pass in dieser Karriere", "en": "Boost Pass in this career" }, "description": { "de": "Aus: kein Pass und keine Seite dafür. Was du hast, bleibt.", "en": "Off: no pass and no page for it. What you have stays." } },
+    {
+      "key": "pace", "type": "select", "default": "normal", "scope": "save", "label": { "de": "Tempo", "en": "Pace" },
+      "description": { "de": "Wie schnell die Stufen kommen. Normal ist für ein, zwei Serien und ein paar Ranked-Matches pro Woche gedacht.", "en": "How quickly the levels come. Normal is meant for a series or two and a few ranked matches a week." },
+      "options": [{ "value": "short", "label": { "de": "Schnell", "en": "Quick" } }, { "value": "normal", "label": { "de": "Normal", "en": "Normal" } }, { "value": "long", "label": { "de": "Lang", "en": "Long" } }]
+    },
+    { "key": "simulated", "type": "boolean", "default": true, "scope": "save", "label": { "de": "Simulierte Serien bringen etwas XP", "en": "Simulated series bring some XP" }, "description": { "de": "Knapp ein Drittel von dem, was eine gespielte Serie bringt.", "en": "A little under a third of what a played series brings." } }
+  ]
+}

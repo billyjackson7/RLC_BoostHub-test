@@ -86,6 +86,9 @@ module.exports = function activate(ctx) {
     }
     st.v.data.active = st.edit;
     save();
+    // the decal goes along to the new car
+    const at = st.edit;
+    if (key === "body" && own()) own().follow(() => presets()[at] || p).then((/** @type {boolean} */ yes) => yes && (save(), here() && garage.draw(), onCar())).catch(() => null);
   }
 
   // ------------------------------------------------------------------ on the real car
@@ -98,23 +101,36 @@ module.exports = function activate(ctx) {
   /** @type {any} */
   let tried = null;
   const SHOP = "tab/inventory.shop";
+  const PASS = "tab/boost-pass.main";
+  /** the pages that show something on the car: the shop, the Boost Pass, what a ranked season gives */
+  const SHOWS = [SHOP, PASS, "tab/over.rewards"];
   RLC.ingame = Object.assign(RLC.ingame || {}, {
-    /** an item of another page (a drop that was opened) that is on the car already: what it does, null when it is over */
+    /**
+     * An item of another page (a drop that was opened) that is on the car already: what it does, null when it is over.
+     * boom: one of BoostHub's own goal explosions (plugin goal-explosions) instead of an id. page: the screen that shows it,
+     * it has a place of its own for it and it is over when that screen is left.
+     */
     demo(/** @type {any} */ x) {
-      const at = x && moves() && SHOWN[/** @type {keyof typeof SHOWN} */ (x.slot)];
-      if (!at && extra && ig.state.front !== SHOP && !here()) ig.aim();
-      extra = x && x.id > 0 ? { slot: x.slot, id: x.id } : null;
+      const at = x && !x.page && moves() && SHOWN[/** @type {keyof typeof SHOWN} */ (x.slot)];
+      if (!at && extra && !extra.page && ig.state.front !== SHOP && !here()) ig.aim();
+      extra = x && (x.id > 0 || x.boom) ? { slot: x.slot, id: x.id || 0, boom: x.boom || "", page: x.page || "" } : null;
       if (at) ig.shot("garage" + at);
+      soon();
     },
     tryOn(/** @type {any} */ x) {
       if (JSON.stringify(x) === JSON.stringify(wanted)) return;
       wanted = x;
-      if (ig.state.front === SHOP) cameraTo(x ? x.slot : "", "shop", true);
+      if ([SHOP, PASS].includes(ig.state.front)) cameraTo(x ? x.slot : "", ig.state.front === SHOP ? "shop" : "pass", true);
+      soon();
     },
+    /** the setting "Items in motion" */
+    motion: () => moves(),
   });
   /** a decal shows only on a car it is made for: that one comes with it */
   const withTried = (look) => {
     const { body } = look.preset.items;
+    // a decal of ours (the pass): on the car it is numbered for
+    if (tried && tried.wrap) (look.preset.wrap = { blue: tried.wrap }), delete look.preset.items.decal, tried.body && (look.preset.items.body = { id: tried.body, paint: 0 });
     if (tried && tried.slot === "decal" && tried.bodies.length && !tried.bodies.includes(body && body.id)) look.preset.items.body = { id: tried.bodies[0], paint: 0 };
     return look;
   };
@@ -144,6 +160,7 @@ module.exports = function activate(ctx) {
     }
     return { preset: { name: p.name, items, orange: null, colors, ...(wrap && !kitOn() ? { wrap: { blue: wrap } } : {}) }, team: side };
   }
+  let drawing = 0;
   function wear(look, wait) {
     if (ig.backdrop) stand(look, st.v);
     clearTimeout(sendTimer);
@@ -151,7 +168,12 @@ module.exports = function activate(ctx) {
       const key = JSON.stringify(look);
       if (key === sent) return;
       sent = key;
-      call("live", look).then((r) => r && r.ok === false && (sent = ""), () => (sent = ""));
+      const wrap = look.preset && look.preset.wrap;
+      // (a decal that goes on every car is drawn for this one first: two seconds, once; longer than a blink it is said)
+      const made = Promise.all([wrap && wrap.blue, wrap && wrap.orange].filter(Boolean).map((id) => own().made(id)));
+      const mine = ++drawing, say = setTimeout(() => ig.root && ig.root.classList.add("gr-making"), 250);
+      made.catch(() => null).then(() => (clearTimeout(say), mine === drawing && ig.root && ig.root.classList.remove("gr-making")));
+      made.then(() => (key === sent ? call("live", look) : null)).then((r) => r && r.ok === false && (sent = ""), () => (sent = ""));
     }, wait || 0);
   }
   // the menu in its own window: the car stands on its own stage (ui/backdrop.js), without Rocket League too
@@ -173,7 +195,18 @@ module.exports = function activate(ctx) {
       if (r && r !== "shape" && key === stood && ++tries < 6) stood = "";
     }).catch((/** @type {any} */ e) => ctx.log.warn("the car on the stage: " + (e && e.message))), 60);
   }
-  const onCar = () => st.v && st.cat && wear(lookNow(preset(), st.team, st.peek), 120);
+  /**
+   * One press goes on the car at once. Somebody who runs through the list is not followed car by car: each look is one fresh
+   * car for Rocket League, and a dozen in a row made the list stutter; the one they stop at goes on.
+   */
+  const RUN = 300;
+  let moved = 0;
+  const onCar = () => {
+    if (!st.v || !st.cat) return;
+    const running = Date.now() - moved < RUN;
+    moved = Date.now();
+    wear(lookNow(preset(), st.team, st.peek), running ? 220 : 40);
+  };
   const peek = (x) => {
     st.peek = x;
     onCar();
@@ -216,9 +249,13 @@ module.exports = function activate(ctx) {
   }
   let dressedAt = 0;
   let dressedFor = "";
-  setInterval(() => {
+  let sooner = 0;
+  /** what is looked at changed: now, not at the next beat (once for a few in a row) */
+  const soon = () => (clearTimeout(sooner), (sooner = Number(setTimeout(beat, 30))));
+  setInterval(beat, 400);
+  function beat() {
     inMotion();
-    const shown = ig.state.front === SHOP && !ig.away ? wanted : null;
+    const shown = SHOWS.includes(ig.state.front) && !ig.away ? wanted : null;
     if (shown !== tried) (tried = shown), (dressedAt = 0); // another item, or the shop was left: their own car again
     const c = ig.career();
     const who = c ? String(c.id || c.userTeamId || "career") : "";
@@ -228,7 +265,7 @@ module.exports = function activate(ctx) {
     dressedFor = who;
     dressedAt = Date.now();
     dress();
-  }, 400);
+  }
 
   const CAMERA = { wheels: "garageSide", boost: "garageRear", trail: "garageRear", engine: "garageRear", goal: "garageRear", topper: "garageTop", antenna: "garageTop" };
   /** where one sees what these do: the goal it goes off in, a way across the arena */
@@ -247,27 +284,38 @@ module.exports = function activate(ctx) {
   /** @type {any} */
   let extra = null;
   const MOVING = new Set(["goal", "boost", "trail", "engine", "anthem"]);
-  /** the item somebody looks at now @returns {{ slot: string, id: number } | null} */
+  /** the item somebody looks at now @returns {{ slot: string, id: number, boom?: string } | null} */
   function looked() {
     if (ig.away || !moves()) return null;
-    let x = extra;
+    let x = extra && extra.page && extra.page !== ig.state.front ? null : extra;
     if (ig.state.front === SHOP) x = wanted;
     else if (here()) {
       const slot = st.peek && st.peek.slot ? st.peek.slot : typeof garage.sub === "string" ? garage.sub : "";
       if (!st.v || !st.cat || !MOVING.has(slot)) return null;
+      // BoostHub's own: the one that is looked at, or the one that is on
+      const ours = slot === "goal" ? (st.peek && st.peek.slot ? st.peek.boom : (boostHubGoal() || {}).on && boostHubGoal().id) : "";
+      if (ours) return { slot, id: 0, boom: ours };
       const id = st.peek && st.peek.slot ? st.peek.id : current(slot).id;
       const blue = preset().items[slot];
       const own = mine()[slot];
       x = { slot, id: id === "same" ? blue && blue.id : id || (own && own.id) };
     }
+    if (x && x.boom) return { slot: x.slot, id: 0, boom: x.boom };
     return x && MOVING.has(x.slot) && Number(x.id) > 0 ? { slot: x.slot, id: Number(x.id) } : null;
+  }
+  /** one of BoostHub's own goes off behind the menu: our plugin in Rocket League draws it (bakkesmod/src/goalfx_game.cpp) */
+  let booms = false;
+  function boom(/** @type {string} */ id) {
+    if (!id && !booms) return;
+    booms = !!id;
+    if (!ig.backdrop && RLC.goalExplosions && RLC.goalExplosions.see) RLC.goalExplosions.see(id);
   }
   let going = "";
   let toldAt = 0;
   /** what is looked at goes on; asked in the clock that dresses the car */
   function inMotion() {
     const x = looked();
-    const key = x ? x.slot + x.id : "";
+    const key = x ? x.slot + (x.boom || x.id) : "";
     // (said again now and then: Rocket League may have been opened again, one that knows it goes on as it is)
     if (key === going && (!x || Date.now() - toldAt < 5000)) return;
     const music = RLC.menuMusic;
@@ -275,7 +323,8 @@ module.exports = function activate(ctx) {
     if (key === going && ig.backdrop) return;
     going = key;
     toldAt = Date.now();
-    ig.item(x);
+    boom((x && x.boom) || "");
+    ig.item(x && !x.boom ? x : null);
   }
 
   // ------------------------------------------------------------------ the page
@@ -288,7 +337,7 @@ module.exports = function activate(ctx) {
     every: 8000,
     async load() {
       if (!st.cat) st.cat = await cp().catalogue();
-      if (own()) await own().load();
+      if (own()) await own().load(), listen();
       if (inventory()) await inventory().load();
       const seq = st.saving;
       const v = await call("state");
@@ -334,6 +383,13 @@ module.exports = function activate(ctx) {
       ...(garage.sub && garage.sub.pro ? [] : [["aux2", st.team === "blue" ? L("Oranges Team", "Orange team") : L("Blaues Team", "Blue team"), () => team(garage)]]),
     ],
   });
+  // a decal came, or its little picture is there: the list shows it
+  let listens = false;
+  const listen = () => {
+    if (listens || !own()) return;
+    listens = true;
+    own().onChange(() => here() && garage.sub === "decal" && !st.query && garage.draw());
+  };
   const searchBox = () => ig.root.querySelector(".ig-screen:not(.out) .gr-find");
   const team = (page) => {
     st.team = st.team === "blue" ? "orange" : "blue";
@@ -434,6 +490,21 @@ module.exports = function activate(ctx) {
     if (d) wearWrap(page, d.id);
     else page.draw();
   }
+  /** BoostHub's own goal explosion, when it is the player's (plugin goal-explosions): { name, on, pic } or null */
+  const boostHubGoal = () => (RLC.goalExplosions ? RLC.goalExplosions.mine() : null);
+  /** it stands above Rocket League's; pressed again it comes off */
+  function goalRows(page, about) {
+    const q = cp().fold(st.query).trim(), list = (RLC.goalExplosions ? RLC.goalExplosions.all() : []).filter((x) => !q || cp().fold(x.name).includes(q));
+    if (!list.length) return [];
+    const rows = list.map((x, i) => {
+    const r = ig.row({ key: "gr/own/goal/" + x.id, i, first: x.on, title: x.name, sub: x.on ? L("Nochmal drücken: ablegen", "Press again: take it off") : x.sub, cls: "gr-item", art: h("span", { class: "gr-pic gr-own", style: { backgroundImage: `url("${x.pic}")` } }), side: x.on ? ctx.icon("check", 26) : null, run: () => RLC.goalExplosions.wear(!x.on, x.id).then(() => page.draw()) });
+    const look = () => (peek({ slot: "goal", boom: x.id }), about(x));
+    r.addEventListener("focus", look);
+    r.addEventListener("mouseenter", () => ctx.input.pointer && look());
+    return r;
+    });
+    return [h("h3", { class: "gr-group" }, "BoostHub"), ...rows, h("h3", { class: "gr-group" }, "Rocket League")];
+  }
   /** the rows above Rocket League's own decals */
   function ownRows(page, about) {
     const q = cp().fold(st.query).trim();
@@ -533,7 +604,7 @@ module.exports = function activate(ctx) {
     const about = (x) => {
       const paints = slotOf(key).paint && c.id && c.own && cp().paintable(c.id);
       side.replaceChildren(
-        ig.panel(slotLabel(key), h("div", { class: "gr-now" }, x.id > 0 ? pic(key, x.id, "big") : h("i", { class: "gr-pic big none" }), h("b", null, x.name), x.sub ? h("small", null, x.sub) : null)),
+        ig.panel(null, h("div", { class: "gr-now" }, x.id > 0 ? pic(key, x.id, "big") : h("i", { class: "gr-pic big none" }), h("b", null, x.name), x.sub ? h("small", null, x.sub) : null)),
         ...(paints
           ? [
               ig.panel(
@@ -547,7 +618,9 @@ module.exports = function activate(ctx) {
     };
     const word = h("p", { class: "g-line dim" }, paintName(c.paint));
     const wrapped = key === "decal" && own() ? wrapNow(preset(), st.team) : "";
-    const aboutOwn = (d) => side.replaceChildren(ig.panel(slotLabel(key), h("div", { class: "gr-now" }, own().pic(d, "gr-pic big gr-own"), h("b", null, d.name), h("small", null, name("body", d.body)))));
+    const ours = key === "goal" ? boostHubGoal() : null;
+    const aboutGoal = (x) => side.replaceChildren(ig.panel(null, h("div", { class: "gr-now" }, h("span", { class: "gr-pic big gr-own", style: { backgroundImage: `url("${x.pic}")` } }), h("b", null, x.name), h("small", null, x.sub))), ig.place === "game" ? "" : ig.row({ key: "gr/goal/page", i: 1, title: L("In Rocket League ansehen", "See it in Rocket League"), art: ctx.icon("play", 26), run: () => RLC.goalExplosions.show(x.id) }));
+    const aboutOwn = (d) => side.replaceChildren(ig.panel(null, h("div", { class: "gr-now" }, own().pic(d, "gr-pic big gr-own"), h("b", null, d.name), h("small", null, name("body", d.body)), d.every ? h("small", { class: "gr-wait" }, t(L("Kommt auf dein Auto …", "Going on your car …"))) : null)));
     const pick = (x, on, i) => {
       const look = () => {
         peek({ slot: key, id: x.id });
@@ -566,8 +639,8 @@ module.exports = function activate(ctx) {
       if (st.team === "orange") head.push({ id: "same", name: t(L("Wie im blauen Team", "Same as blue team")) });
       head.push({ id: 0, name: t(L("Dein eigenes", "Your own")), sub: theirs ? name(key, theirs.id) : t(L("Was du in Rocket League fährst", "What you drive in Rocket League")) });
     }
-    const chosen = (x) => (x.id === "same" ? !c.own && !(key === "decal" && own() && own().differs(preset())) : !wrapped && c.own && x.id === c.id);
-    const list = ig.scroll("gr/" + key, h("div", { class: "g-cards g-rows" }, key === "decal" && own() ? ownRows(page, aboutOwn) : null, head.map((x, i) => pick(x, chosen(x), i)), rows.slice(0, st.shown).map((x, i) => pick(x, chosen(x), i))));
+    const chosen = (x) => (x.id === "same" ? !c.own && !(key === "decal" && own() && own().differs(preset())) : !wrapped && !(ours && ours.on) && c.own && x.id === c.id);
+    const list = ig.scroll("gr/" + key, h("div", { class: "g-cards g-rows" }, key === "decal" && own() ? ownRows(page, aboutOwn) : ours ? goalRows(page, aboutGoal) : null, head.map((x, i) => pick(x, chosen(x), i)), rows.slice(0, st.shown).map((x, i) => pick(x, chosen(x), i))));
     if (!rows.length) list.append(ig.line(L("Nichts gefunden", "Nothing found"), "dim"));
     list.addEventListener("scroll", () => {
       if (st.shown >= rows.length || list.scrollTop + list.clientHeight < list.scrollHeight - 700) return;
@@ -576,7 +649,8 @@ module.exports = function activate(ctx) {
       list.firstChild.append(...rows.slice(from, st.shown).map((x) => pick(x, chosen(x), 0)));
     });
     const first = [...head, ...rows].find(chosen);
-    if (wrapped && own().get(wrapped)) aboutOwn(own().get(wrapped));
+    if (ours && ours.on) aboutGoal(ours);
+    else if (wrapped && own().get(wrapped)) aboutOwn(own().get(wrapped));
     else if (first) about(first);
     requestAnimationFrame(() => {
       const on = !list.scrollTop && list.querySelector("[data-focus-default]");
@@ -843,7 +917,7 @@ module.exports = function activate(ctx) {
       items: pro.looks,
       key: (x) => String(x.id),
       onPick: (x) => peek({ preset: x.preset }),
-      row: (x) => ({ title: x.body || pro.name, sub: [x.posted, LOOK.keyItems(x.preset, name, 2).map((y) => y[1]).join(", ")].filter(Boolean).join(" · "), art: x.preset.items && x.preset.items.body ? pic("body", x.preset.items.body.id) : ctx.icon("car", 30) }),
+      row: (x) => ({ title: x.body || pro.name, sub: [x.posted ? ig.date(x.posted) : "", LOOK.keyItems(x.preset, name, 2).map((y) => y[1]).join(", ")].filter(Boolean).join(" · "), art: x.preset.items && x.preset.items.body ? pic("body", x.preset.items.body.id) : ctx.icon("car", 30) }),
       run: (x) => take(page, pro, x),
       detail: (x) => [ig.panel(x.body || pro.name, ig.kv(ORDER.filter((k) => slotOf(k) && x.preset.items && x.preset.items[k]).slice(0, 9).map((k) => [slotLabel(k), name(k, x.preset.items[k].id) || "#" + x.preset.items[k].id]))), cta("gr/take", L("Übernehmen", "Take this look"), () => take(page, pro, x))],
     });

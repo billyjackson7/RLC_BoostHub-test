@@ -13,7 +13,7 @@
 #include <d3d11.h>
 #include <d3dcommon.h>
 
-#include "imgui.h"
+#include "hook_order.h"
 
 namespace rlcc {
 namespace depth {
@@ -22,8 +22,8 @@ namespace {
 
 const char kShader[] = R"(
 Texture2D<float> depthNow : register(t1);
-// plane: the platform's top (1 / distance over the screen) and the camera's height over it; scale: how a depth is read,
-// and from which height on something stands there; size: the picture
+// plane: the floor (1 / distance over the screen) and the camera's height over it; scale: how a depth is read,
+// and from which height on something stands there; size: the picture's pixels -> the depth's, and how many it has
 cbuffer Numbers : register(b0) { float4 plane; float4 scale; float4 size; };
 struct In { float4 pos : SV_POSITION; float4 col : COLOR0; float2 uv : TEXCOORD0; };
 float covered(float2 p) {
@@ -52,21 +52,43 @@ void drop1(void*& p) {
 	p = nullptr;
 }
 
-// ---- the game's drawing, looked at: which depth it draws with, and a copy of it at the right moment.
-// The game empties its depth again before the picture is finished (what is drawn last ignores the arena), so it is
-// copied when the game turns away from it. That happens a few times per picture: which time is the right one is
-// found once (Mask::learn). All of this runs on the thread that draws.
+// ---- the game's drawing, looked at: which depth it draws with, and a copy of it each time the game turns away from it.
+// All of this runs on the thread that draws.
 
-constexpr int kSlots = 6;
+constexpr int kSlots = Flat::kMost;
 struct Look {
 	std::vector<std::pair<ID3D11Texture2D*, int>> seen;  // while searching: every depth and how often
 	bool search = false;
-	ID3D11Texture2D* tex = nullptr;        // the arena's depth (not ours to release)
-	ID3D11Texture2D* copy[kSlots] = {};    // of the 1st, 2nd ... time
-	bool fresh[kSlots] = {};
+	ID3D11Texture2D* tex = nullptr;                      // the arena's depth (not ours to release)
+	ID3D11Texture2D* copy[kSlots] = {};
+	ID3D11ShaderResourceView* view[kSlots] = {};
+	bool fresh[kSlots] = {};                             // of this picture
+	int turn = 0;                                        // how often it has turned away in this picture
+	int from = 0, to = kSlots - 1;                       // these turns are copied, the first of them into the first copy
 	bool bound = false;
-	int turn = 0;
+	float shape = 0;
+	Part part;
+	bool partKnown = false;
+	void* screen = nullptr;                              // the texture the screen shows (only compared)
+	Mask* asks = nullptr;                                // whole(): it is told once a picture, before the HUD
+	void (*before)(void*) = nullptr;
+	bool asked = false;
 } g;
+/** a copy of what is in it now */
+void keep(ID3D11DeviceContext* c, int i) {
+	if (!g.copy[i]) {
+		ID3D11Device* dev = nullptr;
+		c->GetDevice(&dev);
+		copyLike(dev, g.tex, &g.copy[i], &g.view[i]);
+		dev->Release();
+	}
+	if (g.copy[i]) c->CopyResource(g.copy[i], g.tex), g.fresh[i] = true;
+}
+void dropCopy(int i) {
+	if (g.view[i]) g.view[i]->Release();
+	if (g.copy[i]) g.copy[i]->Release();
+	g.view[i] = nullptr, g.copy[i] = nullptr, g.fresh[i] = false;
+}
 constexpr int kSetTargets = 33;  // ID3D11DeviceContext::OMSetRenderTargets
 using SetTargets = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
 // the runtime can hand the context another table of functions: every one ours stood in is remembered with what was
@@ -75,16 +97,23 @@ struct Table {
 	void** at = nullptr;
 	std::atomic<SetTargets> was{nullptr};
 };
+int g_ran = 0, g_deep = 0;           // calls since the last look; inside our own call (the drawing thread's)
+SetTargets g_ownSets = nullptr;     // the runtime's own, for a call that came back to us
 Table g_tables[8];
 std::atomic<int> g_tableCount{0};
-SetTargets wasIn(void** table) {
+const Table* tableOf(void** table) {
 	const int n = g_tableCount.load(std::memory_order_acquire);
 	for (int i = 0; i < n; i++)
-		if (g_tables[i].at == table) return g_tables[i].was.load();
-	return n ? g_tables[0].was.load() : nullptr;
+		if (g_tables[i].at == table) return &g_tables[i];
+	return n ? &g_tables[0] : nullptr;
 }
 
 void STDMETHODCALLTYPE onSetTargets(ID3D11DeviceContext* c, UINT n, ID3D11RenderTargetView* const* rt, ID3D11DepthStencilView* ds) {
+	if (g_deep > 0) {  // never round in a circle
+		if (g_ownSets) g_ownSets(c, n, rt, ds);
+		return;
+	}
+	g_ran++;
 	ID3D11Texture2D* t = nullptr;
 	if (ds) {
 		ID3D11Resource* r = nullptr;
@@ -99,52 +128,75 @@ void STDMETHODCALLTYPE onSetTargets(ID3D11DeviceContext* c, UINT n, ID3D11Render
 		if (it != g.seen.end()) it->second++;
 		else t->AddRef(), g.seen.push_back({t, 1});  // kept until the picture is over
 	}
-	if (const SetTargets was = wasIn(*reinterpret_cast<void***>(c))) was(c, n, rt, ds);
 	const bool ours = t && t == g.tex;
-	if (g.tex && g.bound && !ours) {
-		if (g.turn < kSlots && g.copy[g.turn]) c->CopyResource(g.copy[g.turn], g.tex), g.fresh[g.turn] = true;
+	// (what we draw ourselves in the middle of the picture, a moving decal, say, is no turn of the game's)
+	const bool left = g.tex && g.bound && !ours && !hook::Aside::on(c);
+	if (left) {
+		// how much of its texture the game draws into (it can draw smaller and enlarge it afterwards)
+		UINT n1 = 1;
+		D3D11_VIEWPORT vp{};
+		c->RSGetViewports(&n1, &vp);
+		D3D11_TEXTURE2D_DESC d;
+		g.tex->GetDesc(&d);
+		if (n1) g.partKnown = partOf(vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, static_cast<float>(d.Width), static_cast<float>(d.Height), g.shape, &g.part) || g.partKnown;
+	}
+	const Table* table = tableOf(*reinterpret_cast<void***>(c));
+	const SetTargets was = table ? table->was.load() : nullptr;
+	// the HUD is drawn into the finished picture, with the arena's depth texture for its masks: here it begins
+	if (g.before && was && ours && !g.asked && g.turn > 0 && n && rt && rt[0] && !hook::Aside::on(c)) {
+		ID3D11Resource* r = nullptr;
+		rt[0]->GetResource(&r);
+		if (r == g.screen) {
+			g.asked = true;
+			const hook::Aside aside(c);
+			g_deep++, was(c, 1, rt, nullptr), g_deep--;
+			g.asks->flattenNow();
+			g.before(c);
+		}
+		if (r) r->Release();
+	}
+	if (was) g_deep++, was(c, n, rt, ds), g_deep--;
+	if (left) {
+		if (g.turn >= g.from && g.turn <= g.to && g.turn - g.from < kSlots) keep(c, g.turn - g.from);
 		g.turn++;
 	}
 	g.bound = ours;
 	if (t) t->Release();
 }
-bool setEntry(void** table, void* to) {
+bool setEntry(void** table, int at, void* to) {
 	DWORD old = 0;
-	if (!VirtualProtect(&table[kSetTargets], sizeof(void*), PAGE_READWRITE, &old)) return false;
-	InterlockedExchangePointer(&table[kSetTargets], to);
-	VirtualProtect(&table[kSetTargets], sizeof(void*), old, &old);
+	if (!VirtualProtect(&table[at], sizeof(void*), PAGE_READWRITE, &old)) return false;
+	InterlockedExchangePointer(&table[at], to);
+	VirtualProtect(&table[at], sizeof(void*), old, &old);
 	return true;
 }
 /** the graphics card's driver may write its own functions again: then ours goes in once more */
 bool look(ID3D11DeviceContext* c) {
 	void** table = *reinterpret_cast<void***>(c);
-	if (table[kSetTargets] == reinterpret_cast<void*>(&onSetTargets)) return true;
 	const int n = g_tableCount.load();
 	int i = 0;
 	while (i < n && g_tables[i].at != table) i++;
+	const bool ran = g_ran > 0;
+	g_ran = 0;
+	if (!hook::needed(table[kSetTargets], reinterpret_cast<void*>(&onSetTargets), i < n, ran)) return true;
 	if (i == static_cast<int>(std::size(g_tables))) return false;
 	g_tables[i].was = reinterpret_cast<SetTargets>(table[kSetTargets]);
+	if (hook::runtimes(table[kSetTargets])) g_ownSets = reinterpret_cast<SetTargets>(table[kSetTargets]);
 	if (i == n) g_tables[i].at = table, g_tableCount.store(n + 1, std::memory_order_release);
-	return setEntry(table, reinterpret_cast<void*>(&onSetTargets));
+	return setEntry(table, kSetTargets, reinterpret_cast<void*>(&onSetTargets));
 }
 void lookAway() {
 	const int n = g_tableCount.load();
-	for (int i = 0; i < n; i++)
-		if (g_tables[i].at[kSetTargets] == reinterpret_cast<void*>(&onSetTargets)) setEntry(g_tables[i].at, reinterpret_cast<void*>(g_tables[i].was.load()));
+	for (int i = 0; i < n; i++) {
+		void** t = g_tables[i].at;
+		if (t[kSetTargets] != reinterpret_cast<void*>(&onSetTargets) && !hook::runtimes(t[kSetTargets])) hook::pin(reinterpret_cast<void*>(&onSetTargets));
+		if (t[kSetTargets] == reinterpret_cast<void*>(&onSetTargets)) setEntry(t, kSetTargets, reinterpret_cast<void*>(g_tables[i].was.load()));
+	}
 }
 void forgetSeen() {
 	for (auto& s : g.seen) s.first->Release();
 	g.seen.clear();
 	g.search = false;
-}
-
-DXGI_FORMAT readable(DXGI_FORMAT f) {
-	switch (f) {
-	case DXGI_FORMAT_R24G8_TYPELESS: return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
-	case DXGI_FORMAT_R32G8X24_TYPELESS: return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-	case DXGI_FORMAT_R32_TYPELESS: return DXGI_FORMAT_R32_FLOAT;
-	default: return DXGI_FORMAT_UNKNOWN;
-	}
 }
 
 }  // namespace
@@ -191,131 +243,123 @@ void Mask::find() {
 	for (auto& s : g.seen) {
 		D3D11_TEXTURE2D_DESC d;
 		s.first->GetDesc(&d);
-		// as big as the screen (or as the game draws it, in the same shape), one value per pixel, in a form we can read
+		// as big as the screen (or as the game draws it, in the same shape), in a form we can read
 		const float sx = d.Width / w_, sy = d.Height / h_;
-		if (sx < .45f || std::fabs(sx - sy) > .03f || d.SampleDesc.Count != 1 || d.ArraySize != 1 || d.MipLevels != 1 || readable(d.Format) == DXGI_FORMAT_UNKNOWN) continue;
+		int copy = 0, view = 0;
+		if (sx < .45f || std::fabs(sx - sy) > .03f || d.ArraySize != 1 || d.MipLevels != 1 || !formats(static_cast<int>(d.Format), &copy, &view)) continue;
 		if (s.second > most) most = s.second, best = s.first, is = d;
 	}
 	char b[160];
-	std::snprintf(b, sizeof b, "depth: %zu seen, %s %ux%u format %d\n", g.seen.size(), best ? "taken" : "none fits", is.Width, is.Height, static_cast<int>(is.Format));
+	std::snprintf(b, sizeof b, "depth: %zu seen, %s %ux%u format %d, %u samples\n", g.seen.size(), best ? "taken" : "none fits", is.Width, is.Height, static_cast<int>(is.Format), is.SampleDesc.Count);
 	if (!said_ || !best) log_ += b;
 	said_ = true;
 	if (best) {
 		drop();
-		auto* dev = static_cast<ID3D11Device*>(dev_);
-		D3D11_TEXTURE2D_DESC c = is;
-		c.Usage = D3D11_USAGE_DEFAULT, c.BindFlags = D3D11_BIND_SHADER_RESOURCE, c.CPUAccessFlags = 0, c.MiscFlags = 0;
-		bool ok = true;
-		for (auto& t : g.copy) ok = ok && SUCCEEDED(dev->CreateTexture2D(&c, nullptr, &t));
-		c.Usage = D3D11_USAGE_STAGING, c.BindFlags = 0, c.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-		ID3D11Texture2D* back = nullptr;
-		ok = ok && SUCCEEDED(dev->CreateTexture2D(&c, nullptr, &back));
-		back_ = back;
-		if (ok) {
-			best->AddRef();
-			tex_ = best, tw_ = is.Width, th_ = is.Height;
-			g.tex = best;
-			nextCheck_ = 0;
-		} else {
-			drop();
-		}
+		best->AddRef();
+		tex_ = best, g.tex = best;
+		g.shape = w_ / h_;
+		learn();
 	}
 	forgetSeen();
 }
 
-/** compares a copy with where the floor must be. First every one of them (slot_ < 0), then now and then the right one:
- *  a buffer nobody draws in any more is noticed */
-void Mask::check(const Floor& floor) {
-	auto* ctx = static_cast<ID3D11DeviceContext*>(ctx_);
-	auto* back = static_cast<ID3D11Texture2D*>(back_);
-	const int64_t now = static_cast<int64_t>(GetTickCount64());
-	if (!copying_) {
-		if (now < nextCheck_) return;
-		const int i = slot_ >= 0 ? slot_ : trying_;
-		if (!g.copy[i] || !g.fresh[i]) {
-			if (slot_ < 0) next();
-			else if (++bad_ > 30) lost(0.f);  // not drawn any more
-			return;
-		}
-		ctx->CopyResource(back, g.copy[i]);
-		copying_ = true;
-		copyFloor_ = floor;
-		return;
-	}
-	D3D11_MAPPED_SUBRESOURCE m{};
-	const HRESULT hr = ctx->Map(back, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m);
-	if (hr == DXGI_ERROR_WAS_STILL_DRAWING) return;
-	copying_ = false;
-	if (FAILED(hr)) return lost(0.f);
-	D3D11_TEXTURE2D_DESC d;
-	back->GetDesc(&d);
-	const size_t step = d.Format == DXGI_FORMAT_R32G8X24_TYPELESS ? 8 : 4;
-	std::vector<Sample> s;
-	for (int j = 0; j < 26; j++)
-		for (int i = 0; i < 40; i++) {
-			const float x = (i + .5f) / 40.f, y = (j + .5f) / 26.f;
-			const float inv = invAt(copyFloor_, x * w_, y * h_);
-			if (inv < 1.f / 6000.f) continue;  // above the horizon, or too far away to say
-			const auto* at = static_cast<const uint8_t*>(m.pData) + static_cast<size_t>(m.RowPitch) * static_cast<uint32_t>(y * th_) + step * static_cast<uint32_t>(x * tw_);
-			float v = 0;
-			if (d.Format == DXGI_FORMAT_R24G8_TYPELESS) {
-				uint32_t raw;
-				std::memcpy(&raw, at, 4);
-				v = static_cast<float>(static_cast<double>(raw & 0xFFFFFFu) / 16777215.0);
-			} else {
-				std::memcpy(&v, at, 4);
-			}
-			s.push_back({inv, v});
-		}
-	ctx->Unmap(back, 0);
-	const Scale c = fit(s, copyFloor_.eye);
-	if (slot_ < 0) {
-		if (c.ok && c.share >= found_.share) found_ = c, foundAt_ = trying_;  // of two that fit the later one: more of the car is in it
-		next();
-		return;
-	}
-	nextCheck_ = now + 1200;
-	if (c.ok) scale_ = c, bad_ = 0;
-	else if (++bad_ > 3) lost(c.share);
-	else nextCheck_ = now + 100;
+/** looked at anew: how is a depth read? */
+void Mask::learn() {
+	g.from = 0, g.to = kSlots - 1, found_ = false, bad_ = 0, nextCheck_ = 0;
+	for (bool& f : g.fresh) f = false;
+	back_.drop();
+	askedFloor_ = Floor{};
 }
 
-/** the next copy to try; after the last one the best is taken */
-void Mask::next() {
-	if (++trying_ < kSlots) return;
-	trying_ = 0;
-	if (!found_.ok) {
-		if (++rounds_ > 40) return lost(0.f);
-		nextCheck_ = static_cast<int64_t>(GetTickCount64()) + 100;
-		return;
-	}
-	slot_ = foundAt_, scale_ = found_, found_ = Scale{}, rounds_ = 0;
-	char b[200];
-	std::snprintf(b, sizeof b, "depth: the floor is found in copy %d (%.0f%% of the points), far %.5f near %.3f", slot_ + 1, scale_.share * 100.f, scale_.zFar, scale_.zNear);
-	log_ += std::string(b) + "\n";
+/**
+ * This picture's copies on each other: the nearest of each pixel. No single one is always the right one: the first has the
+ * car without its wheels, the last is emptied or has the car once more, and how many there are changes from one picture to
+ * the next (measured 2027-01-01; one turn chosen for good cut the wheels off as soon as the count moved).
+ */
+bool Mask::layAll() {
+	ID3D11ShaderResourceView* v[kSlots] = {};
+	int n = 0;
 	for (int i = 0; i < kSlots; i++)
-		if (i != slot_ && g.copy[i]) g.copy[i]->Release(), g.copy[i] = nullptr;
-	D3D11_SHADER_RESOURCE_VIEW_DESC v{};
+		if (g.fresh[i] && g.view[i] && (g.turn < 3 || g.from + i < g.turn - 1)) v[n++] = g.view[i];
+	if (!n || !g.tex) return false;
+	const Part part = g.partKnown ? g.part : Part{};
 	D3D11_TEXTURE2D_DESC d;
-	g.copy[slot_]->GetDesc(&d);
-	v.Format = readable(d.Format);
-	v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-	v.Texture2D.MipLevels = 1;
-	ID3D11ShaderResourceView* srv = nullptr;
-	static_cast<ID3D11Device*>(dev_)->CreateShaderResourceView(g.copy[slot_], &v, &srv);
-	srv_ = srv;
+	g.tex->GetDesc(&d);
+	return plain_.make(static_cast<ID3D11Device*>(dev_), static_cast<int>(d.Width * part.w + .5f), static_cast<int>(d.Height * part.h + .5f)) && flat_.lay(static_cast<ID3D11DeviceContext*>(ctx_), v, n, part, plain_);
 }
 
-/** nothing fits (any more): all of it again, a little later */
-void Mask::lost(float share) {
-	char b[120];
-	std::snprintf(b, sizeof b, "depth: does not fit the floor (%.0f%%), looking again\n", share * 100.f);
-	if (lostTimes_++ < 5) log_ += b;
+/** this picture's depth, as the shader and the check read it. False: the game drew nothing into it */
+bool Mask::gather() {
+	auto* ctx = static_cast<ID3D11DeviceContext*>(ctx_);
+	const int64_t now = static_cast<int64_t>(GetTickCount64());
+	const bool any = layAll();
+	if (any && !back_.waiting() && now >= nextCheck_) {
+		if (few_.make(static_cast<ID3D11Device*>(dev_), 96, 54) && flat_.lay(ctx, &plain_.view, 1, Part{}, few_)) back_.ask(ctx, few_);
+		askedFloor_ = Floor{};
+	}
+	log_ += flat_.takeLog();
+	for (bool& f : g.fresh) f = false;
+	// the next picture: three turns before the last one are enough, also when it has one or two fewer
+	if (g.turn > 4) g.from = g.turn - 4, g.to = g.turn - 2;
+	else g.from = 0, g.to = kSlots - 1;
+	g.turn = 0;
+	return any;
+}
+
+/** holds a handful of it against where the floor and the car must be */
+void Mask::check(const Floor& floor, const std::vector<Spot>& car) {
+	if (!back_.waiting()) return;
+	if (!askedFloor_.ok) return void((askedFloor_ = floor, askedCar_ = car));  // of the picture it was asked in
+	std::vector<float> d;
+	const int got = back_.fetch(static_cast<ID3D11DeviceContext*>(ctx_), false, &d);
+	if (!got) return;
+	float f = -1.f, c = -1.f;
+	Scale scale;
+	if (got > 0) {
+		std::vector<Sample> s, body;
+		for (int j = 0; j < few_.h; j++)
+			for (int i = 0; i < few_.w; i++) {
+				const float x = (i + .5f) / few_.w * w_, y = (j + .5f) / few_.h * h_, inv = invAt(askedFloor_, x, y);
+				const Sample a{inv, d[static_cast<size_t>(j) * few_.w + i]};
+				if (inv >= 1.f / 6000.f) s.push_back(a);  // else above the horizon, or too far away to say
+				if (inside(askedCar_, x, y, h_ * .008f)) body.push_back(a);
+			}
+		scale = fit(s, askedFloor_.eye);
+		if (scale.ok) f = scale.share, c = standing(scale, body, askedFloor_.eye);
+	}
+	askedFloor_ = Floor{};
+	const int64_t now = static_cast<int64_t>(GetTickCount64());
+	// the floor alone is not enough: without the car in it the platform would lie over the car
+	const bool good = f > 0 && !(c >= 0 && c < .5f);
+	char b[200];
+	if (good) {
+		if (!found_) {
+			std::snprintf(b, sizeof b, "depth: read (floor %.0f%%, car %.0f%%), far %.5f near %.3f, part %.2f\n", f * 100.f, c * 100.f, scale.zFar, scale.zNear, g.partKnown ? g.part.w : 1.f);
+			if (lostTimes_ < 5) log_ += b;
+		}
+		found_ = true, scale_ = scale, bad_ = 0, nextCheck_ = now + 1200;
+	} else if (found_) {
+		if (++bad_ <= 3) return void(nextCheck_ = now + 100);
+		std::snprintf(b, sizeof b, "depth: does not fit any more (floor %.0f%%, car %.0f%%), looking again\n", f * 100.f, c * 100.f);
+		if (lostTimes_++ < 5) log_ += b;
+		learn(), since_ = now;
+	} else {
+		nextCheck_ = now + 80;
+		if (now - since_ <= 6000) return;
+		std::snprintf(b, sizeof b, "depth: nothing fits (floor %.0f%%, car %.0f%%)\n", f * 100.f, c * 100.f);
+		if (lostTimes_ < 5) log_ += b;
+		lost();  // another texture may be the one by now
+	}
+}
+
+/** nothing fits: all of it again, a little later */
+void Mask::lost() {
 	drop();
-	nextFind_ = static_cast<int64_t>(GetTickCount64()) + std::min(30000, 500 * lostTimes_);
+	nextFind_ = static_cast<int64_t>(GetTickCount64()) + std::min(30000, 500 * ++lostTimes_);
 }
 
-bool Mask::ready(void* anyTexture, float w, float h, const Floor& floor, const Floor& top) {
+/** the graphics card and the screen's size as they are now */
+bool Mask::device(void* anyTexture, float w, float h) {
 	if (closed_ || !anyTexture || w < 64 || h < 64) return false;
 	ID3D11Device* dev = nullptr;
 	static_cast<ID3D11ShaderResourceView*>(anyTexture)->GetDevice(&dev);
@@ -329,25 +373,53 @@ bool Mask::ready(void* anyTexture, float w, float h, const Floor& floor, const F
 	} else {
 		dev->Release();
 	}
-	if (!ctx_ || !shader()) return false;
 	if (w != w_ || h != h_) {
 		drop();
 		w_ = w, h_ = h, nextFind_ = 0;
 	}
-	if (!look(static_cast<ID3D11DeviceContext*>(ctx_))) return false;
-	g.turn = 0;  // the next picture begins
+	return ctx_ != nullptr;
+}
+
+void Mask::flatten() {
+	flatOk_ = layAll();
+	log_ += flat_.takeLog();
+}
+
+bool Mask::whole(void* anyTexture, float w, float h, void* screen, void (*before)(void*)) {
+	if (!device(anyTexture, w, h) || !look(static_cast<ID3D11DeviceContext*>(ctx_))) return false;
+	if (!whole_) learn(), whole_ = true, nextFind_ = 0;
+	// the HUD never came: who draws over it all still gets the depth
+	if (tex_ && !g.asked) flatten();
+	if (tex_ && g.turn) empty_ = 0;
+	else if (tex_ && ++empty_ > 90) return lost(), false;
+	for (bool& f : g.fresh) f = false;
+	g.turn = 0, g.asked = false, g.screen = screen, g.before = before, g.asks = this;  // the next picture begins
 	if (looking_ || !tex_) find();
-	if (!tex_ || !floor.ok || !top.ok) return false;
-	check(floor);
-	if (!srv_ || !scale_.ok) return false;
-	Numbers n{{top.a, top.b, top.c, top.eye}, {scale_.zFar, scale_.zNear, kFrom, kFull}, {tw_ / w_, th_ / h_, static_cast<float>(tw_), static_cast<float>(th_)}};
+	return tex_ != nullptr;
+}
+bool Mask::asked() const { return g.asked; }
+
+bool Mask::ready(void* anyTexture, float w, float h, const Floor& floor, const std::vector<Spot>& car) {
+	if (!device(anyTexture, w, h) || !shader()) return false;
+	if (whole_) whole_ = flatOk_ = false, g.before = nullptr, learn(), since_ = 0;  // (the time it may take counts from now)
+	if (!look(static_cast<ID3D11DeviceContext*>(ctx_))) return false;
+	if (looking_ || !tex_) find();
+	if (!since_) since_ = static_cast<int64_t>(GetTickCount64());
+	if (!tex_) return false;
+	if (gather()) empty_ = 0;
+	else if (++empty_ > 90) return lost(), false;  // not drawn into any more
+	if (!floor.ok) return false;
+	check(floor, car);
+	if (!found_ || !plain_.view) return false;
+	const Scale& k = scale_;
+	Numbers n{{floor.a, floor.b, floor.c, floor.eye}, {k.zFar, k.zNear, kFrom, kFull}, {plain_.w / w_, plain_.h / h_, static_cast<float>(plain_.w), static_cast<float>(plain_.h)}};
 	static_cast<ID3D11DeviceContext*>(ctx_)->UpdateSubresource(static_cast<ID3D11Buffer*>(cb_), 0, nullptr, &n, 0, 0);
 	return true;
 }
 
 void Mask::bind() {
 	auto* ctx = static_cast<ID3D11DeviceContext*>(ctx_);
-	if (!ctx || !srv_ || oldPs_) return;
+	if (!ctx || !plain_.view || oldPs_) return;
 	ID3D11PixelShader* ps = nullptr;
 	ID3D11ShaderResourceView* v = nullptr;
 	ID3D11Buffer* b = nullptr;
@@ -355,7 +427,7 @@ void Mask::bind() {
 	ctx->PSGetShaderResources(1, 1, &v);
 	ctx->PSGetConstantBuffers(0, 1, &b);
 	oldPs_ = ps, oldSrv_ = v, oldCb_ = b;
-	auto* mine = static_cast<ID3D11ShaderResourceView*>(srv_);
+	auto* mine = plain_.view;
 	auto* cb = static_cast<ID3D11Buffer*>(cb_);
 	ctx->PSSetShader(static_cast<ID3D11PixelShader*>(ps_), nullptr, 0);
 	ctx->PSSetShaderResources(1, 1, &mine);
@@ -376,13 +448,6 @@ void Mask::unbind() {
 	drop1<ID3D11Buffer>(oldCb_);
 }
 
-void Mask::begin(ImDrawList* dl) {
-	dl->AddCallback([](const ImDrawList*, const ImDrawCmd* c) { static_cast<Mask*>(c->UserCallbackData)->bind(); }, this);
-}
-void Mask::end(ImDrawList* dl) {
-	dl->AddCallback([](const ImDrawList*, const ImDrawCmd* c) { static_cast<Mask*>(c->UserCallbackData)->unbind(); }, this);
-}
-
 std::string Mask::takeLog() {
 	std::string out;
 	out.swap(log_);
@@ -392,17 +457,14 @@ std::string Mask::takeLog() {
 
 void Mask::drop() {
 	g.tex = nullptr;
-	g.bound = false;
-	for (int i = 0; i < kSlots; i++) {
-		if (g.copy[i]) g.copy[i]->Release();
-		g.copy[i] = nullptr, g.fresh[i] = false;
-	}
-	drop1<ID3D11ShaderResourceView>(srv_);
-	drop1<ID3D11Texture2D>(back_);
+	g.bound = g.partKnown = false, g.turn = g.from = 0, g.to = kSlots - 1;
+	back_.drop();
+	for (int i = 0; i < kSlots; i++) dropCopy(i);
+	plain_.drop(), few_.drop();
 	drop1<ID3D11Texture2D>(tex_);
-	copying_ = false;
-	slot_ = -1, trying_ = foundAt_ = rounds_ = bad_ = 0;
-	scale_ = found_ = Scale{};
+	found_ = false;
+	askedFloor_ = Floor{};
+	empty_ = bad_ = 0, since_ = 0, flatOk_ = false;
 }
 
 void Mask::release() {
@@ -412,12 +474,14 @@ void Mask::release() {
 	forgetSeen();
 	looking_ = false;
 	drop();
+	g.before = nullptr, g.asks = nullptr, whole_ = false;
+	flat_.release();
 	drop1<ID3D11PixelShader>(ps_);
 	drop1<ID3D11Buffer>(cb_);
 	drop1<ID3D11DeviceContext>(ctx_);
 	drop1<ID3D11Device>(dev_);
 	noShader_ = said_ = false;
-	nextFind_ = 0;
+	nextFind_ = 0, lostTimes_ = 0;
 }
 
 }  // namespace depth

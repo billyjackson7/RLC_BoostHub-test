@@ -97,7 +97,8 @@ function sync(state, data) {
     const was = data.at[p.id];
     if (was !== undefined && was !== now) record(state, data, { pid: p.id, from: was, to: now });
     data.at[p.id] = now;
-    if (now !== RETIRED && ovr[p.id] === undefined && Number.isFinite(p.rating)) ovr[p.id] = Math.round(p.rating);
+    // (Road to Pro before the first rating: nobody knows the number yet; it is written down once somebody does)
+    if (now !== RETIRED && ovr[p.id] === undefined && Number.isFinite(p.rating) && !(p.roadBadge && !p.roadBadge.unlocked)) ovr[p.id] = Math.round(p.rating);
   }
   if (opened && !first) {
     // people the career has forgotten take no room
@@ -141,7 +142,7 @@ function unfold(x) {
     teams: Object.fromEntries(Object.keys(x.t).map((id) => [id, { id: Number(id) }])),
     sides: {},
     ranking: Object.entries(x.t).map(([id, [worldRank, regionRank, points]]) => ({ teamId: Number(id), worldRank, regionRank, points })),
-    events: x.e.map(([name, type, kind, tier, of, mode, teamSize, end, rows]) => ({ name, type, kind, tier, ...(of ? { of } : {}), mode, teamSize, end, stage: "done", standings: rows.map(([club, from, label, playerIds, who]) => (mode === 3 ? { teamId: club, from, label } : { teamId: null, club, from, label, playerIds, name: who })) })),
+    events: x.e.map(([name, type, kind, tier, of, mode, teamSize, end, rows], i) => ({ key: "q" + i, name, type, kind, tier, ...(of ? { of } : {}), mode, teamSize, end, stage: "done", standings: rows.map(([club, from, label, playerIds, who]) => (mode === 3 ? { teamId: club, from, label } : { teamId: null, club, from, label, playerIds, name: who })) })),
   };
 }
 /** keep every finished season that is not kept yet @param {(n: number) => any} season shaped (archives/lib.js) */
@@ -233,6 +234,8 @@ function worth(ev, place, opts) {
 /** the name of a recorded season ("2021/22"), or null */
 const named = (n, opts) => (opts.label ? opts.label(n) || null : null);
 const entry = (season, ev, p, w, opts) => ({ season, seasonLabel: named(season, opts), name: ev.name, date: ev.end || ev.start || null, type: w.type, kind: ev.kind, mode: ev.mode, place: p.from, label: w.title ? "1" : p.label || String(p.from), title: w.title });
+/** any placing at all, with its prize and the event's key (opts.every) */
+const placing = (season, ev, p, w, opts, clubId) => ({ ...entry(season, ev, p, w || { type: typeOf(ev, opts), title: false }, opts), label: p.label || String(p.from), key: ev.key, prize: p.prize != null ? p.prize : null, teamSize: ev.mode !== 3 ? ev.mode : ev.teamSize || 3, clubId });
 /** titles by what they are: worlds, major, open, other */
 function count(rows) {
   const out = { all: 0, worlds: 0, major: 0, open: 0, other: 0 };
@@ -250,16 +253,18 @@ const newest = (a, b) => b.season - a.season || (String(a.date) < String(b.date)
  * A player's profile.
  * @param {any} state @param {any} data
  * @param {number} id
- * @param {{ season: (n: number) => any, typeOf?: (ev: any) => string, label?: (n: number) => string | null }} opts
- *   season: a season as the archive shapes it (archives/lib.js)
+ * @param {{ season: (n: number) => any, typeOf?: (ev: any) => string, label?: (n: number) => string | null, every?: boolean, gone?: any }} opts
+ *   season: a season as the archive shapes it (archives/lib.js); every: each placing, not only what is worth a line in a
+ *   profile (the Wiki's results); gone: somebody the career has forgotten, as its last season knew him
  */
 function player(state, data, id, opts) {
-  const p = list(state.players).find((x) => x && x.id === id);
+  const p = list(state.players).find((x) => x && x.id === id) || opts.gone;
   if (!p) return null;
+  const every = [];
   const moves = movesOf(state, data, id);
   const rows = [];
   const honours = [];
-  const seasons = [...past(state, data).map((h) => ({ n: h.season, short: h.short, p: list(h.players).find((x) => x && x.id === id) })), { n: state.season, p, now: true }];
+  const seasons = [...past(state, data).map((h) => ({ n: h.season, short: h.short, p: list(h.players).find((x) => x && x.id === id) })), ...(opts.gone ? [] : [{ n: state.season, p, now: true }])];
   for (const s of seasons) {
     if (!s.p) continue;
     const end = s.p.teamId != null && s.p.teamId >= 0 ? s.p.teamId : FREE;
@@ -278,6 +283,7 @@ function player(state, data, id, opts) {
       const at = clubOn(moves, ev.end || ev.start || "", end);
       const mine = ev.mode === 3 ? at >= 0 && ev.standings.find((x) => x.teamId === at) : ev.standings.find((x) => peopleOf(d, x).includes(id));
       const w = mine && worth(ev, mine.from, opts);
+      if (mine && opts.every) every.push(placing(s.n, ev, mine, w, opts, ev.mode === 3 ? at : null));
       if (w) honours.push({ ...entry(s.n, ev, mine, w, opts), clubId: ev.mode === 3 ? at : null, club: ev.mode === 3 ? clubName(state, data, at, s.n) : null });
     }
   }
@@ -289,6 +295,7 @@ function player(state, data, id, opts) {
     moves: moves.filter((m) => m.to !== RETIRED || m.from !== FREE).map((m) => side(state, data, m)).reverse(),
     honours: honours.sort(newest),
     titles: count(honours),
+    ...(opts.every ? { every: every.sort(newest) } : {}),
   };
 }
 /**
@@ -308,6 +315,7 @@ function team(state, data, id, opts) {
   const seasons = [...past(state, data), { season: state.season, players: state.players, now: true }];
   for (const h of seasons) for (const p of list(h.players)) if (p && p.name) names.set(p.id, p.name);
   const results = [];
+  const every = [];
   const rows = [];
   for (const h of seasons) {
     const d = h.short ? unfold(h.short) : opts.season(h.season);
@@ -315,7 +323,9 @@ function team(state, data, id, opts) {
     const mine = [];
     for (const ev of d.events)
       for (const x of ev.standings) {
-        const w = x.from && clubsOf(d, ev, x).includes(id) ? worth(ev, x.from, opts) : null;
+        const own = x.from && clubsOf(d, ev, x).includes(id);
+        const w = own ? worth(ev, x.from, opts) : null;
+        if (own && opts.every && ev.stage === "done") every.push({ ...placing(h.season, ev, x, w, opts, id), who: whoOf(d, ev, x) });
         if (w) mine.push({ ...entry(h.season, ev, x, w, opts), who: whoOf(d, ev, x) });
       }
     results.push(...mine);
@@ -333,7 +343,7 @@ function team(state, data, id, opts) {
   const shut = club && club.rlcClosed && typeof club.rlcClosed === "object" ? club.rlcClosed : null;
   const heir = shut && shut.by != null ? list(state.teams).find((x) => x && x.id === shut.by) : null;
   const ended = shut ? { on: shut.on || null, by: heir ? heir.name : null } : null;
-  return { id, since: data.since, ended, late: !!(data.since && state.startDate && data.since > state.startDate), titles: count(results), seasons: rows.reverse(), results: results.sort(newest), moves };
+  return { id, since: data.since, ended, late: !!(data.since && state.startDate && data.since > state.startDate), titles: count(results), seasons: rows.reverse(), results: results.sort(newest), moves, ...(opts.every ? { every: every.sort(newest) } : {}) };
 }
 
 // ------------------------------------------------------------------ every move of a season
@@ -402,4 +412,4 @@ function realWages(wages, players) {
   return wages;
 }
 
-module.exports = { realWages, moves, defaults, isCareer, clubNow, sync, keepPast, transfer, record, movesOf, clubOn, player, team, FREE, RETIRED, MAX_MOVES };
+module.exports = { past, unfold, realWages, moves, defaults, isCareer, clubNow, sync, keepPast, transfer, record, movesOf, clubOn, player, team, FREE, RETIRED, MAX_MOVES };

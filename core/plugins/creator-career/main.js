@@ -304,9 +304,16 @@ module.exports = function activate(/** @type {any} */ ctx) {
 
   const TK = require("./tiktok");
   const TT = TK.create(ctx);
-  const BT = require("./boostok").create(ctx, { data, tr, days: daysBetween, playerOf, teamOf });
+  if (safe("TikTok off", () => TT.offOnce(), false)) log.info("BoosTok shows the game's own videos only: real TikToks are switched off");
+  const BT = require("./boostok").create(ctx, {
+    data, tr, days: daysBetween, playerOf, teamOf,
+    comments: (/** @type {any} */ p, /** @type {() => number} */ rand, /** @type {string} */ name) => C.commentsOf(p, german() ? "de" : "en", rand, name),
+    won: (/** @type {any} */ state, /** @type {any} */ f, /** @type {any} */ teamId) => safe("title", () => wonEvent(state, { owner: { teamId } }, f, (state.events || []).find((/** @type {any} */ e) => e && e.id === f.eventId)), false),
+  });
   // the channel for others: how big it is, and people who come from somewhere else (own-server: fan clips)
   ctx.services.provide("boostok", {
+    /** for the creator path: BoosTok followers, and how many clips were ever posted */
+    numbers: (/** @type {any} */ state) => safe("boostok numbers", () => ((x) => (x ? { followers: Number((x.d.tiktok || {}).followers) || 0, posts: Number(x.d.made) || 0 } : null))(data(state)), null),
     followers: (/** @type {any} */ state) => safe("boostok followers", () => Number((data(state).d.tiktok || {}).followers) || 0, 0),
     add: (/** @type {any} */ state, /** @type {number} */ n) => safe("boostok add", () => ((data(state).d.tiktok.followers += Math.max(0, Math.round(n) || 0)), true), false),
   });
@@ -345,6 +352,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
     if (platform === "montage" && today.some((/** @type {any} */ y) => y.platform === "montage")) return fail(L("Heute ist schon eine Montage online.", "A montage went up today already."));
     const title = titleFor(moments, platform, p.title);
     d.moments = d.moments.filter((/** @type {any} */ m) => !moments.includes(m));
+    d.made = (Number(d.made) || 0) + 1; // ever posted (the list keeps only the last ones)
     let out = null;
     let said = "";
     if (platform === "y") {
@@ -360,7 +368,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
       if (more) out.total = Math.round(out.total * more.push);
       if (more) said = more.after(out);
       d.posts.unshift(out);
-      d.posts.length = Math.min(d.posts.length, C.POSTS_KEPT);
+      keepPosts(d);
       take(state, d, out);
     }
     if (n.owner.kind === "player") safe("fatigue", () => ctx.career.nudge(playerOf(state, n.owner.id), { fatigue: platform === "montage" ? 3 : 0.6 }, "creator-career: edited a clip"), null);
@@ -373,13 +381,19 @@ module.exports = function activate(/** @type {any} */ ctx) {
           const again = C.makePost({ id: d.seq, platform: "shorts", date: state.currentDate, moments, title, followers: reachOf(n, d).youtube, fame: fameOf(state, n), postsToday: today.length + 1, edit: false, montage: null }, ctx.career.rand(`cc:post:${d.owner}:${state.currentDate}:${d.seq}`));
           again.total = Math.round(again.total * 0.6);
           d.posts.unshift(again);
-          d.posts.length = Math.min(d.posts.length, C.POSTS_KEPT);
+          keepPosts(d);
           take(state, d, again);
         }
       }
     did(state, x, platform === "montage" ? "videos" : "clips", 1);
     milestones(state, x);
     return { ok: true, title, said, post: out ? postOut(state, x, out) : null };
+  }
+  /** only the last posts are kept, and what is pinned to the profile */
+  function keepPosts(/** @type {any} */ d) {
+    const pins = (d.bt && Array.isArray(d.bt.pins) && d.bt.pins) || [];
+    let over = d.posts.length - C.POSTS_KEPT;
+    for (let i = d.posts.length - 1; i >= 0 && over > 0; i--) if (!pins.includes(d.posts[i].id)) (d.posts.splice(i, 1), over--);
   }
   function yPost(/** @type {any} */ state, /** @type {any} */ n, /** @type {string} */ title) {
     const p = n.owner.kind === "player" ? playerOf(state, n.owner.id) : null;
@@ -528,12 +542,20 @@ module.exports = function activate(/** @type {any} */ ctx) {
   const ERR = () => fail(L("Das hat nicht geklappt.", "That did not work."));
   ctx.actions.register("view", () => safe("view", view, { ok: false }));
   ctx.actions.register("post", (/** @type {any} */ p) => safe("post", () => post(ctx.game.state(), p || {}), ERR()), { saves: true });
-  for (const name of /** @type {const} */ (["like", "comment", "follow", "bio", "seen"]))
+  for (const name of /** @type {const} */ (["like", "comment", "follow", "bio", "seen", "pin"]))
     ctx.actions.register(name, (/** @type {any} */ q) => safe(name, () => {
       const state = ctx.game.state();
       const x = data(state);
       return x ? BT[name](state, x, q || {}) : ERR();
     }, ERR()), { saves: true });
+  // the pages of BoosTok that are asked for one at a time: a profile { key | handle }, a search { q, n }, the most watched { tag },
+  // and "For you", a piece at a time { from, n }
+  for (const name of /** @type {const} */ (["profile", "search", "explore", "feed"]))
+    ctx.actions.register(name, (/** @type {any} */ q) => safe(name, () => {
+      const state = ctx.game.state();
+      const x = data(state);
+      return x ? BT[name](state, x, q || {}) : ERR();
+    }, ERR()));
   ctx.actions.register("deal", (/** @type {any} */ p) =>
     safe("deal", () => {
       const state = ctx.game.state();

@@ -1079,6 +1079,7 @@ module.exports = function activate(ctx) {
     }
     c.live = null;
     const r = settle(state, d, c, { games, score, winner: score[0] > score[1] ? 0 : 1 }, { played: "rl", model: "rl", auto: false });
+    if (r && r.ok) ctx.events.emit("match:played", { state, fixture: fx });
     if (r && r.ok) ctx.ui.push("result", r);
     const later = typeof queueMicrotask === "function" ? queueMicrotask : (f) => Promise.resolve().then(f);
     later(() => safe("purge", () => purge(ctx.game.state())));

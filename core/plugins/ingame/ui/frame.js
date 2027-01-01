@@ -46,7 +46,7 @@ module.exports = function activate(ctx) {
 
   /** front screens by id: { draw(el), back?(), action?(a), hints?(), sig?(), shot } */
   const screens = new Map();
-  const state = { front: "", el: /** @type {any} */ (null), sig: "", page: "", from: /** @type {string|null} */ (null), drawer: false, window: false, level: "", tabWas: "", walked: "" };
+  const state = { front: "", el: /** @type {any} */ (null), sig: "", page: "", from: /** @type {string|null} */ (null), drawer: false, window: false, level: "", opened: /** @type {any} */ (null), tabWas: "", walked: "" };
 
   const scrim = h("div", { id: "ig-scrim" });
   document.body.prepend(scrim);
@@ -66,7 +66,7 @@ module.exports = function activate(ctx) {
 
   const GROUPS = [
     { id: "play", icon: "play", title: L("Spielen", "Play") },
-    { id: "road-to-pro", icon: "target", title: L("Road to Pro", "Road to Pro"), sub: L("6Mans, Team, Cups, RLCS", "6Mans, team, cups, RLCS") },
+    { id: "road-to-pro", icon: "target", get title() { return RLC.road && RLC.road.view && RLC.road.view.creatorOnly ? L("Cups & 6Mans", "Cups & 6Mans") : L("Road to Pro", "Road to Pro"); }, sub: L("6Mans, Team, Cups, RLCS", "6Mans, team, cups, RLCS") },
     { id: "career", icon: "trophy", title: L("Karriere", "Career"), sub: L("Verein, Verträge, Leben", "Club, contracts, life") },
     { id: "team", icon: "users", title: L("Team & Kader", "Team & roster"), tag: true, sub: L("Kader, Transfers, Staff", "Squad, transfers, staff") },
     { id: "garage", icon: "car", title: L("Garage", "Garage"), sub: L("Dein Auto, dein Titel", "Your car, your title") },
@@ -80,7 +80,10 @@ module.exports = function activate(ctx) {
   /** pages that belong somewhere else than the rest of their section */
   const PAGE_OF = { "ranked.boards": "stats", "club-business.main": "wealth", "creator-hub.hub": "social", "browser.open": "social", "media-agents-drama.hub": "wealth", "legacy-pro-arc.hub": "stats", "career-sync.monitor": "stats" };
   /** pages of the hub that are a part of another page here: never listed, and whatever opens one lands on that part */
-  const INSTEAD = { "tournaments.season": ["hub.season", "events"], "historical.season": ["hub.season", "events"] };
+  const INSTEAD = { "tournaments.season": ["hub.season", "events"], "historical.season": ["hub.season", "events"], "mechanics.main": ["career-ui.training", "mechanics"] };
+  /** what stands in Play. Anything else that asks for a place there (a page or an entry of a plugin) goes to Competitions: Play never scrolls */
+  const PLAYS = ["ranked.play", "career-ui.training"];
+  ig.homeOf = (/** @type {string} */ group, /** @type {string} */ id) => (group === "play" && !PLAYS.includes(id) ? "competitions" : group);
   /** one line per page, where the page has none of its own */
   const SUBS = {
     "club-offers.main": L("Angebote anderer Vereine", "Offers from other clubs"),
@@ -104,7 +107,7 @@ module.exports = function activate(ctx) {
     "hub.objectives": L("Was der Vorstand erwartet", "What the board expects"),
     "hub.agency": L("Dein Vertrag und dein Agent", "Your contract and your agent"),
     "hub.squad": L("Aufstellung und Spieler", "Line-up and players"),
-    "career-ui.training": L("Drills in Rocket League", "Drills in Rocket League"),
+    "career-ui.training": L("Drills, Mechaniken, Freeplay", "Drills, mechanics, free play"),
     "hub.transfers": L("Suchen, verhandeln, kaufen", "Search, negotiate, sign"),
     "profiles.moves": L("Wer wohin wechselt", "Who goes where"),
     "profiles.wiki": L("Spieler, Clubs und Coaches", "Players, clubs and coaches"),
@@ -113,6 +116,7 @@ module.exports = function activate(ctx) {
     "car-presets.editor": L("Karosserie, Lack, Räder, Boost", "Body, paint, wheels, boost"),
     "titles.pick": L("Steht unter deinem Namen", "Shows below your name"),
     "goal-music.main": L("Dein Lied nach deinen Toren", "Your song after your goals"),
+    "goal-explosions.main": L("Deine von BoostHub", "Your own by BoostHub"),
     "clan-tag.garage": L("Vor deinem Namen im Spiel", "In front of your name in the game"),
     "hub.season": L("Kalender, Tabelle, Turnierbaum", "Calendar, table, bracket"),
     "ewc.view": L("Das grosse Sommerturnier", "The big summer event"),
@@ -131,6 +135,9 @@ module.exports = function activate(ctx) {
     "archives.main": L("Alle Turniere und Sieger", "Every tournament and winner"),
     "awards.history": L("MVPs und Auszeichnungen", "MVPs and awards"),
     "records.main": L("Bestmarken der Karriere", "Best marks of the career"),
+    "coop.guide": L("Was geht, und was noch fehlt", "What you can do, and what is missing"),
+    "esports-shop.main": L("Die Decals deines Clubs und ihre Verkäufe", "Your club's decals and their sales"),
+    "legend.main": L("Rekorde, Spitzname, in deinem Alter", "Records, nickname, at your age"),
     "region-stats.main": L("Regionen im Vergleich", "Regions compared"),
     "core.settings": L("Spiel, Steuerung, Rocket League", "Game, controls, Rocket League"),
     "hub.setup": L("Rocket League, Bots und Ordner", "Rocket League, bots and folders"),
@@ -158,7 +165,7 @@ module.exports = function activate(ctx) {
         if (own && own.when && ig.career() && !safe(own.when, true)) continue;
         if (INSTEAD[/** @type {keyof typeof INSTEAD} */ (tab.id)]) continue;
         if (tab.ingame === false) continue; // a plugin's page that is not for this menu
-        const id = PAGE_OF[/** @type {keyof typeof PAGE_OF} */ (tab.id)] || wish(tab).group || groupOf(s.id);
+        const id = ig.homeOf(PAGE_OF[/** @type {keyof typeof PAGE_OF} */ (tab.id)] || wish(tab).group || groupOf(s.id), tab.id);
         let g = out.find((x) => x.id === id);
         if (!g) out.push((g = { id, icon: wish(s).icon || s.icon, title: wish(s).title || s.title, sub: wish(s).sub, place: wish(s).place, order: wish(s).order, tabs: [] }));
         // after the road is done the same section has another name
@@ -239,10 +246,13 @@ module.exports = function activate(ctx) {
     walked(id, menu || state.drawer);
     drawer(false);
     ig.over = "";
+    // the list it was opened from: Back leads there again, also to Play from a page of another menu (the calendar), and to "More"
+    state.opened = state.front.startsWith("home/") ? { id, level: state.front.slice(5) } : menu ? null : state.opened;
     if (state.front.startsWith("home/")) state.level = state.front.slice(5);
     const a = shell.activeTab();
     const s = part && screens.get("tab/" + id);
-    if (s && s.page) s.page.part = part;
+    // (a page can have its own idea of what a link to one of its parts means: the training)
+    if (s && s.page) s.page.enter ? s.page.enter(part) : (s.page.part = part);
     if (a && a.id === id && (!state.front || state.front === "tab/" + id)) return;
     shell.select(id);
     ctx.focus.unmark();
@@ -360,6 +370,11 @@ module.exports = function activate(ctx) {
     const y = !front && !!document.querySelector("#office-root .ow-x"); // Y: an app over the arena (css/y.css)
     de.classList.toggle("ig-y", y);
     de.classList.toggle("ig-career", !!c);
+    // the days of a Major or Worlds (css/event.css)
+    const big = c && ctx.settings.get("eventLook") === true ? (c.events || []).find((e) => e && ["major", "worlds"].includes(String(e.kind)) && e.stage !== "done" && String(e.startDate) <= c.currentDate && String(e.endDate) >= c.currentDate) : null;
+    de.classList.toggle("ig-event", !!big);
+    const root = document.getElementById("ig");
+    if (root) root.dataset.event = big ? big.name : "";
     ig.drawTop(c);
     drawHead(front, win);
     drawHints(front, win);
@@ -414,6 +429,8 @@ module.exports = function activate(ctx) {
     const el = h("section", { class: ["ig-screen", "in", dir === "back" ? "from-left" : "from-right", s.cls], "data-screen": id });
     state.el = el;
     state.sig = sigOf(id, s);
+    // (what does not slide in by itself can be selected for a moment before the rest is there, and would be remembered instead)
+    const was = back && stood.get(spot());
     stage.append(el);
     paint(id, s, el);
     aim();
@@ -421,19 +438,25 @@ module.exports = function activate(ctx) {
     if (ctx.input.pointer) return;
     // what slides in is still invisible: the screen's own start is taken by name, not searched
     requestAnimationFrame(() => {
+      if (was && el.isConnected && state.front === id) stood.set(spot(), was);
       const first = el.isConnected && ig.startOf(el, back);
       if (first) ctx.focus.mark(first, true, true);
       else ctx.focus.ensure();
     });
   }
-  /** the car's place for the screen that shows */
-  function aim() {
+  /** the place the screen that shows asked for last: its data can bring another one */
+  let aimed = "";
+  /** the car's place for the screen that shows @param {boolean} [changed] only when the screen says another one than before */
+  function aim(changed) {
     const s = screens.get(state.front);
     if (!s || !s.shot) return;
     const mid = typeof s.mid === "function" ? s.mid() : s.mid;
-    ig.shot(typeof s.shot === "function" ? s.shot() : s.shot, mid ? { mid } : null);
+    const name = typeof s.shot === "function" ? s.shot() : s.shot;
+    const was = aimed;
+    aimed = JSON.stringify([state.front, name, mid || 0]);
+    if (!changed || was !== aimed) ig.shot(name, mid ? { mid } : null);
   }
-  ig.aim = aim;
+  ig.aim = () => aim();
   /** the same screen with new data: no slide, the selection stays */
   function redraw() {
     const s = screens.get(state.front);
@@ -444,15 +467,22 @@ module.exports = function activate(ctx) {
     const was = on ? on.getAttribute("data-focus-key") : null;
     // somebody is writing: the new field takes over the text as it stands there and the place of the cursor
     const typed = on && /^(INPUT|TEXTAREA)$/.test(on.tagName) ? { text: on.value, from: on.selectionStart, to: on.selectionEnd, dir: on.selectionDirection } : null;
-    const tops = new Map([...el.querySelectorAll("[data-scroll]")].map((x) => [x.getAttribute("data-scroll"), x.scrollTop]));
+    // (a column without a list of its own scrolls itself: room.js)
+    const placeOf = (/** @type {any} */ x) => x.getAttribute("data-scroll") || (x.classList.contains("g-left") ? " left" : " right");
+    const tops = new Map([...el.querySelectorAll("[data-scroll], .g-fit")].map((x) => [placeOf(x), x.scrollTop]));
     el.classList.add("still");
     el.replaceChildren();
+    state.tops = tops; // (a list that was there gets its place back below; room.js puts only new ones on their line)
     paint(state.front, s, el);
-    for (const x of el.querySelectorAll("[data-scroll]")) {
-      const top = tops.get(x.getAttribute("data-scroll")) || 0;
+    // a list has its height before it gets its place back: without an end there is no place in it
+    if (ig.roomNow && [...tops.values()].some(Boolean)) ig.roomNow();
+    for (const x of el.querySelectorAll("[data-scroll], .g-fit")) {
+      const top = tops.get(placeOf(x)) || 0;
       if (top) x.scrollTop = top; // (setting 0 would have the whole page laid out for nothing)
       if (top && x.__window) x.__window.sync();
     }
+    state.tops = null;
+    aim(true);
     const again = was && el.querySelector(`[data-focus-key="${CSS.escape(was)}"]`);
     if (again) ctx.focus.mark(again, true, true);
     else if (!ctx.input.pointer) ctx.focus.ensure();
@@ -659,7 +689,9 @@ module.exports = function activate(ctx) {
       return sync();
     }
     const g = groups(true).find((x) => x.id === p.group);
-    const level = g && listed(g) ? g.id : "root";
+    const was = state.opened && state.opened.id === p.id ? state.opened.level : "";
+    const level = was === "play" || (g && was === g.id + "+") || (was && state.opened.stay) ? was : g && listed(g) ? g.id : "root";
+    state.opened = null;
     ig.back = "home/" + level;
     home(level);
   }

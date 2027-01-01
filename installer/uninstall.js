@@ -282,6 +282,8 @@ function main() {
   if (bmThere) {
     try {
       const r = bmInstall.uninstall({ bmDir, running: false, all: true });
+      // the montage editor is a plugin of its own beside it (an older core does not have it)
+      if (typeof bmInstall.installer === "function") bmInstall.installer("BoostHubMontage.dll").uninstall({ bmDir, running: false, all: true });
       if (r.ok) {
         for (const a of r.actions) logLine(`bakkesmod: ${a}`);
         say(T("unBm"));

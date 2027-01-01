@@ -227,6 +227,9 @@ module.exports = function activate(ctx) {
     return { result, players: logic.scoreboardAfter(live.players, live.myTeam, { ours: result.teamGoals - live.us, theirs: result.oppGoals - live.them }, rand, rates.assistRate, rest) };
   }
 
+  /** a name as the career has it: the scoreboard writes an MMR and a clan tag in front of it and a crew member's role behind it */
+  const plainName = (/** @type {any} */ name) => String(name || "").replace(/^(\s*\[[^\]]*\])+\s*(?=\S)/, "").replace(/\s+\|\s.*$/, "").trim().toLowerCase();
+
   /**
    * The MMR of everybody in a match, by the name they carry in Rocket League; null for a name nobody knows. Ranked, 6Mans
    * and the cups of Road to Pro write it down with the match, by player id. In a match of the career it is told from the
@@ -237,7 +240,7 @@ module.exports = function activate(ctx) {
     /** @type {Map<string, number>} */
     const by = new Map();
     // the scoreboard writes an MMR and a clan tag in front of a name and a crew member's role behind it
-    const plain = (/** @type {any} */ name) => String(name || "").replace(/^(\s*\[[^\]]*\])+\s*(?=\S)/, "").replace(/\s+\|\s.*$/, "").trim().toLowerCase();
+    const plain = plainName;
     const put = (/** @type {any} */ name, /** @type {any} */ mmr) => {
       const key = plain(name);
       if (key && Number(mmr) > 100 && !by.has(key)) by.set(key, Math.round(Number(mmr)));
@@ -254,6 +257,25 @@ module.exports = function activate(ctx) {
     return (name) => by.get(plain(name)) || null;
   }
 
+  /**
+   * The overall of everybody in a match, by name, null where it is not known: a pro's rating as he plays today, the scouts'
+   * estimate (its middle) for a player on the Road to Pro who has no official one yet.
+   * @param {any} state @param {any} fixture @returns {(name: string) => number|null}
+   */
+  function ovrIn(state, fixture) {
+    const eff = ctx.game.get("league", "effRating");
+    const lineups = new Set(Object.values(fixture.lineups || {}).flat().map(String));
+    /** @type {Map<string, number>} */ const by = new Map();
+    for (const p of state.players || []) {
+      if (!p || !p.name || p.retired || (lineups.size && !lineups.has(String(p.id)))) continue;
+      const est = p.roadBadge && !p.roadBadge.unlocked ? /(\d+)\D+(\d+)/.exec(String(p.roadBadge.estLabel || "")) : null;
+      if (p.roadBadge && !p.roadBadge.unlocked && !est) continue;
+      const n = est ? (Number(est[1]) + Number(est[2])) / 2 : Number(typeof eff === "function" ? eff(p) : p.rating);
+      if (n > 20 && !by.has(plainName(p.name))) by.set(plainName(p.name), Math.round(n * 10) / 10);
+    }
+    return (name) => by.get(plainName(name)) || null;
+  }
+
   // "Set result" on the hub's match screen: the match as it stands, to be changed there (stats.js), and what was entered
   ctx.actions.register("read", async () => {
     if (!enabled()) throw fail("off");
@@ -261,8 +283,8 @@ module.exports = function activate(ctx) {
     const { state, fixture } = liveFixture();
     const game = (fixture.games || []).length + 1;
     const live = logic.readingFrom(await readLive(), !!fixture.spectating);
-    const mmrOf = mmrIn(state, fixture);
-    return { match: fixture.id, game, myTeam: live.myTeam, score: live.myTeam === 0 ? [live.us, live.them] : [live.them, live.us], overtime: live.overtime, players: live.players.map((p) => ({ ...p, mmr: mmrOf(p.name) })) };
+    const mmrOf = mmrIn(state, fixture), ovrOf = ovrIn(state, fixture);
+    return { match: fixture.id, game, myTeam: live.myTeam, score: live.myTeam === 0 ? [live.us, live.them] : [live.them, live.us], overtime: live.overtime, players: live.players.map((p) => ({ ...p, mmr: mmrOf(p.name), ovr: ovrOf(p.name) })) };
   }, DURING_MATCH);
   ctx.actions.register("set", (/** @type {any} */ ev) => submit((state, fixture) => {
     // the panel stood open while the next match began: its numbers are not this one's

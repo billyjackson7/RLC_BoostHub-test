@@ -57,6 +57,17 @@ float stageDistance(float radius, float height, float tanHalf, float aspect, flo
 
 /** the point at `dist` from target, in the direction yawDeg (seen from the target), elevDeg above it */
 V3 orbitPoint(V3 target, float yawDeg, float elevDeg, float dist);
+/** the game looks a direction's sine up in a table of 16384: of its 65536 steps a turn only every fourth is another view
+ *  (measured: a slowly turning background stands still and then moves by four at once) */
+constexpr int kViewStep = 4;
+/** the camera on its orbit, turned by turnDeg and tipped by tipDeg away from the target. The game knows a direction
+ *  only in whole steps: the eye goes to where the rounded direction shows the target at its place, or
+ *  the car would tremble in the picture by up to half a pixel as the view moves */
+struct View {
+	V3 eye;
+	int pitch = 0, yaw = 0;  // as the game counts
+};
+View viewOf(V3 target, float yawDeg, float elevDeg, float dist, float turnDeg, float tipDeg);
 /** pitch (up positive) and yaw in degrees to look from `from` at `to` */
 void lookAt(V3 from, V3 to, float* pitchDeg, float* yawDeg);
 /** an offset given in the car's frame (x forward, y right) turned by yawDeg into the world */
@@ -115,6 +126,9 @@ constexpr float kRimInner = 0.985f;  // the rim band: from here to 1
 constexpr float kGlowOuter = 1.08f;
 constexpr float kLipDepth = 9.f;  // the platform's edge, below the floor (drawn on the side facing the camera)
 
+/** the hub's scene: the floor around the car stays as bright as the arena so far (share of platformRadius) */
+constexpr float kLightReach = 1.44f;
+
 /** what the game thread measured for one frame, for the render thread to draw */
 struct Shot {
 	bool valid = false;
@@ -122,8 +136,10 @@ struct Shot {
 	float cw = 0, ch = 0;  // canvas size
 	V2 target;            // the point the camera looks at (the car's middle)
 	V2 center;            // the platform's middle
-	std::vector<V2> box;  // the car's shape (carShape), projected
-	std::vector<V2> rest;  // the same where the car stands when it is not on its way: the light around it stays calm
+	std::vector<V2> rest;  // the car's shape (carShape) where it stands, projected: the light stays around it
+	std::vector<V2> light;  // and the floor that stays in the light with it
+	// the rest is the showroom's platform: nothing of it in the hub's scene
+	std::vector<V2> box;  // the car's shape: what hides the platform
 	std::vector<int> pieces;  // its parts: point counts (each is convex: a wheel, the body)
 	int segs = 0;
 	std::vector<V2> rings;  // platformRadii().size() rings of `segs` points, inner first
@@ -131,11 +147,8 @@ struct Shot {
 	std::vector<uint8_t> facing;  // per segment: its outside faces the camera
 	std::vector<V2> ticks;        // 4 points per tick mark
 	std::vector<uint8_t> major;   // per tick mark
-	depth::Floor floor, top;      // the pitch and the platform's top as this view sees them, in canvas pixels (depth.h)
+	depth::Floor floor;           // the pitch as this view sees it, in canvas pixels (depth.h)
 };
-
-/** the part of a convex piece at least `near` in front of the eye (fwd: where it looks, length 1); empty: none of it */
-std::vector<V3> inFront(const std::vector<V3>& piece, V3 eye, V3 fwd, float near);
 
 }  // namespace stage
 }  // namespace rlcc

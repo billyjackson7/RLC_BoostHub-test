@@ -334,8 +334,8 @@ module.exports = function activate(ctx) {
                     ? t("Ein Karrierespiel läuft gerade zusammen.", "A career match is being played together now.")
                     : v.hostParty.together
                       ? t(
-                          "Karrierespiele spielt ihr zusammen: {names} stehen in deiner Aufstellung. Beim Spielstart öffnet sich ihr Rocket League; wer nach drei Minuten nicht bereit ist, spielt dieses Spiel als Bot.",
-                          "You play the career's matches together: {names} stand in your line-up. At the start their Rocket League opens; whoever is not ready after three minutes plays that game as a bot.",
+                          "Karrierespiele spielt ihr zusammen: {names} stehen in deiner Aufstellung. Beim Spielstart öffnet sich ihr Rocket League; fehlt jemand, wirst du gefragt, bevor ein Bot einspringt.",
+                          "You play the career's matches together: {names} stand in your line-up. At the start their Rocket League opens; when somebody is missing, you are asked before a bot plays for them.",
                           { names: inParty.filter((x) => !x.club || x.club.mine).map((x) => x.name || "?").join(", ") }
                         )
                       : t("Karrierespiele zusammen sind aus (Einstellungen → Co-op).", "Career matches together are off (Settings → Co-op).")
@@ -535,6 +535,51 @@ module.exports = function activate(ctx) {
       ),
     ];
   }
+
+  // ---- a question before a career match (career-play.js): a friend is missing, and no bot plays for them unasked
+  let asking = null; // { key, close } of the dialog that stands
+  const ASK = {
+    away: { title: L("Mit {names} spielen?", "Play with {names}?"), text: L("Online, aber nicht in deiner Party. Ohne Party spielt ein Bot.", "Online, but not in your party. Without the party a bot plays instead.") },
+    old: { title: L("{names}: BoostHub ist zu alt", "{names}: BoostHub is too old"), text: L("Für Karrierespiele zusammen braucht es dort ein Update: BoostHub schliessen und neu starten. Ihr braucht beide dieselbe Version.", "To play career matches together BoostHub has to be updated there: close it and start it again. You both need the same version.") },
+    late: { title: L("{names} fehlt noch", "{names} is still missing"), text: null },
+  };
+  const PICK = {
+    with: { label: L("Einladen und zusammen spielen", "Invite and play together"), kind: "primary" },
+    wait: { label: L("Weiter warten", "Keep waiting"), kind: "primary" },
+    again: { label: L("Nochmals prüfen", "Check again"), kind: "primary" },
+    bot: { label: L("Mit einem Bot spielen", "Play with a bot") },
+    cancel: { label: L("Match nicht starten", "Do not start the match") },
+  };
+  function askHost(q) {
+    if (asking && (!q || q.key !== asking.key)) {
+      const was = asking;
+      asking = null;
+      was.close();
+    }
+    if (!q || asking || !ASK[q.kind]) return;
+    const mine = (asking = { key: q.key, close: () => {} });
+    const o = ui.overlay({
+      kicker: L("Co-op · Karriere", "Co-op · Career"),
+      title: t(ASK[q.kind].title.de, ASK[q.kind].title.en, { names: q.names.join(", ") }),
+      text: q.why || ASK[q.kind].text,
+      dismiss: false,
+      render: (body, box) => {
+        body.className = "rlc-ov-opts";
+        for (const [i, p] of q.picks.entries())
+          body.append(
+            h("button", { class: `rlc-ov-opt ${PICK[p].kind || ""}`, "data-focus-key": `coop/ask/${p}`, "data-focus-default": i ? null : "1", onclick: () => {
+              if (asking === mine) asking = null;
+              (o || box).close();
+              ctx.invoke("matchAnswer", { key: q.key, pick: p }).catch(() => null);
+            } }, h("b", null, ctx.t(PICK[p].label)))
+          );
+      },
+    });
+    mine.close = () => o.close();
+  }
+  ctx.on("ask", askHost);
+  // the window was loaded anew while a question stood
+  setTimeout(() => ctx.invoke("matchQuestion").then((q) => q && askHost(q)).catch(() => {}), 1500);
 
   const PARTY_ERR = {
     offline: L("Der Freund ist nicht online.", "Your friend is not online."),
@@ -924,7 +969,8 @@ module.exports = function activate(ctx) {
         .catch(() => (asking = false));
     }
     // Road to Pro has no club to share: the friend is the first mate of the user's own team (road-to-pro/duo.js)
-    const onRoad = () => document.documentElement.getAttribute("data-rlc-road-to-pro") === "1";
+    // (only a creator: nobody turns pro there)
+    const onRoad = () => document.documentElement.getAttribute("data-rlc-road-to-pro") === "1" && !(RLC.careerStart && RLC.careerStart.s.path === "creator");
     function startBlock() {
       const list = (start && start.list) || [];
       const rows = list.length

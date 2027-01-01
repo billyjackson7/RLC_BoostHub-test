@@ -32,6 +32,12 @@ const RULES = {
   /** the user's weekly drill, a manager's training session */
   perDrill: 6,
   perSession: 4,
+  /**
+   * a game outside the career's calendar (6Mans, a cup on the Road, a try-out, a showmatch, a festival, a ranked
+   * tournament): as much as a ranked one. It makes tired, but alone it never takes anybody near a burnout
+   */
+  perBeside: 0.9,
+  besideMost: 70,
   /** fatigue that goes away on a day without load, and on a day with load */
   recover: 6,
   recoverLoaded: 2,

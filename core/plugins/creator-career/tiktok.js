@@ -3,8 +3,9 @@
 
 /**
  * Real TikToks about Rocket League in BoosTok, shown by TikTok's official player (https://developers.tiktok.com/doc/embed-player):
- * nothing is downloaded, copied or cut, the views count for whoever made them. Off until the player switches it on, because
- * then TikTok sees that somebody watches.
+ * nothing is downloaded, copied or cut, the views count for whoever made them. Off for everybody since January 2027, also for
+ * who had it on (offOnce): the feed is the game's own videos. Only the switch in the settings brings it back, because then
+ * TikTok sees that somebody watches.
  *
  * Which ones: a list we keep by hand (tiktok.json, the newest from the repository once a day), and what the player adds
  * himself with a link.
@@ -68,8 +69,19 @@ function create(ctx, io = {}) {
     const own = new Set(mine.map((x) => x.id));
     return { on, list: [...mine.map((x) => ({ ...x, mine: true })), ...(d.net ? clean({ videos: d.net }) : shipped).filter((x) => !own.has(x.id))].filter((x) => !hidden.has(x.id)) };
   }
+  /** once on every PC: off, whatever was chosen before. Who switches it on after that keeps it */
+  function offOnce() {
+    const d = data();
+    if (d.off) return false;
+    d.off = 1;
+    const was = ctx.settings.get("tiktok") === true;
+    if (was) ctx.settings.set("tiktok", false);
+    ctx.data.save();
+    return was;
+  }
   return {
     view,
+    offOnce,
     set: (/** @type {boolean} */ on) => (ctx.settings.set("tiktok", on), true),
     /** @returns {boolean} false: no link of a TikTok */
     add(/** @type {any} */ link) {

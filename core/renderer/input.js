@@ -165,7 +165,7 @@ class Input {
     // letters, digits and arrows belong to text fields (inside the core's shadow DOM e.target is only its host:
     // the field itself is the first thing on the event's path)
     const typedIn = (typeof e.composedPath === "function" && e.composedPath()[0]) || e.target;
-    if ((isTyping(typedIn) || isTyping(e.target)) && action !== "back") return;
+    if ((isTyping(typedIn) || isTyping(e.target)) && action !== "back") return void this.leaveField(e, typedIn, action);
     this.setMode("keyboard");
     this.setPointer(false);
     if (action === "prevTab") {
@@ -190,6 +190,22 @@ class Input {
       e.preventDefault();
       e.stopPropagation();
     }
+  }
+
+  /**
+   * Up and down mean nothing in a field of one line: they lead out of it, or whoever plays with the keys could never leave
+   * the search they came into. The field hears the key first: one with a use of its own for it (a list) keeps it.
+   */
+  leaveField(e, field, action) {
+    if ((action !== "up" && action !== "down") || e.shiftKey || e.isComposing || !oneLine(field)) return;
+    field.addEventListener("keydown", (/** @type {KeyboardEvent} */ x) => {
+      if (x !== e || x.defaultPrevented) return;
+      this.setMode("keyboard");
+      this.setPointer(false);
+      if (!this.emit(action, "keyboard", x)) return;
+      x.preventDefault();
+      x.stopPropagation();
+    }, { once: true });
   }
 
   /**
@@ -361,6 +377,11 @@ function isTyping(el) {
   if (el.isContentEditable) return true;
   if (el.tagName === "TEXTAREA") return true;
   return el.tagName === "INPUT" && !/^(checkbox|radio|range|button|submit|color)$/i.test(el.type);
+}
+
+/** a field of one line in which up and down do nothing (they count in a number, a date has its parts, a list of suggestions its rows) */
+function oneLine(el) {
+  return !!el && el.tagName === "INPUT" && /^(|text|search|email|url|tel|password)$/i.test(el.type || "") && !el.list;
 }
 
 /** Left/right on a select or slider changes its value; returns true when it did. */

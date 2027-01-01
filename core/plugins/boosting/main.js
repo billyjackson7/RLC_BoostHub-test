@@ -10,8 +10,10 @@
  *    is gone, the user is banned from ranked (service "career-events", ban) and the career hears of it.
  *  - Clients with nobody behind them may not pay. A good name brings more of them, higher ranks and better prices.
  *  - The client writes while the job runs, and wants answers.
+ *  - With a high rank strangers want to buy the user's own account (buyers.js).
  */
 const M = require("./model");
+const makeBuyers = require("./buyers");
 const { L } = M;
 const DAY = 864e5;
 const HIDE = 12; // what hiding the connection costs for a job
@@ -154,6 +156,9 @@ module.exports = function activate(/** @type {any} */ ctx) {
     say(s, j, "bot", L("VPN eingeschaltet: Das Konto fällt ab jetzt weniger auf.", "VPN switched on: from now on the account stands out less."), {}, "good");
     return { ok: true };
   }
+
+  const buyers = makeBuyers({ ctx, t, rk, svc, plus, days, real, cash, tier, me, setting, tell, no, GONE, BUSY });
+  const buyer = (/** @type {any} */ s, /** @type {any} */ q) => (box(s) ? buyers.answer(s, box(s), q) : no(GONE));
 
   // ------------------------------------------------------------------ how a job ends
 
@@ -322,6 +327,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
         say(s, j, "him", L("Sorry, hab kurz selbst gespielt... minus {n} 🙈", "Sorry, I played a bit myself... minus {n} 🙈"), { n: by }, "bad");
       }
     }
+    safe("buyers", () => buyers.day(s, d), null);
     const f = M.OFTEN[setting("offers", s)] ?? M.OFTEN.normal;
     const ev = svc("career-events");
     if (!f || (ev && ev.rankedBlock(s))) return;
@@ -350,6 +356,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
     return {
       able, off: setting("offers", s) === "off", block: block ? block.message : "",
       level: { at, name: t(M.LEVELS[at].name), jobs: M.LEVELS[at].jobs, next: next ? { name: t(next.name), share: Math.max(0, Math.min(1, (d.rep - M.LEVELS[at].at) / (next.at - M.LEVELS[at].at))) } : null },
+      buyers: buyers.view(d),
       earned: d.earned, bans: d.bans, on: d.on, hide: real(s, HIDE),
       offers: d.offers.map((/** @type {any} */ o) => ({ ...show(o), ask: t(M.ASK[o.ask], { ...wordsOf(o), date: date(plus(s.currentDate, o.days)) }), why: t(M.KINDS[/** @type {keyof typeof M.KINDS} */ (o.why)], { ...wordsOf(o), date: date(plus(s.currentDate, o.days)) }), days: o.days, asked: !!o.asked, open: days(s.currentDate, o.open) })),
       jobs: d.jobs.map((/** @type {any} */ j) => {
@@ -367,9 +374,9 @@ module.exports = function activate(/** @type {any} */ ctx) {
   ctx.ui.snapshot((/** @type {any} */ s) => {
     if (!alive(s)) return null;
     const d = ctx.store.has(s) ? store.get(s) : null;
-    return { on: d ? d.on : null, n: d ? d.offers.length + d.jobs.filter((/** @type {any} */ j) => j.ask).length : 0 };
+    return { on: d ? d.on : null, n: d ? d.offers.length + d.jobs.filter((/** @type {any} */ j) => j.ask).length + buyers.open(d) : 0 };
   });
   ctx.actions.register("view", () => safe("view", () => view(ctx.game.state()), null), { duringMatch: true });
-  for (const [name, f] of /** @type {[string, Function][]} */ (Object.entries({ answer, login, logout, hide, quit, reply }))) ctx.actions.register(name, (/** @type {any} */ q) => f(ctx.game.state(), q || {}), { saves: true });
+  for (const [name, f] of /** @type {[string, Function][]} */ (Object.entries({ answer, login, logout, hide, quit, reply, buyer }))) ctx.actions.register(name, (/** @type {any} */ q) => f(ctx.game.state(), q || {}), { saves: true });
   ctx.services.provide("boosting", { played, view, day, active: (/** @type {any} */ s) => alive(s) && setting("offers", s) !== "off" });
 };

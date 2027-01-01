@@ -73,6 +73,20 @@ test("squad voice: reviews, refusal costs, recent asks, the coach's pick", () =>
   assert.equal(V.addDays("2026-02-27", 3), "2026-03-02");
 });
 
+test("squad voice: what the coach thinks of you counts a fifth next to the trust, ten points at most", () => {
+  assert.deepEqual(V.standing(50, 0), { trust: 50, liking: 0 });
+  assert.deepEqual(V.standing(50, 20), { trust: 54, liking: 4 });
+  assert.deepEqual(V.standing(50, 100), { trust: 60, liking: 10 });
+  assert.deepEqual(V.standing(50, -100), { trust: 40, liking: -10 });
+  assert.deepEqual(V.standing(96, 100), { trust: 100, liking: 4 }, "what is shown is what counted");
+  assert.deepEqual(V.standing(3, -100), { trust: 0, liking: -3 });
+  // it tips a close call, it never turns a strong case round
+  const p = (trust, over) => V.judgeLineup(lineup({ trust, ...over }), 0.5).pYes;
+  const close = [p(V.standing(55, -100).trust), p(55), p(V.standing(55, 100).trust)];
+  assert.ok(close[0] < close[1] && close[1] < close[2] && close[2] - close[0] < 0.22, JSON.stringify(close));
+  assert.ok(p(V.standing(85, -100).trust, { role: "key", ratingIn: 79, ratingOut: 74, chemIn: 60 }) > 0.75);
+});
+
 test("squad voice: every text exists in both languages, German without ß", () => {
   for (const [key, t] of Object.entries(texts.T)) {
     assert.ok(t.de && t.de.length && t.en && t.en.length, key);
@@ -220,6 +234,44 @@ test("squad voice: the coach takes a wish, plays him for two series and judges i
   assert.equal(s.trust, 84, "two wins: you were right");
   assert.equal(s.careerChat.threads.manager.unread, 1);
   assert.ok(kernel.career.memory({ type: "squad-voice.lineup" }).length >= 1, "on the timeline");
+  kernel.stop();
+});
+
+test("squad voice: a coach who likes you says yes where one you fell out with says no, and the window says why", async () => {
+  const ask = async (liking) => {
+    const game = fakeGame(playerCareer());
+    const kernel = boot(game);
+    game.run("state.trust = 46; ROLL = 0.65");
+    kernel.career.relate("coach:10", 1, liking, "test");
+    const v = await kernel.invoke("squad-voice", "view", {});
+    const r = await kernel.invoke("squad-voice", "ask", { kind: "start", in: 4, out: 3 });
+    kernel.stop();
+    return { v, r };
+  };
+  const [cold, warm] = [await ask(-60), await ask(60)];
+  assert.deepEqual([cold.v.trust, cold.v.liking, warm.v.trust, warm.v.liking], [46, -10, 46, 10], "the game's trust as it is, the liking next to it");
+  assert.equal(cold.r.outcome, "no", JSON.stringify(cold.r));
+  assert.notEqual(warm.r.outcome, "no", JSON.stringify(warm.r));
+  assert.ok(!/on you/.test(warm.r.reply), "56 is enough not to say that it is on you");
+});
+
+test("squad voice: the coach sees your burnout and says one line, once; not a team-mate's, not without a club", () => {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game);
+  const s = game.state();
+  const burn = (id, since) => kernel.career.remember({ type: "condition:burnout", text: "x: burnout", players: [id], data: { since } });
+  const said = () => ((s.careerChat && s.careerChat.threads.manager.messages) || []).map((m) => m.text);
+  burn(2, "2026-01-10");
+  assert.equal(said().length, 0);
+  burn(1, "2026-01-10");
+  burn(1, "2026-01-10");
+  assert.equal(said().length, 1);
+  assert.ok(texts.T.burnout.en.includes(said()[0]), said()[0]);
+  assert.equal(s.careerChat.threads.manager.messages[0].name, "ZiezZ.");
+  assert.equal(s.careerChat.threads.manager.unread, 1);
+  s.players[0].teamId = -1;
+  burn(1, "2026-03-10");
+  assert.equal(said().length, 1, "no club, no coach");
   kernel.stop();
 });
 

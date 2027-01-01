@@ -102,6 +102,8 @@ module.exports = function activate(ctx) {
       memo.state = null;
       return key;
     },
+    /** a career of a recorded season made from a world of the user's (plugin "historical"): its players' values */
+    fromWorld,
     /** for the editor: a player's six offsets, and whether they were set by hand */
     view: (/** @type {any} */ player) => ({ shape: shape(player), edited: !!M.clean(player && player[M.EDITED]) }),
     /** sets a player's values by hand ({ off: 3, ... }), or puts them back to normal (null); false: not six numbers */
@@ -116,15 +118,42 @@ module.exports = function activate(ctx) {
     },
   });
 
+  // a player got another playstyle (plugin "playstyles"): his values are worked out from it
+  ctx.events.on("playstyles:changed", () => (memo.state = null));
+
   // ------------------------------------------------------------------ the World editor (outside of any career)
 
   const any = { anyCareer: true };
+  /** an overall set by hand @param {any} p @param {number} n */
+  function rate(p, n) {
+    if (p.rating === n) return;
+    p.rating = p.ratingExact = n;
+    p.potential = Math.max(p.potential || 0, n);
+    const wage = ctx.game.get("league", "wageFor");
+    if (typeof wage === "function") p.wage = wage(p);
+  }
+  /** what a world says about its players, put on those of a new career @param {any} state @param {any} real the league it was made from */
+  function fromWorld(state, real) {
+    const own = real && real[M.EDITED];
+    const overall = real && real[M.RATED];
+    if (own || overall)
+      safe("new league", () => {
+        for (const p of state.players || []) {
+          const k = p && !isUser(state, p) ? M.nameKey(p.name) : "";
+          const v = k && own && Object.hasOwn(own, k) ? M.clean(own[k]) : null;
+          if (v) p[M.EDITED] = v;
+          if (k && overall && Object.hasOwn(overall, k) && !p.historyKey && !p.historyOwn) rate(p, overall[k]);
+        }
+      }, null);
+  }
   /** the playstyle of somebody in the World editor: what his values are worked out from there */
   ctx.actions.register("style", (/** @type {any} */ q) => (q && q.name ? styleOf({ name: String(q.name), custom: !!q.made, bot: q.bot || undefined }) : null));
   if (["world:checkWorld", "world:applyWorld", "engine:generateLeague"].every((id) => ctx.hooks.has(id))) {
     // the game builds a world again from the fields it knows, whenever one is opened, saved, sent or read
     ctx.hooks.around("world:checkWorld", (/** @type {Function} */ next, /** @type {any} */ world, /** @type {any[]} */ ...rest) => {
       const out = next(world, ...rest);
+      const overall = world && out && out.world && M.overallOf(world[M.OVERALL]);
+      if (overall) out.world[M.OVERALL] = overall;
       if (!world || !world[M.WORLD] || !out || !out.world) return out;
       const own = safe("world", () => M.worldOf(world[M.WORLD], new Set((out.world.players || []).map((/** @type {any} */ p) => p.id))), null);
       if (own) out.world[M.WORLD] = own;
@@ -133,7 +162,8 @@ module.exports = function activate(ctx) {
     // the list of worlds says that one has some
     if (ctx.hooks.has("world:summary")) ctx.hooks.around("world:summary", (/** @type {Function} */ next, /** @type {any} */ world, /** @type {any[]} */ ...rest) => {
       const n = Object.keys((world && world[M.WORLD]) || {}).length;
-      return n ? { ...next(world, ...rest), [M.WORLD]: n } : next(world, ...rest);
+      const k = Object.keys((world && world[M.OVERALL]) || {}).length;
+      return n || k ? { ...next(world, ...rest), ...(n ? { [M.WORLD]: n } : {}), ...(k ? { [M.OVERALL]: k } : {}) } : next(world, ...rest);
     }, any);
     ctx.hooks.around("world:applyWorld", (/** @type {Function} */ next, /** @type {any} */ real, /** @type {any} */ world, /** @type {any[]} */ ...rest) => {
       const out = next(real, world, ...rest);
@@ -142,20 +172,29 @@ module.exports = function activate(ctx) {
         const names = new Map((world.players || []).map((/** @type {any} */ p) => ["c:" + p.id, M.nameKey(p.name)]));
         out[M.EDITED] = Object.fromEntries(Object.entries(own).map(([k, v]) => [names.get(k) || k, v]));
       }
+      const overall = out && M.overallOf(world && world[M.OVERALL]);
+      if (overall) {
+        out[M.RATED] = overall;
+        // (a player with numbers of his own gets the new one; one of the game's gets it as he is made, below)
+        for (const p of [...(out.regions || []).flatMap((/** @type {any} */ r) => (r.teams || []).flatMap((/** @type {any} */ t) => t.players || [])), ...(out.customFreeAgents || [])]) {
+          const n = p && !p.customId ? overall[M.nameKey(p.name)] : undefined;
+          if (n === undefined) continue;
+          p[M.RATED] = n;
+          if (p.custom) Object.assign(p, { rating: n, potential: p.potential == null ? null : Math.max(p.potential, n) });
+        }
+      }
       return out;
     }, any);
     ctx.hooks.around("engine:generateLeague", (/** @type {Function} */ next, /** @type {any} */ opts, /** @type {any[]} */ ...rest) => {
       const state = next(opts, ...rest);
-      const own = opts && opts.real && opts.real[M.EDITED];
-      if (own && state)
-        safe("new league", () => {
-          for (const p of state.players || []) {
-            const k = p && !isUser(state, p) ? M.nameKey(p.name) : "";
-            const v = k && Object.hasOwn(own, k) ? M.clean(own[k]) : null;
-            if (v) p[M.EDITED] = v;
-          }
-        }, null);
+      if (state && opts && opts.real) fromWorld(state, opts.real);
       return state;
+    }, any);
+    // one of the game's own players: as strong as the world says from the first moment (wages and budgets follow from it)
+    if (ctx.hooks.has("league:makeRealPlayer")) ctx.hooks.around("league:makeRealPlayer", (/** @type {Function} */ next, /** @type {any} */ raw, /** @type {any[]} */ ...rest) => {
+      const p = next(raw, ...rest);
+      if (raw && raw[M.RATED] && p) rate(p, raw[M.RATED]);
+      return p;
     }, any);
   } else ctx.log.warn("the World editor has changed: a world keeps no attributes");
 

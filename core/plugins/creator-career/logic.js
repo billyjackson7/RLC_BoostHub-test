@@ -186,12 +186,12 @@ function growPost(post) {
 /** what people write, by the mood; {opp} {name} from the post. The same post has the same comments */
 const COMMENTS = {
   good: {
-    de: ["wie oft hast du dir das selbst angeschaut", "ok das ist krank", "{name} ist einfach anders", "gib ihm die Trophäe direkt", "ich hab laut geschrien im Bus", "der Ball hatte Angst", "das üb ich seit drei Jahren", "Ton an, unbedingt", "wer schaut das zum zehnten Mal", "das gehört ins Museum", "RIP {opp}", "Replay an die Wand hängen"],
-    en: ["how many times did you watch this yourself", "ok that is sick", "{name} is just different", "give him the trophy right now", "i screamed on the bus", "the ball was scared", "been practising this for three years", "sound on, trust me", "who's on their tenth watch", "put this in a museum", "RIP {opp}", "frame that replay"],
+    de: ["wie oft hast du dir das selbst angeschaut", "ok das ist krank", "{name} ist einfach anders", "gib ihm die Trophäe direkt", "ich hab laut geschrien im Bus", "der Ball hatte Angst", "das üb ich seit drei Jahren", "Ton an, unbedingt", "wer schaut das zum zehnten Mal", "das gehört ins Museum", "RIP {opp}", "Replay an die Wand hängen", "zeig das meinen Mitspielern bitte", "ich leg den Controller weg", "das war zu schnell für meine Augen", "einmal im Leben so einen", "und ich treff den Ball nicht mal", "gespeichert", "mein Kater hat applaudiert", "sauber"],
+    en: ["how many times did you watch this yourself", "ok that is sick", "{name} is just different", "give him the trophy right now", "i screamed on the bus", "the ball was scared", "been practising this for three years", "sound on, trust me", "who's on their tenth watch", "put this in a museum", "RIP {opp}", "frame that replay", "show this to my teammates please", "putting my controller down", "too fast for my eyes", "one of those, once in my life", "and i can't even hit the ball", "saved", "my cat clapped", "clean"],
   },
   funny: {
-    de: ["ich kann nicht mehr 😭", "der Teamkollege hat innerlich gekündigt", "passiert den Besten", "so spiel ich jeden Tag", "schick das niemals {opp}", "das ist Kunst"],
-    en: ["i can't anymore 😭", "the teammate quit in his head", "happens to the best", "that's me every day", "never show this to {opp}", "this is art"],
+    de: ["ich kann nicht mehr 😭", "der Teamkollege hat innerlich gekündigt", "passiert den Besten", "so spiel ich jeden Tag", "schick das niemals {opp}", "das ist Kunst", "das Auto wollte nicht", "ich fühl das so sehr", "nochmal bitte", "die Stille danach", "wir sagen es niemandem", "war bestimmt der Ping"],
+    en: ["i can't anymore 😭", "the teammate quit in his head", "happens to the best", "that's me every day", "never show this to {opp}", "this is art", "the car refused", "i feel this so much", "again please", "the silence after", "we won't tell anyone", "surely the ping"],
   },
   meh: {
     de: ["hab ich schon besser gesehen", "ok und?", "war der Torwart im Urlaub?", "nett, weiter", "das macht ja jeder Diamond"],
@@ -200,6 +200,34 @@ const COMMENTS = {
   viral: {
     de: ["wieso ist das auf jeder Seite", "ich spiel das Spiel nicht mal und bin beeindruckt", "vom Algorithmus geschickt", "ab heute Fan"],
     en: ["why is this on every page", "i don't even play this game and i'm impressed", "the algorithm sent me", "fan from today on"],
+  },
+  setup: {
+    de: ["welcher Monitor ist das", "so ordentlich wird es bei mir nie", "die Tasse hat alles gesehen", "das Licht!!", "wo sind die Kabel", "Link zur Tastatur?", "da würde ich auch nicht schlafen", "gemütlich"],
+    en: ["which monitor is that", "mine will never be this tidy", "that mug has seen things", "the lights!!", "where are the cables", "link to the keyboard?", "i wouldn't sleep there either", "cosy"],
+  },
+  look: {
+    de: ["9/10, der Lack!!", "das zweite, ohne Diskussion", "zehn", "fahr das nie wieder aus der Garage", "welche Räder sind das", "das erste hat was", "sieht schneller aus", "acht, weil ich streng bin"],
+    en: ["9/10, that paint!!", "the second one, no discussion", "ten", "never take it out of the garage again", "which wheels are those", "the first one has something", "looks faster", "eight, because i'm strict"],
+  },
+  quiz: {
+    de: ["A", "B", "A natürlich", "B und es ist nicht knapp", "beide", "A, aber mit anderen Rädern", "B für immer", "wer sagt hier B"],
+    en: ["A", "B", "A obviously", "B and it's not close", "both", "A but with other wheels", "B forever", "who says B here"],
+  },
+  rank: {
+    de: ["glückwunsch!!", "ich häng da seit zwei Jahren", "verdient", "und morgen wieder runter 😅", "GG", "der Ton beim Aufstieg", "ich bin so stolz und kenn dich nicht mal", "nächste Season ich"],
+    en: ["congrats!!", "been stuck there for two years", "deserved", "and back down tomorrow 😅", "GG", "the rank up sound", "so proud and i don't even know you", "me next season"],
+  },
+  board: {
+    de: ["das erklärt mein ganzes Leben", "ich bin die 3 und weiss nie wohin", "an meine Mitspieler weitergeleitet", "ok jetzt hab ich es", "bitte für 2v2 auch", "wieso sagt einem das keiner", "gespeichert", "in Ranked macht das leider keiner"],
+    en: ["this explains my whole life", "i'm number 3 and never know where to go", "sent to my teammates", "ok now i get it", "do one for 2v2 please", "why does nobody tell you this", "saved", "nobody does this in ranked sadly"],
+  },
+  tour: {
+    de: ["ich hör die Musik", "einfach schön", "so viele Stunden hier", "die Nachtversion bitte", "Hintergrundbild, danke", "da war mein erstes Tor", "so leer noch nie gesehen"],
+    en: ["i can hear the music", "just pretty", "so many hours here", "the night version please", "wallpaper, thanks", "my first goal was here", "never seen it this empty"],
+  },
+  party: {
+    de: ["ich bin das orange Auto", "Training läuft", "wer hat den Ball eingeladen", "so gewinnt man Worlds", "ich will mitmachen", "der Ball fühlt es", "das ganze Team in einem Video"],
+    en: ["i'm the orange car", "practice going well", "who invited the ball", "this is how you win worlds", "let me in", "the ball feels it", "the whole team in one video"],
   },
   montage: {
     de: ["der Schnitt!!", "welcher Song ist das", "Teil 2 bitte", "bei Clip drei hatte ich Gänsehaut"],
@@ -213,8 +241,13 @@ function commentsOf(post, lang, rand, name, limit = 6) {
   const add = (k, n) => {
     for (let i = 0; i < n; i++) pool.push(k);
   };
-  add("good", post.fate === "flop" ? 1 : 4);
-  add("meh", post.fate === "flop" ? 4 : post.q < 0.5 ? 2 : 1);
+  // (a film of a garage or a desk is no goal: people write something else there)
+  const calm = ["setup", "look", "quiz", "rank", "board", "tour", "party"].find((k) => (post.kinds || []).includes(k));
+  if (calm) add(calm, 6);
+  else {
+    add("good", post.fate === "flop" ? 1 : 4);
+    add("meh", post.fate === "flop" ? 4 : post.q < 0.5 ? 2 : 1);
+  }
   if ((post.kinds || []).includes("funny")) add("funny", 4);
   if (post.fate === "viral") add("viral", 3);
   if (post.platform === "montage") add("montage", 3);

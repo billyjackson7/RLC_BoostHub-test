@@ -21,12 +21,11 @@ struct Pad {
 struct Now {
 	bool known = false;  // every place was looked at once
 	Pad pad[kPlaces];
-	/** the first one there is, -1: none */
-	int first() const {
-		for (int i = 0; i < kPlaces; i++)
-			if (pad[i].here) return i;
-		return -1;
-	}
+	int used = -1;
+	/** the one that counts: of several the one used last (Pick), -1: none */
+	int first() const { return used; }
+	/** one of its buttons is down */
+	bool button() const { return used >= 0 && pad[used].state.Gamepad.wButtons; }
 };
 
 /** what the controllers do now; never waits. The thread reads as long as somebody asks */

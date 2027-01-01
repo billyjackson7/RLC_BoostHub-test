@@ -10,7 +10,7 @@ const { setupLanguages, gameText } = require("./languages");
 const dom = require("./dom");
 const { icon } = require("./icons");
 const { Shell, keyLabels } = require("./shell");
-const { Input, adjust } = require("./input");
+const { Input, adjust, isTyping } = require("./input");
 const { InputGuard, install: installInputGuard, screenOf } = require("./input-guard");
 const { FocusNav, tabGroups, mainScroller, scrollerOf } = require("./focus");
 const { registerSettingsPage } = require("./page-settings");
@@ -199,6 +199,7 @@ function start(boot, globals, plugins) {
     },
   });
   RLC.languages = languages;
+  RLC.rankLimits = require("../plugins/ranked/limits"); // every plugin names a rank by the same table
   RLC.hubTexts = installHubTexts(RLC);
   // the "empty garage" picture of the large empty state (theme.js), only when our pictures are reachable
   const emptyArt = RLC.ui.asset("misc/empty.png");
@@ -271,8 +272,11 @@ function start(boot, globals, plugins) {
   shield.style.cssText = "position:fixed;inset:0;z-index:2147482000;display:none;background:transparent;";
   shield.addEventListener("pointerdown", (e) => {
     input.setPointer(true);
-    const under = document.elementFromPoint(e.clientX, e.clientY);
-    if (under && under !== shield) under.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }));
+    let under = document.elementFromPoint(e.clientX, e.clientY);
+    // (our own pages stand in shadow roots: what is really under the mouse; a field to write in wants the focus, not a click)
+    for (let in_ = under; in_ && in_.shadowRoot && (in_ = in_.shadowRoot.elementFromPoint(e.clientX, e.clientY)) && in_ !== under; ) under = in_;
+    if (under && under !== shield) under.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }));
+    if (under && isTyping(under)) /** @type {HTMLElement} */ (under).focus();
     e.preventDefault();
   });
   shield.addEventListener("wheel", () => input.setPointer(true), { passive: true });
@@ -431,14 +435,14 @@ function uiApi(shell, overlays, game, i18n, boot) {
       return o.stage ? dom.h("div", { class: ["rlc-pic-stage", o.stageClass || ""] }, img) : img;
     },
     /**
-     * the logo of a tournament as an <img>, never nothing and never a broken picture: the mark of a big competition
-     * (core/assets/tournaments), else an emblem made from the event's name (event-logo.js), always the same one.
-     * ev: a name or { name, kind, tier, preset, mode }; opts: { className }
+     * the logo of a tournament as an <img>, never nothing and never a broken picture: the real logo of a real event
+     * (core/assets/tournaments/logos), else an emblem made from the event's name (event-logo.js), always the same one.
+     * ev: a name or { name, kind, tier, preset, mode, date }; opts: { className }
      */
     eventLogo: (ev, opts) => {
       const logo = eventLogo(ev);
-      const file = assetBase && logo.slug ? `${assetBase}/tournaments/${logo.slug}.svg` : "";
-      const img = dom.h("img", { class: ["rlc-pic rlc-evlogo", (opts && opts.className) || ""], src: file || logo.uri, alt: "", decoding: "async", draggable: "false" });
+      const file = assetBase && logo.file ? `${assetBase}/tournaments/${logo.file}` : "";
+      const img = dom.h("img", { class: ["rlc-pic rlc-evlogo", file && "real", (opts && opts.className) || ""], src: file || logo.uri, alt: "", decoding: "async", draggable: "false" });
       if (file) img.addEventListener("error", () => (img.src = logo.uri), { once: true });
       return img;
     },
@@ -449,7 +453,10 @@ function uiApi(shell, overlays, game, i18n, boot) {
     /** emotes in a chat line (emotes.js): line(text) -> nodes, picture(name), names(), has(name) */
     emotes: createEmotes(dom, (boot && boot.emotes) || [], { still: () => document.documentElement.classList.contains("rlc-lite") }),
     /** the same logo as an address, for markup written as text */
-    eventLogoSrc: (ev) => eventLogo(ev).uri,
+    eventLogoSrc: (ev) => {
+      const logo = eventLogo(ev);
+      return assetBase && logo.file ? `${assetBase}/tournaments/${logo.file}` : logo.uri;
+    },
     /** money in the game's own style: "$15K", or with { full: true } "$1,300" */
     money: (n, opts) => fmt.money(n, opts),
     /** a count in the game's style: "1,437" */

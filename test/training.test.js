@@ -115,6 +115,11 @@ test("training model: three goals a week, the same for the same week", () => {
   const a = M.weekGoals("2026-03-02", 1);
   assert.deepEqual(a, M.weekGoals("2026-03-02", 1));
   assert.deepEqual(a.map((g) => g.id), ["freeplay", "heat", "drill"]);
+  const b = M.weekGoals("2026-03-02", 1, true);
+  assert.deepEqual(b.slice(0, 3), a, "the lessons bring a fourth one, the others stay as they were");
+  assert.equal(b[3].id, "lesson");
+  assert.deepEqual(M.goalProgress({ id: "lesson", target: 10 }, { lessonRuns: 12 }), { now: 10, of: 10, done: true });
+  assert.equal(M.goalProgress({ id: "lesson", target: 10 }, {}).done, false);
   assert.equal(M.weekKey("2026-03-05"), "2026-03-02", "Thursday belongs to Monday's week");
   assert.equal(M.weekKey("2026-03-08"), "2026-03-02", "and Sunday too");
   assert.equal(M.goalProgress({ id: "freeplay", target: 30 }, { freeplayMin: 35 }).done, true);
@@ -177,7 +182,7 @@ const BM_STUB = `(ctx) => {
   ctx.services.provide("bm-plugin", { linkDir: () => dir, send: (cmd, payload) => { sent.push({ cmd, payload }); return true; }, _set: (d) => { dir = d; }, _sent: sent });
 }`;
 
-function boot(game) {
+function boot(game, more = []) {
   const base = tempDir("rlc-training-");
   const builtin = path.join(base, "builtin");
   const copy = (from, to) => {
@@ -188,6 +193,7 @@ function boot(game) {
     }
   };
   copy(PLUGIN_DIR, path.join(builtin, "training"));
+  for (const id of more) copy(path.join(PLUGIN_DIR, "..", id), path.join(builtin, id));
   fs.mkdirSync(path.join(builtin, "bm-stub"), { recursive: true });
   fs.writeFileSync(path.join(builtin, "bm-stub", "plugin.json"), JSON.stringify({ id: "bm-stub", name: "bm-stub", version: "1.0.0", main: "main.js", careers: ["player", "manager"], provides: ["bm-plugin"] }));
   fs.writeFileSync(path.join(builtin, "bm-stub", "main.js"), `module.exports = { activate(ctx) { (${BM_STUB})(ctx); } };`);
@@ -267,6 +273,150 @@ test("training: free play blocks become XP through the career's training modifie
   assert.ok(v.day.xp > 0 && v.day.xp < 180);
   assert.equal(v.streak.days, 2, "two days in a row");
   kernel.stop();
+});
+
+test("training: the mechanics lessons count like the rest of the training: XP within the day's limit, the week's goal, days in a row", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, link } = boot(game);
+  const bm = kernel.services.get("bm-plugin");
+  const tr = kernel.services.get("training");
+  const grown = [];
+  let on = true;
+  kernel.services.provide("mechanics", "mechanics", { version: 1, on: () => on, next: () => "half-2" });
+  kernel.services.provide("attributes", "attributes", { grow: (_s, id, what, by) => grown.push([id, what, by]) });
+  const run = (lesson, n, done) => Array.from({ length: n }, (_, i) => tr.lessonRun({ lesson, clean: true, done: !!done && i === n - 1 })).at(-1);
+  bm._set(link);
+  assert.equal(tr.lessonRun({ lesson: "half-1", clean: false }), null, "a run that was not clean counts nothing");
+  run("half-1", 9);
+  assert.equal(game.state().xp || 0, 0, "nine: not yet");
+  assert.equal(run("half-1", 1).got.xp, 30, "ten clean runs are a block of free play");
+  const told = [];
+  kernel.events.on("training:lesson", (e) => told.push([e.lesson, e.state === game.state()]));
+  assert.equal(run("half-1", 1, true).learned, true);
+  assert.equal(game.state().xp, 60, "a lesson learned as much again");
+  assert.equal(run("half-1", 1, true).learned, false, "once");
+  assert.deepEqual(told, [["half-1", true]], "the others hear of it, once");
+  assert.deepEqual(grown, [[1, "mec", 0.05], [1, "mec", 0.1]], "the player's own mechanics grow");
+  assert.ok(bm._sent.some((c) => c.cmd === "training-toast" && /\+30 XP/.test(c.payload.title)));
+  let v = await inv(kernel, "view");
+  assert.equal(v.week.lessonRuns, 12);
+  assert.equal(v.streak.days, 1);
+  assert.equal(v.goals.length, 4);
+  assert.deepEqual(v.log.filter((e) => e.kind === "lesson").map((e) => [e.lesson, !!e.learned, e.clean || 0]), [["half-1", true, 0], ["half-1", false, 10]]);
+  const goal = v.goals[3];
+  if (!goal.claimed) run("half-2", goal.target - 12);
+  v = await inv(kernel, "view");
+  assert.equal(v.goals[3].claimed, true, "the week's goal is paid");
+  // the limit is the one of the whole day, and the career gets nothing beyond it
+  run("half-2", 90);
+  v = await inv(kernel, "view");
+  assert.equal(v.day.xp, 180);
+  const xp = game.state().xp;
+  run("half-2", 20);
+  assert.equal(game.state().xp, xp, "no more today");
+  assert.equal(grown.length, 1 + 1 + Math.ceil((180 - 60) / 30), "nor do the mechanics grow");
+  // free play rests while a lesson runs: its time does not count a second time
+  writeStatus(link, "freeplay", { touches: 50, activeMs: 1000 }, { mechanicsOn: true });
+  tr._freeplayTick();
+  assert.equal((await inv(kernel, "view")).freeplay.why, "lesson");
+  // switched off: three goals, as before
+  on = false;
+  assert.equal((await inv(kernel, "view")).goals.length, 3);
+  // in a friend's career the run is for the player there: the co-op plugin gets it, our own career nothing
+  const handed = [];
+  const party = { kind: "career" };
+  kernel.services.provide("coop", "coop", { friendParty: () => party, friendLesson: (r) => (handed.push(r.lesson), { set: false }) });
+  const mine = (await inv(kernel, "view")).week.lessonRuns;
+  tr.lessonRun({ lesson: "half-1", clean: true });
+  tr.lessonRun({ lesson: "half-1", clean: false });
+  assert.deepEqual(handed, ["half-1"]);
+  assert.equal((await inv(kernel, "view")).week.lessonRuns, mine);
+  party.kind = "ranked";
+  // a manager has no player to train
+  game.run("state.mode = 'manager'");
+  assert.equal(tr.lessonRun({ lesson: "half-1", clean: true }), null);
+  kernel.stop();
+});
+
+/** the training with the real plugin wellbeing beside it: booking a rest day is its own */
+function bootWithCondition(game) {
+  const { kernel, link } = boot(game, ["wellbeing"]);
+  kernel.events.emit("game:career-loaded", { state: game.state(), type: "player" });
+  const next = (date) => {
+    game.run("state.currentDate = __v", date);
+    kernel.events.emit("game:day-advanced", { state: game.state() });
+  };
+  return { kernel, link, next };
+}
+
+test("training on a rest day brings nothing, says so, and takes nothing of the day's limit", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, link } = bootWithCondition(game);
+  const bm = kernel.services.get("bm-plugin");
+  const tr = kernel.services.get("training");
+  const grown = [];
+  kernel.services.provide("attributes", "attributes", { grow: (_s, id, what, by) => grown.push([id, what, by]) });
+  kernel.services.provide("mechanics", "mechanics", { version: 1, on: () => true, next: () => "half-2" });
+  bm._set(link);
+  assert.equal((await kernel.invoke("wellbeing", "help", { key: "rest" })).ok, true);
+  const run = (lesson, n) => Array.from({ length: n }, () => tr.lessonRun({ lesson, clean: true })).at(-1);
+  const min = 60000;
+  writeStatus(link, "freeplay", { touches: 0, activeMs: 0 });
+  tr._freeplayTick();
+  writeStatus(link, "freeplay", { touches: 40, activeMs: 5 * min + 100 });
+  tr._freeplayTick();
+  run("half-1", 10);
+  const heat = tr._applyHeat(game.state(), "easy", { completed: true, for: 4, against: 1 });
+  const drill = game.run("applyDrillSession(state, __v)", { kind: "rings", best: { grade: "A", seconds: 20, completed: true } });
+  let v = await inv(kernel, "view");
+  assert.equal(game.state().xp || 0, 0);
+  assert.equal(v.day.xp, 0, "the limit is untouched");
+  assert.deepEqual(grown, [], "and nothing grows");
+  assert.deepEqual([heat.xp, heat.rest, heat.capped, drill.xp], [0, true, false, 0]);
+  assert.ok(v.log.filter((e) => e.kind !== "goal").every((e) => e.xp === 0 && e.rest === true), JSON.stringify(v.log));
+  const toasts = bm._sent.filter((c) => c.cmd === "training-toast").map((c) => `${c.payload.title}: ${c.payload.line}`);
+  assert.ok(toasts.length && toasts.every((x) => !/\+0 XP|LIMIT/.test(x)), toasts.join("\n"));
+  assert.ok(toasts.some((x) => /REST DAY|RUHETAG/.test(x)));
+  assert.doesNotMatch(game.state().inbox.at(-1).body, /\+0 XP/);
+  kernel.stop();
+});
+
+test("training: a weekly goal and a lesson learned on a rest day are not lost, their XP comes after it", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, link, next } = bootWithCondition(game);
+  const tr = kernel.services.get("training");
+  const grown = [];
+  kernel.services.provide("attributes", "attributes", { grow: (_s, id, what, by) => grown.push([id, what, by]) });
+  kernel.services.provide("mechanics", "mechanics", { version: 1, on: () => true, next: () => "half-2" });
+  kernel.services.get("bm-plugin")._set(link);
+  const said = [];
+  kernel.events.on("training:goal", (e) => said.push(e.goal));
+  await kernel.invoke("wellbeing", "help", { key: "rest" });
+  tr.lessonRun({ lesson: "half-1", clean: true, done: true });
+  for (let i = 0; i < 3; i++) tr._applyHeat(game.state(), "easy", { completed: true, for: 3, against: 1 });
+  assert.ok(said.includes("heat"), "the goal itself is reached today");
+  assert.equal(game.state().xp || 0, 0);
+  next("2026-03-03");
+  assert.equal(game.state().xp, 30 + M.GOAL_XP);
+  assert.deepEqual(grown, [[1, "mec", 0.1]]);
+  let v = await inv(kernel, "view");
+  assert.equal(v.day.xp, 0, "the new day's limit is whole");
+  assert.deepEqual(v.log.filter((e) => e.xp > 0).map((e) => [e.kind, e.xp]), [["goal", 40], ["lesson", 30]]);
+  next("2026-03-04");
+  assert.equal(game.state().xp, 30 + M.GOAL_XP, "once");
+  assert.equal(tr._applyHeat(game.state(), "easy", { completed: true, for: 3, against: 1 }).xp > 0, true, "training counts again");
+  kernel.stop();
+});
+
+test("training: the arena of last time is still known after the hub was closed", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel } = boot(game);
+  assert.equal((await inv(kernel, "maps")).map, "Stadium_P");
+  const other = (await inv(kernel, "maps")).arenas[3].id;
+  assert.equal((await inv(kernel, "freeplay-map", { map: other })).map, other);
+  kernel.stop();
+  const file = path.join(kernel.dataDir, "plugins", "training.json");
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).arena, other, "written down");
 });
 
 test("training: a Heatseeker result grades, opens the next bot, counts for the week and mails the user", async () => {
@@ -479,6 +629,29 @@ test("training: Rocket League is made ready before a drill starts, and the drill
   assert.equal(await bad.start(async () => "on", "rings"), "on");
 });
 
+test("training screen: the lessons stand in the area Mechanics, before the drills", () => {
+  const before = globalThis.RLC;
+  const move = (id, title) => ({ id, title: { de: title, en: title }, done: 1, of: 4 });
+  let deeper = "";
+  const M8 = { on: () => true, lessons: [{ id: "half-2", move: "half", title: { de: "Umdrehen", en: "Roll over" } }], moves: () => [move("half", "Half flip"), move("speed", "Speed flip")], move: (id) => move(id, "Half flip"), classic: { rows: () => "<p>LESSONS</p>", deeper: () => deeper, close: () => (deeper = "") } };
+  globalThis.RLC = { mechanics: M8 };
+  try {
+    const w = windowPart(SNAP);
+    const draw = () => w.hook(GAME_HTML, [TRAINING]);
+    assert.match(draw(), /1 lessons · Free play/, "the card says it");
+    w.click({ "data-action": "rtr-area", "data-area": "mechanics" });
+    const html = draw();
+    assert.ok(html.indexOf("LESSONS") > 0 && html.indexOf("LESSONS") < html.indexOf('data-drill="rings"'), "first in the area");
+    deeper = "<p>ONE MOVE</p>";
+    assert.ok(draw().includes("ONE MOVE") && !draw().includes('data-drill="rings"'), "a move's lessons have the place for themselves");
+    const s = { ...SNAP, lessons: { today: false, next: "half-2" }, club: { done: true }, recent: [] };
+    assert.equal(globalThis.RLC.training.recommendation(s, null).lesson, "half-2", "the coach's word, once a day");
+    assert.notEqual((globalThis.RLC.training.recommendation({ ...s, lessons: { today: true, next: "half-2" } }, null) || {}).lesson, "half-2");
+  } finally {
+    globalThis.RLC = before;
+  }
+});
+
 test("training screen: an area opens with the game's own buttons and ours", () => {
   const w = windowPart(SNAP);
   w.click({ "data-action": "rtr-area", "data-area": "mechanics" });
@@ -642,7 +815,10 @@ async function simulatedDrills({ kernel, run, reset, easy, medium }) {
   assert.equal(sim(medium).result.grade, "F", "never played, a low rating, a medium map: the game's own F");
   // an A on the easy map moves the player up; simulating on the suggested map then gave the F again
   reset();
+  const goals = [];
+  kernel.events.on("training:goal", (e) => goals.push([e.goal, e.played]));
   play(easy, "A");
+  assert.deepEqual(goals.splice(0), [["drill", true]], "a driven drill reaches the week's goal, and it says so");
   assert.equal(mapOf(), medium);
   week();
   const r = sim(mapOf());
@@ -662,6 +838,11 @@ async function simulatedDrills({ kernel, run, reset, easy, medium }) {
   play(easy, "A");
   week();
   assert.equal(sim(easy).result.grade, "A");
+  goals.length = 0;
+  // nobody reaches the goal by simulating
+  reset();
+  sim(easy);
+  assert.ok(goals.every(([, played]) => played !== true), "a simulated drill is never said as played");
   // the game's way
   reset();
   await kernel.settings.set("training", "simulate", "game");

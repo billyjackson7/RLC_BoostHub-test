@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const M = require("./model");
+const F = require("./festival");
 
 const HEATSEEKER_SCRIPT = path.join(__dirname, "..", "ranked-tournaments", "rlbot", "heatseeker_match.py");
 
@@ -35,6 +36,8 @@ module.exports = function activate(ctx) {
     }),
   });
 
+  /** only a creator (plugin "creator-path"): no club calls them back */
+  const creatorOnly = (/** @type {any} */ s) => ctx.services.has("creator-path") && ctx.services.get("creator-path").only?.(s) === true;
   const sync = () => {
     try { return ctx.services.get("career-sync"); } catch { return null; }
   };
@@ -665,6 +668,16 @@ module.exports = function activate(ctx) {
     };
   }
 
+  /** for the page: whom one can ask and who waits on the other side, with their clubs */
+  function festivalView(/** @type {any} */ state, /** @type {any} */ fest) {
+    const who = festivalPeople(state, fest);
+    const club = (/** @type {any} */ id) => { const t = (state.teams || []).find((/** @type {any} */ x) => x && x.id === id && !x.rlcFreeAgent); return t ? t.name : ""; };
+    return {
+      mates: who.mates.map((m) => ({ id: m.id, name: m.name, kind: m.kind, rating: m.rating, club: club(m.teamId) })),
+      opponents: who.opponents.map((p) => ({ id: p.id, name: p.name, rating: Math.round(F.ratingOf(p)), club: club(p.teamId) })),
+    };
+  }
+
   function offerFestival(/** @type {any} */ state, /** @type {string} */ festivalId) {
     const d = data(state);
     const fest = festivalId ? M.FESTIVALS.find((f) => f.id === festivalId) : M.FESTIVALS[0];
@@ -727,7 +740,13 @@ module.exports = function activate(ctx) {
   }
 
   let startedAt = 0;
-  function playFestival(/** @type {any} */ state, /** @type {{ offerId?: string, decision?: "accept"|"decline", how?: "rl"|"sim" }} */ q = {}) {
+  /** who can play it with the user, and against whom (festival.js) */
+  function festivalPeople(/** @type {any} */ state, /** @type {any} */ fest) {
+    let creators = [];
+    try { creators = ctx.career.creators.list(); } catch {}
+    return F.people(state, fest, { me: me(state) || squadOf(state, false)[0] || null, squad: squadOf(state, true), creators, rand: (what) => ctx.career.rand(what), last: data(state)?.lastFestivalPlayedDate });
+  }
+  function playFestival(/** @type {any} */ state, /** @type {{ offerId?: string, decision?: "accept"|"decline", how?: "rl"|"sim", mateId?: number }} */ q = {}) {
     const u = me(state);
     const isMgr = !u && state && state.userTeamId != null && Number(state.userTeamId) >= 0;
     const d = data(state);
@@ -764,10 +783,12 @@ module.exports = function activate(ctx) {
       const away = (state.teams || []).find((t) => t && t.id !== home?.id && !t.national && !t.duelSide) || home;
       if (!home) return { ok: false, error: "club" };
       const teamSize = fest.teamSize || 2;
-      const mate = squadOf(state, true)[0] || { id: 2950001, name: "CreatorMate", rating: Math.max(74, Number(u.rating) || 75), age: 21, career: {}, season: {} };
-      const opp1 = { id: 2950002, name: fest.heatseeker ? "HeatseekerPro" : "GrandChamp_A", rating: Math.min(92, Math.max(72, (Number(u.rating) || 75) + 1)), age: 20, career: {}, season: {} };
-      const opp2 = { id: 2950003, name: fest.heatseeker ? "RedirectKing" : "GrandChamp_B", rating: Math.min(92, Math.max(70, (Number(u.rating) || 75) - 1)), age: 20, career: {}, season: {} };
-      for (const g of [mate, opp1, opp2]) if (g.id >= 2950000) festGhosts.set(g.id, g);
+      const who = festivalPeople(state, fest);
+      const chosen = who.mates.find((m) => m.id === Number(q.mateId)) || who.mates[0];
+      const [opp1, opp2] = who.opponents;
+      if (teamSize >= 2 && (!chosen || !opp2)) return { ok: false, error: "nobody", message: tr({ en: "Nobody has time for it right now.", ru: "Сейчас ни у кого нет времени.", de: "Gerade hat niemand Zeit dafür." }) };
+      const mate = (state.players || []).find((/** @type {any} */ p) => p && p.id === chosen.id) || F.asPlayer(chosen);
+      if (chosen.kind === "creator") festGhosts.set(mate.id, mate);
       const fid = (Number(state.nextId) || 9000) + 1;
       state.nextId = fid + 1;
       const fx = {
@@ -831,6 +852,7 @@ module.exports = function activate(ctx) {
             const uG = Number(g.homeGoals) || 0;
             const oG = Number(g.awayGoals) || 0;
             settleFestivalResult(st, fest, { won: uG >= oG, userGoals: uG, oppGoals: oG, how: "rl" });
+            ctx.events.emit("match:played", { state: st, fixture: doneFx });
             uninstallFestHooks();
             setTimeout(() => {
               if (Array.isArray(st.fixtures)) st.fixtures = st.fixtures.filter((x) => x && x.id !== fid);
@@ -855,8 +877,9 @@ module.exports = function activate(ctx) {
 
     // Realistic Match Simulation!
     const rand = ctx.career.rand(`fest-sim:${today}:${fest.id}:${u?.id || 0}`);
-    const ovr = Number(u?.rating) || 78;
-    const winProb = M.clamp(0.45 + (ovr - 72) * 0.018, 0.28, 0.85);
+    const who = festivalPeople(state, fest);
+    const chosen = who.mates.find((m) => m.id === Number(q.mateId)) || who.mates[0];
+    const winProb = F.chance([u ? F.ratingOf(u) : 78, ...(chosen ? [chosen.rating] : [])], who.opponents.map(F.ratingOf));
     const won = rand() < winProb;
     const topGoals = fest.heatseeker ? 7 : 3 + Math.floor(rand() * 4);
     const lowGoals = fest.heatseeker ? Math.floor(rand() * 6) : Math.max(0, topGoals - 1 - Math.floor(rand() * 3));
@@ -1163,7 +1186,7 @@ module.exports = function activate(ctx) {
     }
 
     // Organic Unretirement invitation when retired/post-career (#43)
-    if (u && d.lastDance.completed && !d.unretirementOffer) {
+    if (u && d.lastDance.completed && !d.unretirementOffer && !creatorOnly(state)) {
       const rand = ctx.career.rand(`unret:${today}:${u.id}`);
       if (rand() < 0.04) {
         const clubs = (state.teams || []).filter((/** @type {any} */ t) => t && !t.national && !t.rlcFreeAgent);
@@ -1299,7 +1322,7 @@ module.exports = function activate(ctx) {
       offSeason,
       festivalInvite: d.festivalInvite,
       lastFestivalResult: d.lastFestivalResult || null,
-      festivals: M.FESTIVALS.map((f) => ({ ...f, ...festivalEligibility(s, f), scaledPrize: Math.round(f.prize * scaleOf(s)) })),
+      festivals: M.FESTIVALS.map((f) => ({ ...f, ...festivalEligibility(s, f), scaledPrize: Math.round(f.prize * scaleOf(s)), ...festivalView(s, f) })),
       influence: { ...computeInfluence(s), publish: publishState(s) },
       school: d.school,
       lastDance: d.lastDance,

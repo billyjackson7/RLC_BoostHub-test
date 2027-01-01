@@ -78,9 +78,9 @@ class Shaper:
         self.wander = 0.0
         self.wander_at = -1.0
 
-    def controls(self, wanted, me, ball, now, kickoff):
+    def controls(self, wanted, me, ball, now, kickoff, countdown=False):
         """`wanted`: the bot's controls (dict); `me`: (x, y, z, vx, vy, vz, grounded); `ball`: (x, y, z);
-        `now`: game seconds; `kickoff`: the countdown or the kickoff is on. Returns the controls to use."""
+        `now`: game seconds; `kickoff`: the countdown or the kickoff is on; `countdown`: nobody can drive yet. Returns the controls to use."""
         p = self.p
         if not p.on:
             return wanted
@@ -98,6 +98,11 @@ class Shaper:
         # the kickoff: a later start, then the bot's own kickoff as it is (no reaction delay, no wander: the bot's
         # kickoff is a practised move, and shaped it missed the ball); the queue starts fresh after it
         if kickoff:
+            if countdown:
+                # the late start counts from "go": counted from here it was over before anybody could drive
+                self.kickoff_start = None
+                self.queue.clear()
+                return dict(wanted)
             if self.kickoff_start is None:
                 self.kickoff_start = now
                 self.kickoff_wait = self.rng.uniform(0.25, 1.0) * p.kickoff_ms / 1000.0

@@ -235,8 +235,8 @@ test("ranked: a match that still waits stands on the page, the right column neve
   assert.match(page, /const waits = !live && v\.pending \? v\.pending : null;/);
   assert.match(page, /view\.pending && view\.pending\.id/, "and the page is drawn again when it is gone");
   assert.match(page, /ig\.boardsOf\(m\)/);
-  assert.match(read("plugins", "ingame", "ui", "own.js"), /el\.append\(box\);\s+fits\(box\);/);
-  assert.match(read("plugins", "ingame", "css", "own.css"), /:is\(\.g-left, \.g-right\)\.g-fit \{/);
+  assert.match(read("plugins", "ingame", "ui", "own.js"), /el\.append\(box\);\s+ig\.fits\(box\);/);
+  assert.match(read("plugins", "ingame", "css", "room.css"), /\.g-room\.g-fit \{[^}]*overflow: hidden auto/);
 });
 
 test("tournaments: finished ones stand newest first", () => {

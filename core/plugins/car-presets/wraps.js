@@ -59,9 +59,10 @@ const isWebp = (b) => Buffer.isBuffer(b) && b.length > 16 && b.length <= MAX_SHA
 
 /**
  * dir: the library's folder, or a function that says it (asked for when it is needed); gifts: () => the special decals
- * this player has (gifts.js list); dev: a developer install, where the designs in decals\\designs count too
+ * this player has (gifts.js list); more: () => [{ resolve(id or hash), ready() }], designs that go on every car and are made when
+ * one is worn (plugin boost-pass); dev: a developer install, where the designs in decals\\designs count too
  */
-function create({ dir, log = console, now = Date.now, gifts = () => [], dev = false }) {
+function create({ dir, log = console, now = Date.now, gifts = () => [], dev = false, more = () => [] }) {
   const home = () => (typeof dir === "function" ? dir() : dir);
   const at = (id, name) => path.join(home(), id, name);
   /** @type {Map<string, any> | null} */ let all = null;
@@ -116,7 +117,8 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
       const data = what();
       // (the small pictures all stay: the lists show every one of them)
       if (data) fs.mkdirSync(path.dirname(f), { recursive: true }), put(f, data), prune(path.dirname(f), "." + ext, ext === "thumb.png" ? MAX : UNPACKED);
-      out.set(f, !!data);
+      // (undefined: not made yet, asked again)
+      if (data !== undefined) out.set(f, !!data);
       return data ? f : null;
     } catch (e) {
       log.warn(`one of our decals: its .${ext} could not be opened: ${(e && e.message) || e}`);
@@ -127,8 +129,9 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
   /** the newest first, our own designs before them */
   /** one that is not earned yet (locked() of its folder): not in the garage and not on the player's own car, but a friend's is seen */
   const shut = (d) => !!(d && typeof d.locked === "function" && d.locked());
-  const list = () => [...owned().filter((d) => !shut(d)).map(asDecal), ...[...load().values()].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))];
-  const design = (key) => owned().find((d) => d.id === key || d.hash === key) || null;
+  const own2 = (key) => { for (const m of more()) { const d = m.resolve(key); if (d) return d; } return null; };
+  const list = () => [...more().flatMap((m) => m.ready()).filter((d) => !shut(d)).map(asDecal), ...owned().filter((d) => !shut(d)).map(asDecal), ...[...load().values()].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))];
+  const design = (key) => owned().find((d) => d.id === key || d.hash === key) || own2(key);
   const get = (id) => load().get(String(id || "")) || (id && design(String(id)) && !shut(design(String(id))) ? asDecal(design(String(id))) : null);
   /** is it one of the player's own making? Ours are worn, not painted on, renamed or handed on */
   const made = (id) => load().has(String(id || ""));
@@ -213,7 +216,9 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
   /** a friend's decal by its picture: ours when we have the same one, else what came */
   function byHash(hash) {
     for (const m of load().values()) if (m.hash === hash) return at(m.id, "decal.png");
-    if (hash && design(String(hash))) return file(design(String(hash)).id, "decal.png");
+    const d = hash ? design(String(hash)) : null;
+    const ours = d && file(d.id, "decal.png");
+    if (d && (ours || !d.later)) return ours;
     const f = friendFile(hash);
     return f && fs.existsSync(f) ? f : null;
   }
@@ -299,7 +304,7 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
     const d = design(String(hash || ""));
     if (d) {
       const small = file(d.id, "share.webp");
-      return small ? fs.readFileSync(small) : null;
+      if (small || !d.later) return small ? fs.readFileSync(small) : null;
     }
     const m = [...load().values()].find((x) => x.hash === hash);
     const f = m && file(m.id, "share.webp");
@@ -356,7 +361,7 @@ function create({ dir, log = console, now = Date.now, gifts = () => [], dev = fa
     }
   }
 
-  return { list, get, save, rename, remove, layers, file, byHash, keepFriend, friendSmall, unpacked, ready, animated, readyAnim, made, forFriend, designed, again };
+  return { list, get, save, rename, remove, layers, file, byHash, keepFriend, friendSmall, unpacked, ready, animated, readyAnim, made, forFriend, designed, again, owned };
 }
 
 module.exports = { create, hashOf, isWebp, SIDE, MAX, HASH, MAX_SHARE };

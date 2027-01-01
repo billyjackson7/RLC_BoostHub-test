@@ -41,6 +41,41 @@ module.exports = function activate(ctx) {
     });
   }
 
+  /** the two voices: a listen, and the download that lets them say names */
+  function voiceCard(first) {
+    const el = h("div");
+    let timer = 0;
+    const again = async () => {
+      const s = await ctx.invoke("voiceStatus").catch(() => null);
+      if (s && el.isConnected) paint(s);
+    };
+    const paint = (s) => {
+      clearTimeout(timer);
+      const text = s.loading
+        ? t("Die Stimmen laden: {n} %", "Loading the voices: {n}%", { n: Math.round(s.part * 100) })
+        : s.installed
+          ? t("Sie kennen die Namen beider Teams.", "They know the names of both teams.")
+          : s.error
+            ? t("Das Laden hat nicht geklappt. Versuch es nochmal.", "Loading did not work. Try again.")
+            : t("Mit den Stimmen ({n} MB) sagen sie auch eure Namen.", "With the voices ({n} MB) they say your names too.", { n: s.mb });
+      el.replaceChildren(
+        kit.card({
+          kicker: t("Auf Sendung", "On air"),
+          title: "Rex Halloran · Miles Ashdown",
+          body: [h("p", { class: "cmt-dim" }, text)],
+          actions: [
+            kit.button(L("Anhören", "Listen"), { key: `${TAB}/listen`, onClick: () => ctx.invoke("voiceSample") }),
+            s.installed || s.loading ? null : kit.button(L("Stimmen laden", "Load the voices"), { kind: "gold", key: `${TAB}/voices`, onClick: () => ctx.invoke("voiceInstall").then(again) }),
+          ].filter(Boolean),
+        })
+      );
+      if (s.loading) timer = setTimeout(again, 700);
+    };
+    if (first) paint(first);
+    return el;
+  }
+  ctx.on("voiceReady", (r) => ui.toast && ui.toast(r.ok ? t("Die Caster kennen jetzt eure Namen.", "The casters know your names now.") : t("Die Stimmen wurden nicht geladen.", "The voices were not loaded."), r.ok ? "success" : "error"));
+
   async function draw(el) {
     host = el;
     el.textContent = "";
@@ -54,6 +89,7 @@ module.exports = function activate(ctx) {
       return;
     }
     if (v.pending) box.append(interviewCard(v.pending));
+    if (v.on) box.append(voiceCard(v.voice));
     const feed = v.live || v.last;
     if (!v.on) box.append(h("p", { class: "cmt-dim" }, t("Der Kommentar ist in den Einstellungen aus.", "The commentary is off in the settings.")));
     if (feed && feed.lines.length) {

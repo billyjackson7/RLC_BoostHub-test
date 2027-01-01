@@ -50,7 +50,7 @@ test("ranked: the ladder has real rank names with divisions, from Bronze I to SS
   assert.equal(R.rankOf(1435, 2).i, R.GC1, "GC1 at 1435 in 2v2");
   assert.equal(R.rankOf(1860, 3).i, R.SSL);
   assert.equal(R.rankName(R.rankOf(1100, 2), "en"), "Champion I");
-  assert.equal(R.rankName(R.rankOf(1100, 2), "en", true), "Champion I · Div I");
+  assert.equal(R.rankName(R.rankOf(1100, 2), "en", true), "Champion I · Div II", "as in Rocket League: Div II begins at 1,095");
   assert.match(R.rankName(R.rankOf(700, 2), "de"), /^Platin/);
   const all = R.TIERS.map((x) => R.rankName(x, "de")).join(" ");
   assert.ok(!all.includes("ß"));
@@ -781,6 +781,8 @@ test("extra modes: a Rumble match from the search to the result, and nothing of 
   assert.equal(inside().extra, undefined, "looking at the page writes nothing");
   assert.equal((await inv("queue", { extra: "hoops" })).error, "mode", "no bot, no playlist");
 
+  /** @type {any[]} */ const said = [];
+  kernel.events.on("match:played", (x) => said.push([x.kind, x.won]));
   for (let n = 1; n <= 3; n++) {
     const q = await inv("queue", { extra: "rumble", mode: 3 });
     assert.ok(q.ok, JSON.stringify(q));
@@ -814,6 +816,7 @@ test("extra modes: a Rumble match from the search to the result, and nothing of 
     if (n === 3) assert.ok(res.reward.reached != null, "a win once placed: the reward level of the extra modes");
     await inv("resultSeen");
   }
+  assert.deepEqual(said, [["extra", true], ["extra", true], ["extra", true]], "the Boost Pass hears of each");
   const x = await inv("extra");
   assert.equal(x.modes[0].w, 3);
   assert.ok(x.modes.slice(1).every((m) => m.mmr === null), "every other mode has its own numbers");
@@ -1435,7 +1438,7 @@ test("ranked: the window is like real ranked: how before the search, out only wh
     assert.equal(win.overlays.length, 1);
     assert.match(win.text(), /Searching for opponents/);
     assert.match(win.text(), /searching 0:0\d/);
-    assert.deepEqual(win.keys(), ["ranked/ms/leave"]);
+    assert.deepEqual(win.keys(), ["ranked/ms/drive", "ranked/ms/leave"]);
     assert.ok(win.pics(win.top().body).includes("ranked/searching.png"), "the radar picture");
     assert.notEqual(win.top().def.dismiss, false, "the search can be dismissed");
     assert.equal(win.back(), true);
@@ -1933,7 +1936,8 @@ test("ranked: the career's 1v1 record: real 1v1 titles, its own 1v1 titles and 1
   assert.ok(solo[5] > 0 && solo[6] < 0, "won and lost 1v1 series against what the ratings expected");
   assert.ok(solo[5] < W.SOLO_MAX, "a few games move him a little");
   assert.equal(solo[7], undefined, "no data: his rating");
-  for (const v of Object.values(solo)) assert.ok(Math.abs(v) <= W.SOLO_MAX);
+  assert.equal(solo[2], 1790 - R.skillOfRating(80, 1), "and as good alone as his real final says (solo-results.js)");
+  for (const [id, v] of Object.entries(solo)) if (Number(id) !== 2) assert.ok(Math.abs(v) <= W.SOLO_MAX);
   assert.deepEqual(W.soloFromCareer({ players: [] }), {});
   assert.deepEqual(W.soloFromCareer(null), {});
 });
@@ -2086,6 +2090,11 @@ test("ranked: a co-op game in a friend's party counts in your own save too, once
   assert.equal(W.userMode(d().me, 2).mmr, after, "the same match counts once");
   kernel.events.emit("coop:friend-result", { ...ev, match: "rk78", won: false });
   assert.ok(W.userMode(d().me, 2).mmr < after, "a loss moves it down");
+  // one against the other: 1v1, and the 2v2 stays as it was
+  const two = W.userMode(d().me, 2).mmr, one = W.userMode(d().me, 1).mmr, three = W.userMode(d().me, 3).mmr;
+  kernel.events.emit("coop:friend-result", { ...ev, match: "rk79", mode: 1, teamMmr: one, oppMmr: one });
+  assert.ok(W.userMode(d().me, 1).mmr > one, "a 1v1 counts as 1v1");
+  assert.deepEqual([W.userMode(d().me, 2).mmr, W.userMode(d().me, 3).mmr], [two, three]);
   // the host began a new career: its matches count from 1 again, and are other matches all the same
   const low = W.userMode(d().me, 2).mmr;
   kernel.events.emit("coop:friend-result", { ...ev, score: [2, 0], teamMmr: before - 40 });
@@ -2264,7 +2273,7 @@ test("ranked: forfeits in Rocket League: the profile goes to our BakkesMod plugi
   kernel.settings.set("ranked", "forfeits", false);
   kernel.settings.set("ranked", "forfeitMine", false);
   kernel.settings.set("ranked", "holdKickoff", false);
-  const other = () => commands().filter((c) => c.cmd !== "profile-pictures" && c.cmd !== "insta-leave").length; // (these go out before every match)
+  const other = () => commands().filter((c) => c.cmd !== "profile-pictures" && c.cmd !== "insta-leave" && c.cmd !== "party").length; // (these go out before every match)
   const n = other();
   await inv("queue", { mode: 1 });
   await inv("play", { how: "rl" });
@@ -3090,12 +3099,58 @@ test("ranked: scrims: a friend at another org proposes one on Y, the user asks t
     assert.equal(fx.bestOf, 3);
     assert.ok(fx.rlcRanked && fx.rlcRanked.scrim != null);
     assert.equal(fx.lineups[10][0], 1);
+    const said = [];
+    kernel.events.on("match:played", (x) => said.push(x.fixture.id));
     game.run(`resultIn(${s.fixtureId}, 3, 1)`);
     await new Promise((res) => setTimeout(res, 20));
+    assert.deepEqual(said, [s.fixtureId]);
     assert.equal(st().players[0].season.games, 0, "no stats from a scrim");
     assert.ok(!st().fixtures.some((f) => f.id === s.fixtureId), "the fixture is gone again");
     assert.equal(kernel.career.memory({ type: "ranked:scrim" }).length, 2);
   }
+  kernel.stop();
+});
+
+test("ranked: an agreed scrim says so on its day, moves when an official match is put there, can be called off", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30 });
+  await inv("start", { tier: "skill" });
+  const api = kernel.plugins.get("ranked").instance._internal;
+  const st = () => game.state();
+  const d = api.data(st());
+  const p = st().players.find((x) => x.teamId >= 20 && !x.isUser);
+  const pushed = [];
+  const push = kernel.push.bind(kernel);
+  kernel.push = (...a) => (pushed.push(JSON.stringify(a)), push(...a));
+  const told = () => pushed.filter((x) => x.includes("scrimToday")).length;
+  const agree = (date) => (d.scrims = { offers: [], log: [], seq: 5, next: { id: 5, from: p.id, club: p.teamId, mode: 3, bestOf: 3, date } });
+  const today = st().currentDate;
+  const day = (n) => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10);
+  // agreed for tomorrow: nothing yet, then the window is asked to stop
+  agree(day(1));
+  api.scrimsDay(st(), d);
+  assert.equal(told(), 0);
+  game.run(`state.currentDate = '${day(1)}'`);
+  api.scrimsDay(st(), d);
+  assert.equal(told(), 1, "on its day the player is asked");
+  assert.equal(d.scrims.next.id, 5, "and it is still there");
+  // an official match on that day: another day, no word about a missed one
+  const before = kernel.career.score(p.id, 1);
+  st().fixtures.push({ id: 9901, date: day(1), homeId: st().userTeamId, awayId: 33, played: false });
+  api.scrimsDay(st(), d);
+  assert.ok(d.scrims.next && d.scrims.next.date > day(1), "moved");
+  assert.equal(told(), 1);
+  assert.ok(st().inbox.some((m) => /moves|verschoben/.test(JSON.stringify(m))));
+  // no day left: off, and nobody is cross
+  for (let k = 1; k <= 8; k++) st().fixtures.push({ id: 9910 + k, date: day(k), homeId: st().userTeamId, awayId: 33, played: false });
+  api.scrimsDay(st(), d);
+  assert.equal(d.scrims.next, null);
+  assert.equal(kernel.career.score(p.id, 1), before);
+  // called off by the player
+  agree(day(1));
+  assert.equal((await inv("scrimCancel")).ok, true);
+  assert.equal(d.scrims.next, null);
+  assert.equal((await inv("scrimCancel")).error, "scrimGone");
   kernel.stop();
 });
 
@@ -4198,6 +4253,70 @@ test("boosting: when it comes out the account is gone, the money goes back and r
   assert.equal((await inv("view")).boost, null);
 });
 
+test("account buyers: the sale takes the rank in every mode and starts a new account; it can come out", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, pushed } = boot(game, { placements: 1 }, false, ["boosting", "career-events"]);
+  const b = (a, q) => kernel.invoke("boosting", a, q);
+  const s = () => game.state();
+  const box = () => s().rlcCore.plugins.boosting.data;
+  kernel.settings.set("boosting", "offers", "often", s());
+  await inv("start", { tier: 20 });
+  await inv("queue", { mode: 2 });
+  assert.ok((await inv("play", { how: "sim" })).ok);
+  await b("view");
+  const svc = kernel.services.get("boosting");
+  const next = () => ((s().currentDate = W.addDays(s().currentDate, 1)), svc.day(s()));
+  const wait = () => {
+    for (let i = 0; i < 300 && !(box().buyers || []).some((x) => !x.over && !x.back); i++) next();
+    return box().buyers.find((x) => !x.over && !x.back);
+  };
+  let x = wait();
+  assert.ok(x, "somebody writes");
+  assert.ok(pushed.some((m) => m.name === "boosting:news" && m.data.kind === "buyer"));
+  assert.ok(x.pay >= 500 && x.tier >= 15);
+  assert.doesNotMatch(x.chat[0].text, /[{}]/);
+  const shown = (await b("view")).buyers.find((y) => y.id === x.id);
+  assert.equal(shown.pay, x.pay);
+  // turned down: over, or he comes back once with more
+  const pay = x.pay;
+  assert.ok((await b("buyer", { id: x.id, how: "no" })).ok);
+  assert.equal((await b("buyer", { id: x.id, how: "sell" })).ok, false, "not after a no");
+  for (let i = 0; i < 4 && x.back; i++) next();
+  if (x.came) assert.ok(x.pay > pay);
+  x = x.came && !x.over ? x : wait();
+  x.vouches = 9;
+  s().wallet = s().wallet || { balance: 0 };
+  const money = s().wallet.balance;
+  const r = await b("buyer", { id: x.id, how: "sell" });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(s().wallet.balance, money + (x.over === "sold" ? x.pay : 0));
+  assert.ok(["sold", "cheated"].includes(x.over));
+  const R2 = kernel.services.get("ranked").boost;
+  assert.deepEqual(Object.values(R2.own(s())), [null, null, null], "no rank in any mode");
+  assert.equal((await b("buyer", { id: x.id, how: "sell" })).ok, false, "sold once");
+  // the new account: placements first, far below the old rank
+  s().currentDate = W.addDays(s().currentDate, 1);
+  assert.ok((await inv("queue", { mode: 2 })).ok);
+  assert.ok((await inv("play", { how: "sim" })).ok);
+  assert.ok(R2.rankOf(R2.own(s())[2], 2).i < 14, "climbing again");
+  // the career hears of it when it comes out
+  kernel.services.get("career-events").ban(s(), 14, "sold");
+  assert.match(kernel.services.get("career-events").rankedBlock(s()).message, /sale of your account/);
+});
+
+test("account buyers: the rules", () => {
+  const B = require("../core/plugins/boosting/buyers");
+  const rankOf = (mmr, mode) => R.rankOf(mmr, mode);
+  assert.equal(B.best({ 1: null, 2: 700, 3: 700 }, rankOf), null, "nobody buys a low rank");
+  assert.equal(B.best({ 1: null, 2: 1900, 3: 700 }, rankOf).mode, 2);
+  assert.equal(B.chanceFor(14), 0);
+  assert.ok(B.chanceFor(21) > B.chanceFor(15));
+  for (let t = 16; t <= 21; t++) assert.ok(B.priceFor(t, 0, 0.5) > B.priceFor(t - 1, 0, 0.5));
+  assert.ok(B.priceFor(21, 1e9, 1) <= 2 * 6000 * 1.2 + 50);
+  assert.equal(B.pays(0, 0.44), false);
+  assert.equal(B.pays(9, 0.44), true);
+});
+
 test("boosting: the rules", () => {
   const M = require("../core/plugins/boosting/model");
   const own = { 1: null, 2: 1900, 3: 1500 };
@@ -4221,6 +4340,72 @@ test("boosting: the rules", () => {
   assert.equal(M.danger(30, "high", 3), 0);
   assert.ok(M.danger(90, "normal", 0) > 0.1 && M.danger(90, "high", 2) > M.danger(90, "low", 0));
   assert.deepEqual([0, 1, 2, 9].map(M.banDays), [7, 14, 30, 30]);
+});
+
+test("ranked: who queued together (issue 213): duos and trios, never the user's own mates, never far apart or a friend", () => {
+  const e = (key, mmr) => ({ key, mmr });
+  const roll = (...r) => () => (r.length > 1 ? r.shift() : r[0]);
+  const m3 = [e("m1", 1500), e("m2", 1520)], o3 = [e("a", 1500), e("b", 1510), e("c", 1900)];
+  assert.deepEqual(W.premades(2, [e("m", 1500)], [e("a", 1500), e("b", 1600)], roll(0.1)), [{ side: "opps", keys: ["a", "b"] }]);
+  assert.deepEqual(W.premades(2, [e("m", 1500)], [e("a", 1500), e("b", 1600)], roll(0.9)), []);
+  assert.deepEqual(W.premades(2, [e("m", 1500)], [e("a", 1500), e("b", 1800)], roll(0.1)), [], "300 MMR apart");
+  // 3v3: the two who fit; the user's two mates together
+  assert.deepEqual(W.premades(3, m3, o3, roll(0.3, 0.1, 0.99)), [{ side: "opps", keys: ["a", "b"] }, { side: "mates", keys: ["m1", "m2"] }]);
+  assert.deepEqual(W.premades(3, m3, o3, roll(0.3, 0.1, 0), { party: true, skip: (x) => x.key === "a" }), []);
+  assert.deepEqual(W.premades(3, m3, o3, roll(0.05, 0.9, 0)), [{ side: "opps", keys: ["a", "b"] }], "no trio with one far away: the two of them");
+  assert.deepEqual(W.premades(3, m3, o3.slice(0, 2).concat(e("d", 1490)), roll(0.05, 0.9, 0))[0].keys.length, 3);
+  assert.deepEqual(W.premades(2, [], o3.slice(0, 2), roll(0.99), { known: ["a", "b"] })[0].keys, ["a", "b"]);
+  assert.deepEqual(W.premades(1, [], [e("a", 1)], roll(0)), []);
+  // how often: enough to see it, not every match
+  let k = 0, seed = 7;
+  const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2000; i++) if (W.premades(3, m3, [e("a", 1500), e("b", 1510), e("d", 1490)], dice).some((g) => g.side === "opps")) k++;
+  assert.ok(k > 760 && k < 1040, String(k));
+});
+
+test("ranked: the party emblem's command (issue 213): the match's parties with their names in the game, off by the setting, none in other matches", async () => {
+  const game = fakeGame(playerCareer());
+  const bm = tempDir("rlc-party-");
+  fs.mkdirSync(path.join(bm, "data", "rlcareercore", "to-core"), { recursive: true });
+  game.sandbox.__dir = (n) => path.join(bm, "data", "rlcareermode", n);
+  game.run("bmRoot = __v", bm);
+  game.run("var bmDataFile = (n) => __dir(n); 1");
+  const { kernel, inv } = boot(game, { placements: 1 });
+  const root = path.join(bm, "data", "rlcareercore", "to-game");
+  const last = () => {
+    const names = fs.existsSync(root) ? fs.readdirSync(root).filter((n) => n.endsWith(".json")).sort() : [];
+    const all = names.map((n) => JSON.parse(fs.readFileSync(path.join(root, n), "utf8"))).filter((c) => c.cmd === "party");
+    for (const n of names) fs.rmSync(path.join(root, n));
+    return all.at(-1);
+  };
+  await inv("start", { tier: "skill" });
+  const r = await inv("queue", { mode: 3 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const p = game.state().rlcCore.plugins.ranked.data.pending;
+  assert.ok(Array.isArray(p.premade));
+  p.fixtureId = 990300;
+  p.premade = [{ side: "opps", keys: [p.opps[0].key, p.opps[2].key] }, { side: "mates", keys: p.mates.map((e) => e.key) }];
+  const go = (id) => (kernel.events.emit("game:match-starting", { state: game.state(), args: [id] }), last());
+  const c = go(990300);
+  assert.equal(c.match, 990300);
+  assert.deepEqual(c.groups.map((g) => g.team), [1, 0]);
+  assert.ok(c.groups[0].names.includes(p.opps[0].name) && c.groups[0].names.includes(p.opps[2].name) && !c.groups[0].names.includes(p.opps[1].name));
+  // the user's own party of today
+  p.party = [];
+  const mate = p.mates[0];
+  Object.assign(mate, { kind: "p", id: 5 });
+  p.party = [5];
+  p.premade = [];
+  assert.deepEqual(go(990300).groups.map((g) => [g.team, g.names[0]]), [[0, "@you"]]);
+  assert.deepEqual(go(990301).groups, [], "another match: nobody");
+  // with friends (the co-op plugin's start): by the match's id
+  kernel.services.get("ranked").leaves(12, true, p.id);
+  assert.equal(last().groups.length, 1);
+  kernel.services.get("ranked").leaves(13, false, "p1");
+  assert.deepEqual(last().groups, []);
+  kernel.settings.set("ranked", "partyEmblem", false);
+  assert.deepEqual(go(990300).groups, []);
+  kernel.stop();
 });
 
 test("ranked: everybody leaves after a ranked match, never in a series, a career match or a private one (issue 211)", async () => {
@@ -4285,5 +4470,143 @@ test("ranked: a club's match gives Rocket League the pictures under the names it
   kernel.settings.set("ranked", "pictures", false);
   kernel.events.emit("game:match-starting", { state, args: [fx.id] });
   assert.deepEqual(files(), ["aztr.png"]);
+  kernel.stop();
+});
+
+test("ranked: the end screen in Rocket League's look: everybody's rank and MMR change, the reward level and what the rank did; a search cancelled there", async () => {
+  const game = fakeGame(playerCareer());
+  const bm = tempDir("rlc-post-");
+  fs.mkdirSync(path.join(bm, "data", "rlcareercore", "to-core"), { recursive: true });
+  game.run("bmRoot = __v", bm);
+  const { kernel, inv } = boot(game, { placements: 1 });
+  assert.equal(kernel.settings.get("ranked", "postMatch"), "rl", "Rocket League's look by default");
+  const root = path.join(bm, "data", "rlcareercore", "to-game");
+  const sent = () => {
+    const all = fs.existsSync(root) ? fs.readdirSync(root).filter((n) => n.endsWith(".json")).sort().map((n) => JSON.parse(fs.readFileSync(path.join(root, n), "utf8"))) : [];
+    return all.filter((c) => c.cmd === "next-match");
+  };
+  const data = () => game.state().rlcCore.plugins.ranked.data;
+  await inv("start", { tier: R.CHAMP1 });
+  const play = async (won) => {
+    await inv("queue", { mode: 2 });
+    const r = await inv("play", { how: "rl" });
+    game.run(`resultIn(${r.fixtureId}, ${won ? "3, 1" : "1, 2"})`);
+    return sent().at(-1);
+  };
+  let c = await play(true);
+  assert.deepEqual([c.stage, c.look, c.report.look], ["offer", "rl", "rl"]);
+  assert.equal(c.report.progress.move, "placed", "the first rank");
+  assert.equal(c.report.progress.reward, undefined);
+  c = await play(true);
+  const p = c.report.progress;
+  assert.ok(["same", "div-up", "up"].includes(p.move));
+  assert.ok(p.after.name && /^bh-.*\.png$/.test(p.after.logo) && /^#[0-9a-f]{6}$/.test(p.after.color), JSON.stringify(p));
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "core", "assets", "ranks", p.after.logo.replace(/^bh-/, "").replace("rl-", "rl/"))), `its picture is ours: ${p.after.logo}`);
+  assert.ok(p.reward && p.reward.of >= 1 && p.reward.after >= p.reward.before && p.reward.next);
+  assert.equal(c.report.people.length, 4);
+  assert.ok(c.report.people.every((x) => Number.isInteger(x.delta)), JSON.stringify(c.report.people));
+  assert.ok(c.report.people.filter((x) => x.team === 1).every((x) => x.delta <= 0), "who lost goes down");
+  // again from the game, and out of the queue there
+  kernel.events.emit("bm:next-match", { action: "queue", mode: 2 });
+  assert.equal(sent().at(-1).stage, "search");
+  assert.ok(data().pending);
+  kernel.events.emit("bm:next-match", { action: "cancel" });
+  assert.equal(data().pending, null);
+  assert.equal(sent().at(-1).stage, "offer");
+  kernel.events.emit("bm:next-match", { action: "cancel" });
+  assert.equal(sent().at(-1).stage, "offer", "nothing to cancel");
+  // a match that is found is played
+  kernel.events.emit("bm:next-match", { action: "queue", mode: 2 });
+  await inv("found");
+  kernel.events.emit("bm:next-match", { action: "cancel" });
+  assert.ok(data().pending);
+  kernel.settings.set("ranked", "postMatch", "boosthub");
+  c = await play(false);
+  assert.deepEqual([c.look, c.report.look, c.report.progress], [undefined, undefined, undefined]);
+  kernel.stop();
+});
+
+test("ranked: free play while the search runs: no match is found before it has loaded, the game shows the search, and the match starts as always", async () => {
+  const game = fakeGame(playerCareer());
+  const bm = tempDir("rlc-ranked-drive-");
+  const root = path.join(bm, "data", "rlcareercore");
+  fs.mkdirSync(path.join(root, "to-core"), { recursive: true });
+  game.run("bmRoot = __v", bm);
+  const { kernel, inv, pushed } = boot(game, { placements: 1, autoStart: 0 });
+  const sent = () => {
+    const dir = path.join(root, "to-game");
+    return (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort() : []).map((n) => JSON.parse(fs.readFileSync(path.join(dir, n), "utf8"))).filter((c) => c.cmd === "next-match");
+  };
+  const did = [];
+  let where = "menu";
+  kernel.services.provide("bm-plugin", "car-presets", { status: () => ({ alive: true, where }) });
+  kernel.services.provide("rl-window", "keep-rl-open", { running: async () => true, open: () => did.push("open"), closed: () => false, opening: () => false, front: () => did.push("front"), toHub: () => did.push("hub"), awake: () => did.push("awake") });
+  game.run("globalThis.rconSend = __v", async (list) => void did.push(list[1]));
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const win = fakeWindow(kernel);
+  const timers = [];
+  const realSI = global.setInterval;
+  global.setInterval = (fn, ms) => (timers.push(realSI(fn, ms)), timers[timers.length - 1]);
+  try {
+    await inv("start", { tier: "skill" });
+    assert.equal((await inv("drive")).ok, false, "nothing is searched");
+    require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+    const host = win.mk("div");
+    win.tabs.find((d) => d.id === "ranked.play").render(host);
+    await wait(60);
+    await win.click(host, "ranked/queue/2");
+    await wait(60);
+    const going = win.click(win.top().body, "ranked/ms/drive");
+    await wait(60);
+    skew += 60000;
+    await wait(600);
+    assert.match(win.text(), /Searching for opponents/, "the search would be over, but free play still loads");
+    assert.equal((await inv("view")).pending.found, false);
+    assert.ok(did.some((d) => /^unreal_command "start .*GameTags=Freeplay"$/.test(d)), did.join());
+    where = "freeplay";
+    await going;
+    await wait(250);
+    assert.equal(sent().pop().stage, "search", "the game shows the search where it always does");
+    assert.match(win.text(), /Searching for opponents/, "and there is time to touch the ball");
+    assert.equal(kernel.services.get("ranked").nextHolds(), true, "the hub stays behind the game");
+    skew += 60000;
+    await wait(400);
+    assert.match(win.text(), /Match found/);
+    assert.equal(sent().pop().stage, "found");
+    assert.ok(did.includes("hub"), "no countdown: the hub comes, the match waits for a press there");
+    await win.click(win.top().body, "ranked/ms/go");
+    await wait(150);
+    assert.equal(sent().pop().stage, "off");
+    assert.equal(game.state().fixtures.filter((f) => f.rlcRanked).length, 1, "one match, started once");
+    await assert.rejects(inv("drive"), /not available during a match/, "not once the match is there");
+    assert.equal(pushed.filter((m) => m.name === "ranked:drive" && m.data.stage === "loading").length, 1);
+  } finally {
+    Date.now = realNow;
+    global.setInterval = realSI;
+    for (const id of timers) clearInterval(id);
+    win.dead = true;
+    kernel.stop();
+  }
+});
+
+test("ranked: free play while the search runs: cancelled in the game or in the hub, the search is over and nothing of it stays", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, pushed } = boot(game, { placements: 1 });
+  kernel.services.provide("bm-plugin", "car-presets", { status: () => ({ alive: true, where: "freeplay" }) });
+  kernel.services.provide("rl-window", "keep-rl-open", { running: async () => true, front() {} });
+  await inv("start", { tier: "skill" });
+  await inv("queue", { mode: 2 });
+  assert.equal((await inv("drive")).ok, true);
+  kernel.events.emit("bm:next-match", { action: "cancel" });
+  assert.equal((await inv("view")).pending, null);
+  assert.equal(kernel.services.get("ranked").nextHolds(), false);
+  assert.ok(pushed.some((m) => m.name === "ranked:nextCancelled"));
+  await inv("queue", { mode: 2 });
+  assert.equal((await inv("drive")).ok, true);
+  assert.equal((await inv("cancel")).ok, true);
+  assert.equal(kernel.services.get("ranked").nextHolds(), false);
   kernel.stop();
 });

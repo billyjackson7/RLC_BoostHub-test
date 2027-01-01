@@ -77,7 +77,7 @@ test("season titles: a season's result is one short text and gives every title b
   assert.deepEqual(S.expand(text), want);
   assert.equal(S.add(text, 5, 1, {}), text, "Silver: nothing to keep");
   assert.equal(S.add("", 3, -1, { 3: 1 }), "3/3#1", "a place without a rank");
-  assert.equal(S.add("", 3, 3, {}), "3:2", "Platinum gives what Gold gives");
+  assert.equal(S.add("", 3, 3, {}), "3:3", "Platinum has a title of its own");
   assert.ok(S.has(text, 4) && !S.has(text, 5));
   assert.deepEqual(S.expand(""), []);
   assert.deepEqual(S.expand(undefined), []);

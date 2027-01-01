@@ -73,7 +73,11 @@ test("prize money: a cup's share lands in the wallet with its line in the book, 
     }
     for (const en of Object.values(r.entries).filter((x) => x.event.start <= s.currentDate && !x.event.kind)) {
       const had = wallet(), cash = r.cash;
+      // strong enough to win something: this is about the money, not about a lucky draw
+      const was = [r.mmr, r.mmr1, r.mmr2, r.mmr3];
+      r.mmr = r.mmr1 = r.mmr2 = r.mmr3 = 4000;
       const run = await playCup(lab, en.event.id);
+      [r.mmr, r.mmr1, r.mmr2, r.mmr3] = was;
       const place = run.won ? 1 : run.result?.points?.place || null;
       assert.equal(wallet() - had, run.money);
       assert.equal(r.cash - cash, run.money);

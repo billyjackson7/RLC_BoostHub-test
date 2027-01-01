@@ -6,7 +6,8 @@
 // are copied back from there, on the thread that draws, and written as they are into thumbs-raw\<pkg>.raw. The hub
 // makes the small PNG of it, the way it does for the packages it reads itself, and takes the raw file away.
 //
-//   to-game  { cmd: "game-thumbs", want: [{ id, pkg }, ...] }     pkg: the name the hub keeps the picture under
+//   to-game  { cmd: "game-thumbs", want: [{ id, pkg }, ...], first }     pkg: the name the hub keeps the picture under,
+//                                                                      first: so many of them go before what waits
 //   to-core  { event: "game-thumbs", made: [pkg, ...], none: [pkg, ...] }
 //   thumbs-raw\<pkg>.raw   "RLT1", uint32 width, height, kind (0 BGRA, 1 DXT1, 2 RGBA, 3 DXT3, 5 DXT5), then the pixels
 //
@@ -35,7 +36,8 @@ namespace {
 
 constexpr uint32_t kNoKind = 0xFFFFFFFFu;
 constexpr int kBatch = 16;             // pictures asked of the game at a time
-constexpr int64_t kBatchMs = 4000;     // what is not there by then has no picture
+constexpr int64_t kBatchMs = 12000;    // what is not there by then has no picture (4 s were too short for a slow disk)
+constexpr int kRounds = 2;             // so often a picture that came back empty is asked for again
 constexpr int kFilesPerTick = 8;
 constexpr double kBudgetMs = 5.0;      // of the game's time, five times a second: opening a picture's file waits for the disk
 constexpr int kTries = 5;              // looked for at least so often before it counts as missing
@@ -44,11 +46,15 @@ struct Shot {
 	ID3D11Texture2D* tex = nullptr;  // holds a reference
 	std::string pkg;
 	bool skin = false;  // a car's own skin (wraps_game.cpp): kept in memory, not a picture for the hub
+	int id = 0, round = 0;          // the product and how often it came back empty (pictures for the hub)
+	std::pair<int, int> at{-1, -1};  // where its texture was found (g_place)
 };
 struct Done {
 	std::string pkg;
 	uint32_t w = 0, h = 0, kind = kNoKind;
 	std::vector<uint8_t> bytes;
+	int id = 0, round = 0;
+	std::pair<int, int> at{-1, -1};
 };
 std::mutex g_mx;
 std::deque<Shot> g_shots;  // game thread -> the thread that draws
@@ -105,7 +111,7 @@ uint32_t kindOf(DXGI_FORMAT f) {
 /** the biggest picture of a texture, copied to where the processor reads it */
 Done readBack(ID3D11DeviceContext* c, const Shot& s) {
 	Done d;
-	d.pkg = s.pkg;
+	d.pkg = s.pkg, d.id = s.id, d.round = s.round, d.at = s.at;
 	D3D11_TEXTURE2D_DESC desc{};
 	s.tex->GetDesc(&desc);
 	const uint32_t kind = kindOf(desc.Format);
@@ -260,6 +266,7 @@ struct TexturePlace {
 	int first = -1, second = -1;
 	bool sure = false;
 	uintptr_t seen = 0;
+	bool good = false;  // a picture with something in it came from there
 	std::vector<std::pair<int, int>> wrong;  // places that led to empty textures
 };
 TexturePlace g_place;
@@ -363,7 +370,7 @@ bool RLCareerCore::skinWanted(void* texture, const std::string& key, bool smalle
  */
 std::string RLCareerCore::skinEmpty() {
 	const std::string at = std::to_string(g_place.first) + "/" + std::to_string(g_place.second);
-	if (g_place.sure) g_place.wrong.emplace_back(g_place.first, g_place.second), g_place.first = g_place.second = -1, g_place.sure = false, g_place.seen = 0;
+	if (g_place.sure) g_place.wrong.emplace_back(g_place.first, g_place.second), g_place.first = g_place.second = -1, g_place.sure = false, g_place.seen = 0, g_place.good = false;
 	return at;
 }
 /** a skin that came back: what it is in, and its bytes */
@@ -379,15 +386,42 @@ bool RLCareerCore::skinTaken(const std::string& key, wraps::Raw* out) {
 	return false;
 }
 
+/** is the game's window put away? It draws nothing then, and no picture comes back until somebody looks at it again */
+static bool gameAway() {
+	static HWND window = nullptr;
+	if (!window || !IsWindow(window))
+		EnumWindows([](HWND w, LPARAM to) -> BOOL {
+			DWORD pid = 0;
+			GetWindowThreadProcessId(w, &pid);
+			wchar_t name[32] = {};
+			if (pid != GetCurrentProcessId() || !IsWindowVisible(w) || !GetClassNameW(w, name, 32) || wcscmp(name, L"LaunchUnrealUWindowsClient") != 0) return TRUE;
+			*reinterpret_cast<HWND*>(to) = w;
+			return FALSE;
+		}, reinterpret_cast<LPARAM>(&window));
+	return window && IsIconic(window);
+}
+
+/** first: a page shows these right now, they go before what waits already */
 void RLCareerCore::picturesWanted(const Json& c) {
 	const Json& want = c["want"];
 	if (!want.isArray()) return;
-	for (size_t i = 0; i < want.size() && picQueue_.size() < 6000; i++) {
+	const size_t first = static_cast<size_t>(std::max(0, c["first"].asInt()));
+	std::deque<PicJob> front;
+	for (size_t i = 0; i < want.size() && picQueue_.size() + front.size() < 6000; i++) {
 		PicJob j;
 		j.id = want[i]["id"].asInt();
 		j.pkg = safeFileStem(want[i]["pkg"].str());
-		if (j.id > 0 && !j.pkg.empty()) picQueue_.push_back(std::move(j));
+		if (j.id <= 0 || j.pkg.empty()) continue;
+		const auto same = [&](const PicJob& x) { return x.pkg == j.pkg; };
+		if (std::any_of(picBatch_.begin(), picBatch_.end(), same)) continue;  // on its way already
+		const auto had = std::find_if(picQueue_.begin(), picQueue_.end(), same);
+		if (had != picQueue_.end()) {
+			if (i >= first) continue;
+			picQueue_.erase(had);
+		}
+		(i < first ? front : picQueue_).push_back(std::move(j));
 	}
+	picQueue_.insert(picQueue_.begin(), std::make_move_iterator(front.begin()), std::make_move_iterator(front.end()));
 }
 
 /** the game's loader for item pictures and the class every object is of, found once among all objects */
@@ -435,6 +469,18 @@ void RLCareerCore::picturesTick(int64_t now) {
 		fs::create_directories(box_.thumbsRaw(), ec);
 	}
 	for (const Done& d : done) {
+		const bool empty = d.kind != kNoKind && std::all_of(d.bytes.begin(), d.bytes.end(), [](uint8_t b) { return b == 0; });
+		if (d.kind != kNoKind && !empty && d.at == std::pair<int, int>(g_place.first, g_place.second)) g_place.good = true;
+		if (empty && d.id > 0 && d.round < kRounds) {
+			// nothing at all in it, and nothing else came from that place yet: it was the texture the game still fills, not
+			// the picture (skinEmpty). Every picture of this game would stay empty, and the hub would write all of them off
+			if (g_place.sure && !g_place.good && d.at == std::pair<int, int>(g_place.first, g_place.second))
+				logLine("BoostHub: item pictures: " + skinEmpty() + " holds empty ones, another place is looked for");
+			PicJob j;
+			j.id = d.id, j.pkg = d.pkg, j.round = d.round + 1;
+			picQueue_.push_front(std::move(j));
+			continue;
+		}
 		const bool ok = d.kind != kNoKind && !d.bytes.empty() && writeRaw(box_.thumbsRaw() / fromUtf8(d.pkg + ".raw"), d);
 		(ok ? picMade_ : picNone_).push_back(d.pkg);
 	}
@@ -463,7 +509,7 @@ void RLCareerCore::picturesTick(int64_t now) {
 	// pictures handed to the graphics card's side that never come back (another overlay sits in the same place of the
 	// game's drawing): without this the queue stood still for good and the hub asked again every 90 seconds
 	const int waiting = g_waiting.load();
-	const bool quiet = where_ == Where::Menu || where_ == Where::Freeplay;
+	const bool quiet = (where_ == Where::Menu || where_ == Where::Freeplay) && !(waiting > 0 && gameAway());
 	if (waiting != picStuck_ || waiting <= 0 || !quiet) picStuck_ = waiting, picStuckAt_ = now;
 	if (waiting > 0 && now - picStuckAt_ > 20000) {
 		picQueue_.clear(), picBatch_.clear();
@@ -519,7 +565,9 @@ void RLCareerCore::picturesTick(int64_t now) {
 		if (tex) {
 			if (picturesHook(tex)) {
 				std::lock_guard<std::mutex> lk(g_mx);
-				g_shots.push_back(Shot{tex, it->pkg});
+				Shot s;
+				s.tex = tex, s.pkg = it->pkg, s.id = it->id, s.round = it->round, s.at = {g_place.first, g_place.second};
+				g_shots.push_back(std::move(s));
 				g_waiting.fetch_add(1);
 			} else {
 				tex->Release();

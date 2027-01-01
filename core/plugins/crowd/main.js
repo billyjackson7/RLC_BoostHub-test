@@ -11,6 +11,7 @@
  */
 
 const { atLan } = require("./rules");
+const T = require("./techpause");
 
 module.exports = function activate(/** @type {any} */ ctx) {
   const log = ctx.log;
@@ -37,10 +38,63 @@ module.exports = function activate(/** @type {any} */ ctx) {
     log.info(`crowd in match ${id}: ${volume == null ? "as in Rocket League" : volume + " %"}`);
   }
 
+  // ------------------------------------------------------------------ a technical pause (techpause.js)
+
+  /** @type {any} */ let pause = null;
+  let clock = /** @type {any} */ (null);
+  const bmOf = () => (ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null);
+  const partyIsHere = () => {
+    const c = ctx.services.has("coop") ? ctx.services.get("coop") : null;
+    return !!(c && typeof c.friends === "function" && c.friends().some((/** @type {any} */ x) => x.inParty));
+  };
+  function armPause(/** @type {any} */ state, /** @type {any} */ id) {
+    endPause();
+    if (ctx.settings.get("techPause") !== true || !state || partyIsHere()) return;
+    const f = (state.fixtures || []).find((/** @type {any} */ x) => x && x.id === Number(id));
+    const ev = f && (state.events || []).find((/** @type {any} */ e) => e && f.eventId != null && e.id === f.eventId);
+    if (!f || !atLan(f, ev)) return;
+    const ids = [f.homeId, f.awayId].flatMap((t) => ((state.teams || []).find((/** @type {any} */ x) => x && x.id === t) || {}).playerIds || []);
+    const names = ids.map((i) => ((state.players || []).find((/** @type {any} */ p) => p && p.id === i) || {}).name).filter(Boolean);
+    const got = T.roll(ctx.career.rand(`tech:${f.id}:${(f.games || []).length}`), names);
+    const bm = got && bmOf();
+    // the game's own pause at the first kickoff; it ends by itself, and with any key
+    if (!got || !bm || typeof bm.send !== "function" || !bm.send("hold-kickoff", { match: f.id, on: true, release: "focus+input", timeout: got.seconds })) return;
+    pause = { ...got, match: f.id, text: ctx.t(got.reason.t, { name: got.name }), until: 0 };
+    log.info(`crowd: a technical pause of ${got.seconds} s before match ${f.id} (${got.reason.id})`);
+  }
+  function drawPause() {
+    if (!pause || !pause.until) return;
+    const left = Math.ceil((pause.until - Date.now()) / 1000);
+    if (left <= 0) return endPause();
+    ctx.rl.panel("tech", { title: ctx.t({ de: "Technische Pause", en: "Technical pause" }), color: "#e9b949", position: "top-center", y: 14, size: "medium", where: "matches", lines: [{ text: pause.text, value: `${left} s` }, { bar: left / pause.seconds }] });
+  }
+  function endPause() {
+    if (clock) clearInterval(clock);
+    clock = null;
+    if (pause && pause.until) ctx.rl.panel("tech", null);
+    // (the match never came: the hold must not wait for the next one)
+    else if (pause && bmOf()) bmOf().send("hold-kickoff", { match: pause.match, on: false });
+    pause = null;
+  }
+  ctx.events.on("bm:kickoff-held", (/** @type {any} */ e) => {
+    if (!pause || pause.until || !e || Number(e.match) !== Number(pause.match)) return;
+    pause.until = Date.now() + pause.seconds * 1000;
+    drawPause();
+    clock = setInterval(drawPause, 1000);
+    if (clock.unref) clock.unref();
+    const hub = ctx.services.has("creator-hub") ? ctx.services.get("creator-hub") : null;
+    const state = ctx.game.state();
+    if (hub && typeof hub.chat === "function") hub.chat(state, T.chat(ctx.career.rand(`tech:chat:${pause.match}`)).map((x) => ctx.t(x, { reason: pause.text })));
+  });
+  ctx.events.on("bm:kickoff-released", endPause);
+  ctx.events.on("game:match-finished", endPause);
+  ctx.events.on("game:career-closed", endPause);
+
   ctx.events.on("game:match-starting", (/** @type {any} */ e) => {
     try {
       playing = e && e.args ? e.args[0] : null;
       tell((e && e.state) || ctx.game.state(), playing);
+      armPause((e && e.state) || ctx.game.state(), playing);
     } catch (x) {
       log.error("crowd:", x);
     }
@@ -49,5 +103,5 @@ module.exports = function activate(/** @type {any} */ ctx) {
   ctx.settings.onChange(() => {
     if (playing != null && ctx.game.matchRunning()) tell(ctx.game.state(), playing);
   });
-  return { deactivate: () => told && ctx.services.has("bm-plugin") && ctx.services.get("bm-plugin").send("crowd", { match: -1, volume: -1 }) };
+  return { deactivate: () => (endPause(), told) && ctx.services.has("bm-plugin") && ctx.services.get("bm-plugin").send("crowd", { match: -1, volume: -1 }) };
 };

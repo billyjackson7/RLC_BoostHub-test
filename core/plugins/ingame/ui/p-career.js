@@ -131,8 +131,10 @@ module.exports = function activate(ctx) {
   /** one player's three values */
   const three = (X, c) => KEYS.map((k) => h("div", { class: ["cr-three", state(k, c[k])] }, ig.meter(X.PART[k].label, c[k] / 100, `${X.word(k, c[k])} · ${c[k]}`, k === "x")));
 
+  /** the number of somebody on the pitch; one's own is not known before the first rating (Road to Pro) */
+  const ratedOf = (p) => { const me = p.id != null && p.id === C().userPlayerId ? ig.rated({ ...p, isUser: true }) : null; return me == null ? p.rating : me; };
   const mate = (X, p, chem) => [
-    ig.panel(null, who(face(mePhoto(p.name)), p.name, [t(L("Rating {n}", "Rating {n}"), { n: p.rating }), p.away ? t(L("Fällt aus", "Out")) : ""].filter(Boolean).join(" · "), p.burnout ? chip("Burnout", "bad") : null), three(X, p.c)),
+    ig.panel(null, who(face(mePhoto(p.name)), p.name, [t(L("Rating {n}", "Rating {n}"), { n: ratedOf(p) }), p.away ? t(L("Fällt aus", "Out")) : ""].filter(Boolean).join(" · "), p.burnout ? chip("Burnout", "bad") : null), three(X, p.c)),
     chem ? ig.panel(L("Chemie mit dir", "Chemistry with you"), who(ctx.icon("users", 54), X.chemWord(p.chem || 0), p.why && p.why[0] ? X.why(p.why[0].why) : "", h("b", { class: (p.chem || 0) >= 20 ? "g-up" : (p.chem || 0) <= -20 ? "g-down" : "" }, X.signed(p.chem || 0)))) : null,
   ];
   const mePhoto = (n) => safe(() => { const s = S(); const p = Object.values(C().players || {}).find((x) => x && x.name === n); const f = p && s.photoById && s.photoById[p.id]; return f ? f.src || "players/" + f.file : ""; }, "");
@@ -375,10 +377,12 @@ module.exports = function activate(ctx) {
         run: () => {},
       });
       const b = v.bar || {};
+      // Road to Pro before the first rating: the way to the next point is shown, the number is not
+      const hidden = () => { const me = C().mode === "player" ? ig.list(C().players).find((p) => p && p.id === C().userPlayerId) : null; return !!(me && me.roadBadge && !me.roadBadge.unlocked); };
       return {
         left: {
           nodes: [
-            b.rating != null ? h("div", { class: "g-panel g-glass mv cr-xp" }, h("b", null, String(Math.floor(b.rating))), h("div", null, ig.track(b.max ? 1 : b.frac || 0), h("small", null, b.max ? t(L("Höchstes Rating", "Top rating")) : `${Math.round(b.xp || 0)} / ${Math.round(b.of || 0)} XP`)), h("b", null, b.max ? "" : String(b.next != null ? b.next : ""))) : null,
+            b.rating != null ? h("div", { class: "g-panel g-glass mv cr-xp" }, h("b", null, hidden() ? "?" : String(Math.floor(b.rating))), h("div", null, ig.track(b.max ? 1 : b.frac || 0), h("small", null, b.max ? t(L("Höchstes Rating", "Top rating")) : `${Math.round(b.xp || 0)} / ${Math.round(b.of || 0)} XP`)), h("b", null, b.max || hidden() ? "" : String(b.next != null ? b.next : ""))) : null,
             h("div", { class: "cr-under" }, ig.scroll("obj", ld.list)),
           ],
         },
@@ -460,8 +464,10 @@ module.exports = function activate(ctx) {
   }
   const MAIL_ICON = { news: "news", salary: "coin", training: "dumbbell", board: "briefcase", scout_report: "search", offer_in: "forward", offer_rejected: "forward", fee_accepted: "forward", transfer_done: "check", transfer_failed: "close", intl_offer: "globe", intl: "globe", intl_callup: "globe", absence: "pulse", objectives: "target", career_offer: "forward", career_reply: "forward", career_contract: "edit", contract_expiring: "edit", contract_rejected: "edit", welcome: "chat", review: "chart" };
   let older = 60;
-  function mailView(page) {
-    const all = (C().inbox || []).slice().reverse();
+  /** what the staff wrote (plugin staff), the game's own scouting reports with it */
+  const ofStaff = (m) => !!m.rlcStaff || m.type === "scout_report";
+  function mailView(page, only) {
+    const all = (C().inbox || []).filter((m) => !only || only(m)).reverse();
     if (!all.length) return { left: { nodes: ig.empty("inbox", L("Keine Post", "No mail"), L("Club, Trainer und Nationalteam schreiben dir hierher.", "The club, the manager and your national team write to you here.")) } };
     const want = all.filter(needs);
     const rest = all.filter((m) => !want.includes(m));
@@ -508,10 +514,12 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the agency: contract, move, manager, agent, coach, sponsors
 
   const STAND = { secure: "good", fine: "good", pressure: "warn", warning: "bad", listed: "bad", leaving: "bad", free: "bad" };
+  /** Road to Pro's stand-in is no club: nobody to have a contract with, to leave or to talk to */
+  const noClub = () => C().mode === "player" && !!(clubOf(C().userTeamId) || {}).rlcFreeAgent;
   const standing = () => {
     const s = S().player && S().player.standing;
     // (no club, no standing there: Road to Pro's free agent had a "Secure" place at nobody's)
-    if ((clubOf(C().userTeamId) || {}).rlcFreeAgent) return null;
+    if (noClub()) return null;
     return s ? { s, word: safe(() => g("standingWords")()[s.level], ""), tip: safe(() => g("standingTip")(s), ""), cls: STAND[s.level] || "" } : null;
   };
   const clauses = (c) => [
@@ -548,20 +556,29 @@ module.exports = function activate(ctx) {
     return (c && c.talks) || null;
   };
 
+  /** Road to Pro without a club: the page of the free agent stands here instead of a contract (p-road.js); null with a club */
+  const deskOf = (page) => (noClub() && ig.roadDesk ? safe(() => ig.roadDesk(page, "ct/desk"), null) : null);
+  const deskData = () => (noClub() ? safe(() => RLC.road.desk.data(), null) : null);
   const PAGES = {
     contract: {
-      icon: "edit",
-      title: L("Vertrag", "Contract"),
+      get icon() { return noClub() ? "user" : "edit"; },
+      get title() { return noClub() ? L("Vereinslos", "Free agent") : L("Vertrag", "Contract"); },
       line: () => {
+        const free = deskData();
+        if (free) return [t(L("{money} pro Woche", "{money} a week"), { money: "$0" }), t(RLC.road.desk.seenWord(free))].join("  ·  ");
         const c = S().player.contract;
         return c && c.clubId != null ? `${week(c.wage)}  ·  ${tln("{n} season left", "{n} seasons left", c.seasons)}` : tl("You have no club, so there is no contract.");
       },
       side: () => {
+        const free = deskData();
+        if (free) return free.open.length ? chip(String(free.open.length), "hot") : null;
         const x = talks();
         const s = standing();
         return x && x.status === "countered" ? chip(L("Gegenangebot", "Counter offer"), "hot") : s ? chip(s.word, s.cls) : null;
       },
       about() {
+        const free = deskData();
+        if (free) return [ig.panel(null, name(L("Vereinslos", "Free agent")), ig.kv(RLC.road.desk.status(free).slice(1))), ig.panel(null, free.creator ? null : ig.meter(L("Wie gut die Scouts dich sehen", "How well scouts see you"), free.seen.pct / 100, `${free.seen.pct} %`), RLC.road.desk.seenWhy(free).slice(0, 2).map((x) => ig.line(x, "dim")))];
         const c = S().player.contract;
         if (!c || c.clubId == null) return ig.panel(null, ig.line(tl("You have no club, so there is no contract.")));
         const s = standing();
@@ -574,6 +591,8 @@ module.exports = function activate(ctx) {
         ];
       },
       page(page) {
+        const free = deskOf(page);
+        if (free) return free;
         const c = S().player.contract;
         if (!c || c.clubId == null) return { left: { nodes: this.about() } };
         const club = clubOf(c.clubId);
@@ -619,7 +638,7 @@ module.exports = function activate(ctx) {
         const at = Math.max(0, regions.findIndex((x) => x[0] === m.region));
         const where = (m.regions || []).length > 1 && m.home ? dial({ key: "mv/region", label: L("Clubs aus", "Clubs from"), value: regions[at][1], step: (n) => api(page, (hub) => hub.careerRegion(regions[(at + n + regions.length) % regions.length][0])) }) : null;
         // without a club there is nobody to tell it to (Road to Pro)
-        const leave = (clubOf(C().userTeamId) || {}).rlcFreeAgent ? null : ig.row({ key: "mv/ask", title: L("Ich will weg", "I want to leave"), sub: m.request ? L("Der Club weiss, dass du gehen willst", "The club knows you want to go") : L("Sagst du es dem Club, kommen mehr Angebote", "Tell the club and more offers come in"), side: h("span", { class: ["s-switch", m.request && "on"] }), run: async () => (m.request || (await ask(L("Dem Club sagen, dass du weg willst?", "Tell the club you want to leave?"), L("Deinem Trainer gefällt das nicht.", "Your manager will not like it."), L("Ja, sagen", "Yes, tell them")))) && api(page, (hub) => hub.careerRequest(!m.request)) });
+        const leave = noClub() ? null : ig.row({ key: "mv/ask", title: L("Ich will weg", "I want to leave"), sub: m.request ? L("Der Club weiss, dass du gehen willst", "The club knows you want to go") : L("Sagst du es dem Club, kommen mehr Angebote", "Tell the club and more offers come in"), side: h("span", { class: ["s-switch", m.request && "on"] }), run: async () => (m.request || (await ask(L("Dem Club sagen, dass du weg willst?", "Tell the club you want to leave?"), L("Deinem Trainer gefällt das nicht.", "Your manager will not like it."), L("Ja, sagen", "Yes, tell them")))) && api(page, (hub) => hub.careerRequest(!m.request)) });
         const ld = ig.listDetail({
           id: "mv/offers",
           items: offers,
@@ -642,12 +661,12 @@ module.exports = function activate(ctx) {
     manager: {
       icon: "chat",
       title: L("Trainer", "Manager"),
-      show: () => !!(S().careerChat && S().careerChat.manager),
+      show: () => !!(S().careerChat && S().careerChat.manager) && !noClub(),
       line: () => S().careerChat.manager.name,
       side: () => (S().careerChat.manager.unread ? chip(L("Neu", "New"), "hot") : t(L("Vertrauen {n}", "Trust {n}"), { n: S().careerChat.manager.trust })),
       about: () => {
         const m = S().careerChat.manager;
-        return [ig.panel(null, who(face("", 92), m.name, m.styleText), ig.meter(L("Vertrauen in dich", "Trust in you"), m.trust / 100, m.trust), m.favourite ? ig.line(L("Du bist einer seiner Lieblinge.", "You are one of his favourites."), "dim") : null), ...stakes()];
+        return [ig.panel(null, who(face("", 92), m.name, m.styleText), ig.meter(L("Vertrauen in dich", "Trust in you"), m.trust / 100, m.trust), m.favourite ? ig.line(L("Du bist einer seiner Lieblinge.", "You are one of his favourites."), "dim") : null, liking()), ...stakes()];
       },
       page(page) {
         const m = S().careerChat.manager;
@@ -695,7 +714,7 @@ module.exports = function activate(ctx) {
                 say("ag/market", { label: tl("How is the market looking?"), detail: tl("Which clubs could take you right now.") }, send("market")),
                 // the clubs he named: he can ask them for an offer (plugin "agent-offers")
                 ...(safe(() => ctx.game.snapshot().rlcCore.plugins["agent-offers"].clubs, null) || []).map((c) => say("ag/offer/" + c.clubId, { label: t(L("Hol mir ein Angebot von {club}", "Get me an offer from {club}"), { club: c.name }), detail: t(L("Dein Agent ruft sie an. Das Angebot kommt in ein paar Tagen, dann entscheidet dein Club.", "Your agent calls them. The offer comes in a few days, then your club decides.")) }, () => chat(page, "agent", "rlc-offer", c.clubId))),
-                (clubOf(C().userTeamId) || {}).rlcFreeAgent ? null : say("ag/renew", { label: tl("Let us talk about a new contract"), detail: tl("Set out your wage, length and bonuses - your agent takes them to the club.") }, send("renew")),
+                noClub() ? null : say("ag/renew", { label: tl("Let us talk about a new contract"), detail: tl("Set out your wage, length and bonuses - your agent takes them to the club.") }, send("renew")),
                 say("ag/all", { label: t(L("Andere Agenten ansehen", "Look at other agents")), detail: t(L("Ein neuer ersetzt den alten", "A new one replaces the old one")) }, () => page.open("agent:all")),
                 say("ag/fire", { label: tl("Part ways"), detail: tl("No cut any more - and nobody working for you."), tone: "cold" }, send("fire")),
               ])),
@@ -812,6 +831,12 @@ module.exports = function activate(ctx) {
     );
   const coachPanel = (x) => ig.panel(null, who(face(x.photo ? "coaches/" + x.photo : "", 104), x.name, tl(x.title), h("b", { class: "cr-num" }, x.xp + "x")), x.blurb ? ig.line(tl(x.blurb)) : null, ig.kv([[L("XP aus Matches und Drills", "XP from matches and drills"), tl("{x} times as much", { x: x.xp }), "good"], [L("Preis", "Price"), fm(x.price)], x.current || x.below || x.cost === x.price ? null : [L("Du zahlst jetzt", "You pay now"), fm(x.cost)]]));
   /** what is at stake with the manager right now */
+  /** next to the trust, what the coach thinks of you counts in his answers too (squad-voice): a word where it makes a difference */
+  function liking() {
+    const n = Math.round(Number(safe(() => ctx.game.snapshot().rlcCore.plugins["squad-voice"].liking, 0)) || 0);
+    if (Math.abs(n) < 2) return null;
+    return ig.line(t(n > 0 ? L("Ihr versteht euch: deine Vorschläge zählen {n} Punkte mehr.", "You two get on: your suggestions count {n} points more.") : L("Es knirscht zwischen euch: deine Vorschläge zählen {n} Punkte weniger.", "There is friction between you: your suggestions count {n} points less."), { n: Math.abs(n) }), "dim");
+  }
   function stakes() {
     const c = S().careerChat;
     return [
@@ -908,12 +933,16 @@ module.exports = function activate(ctx) {
     mid: true,
     title: L("Karriere", "Career"),
     when: () => C().mode === "player" && !!S().player,
-    load: () => ({ at: Date.now() }),
+    load: async () => {
+      // (the free agent's page has its data from Road to Pro)
+      if (noClub() && !deskData()) await safe(() => RLC.road.loadView(), null);
+      return { at: Date.now() };
+    },
     every: 4000,
     sig: () => {
       const s = S();
       const c = s.careerChat || {};
-      return [s.career && s.career.currentDate, (s.career.inbox || []).length, (s.career.inbox || []).filter(needs).length, s.player.contract, s.player.standing, s.careerMove, c.manager && [c.manager.messages.length, c.manager.trust, c.manager.options], c.agent && c.agent.tier, (c.agentMessages || []).length, s.player.coaches && [s.player.coaches.current, s.player.coaches.balance], s.player.sponsors, s.mediaOffers];
+      return [noClub() && ig.roadDeskSig ? ig.roadDeskSig() : 0, s.career && s.career.currentDate, (s.career.inbox || []).length, (s.career.inbox || []).filter(needs).length, s.player.contract, s.player.standing, s.careerMove, c.manager && [c.manager.messages.length, c.manager.trust, c.manager.options], c.agent && c.agent.tier, (c.agentMessages || []).length, s.player.coaches && [s.player.coaches.current, s.player.coaches.balance], s.player.sponsors, s.mediaOffers];
     },
     view(v, part, page) {
       const list = Object.entries(PAGES).filter(([, p]) => !p.show || safe(p.show, false));
@@ -1232,12 +1261,14 @@ module.exports = function activate(ctx) {
     },
     parts: () => [
       { id: "mail", title: L("Post", "Mail"), badge: (C().inbox || []).filter(needs).length || null },
+      (C().inbox || []).some(ofStaff) ? { id: "staff", title: L("Staff", "Staff") } : null,
       { id: "chat", title: L("Spieler", "Players"), badge: (S().chats || []).filter((c) => c.unread || waits(c)).length || null },
       { id: "office", title: L("Büro", "Office") },
-    ],
+    ].filter(Boolean),
     sub: () => clubOf(C().userTeamId).name || "",
     view(v, part, page) {
       if (part === "mail") return readMails(), mailView(page);
+      if (part === "staff") return mailView(page, ofStaff);
       if (part === "chat") return chats(page);
       const list = Object.entries(OFFICE).filter(([, p]) => !p.show || safe(p.show, false));
       if (page.sub) {

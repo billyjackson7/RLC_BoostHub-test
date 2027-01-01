@@ -1,14 +1,15 @@
 "use strict";
 
 /**
- * The logo of every tournament. An event is known by its name (and its kind, tier or preset): the big competitions
- * have a mark of their own (core/assets/tournaments/<slug>.svg, drawn by us: see its README), every other event gets
- * an emblem made from its name, always the same one: shape, field, wings or laurel, colours by tier, its letters.
+ * The logo of every tournament. An event that exists in real life shows its real logo (core/assets/tournaments/logos,
+ * see the README there). When that file does not load, a big competition falls back to our own mark of it
+ * (core/assets/tournaments/<slug>.svg). An event of ours gets an emblem made from its name, always the same one: shape,
+ * field, wings or laurel, colours by tier, its letters.
  *
  * Pure (no DOM): eventLogo(ev) gives the slug and the drawing, main.js (ctx.ui.eventLogo) makes the <img>.
  */
 
-/** @typedef {{ name?: any, kind?: string, tier?: string, preset?: string, id?: any, mode?: any, series?: string }} Ev */
+/** @typedef {{ name?: any, kind?: string, tier?: string, preset?: string, id?: any, mode?: any, series?: string, date?: any }} Ev  date: its first day, for the logo of that time */
 
 const hash = (/** @type {any} */ text) => {
   let v = 2166136261;
@@ -60,6 +61,38 @@ const KNOWN = [
 /** kinds the game and the plugins use for the same events, when the name says nothing */
 const KINDS = { worlds: "rlcs-worlds", major: "rlcs-major", lcq: "rlcs-lcq", open: "rlcs-open", worldcup: "nations", ewc: "ewc", kickoff: "rlcs-kickoff", regional: "rlcs-open", finale: "club-finale" };
 const SLUGS = new Map(KNOWN.map((k) => [k.slug, k]));
+
+/**
+ * Real series with a logo of their own: the file in tournaments/logos. They stand before the big competitions, whose
+ * names some of them contain ("Saudi eLeague Major 1", "SAM Open Kickoff"). Road to Pro's emblems.js knows the same ones.
+ * @type {[RegExp, string][]}
+ */
+const REAL = [
+  [/\bthe draw\b/i, "the-draw"], [/gamescom/i, "gamescom"], [/\bredirect\b/i, "redirect"], [/champions road/i, "champions-road"], [/bluebird/i, "bluebird"],
+  [/rocket rush/i, "rocket-rush"], [/^blizzard\b|^frostbite\b/i, "frost"], [/prime eleague/i, "prime-eleague"], [/salt mine/i, "salt-mine"], [/saudi eleague/i, "saudi-eleague"],
+  [/urban series/i, "urban-series"], [/\blan ets\b/i, "lan-ets"], [/ebrasileir/i, "ebrasileirao"], [/da virada/i, "virada"], [/t-esports/i, "t-esports"],
+  [/monthly cash cup/i, "monthly-cash-cup"], [/\brlgc\b/i, "rlgc"], [/^sked\b/i, "sked"], [/^genesis cup|doubles commit/i, "double-commit"], [/^stride esports/i, "stride"],
+  [/rise of legion/i, "rise-of-legion"], [/south suburban/i, "south-suburban"], [/welsh esports league/i, "welsh"], [/bfbs pro league/i, "bfbs"],
+  [/african gaming championships/i, "agc"], [/α-league/i, "alpha-league"], [/veteran gaming league/i, "veteran"], [/^champions field\b/i, "champions-field"],
+  [/sam open kickoff/i, "sam-kickoff"], [/\bfifae\b/i, "fifae"],
+];
+/** the real logo of a big competition; every other event of the RLCS wears the league's */
+const REAL_MARKS = { ewc: "ewc", crl: "crl", nations: "fifae", "rlcs-worlds": "rlcs-worlds", "rlcs-kickoff": "rlcs-kickoff" };
+
+/** the file of an event's real logo, "" when it has none @param {Ev} ev @param {string} slug the big competition it is */
+function realLogo(ev, slug) {
+  const name = text(ev.name);
+  const own = REAL.find(([re]) => re.test(name));
+  if (own) return own[1];
+  if (!slug) return "";
+  const file = /** @type {any} */ (REAL_MARKS)[slug] || "";
+  if (file && !file.startsWith("rlcs")) return file;
+  // the league wore its shield up to Season 9; the new lettering came with Season X in autumn 2020
+  const day = String(ev.date || "").slice(0, 10);
+  if (/\bseason [1-9]\b/i.test(name) || (/^\d{4}-/.test(day) && day < "2020-09")) return "rlcs-classic";
+  if (slug === "rlcs-major") return /boston/i.test(name) ? "rlcs-boston" : /paris/i.test(name) ? "rlcs-paris" : "rlcs";
+  return file || "rlcs";
+}
 
 const text = (/** @type {any} */ x) => (x && typeof x === "object" ? x.en || x.de || "" : String(x == null ? "" : x)).trim();
 /** a name without what changes from year to year: the same series keeps its emblem */
@@ -181,19 +214,24 @@ function brandSvg(slug) {
 
 const cache = new Map();
 /**
- * The logo of an event: { slug, svg, uri }. slug: a file in core/assets/tournaments ("" for a made emblem); svg and
- * uri: the drawing, which also stands in when the file does not load.
+ * The logo of an event: { file, slug, svg, uri }. file: its real logo in core/assets/tournaments ("" when it has none);
+ * slug: our own mark of a big competition there ("" for a made emblem); svg and uri: the drawing, which also stands in
+ * when the file does not load.
  * @param {Ev | string} ev
  */
 function eventLogo(ev) {
   const e = typeof ev === "string" ? { name: ev } : ev || {};
-  const k = known(e);
+  const mark = known(e);
+  const real = realLogo(e, mark ? mark.slug : "");
+  // a series of its own is no RLCS event, whatever its name contains
+  const k = mark && REAL.some(([re, file]) => file === real && re.test(text(e.name))) ? null : mark;
   const name = text(e.name) || String(e.preset || e.kind || e.id || "RL");
   const base = series(name) || name.toLowerCase();
   const tier = k ? "" : tierOf(e);
   const mode = Number(e.mode);
   const key = k ? k.slug : `${base}|${tier}|${mode || ""}`;
-  let hit = cache.get(key);
+  const kept = `${key}>${real}`;
+  let hit = cache.get(kept);
   if (hit) return hit;
   let svg;
   if (k) svg = brandSvg(k.slug);
@@ -216,10 +254,10 @@ function eventLogo(ev) {
       seed,
     });
   }
-  hit = { slug: k ? k.slug : "", svg, uri: "data:image/svg+xml," + encodeURIComponent(svg) };
+  hit = { file: real ? `logos/${real}.png` : "", slug: k ? k.slug : "", svg, uri: "data:image/svg+xml," + encodeURIComponent(svg) };
   if (cache.size > 300) cache.clear();
-  cache.set(key, hit);
+  cache.set(kept, hit);
   return hit;
 }
 
-module.exports = { eventLogo, brandSvg, monogram, SLUGS: [...SLUGS.keys()] };
+module.exports = { eventLogo, brandSvg, monogram, SLUGS: [...SLUGS.keys()], LOGOS: [...new Set([...REAL.map((x) => x[1]), ...Object.values(REAL_MARKS), "rlcs", "rlcs-classic", "rlcs-boston", "rlcs-paris"])] };

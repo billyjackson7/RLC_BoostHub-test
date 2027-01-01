@@ -3,8 +3,9 @@
 A special decal is a decal of ours that is not in BoostHub and not in this repository. Somebody gets it with a code. A code
 is for one player, or for as many as we say, and each player can use it once. The decal is then in all of that player's careers.
 
-For players the field is where the decals are: Garage > Decal > **Redeem a code**, in the window and in the menu inside
-Rocket League. While `core/plugins/car-presets/gifts.json` names no server, the field is not there at all.
+For players there is one place for every code: the game menu (**F10**, or Start on the controller) > **Redeem a code**, the
+same in all three menus. It takes decals, drops, the recovery word, codes for versions and a friend's code. The buttons at the
+decals and the drops open the same window.
 
 ## Give five codes away
 
@@ -27,6 +28,41 @@ in a public channel belongs to whoever is fastest: good for a giveaway, bad for 
 
 The script writes down every code with its label. It does not know who has which one: use the label for that
 (`make "<decal>" 1 "bug 123"`).
+
+## The bot
+
+Our Discord bot makes the codes: `/code`, leaf through the pictures, choose, and say for whom: one player, a number of
+players, everybody, everybody until a time. So there is no list to keep and nothing to cross out. It also knows which codes are
+out there and says of any message which codes in it are still good. How the two talk is in [CODES-BOT.md](CODES-BOT.md).
+
+```powershell
+node scripts/decal-codes.js bot                        # once: makes the bot's word, writes bot.env, prints GIFTS_BOT
+node scripts/decal-codes.js picture all C:\path\to\pictures   # <id>.jpg for each decal; or picture "<decal>" file.jpg
+node scripts/decal-codes.js names                      # after every upload: names, cars and pictures for the bot
+```
+
+The server needs the migrations up to `20261231210000_gifts_neve.sql` and the function deployed again. The SHA-256 of the two
+words are its secrets `GIFTS_ADMIN` and `GIFTS_BOT`, or rows in `gifts.words` (`admin`, `bot`): **one of the two has to be there
+before the function is deployed**, or this script is locked out. The bot needs the two lines of `bot.env`. Its word can look, make
+codes (200 a day for one player, 10 open ones) and switch them; packages, keys and names it cannot reach.
+
+**Used up codes go by themselves.** 45 days after a code was used up or ended it is deleted; that the player has the decal is
+kept apart from it (`gifts.owned`), so the recovery word still works. A code that was switched off stays, or whoever used it would get
+the decal back.
+
+## The packages somewhere else
+
+What runs out on the free plan is not the codes but the traffic: every redeemed decal is a download of 4 to 13 MB, and 5 GB a month
+are about 700 of them. A code without a limit can use that up in an evening. The packages are sealed (the key comes with the code),
+so they may lie in public:
+
+```powershell
+node scripts/decal-codes.js mirror C:\path\to\folder     # every package under its name on the server
+```
+
+Put them where a file is given **without being sent on to another address** (BoostHub refuses that): raw.githubusercontent.com or
+GitHub Pages do, the files of a GitHub release do not. The address goes into the server's secret `GIFTS_FILES`. A package that is
+not there comes from the server as before, so nothing breaks when one is forgotten.
 
 ## A new decal
 
@@ -62,9 +98,29 @@ node scripts/decal-codes.js make "Animated Drop" 5 giveaway
 ```
 
 `static` instead of `animated` for the one with decals that stand still. What comes out is drawn on the player's PC, never
-something they have. A player can open each packed drop **once**; for another round for the same people pack another one with
-a name of its own: `drop animated "Animated Drop 2"`. A BoostHub older than v0.3.0-beta.35 cannot open it and keeps it until
+something they have. **Every code is one drop**: two different codes for the same packed drop give two, the same code never counts
+twice, also one for many players. That needs v0.3.0-beta.41 and the server with `20261231180000_gifts_twice.sql`; an older BoostHub
+says the code stays good and leaves it as it is. A BoostHub older than v0.3.0-beta.35 cannot open it and keeps it until
 it is updated.
+
+## The shelf: decals for everybody, without an update
+
+*Garage > New decals* shows a list from the internet, signed by us. A player takes what they like; it is theirs from then on,
+also without internet and when it is taken off the list. BoostHub asks for the list when that page is opened, and sends
+nothing about anybody.
+
+```powershell
+node scripts/decal-codes.js shelf add "<decal>" ["who made it"]   # a packed decal
+node scripts/decal-codes.js shelf off "<decal>"                   # whoever has it keeps it
+node scripts/decal-codes.js shelf build C:\path\to\shelf          # signs the list, writes everything into one folder
+```
+
+Nothing goes online by these. The folder goes where `gifts.json` says (`"shelf"`, an address with https); while that is empty the
+page is not there at all. GitHub is the place for it: no limit of 5 GB a month as on the server of the codes.
+
+- **The decal's key is in the list**, so a decal on the shelf is free for all and its codes are worth nothing.
+- A decal somebody sends us goes the same way as ours: look at it, `pack` it, `shelf add` it. Nothing gets there by itself.
+- A list older than the one a player has is refused, and so is everything our key did not sign.
 
 ## Set up, once
 
@@ -94,7 +150,7 @@ Nothing on the free plan. What it allows a month, and what we use:
 
 | | allowed | one redeemed code |
 | --- | --- | --- |
-| traffic out | 5 GB | one package, 7 to 9 MB: over 500 codes a month |
+| traffic out | 5 GB | one package, 4 to 13 MB: about 700 codes a month (see "The packages somewhere else") |
 | storage | 1 GB | nothing (one package per decal) |
 | function calls | 500,000 | 1 |
 | database | 500 MB | nothing worth a number |
@@ -152,7 +208,8 @@ only what our key signed, even if somebody took over the server.
 
 ## What the server knows of a player
 
-The hash of a random key, which code it used, on which day, and how often the decal was fetched. No name, no Discord, no IP
+The hash of a random key, which code it used, on which day, and how often the decal was fetched; when the code is gone, only which
+decal it has. Of the team it knows who made a code (Discord's id and name). No name, no Discord, no IP
 address, and the function writes none of it into its log. Supabase itself keeps connection logs of every project for a
 short time, as any host does.
 

@@ -1288,7 +1288,229 @@ test("bm main: where Rocket League stood still goes into the log, once", () => {
     assert.equal(warned.length, 1);
     assert.match(warned[0], /stood still for 12 s: the game in freeLookTick \(.*freeze\.dmp\)$/);
     assert.ok(fs.existsSync(path.join(g.p.dir, "freeze-last.txt")), "kept for the next look");
+    // it does not tick while it closes either: no warning (issue 228)
+    fs.writeFileSync(file, "Rocket League is closing: its drawing has ended, the last tick was 12 s ago\n");
+    fs.utimesSync(file, before, before);
+    look();
+    assert.equal(warned.length, 1, "closing is no freeze");
+    assert.ok(!fs.existsSync(file), "read all the same");
   } finally {
     g.inst.deactivate();
+  }
+});
+
+test("item pictures only Rocket League can read: a few at a time, what a page shows first, and that once more after a \"none\"", async () => {
+  const timers = [];
+  const realSet = global.setInterval;
+  // @ts-ignore: the plugin's own timers, run by hand
+  global.setInterval = (fn, ms) => (timers.push([fn, ms]), { unref() {} });
+  let g;
+  try {
+    g = hubWithBakkes({});
+  } finally {
+    global.setInterval = realSet;
+  }
+  try {
+    const run = (ms) => timers.filter(([, m]) => m === ms).forEach(([fn]) => fn());
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+    // a Rocket League none of whose 200 wheels has a package we could open
+    const rl = tmp("rl");
+    const exe = path.join(rl, "Binaries", "Win64");
+    fs.mkdirSync(exe, { recursive: true });
+    fs.mkdirSync(path.join(rl, "TAGame", "CookedPCConsole"), { recursive: true });
+    g.vars.machine = { rl: { dir: exe } };
+    g.vars.require = () => ({ KEY: Buffer.alloc(32) });
+    const products = [];
+    for (let id = 5000; id < 5200; id++) products.push({ id, slot: 2, label: "Wheel " + id, asset: "Wheel_" + id, thumb: "Wheel_" + id + "_T" });
+    link.writeJsonAtomic(g.p.items, { v: 1, kind: "rlcareercore-items", count: products.length, products });
+    const where = (w) => link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: w, pid: 1 });
+    const asked = () => {
+      const out = [];
+      for (const n of fs.existsSync(g.p.inbox) ? fs.readdirSync(g.p.inbox).sort() : []) {
+        const c = JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"));
+        if (c.cmd !== "game-thumbs") continue;
+        out.push(c.want.map((x) => x.id));
+        fs.rmSync(path.join(g.p.inbox, n));
+      }
+      return out;
+    };
+    let events = 0;
+    const answer = (o) => {
+      link.writeJsonAtomic(path.join(g.p.outbox, link.queueName(Date.now(), events++)), { v: 1, kind: link.KIND.event, event: "game-thumbs", made: [], none: [], ...o });
+      run(800);
+    };
+    const pkg = (id) => `Wheel_${id}_T`;
+    const show = async (id) => {
+      assert.equal((await g.actions.pictures({ list: "wheels", ids: [id] }))[id], null);
+      await new Promise((r) => setTimeout(r, 250));
+    };
+
+    where("offline-match");
+    run(120000); // the pass over what we can read ourselves: nothing here
+    run(5000);
+    await show(5190);
+    assert.deepEqual(asked(), [], "never in a match");
+
+    where("menu");
+    run(5000);
+    const first = asked();
+    assert.equal(first.length, 1);
+    assert.equal(first[0].length, 64, "not all 200 at once");
+    assert.equal(first[0][0], 5190, "what a page shows is the first");
+    run(5000);
+    assert.deepEqual(asked(), [], "the plugin still has enough to do");
+
+    await show(5199);
+    assert.deepEqual(asked(), [[5199]], "a page opened now does not wait for the others");
+    await show(5199);
+    assert.deepEqual(asked(), [], "asked once");
+
+    answer({ none: [5190, ...first[0].slice(1, 30)].map(pkg) });
+    const next = asked().flat();
+    assert.ok(next.length > 0 && !next.some((id) => first[0].includes(id)), "the answer brings the next ones, none twice");
+    await show(5190);
+    assert.deepEqual(asked(), [[5190]], "came too late the first time: once more");
+    answer({ none: [pkg(5190)] });
+    asked();
+    await show(5190);
+    assert.ok(!asked().flat().includes(5190), "and then it has none");
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+/** a Rocket League none of whose wheels has a package we could open, with the plugin's timers and the clock run by hand */
+function picturesRig(ids) {
+  const timers = [];
+  const realSet = global.setInterval;
+  const realNow = Date.now;
+  let ahead = 0;
+  // @ts-ignore: the plugin's own timers, run by hand
+  global.setInterval = (fn, ms) => (timers.push([fn, ms]), { unref() {} });
+  let g;
+  try {
+    g = hubWithBakkes({});
+  } finally {
+    global.setInterval = realSet;
+  }
+  Date.now = () => realNow() + ahead;
+  const run = (ms) => timers.filter(([, m]) => m === ms).forEach(([fn]) => fn());
+  fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+  const exe = path.join(tmp("rl"), "Binaries", "Win64");
+  fs.mkdirSync(exe, { recursive: true });
+  fs.writeFileSync(path.join(exe, "RocketLeague.exe"), "exe");
+  fs.mkdirSync(path.join(exe, "..", "..", "TAGame", "CookedPCConsole"), { recursive: true });
+  g.vars.machine = { rl: { dir: exe } };
+  g.vars.require = () => ({ KEY: Buffer.alloc(32) });
+  const pkg = (id) => `Wheel_${id}_T`;
+  link.writeJsonAtomic(g.p.items, { v: 1, kind: "rlcareercore-items", count: ids.length, products: ids.map((id) => ({ id, slot: 2, label: "Wheel " + id, asset: "Wheel_" + id, thumb: pkg(id) })) });
+  let events = 0;
+  const rig = {
+    g, run, pkg,
+    where: (w, pid = 1) => link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: w, pid }),
+    asked() {
+      const out = [];
+      for (const n of fs.existsSync(g.p.inbox) ? fs.readdirSync(g.p.inbox).sort() : []) {
+        const c = JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"));
+        if (c.cmd !== "game-thumbs") continue;
+        out.push({ ids: c.want.map((x) => x.id), first: c.first });
+        fs.rmSync(path.join(g.p.inbox, n));
+      }
+      return out;
+    },
+    answer(o) {
+      link.writeJsonAtomic(path.join(g.p.outbox, link.queueName(Date.now(), events++)), { v: 1, kind: link.KIND.event, event: "game-thumbs", made: [], none: [], ...o });
+      run(800);
+    },
+    async show(id) {
+      const url = (await g.actions.pictures({ list: "wheels", ids: [id] }))[id];
+      await new Promise((r) => setTimeout(r, 200));
+      return url;
+    },
+    /** so many seconds pass somewhere, with the plugin's look every five */
+    pass(seconds, where, pid) {
+      for (let s = 0; s < seconds; s += 5) (ahead += 5000), rig.where(where, pid), run(5000);
+    },
+    end() {
+      Date.now = realNow;
+      g.inst.deactivate();
+    },
+  };
+  return rig;
+}
+
+test("item pictures: \"gives none over\" counts for that start of Rocket League, not for a month", async () => {
+  const r = picturesRig([5000, 5001]);
+  try {
+    r.where("menu");
+    await r.show(5000);
+    assert.deepEqual(r.asked(), [{ ids: [5000], first: 1 }]);
+    r.answer({ off: true }); // it was minimised while a picture waited
+    r.pass(60, "menu");
+    assert.deepEqual(r.asked(), [], "left alone for a while");
+    await r.show(5001);
+    r.pass(5, "menu", 2);
+    assert.deepEqual(r.asked()[0].ids.sort(), [5000, 5001], "the next start: what the pages showed is asked for again");
+    r.answer({ off: true });
+    r.pass(660, "menu", 2);
+    assert.ok(r.asked().flatMap((x) => x.ids).includes(5000), "and in the same start after ten minutes");
+    const file = path.join(r.g.p.dir, "thumbs-none.json");
+    if (fs.existsSync(file)) assert.ok(!("off" in JSON.parse(fs.readFileSync(file, "utf8"))));
+  } finally {
+    r.end();
+  }
+});
+
+test("item pictures: matches in a row are no silence, and a real silence ends with the first answer", async () => {
+  const r = picturesRig([5000, 5001, 5002]);
+  try {
+    r.where("menu");
+    await r.show(5000);
+    assert.equal(r.asked().length, 1);
+    // three matches with a moment in the menu between them: the plugin never had the time to answer
+    for (let i = 0; i < 4; i++) r.pass(400, "offline-match"), r.pass(10, "menu");
+    assert.deepEqual(r.asked(), [], "it still has them");
+    await r.show(5001);
+    assert.deepEqual(r.asked(), [{ ids: [5001], first: 1 }], "a new one is asked for, also after all these matches");
+    // in the menu and really no answer: again, and then it is left alone
+    r.pass(400, "menu");
+    const again = r.asked();
+    assert.ok(again.length >= 1 && again.length <= 2, String(again.length));
+    assert.deepEqual(again[0].ids.sort(), [5000, 5001], "what a page shows goes first again");
+    r.answer({ none: [r.pkg(5000)] });
+    await r.show(5002);
+    const on = r.asked().flatMap((x) => x.ids);
+    assert.ok(on.includes(5002) && !on.includes(5000), "it answers after all: on with the next ones");
+  } finally {
+    r.end();
+  }
+});
+
+test("item pictures: one that was announced and is not there may be asked for again", async () => {
+  const r = picturesRig([5000]);
+  try {
+    r.where("menu");
+    await r.show(5000);
+    r.asked();
+    r.answer({ made: [r.pkg(5000)] }); // no raw file: the disk was full, or a virus scanner had it
+    await new Promise((x) => setTimeout(x, 700));
+    assert.equal(await r.show(5000), null);
+    assert.deepEqual(r.asked().map((x) => x.ids), [[5000]]);
+    // and now it comes, small for the lists and sharp for the cards
+    const px = Buffer.alloc(256 * 256 * 4, 200);
+    const head = Buffer.alloc(16);
+    head.write("RLT1", 0, "latin1");
+    head.writeUInt32LE(256, 4);
+    head.writeUInt32LE(256, 8);
+    fs.mkdirSync(r.g.p.thumbsRaw, { recursive: true });
+    fs.writeFileSync(path.join(r.g.p.thumbsRaw, r.pkg(5000) + ".raw"), Buffer.concat([head, px]));
+    r.g.pushed.length = 0;
+    r.answer({ made: [r.pkg(5000)] });
+    for (let i = 0; i < 60 && !r.g.pushed.some(([, m]) => m && m.kind === "pictures"); i++) await new Promise((x) => setTimeout(x, 50));
+    assert.ok(r.g.pushed.some(([ch, m]) => ch === "bm" && m.kind === "pictures"), "the pages are told");
+    assert.match(String(await r.show(5000)), /^data:image\/png/);
+    assert.deepEqual(r.asked(), []);
+  } finally {
+    r.end();
   }
 });

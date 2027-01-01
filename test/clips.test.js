@@ -201,6 +201,12 @@ test("plugin: a clip is written with its pieces, listed, marked and deleted; oth
     const all = g.services.get("clips").list();
     assert.deepEqual(all.map((x) => [x.id, x.my, x.save, x.parts.length]), [[c.id, true, "", 2]], "for the intro before a final (walkout)");
     assert.equal((await g.call("star", { id: c.id })).star, true);
+    // a name of its own (issue 222), and the old one again
+    assert.equal((await g.call("rename", { id: c.id, name: " First goal\n#debut " })).name, "First goal #debut");
+    assert.deepEqual([(await g.call("view")).clips[0].name, (await g.call("view")).clips[0].own], ["First goal #debut", "First goal #debut"]);
+    assert.equal((await g.call("rename", { id: c.id, name: "" })).name, c.name);
+    assert.equal((await g.call("view")).clips[0].own, "");
+    assert.equal((await g.call("rename", { id: "nope", name: "x" })).ok, false);
     assert.equal((await g.call("star", { id: "../../x" })).ok, false);
     assert.equal((await g.call("delete", { id: c.id })).ok, true);
     assert.equal(fs.readdirSync(path.join(g.dir, "clips")).length, 0, "no file stays behind");
@@ -460,4 +466,48 @@ test("a montage as a project: cuts across the pieces of a clip, slow motion only
   assert.deepEqual([p.format, p.look, p.items.map((x) => x.kind)], ["wide", "warm", ["clip", "replay"]], "a clip that is gone leaves, a scene of the coming editor stays");
   assert.deepEqual([R.montageQuality({ size: 1080, format: "tall" }, {}).w, R.montageQuality({ size: 1080, format: "tall" }, {}).h], [1080, 1920]);
   assert.deepEqual(Object.keys(P.FILTER), P.LOOKS);
+});
+
+test("window: a step back and forth again", async () => {
+  const clip = (id) => ({ id, at: 1, kind: "goal", kinds: ["goal"], name: "Goal", q: 0.6, player: "Nova", score: [2, 1], match: "Home – Away", event: "", date: "2026-05-10", dur: 12, peak: 8, star: false, mb: 9, thumb: null, parts: [{ src: "file:///a.webm", in: 0, out: 12 }] });
+  const view = { ok: true, rules: R.MONTAGE, project: {}, kinds: "all", available: true, on: true, recording: false, sound: false, problem: null, quality: { h: 1080, fps: 60 }, auto: { size: 1080, fps: 60 }, sizes: [720, 1080], rates: [30, 60], limits: { min: 2, max: 12 }, clips: [clip("aaaaaa"), clip("bbbbbb"), clip("cccccc")], best: ["cccccc", "aaaaaa"], used: 0, maxGB: 5, montages: [], job: null, last: null, music: [], folder: "C:\\Videos" };
+  const sent = [];
+  const win = loadWindow(DIR, { snapshot: null, language: "en", invoke: async (n, p) => (n === "view" ? view : (n === "project" && sent.push(p.project.items.map((x) => x.id).join()), { ok: true })) });
+  // (the films of the fake page can be stopped like real ones)
+  const make = document.createElement;
+  document.createElement = /** @type {any} */ ((...a) => ((el) => (a[0] === "video" && Object.assign(el, { paused: true, currentTime: 0, play: async () => {}, pause() {} }), el))(make.apply(document, a)));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    const page = win.render("clips.main");
+    await wait(20);
+    const names = () => byKey(page, "cl/i/").length;
+    const press = (k) => win.click(byKey(page, k)[0]);
+    press("cl/best");
+    await wait(560);
+    assert.equal(names(), 2);
+    press("cl/p/bbbbbb");
+    await wait(560);
+    assert.equal(names(), 3);
+    press("cl/undo");
+    assert.equal(names(), 2);
+    press("cl/undo");
+    assert.equal(names(), 0);
+    press("cl/redo"), press("cl/redo");
+    assert.equal(names(), 3);
+    press("cl/redo");
+    assert.equal(names(), 3, "nothing comes after the newest");
+    assert.deepEqual(sent.slice(-3), ["", "cccccc,aaaaaa", "cccccc,aaaaaa,bbbbbb"], "what stands there is what is kept");
+    // the scene that is chosen goes along when it is moved, and every function of the page is still there
+    press("cl/i/0");
+    press("cl/right");
+    await wait(560);
+    assert.equal(sent.at(-1), "aaaaaa,cccccc,bbbbbb");
+    for (const k of ["cl/on", "cl/kinds", "cl/replays", "cl/f/all", "cl/f/films", "cl/find", "cl/title", "cl/preview", "cl/make", "cl/clear", "cl/play", "cl/back", "cl/fwd", "cl/in", "cl/out", "cl/big", "cl/text", "cl/zoom", "cl/slow1", "cl/left", "cl/whole", "cl/cut", "cl/format", "cl/look", "cl/music", "cl/size", "cl/fps", "cl/slow", "cl/cinema", "cl/zin", "cl/zout", "cl/zfit"]) assert.ok(byKey(page, k)[0], k);
+    press("cl/cut");
+    assert.equal(names(), 2);
+  } finally {
+    win.leave();
+    document.createElement = make;
+    win.restore();
+  }
 });

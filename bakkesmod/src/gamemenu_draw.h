@@ -39,6 +39,9 @@ struct DrawIn {
     std::vector<void*> logos;
 	ImVec2 mouse = ImVec2(-1.f, -1.f);
 	bool mouseMoved = false, click = false;
+	int64_t since = 0;             // when the end of this ranked match began to show (postmatch.h)
+	bool pad = false;              // the player uses a controller: its buttons on the strips
+	std::vector<std::pair<std::string, void*>> pictures;  // the ranks' pictures by their file
 	std::string forfeitKeys;       // the player's keys to give up ("Square (X) or F"), "" = not in this menu
 };
 
@@ -56,6 +59,10 @@ struct DrawOut {
 };
 
 void draw(ImDrawList* dl, const DrawIn& in, DrawOut& out);
+
+/** the queue as Rocket League shows it, along the top edge. in: 0 away .. 1 there; found: 0 searching .. 1 joining. True while the mouse
+ *  is on "Cancel search" */
+bool drawQueueBar(ImDrawList* dl, const Fonts& f, ImFont* face, float W, float H, float in, float found, int64_t now, bool de, const std::string& cancelKey, ImVec2 mouse);
 
 }  // namespace gamemenu
 }  // namespace rlcc

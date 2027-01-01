@@ -62,7 +62,7 @@ module.exports = function activate(ctx) {
     });
     return {
       left: { nodes: ld.list },
-      right: { nodes: [ld.detail, go("pty/leave", "exit", L("Party verlassen", "Leave the party"), async () => (await R().call("partyLeave")) && (ig.rankedLoad(), ig.leaveOver()), { soft: true }), ig.line(L("Die Party endet mit dem Tag.", "The party ends with the day."), "dim")] },
+      right: { nodes: [ld.detail, ig.panel("Discord", ig.line(R().voice.label(p), p.voice === "call" ? "g-up" : "dim"), ig.line(L("Im Anruf spielt ihr besser zusammen, eine Pechsträhne wird aber laut.", "On a call you play better together, but a losing run gets loud."), "dim")), ...R().voice.buttons(p).map((b) => go("pty/" + b.key, b.icon, b.label, async () => (await b.run(), ig.rankedLoad(), party.draw && party.draw()), { soft: b.key !== "voice/call" })), p.mates.filter((m) => !m.coop).length > 1 ? h("div", { class: "g-cards g-rows" }, p.mates.filter((m) => !m.coop).map((m) => ig.row({ key: "pty/kick/" + m.id, art: ctx.icon("exit", 26), title: t(L("{name} aus der Party nehmen", "Take {name} out of the party"), { name: m.name }), run: async () => (await R().call("partyLeave", { pid: m.id })) && ig.rankedLoad() }))) : null, go("pty/leave", "exit", L("Party verlassen", "Leave the party"), async () => (await R().call("partyLeave")) && (ig.rankedLoad(), ig.leaveOver()), { soft: true }), ig.line(L("Die Party endet mit dem Tag.", "The party ends with the day."), "dim")] },
     };
   }
   const GROUPS = [
@@ -116,6 +116,7 @@ module.exports = function activate(ctx) {
     party.part = "now";
     party.show();
   };
+  RLC.ingame = Object.assign(RLC.ingame || {}, { partyPage: () => ig.partyPage() });
 
   // ------------------------------------------------------------------ your matches and seasons
 
@@ -188,34 +189,49 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ the season's rewards
 
-  const TIER = { gold: 6, diamond: 12, champion: 15, gc: 18, ssl: 21 };
+  const TIER = { gold: 6, platinum: 9, diamond: 12, champion: 15, gc: 18, ssl: 21 };
+  /** decals and goal explosions of the season that is played (plugin season-rewards), null: it gives none */
+  const SR = () => (RLC.seasonRewards && RLC.seasonRewards.on() ? RLC.seasonRewards : null);
+  const KINDS = () => (SR() ? SR().kinds() : []);
   const rewards = ig.own("over.rewards", {
     over: true,
-    place: "ranked",
+    place: (_v, part) => (SR() ? SR().place(KINDS().includes(part) ? part : KINDS()[0]) : "ranked"),
     title: L("Belohnungen", "Rewards"),
     sub: (v) => (v.ranked ? `${t(L("Saison", "Season"))} ${R().noOf(v.ranked)}` : ""),
     every: 60000,
-    load: () => R().view(),
-    sig: (v) => v.ranked && v.ranked.rewards,
-    view(v) {
+    load: async () => (await (RLC.seasonRewards ? RLC.seasonRewards.load().catch(() => null) : null), R().view()),
+    sig: (v) => v && [v.ranked && v.ranked.rewards, v.ranked && v.ranked.reward, KINDS()],
+    parts: () => (KINDS().length > 1 ? KINDS().map((/** @type {string} */ k) => ({ id: k, title: SR().label(k) })) : []),
+    view(v, part, page) {
       const rw = v.ranked && v.ranked.rewards;
       if (!rw) return { left: { nodes: ig.empty("medal", L("Diese Saison hat keine Belohnungen", "This season has no rewards")) } };
       const nameOf = (r) => (r.level != null ? R().levelName(r.tier != null ? r.tier : TIER[r.id]) : t(r.id === "top1" ? L("Nummer 1", "Number 1") : r.id === "top10" ? L("Top 10", "Top 10") : L("Top 100", "Top 100")));
       const art = (r, size) => (r.level != null ? emblem(r.tier != null ? r.tier : TIER[r.id], size) : h("b", { class: "rx-top" }, r.id === "top1" ? "#1" : r.id === "top10" ? "10" : "100"));
       // the title in the colour it has under your name in Rocket League
       const plate = (text, x) => h("b", { class: "rx-plate", style: { color: /^[0-9A-Fa-f]{6}$/.test(x.color || "") ? "#" + x.color : "", textShadow: /^[0-9A-Fa-f]{6}$/.test(x.glow || "") && x.glow !== "000000" ? `0 0 12px #${x.glow}` : "" } }, text);
+      // what the season gives besides the titles: the rank that is picked wears it, or it goes off in the goal behind the menu
+      const sr = SR(), kind = sr && (KINDS().includes(part) ? part : KINDS()[0]), see = sr ? h("div", { class: "sr-see" }) : null;
+      const now = v.ranked.reward, rows = sr ? sr.rows(rw.rows, now) : rw.rows, next = now && rows.find((r) => r.level != null && !r.got && r.level === now.level + 1);
+      const shown = (r) => {
+        const put = sr.wear(r.level, kind);
+        return [
+          ig.panel(null, h("div", { class: "sr-two" }, h("div", { class: "sr-who" }, h("i", null, art(r, 84)), h("div", null, h("b", null, nameOf(r)), h("small", null, t(r.need)))), ig.kv([...sr.gets(r.level), r.title ? [L("Titel", "Title"), plate(r.title.text, r.title)] : null, r.tracker && rw.sample ? [L("Farbe deiner Zähler-Titel", "Colour of your tracker titles"), plate(rw.sample, r.tracker)] : null])), h("div", { class: "sr-end" }, ig.line(L("Am Saisonende bekommst du alles bis zur erreichten Stufe. Danach gibt es einen Soft Reset.", "At the season's end you get everything up to the level you reached. Then there is a soft reset."), "dim"), put ? ig.btn2("rrw/wear", put.on ? "close" : "check", put.on ? L("Ablegen", "Take it off") : L("Anlegen", "Put it on"), () => page.do(put.run)) : null)),
+        ];
+      };
       const ld = ig.listDetail({
         id: "rrw",
-        items: rw.rows,
+        items: rows,
         key: (r) => r.id,
-        row: (r) => ({ art: art(r, 48), title: nameOf(r), sub: r.need, side: r.got ? chip(L("Erreicht", "Reached"), "good") : null }),
-        detail: (r) => [
+        at: next ? next.id : undefined,
+        row: (r) => ({ art: art(r, 48), title: nameOf(r), sub: r.need, side: r.got ? chip(L("Erreicht", "Reached"), "good") : r === next ? h("b", { class: "tl-money" }, `${now.wins} / ${now.of}`) : null }),
+        onPick: (r) => see && sr.see(see, r.level, kind, "tab/over.rewards"),
+        detail: (r) => see ? shown(r) : [
           ig.panel(null, show(art(r, 120), nameOf(r), r.need)),
           ig.panel(L("Das bekommst du", "What you get"), r.title ? ig.kv([[L("Titel", "Title"), plate(r.title.text, r.title)]]) : null, r.tracker && rw.sample ? ig.kv([[L("Farbe deiner Zähler-Titel", "Colour of your tracker titles"), plate(rw.sample, r.tracker)]]) : null),
           ig.line(L("Am Saisonende bekommst du alles bis zur erreichten Stufe. Danach gibt es einen Soft Reset.", "At the season's end you get everything up to the level you reached. Then there is a soft reset."), "dim"),
         ],
       });
-      return { left: { nodes: ig.scroll("rrw", ld.list) }, right: { nodes: ld.detail } };
+      return { left: { nodes: ig.scroll("rrw", ld.list) }, right: { nodes: see ? [see, ld.detail] : ld.detail } };
     },
   });
   ig.rankedRewards = () => rewards.show();
@@ -235,7 +251,7 @@ module.exports = function activate(ctx) {
       const items = [sc.next ? { ...sc.next, k: "next" } : null, ...sc.offers.map((o) => ({ ...o, k: "o" + o.id })), sc.log && sc.log[0] ? { ...sc.log[0], k: "last" } : null].filter(Boolean);
       if (!items.length) return { left: { nodes: ig.empty("dumbbell", L("Gerade kein Scrim", "No scrim right now")) } };
       const what = (x) => [x.mode ? vs(x.mode) : "", x.bestOf ? "Bo" + x.bestOf : "", x.date ? ig.date(x.date) : ""].filter(Boolean).join("  ·  ");
-      const answer = (x, yes) => async () => (await R().call("scrimAnswer", { id: x.id, yes })) && again(page);
+      const answer = (x, yes) => async () => (await R().answerScrim(x.id, yes)) && again(page);
       const rl = sc.next && v.rl && v.rl[sc.next.mode];
       const ld = ig.listDetail({
         id: "scrims",
@@ -249,6 +265,7 @@ module.exports = function activate(ctx) {
             ig.panel(x.today ? L("Heute", "Today") : L("Geplant", "Planned"), ig.kv([[L("Gegner", "Opponent"), x.club], [L("Wann", "When"), ig.date(x.date)], [L("Modus", "Mode"), `${vs(x.mode)}  ·  Bo${x.bestOf}`]])),
             sc.live ? ig.inset(t(L("Läuft in Rocket League", "Live in Rocket League"))) : x.today ? go("scrims/play", "play", L("Spielen", "Play"), () => P().scrim("rl").then(() => again(page)), { off: !(rl && rl.ok) || !!v.pending, sub: "Rocket League" }) : null,
             x.today && !sc.live && !v.pending ? btns(ig.btn2("scrims/sim", "forward", L("Simulieren", "Simulate"), () => P().scrim("sim").then(() => again(page)))) : null,
+            x.today || sc.live ? null : ig.line(t(L("An dem Tag hält der Kalender an und du startest es.", "On that day the calendar stops and you start it.")), "dim"),
           ];
         },
       });

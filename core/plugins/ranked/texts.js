@@ -163,6 +163,16 @@ const T = {
     { en: "{target}'s team got us {score} in scrims. lessons learned, gg", de: "Das Team von {target} hat uns im Scrim {score} geschlagen. Was gelernt, gg" },
     { en: "{score} scrim vs {target}. they were sharp today. rematch soon", de: "{score} im Scrim gegen {target}. Die waren heute scharf. Bald Revanche" },
   ],
+  scrimMovedTitle: { en: "The scrim against {club} moves", de: "Das Scrim gegen {club} wird verschoben" },
+  scrimMovedBody: {
+    en: "There is an official match on that day now. {name} and you play the scrim on {day} instead.",
+    de: "An dem Tag ist jetzt ein offizielles Spiel. {name} und du spielt das Scrim stattdessen am {day}.",
+  },
+  scrimOffTitle: { en: "The scrim against {club} is off", de: "Das Scrim gegen {club} fällt aus" },
+  scrimOffBody: {
+    en: "There is an official match on that day now, and no other day is free. {name} does not hold it against you.",
+    de: "An dem Tag ist jetzt ein offizielles Spiel, und kein anderer Tag ist frei. {name} nimmt es dir nicht übel.",
+  },
   scrimMissedTitle: { en: "{name}: no scrim then?", de: "{name}: doch kein Scrim?" },
   scrimMissedBody: {
     en: "{name} and {club} were ready for the scrim yesterday, but your team never showed up. Next time say it early.",

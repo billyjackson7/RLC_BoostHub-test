@@ -58,11 +58,13 @@ const poolsOf = (state) => {
 module.exports = function activate(ctx) {
   const store = ctx.store.define({
     version: 2,
-    defaults: () => ({ picks: {}, imported: false, custom: [], earned: {}, seasons: {} }),
+    defaults: () => ({ picks: {}, imported: false, custom: [], earned: {}, seasons: {}, locked: false }),
     // v2: ranked season titles as a short text per player (seasons.js), they were megabytes of the save
     migrations: { 2: (data) => S.compactAll(data) },
   });
-  const on = (key) => ctx.settings.get(key) !== false;
+  /** this career shows earned titles only (career setup, or the switch on the page) */
+  const locked = (state) => !!state && store.has(state) && store.get(state).locked === true;
+  const on = (key, state) => ctx.settings.get(key) !== false && !((key === "all" || key === "custom") && locked(state || ctx.game.state()));
 
   const T = (name) => ctx.game.get("titles", name);
   const missing = ["TIER", "KINDS", "best", "choices", "chosen", "describe", "give", "seasonYear", "keyOf"].filter((n) => T(n) === undefined);
@@ -151,10 +153,19 @@ module.exports = function activate(ctx) {
     return rk && typeof rk.seasonThen === "function" ? rk.seasonThen(state) : null;
   }
   const thenIn = (state, season) => ((f) => (f ? f(Number(season)) : null))(thenOf(state));
+  /**
+   * RLCS History: a won ranked tournament with its season as it was called (ranked-tournaments keeps a number of its own in
+   * the save). Without that plugin only the text is left: its number is no season of Rocket League's.
+   */
+  function tourThen(state, t) {
+    if (!state || !state.historical || !t || !String(t.code).startsWith("rtour:")) return t;
+    const rt = ctx.services.has("ranked-tournaments") ? ctx.services.get("ranked-tournaments") : null;
+    return rt && typeof rt.titleCalled === "function" ? rt.titleCalled(state, t) : { ...t, tour: 0 };
+  }
   /** every stored title and tracker colour of a player */
   function storedOf(state, pid) {
     const d = earnedStore(state);
-    return S.expand(d.seasons[pid], thenOf(state)).concat((d.earned[pid] || []).filter(Boolean));
+    return S.expand(d.seasons[pid], thenOf(state)).concat((d.earned[pid] || []).filter(Boolean).map((t) => tourThen(state, t)));
   }
   /** a player's numbers for the trackers: the career's matches (player.career) and ranked matches (ranked keeps them) */
   function statsOf(p) {
@@ -193,10 +204,12 @@ module.exports = function activate(ctx) {
   }
   /** one earned title as the window and the match lines take it */
   function entryOf(t) {
-    const id = R.LOOK[t.look] || R.LOOK.white;
+    // a tournament title Rocket League has itself goes there by its id, without a text: the game writes it in its language
+    const own = R.tourTitleId(t.code, catalog().byId, t.tour);
+    const id = own || R.LOOK[t.look] || R.LOOK.white;
     const x = catalog().byId.get(id);
     const col = x ? catalog().colors[x[2]] || {} : {};
-    return { key: EARN_PREFIX + t.code, id, text: t.text, display: t.text, kind: "earned", color: col.c || "", glow: col.g || "", src: srcFor(t.src), rank: t.rank || 0, live: !!t.live, next: t.next || null, look: t.look, fx: t.fx || null };
+    return { key: EARN_PREFIX + t.code, id, text: own ? "" : t.text, display: t.text, kind: "earned", color: col.c || "", glow: col.g || "", src: srcFor(t.src), rank: t.rank || 0, live: !!t.live, next: t.next || null, look: t.look, fx: t.fx || null };
   }
   /** a player's earned titles, best first: stored (seasons, events) and the trackers that are unlocked */
   function earnedOf(state, p) {
@@ -222,7 +235,7 @@ module.exports = function activate(ctx) {
     if (storedOf(state, pid).some((x) => x.code === t.code)) return false;
     const all = earnedStore(state).earned;
     all[pid] = R.addTo(all[pid], t, state.currentDate || null);
-    if (pid === state.userPlayerId && !quiet) tellUser(t);
+    if (pid === state.userPlayerId && !quiet) tellUser(tourThen(state, t));
     return true;
   }
   /**
@@ -255,7 +268,7 @@ module.exports = function activate(ctx) {
   /** a pick beyond the game's own titles ("rl:<id>", "my:<n>", "earn:<code>"), as the settings allow */
   const extraFor = (state) => (key, p) => {
     if (typeof key === "string" && key.startsWith(EARN_PREFIX)) return p ? earnedOf(state, p).find((e) => e.key === key) || null : null;
-    return logic.resolveExtra(key, { cat: String(key).startsWith(logic.RL_PREFIX) ? catalogOf(state) : catalog(), custom: customOf(state), all: on("all"), mine: on("custom") });
+    return logic.resolveExtra(key, { cat: String(key).startsWith(logic.RL_PREFIX) ? catalogOf(state) : catalog(), custom: customOf(state), all: on("all", state), mine: on("custom", state) });
   };
 
   /** the picks of a career, with the picks of an older title mod taken over once */
@@ -464,6 +477,7 @@ module.exports = function activate(ctx) {
       club: team ? team.name : null,
       players,
       settings: { pick: on("pick"), duels: on("duels"), multi: on("multi"), all: on("all"), custom: on("custom"), earned: on("earned"), trackers: on("trackers") },
+      locked: locked(state),
       total: catalogOf(state).titles.length,
       groups: logic.GROUPS,
       colors: cat.colors.map((c, i) => ({ i, c: c.c, g: c.g, de: c.de, en: c.en })),
@@ -478,6 +492,15 @@ module.exports = function activate(ctx) {
     if (!on("all")) return { ok: false, error: "off", total: 0, items: [] };
     return { ok: true, ...logic.searchCatalog(catalogOf(ctx.game.state()), q || {}) };
   });
+
+  /** earned titles only in this career, or free again: { on } */
+  ctx.actions.register("lock", (q) => {
+    const state = ctx.game.state();
+    if (!state || !ctx.game.runsFor(state)) return { ok: false, error: "no career" };
+    store.get(state).locked = !!(q && q.on);
+    setTimeout(() => sendFx("lock"), 0);
+    return { ok: true, locked: locked(state) };
+  }, { saves: true });
 
   /** one of your own titles: { n?, text, color } adds or changes one */
   ctx.actions.register("customSave", (q) => {
@@ -871,7 +894,18 @@ module.exports = function activate(ctx) {
   }
 
   ctx.services.provide("titles", {
+    /** a new career: earned titles only (career-setup) */
+    configureNew: (state, o) => void (store.get(state).locked = !!(o && o.locked)),
+    isLocked: (state) => locked(state || ctx.game.state()),
+    /** the editor's switch */
+    setLocked: (state, yes) => {
+      store.get(state).locked = !!yes;
+      setTimeout(() => sendFx("lock"), 0);
+      ctx.ui.push("changed", {});
+    },
     version: 1,
+    /** the user's numbers as the trackers count them: { goals, games, ... }, null without a player (plugin season-rewards) */
+    stats: (state) => { const s = state || ctx.game.state(), p = s && s.userPlayerId != null ? (s.players || []).find((x) => x && x.id === s.userPlayerId) : null; return p ? statsOf(p) : null; },
     /** the title lines of these players (and the user) as the game's titles file takes them; [] without a career */
     linesFor: (ids) => linesFor(ids),
     /** the user's own title line without its key: "title id\ttext", or null when the user shows none */

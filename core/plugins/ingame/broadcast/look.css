@@ -7,13 +7,14 @@ html.rlc-ingame { --glass: linear-gradient(168deg, rgba(23, 28, 40, .86) 0%, rgb
 .ig-screen.g-two::before { background: linear-gradient(90deg, rgba(11, 13, 17, .62), rgba(11, 13, 17, .02) 44%, rgba(11, 13, 17, .02) 56%, rgba(11, 13, 17, .62)), linear-gradient(0deg, rgba(11, 13, 17, .46), rgba(11, 13, 17, 0) 22%, rgba(11, 13, 17, 0) 80%, rgba(11, 13, 17, .36)); }
 .g-head { top: 88px; }
 .g-head h1 { font-family: "BH-Unbounded", "BH-Grotesk", sans-serif; font-size: 46px; line-height: 1.05; font-weight: 700; letter-spacing: -.02em; text-shadow: 0 2px 18px rgba(0, 0, 0, .45); }
+.g-head h1:is(.long, .longer) { font-size: 46px; line-height: 1.05; }
 @media (max-width: 1599px) {
-  .g-head h1 { font-size: 38px; line-height: 48px; max-width: calc(100vw - 160px); }
+  .g-head h1, .g-head h1:is(.long, .longer) { font-size: 38px; line-height: 48px; max-width: calc(100vw - 160px); }
 }
 @media (max-width: 1399px) {
   .g-head h1 { font-size: 34px; }
 }
-.g-head p { margin-top: 8px; font-family: "BH-Mono", monospace; font-size: 14.5px; letter-spacing: .08em; }
+.g-head p { margin-top: 8px; font-family: "BH-Mono", monospace; font-size: 16px; letter-spacing: .05em; }
 .g-chip { height: 42px; padding: 0 16px 0 13px !important; font-family: "BH-Grotesk", sans-serif; font-size: 16.5px !important; font-weight: 600 !important; letter-spacing: .04em; }
 .g-head .g-chip { margin-top: 16px; }
 .g-chip:hover { background: var(--gold-soft); color: #f2cf83; }

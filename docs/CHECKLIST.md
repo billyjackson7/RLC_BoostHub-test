@@ -12,6 +12,7 @@ you say it is finished. What does not apply is a decision: write down why, in th
 - **Every career:** player, manager, Road to Pro, RLCS History, and Kick Off, which has no career.
 - **With friends:** the host, the guest, a guest who lives in the host's career, a friend with an older version.
 - **Running careers:** an old save without the new data, a season change, the user's player without a club.
+- **Every page fits:** nothing scrolls that need not, no row is cut, no text ends in "...". `node scripts/menu-check.js` says so.
 - **A switch in the settings,** found by the search, and what is left behind when it is switched off.
 - **Languages:** German and English in the code, French, Polish, Portuguese and Russian in the packs.
 - **Slow PCs:** nothing that runs all the time without need.
@@ -32,7 +33,7 @@ Each of these is a system that has to know the new match. The file is where it d
 | Bots | How strong, and from what: the MMR or the career's rating | `bot-tuning/main.js` `isRankedLike` |
 | Quick chat | Do the bots write, does the user's box show | `ranked/quick-chat.js` `matchToken` |
 | Result | Statistics, form and records stay out of the career when it is no official match | `career-sync` `keepStatsOut` |
-| Drops and decals | Does a win count for them | `drops/main.js`, `free-decals/main.js` `counts` |
+| Boost Pass, drops and decals | Does it count for them. A match that is no fixture of the career says so itself: `match:played` | `drops/played.js`, `free-decals/main.js` `counts` |
 | Casters, crowd, walkout | What they call it, whether there is a crowd | `commentator`, `crowd/rules.js`, `walkout/rules.js` |
 | Stream and creator | What the stream, the clips and the posts call it | `creator-hub`, `creator-career`, `clips` |
 | Mutators | May they be switched on here | `mutators/rules.js` `kindOf` |

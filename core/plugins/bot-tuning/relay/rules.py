@@ -120,17 +120,18 @@ class Car:
     """One car as the rules need it."""
 
     __slots__ = ("index", "team", "human", "x", "y", "z", "vx", "vy", "vz", "yaw", "boost", "grounded",
-                 "demolished", "touch", "goals", "saves", "own_goals", "assists", "name")
+                 "demolished", "touch", "goals", "saves", "own_goals", "assists", "name", "demos")
 
     def __init__(self, index, team, human=False, x=0.0, y=0.0, z=17.0, vx=0.0, vy=0.0, vz=0.0, yaw=0.0,
                  boost=33.0, grounded=True, demolished=False, touch=-1.0, goals=0, saves=0, own_goals=0,
-                 assists=0, name=""):
+                 assists=0, name="", demos=0):
         self.index, self.team, self.human = index, team, human
         self.x, self.y, self.z, self.vx, self.vy, self.vz = x, y, z, vx, vy, vz
         self.yaw, self.boost, self.grounded, self.demolished = yaw, boost, grounded, demolished
         self.touch = touch
         self.goals, self.saves, self.own_goals, self.assists = goals, saves, own_goals, assists
         self.name = name
+        self.demos = demos            # cars this one demolished in the match
 
     @property
     def speed(self):
@@ -140,15 +141,16 @@ class Car:
 class World:
     """One moment of the match. `live`: the ball is in play and the kickoff has been touched."""
 
-    __slots__ = ("time", "frame", "live", "phase", "ball", "cars", "pads", "scores", "reached")
+    __slots__ = ("time", "frame", "live", "phase", "ball", "cars", "pads", "scores", "reached", "left")
 
     def __init__(self, time=0.0, frame=0, live=True, ball=(0.0, 0.0, BALL_RADIUS, 0.0, 0.0, 0.0), cars=(),
-                 pads=(), phase="active", scores=(0, 0)):
+                 pads=(), phase="active", scores=(0, 0), left=None):
         self.time, self.frame, self.live, self.phase = time, frame, live, phase
         self.ball = ball
         self.cars = list(cars)
         self.pads = list(pads)        # big pads only: (x, y, active)
         self.scores = scores
+        self.left = left              # seconds on the match's clock, None in overtime or without a limit
         self.reached = {}             # car index -> intercept(), worked out once a moment (reach)
 
     def car(self, index):

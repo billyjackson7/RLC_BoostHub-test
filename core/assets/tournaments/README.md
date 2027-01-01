@@ -4,5 +4,4 @@ Our own drawings, one per competition the career knows (RLCS Worlds, Majors, Ope
 events, the Esports World Cup, the FIFAe World Cup). Written by `node scripts/event-logos.js`, drawn by
 `core/renderer/event-logo.js`; every other event gets an emblem made from its name there, so no page shows an empty box.
 
-The official logos belong to Psyonix, the EWC Foundation and FIFA and are not in this repository. To use your own copy
-of one, replace the file and keep its name: the script leaves files alone that it did not draw, and every page takes it.
+Real events show their real logo from `logos/` (see the README there); the drawings here stand in when one does not load.

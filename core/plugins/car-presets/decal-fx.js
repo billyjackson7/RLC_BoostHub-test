@@ -591,5 +591,7 @@ const FX = { EFFECTS, DIRS, TILES, TILE_SIDE, MAX_TRACKS, MASK_SIDE, SHADER, cle
 /** game window: share the functions with the plugin's other files */
 module.exports = function activate(ctx) {
   ctx.decalFx = FX;
+  /** the noise for others who draw with the same shaders (plugin boost-pass) */
+  if (typeof RLC !== "undefined") /** @type {any} */ (RLC).decalNoise = halfBox;
 };
 Object.assign(module.exports, FX);

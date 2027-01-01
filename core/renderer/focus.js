@@ -176,6 +176,9 @@ class FocusNav {
     const all = this.candidates();
     if (!all.length) return false;
     let cur = this.resolveCurrent(all);
+    // the field somebody has clicked and types in is where the keys go on from, not what was selected before the click
+    const typed = deepActive();
+    if (typed && typed !== cur && typesIn(typed) && all.includes(typed)) cur = typed;
     if (!cur) {
       this.mark(this.firstIn(all, true), true);
       return true;

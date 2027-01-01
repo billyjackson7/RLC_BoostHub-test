@@ -26,6 +26,11 @@ test("menu music: the folder's music files and one level of sub-folders, sorted,
   assert.equal(list[1].title, "b song");
   assert.ok(list.every((x) => x.url.startsWith("file:///")));
   assert.deepEqual(F.list(path.join(dir, "missing")), [], "no folder, no music");
+  // the folder for goals: never in the menu, but a list of its own
+  fs.mkdirSync(path.join(dir, "Goal Songs"));
+  fs.writeFileSync(path.join(dir, "Goal Songs", "horn.mp3"), "x");
+  assert.equal(F.list(dir).length, 4);
+  assert.deepEqual(F.list(path.join(dir, F.GOALS)).map((x) => x.title), ["horn"]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -87,16 +92,25 @@ async function runMusicWindow(opts) {
   };
   dom.document.head = dom.document.createElement("head");
   dom.document.hidden = false;
+  const clicks = [];
+  dom.document.addEventListener = (type, fn) => void (type === "click" && clicks.push(fn));
   dom.document.hasFocus = () => true;
   const settings = { ...opts.settings };
   const foots = [];
+  const calls = [];
+  const pushes = {};
   const ctx = {
     ui: { addStyle() {}, setNavNote() {}, addQuickFoot: (def) => foots.push(def) },
     t: (x, vars) => String(x.en).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)),
     dom: { h },
     log: { warn() {} },
     settings: { get: (k) => settings[k], set: (k, v) => (settings[k] = v) },
-    invoke: async (action) => (action === "list" ? { dir: "music", tracks: opts.tracks } : { match: false }),
+    on: (name, fn) => (pushes[name] = fn),
+    invoke: async (action, p) => {
+      calls.push([action, p]);
+      if (action === "spotify") return opts.spotify;
+      return action === "list" ? { dir: "music", tracks: opts.tracks } : { match: false };
+    },
   };
   delete require.cache[require.resolve("../core/plugins/menu-music/ui.js")];
   require("../core/plugins/menu-music/ui.js")(ctx);
@@ -106,6 +120,9 @@ async function runMusicWindow(opts) {
     document: dom.document,
     settings,
     foots,
+    calls,
+    pushes,
+    clicks,
     text,
     flush,
     tick: async () => {
@@ -123,7 +140,6 @@ async function runMusicWindow(opts) {
 }
 
 for (const [name, tracks] of [
-  ["an empty music folder", []],
   ["a folder with a track", [{ file: "a.mp3", title: "Song A", url: "file:///music/a.mp3" }]],
 ]) {
   test(`menu music: the player card never shows "null" (${name}), also after a redraw`, async () => {
@@ -152,3 +168,54 @@ for (const [name, tracks] of [
     }
   });
 }
+
+const pressIn = (w, el, what) => {
+  const b = el.querySelector(`[data-mm="${what}"]`);
+  assert.ok(b, `the button ${what}`);
+  for (const fn of w.clicks) fn({ type: "click", target: b, preventDefault() {}, stopPropagation() {}, composedPath: () => [b] });
+};
+const footOf = (w) => {
+  const el = w.document.createElement("div");
+  w.foots[0].render(el, { refresh() {} });
+  return el;
+};
+
+test("menu music: with an empty folder Spotify is offered; the own music is one press away", async () => {
+  const w = await runMusicWindow({ tracks: [], settings: { source: "own" }, spotify: { link: "off" } });
+  try {
+    let foot = footOf(w);
+    assert.match(w.text(foot), /Connect Spotify/);
+    assert.doesNotMatch(w.text(foot), /null/);
+    assert.equal(w.settings.source, "own", "nothing is chosen for the player");
+    pressIn(w, foot, "from-own");
+    foot = footOf(w);
+    assert.match(w.text(foot), /Open the music folder/);
+    pressIn(w, foot, "from-spotify");
+    assert.equal(w.settings.source, "spotify");
+  } finally {
+    w.restore();
+  }
+});
+
+test("menu music: Spotify's song, its buttons and the choice for matches; the own files stay silent", async () => {
+  const spotify = { link: "on", there: true, open: true, ready: true, playing: true, title: "Song", artist: "Band", shuffle: false, volume: 60, cover: { song: "Song|Band", url: "data:image/png;base64,AA" } };
+  const w = await runMusicWindow({ tracks: [{ file: "a.mp3", title: "Song A", url: "file:///music/a.mp3" }], settings: { source: "spotify" }, spotify });
+  try {
+    await w.tick();
+    const foot = footOf(w);
+    assert.match(w.text(foot), /Song/);
+    assert.match(w.text(foot), /Band/);
+    assert.doesNotMatch(w.text(foot), /Song A|null/);
+    assert.equal(foot.querySelector("img").getAttribute("src"), "data:image/png;base64,AA");
+    assert.equal(foot.querySelector('input[type="range"]').getAttribute("value"), "60");
+    pressIn(w, foot, "next");
+    pressIn(w, foot, "match-quiet");
+    assert.ok(w.calls.some(([a, p]) => a === "spotifyPress" && p.what === "next"));
+    assert.equal(w.settings.spotifyMatch, "quiet");
+    Object.assign(spotify, { open: false, title: "", volume: null, cover: null });
+    await w.pushes.spotify();
+    assert.match(w.text(footOf(w)), /Open Spotify/);
+  } finally {
+    w.restore();
+  }
+});

@@ -418,6 +418,9 @@ function award(state, ev) {
   if (ev.kind === "worlds") for (const r of ev.standings.slice(1)) give(r.teamId, { id: `historical:${ev.season}:${ev.key}:in`, k: "worlds_contender", y, label: label.replace(/ Champion$/, " Contender") });
 }
 
+/** how an event is played, to compare */
+const ways = (stages) => JSON.stringify(list(stages).map((s) => [s.t, s.adv, s.bo, s.direct || 0, s.lower || 0, s.groups || 1]));
+
 /** everything that is due today; the regions are together (regions.js). The events that ended. */
 function progress(state, game) {
   const h = state.historical;
@@ -436,7 +439,7 @@ function progress(state, game) {
           ev.stages = plan.stages.map((s) => ({ ...s }));
           if (plan.slots) ev.regionSlots = placesOf(plan);
           if (own.lengths) ev.ownLengths = 1;
-        }
+        } else if (ways(ev.stages) !== ways(plan.stages)) ev.stages = plan.stages.map((s) => ({ ...s })); // (put right in an update since)
         ev.field = fieldOf(state, plan);
         // (the first stage drawn has the letter A: stages.js)
         if (!ev.qualifier && opensWide(ev, ev.field.length)) ev.qualifierStage = "A";

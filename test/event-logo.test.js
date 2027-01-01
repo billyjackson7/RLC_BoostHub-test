@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { eventLogo, brandSvg, monogram, SLUGS } = require("../core/renderer/event-logo");
+const { eventLogo, brandSvg, monogram, SLUGS, LOGOS } = require("../core/renderer/event-logo");
 
 const DIR = path.join(__dirname, "..", "core", "assets", "tournaments");
 
@@ -40,4 +40,34 @@ test("event logos: any event gets an emblem, the same one every time and every s
     assert.equal((x.svg.match(/<svg/g) || []).length, 1);
   }
   assert.deepEqual(["Winter", "Last Club Standing", "ikwy's"].map(monogram), ["WIN", "LCS", "IKW"]);
+});
+
+test("event logos: a real event shows its real logo, an event of ours none", () => {
+  const file = (ev) => eventLogo(ev).file.replace(/^logos\/|\.png$/g, "");
+  for (const [ev, want] of [
+    ["Open 1", "rlcs"], ["RLCS Club Open", "rlcs"], ["RLCS 1v1", "rlcs"], ["RLCS Kick-Off London", "rlcs-kickoff"], ["Boston Major", "rlcs-boston"], ["Paris Major", "rlcs-paris"], ["London Major", "rlcs"],
+    ["World Championship", "rlcs-worlds"], ["EWC", "ewc"], ["World Cup", "fifae"], ["CRL Fall", "crl"], ["Saudi eLeague Major 1", "saudi-eleague"], ["SAM Open Kickoff", "sam-kickoff"],
+    [{ name: "Fall Major", date: "2017-06-02" }, "rlcs-classic"], [{ name: "RLCS Season 4 World Championship" }, "rlcs-classic"], [{ name: "Winter Major", date: "2023-04-06" }, "rlcs"],
+    [{ name: "EWC", date: "2019-07-01" }, "ewc"],
+  ]) assert.equal(file(ev), want, JSON.stringify(ev));
+  for (const ev of ["Mixed Duos", "Midweek Series #1", "Challenger Cup #1", "Winter Cup", "Redirected Cup", { name: "ikwy's Cup", kind: "open" }]) assert.equal(file(ev), "", JSON.stringify(ev));
+});
+
+test("event logos: every real logo is a PNG, small, with its source; Road to Pro names the same file", () => {
+  const dir = path.join(DIR, "logos");
+  const readme = fs.readFileSync(path.join(dir, "README.md"), "utf8");
+  const there = fs.readdirSync(dir).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4));
+  assert.deepEqual(there.sort(), [...LOGOS].sort());
+  for (const f of there) {
+    const b = fs.readFileSync(path.join(dir, f + ".png"));
+    assert.equal(b.toString("latin1", 1, 4), "PNG", f);
+    assert.ok(b.readUInt32BE(16) <= 320 && b.readUInt32BE(20) <= 256, f);
+    assert.ok(readme.includes("`" + f + ".png`"), f);
+  }
+  const { specOf, logoFile } = require("../core/plugins/road-to-pro/emblems");
+  for (const [name, , tier] of require("../core/plugins/road-to-pro/catalog")) {
+    const own = logoFile(specOf(name, tier));
+    assert.equal(own, eventLogo({ name, tier }).file && "tournaments/" + eventLogo({ name, tier }).file, name);
+    if (!/Offseason Open/.test(name)) assert.ok(own, name);
+  }
 });

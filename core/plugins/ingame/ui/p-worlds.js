@@ -32,14 +32,17 @@ module.exports = function activate(ctx) {
   };
   const tag = (/** @type {any} */ x) => h("em", { class: "st-you" }, text(x));
   const stars = (/** @type {number} */ n) => h("span", { class: "tl-stars" }, "★".repeat(Math.round(n || 0)));
-  const crest = (/** @type {any} */ v, big = false) => (v ? (v.logo ? h("img", { src: call("logoSrc", v.logo), alt: "", loading: "lazy" }) : html(call("wCrest", v, big ? "wed-big" : "small"))) : ctx.icon("shield", big ? 90 : 30));
+  const crest = (/** @type {any} */ v, big = false) => (v ? (/^custom:/.test(v.logo || "") && RLC.historical ? RLC.historical.crestImg(v.logo) : v.logo ? h("img", { src: call("logoSrc", v.logo), alt: "", loading: "lazy" }) : html(call("wCrest", v, big ? "wed-big" : "small"))) : ctx.icon("shield", big ? 90 : 30));
   const face = (/** @type {any} */ p, cls = "") => (p && p.face ? ig.photo(p.face, cls, `${p.x}% ${p.y}%`) : ig.photo(safe(() => ctx.ui.asset("misc/player-silhouette.png"), ""), [cls, "st-nobody"].filter(Boolean).join(" "), "50% 100%"));
   const flag = (/** @type {string} */ n) => {
     const f = n && safe(() => g("preFlags")[n], null);
     return f ? h("img", { src: "flags/" + encodeURI(f), alt: "" }) : ctx.icon("globe", 28);
   };
   const nation = (/** @type {string} */ n) => (n ? String(safe(() => call("nationText", n), n) || n) : t(L("Kein Land", "No country")));
-  const years = (/** @type {any} */ y) => t(L("Kader {year}", "{year} rosters"), { year: y || 2026 });
+  /** the years before the game's own (plugin "historical"), and what every world can do (plugin "editor") */
+  const WY = () => RLC.worldYears;
+  const WF = () => RLC.worldFiles;
+  const years = (/** @type {any} */ y) => t(L("Kader {year}", "{year} rosters"), { year: y && WY() ? WY().label(y) : y || 2026 });
 
   // ------------------------------------------------------------------ which of the two shows
 
@@ -57,13 +60,13 @@ module.exports = function activate(ctx) {
   const worlds = () => g("worldsList");
   const when = (/** @type {any} */ x) => (x ? String(safe(() => call("saveStampText", x), "")).replace(/<[^>]*>/g, "") : "–");
   async function create() {
-    const list = (safe(() => g("preRosterYears"), []) || []).slice();
+    const list = [...(safe(() => g("preRosterYears"), []) || []), ...(WY() ? WY().all().map((/** @type {any} */ y) => y.year) : [])];
     let year = safe(() => call("newWorldYear"), null);
     if (list.length > 1) {
       const i = await ctx.ui.choice({ title: L("Neue Welt", "New world"), text: L("Mit welchen Kadern fängt sie an?", "Which rosters does it start with?"), options: list.map((/** @type {number} */ y, /** @type {number} */ k) => ({ label: years(y), value: k + 1, tag: y === year ? L("Vorschlag", "Suggested") : null })) });
       if (!i) return;
       year = list[i - 1];
-      act({ action: "w-year", year });
+      if (!WY() || !WY().pick(year)) act({ action: "w-year", year });
     }
     act({ action: "w-new" });
     // a name first, as with every other new thing
@@ -105,8 +108,8 @@ module.exports = function activate(ctx) {
         detail: (x) =>
           x.w
             ? [
-                ig.panel(x.w.name, ig.kv([[L("Kader", "Rosters"), x.w.rosterYear || "–"], [L("Eigene Clubs", "Clubs of your own"), x.w.clubs || 0], [L("Eigene Spieler", "Players made"), x.w.players || 0], [L("Geänderte Kader", "Squads changed"), x.w.squads || 0], [L("Zuletzt geändert", "Last modified"), when(x.w.updated)]])),
-                h("div", { class: "g-btns" }, ig.btn2("worlds/open", "edit", L("Bearbeiten", "Edit"), () => act({ action: "w-open", id: x.w.id })), ig.btn2("worlds/export", "save", L("Exportieren", "Export"), () => act({ action: "w-export", id: x.w.id })), ig.btn2("worlds/delete", "trash", L("Löschen", "Delete"), () => remove(x.w))),
+                ig.panel(x.w.name, ig.kv([[L("Kader", "Rosters"), x.w.rosterYear ? (WY() ? WY().label(x.w.rosterYear) : x.w.rosterYear) : "–"], [L("Eigene Clubs", "Clubs of your own"), x.w.clubs || 0], [L("Eigene Spieler", "Players made"), x.w.players || 0], [L("Geänderte Kader", "Squads changed"), x.w.squads || 0], [L("Zuletzt geändert", "Last modified"), when(x.w.updated)]])),
+                h("div", { class: "g-btns" }, ig.btn2("worlds/open", "edit", L("Bearbeiten", "Edit"), () => act({ action: "w-open", id: x.w.id })), ig.btn2("worlds/export", "save", L("Exportieren", "Export"), () => act({ action: "w-export", id: x.w.id })), WF() ? ig.btn2("worlds/copy", "plus", WF().TEXT.copy, () => WF().copy(x.w).then(ig.sync)) : null, WF() && WF().changed(x.w) ? ig.btn2("worlds/reset", "refresh", WF().TEXT.reset, () => WF().reset(x.w).then(ig.sync)) : null, ig.btn2("worlds/delete", "trash", L("Löschen", "Delete"), () => remove(x.w))),
               ]
             : ig.panel(x.title, h("p", { class: "s-text" }, text(x.about))),
       });
@@ -308,7 +311,8 @@ module.exports = function activate(ctx) {
   function attrsView(/** @type {string} */ ref) {
     const p = call("wPlayerView", ref);
     if (!p) return null;
-    return { title: p.name, sub: lineOf(p), ...T.values("we/attrs", attrRows(ref), null, ig.panel(null, show(face(p), p.name, lineOf(p)))) };
+    const overall = { id: "rating", type: "num", min: 40, max: 99, step: 1, jump: 5, label: L("Overall", "Overall"), value: p.rating, fmt: String, set: (/** @type {number} */ n) => (AT().rate(ref, n), attrs && attrs.v && Object.assign(attrs.v, { rating: n, edited: AT().edited(ref) }), draw()) };
+    return { title: p.name, sub: lineOf(p), ...T.values("we/attrs", [overall, ...attrRows(ref)], null, ig.panel(null, show(face(p), p.name, lineOf(p)))) };
   }
 
   function playerView(/** @type {string} */ id) {

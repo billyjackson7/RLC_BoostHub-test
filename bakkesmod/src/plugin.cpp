@@ -135,6 +135,8 @@ void RLCareerCore::onLoad() {
 	    },
 	    "BoostHub: 3 seconds left in this offline match (to try the end menu)", PERMISSION_OFFLINE);
 
+	goalFxLoad();
+	mechLoad();
 	loadCatalogFile();
 	loadPresetsFile();
 	loadMatchBinds();
@@ -160,6 +162,7 @@ void RLCareerCore::onLoad() {
 		const int64_t wrapsAt = nowMs();
 		wrapsFrame(wrapsAt);  // decals of the player's own on every fresh car (wraps_game.cpp)
 		animFrame(wrapsAt);   // and what moves on them (anim_game.cpp)
+		mechFrame(wrapsAt);  // mechanics training (mech_game.cpp)
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		chatFrame(now);
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
@@ -236,6 +239,7 @@ void RLCareerCore::onLoad() {
 	});
 	gameWrapper->HookEventWithCaller<ActorWrapper>("Function TAGame.GameViewportClient_TA.HandleKeyPress",
 	                                               [this](ActorWrapper, void* params, std::string) {
+		                                               if (mechKey(params)) return;
 		                                               chatKey(params);
 		                                               ingameTakeKey(params);
 	                                               });
@@ -249,7 +253,9 @@ void RLCareerCore::onLoad() {
 	gameWrapper->RegisterDrawable([this](CanvasWrapper canvas) {
 		perf::Scope t(perf::Canvas);
 		drawStageCanvas(canvas);
+		goalFxCanvas();
 		drawTrainingCanvas(canvas);
+		mechCanvas(canvas);
 		drawCareerPortrait(canvas);
 	});
 	gameWrapper->HookEventPost("Function TAGame.GFxData_GameEvent_TA.OnOpenScoreboard", [this](std::string) {
@@ -310,6 +316,8 @@ void RLCareerCore::onLoad() {
 void RLCareerCore::onUnload() {
 	unloading_ = true;
 	freeze::stop();
+	goalFxUnload();
+	mechStop("plugin unloaded");
 	ingameUnload();  // Rocket League's own interface: back
 	clearForfeit("plugin unloaded");
 	clearKickoffHold("plugin unloaded");  // a held kickoff: the game runs again
@@ -462,7 +470,9 @@ void RLCareerCore::tick() {
 	step("casterTick"), casterTick(now);
 	step("movesTick"), movesTick(now);
 	step("leaveTick"), leaveTick(now);
-	step("panelsTick"), panelsTick(now);
+	step("partyTick"), partyTick(now);
+	step("panelsTick"), goalFxTick(now);
+	panelsTick(now);
 	step("teamNamesTick"), teamNamesTick();
 	step("botNamesTick"), botNamesTick();
 	step("coopTick"), coopTick();
@@ -655,12 +665,18 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleMatchBinds(c);
 	} else if (cmd == "board") {
 		handleBoard(c);
+	} else if (cmd == "party") {
+		handleParty(c);
 	} else if (cmd == "insta-leave") {
 		handleLeave(c);
 	} else if (cmd == "match-length") {
 		handleMatchLength(c);
 	} else if (cmd == "goal-music") {
 		handleGoalMusic(c);
+	} else if (cmd == "goal-fx") {
+		handleGoalFx(c);
+	} else if (cmd == "live-numbers") {
+		handleLiveNumbers(c);
 	} else if (cmd == "crowd") {
 		handleCrowd(c);
 	} else if (cmd == "rumble-items") {
@@ -705,6 +721,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleTraining(c);
 	} else if (cmd == "training-toast") {
 		handleTrainingToast(c);
+	} else if (cmd == "mechanics") {
+		handleMechanics(c);
 	} else if (cmd == "workshop") {
 		handleWorkshop(c);
 	} else if (cmd == "coop") {
@@ -789,6 +807,8 @@ void RLCareerCore::writeStatus(bool force) {
 		// the core sends "caster" only to a plugin that knows it (core plugin commentator)
 		st.set("caster", true);
 		st.set("casterFeed", casterOn_);  // the moment feed is on (a reloaded plugin starts with it off)
+		st.set("mechanics", 2);  // the mechanics training is in this plugin (1: half flip, speed flip; 2: fast aerial, wall aerial, flip reset too)
+		st.set("mechanicsOn", mechOn_.load());
 		st.set("panels", true);  // panels of the hub's plugins (ctx.rl): sent only to a plugin that knows them
 		st.set("botChat", true);  // the bots' relay writes "bot-chat" only when it sees this
 		st.set("error", lastError_);

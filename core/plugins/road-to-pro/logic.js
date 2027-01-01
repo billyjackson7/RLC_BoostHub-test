@@ -72,6 +72,24 @@ function noticeChance(level, bar, opts = {}) {
   return Math.min(0.12, (0.006 + fit * 0.006) * (PACE[opts.pace] || 1) * room * (1 + vb.rate));
 }
 
+/**
+ * Does the level fit the club (issue 230)? A club writes to people who are about as good as its own players, so a club at
+ * the top wants more than a small one and every region has its own measure. fit: { me, club } from ranked (clubFit), in
+ * MMR points of the inner scale: near the top one of them is about 1.7 in 2v2. Results in cups and a high 6Mans rank count
+ * for what is missing, a name from the start too while it is believed in. 0: not yet, 1: as good as they are and a bit.
+ * @param {{ me: number, club: number } | null} fit
+ * @param {{ proven?: number, six?: string, hype?: number, hypeForm?: number, pace?: string }} [o]
+ */
+const FIT_FULL = 30;
+const PROVEN = [0, 30, 60, 100, 150, 180]; // the best cup somebody did well in: none, D, C, B, A, S
+const SIX = { A: 10, X: 20, S: 30 };
+function clubFit(fit, o = {}) {
+  if (!fit) return 1;
+  const name = Number(o.hype) > 50 && (Number(o.hypeForm) || 0) > -12 ? (Number(o.hype) - 50) * 3 : 0;
+  const extra = (PROVEN[Math.max(0, Math.min(5, Math.round(Number(o.proven) || 0)))] || 0) + (SIX[/** @type {keyof typeof SIX} */ (o.six)] || 0) + name + (o.pace === "fast" ? 40 : 0);
+  return Math.max(0, Math.min(1, (fit.me - fit.club + extra) / FIT_FULL));
+}
+
 const logistic = (x) => 1 / (1 + Math.exp(-x));
 
 /**
@@ -115,4 +133,4 @@ function seeded(seed) {
   };
 }
 
-module.exports = { levelOfRank, scoutLevel, clubBar, visibilityBonus, VIS_LEVEL, VIS_RATE, noticeChance, trialChance, offerFor, PACE, isDate, addDays, daysBetween, seeded };
+module.exports = { levelOfRank, scoutLevel, clubBar, visibilityBonus, VIS_LEVEL, VIS_RATE, clubFit, noticeChance, trialChance, offerFor, PACE, isDate, addDays, daysBetween, seeded };

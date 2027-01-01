@@ -2,7 +2,7 @@
   "id": "creator-career",
   "name": "Creator-Karriere",
   "title": { "de": "Creator-Karriere", "en": "Creator career" },
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": {
     "de": "Aus deinen Matches werden Clips: poste sie auf BoosTok, YouTube Shorts und Y, mach Montagen, erreiche Wochenziele und Meilensteine und nimm Werbedeals an.",
     "en": "Your matches become clips: post them on BoosTok, YouTube Shorts and Y, make montages, reach weekly goals and milestones and take brand deals."
@@ -18,7 +18,7 @@
   "license": "BoostHub License",
   "core": ">=0.1.0",
   "main": "main.js",
-  "renderer": ["ui.js", "clip.js", "boostok-ui.js"],
+  "renderer": ["ui.js", "film-stage.js", "film-plays.js", "clip.js", "film-sound.js", "boostok-pages.js", "boostok-ui.js"],
   "provides": ["boostok"],
   "dependsOn": { "creator-hub": ">=0.1.0" },
   "defaultEnabled": true,
@@ -27,8 +27,18 @@
       "key": "tiktok",
       "type": "boolean",
       "default": false,
-      "label": { "de": "Echte TikToks in BoosTok", "en": "Real TikToks in BoosTok" },
-      "description": { "de": "Mischt echte TikToks über Rocket League in deinen Feed, mit dem offiziellen Player von TikTok. TikTok sieht dann deine Internet-Adresse und kann Cookies setzen.", "en": "Mixes real TikToks about Rocket League into your feed, with TikTok's official player. TikTok then sees your internet address and may set cookies." }
+      "label": { "de": "Echte TikToks aus dem Internet in BoosTok", "en": "Real TikToks from the internet in BoosTok" },
+      "description": { "de": "Aus: Nur die Videos des Spiels, nichts lädt von TikTok. An: Mischt echte TikToks über Rocket League in deinen Feed, mit dem offiziellen Player von TikTok. TikTok sieht dann deine Internet-Adresse und kann Cookies setzen.", "en": "Off: only the game's own videos, nothing loads from TikTok. On: mixes real TikToks about Rocket League into your feed, with TikTok's official player. TikTok then sees your internet address and may set cookies." }
+    },
+    {
+      "key": "sound",
+      "type": "number",
+      "default": 35,
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "label": { "de": "Lautstärke von BoosTok", "en": "Volume of BoosTok" },
+      "description": { "de": "0 schaltet den Ton aus.", "en": "0 switches the sound off." }
     },
     {
       "key": "deals",

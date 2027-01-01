@@ -15,9 +15,15 @@ void RLCareerCore::configureChat(const Json& config) {
 	for (const auto& team : config["teams"].items()) qc_.teams[i++] = team.asBool(false);
 	auto lang = gameWrapper->GetUILanguage();
 	qc_.words = quickWords(lang.IsNull() ? "" : lower(toUtf8(lang.ToWideString())));
+	// a key's number stays the same as long as the game runs. Looked for once: BakkesMod goes through all of the game's
+	// names for each (5 to 18 ms, measured), and eight of them as every match began were a stutter
+	static int known[8] = {};
 	i = 0;
-	for (auto key : {"One","Two","Three","Four","XboxTypeS_DPad_Up","XboxTypeS_DPad_Left","XboxTypeS_DPad_Down","XboxTypeS_DPad_Right"})
-		qc_.keys[i++] = gameWrapper->GetFNameIndexByString(key);
+	for (auto key : {"One","Two","Three","Four","XboxTypeS_DPad_Up","XboxTypeS_DPad_Left","XboxTypeS_DPad_Down","XboxTypeS_DPad_Right"}) {
+		if (known[i] <= 0) known[i] = gameWrapper->GetFNameIndexByString(key);
+		qc_.keys[i] = known[i];
+		++i;
+	}
 	qc_.file = config["file"].asBool(true);
 	qc_.token = token;
 }

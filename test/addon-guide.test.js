@@ -99,7 +99,7 @@ test("academy of the old add-on: level, everybody inside, the open reports and i
   for (const p of r.prospects) assert.ok(p.rating <= p.potential && p.estLo < p.estHi && p.estHi <= 99 && p.age >= 15 && p.age < M.LEAVE_AGE, JSON.stringify(p));
   assert.equal(r.prospects[0].rating, 56.4);
   assert.deepEqual(r.graduates.map((g) => g.playerId), [1], "only who is still in the club");
-  assert.equal(M.fromAddon(OLD({ tier: 10 }), o).level, 8);
+  assert.equal(M.fromAddon(OLD({ tier: 10 }), o).level, 10);
   assert.equal(M.fromAddon(OLD({ tier: 0 }), o), null);
   for (const bad of [null, {}, { youthAcademy: 3 }, "x"]) assert.equal(M.fromAddon(bad, o), null);
   assert.deepEqual(M.fromAddon({ youthAcademy: { tier: 2, academyProspects: [null, {}, { name: "x" }], reports: "no", youthIds: null } }, o).prospects, []);

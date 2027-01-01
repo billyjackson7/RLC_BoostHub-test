@@ -42,7 +42,7 @@ module.exports = function activate(ctx) {
   }
   async function loadClubs() {
     const want = f.era + f.region;
-    const list = await H().call("clubs", { era: f.era, region: f.region }).catch(() => []);
+    const list = await H().clubsOf(f);
     if (want !== f.era + f.region) return;
     clubs = list;
     draw();
@@ -67,8 +67,8 @@ module.exports = function activate(ctx) {
       row: (x) => ({ art: ctx.icon("globe", 32), title: t(region(x.r)), side: t(L("Wählen", "Select")) }),
       run: (x) => ((f.region = x.r), to("form")),
       detail: () => [
-        ig.panel(L("So läuft es", "How it goes"), ...H().text.ROAD.map((/** @type {any[]} */ [title, text], /** @type {number} */ i) => h("p", { class: "hs-way" }, h("i", null, String(i + 1)), h("b", null, t(title)), h("span", null, t(text))))),
-        clubs.length ? ig.panel(t(L("{n} Vereine schauen dir zu", "{n} clubs are watching you"), { n: clubs.length }), h("div", { class: "hs-watch" }, clubs.slice(0, 12).map(crest))) : null,
+        ig.panel(L("So läuft es", "How it goes"), ...H().text.way(f).map((/** @type {any[]} */ [title, text], /** @type {number} */ i) => h("p", { class: "hs-way" }, h("i", null, String(i + 1)), h("b", null, t(title)), h("span", null, t(text))))),
+        clubs.length ? ig.panel(t(H().text.creator(f) ? L("{n} Vereine", "{n} clubs") : L("{n} Vereine schauen dir zu", "{n} clubs are watching you"), { n: clubs.length }), h("div", { class: "hs-watch" }, clubs.slice(0, 12).map(crest))) : null,
       ],
     });
     return { left: { title: L("Region wählen", "Choose your region"), nodes: ig.scroll("hist/region", ld.list) }, right: { nodes: ld.detail } };
@@ -101,32 +101,35 @@ module.exports = function activate(ctx) {
     const subs = road ? H().subRegions(f) : [];
     const head = (/** @type {string} */ id, /** @type {any} */ title) => ({ id, head: title });
     const v = ig.tools.values("hist/form", [
+      H().people && H().people(info, f).length ? { id: "profile", type: "pick", label: L("Profil", "Profile"), value: f.carry || "", options: H().people(info, f), set: (/** @type {any} */ v) => (H().useProfile(info, f, v), draw()), about: L("Nimmt Name, Angaben und Auto-Presets aus einer anderen Karriere.", "Takes name, details and car presets from another career.") } : null,
       { id: "name", type: "text", max: 24, label: L("Dein Name", "Your name"), value: f.playerName, set: set("playerName"), hold: player ? L("Du", "You") : L("Manager", "Manager") },
       nations.length ? { id: "nation", type: "pick", label: L("Land", "Country"), value: f.playerNation, options: [{ value: "", label: L("Keine Angabe", "Not set") }, ...nations.map((n) => ({ value: n, label: nat(n) }))], set: set("playerNation") } : null,
       player ? { id: "age", type: "num", label: L("Alter", "Age"), min: road ? 13 : 15, max: road ? 25 : 30, step: 1, value: f.playerAge, set: set("playerAge") } : null,
       player && !road ? { id: "rating", type: "num", label: L("Startstärke", "Starting rating"), min: info.rating.min, max: info.rating.max, step: 1, jump: 5, value: f.playerRating, set: set("playerRating"), about: c.strength ? t(L("Dein Club spielt etwa auf {n}.", "Your club plays at about {n}."), { n: c.strength }) : null } : null,
       subs.length ? { id: "sub", type: "pick", label: L("Herkunft", "Where from"), value: road.rtpSubRegion, options: subs.map((/** @type {string} */ x) => ({ value: x, label: x })), set: setRoad("rtpSubRegion") } : null,
       ...(road ? H().text.RANKS.map((/** @type {any[]} */ [k, label, mode, min, max]) => ({ id: k, type: "num", label, min, max, step: 5, jump: 60, value: road[k], fmt: (/** @type {number} */ n) => H().setup().mmrLabel(n, mode).split(" · ")[1], set: setRoad(k), about: L("Dein Rang in Ranked am ersten Tag. Danach zählt nur, was du spielst.", "Your rank in ranked on the first day. After that only what you play counts.") })) : []),
-      road ? { id: "pace", type: "pick", label: L("Tempo", "Pace"), value: road.rtpPacing, options: o.pacing, set: setRoad("rtpPacing") } : null,
+      road && !road.creatorOnly && H().setup().startLabel ? { id: "start", type: "num", label: L("Startstärke", "Starting rating"), min: H().setup().NO_START, max: 92, step: 1, jump: 5, value: road.rtpHype || H().setup().NO_START, fmt: (/** @type {number} */ n) => H().setup().startLabel(H().setup().startOf(n)), set: (/** @type {number} */ n) => ((road.rtpHype = H().setup().startOf(n)), draw()), about: H().setup().startNote(road.rtpHype) } : null,
+      road && !road.creatorOnly ? { id: "pace", type: "pick", label: L("Tempo", "Pace"), value: road.rtpPacing, options: o.pacing, set: setRoad("rtpPacing") } : null,
       head("h2", L("Die Saisons und Matches", "The seasons and matches")),
-      { id: "rosters", type: "pick", label: L("Kader", "Rosters"), value: f.rosters, options: o.rosters, set: set("rosters"), about: H().text.ROSTERS[f.rosters] },
+      f.world ? null : { id: "rosters", type: "pick", label: L("Kader", "Rosters"), value: f.rosters, options: o.rosters, set: set("rosters"), about: H().text.ROSTERS[f.rosters] },
       { id: "len", type: "pick", label: L("Serienlänge", "Series length"), value: f.seriesLength, options: o.seriesLength, set: set("seriesLength"), about: L("«Wie damals»: jede Runde so lang wie in der echten Saison.", "\"As it was\": every round as long as in the real season.") },
       { id: "diff", type: "pick", label: L("Schwierigkeit", "Difficulty"), value: f.difficulty, options: o.difficulty, set: set("difficulty") },
       o.botSystem.length ? { id: "system", type: "pick", label: L("Bot-System", "Bot system"), value: f.botSystem, options: o.botSystem, set: set("botSystem"), about: (o.botSystem.find((/** @type {any} */ x) => x.value === f.botSystem) || {}).about } : null,
       { id: "bots", type: "pick", label: L("Bots", "Bots"), value: f.eraBots, options: o.eraBots, set: set("eraBots"), about: L("«Niveau der Zeit»: in den frühen Saisons spielen die Bots schwächer und werden von Saison zu Saison besser.", "\"Level of the time\": the bots play weaker in the early seasons and get better from season to season.") },
       { id: "min", type: "pick", label: L("Spiellänge", "Match length"), value: f.matchLength, options: o.matchLength, set: set("matchLength") },
     ]);
-    return { ...v, bar: { say: [road ? [h("strong", null, "Road to Pro · " + t(region(f.region)))] : [t(L("Club: ", "Club: ")), h("strong", null, c.name || "")], [t(L("Start: ", "Start: ")), h("strong", null, seasonOf().label)]], cta: { key: "hist/go", icon: "play", title: L("Karriere starten", "Start the career"), busy: making, off: making, run: start } } };
+    return { ...v, bar: { say: [road ? [h("strong", null, t(H().text.wayName(f)) + " · " + t(region(f.region)))] : [t(L("Club: ", "Club: ")), h("strong", null, c.name || "")], [t(L("Start: ", "Start: ")), h("strong", null, seasonOf().label)]], cta: { key: "hist/go", icon: "play", title: L("Karriere starten", "Start the career"), busy: making, off: making, run: start } } };
   };
 
   const page = ig.own("over.history", {
     over: true,
     place: "page",
-    title: () => (f && f.road ? (step === "form" ? L("Dein Spieler", "Your player") : "Road to Pro") : step === "form" ? L("Deine Karriere", "Your career") : L("Verein wählen", "Choose a club")),
-    sub: () => (info ? seasonOf().label : ""),
+    title: () => (f && f.road ? (step === "form" ? L("Dein Spieler", "Your player") : H().text.wayName(f)) : step === "form" ? L("Deine Karriere", "Your career") : L("Verein wählen", "Choose a club")),
+    sub: () => (info ? [seasonOf().label, f.worldName].filter(Boolean).join(" · ") : ""),
     load: async () => {
       if (!info) {
         info = await H().call("seasons");
+        info.profiles = await Promise.resolve(H().call("profiles")).catch(() => []);
         f = H().defaults(info, picked);
         const s = seasonOf();
         if (!s.regions.includes(f.region)) f.region = s.regions[0];
@@ -225,6 +228,7 @@ module.exports = function activate(ctx) {
     const mine = (/** @type {any[]} */ list) => list.filter((m) => m.a === src2.me || m.b === src2.me);
     return {
       title: e.name,
+      wiki: ig.wikiKey(e),
       parts: () => {
         const all = stages();
         const trees = inGroups(ev());

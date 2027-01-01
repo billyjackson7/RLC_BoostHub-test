@@ -109,6 +109,8 @@ module.exports = function activate(ctx) {
       part: (page && page.part) || "",
       level: front.startsWith("home/") ? front.slice(5) : "",
       focus: (!ctx.input.pointer && ctx.focus.current && ctx.focus.current.getAttribute("data-focus-key")) || "",
+      // (the title, a question of ours or the setup stand in front: nothing else may ask now)
+      wait: !!(ig.asking || !front || front === "title" || ig.over),
       busy: !!((shell.overlays && shell.overlays.open) || shell.pickerOpen || ig.state.window || /^(win|match)\//.test(front) || ig.grab),
     };
   }

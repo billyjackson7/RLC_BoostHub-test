@@ -112,6 +112,35 @@ test("goal music: nothing chosen, nothing said; a song goes to our plugin once, 
   assert.ok(fs.existsSync(file), "the player's file is not touched");
 });
 
+test("goal music: songs for goals have a folder of their own; one among the menu's songs is left out there, unless wanted", async () => {
+  const root = tempDir("rlc-goalfolder-");
+  const menu = loadMain(path.join(DIR, "..", "menu-music"), { language: "en" });
+  menu.ctx.filesDir = path.join(root, "data", "rlc-core", "plugins", "menu-music");
+  const titles = async () => (await menu.invoke("list")).tracks.map((x) => x.title);
+  assert.deepEqual(await titles(), []);
+  for (const f of ["one.mp3", "two.mp3", "goal songs/horn.mp3"]) fs.writeFileSync(path.join(root, "music", f), "x");
+  const main = loadMain(DIR, { language: "en" });
+  main.ctx.t = (x) => x.en;
+  main.ctx.filesDir = path.join(root, "data", "rlc-core", "plugins", "goal-music");
+  main.services.set("menu-music", menu.services.get("menu-music"));
+  menu.services.set("goal-music", main.services.get("goal-music"));
+  let v = await main.invoke("view");
+  assert.deepEqual(v.songs.map((x) => [x.title, !!x.own]), [["horn", true], ["one", false], ["two", false]]);
+  assert.deepEqual(await titles(), ["one", "two"]);
+  await main.invoke("choose", { id: v.songs[0].id });
+  assert.equal((await main.invoke("view")).song.among, false);
+  assert.deepEqual(await titles(), ["one", "two"], "nothing is missing in the menu");
+  await main.invoke("choose", { id: "two.mp3" });
+  v = await main.invoke("view");
+  assert.deepEqual([v.song.among, v.inMenu, await titles()], [true, false, ["one"]]);
+  await main.invoke("set", { inMenu: true });
+  assert.deepEqual(await titles(), ["one", "two"]);
+  await main.invoke("set", { inMenu: false });
+  await main.invoke("clear");
+  assert.deepEqual(await titles(), ["one", "two"]);
+  assert.ok(["one.mp3", "two.mp3", "goal songs/horn.mp3"].every((f) => fs.existsSync(path.join(root, "music", f))), "no file is moved or deleted");
+});
+
 test("goal music: broken things are said and change nothing", async () => {
   const { main, sent, file } = start();
   assert.equal((await main.invoke("read")).ok, false);

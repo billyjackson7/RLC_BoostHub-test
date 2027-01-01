@@ -10,9 +10,11 @@
  *   3. copies the game to <root>\game (only when the game version changed) and adds the core's two lines;
  *      a hub another mod changed is built from an untouched backup when there is one,
  *   4. puts the core in <root>\core (a copy, or a link to the repository with --dev),
- *   5. on the first install, brings over the newest saves (from RLC Hub Addon Manager or the normal game),
- *   6. sets up our BakkesMod plugin when BakkesMod is there and Rocket League is closed (else the hub does it later),
- *   7. makes the desktop shortcut and the launchers (start, repair, uninstall: uninstall.js) and, with --relaunch,
+ *   5. on the first install, writes down what there is to ask (core/boot/first-setup.js): the careers and bots of RL
+ *      Career Hub, our BakkesMod plugin, the "RL Career Hub" icon. NOTHING of that happens here: BoostHub's setup asks
+ *      for each one, with what it is and how big. --all does it at once, as the installer always did before.
+ *      An install that is there already keeps what it has, and is brought up to date as before,
+ *   6. makes the desktop shortcut and the launchers (start, repair, uninstall: uninstall.js) and, with --relaunch,
  *      starts the game.
  *
  * The normal RL Career Hub is never changed. Install.bat (installer\run.cmd) starts this with the hub's own
@@ -24,6 +26,7 @@
  *                          %LOCALAPPDATA%\RLC BoostHub when Documents is in OneDrive: lib.pickRoot)
  *   --hub <dir>            folder that contains "RL Career Hub.exe" (default: found by itself)
  *   --import <dir>|none    where to take saves from on the first install (default: newest found)
+ *   --all                  a first install without questions: careers, bots, BakkesMod plugin and icon at once
  *   --reimport             take the saves again (the current ones are backed up first)
  *   --no-shortcuts         do not create shortcuts
  *   --wait-pid <pid>       wait for that process to end first (used by the in-game updater; no other waiting then)
@@ -38,6 +41,8 @@ const asar = require("./asar");
 const { patchArchive, gameVersion, modState } = require("./patch");
 const lib = require("./lib");
 const { message } = require("./messages");
+/** (loaded when it is needed: the uninstall uses this file from a copy that has no core) */
+const first = { /** @returns {typeof import("../core/boot/first-setup")} */ get it() { return require("../core/boot/first-setup"); } };
 
 const fs = asar.fs; // original-fs inside Electron: .asar files are plain files here
 const REPO = path.resolve(__dirname, "..");
@@ -74,6 +79,7 @@ function main() {
   const source = modState(hubArchive) === "clean" ? hubAsar : cleanBackup(hub, hubVersion, cleanCopy);
 
   const dataDir = path.join(root, "data");
+  const ask = firstQuestions(dataDir, args);
   fs.mkdirSync(root, { recursive: true });
   for (const d of ["plugins", "logs"]) fs.mkdirSync(path.join(root, d), { recursive: true });
 
@@ -113,7 +119,10 @@ function main() {
     fs.rmSync(savesDir, { recursive: true, force: true });
     say(T("savesBackup", { dir: backup }));
   }
-  if (!fs.existsSync(savesDir)) {
+  if (ask) {
+    const j = first.it.write(path.join(dataDir, "rlc-core"), ask);
+    say(T("asksLater", { app: APP_NAME, saves: j.saves, bots: j.bots ? j.bots.mb : 0 }));
+  } else if (!fs.existsSync(savesDir) && !first.it.read(path.join(dataDir, "rlc-core"))) {
     const from = args.import === "none" ? null : args.import && args.import !== true ? path.resolve(args.import) : newestDataDir();
     if (from && fs.existsSync(path.join(from, "saves"))) {
       say(T("savesImport", { dir: from }));
@@ -139,14 +148,15 @@ function main() {
   }
 
   // every built-in plugin on for a data folder BoostHub has never run with (a player's own choices are never changed)
-  step("plugins", () => enableAllPlugins(root, dataDir));
+  if (!ask) step("plugins", () => enableAllPlugins(root, dataDir));
 
   // 4. BakkesMod: never a reason to fail
   // install.json first: an install whose last steps did not run is still an installed BoostHub (updates work)
   step("install.json", () => writeInstallInfo(root, hub, hubVersion, mode));
 
+  const coreData = path.join(dataDir, "rlc-core");
   try {
-    setupBakkesMod(root, dataDir);
+    if (!first.it.waits(coreData, "bm")) setupBakkesMod(root, dataDir);
   } catch (e) {
     say(T("bmLater", { why: String((e && /** @type {any} */ (e).message) || e) }));
     logLine(`stack (bakkesmod): ${(e && /** @type {any} */ (e).stack) || e}`);
@@ -175,7 +185,7 @@ function main() {
     say(ok ? T("shortcutOk") : T("shortcutFail", { app: APP_NAME }));
     // the plain game's "RL Career Hub" shortcut on the desktop starts BoostHub (desktop.ps1; BoostHub keeps it so at
     // every start, and its setting in Settings → Setup turns it off again)
-    if (ok && desktopUpkeep(root, hub, "on").some((c) => c.startsWith("boosthub:"))) say(T("desktopHub", { app: APP_NAME }));
+    if (ok && desktopUpkeep(root, hub, ["no", "later", null].includes(first.it.answerOf(coreData, "desktop")) ? "keep" : "on").some((c) => c.startsWith("boosthub:"))) say(T("desktopHub", { app: APP_NAME }));
     // the old name's shortcuts (ours, made by earlier versions): only once the new ones are there
     if (ok) for (const old of OLD_NAMES) for (const f of [path.join(desktopDir(), `${old}.lnk`), path.join(root, `${old}.lnk`)]) removeOldFile(f);
   }
@@ -186,6 +196,7 @@ function main() {
   say("");
   say(T("done", { app: APP_NAME, core: coreVersion, game: hubVersion, root }));
   say(T("howToStart", { app: APP_NAME }));
+  if (ask) say(T("asksNow", { app: APP_NAME }));
 
   if (args.relaunch && !args["no-start"]) {
     say(T("starting", { app: APP_NAME }));
@@ -533,6 +544,34 @@ function newestDataDir() {
     }
   }
   return best;
+}
+
+/**
+ * What the setup will ask on a new install, or null: this one is there already, or the player wants all of it at once
+ * (--all, --import, --reimport). Only looks: nothing is copied.
+ * @param {string} dataDir @param {Record<string, any>} args
+ */
+function firstQuestions(dataDir, args) {
+  if (args.all || args.reimport || (args.import && args.import !== "none")) return null;
+  if (fs.existsSync(path.join(dataDir, "saves")) || fs.existsSync(path.join(dataDir, "rlc-core"))) return null;
+  const from = args.import === "none" ? null : newestDataDir();
+  const saves = from ? listDir(path.join(from, "saves")).filter((n) => /\.json$/i.test(n)).length : 0;
+  /** @type {{ mb: number, files: number } | null} */ let bots = null;
+  let savesMb = 0;
+  if (from) {
+    const sum = (/** @type {{ size: number }[]} */ l) => l.reduce((a, f) => a + f.size, 0) / 1e6;
+    try {
+      savesMb = Math.ceil(sum(listFiles(from, (rel) => lib.skipData(rel) || lib.isBots(rel))));
+      const dir = path.join(from, "rlbot");
+      const l = fs.existsSync(dir) ? listFiles(dir, lib.skipBots) : [];
+      if (l.some((f) => lib.isReady(f.rel))) bots = { mb: Math.round(sum(l)), files: l.length };
+    } catch (e) {
+      logLine(`what there is to take over: ${String((e && /** @type {any} */ (e).message) || e)}`);
+    }
+  }
+  /** @type {Record<string, null>} */ const answers = {};
+  for (const key of first.it.KEYS) if ((key !== "saves" || saves) && (key !== "bots" || bots)) answers[key] = null;
+  return { v: 1, at: new Date().toISOString(), from, saves, savesMb, bots, answers, todo: {}, did: {} };
 }
 
 /** @param {string} dir */

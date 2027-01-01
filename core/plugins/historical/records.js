@@ -17,7 +17,19 @@ const FILE = path.join(__dirname, "data", "rlcs.json.gz");
 let data = null;
 let first = null;
 
-const read = () => (data = data || JSON.parse(zlib.gunzipSync(fs.readFileSync(FILE)).toString("utf8")));
+/** line-ups players told us about (data/community.json): added where the records have nothing, never over them */
+function withCommunity(records) {
+  const more = require("./data/community.json");
+  for (const [id, p] of Object.entries(more.players)) if (!records.players[id]) records.players[id] = { ...p };
+  for (const era of records.eras) {
+    const x = more.eras[era.key];
+    if (!x) continue;
+    era.clubs.push(...x.clubs.filter((c) => !era.clubs.some((y) => y.key === c.key)).map((c) => ({ ...c })));
+    for (const [id, r] of Object.entries(x.ratings)) if (era.ratings[id] == null) era.ratings[id] = r;
+  }
+  return records;
+}
+const read = () => (data = data || withCommunity(JSON.parse(zlib.gunzipSync(fs.readFileSync(FILE)).toString("utf8"))));
 
 /**
  * A country as the game writes it. About 600 players of the records only have the code or the small letters of the

@@ -217,7 +217,7 @@ function windowSetup(opts = {}) {
       overlay() {},
     },
   };
-  for (const f of ["look.js", "stage.js", "decal-fx.js", "decal-kit.js", "studio.js", "decals-ui.js", "gifts-ui.js", "ui.js"]) {
+  for (const f of ["look.js", "stand-in.js", "stage.js", "decal-fx.js", "decal-kit.js", "studio.js", "decals-ui.js", "gifts-ui.js", "ui.js"]) {
     const file = path.join(PLUGIN, f);
     delete require.cache[require.resolve(file)];
     require(file)(ctx);
@@ -460,4 +460,60 @@ test("the garage in Rocket League: every way to build a preset makes it the acti
   const src = fs.readFileSync(path.join(PLUGIN, "..", "ingame", "ui", "p-garage.js"), "utf8");
   // a part, a colour, a new one, a copy (a code and a pro's look are made active by the main part)
   assert.equal(src.split("st.v.data.active = st.edit;").length - 1, 6, "with the Activate button and a decal of your own");
+});
+
+test("a picture that comes late reaches what is open already, wherever it is; until then something of its kind stands there", async () => {
+  const g = /** @type {any} */ (globalThis);
+  const had = g.RLC;
+  g.RLC = {};
+  const pictures = {};
+  const { win, asked, restore } = windowSetup({ pictures });
+  try {
+    const { withPic, bigPic } = g.RLC.carPresets;
+    // like the window with what was just won: in a tree of its own, which no search through the document looks into
+    const reveal = bigPic(DOM.h("i", { class: "ic-pic" }), "body", 11314);
+    const tile = withPic(DOM.h("i", { class: "gr-pic" }), "wheels", 11168, true);
+    const letter = withPic(DOM.h("i", { class: "cp-sw" }, "J"), "wheels", 11168, true);
+    await settle();
+    for (const el of [reveal, tile]) {
+      assert.ok(el.classList.contains("nopic") && el.classList.contains("shape"));
+      assert.match(el.style.backgroundImage, /^url\("data:image\/svg/);
+    }
+    assert.notEqual(reveal.style.backgroundImage, tile.style.backgroundImage, "a car for a body, a wheel for wheels");
+    assert.ok(!letter.classList.contains("shape"), "its letter stays");
+
+    // Rocket League read some other picture: still none for these, and the stand-in stays
+    win.push("bm", { kind: "pictures" });
+    await settle();
+    assert.ok(reveal.classList.contains("shape"));
+
+    // now both are there
+    pictures["body-11314"] = "data:image/png;base64,JEEP";
+    pictures["wheels-11168"] = "data:image/png;base64,RIM";
+    const before = asked.length;
+    win.push("bm", { kind: "pictures" });
+    await settle();
+    for (const [el, name] of [[reveal, "JEEP"], [tile, "RIM"], [letter, "RIM"]]) {
+      assert.ok(el.classList.contains("pic") && !el.classList.contains("nopic") && !el.classList.contains("shape"), name);
+      assert.equal(el.style.backgroundImage, `url("data:image/png;base64,${name}")`);
+    }
+    assert.ok(asked.slice(before).some(([a, p]) => a === "pictures" && p.big && p.list === "body"), "the big one is asked for sharp again");
+    const quiet = asked.length;
+    win.push("bm", { kind: "pictures" });
+    await settle();
+    assert.equal(asked.length, quiet, "what has its picture asks no more");
+  } finally {
+    restore();
+    if (had === undefined) delete g.RLC;
+    else g.RLC = had;
+  }
+});
+
+test("every kind of item has a stand-in of its own", () => {
+  const { standIn, SHAPES } = require(path.join(PLUGIN, "stand-in.js"));
+  const lists = [...new Set(model.slotsFrom(null).map((s) => s.list))];
+  assert.deepEqual(lists.filter((l) => !SHAPES[l]), []);
+  assert.equal(new Set(lists.map(standIn)).size, lists.length);
+  assert.equal(standIn("accent"), standIn("finish"));
+  for (const l of lists) assert.doesNotMatch(standIn(l), /["() ]/, "safe inside url()");
 });

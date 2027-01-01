@@ -42,7 +42,7 @@
 .rlc-sf-say { padding: 22px 26px 26px; } .rlc-sf-say > * { display: block; } .rlc-sf-say b { font-size: 32px; font-weight: 800; line-height: 1.1; }
 .rlc-sf-say em { margin: 6px 0 10px; font-style: normal; font-size: 17px; font-weight: 700; color: #f2cf83; } .rlc-sf-say span { font-size: 15.5px; line-height: 1.5; color: #b9bcc3; }
 
-.rlc-sf-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.rlc-sf-paths { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
 .rlc-sf-path { padding: 16px 20px; } .rlc-sf-path b { display: block; font-size: 20px; font-weight: 800; } .rlc-sf-path span { display: block; margin-top: 3px; font-size: 14.5px; color: #b9bcc3; }
 .rlc-sf-body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 22px; align-items: stretch; }
 .rlc-sf-years { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; }
@@ -52,6 +52,7 @@
 .rlc-sf-about { display: flex; flex-direction: column; min-height: 372px; padding: 24px 26px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .09); background: rgba(255, 255, 255, .035); }
 .rlc-sf-about h2 { margin: 0; font-size: 25px; font-weight: 800; } .rlc-sf-about p { margin: 12px 0 0; font-size: 15.5px; line-height: 1.5; color: #d6d8dc; }
 .rlc-sf-halves { display: flex; gap: 8px; margin-top: 14px; } .rlc-sf .rlc-sf-half { flex: 1; padding: 9px 12px; border-radius: 10px; text-align: center; font-size: 14.5px; font-weight: 700; }
+.rlc-sf-world { display: flex; align-items: center; gap: 14px; margin-top: 14px; font-size: 14.5px; color: #a3a6ad; } .rlc-sf-world .pre-select { flex: 1; min-width: 0; margin: 0; height: 42px; padding: 0 12px; font-size: 15px; font-weight: 700; color: #fff; border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; background-color: #1b1e25; }
 .rlc-sf-about dl { margin: 16px 0 0; } .rlc-sf-about dl div { display: flex; justify-content: space-between; gap: 18px; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, .08); font-size: 14.5px; }
 .rlc-sf-about dt { flex: none; color: #a3a6ad; } .rlc-sf-about dd { margin: 0; text-align: right; font-weight: 700; } .rlc-sf-about p.rlc-sf-end { margin-top: auto; padding-top: 14px; font-size: 14px; color: #f2cf83; }
 .rlc-sf-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; } .rlc-sf-go { padding: 14px 28px !important; font-size: 16px !important; }
@@ -90,3 +91,6 @@ html[data-rlc-road-to-pro="1"] .rlc-rtp-start .pre-rating-row { display: none !i
 .rlc-rtp-mmr-row { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .rlc-rtp-mmr-row input[type="range"] { width: 100%; accent-color: #efbd59; }
 .rlc-rtp-mmr-out { font-size: 13px; color: #f2cf83; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* a profile of another career, over the whole form */
+.pre-form > .rlc-profile { grid-column: 1 / -1; margin-bottom: 4px; }

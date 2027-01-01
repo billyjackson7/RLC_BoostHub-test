@@ -89,7 +89,8 @@ function padState(e) {
   if (e.own === true) return { own: true };
   if (typeof e.b !== "number") return null;
   const buttons = PAD_BITS.map((bit, i) => (i === 6 ? e.lt : i === 7 ? e.rt : e.b & bit ? 1 : 0));
-  return { buttons, axes: Array.isArray(e.a) ? e.a : [0, 0, 0, 0] };
+  const s = { buttons, axes: Array.isArray(e.a) ? e.a : [0, 0, 0, 0] };
+  return e.game === true ? { game: true, ...s } : s;
 }
 
 /**
@@ -97,26 +98,79 @@ function padState(e) {
  * the plugin (XInput). Every other one (PlayStation, Switch) the page reads itself, but only while the plugin says that
  * the menu is in front ("own"); else it is there with nothing pressed. What is held down when the menu comes to the
  * front does not count until everything is let go.
+ * One that the page does not know either, or that the browser keeps to itself, still works in Rocket League: the plugin
+ * hands on what the game hears ("game"), and when no controller of the page shows that press, it is taken from there.
+ *
+ * Is the menu in front? That is the plugin's word, not the page's: a video of another site took the page's focus with it,
+ * and the controller stayed dead for good (issue 224). lost() says when the focus is gone, and the hub brings it back.
  */
 const PAGE = `(() => {
   if (window.__rlcIngame) return;
   const pad = { id: "Xbox controller (Rocket League)", index: 0, connected: true, mapping: "standard", timestamp: 0, axes: [0,0,0,0], buttons: [] };
   let on = false, own = false, wait = false;
+  let game = null, heard = false, pressAt = -1e9, sawAt = -1e9;
   const real = navigator.getGamepads.bind(navigator);
   const quiet = (p) => ({ id: p.id, index: p.index, connected: true, mapping: p.mapping, timestamp: p.timestamp, axes: p.axes.map(() => 0), buttons: p.buttons.map(() => ({ value: 0, pressed: false, touched: false })) });
+  const put = (s) => { pad.axes = s.axes; pad.buttons = s.buttons.map((v) => ({ value: v, pressed: v > 0.35, touched: v > 0 })); pad.timestamp = performance.now(); };
+  const tell = (there) => { const ev = new Event(there ? "gamepadconnected" : "gamepaddisconnected"); ev.gamepad = pad; window.dispatchEvent(ev); };
+  const some = (s) => !!s && (s.buttons.some(Boolean) || s.axes.some(Boolean));
+  const NONE = { buttons: Array(16).fill(0), axes: [0,0,0,0] };
   navigator.getGamepads = () => {
     if (on) return [pad, null, null, null];
     const list = [...real()].filter((p) => p && p.mapping === "standard");
-    if (own && wait) wait = list.some((p) => p.buttons.some((b) => b.pressed));
+    const down = list.some((p) => p.buttons.some((b) => b.pressed));
+    if (down) sawAt = performance.now();
+    if (down && own && heard) { heard = false; wait = some(game) || sawAt - pressAt < 300; }
+    if (own && heard) return [pad, null, null, null];
+    if (own && wait) wait = down;
     return own && !wait ? list : list.map(quiet);
   };
-  window.__rlcIngame = { pad(s) {
-    const was = on, mine = !!(s && s.own);
-    if (mine && !own) wait = true;
-    own = mine; on = !!s && !mine;
-    if (on) { pad.axes = s.axes; pad.buttons = s.buttons.map((v) => ({ value: v, pressed: v > 0.35, touched: v > 0 })); pad.timestamp = performance.now(); }
-    if (on !== was) { const ev = new Event(on ? "gamepadconnected" : "gamepaddisconnected"); ev.gamepad = pad; window.dispatchEvent(ev); }
-  } };
+  const hears = (s) => {
+    const fresh = s.buttons.some((v, i) => v && !(game && game.buttons[i])) || s.axes.some((v, i) => v && v !== (game ? game.axes[i] : 0));
+    game = s;
+    if (!fresh || !own) return void (heard && put(s));
+    const at = (pressAt = performance.now());
+    if (heard) return put(s);
+    setTimeout(() => {
+      if (heard || !own) return;
+      navigator.getGamepads();
+      if (sawAt >= at - 200) return;
+      heard = true;
+      put(s);
+      tell(true);
+      setTimeout(() => heard && put(game || NONE), 70);
+    }, 120);
+  };
+  const focused = document.hasFocus ? document.hasFocus.bind(document) : () => true;
+  const front = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a || null; };
+  let say = null;
+  const look = () => {
+    if (!say) return;
+    const a = front(), frame = !!a && a.tagName === "IFRAME";
+    if (!frame && focused()) return;
+    if (frame) a.blur();
+    const f = say;
+    say = null;
+    f(frame ? "a video had it" : "gone");
+  };
+  if (document.hasFocus) {
+    document.hasFocus = () => true;
+    setInterval(look, 300);
+    window.addEventListener("blur", () => setTimeout(look, 0));
+  }
+  window.__rlcIngame = {
+    pad(s) {
+      if (s && s.game) return hears(s);
+      const was = on, mine = !!(s && s.own);
+      if (mine && !own) wait = true;
+      own = mine; on = !!s && !mine;
+      if (!own) { game = null; put(NONE); }
+      if (on) { heard = false; put(s); }
+      if (on !== was) tell(on);
+    },
+    lost: () => new Promise((ok) => { say = ok; look(); }),
+    who: () => { const a = front(); return { pads: [...real()].filter(Boolean).map((p) => p.id.slice(0, 60) + (p.mapping === "standard" ? "" : " (unknown buttons)")), heard, focus: focused(), at: a ? a.tagName.toLowerCase() : "" }; },
+  };
   document.documentElement.classList.add("rlc-ingame");
 })()`;
 
@@ -130,6 +184,9 @@ const PAGE = `(() => {
 function wanted(dataDir, bakkes = path.join(process.env.APPDATA || "", "bakkesmod", "bakkesmod")) {
   if (process.env.BOOSTHUB_INGAME === "1") return true;
   if (process.env.BOOSTHUB_INGAME === "0") return false;
+  // a new install: only once the player said yes to our part in BakkesMod; until then the setup stands in its own window
+  const bm = require("./first-setup").answerOf(dataDir, "bm");
+  if (bm !== undefined && bm !== "yes") return false;
   let broken = false;
   const read = (/** @type {string} */ f) => {
     try {
@@ -161,8 +218,8 @@ function pageSize(w, h) {
 function panelPage(lang, kind) {
   const de = lang === "de";
   const T = de
-    ? { h: "Rocket League fehlt noch", s: "Rocket League antwortet nicht. Vielleicht läuft es ohne BakkesMod, oder BakkesMod wartet nach einem Update von Rocket League noch auf seine neue Version. Dieses Fenster geht von selbst zu, sobald das Menü im Spiel da ist.", a: "Rocket League öffnen", b: "Menü im eigenen Fenster", c: "Dieses Fenster zu schliessen beendet den Hub." }
-    : { h: "Rocket League is still missing", s: "Rocket League does not answer. It may run without BakkesMod, or BakkesMod is waiting for its new version after a Rocket League update. This window closes by itself as soon as the menu is there in the game.", a: "Open Rocket League", b: "Menu in its own window", c: "Closing this window quits the hub." };
+    ? { h: "Rocket League fehlt noch", s: "Rocket League antwortet nicht. Vielleicht läuft es ohne BakkesMod, oder BakkesMod wartet nach einem Update von Rocket League noch auf seine neue Version. Läuft Rocket League schon, startet der Knopf es zusammen mit BakkesMod neu. Dieses Fenster geht von selbst zu, sobald das Menü im Spiel da ist.", a: "Rocket League öffnen", b: "Menü im eigenen Fenster", c: "Dieses Fenster zu schliessen beendet den Hub." }
+    : { h: "Rocket League is still missing", s: "Rocket League does not answer. It may run without BakkesMod, or BakkesMod is waiting for its new version after a Rocket League update. If Rocket League is open already, the button starts it anew together with BakkesMod. This window closes by itself as soon as the menu is there in the game.", a: "Open Rocket League", b: "Menu in its own window", c: "Closing this window quits the hub." };
   // it runs, but with the plugin of an older BoostHub, or without BakkesMod: this menu cannot be seen in it
   if (kind === "restart")
     Object.assign(
@@ -263,7 +320,7 @@ class Ingame {
     this.log.info("the hub is drawn inside Rocket League");
   }
 
-  /** @param {"show"|"open"|"window"|"restart"|"again"|"skip"} what */
+  /** @param {"show"|"open"|"retry"|"window"|"restart"|"again"|"skip"} what */
   call(what) {
     const f = this.on[what];
     if (f) f();
@@ -280,11 +337,11 @@ class Ingame {
   /** @param {string} [kind] */
   openPanel(kind) {
     const { BrowserWindow, app } = this.electron;
-    const p = new BrowserWindow({ width: 420, height: kind === "restart" ? 410 : 350, useContentSize: true, resizable: false, maximizable: false, fullscreenable: false, autoHideMenuBar: true, backgroundColor: "#101722", title: "BoostHub", webPreferences: { javascript: false, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    const p = new BrowserWindow({ width: 420, height: kind === "restart" ? 410 : 395, useContentSize: true, resizable: false, maximizable: false, fullscreenable: false, autoHideMenuBar: true, backgroundColor: "#101722", title: "BoostHub", webPreferences: { javascript: false, contextIsolation: true, nodeIntegration: false, sandbox: true } });
     this.panel = p;
     p.webContents.on("will-navigate", (/** @type {any} */ e, /** @type {string} */ url) => {
       e.preventDefault();
-      if (url === "boosthub:open") this.call("open");
+      if (url === "boosthub:open") this.call(this.on.retry ? "retry" : "open");
       if (url === "boosthub:restart") this.call("restart");
       if (url === "boosthub:window") this.call("window");
     });
@@ -458,6 +515,7 @@ class Ingame {
         this.log.warn("ingame: focus:", /** @type {Error} */ (e).message);
       }
       wc.focus();
+      void this.keepFocus(wc);
     });
     this.guard(wc);
     wc.on("paint", (/** @type {any} */ e, /** @type {any} */ dirty, /** @type {any} */ image) => {
@@ -467,6 +525,48 @@ class Ingame {
       this.last = image;
       this.push(dirty);
     });
+  }
+
+  /**
+   * The page keeps the focus. A frame of another site (TikTok's player in BoosTok) takes it along when it comes, goes or is
+   * pressed: then no key arrived any more, nothing could be typed, and it stayed so after the browser was closed (issue
+   * 224). To say again that the page has it changes nothing, it has to be taken away first. @param {any} wc
+   */
+  async keepFocus(wc) {
+    const turn = (this.focusTurn = (this.focusTurn || 0) + 1);
+    for (let n = 1; ; n++) {
+      // (a page that is loaded anew never answers, or with an error; its own turn has begun then)
+      const why = await wc.executeJavaScript("window.__rlcIngame ? window.__rlcIngame.lost() : null").catch(() => null);
+      if (why == null || turn !== this.focusTurn || wc.isDestroyed()) return;
+      try {
+        if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
+        // (while a frame loads the browser can leave such an order without an answer: it comes again a moment later)
+        const orders = [false, true].map((enabled) => wc.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled }));
+        await Promise.race([Promise.all(orders), new Promise((_, no) => setTimeout(no, 1500, new Error("no answer")))]);
+        wc.focus();
+        if (n <= 10) this.log.info(`ingame: the page lost the keyboard (${why}) and has it again`);
+      } catch (e) {
+        if (n <= 10) this.log.warn("ingame: focus:", /** @type {Error} */ (e).message);
+      }
+      await new Promise((ok) => setTimeout(ok, n < 20 ? 100 : 1000));
+    }
+  }
+
+  /**
+   * What stands in core.log when somebody writes that a controller or the keyboard does nothing: which controllers there
+   * are, who reads them, whether the page has the focus, whether what was typed came. Said again only when it changed.
+   * @param {any} e the plugin's word: { xinput: bits of the four places, place, mode, other, keys, chars, made }
+   */
+  async devices(e) {
+    const p = (await this.win.webContents.executeJavaScript("window.__rlcIngame && window.__rlcIngame.who()").catch(() => null)) || {};
+    const places = [0, 1, 2, 3].filter((i) => e.xinput & (1 << i)).map((i) => i + 1);
+    const pads = p.pads || [];
+    const who = e.mode === 0 ? "nobody, the game is not in front" : e.mode === 1 ? `the plugin, place ${e.place + 1}` : p.heard ? "the game's own buttons" : pads.length ? "the page" : "nobody yet";
+    const typed = !e.keys ? "no key yet" : e.chars ? "keys and characters arrive" : e.made ? "keys arrive, NO characters, the plugin makes them" : e.keys > 20 ? "keys arrive, but NO characters" : "keys arrive";
+    const line = `ingame: controllers: Xbox ${places.join("+") || "none"}, others ${pads.join("; ") || "none"}; read by ${who}${e.other ? " (the Xbox one only lies there)" : ""}; keyboard: ${typed}, the page ${p.focus === false ? "has NO focus" : "has the focus"}`;
+    if (line === this.devicesSaid || (this.devicesN = (this.devicesN || 0) + 1) > 40) return;
+    this.devicesSaid = line;
+    this.log.info(line);
   }
 
   /**
@@ -700,7 +800,10 @@ class Ingame {
       const keyCode = keyName(e.k);
       const modifiers = [e.shift && "shift", e.ctrl && "control", this.altHeld(e) && "alt"].filter(Boolean);
       if (keyCode) wc.sendInputEvent({ type: e.down ? "keyDown" : "keyUp", keyCode, modifiers });
+      // the browser presses a button, and breaks a line, with the character that comes along with Enter
+      if (e.down && e.k === 13) wc.sendInputEvent({ type: "char", keyCode: "Enter", modifiers });
     } else if (e.t === "char") wc.sendInputEvent({ type: "char", keyCode: String.fromCodePoint(e.c) });
+    else if (e.t === "devices") void this.devices(e);
     else if (e.t === "free") this.on.free && this.on.free(); // the player came back from free play (the search goes on)
     else if (e.t === "pad") {
       if (e.b == null && !e.own) this.altAt = 0; // the game is not in front any more (Alt+Tab)

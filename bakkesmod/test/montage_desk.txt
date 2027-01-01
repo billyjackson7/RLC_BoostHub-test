@@ -1,0 +1,258 @@
+# The montage editor beside the game, pressed by a hand that never gets tired: every button, field, key and drag, and what
+# the project has to be afterwards. Steps: tools/montage_desk.cpp. The home is made by scripts/montage-desk.js.
+# ---- nothing there yet
+wait 0.2
+there shelf.1
+expect ui.scenes 0
+click top.film
+expect ui.bad true
+click view.which.1
+expect ui.onFilm false
+# ---- a replay: pressed, searched, renamed (Enter keeps, Escape does not), jumped through
+click replay.0
+rest
+expect ui.paused false
+moved ui.file
+click shelf.find
+type zzz
+gone replay.0
+key back
+key back
+key back
+there replay.0
+key escape
+go replay.0
+click replay.0.pen
+there replay.name
+type Neuer #best
+key enter
+expect ui.renaming 
+exists names.json
+click replay.0.pen
+type nichts
+key escape
+expect ui.renaming 
+expect ui.closed false
+right replay.0
+click replay.menu.rename
+key escape
+click view.play
+expect ui.paused true
+key space
+expect ui.paused false
+key space
+keep ui.now
+key right
+moved ui.now
+keep ui.now
+key shift+left
+moved ui.now
+click view.strip@0.5,0.5
+expect ui.now 166
+click view.start
+expect ui.now 0
+click view.forward
+expect ui.now 0.3
+click view.back
+expect ui.now 0
+# ---- what the next scene will look like, then the scene: marked with the keys and with the buttons
+click shelf.0
+click style.room
+expect draft.look.world 3
+click view.strip@0.3,0.5
+key i
+moved ui.in
+click view.strip@0.31,0.5
+key o
+moved ui.out
+click view.in
+click view.out
+click view.strip@0.3,0.5
+click view.in
+click view.strip@0.31,0.5
+click view.out
+click view.add
+expect ui.scenes 1
+expect ui.onFilm true
+expect ui.in -1
+expect scenes.0.look.world 3
+expect scenes.0.cam.mode 1
+exists Projects/Montage.json
+# (the very first scene can be taken back: there was nothing before it)
+click top.undo
+expect ui.scenes 0
+expect ui.onFilm false
+click top.redo
+expect ui.scenes 1
+click view.which.1
+expect ui.onFilm true
+# the same with Enter, without a mark: two seconds back, four long
+click view.which.0
+expect ui.onFilm false
+click view.strip@0.5,0.5
+key enter
+expect ui.scenes 2
+expect scenes.1.from 164
+expect scenes.1.to 168
+# ---- undo and redo: button and keys
+click top.undo
+expect ui.scenes 1
+click top.redo
+expect ui.scenes 2
+key ctrl+z
+expect ui.scenes 1
+key ctrl+y
+expect ui.scenes 2
+key ctrl+z
+key ctrl+shift+z
+expect ui.scenes 2
+# ---- the scene: split, duplicated, deleted, by button, key and menu
+key home
+expect ui.t 0
+key end
+key home
+at 1
+click time.split
+expect ui.scenes 3
+at 2
+key s
+expect ui.scenes 4
+click time.copy
+expect ui.scenes 5
+key ctrl+d
+expect ui.scenes 6
+click time.delete
+expect ui.scenes 5
+key delete
+expect ui.scenes 4
+right scene.1
+click menu.copy
+expect ui.scenes 5
+right scene.1
+click menu.delete
+expect ui.scenes 4
+right scene.1@0.5,0.4
+click menu.split
+expect ui.scenes 5
+key ctrl+z
+expect ui.scenes 4
+key up
+key down
+# ---- looks
+click scene.0
+expect ui.scene 0
+click style.inferno
+expect scenes.0.look.world 7
+expect scenes.0.trans 6
+click time.look.copy
+click scene.1
+click time.look.paste
+expect scenes.1.look.world 7
+click style.white
+expect scenes.1.look.world 1
+click time.look.all
+expect scenes.3.look.world 1
+key ctrl+z
+expect scenes.3.look.world 3
+click scene.0
+right scene.0
+click menu.look.copy
+right scene.2
+click menu.look.paste
+expect scenes.2.look.world 7
+key ctrl+shift+c
+click scene.3
+key ctrl+shift+v
+expect scenes.3.look.world 7
+right scene.3
+click menu.look.all
+expect scenes.1.look.world 7
+# dragged: a style onto a scene, onto the picture
+drag style.space scene.2
+expect scenes.2.look.world 4
+expect ui.scene 2
+drag style.worm view.picture
+expect scenes.2.look.world 5
+# ---- the mouse on the film: time, both edges, another place, zoom
+click time.fit
+moved ui.zoom
+drag time.ruler@0.1,0.7 time.ruler@0.3,0.7
+moved ui.t
+keep scenes.0.to
+drag scene.0@0.995,0.5 scene.0@0.7,0.5
+moved scenes.0.to
+keep scenes.1.from
+drag scene.1@0.008,0.3 scene.1@0.3,0.3
+moved scenes.1.from
+keep scenes.0.from
+drag scene.0@0.5,0.5 scene.3@0.9,0.5
+moved scenes.0.from
+key ctrl+z
+same scenes.0.from
+# Escape in the middle of a drag: as if nothing had been
+keep scenes.0.to
+go scene.0@0.995,0.5
+hold 1
+go scene.0@0.4,0.5
+key escape
+hold 0
+same scenes.0.to
+expect ui.closed false
+click time.in
+moved ui.zoom
+click time.out
+key plus
+key minus
+click time.zoom@0.3,0.5
+click time.snap
+click time.snap
+go scene.0
+keep ui.zoom
+ctrl 1
+wheel 1
+ctrl 0
+moved ui.zoom
+wheel -1
+wheel 1
+# ---- a transition: dragged onto a cut, pressed, its length
+click shelf.5
+drag change.3 scene.2
+expect scenes.2.trans 3
+click change.2
+expect scenes.2.trans 2
+click change.at.2
+expect ui.right 6
+keep scenes.2.transLen
+click num.transLen@0.6,0.5
+moved scenes.2.transLen
+click speed.quick.1
+expect scenes.2.speed0 0.5
+expect scenes.2.speed1 0.5
+click num.speed0@0.8,0.5
+moved scenes.2.speed0
+click num.speed1@0.2,0.5
+right num.speed1
+click pick.stadium
+click pick.stadium.9
+expect scenes.2.map TrainStation_Dawn_P
+rest
+expect ui.map TrainStation_Dawn_P
+double fig.part.from
+key ctrl+a
+type 50.25
+key enter
+expect scenes.2.from 50.25
+click pick.change
+click pick.change.0
+expect scenes.2.trans 0
+# ---- two scenes of the same seconds, each with a look of its own: none shows the other's picture
+click shelf.0
+click scene.0@0.5,0.5
+wait 0.4
+click time.copy
+wait 0.4
+click style.room
+wait 0.6
+click scene.0@0.5,0.5
+wait 0.6
+expect ui.borrowed 0

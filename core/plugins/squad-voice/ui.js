@@ -93,6 +93,9 @@ module.exports = function activate(ctx) {
         m: mate.morale,
         tr: Math.round(v.trust),
       });
+      // what he thinks of you counts too: said where it makes a difference, so his answer is no surprise
+      const like = Math.round(v.liking || 0);
+      if (Math.abs(like) >= 2) line += " " + t(like > 0 ? L("(+{n}: ihr versteht euch)", "(+{n}: you two get on)") : L("(−{n}: es knirscht zwischen euch)", "(−{n}: there is friction between you)"), { n: Math.abs(like) });
     } else if (p.teamId !== v.teamId && !p.isUser && !p.retired && p.rlcCoop == null) {
       btn("sign", L("Der Org vorschlagen", "Suggest him to the org"));
       line = t(L("Die Org entscheidet nach Budget, Rating und wie gut ihr euch versteht.", "The org decides by budget, rating and how well you get on."));

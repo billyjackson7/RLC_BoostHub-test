@@ -5,7 +5,7 @@
     "de": "BoostHub-Aufkleber",
     "en": "BoostHub decals"
   },
-  "version": "0.3.0",
+  "version": "0.4.1",
   "description": {
     "de": "Aufkleber von BoostHub für dein Auto. Sechs sind für alle frei, acht verdienst du dir: drei Themen mit eigenen Aufgaben, unter Garage, Belohnungen.",
     "en": "Decals by BoostHub for your car. Six are free for everybody, eight are earned: three themes with tasks of their own, under Garage, Rewards."
@@ -46,7 +46,19 @@
     "ui.js"
   ],
   "dependsOn": {
-    "car-presets": ">=0.5.11"
+    "car-presets": ">=0.5.16"
   },
-  "defaultEnabled": true
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "shelf",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Neue Decals aus dem Internet", "en": "New decals from the internet" },
+      "description": {
+        "de": "Unter Garage, Neue Decals. BoostHub holt die Liste von GitHub, wenn du die Seite öffnest, und ein Decal erst, wenn du es nimmst. Über dich wird nichts gesendet.",
+        "en": "Under Garage, New decals. BoostHub gets the list from GitHub when you open the page, and a decal only when you take it. Nothing about you is sent."
+      }
+    }
+  ]
 }

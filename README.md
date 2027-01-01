@@ -42,7 +42,7 @@ needs it. Without BakkesMod the same menu opens in a window of its own.
    your desktop: with BakkesMod it opens Rocket League and shows up in it. `F10` (or `Start` on a controller) opens the
    settings; Settings → Rocket League & bots → **Menu** goes back to the window.
 
-Your saves come along, and the normal RL Career Hub stays untouched. Installed beta 1? Install the new version over
+The setup asks whether your saves shall come along, and the normal RL Career Hub stays untouched. Installed beta 1? Install the new version over
 it the same way. From v0.2.0-beta.2 on, BoostHub updates itself.
 
 <details>
@@ -51,9 +51,10 @@ it the same way. From v0.2.0-beta.2 on, BoostHub updates itself.
 <br>
 
 The installer finds RL Career Hub by itself (also in other folders and on other drives), waits if RL Career Hub
-is still open until you close it, copies the game, takes over your newest saves, turns every built-in plugin on,
-sets up the BakkesMod plugin when BakkesMod is installed and Rocket League is closed (otherwise BoostHub does that
-by itself later), creates the desktop shortcut **RLC BoostHub** and starts the game. The window closes by itself
+is still open until you close it, copies the game, creates the desktop shortcut **RLC BoostHub** and starts it.
+**Nothing else is put on your PC without asking:** on the first start the setup asks for every part on its own (your
+careers from RL Career Hub, the bots, the BakkesMod plugin, the event posters, the casters' voices, the desktop icon,
+updates), with its size, where it goes and what is missing without it. The window closes by itself
 after a short countdown; it stays open only when something went wrong, with a message that says what to do.
 Messages are in German on a German Windows, in English otherwise. The unpacked download folder is not needed
 afterwards.
@@ -67,14 +68,14 @@ afterwards.
   otherwise the installer asks you to reinstall RL Career Hub.
 - No Node.js or anything else is needed: the installer uses the runtime that comes with RL Career Hub.
 - Options for `Install.bat`: `--no-start` (do not start the game), `--no-shortcuts`, `--root <folder>`,
-  `--import <folder>|none`, `--reimport`, `--dev` (developers: link the core to this repository).
+  `--import <folder>|none`, `--reimport`, `--all` (a first install without questions, everything at once), `--dev` (developers: link the core to this repository).
 
 | Folder (in `Documents\RL Career Core`, see below) | What is in it |
 | --- | --- |
 | `game\` | a copy of RL Career Hub with two added lines that start BoostHub |
 | `core\` | BoostHub itself |
 | `plugins\` | **your plugins**: one folder per plugin |
-| `data\` | saves and settings of this copy (taken over once from your newest saves) |
+| `data\` | saves and settings of this copy |
 | `logs\core.log` | what BoostHub did, for bug reports |
 
 The folder keeps its earlier name `RL Career Core`, so existing installs and saves carry on unchanged. When your
@@ -85,7 +86,7 @@ Things the installer and BoostHub take care of, so a click on the desktop opens 
 - **"Run as administrator" on RL Career Hub** (its Compatibility tab) made `Install.bat` open the plain game
   instead of installing. `Install.bat` now takes that tick off for your user and says so; when it is set for all
   users, it explains how to untick it.
-- **The "RL Career Hub" desktop icon starts BoostHub.** BoostHub's shortcut has its own icon, and the plain game's
+- **The "RL Career Hub" desktop icon starts BoostHub**, if you say yes to it in the setup. BoostHub's shortcut has its own icon, and the plain game's
   desktop icon starts BoostHub too (BoostHub checks it at every start, as an RL Career Hub update may put it back).
   The plain RL Career Hub stays in the Start menu. To turn this off: Settings → Setup.
 - **BoostHub could not start?** You get a message box saying so, with what to do, instead of the plain game as if

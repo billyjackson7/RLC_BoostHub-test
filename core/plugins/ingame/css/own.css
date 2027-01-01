@@ -4,7 +4,7 @@
 .ig-screen[data-screen="tab/ranked.play"] .g-right { width: min(672px, calc((100vw - 170px) / 2)); }
 .ig-screen:has(.ig-top) { --x: 0; } .g-full { position: absolute; left: 73px; right: 73px; top: 289px; bottom: 62px; } .g-parts .g-full { top: 302px; } .g-full.g-over { bottom: 178px; }
 .ig-seg em { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: #f0634f; color: #fff; font: 600 14px/1.3 Bahnschrift, sans-serif; }
-.g-left .g-scroll, .g-right .g-scroll { max-height: 674px; } .g-over .g-scroll { max-height: 556px !important; } .g-full .g-scroll { height: 100%; max-height: none; } .g-scroll::-webkit-scrollbar { width: 8px; } .g-scroll::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(150, 180, 210, .35); } .g-scroll > * + * { margin-top: 14px; }
+.g-left .g-scroll, .g-right .g-scroll { max-height: 674px; } .g-over:not(.g-room) .g-scroll { max-height: 556px !important; } .g-full .g-scroll { height: 100%; max-height: none; } .g-scroll::-webkit-scrollbar { width: 8px; } .g-scroll::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(150, 180, 210, .35); } .g-scroll > * + * { margin-top: 14px; }
 .g-panel + .g-panel { margin-top: 16px; } .g-panel > .g-k { margin-bottom: 12px; } .g-detail { display: grid; gap: 14px; }
 
 .g-rows { gap: 8px; } .g-win { display: block; contain: layout style; } .g-win > .g-row { height: 72px; } .g-win > .g-row:not(.on, :hover, .rlc-gp-focus) { contain: layout paint style; }
@@ -21,15 +21,13 @@
 .g-th { height: 34px; font-size: 16px; text-transform: uppercase; color: var(--dim); } .g-tr { height: 50px; border-radius: 7px; border: 1.5px solid transparent !important; } .g-tr:nth-child(even) { background: rgba(130, 160, 192, .09) !important; } .g-tr.me { background: linear-gradient(90deg, rgba(255, 112, 84, .3), rgba(255, 112, 84, .08)) !important; font-weight: 550; } button.g-tr:is(:hover, .rlc-gp-focus) { border-color: var(--coral) !important; background: rgba(255, 112, 84, .18) !important; }
 
 .g-kv > div { display: flex; justify-content: space-between; gap: 20px; padding: 9px 0; font-size: 19.5px; border-top: 1.5px solid rgba(146, 178, 208, .14); } .g-kv > div:first-child { border-top: 0; } .g-kv span { color: var(--dim); } .g-kv b { font-weight: 550; text-align: right; } .g-kv .good b { color: var(--green); } .g-kv .bad b { color: #ff8b8b; }
-.g-box { margin-top: 14px; padding: 14px 17px; border-radius: 8px; background: var(--glass-2); border: 1.5px solid var(--edge-2); font-size: 18.5px; } .g-line { font-size: 19px; line-height: 1.45; color: #d3dce7; } .g-line.dim { color: var(--dim); font-size: 17.5px; } .g-line + .g-line { margin-top: 8px !important; }
+.g-box { margin-top: 14px; padding: 14px 17px; border-radius: 8px; background: var(--glass-2); border: 1.5px solid var(--edge-2); font-size: 18.5px; } .g-line { font-size: 19px; line-height: 1.45; color: #d3dce7; } .g-line.dim { color: var(--dim); font-size: 17.5px; } .g-line + .g-line { margin-top: 8px !important; } .g-table + .g-line { margin-top: 12px !important; }
 .g-big { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; } .g-big > div { display: grid; justify-items: center; align-content: start; text-align: center; padding: 6px 10px; } .g-big > div + div { border-left: 1.5px solid var(--edge-2); } .g-big small { font-size: 16.5px; text-transform: uppercase; color: var(--dim); } .g-big b { font-size: 44px; line-height: 1.12; font-weight: 550; font-variant-numeric: tabular-nums; white-space: nowrap; } .g-big em { font-style: normal; font-size: 17px; color: var(--dim); }
 .g-meter { margin-top: 12px; font-size: 18.5px; } .g-meter > span { display: flex; justify-content: space-between; } .g-meter > span > span { color: var(--dim); } .g-meter b { font-weight: 550; }
 .g-empty { display: grid; justify-items: center; gap: 8px; padding: 46px 40px 50px; text-align: center; } .g-empty svg { color: var(--dim); margin-bottom: 6px; } .g-empty b { font-size: 25px; font-weight: 550; } .g-empty span { font-size: 19px; color: var(--dim); max-width: 520px; }
 .ig-screen.in :is(.g-row, .g-grid .ig-tile) { animation: ig-in .42s var(--out) both; animation-delay: calc(var(--i, 0) * 24ms); }
-/* the right column when it is higher than its place (own.js, fits): the same scroll as a list; the room for the light around what is selected stays */
-:is(.g-left, .g-right).g-fit { max-height: 690px; padding: 8px 14px; margin: -8px -14px; overflow: hidden auto; pointer-events: auto; } :is(.g-left, .g-right).g-fit.g-over { max-height: 572px; } :is(.g-left, .g-right).g-fit::-webkit-scrollbar { width: 8px; } :is(.g-left, .g-right).g-fit::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(150, 180, 210, .35); }
 /* buttons, or a card, right under a card: never glued to it */
-:is(.g-left, .g-right) > :is(.g-panel, .g-cards) + :is(.g-btns, .c-btns, .g-panel) { margin-top: 14px; }
+:is(.g-left, .g-right) > :is(.g-panel, .g-cards) + :is(.g-btns, .c-btns, .g-panel), :is(.g-left, .g-right) > .g-empty + * { margin-top: 14px; }
 /* what a plugin adds to a page that is there (plugins.js): below the page's own, as far from it as its panels are from each other */
 .g-ext { flex: none; display: grid; gap: 14px; } * + .g-ext, .g-ext + .g-btns { margin-top: 14px; }
 [data-screen="tab/core.plugins"] .g-detail .g-btn2 { background: var(--glass) !important; }

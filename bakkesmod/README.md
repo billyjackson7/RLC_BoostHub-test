@@ -17,6 +17,13 @@ inside Rocket League:
   off in the goal, a boost burns, a trail is drawn by a car that really drives, an engine revs and an anthem plays, again
   and again until another item is looked at (`itemshow.h`, `itemshow_game.cpp`). The order comes from the page:
   `{ "t": "item", "what": "goal"|"boost"|"trail"|"engine"|"anthem"|"", "id": <product> }`.
+- **BoostHub's own goal explosion** (a prototype, off): after a goal of yours the ball falls into a black hole that bends
+  the picture, it tears itself apart, the arena becomes space with planets, and BOOSTHUB stands over the goal until the
+  stadium comes back. Drawn by the plugin alone, before the game's HUD; cars stay what they are. Only for who has
+  BoostHub, in free play, offline matches and with friends, never on Rocket League's servers. `rlcc_goalfx 1` switches it
+  on, `rlcc_goalfx_test` shows it at once (`goalfx*.cpp`, `goalfx_shader.inl`; pictures without the game:
+  `rlcc_goalfx_bench <folder>`). `rlcc_goalfx_light 1` asks less of the graphics card. Our menu shows one behind itself, in
+  the goal its camera looks at, as long as it says so (`goal-fx { look }`, `goalfx_look.h`).
 - **Bots give up**: in the hub's offline match a bot team that is far behind may forfeit, by a profile the core
   sends (see [Bots give up](#bots-give-up)).
 - **Hold the first kickoff**: the hub's offline match waits at its first kickoff until you press a key or
@@ -33,6 +40,9 @@ inside Rocket League:
 - **Training in free play**: counts the time really played in free play and the ball touches for the core's
   Training plugin, and shows a small training line with "+30 XP" after every 5-minute block (see
   [Training in free play](#training-in-free-play)).
+- **Mechanics training**: half flip, speed flip kickoff, fast aerial, wall aerial and flip reset in free play, step by step: the world stands before every move, a judge
+  says what was wrong, a coach makes it faster, a second car drives the perfect run (`mech*.cpp`, core plugin `mechanics`, whose
+  README has the details). `rlcc_train half-1` starts it without the hub, `rlcc_train off` ends it.
 - **Bots in the game's chat**: the quick chat lines of the hub's bots ("I got it!", "Nice shot!") show in
   Rocket League's own chat feed under the bot's name, like a real player's message (see
   [Bots in the game's chat](#bots-in-the-games-chat)).
@@ -285,13 +295,15 @@ A preset has the core's shape:
 | `close` | – | closes the editor without saving |
 | `presets` | – | reads `presets.json` again |
 | `thumbs` | – | looks again for pictures that were missing |
-| `game-thumbs` | `want: [{ id, pkg }, ...]` | item pictures the core cannot read from Rocket League's files (packages only the game opens): the game's own loader reads them, the pixels come back from the graphics card (`src/pictures_game.cpp`). Main menu and freeplay only |
+| `game-thumbs` | `want: [{ id, pkg }, ...]`, `first` | item pictures the core cannot read from Rocket League's files (packages only the game opens): the game's own loader reads them, the pixels come back from the graphics card (`src/pictures_game.cpp`). Main menu and freeplay only; the `first` so many go before what waits already |
 | `showroom` | `on` | showroom on / off (freeplay) |
 | `forfeit-profile` | `match`, `teams: { blue, orange }` (each null or `{ names, tolerance, perGoal, timeWeight, seed }`), optional `you: { names }` (the user may give up), optional `lang` | who may give up in the coming offline match; `teams: {}` clears it (see [Bots give up](#bots-give-up)) |
 | `match-binds` | `mode` (`hub`, `own`, `off`), `keys: { tacticUp, tacticDown, kickoffLeft, kickoffRight }` (BakkesMod key names, `""` none) | what happens to the hub plugin's match keys; kept in `binds.json` (see [Keys in career matches](#keys-in-career-matches)) |
 | `hold-kickoff` | `match`, `on` (required), `release` (`"focus+input"`), `timeout` (seconds, 5..3600, default 300), optional `lang` | `on: true`: hold the first kickoff of the next offline match; `on: false` clears it (see [Hold the first kickoff](#hold-the-first-kickoff)) |
 | `board` | `design` (`pro`, `minimal`, `cyber`; `off` or anything else: none), `match`, `blue` / `orange` (`name`, `tag`, `color`, `color2` as `#rrggbb`, `logo`: a file in `data\rlcareercore\board\`), `series` (`game`, `bestOf`, `blue`, `orange`: games won before this one), `event`, `round`, `hubLine` (off only: `false` turns RL Career Hub's own score line off too, until a board command says otherwise) | the scoreboard for the next match (see [The scoreboard](#the-scoreboard)) |
 | `match-length` | `seconds` (30 to 299; anything else: the game's own), `match` | the hub's matches under 5 minutes (core plugin `career-settings`): they start as 5-minute matches and the clock is set at the start of each game (`matchlen_game.cpp`); never once a game is under way, in overtime or over. Forgotten after 5 minutes without a match |
+| `next-match` with `look: "rl"` | `report.look: "rl"`, `report.progress` (`move`, `before`, `after`, `reward`), `people[].delta` | the end screen as Rocket League shows it (`postmatch.h`, `ranked_rl.inl`); the search is a bar along the top edge. Event `next-match` with `action: "cancel"`: the player cancelled the search there |
+| `party` | `match`, `groups: [{ team, names }]` (at most 4; `@you`: the player at this PC, `@people`: every person of the team) | who queued together: Rocket League's own party emblem beside their names on the scoreboard (`party.h`). Offline and as the host of a co-op match only; an empty list: nobody |
 | `insta-leave` | `on`, `match`, `said` (the line in the chat) | the bots leave a decided ranked match: who lost at once, who won after the podium (`leave.h`); their lines on the scoreboard stay |
 | `stream` | `on` (required), `title`, `viewers`, `lines: [{ id, name, text, kind }]` (the last ones, at most 30; `name` `""` for the stream's own lines), `overlay: { position (as for notices; default top-left), x, y (moved from there, percent of the screen, -50..50; default 0), size (small, medium, large), where (all, matches), viewers, title, chat (booleans), lines (2..10), seconds (5..60) }` | the stream overlay (core plugin `creator-hub`): sent every few seconds while the user streams and Rocket League runs, `on: false` once when it ends. Without a `stream` command for 20 s it hides (see [LIVE while streaming](#live-while-streaming)); `status.json` says `stream` |
 | `panels` | `panels: [{ id, title, color, position (as for notices; default top-right), x, y (percent of the screen, -50..50), size (small, medium, large), where (all, matches), box (default true), lines: [{ text, value, color, size, bar (0..1) }] }]` (at most 12 panels, 12 lines each), `feed` | the panels of the hub's plugins (`ctx.rl` in the plugin SDK, `core/kernel/rocket-league.js`): always all of them, sent when something changed and again every 5 s. They show in free play, training and the hub's matches, never in another online match (`panels.h`, `panels_game.cpp`). `feed: true`: a plugin listens to the match, so `match-event` goes to the hub also with the casters off. Without a `panels` command for 20 s all of it ends; `status.json` says `panels: true` when the plugin knows the command |
@@ -320,12 +332,13 @@ the same name as `ev` too, an alias kept for the first spec.
 | `decal-want` | `hash` | the editor shows a decal of the player's own whose picture is not ready for the car yet |
 | `items` | `count`, `hash` | `items.json` was rewritten |
 | `thumbs` | `want: ["<package>", ...]` | pictures the editor shows but does not have yet (at most 160, every ~1.2 s) |
-| `game-thumbs` | `made: ["<pkg>", ...]`, `none: [...]`, `left`; or `off: true` | pictures written to `thumbs-raw\`, and the ones the game has none for; `off`: this Rocket League gives no way to them |
+| `game-thumbs` | `made: ["<pkg>", ...]`, `none: [...]`, `left`; or `off: true` | pictures written to `thumbs-raw\`, and the ones the game has none for; `off`: this Rocket League gives no way to them (true for this start of the game only) |
 | `refused` | `cmd`, `why` | a command could not be done (`online`) |
 | `forfeit` | `match`, `team` (`blue`/`orange`), `score: [blue, orange]`, `elapsed` (game seconds) | a team gave up and the match has ended with that score. The core's `car-presets` plugin passes it on as `bm:forfeit` on the event bus |
 | `stream-score` | `my`, `their` (the user's team first), `ot`, `ended`, `start` (a new match), `guest` (a friend in a co-op match) | the score of the hub's offline match (or of the co-op match joined as a friend) while a stream overlay is on, on every change; never in another online match. Passed on as `bm:stream-score` |
 | `coop-result` | `match`, `blue`, `orange`, `overtime`, `players: [{ name, team, bot, score, goals, assists, saves, shots }]` | the co-op match this game hosted has ended. Passed on as `bm:coop-result` |
 | `match-result` | `match`, `action` (`set`, `sim`), `team` (the user's), `score: [blue, orange]`, `overtime`, `seconds` (left on the clock, `sim`), `players: [{ name, team, me, bot, goals, assists, saves, shots }]` | "Set result" or "Sim the rest" was confirmed in the pause menu. Passed on as `bm:match-result`; the core plugin sim-rest checks it and writes the result |
+| `kickoff-held` | `match`, `timeout` (seconds) | the first kickoff waits now: the game is paused. Passed on as `bm:kickoff-held` |
 | `kickoff-released` | `match`, `how` (`input`, `timeout`; `failed` when the game could not be paused), `held` (seconds) | the held first kickoff goes on: its countdown runs. Passed on as `bm:kickoff-released` (`{ match, how }`) |
 
 ### Bots give up

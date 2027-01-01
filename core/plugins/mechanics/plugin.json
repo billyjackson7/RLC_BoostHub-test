@@ -1,0 +1,2320 @@
+{
+  "id": "mechanics",
+  "name": "Mechaniken",
+  "title": {
+    "de": "Mechaniken",
+    "en": "Mechanics"
+  },
+  "version": "0.2.0",
+  "description": {
+    "de": "Fünf Mechaniken lernen, direkt in Rocket League, vom Half Flip bis zum Flip Reset: Das Spiel bleibt vor jedem Schritt stehen, ein Coach macht es schneller, und nach jedem Versuch siehst du, was falsch war.",
+    "en": "Learn five mechanics right in Rocket League, from the half flip to the flip reset: the game stops before every move, a coach speeds it up, and after every run you see what was wrong."
+  },
+  "features": [
+    {
+      "de": "Half Flip, Speed Flip, Fast Aerial, Wand-Aerial und Flip Reset in zwanzig Lektionen",
+      "en": "Half flip, speed flip, fast aerial, wall aerial and flip reset in twenty lessons"
+    },
+    {
+      "de": "Schritt für Schritt: das Spiel wartet vor jeder Bewegung auf deine Eingabe",
+      "en": "Step by step: the game waits before every move for your input"
+    },
+    {
+      "de": "Nach jedem Versuch der Fehler, was hilft und wie weit du daneben warst",
+      "en": "After every run the mistake, what helps and how far off you were"
+    },
+    {
+      "de": "Ein Geist fährt den perfekten Versuch neben dir, eine Demo zeigt ihn mit deinem Auto",
+      "en": "A ghost drives the perfect run next to you, a demo shows it with your car"
+    },
+    {
+      "de": "Neustart, Menü, Demo und Tempo auf dem Controller, in Sekunden der nächste Versuch",
+      "en": "Restart, menu, demo and speed on the controller, the next try within seconds"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "rules.js",
+    "ui.js"
+  ],
+  "dependsOn": {
+    "car-presets": ">=0.5.23"
+  },
+  "provides": [
+    "mechanics"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Mechanik-Training",
+        "en": "Mechanics training"
+      },
+      "label": {
+        "de": "Mechanik-Training",
+        "en": "Mechanics training"
+      },
+      "description": {
+        "de": "Fünf Mechaniken Schritt für Schritt im freien Spiel. Aus: die Lektionen verschwinden aus dem Training, dein Fortschritt bleibt.",
+        "en": "Five mechanics step by step in free play. Off: the lessons leave the training, your progress stays."
+      }
+    },
+    {
+      "key": "mode",
+      "type": "select",
+      "default": "coach",
+      "section": {
+        "de": "Mechanik-Training",
+        "en": "Mechanics training"
+      },
+      "label": {
+        "de": "Tempo",
+        "en": "Speed"
+      },
+      "description": {
+        "de": "Der Coach fängt Schritt für Schritt an und wird schneller, sobald du sauber bist. Bestzeiten zählen nur bei vollem Tempo.",
+        "en": "The coach begins step by step and speeds up as you get clean. Best times only count at full speed."
+      },
+      "options": [
+        {
+          "value": "coach",
+          "label": {
+            "de": "Coach",
+            "en": "Coach"
+          }
+        },
+        {
+          "value": "steps",
+          "label": {
+            "de": "Schritt für Schritt",
+            "en": "Step by step"
+          }
+        },
+        {
+          "value": "slow",
+          "label": {
+            "de": "Zeitlupe",
+            "en": "Slow motion"
+          }
+        },
+        {
+          "value": "moves",
+          "label": {
+            "de": "Zeitlupe nur beim Flip",
+            "en": "Slow only for the flip"
+          }
+        },
+        {
+          "value": "full",
+          "label": {
+            "de": "Volles Tempo",
+            "en": "Full speed"
+          }
+        }
+      ]
+    },
+    {
+      "key": "slow",
+      "type": "select",
+      "default": "35",
+      "section": {
+        "de": "Mechanik-Training",
+        "en": "Mechanics training"
+      },
+      "label": {
+        "de": "Zeitlupe",
+        "en": "Slow motion"
+      },
+      "description": {
+        "de": "So schnell läuft das Spiel in der Zeitlupe.",
+        "en": "How fast the game runs in slow motion."
+      },
+      "options": [
+        {
+          "value": "15",
+          "label": {
+            "de": "15 %",
+            "en": "15 %"
+          }
+        },
+        {
+          "value": "25",
+          "label": {
+            "de": "25 %",
+            "en": "25 %"
+          }
+        },
+        {
+          "value": "35",
+          "label": {
+            "de": "35 %",
+            "en": "35 %"
+          }
+        },
+        {
+          "value": "50",
+          "label": {
+            "de": "50 %",
+            "en": "50 %"
+          }
+        },
+        {
+          "value": "70",
+          "label": {
+            "de": "70 %",
+            "en": "70 %"
+          }
+        }
+      ]
+    },
+    {
+      "key": "side",
+      "type": "select",
+      "default": "right",
+      "section": {
+        "de": "Mechanik-Training",
+        "en": "Mechanics training"
+      },
+      "label": {
+        "de": "Seite",
+        "en": "Side"
+      },
+      "description": {
+        "de": "Wohin du flippst und rollst.",
+        "en": "Where you flip and roll to."
+      },
+      "options": [
+        {
+          "value": "right",
+          "label": {
+            "de": "Rechts",
+            "en": "Right"
+          }
+        },
+        {
+          "value": "left",
+          "label": {
+            "de": "Links",
+            "en": "Left"
+          }
+        }
+      ]
+    },
+    {
+      "key": "wait",
+      "type": "select",
+      "default": "short",
+      "section": {
+        "de": "Mechanik-Training",
+        "en": "Mechanics training"
+      },
+      "label": {
+        "de": "Nächster Versuch",
+        "en": "Next try"
+      },
+      "description": {
+        "de": "Wann es nach einem Versuch von vorne losgeht.",
+        "en": "When it starts again after a run."
+      },
+      "options": [
+        {
+          "value": "now",
+          "label": {
+            "de": "Sofort",
+            "en": "At once"
+          }
+        },
+        {
+          "value": "short",
+          "label": {
+            "de": "Kurz warten",
+            "en": "After a moment"
+          }
+        },
+        {
+          "value": "long",
+          "label": {
+            "de": "Länger warten",
+            "en": "After a while"
+          }
+        },
+        {
+          "value": "button",
+          "label": {
+            "de": "Auf Knopfdruck",
+            "en": "By button"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ghost",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Mechanik-Training",
+        "en": "Mechanics training"
+      },
+      "label": {
+        "de": "Geist neben dir",
+        "en": "Ghost next to you"
+      },
+      "description": {
+        "de": "Ein zweites Auto fährt den perfekten Versuch mit. Aus hilft langsamen PCs.",
+        "en": "A second car drives the perfect run with you. Off helps slow PCs."
+      }
+    },
+    {
+      "key": "inputs",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Mechanik-Training",
+        "en": "Mechanics training"
+      },
+      "label": {
+        "de": "Stick und Neigung anzeigen",
+        "en": "Show stick and lean"
+      },
+      "description": {
+        "de": "Unten links: was du drückst, was du drücken sollst und wie das Auto liegt.",
+        "en": "Bottom left: what you press, what you should press and how the car lies."
+      }
+    },
+    {
+      "key": "keyMenuPad",
+      "type": "select",
+      "default": "XboxTypeS_DPad_Up",
+      "section": {
+        "de": "Tasten im Mechanik-Training",
+        "en": "Keys in mechanics training"
+      },
+      "label": {
+        "de": "Menü (Controller)",
+        "en": "Menu (controller)"
+      },
+      "options": [
+        {
+          "value": "XboxTypeS_X",
+          "label": {
+            "de": "Controller: Viereck (X)",
+            "en": "Controller: Square (X)"
+          }
+        },
+        {
+          "value": "XboxTypeS_Y",
+          "label": {
+            "de": "Controller: Dreieck (Y)",
+            "en": "Controller: Triangle (Y)"
+          }
+        },
+        {
+          "value": "XboxTypeS_B",
+          "label": {
+            "de": "Controller: Kreis (B)",
+            "en": "Controller: Circle (B)"
+          }
+        },
+        {
+          "value": "XboxTypeS_A",
+          "label": {
+            "de": "Controller: Kreuz (A)",
+            "en": "Controller: Cross (A)"
+          }
+        },
+        {
+          "value": "XboxTypeS_Back",
+          "label": {
+            "de": "Controller: Touchpad / View",
+            "en": "Controller: Touchpad / View"
+          }
+        },
+        {
+          "value": "XboxTypeS_LeftShoulder",
+          "label": {
+            "de": "Controller: L1 (LB)",
+            "en": "Controller: L1 (LB)"
+          }
+        },
+        {
+          "value": "XboxTypeS_RightShoulder",
+          "label": {
+            "de": "Controller: R1 (RB)",
+            "en": "Controller: R1 (RB)"
+          }
+        },
+        {
+          "value": "XboxTypeS_LeftThumbStick",
+          "label": {
+            "de": "Controller: linken Stick drücken (L3)",
+            "en": "Controller: left stick click (L3)"
+          }
+        },
+        {
+          "value": "XboxTypeS_RightThumbStick",
+          "label": {
+            "de": "Controller: rechten Stick drücken (R3)",
+            "en": "Controller: right stick click (R3)"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Up",
+          "label": {
+            "de": "Controller: Steuerkreuz oben",
+            "en": "Controller: D-pad up"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Down",
+          "label": {
+            "de": "Controller: Steuerkreuz unten",
+            "en": "Controller: D-pad down"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Left",
+          "label": {
+            "de": "Controller: Steuerkreuz links",
+            "en": "Controller: D-pad left"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Right",
+          "label": {
+            "de": "Controller: Steuerkreuz rechts",
+            "en": "Controller: D-pad right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "keyMenuKb",
+      "type": "select",
+      "default": "Up",
+      "section": {
+        "de": "Tasten im Mechanik-Training",
+        "en": "Keys in mechanics training"
+      },
+      "label": {
+        "de": "Menü (Tastatur)",
+        "en": "Menu (keyboard)"
+      },
+      "options": [
+        {
+          "value": "F",
+          "label": {
+            "de": "Tastatur: F",
+            "en": "Keyboard: F"
+          }
+        },
+        {
+          "value": "G",
+          "label": {
+            "de": "Tastatur: G",
+            "en": "Keyboard: G"
+          }
+        },
+        {
+          "value": "H",
+          "label": {
+            "de": "Tastatur: H",
+            "en": "Keyboard: H"
+          }
+        },
+        {
+          "value": "R",
+          "label": {
+            "de": "Tastatur: R",
+            "en": "Keyboard: R"
+          }
+        },
+        {
+          "value": "T",
+          "label": {
+            "de": "Tastatur: T",
+            "en": "Keyboard: T"
+          }
+        },
+        {
+          "value": "Y",
+          "label": {
+            "de": "Tastatur: Y",
+            "en": "Keyboard: Y"
+          }
+        },
+        {
+          "value": "Q",
+          "label": {
+            "de": "Tastatur: Q",
+            "en": "Keyboard: Q"
+          }
+        },
+        {
+          "value": "E",
+          "label": {
+            "de": "Tastatur: E",
+            "en": "Keyboard: E"
+          }
+        },
+        {
+          "value": "Z",
+          "label": {
+            "de": "Tastatur: Z",
+            "en": "Keyboard: Z"
+          }
+        },
+        {
+          "value": "X",
+          "label": {
+            "de": "Tastatur: X",
+            "en": "Keyboard: X"
+          }
+        },
+        {
+          "value": "C",
+          "label": {
+            "de": "Tastatur: C",
+            "en": "Keyboard: C"
+          }
+        },
+        {
+          "value": "V",
+          "label": {
+            "de": "Tastatur: V",
+            "en": "Keyboard: V"
+          }
+        },
+        {
+          "value": "B",
+          "label": {
+            "de": "Tastatur: B",
+            "en": "Keyboard: B"
+          }
+        },
+        {
+          "value": "N",
+          "label": {
+            "de": "Tastatur: N",
+            "en": "Keyboard: N"
+          }
+        },
+        {
+          "value": "M",
+          "label": {
+            "de": "Tastatur: M",
+            "en": "Keyboard: M"
+          }
+        },
+        {
+          "value": "J",
+          "label": {
+            "de": "Tastatur: J",
+            "en": "Keyboard: J"
+          }
+        },
+        {
+          "value": "K",
+          "label": {
+            "de": "Tastatur: K",
+            "en": "Keyboard: K"
+          }
+        },
+        {
+          "value": "L",
+          "label": {
+            "de": "Tastatur: L",
+            "en": "Keyboard: L"
+          }
+        },
+        {
+          "value": "U",
+          "label": {
+            "de": "Tastatur: U",
+            "en": "Keyboard: U"
+          }
+        },
+        {
+          "value": "I",
+          "label": {
+            "de": "Tastatur: I",
+            "en": "Keyboard: I"
+          }
+        },
+        {
+          "value": "O",
+          "label": {
+            "de": "Tastatur: O",
+            "en": "Keyboard: O"
+          }
+        },
+        {
+          "value": "P",
+          "label": {
+            "de": "Tastatur: P",
+            "en": "Keyboard: P"
+          }
+        },
+        {
+          "value": "Tab",
+          "label": {
+            "de": "Tastatur: Tab",
+            "en": "Keyboard: Tab"
+          }
+        },
+        {
+          "value": "One",
+          "label": {
+            "de": "Tastatur: 1",
+            "en": "Keyboard: 1"
+          }
+        },
+        {
+          "value": "Two",
+          "label": {
+            "de": "Tastatur: 2",
+            "en": "Keyboard: 2"
+          }
+        },
+        {
+          "value": "Three",
+          "label": {
+            "de": "Tastatur: 3",
+            "en": "Keyboard: 3"
+          }
+        },
+        {
+          "value": "Four",
+          "label": {
+            "de": "Tastatur: 4",
+            "en": "Keyboard: 4"
+          }
+        },
+        {
+          "value": "Five",
+          "label": {
+            "de": "Tastatur: 5",
+            "en": "Keyboard: 5"
+          }
+        },
+        {
+          "value": "Six",
+          "label": {
+            "de": "Tastatur: 6",
+            "en": "Keyboard: 6"
+          }
+        },
+        {
+          "value": "Seven",
+          "label": {
+            "de": "Tastatur: 7",
+            "en": "Keyboard: 7"
+          }
+        },
+        {
+          "value": "Eight",
+          "label": {
+            "de": "Tastatur: 8",
+            "en": "Keyboard: 8"
+          }
+        },
+        {
+          "value": "Nine",
+          "label": {
+            "de": "Tastatur: 9",
+            "en": "Keyboard: 9"
+          }
+        },
+        {
+          "value": "Zero",
+          "label": {
+            "de": "Tastatur: 0",
+            "en": "Keyboard: 0"
+          }
+        },
+        {
+          "value": "F1",
+          "label": {
+            "de": "Tastatur: F1",
+            "en": "Keyboard: F1"
+          }
+        },
+        {
+          "value": "F2",
+          "label": {
+            "de": "Tastatur: F2",
+            "en": "Keyboard: F2"
+          }
+        },
+        {
+          "value": "F3",
+          "label": {
+            "de": "Tastatur: F3",
+            "en": "Keyboard: F3"
+          }
+        },
+        {
+          "value": "F4",
+          "label": {
+            "de": "Tastatur: F4",
+            "en": "Keyboard: F4"
+          }
+        },
+        {
+          "value": "F5",
+          "label": {
+            "de": "Tastatur: F5",
+            "en": "Keyboard: F5"
+          }
+        },
+        {
+          "value": "F6",
+          "label": {
+            "de": "Tastatur: F6",
+            "en": "Keyboard: F6"
+          }
+        },
+        {
+          "value": "F7",
+          "label": {
+            "de": "Tastatur: F7",
+            "en": "Keyboard: F7"
+          }
+        },
+        {
+          "value": "F8",
+          "label": {
+            "de": "Tastatur: F8",
+            "en": "Keyboard: F8"
+          }
+        },
+        {
+          "value": "NumPadOne",
+          "label": {
+            "de": "Nummernblock: 1",
+            "en": "Numpad: 1"
+          }
+        },
+        {
+          "value": "NumPadTwo",
+          "label": {
+            "de": "Nummernblock: 2",
+            "en": "Numpad: 2"
+          }
+        },
+        {
+          "value": "NumPadThree",
+          "label": {
+            "de": "Nummernblock: 3",
+            "en": "Numpad: 3"
+          }
+        },
+        {
+          "value": "NumPadFour",
+          "label": {
+            "de": "Nummernblock: 4",
+            "en": "Numpad: 4"
+          }
+        },
+        {
+          "value": "NumPadFive",
+          "label": {
+            "de": "Nummernblock: 5",
+            "en": "Numpad: 5"
+          }
+        },
+        {
+          "value": "NumPadSix",
+          "label": {
+            "de": "Nummernblock: 6",
+            "en": "Numpad: 6"
+          }
+        },
+        {
+          "value": "NumPadSeven",
+          "label": {
+            "de": "Nummernblock: 7",
+            "en": "Numpad: 7"
+          }
+        },
+        {
+          "value": "NumPadEight",
+          "label": {
+            "de": "Nummernblock: 8",
+            "en": "Numpad: 8"
+          }
+        },
+        {
+          "value": "NumPadNine",
+          "label": {
+            "de": "Nummernblock: 9",
+            "en": "Numpad: 9"
+          }
+        },
+        {
+          "value": "NumPadZero",
+          "label": {
+            "de": "Nummernblock: 0",
+            "en": "Numpad: 0"
+          }
+        },
+        {
+          "value": "Up",
+          "label": {
+            "de": "Tastatur: Pfeil hoch",
+            "en": "Keyboard: arrow up"
+          }
+        },
+        {
+          "value": "Down",
+          "label": {
+            "de": "Tastatur: Pfeil runter",
+            "en": "Keyboard: arrow down"
+          }
+        },
+        {
+          "value": "Left",
+          "label": {
+            "de": "Tastatur: Pfeil links",
+            "en": "Keyboard: arrow left"
+          }
+        },
+        {
+          "value": "Right",
+          "label": {
+            "de": "Tastatur: Pfeil rechts",
+            "en": "Keyboard: arrow right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "keyRestartPad",
+      "type": "select",
+      "default": "XboxTypeS_DPad_Left",
+      "section": {
+        "de": "Tasten im Mechanik-Training",
+        "en": "Keys in mechanics training"
+      },
+      "label": {
+        "de": "Neustart (Controller)",
+        "en": "Restart (controller)"
+      },
+      "options": [
+        {
+          "value": "XboxTypeS_X",
+          "label": {
+            "de": "Controller: Viereck (X)",
+            "en": "Controller: Square (X)"
+          }
+        },
+        {
+          "value": "XboxTypeS_Y",
+          "label": {
+            "de": "Controller: Dreieck (Y)",
+            "en": "Controller: Triangle (Y)"
+          }
+        },
+        {
+          "value": "XboxTypeS_B",
+          "label": {
+            "de": "Controller: Kreis (B)",
+            "en": "Controller: Circle (B)"
+          }
+        },
+        {
+          "value": "XboxTypeS_A",
+          "label": {
+            "de": "Controller: Kreuz (A)",
+            "en": "Controller: Cross (A)"
+          }
+        },
+        {
+          "value": "XboxTypeS_Back",
+          "label": {
+            "de": "Controller: Touchpad / View",
+            "en": "Controller: Touchpad / View"
+          }
+        },
+        {
+          "value": "XboxTypeS_LeftShoulder",
+          "label": {
+            "de": "Controller: L1 (LB)",
+            "en": "Controller: L1 (LB)"
+          }
+        },
+        {
+          "value": "XboxTypeS_RightShoulder",
+          "label": {
+            "de": "Controller: R1 (RB)",
+            "en": "Controller: R1 (RB)"
+          }
+        },
+        {
+          "value": "XboxTypeS_LeftThumbStick",
+          "label": {
+            "de": "Controller: linken Stick drücken (L3)",
+            "en": "Controller: left stick click (L3)"
+          }
+        },
+        {
+          "value": "XboxTypeS_RightThumbStick",
+          "label": {
+            "de": "Controller: rechten Stick drücken (R3)",
+            "en": "Controller: right stick click (R3)"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Up",
+          "label": {
+            "de": "Controller: Steuerkreuz oben",
+            "en": "Controller: D-pad up"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Down",
+          "label": {
+            "de": "Controller: Steuerkreuz unten",
+            "en": "Controller: D-pad down"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Left",
+          "label": {
+            "de": "Controller: Steuerkreuz links",
+            "en": "Controller: D-pad left"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Right",
+          "label": {
+            "de": "Controller: Steuerkreuz rechts",
+            "en": "Controller: D-pad right"
+          }
+        }
+      ],
+      "description": {
+        "de": "Auch dein Knopf für «Ball zurücksetzen» aus Rocket League startet neu.",
+        "en": "Your own button for \"Reset ball\" from Rocket League restarts, too."
+      }
+    },
+    {
+      "key": "keyRestartKb",
+      "type": "select",
+      "default": "Left",
+      "section": {
+        "de": "Tasten im Mechanik-Training",
+        "en": "Keys in mechanics training"
+      },
+      "label": {
+        "de": "Neustart (Tastatur)",
+        "en": "Restart (keyboard)"
+      },
+      "options": [
+        {
+          "value": "F",
+          "label": {
+            "de": "Tastatur: F",
+            "en": "Keyboard: F"
+          }
+        },
+        {
+          "value": "G",
+          "label": {
+            "de": "Tastatur: G",
+            "en": "Keyboard: G"
+          }
+        },
+        {
+          "value": "H",
+          "label": {
+            "de": "Tastatur: H",
+            "en": "Keyboard: H"
+          }
+        },
+        {
+          "value": "R",
+          "label": {
+            "de": "Tastatur: R",
+            "en": "Keyboard: R"
+          }
+        },
+        {
+          "value": "T",
+          "label": {
+            "de": "Tastatur: T",
+            "en": "Keyboard: T"
+          }
+        },
+        {
+          "value": "Y",
+          "label": {
+            "de": "Tastatur: Y",
+            "en": "Keyboard: Y"
+          }
+        },
+        {
+          "value": "Q",
+          "label": {
+            "de": "Tastatur: Q",
+            "en": "Keyboard: Q"
+          }
+        },
+        {
+          "value": "E",
+          "label": {
+            "de": "Tastatur: E",
+            "en": "Keyboard: E"
+          }
+        },
+        {
+          "value": "Z",
+          "label": {
+            "de": "Tastatur: Z",
+            "en": "Keyboard: Z"
+          }
+        },
+        {
+          "value": "X",
+          "label": {
+            "de": "Tastatur: X",
+            "en": "Keyboard: X"
+          }
+        },
+        {
+          "value": "C",
+          "label": {
+            "de": "Tastatur: C",
+            "en": "Keyboard: C"
+          }
+        },
+        {
+          "value": "V",
+          "label": {
+            "de": "Tastatur: V",
+            "en": "Keyboard: V"
+          }
+        },
+        {
+          "value": "B",
+          "label": {
+            "de": "Tastatur: B",
+            "en": "Keyboard: B"
+          }
+        },
+        {
+          "value": "N",
+          "label": {
+            "de": "Tastatur: N",
+            "en": "Keyboard: N"
+          }
+        },
+        {
+          "value": "M",
+          "label": {
+            "de": "Tastatur: M",
+            "en": "Keyboard: M"
+          }
+        },
+        {
+          "value": "J",
+          "label": {
+            "de": "Tastatur: J",
+            "en": "Keyboard: J"
+          }
+        },
+        {
+          "value": "K",
+          "label": {
+            "de": "Tastatur: K",
+            "en": "Keyboard: K"
+          }
+        },
+        {
+          "value": "L",
+          "label": {
+            "de": "Tastatur: L",
+            "en": "Keyboard: L"
+          }
+        },
+        {
+          "value": "U",
+          "label": {
+            "de": "Tastatur: U",
+            "en": "Keyboard: U"
+          }
+        },
+        {
+          "value": "I",
+          "label": {
+            "de": "Tastatur: I",
+            "en": "Keyboard: I"
+          }
+        },
+        {
+          "value": "O",
+          "label": {
+            "de": "Tastatur: O",
+            "en": "Keyboard: O"
+          }
+        },
+        {
+          "value": "P",
+          "label": {
+            "de": "Tastatur: P",
+            "en": "Keyboard: P"
+          }
+        },
+        {
+          "value": "Tab",
+          "label": {
+            "de": "Tastatur: Tab",
+            "en": "Keyboard: Tab"
+          }
+        },
+        {
+          "value": "One",
+          "label": {
+            "de": "Tastatur: 1",
+            "en": "Keyboard: 1"
+          }
+        },
+        {
+          "value": "Two",
+          "label": {
+            "de": "Tastatur: 2",
+            "en": "Keyboard: 2"
+          }
+        },
+        {
+          "value": "Three",
+          "label": {
+            "de": "Tastatur: 3",
+            "en": "Keyboard: 3"
+          }
+        },
+        {
+          "value": "Four",
+          "label": {
+            "de": "Tastatur: 4",
+            "en": "Keyboard: 4"
+          }
+        },
+        {
+          "value": "Five",
+          "label": {
+            "de": "Tastatur: 5",
+            "en": "Keyboard: 5"
+          }
+        },
+        {
+          "value": "Six",
+          "label": {
+            "de": "Tastatur: 6",
+            "en": "Keyboard: 6"
+          }
+        },
+        {
+          "value": "Seven",
+          "label": {
+            "de": "Tastatur: 7",
+            "en": "Keyboard: 7"
+          }
+        },
+        {
+          "value": "Eight",
+          "label": {
+            "de": "Tastatur: 8",
+            "en": "Keyboard: 8"
+          }
+        },
+        {
+          "value": "Nine",
+          "label": {
+            "de": "Tastatur: 9",
+            "en": "Keyboard: 9"
+          }
+        },
+        {
+          "value": "Zero",
+          "label": {
+            "de": "Tastatur: 0",
+            "en": "Keyboard: 0"
+          }
+        },
+        {
+          "value": "F1",
+          "label": {
+            "de": "Tastatur: F1",
+            "en": "Keyboard: F1"
+          }
+        },
+        {
+          "value": "F2",
+          "label": {
+            "de": "Tastatur: F2",
+            "en": "Keyboard: F2"
+          }
+        },
+        {
+          "value": "F3",
+          "label": {
+            "de": "Tastatur: F3",
+            "en": "Keyboard: F3"
+          }
+        },
+        {
+          "value": "F4",
+          "label": {
+            "de": "Tastatur: F4",
+            "en": "Keyboard: F4"
+          }
+        },
+        {
+          "value": "F5",
+          "label": {
+            "de": "Tastatur: F5",
+            "en": "Keyboard: F5"
+          }
+        },
+        {
+          "value": "F6",
+          "label": {
+            "de": "Tastatur: F6",
+            "en": "Keyboard: F6"
+          }
+        },
+        {
+          "value": "F7",
+          "label": {
+            "de": "Tastatur: F7",
+            "en": "Keyboard: F7"
+          }
+        },
+        {
+          "value": "F8",
+          "label": {
+            "de": "Tastatur: F8",
+            "en": "Keyboard: F8"
+          }
+        },
+        {
+          "value": "NumPadOne",
+          "label": {
+            "de": "Nummernblock: 1",
+            "en": "Numpad: 1"
+          }
+        },
+        {
+          "value": "NumPadTwo",
+          "label": {
+            "de": "Nummernblock: 2",
+            "en": "Numpad: 2"
+          }
+        },
+        {
+          "value": "NumPadThree",
+          "label": {
+            "de": "Nummernblock: 3",
+            "en": "Numpad: 3"
+          }
+        },
+        {
+          "value": "NumPadFour",
+          "label": {
+            "de": "Nummernblock: 4",
+            "en": "Numpad: 4"
+          }
+        },
+        {
+          "value": "NumPadFive",
+          "label": {
+            "de": "Nummernblock: 5",
+            "en": "Numpad: 5"
+          }
+        },
+        {
+          "value": "NumPadSix",
+          "label": {
+            "de": "Nummernblock: 6",
+            "en": "Numpad: 6"
+          }
+        },
+        {
+          "value": "NumPadSeven",
+          "label": {
+            "de": "Nummernblock: 7",
+            "en": "Numpad: 7"
+          }
+        },
+        {
+          "value": "NumPadEight",
+          "label": {
+            "de": "Nummernblock: 8",
+            "en": "Numpad: 8"
+          }
+        },
+        {
+          "value": "NumPadNine",
+          "label": {
+            "de": "Nummernblock: 9",
+            "en": "Numpad: 9"
+          }
+        },
+        {
+          "value": "NumPadZero",
+          "label": {
+            "de": "Nummernblock: 0",
+            "en": "Numpad: 0"
+          }
+        },
+        {
+          "value": "Up",
+          "label": {
+            "de": "Tastatur: Pfeil hoch",
+            "en": "Keyboard: arrow up"
+          }
+        },
+        {
+          "value": "Down",
+          "label": {
+            "de": "Tastatur: Pfeil runter",
+            "en": "Keyboard: arrow down"
+          }
+        },
+        {
+          "value": "Left",
+          "label": {
+            "de": "Tastatur: Pfeil links",
+            "en": "Keyboard: arrow left"
+          }
+        },
+        {
+          "value": "Right",
+          "label": {
+            "de": "Tastatur: Pfeil rechts",
+            "en": "Keyboard: arrow right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "keyDemoPad",
+      "type": "select",
+      "default": "XboxTypeS_DPad_Down",
+      "section": {
+        "de": "Tasten im Mechanik-Training",
+        "en": "Keys in mechanics training"
+      },
+      "label": {
+        "de": "Demo (Controller)",
+        "en": "Demo (controller)"
+      },
+      "options": [
+        {
+          "value": "XboxTypeS_X",
+          "label": {
+            "de": "Controller: Viereck (X)",
+            "en": "Controller: Square (X)"
+          }
+        },
+        {
+          "value": "XboxTypeS_Y",
+          "label": {
+            "de": "Controller: Dreieck (Y)",
+            "en": "Controller: Triangle (Y)"
+          }
+        },
+        {
+          "value": "XboxTypeS_B",
+          "label": {
+            "de": "Controller: Kreis (B)",
+            "en": "Controller: Circle (B)"
+          }
+        },
+        {
+          "value": "XboxTypeS_A",
+          "label": {
+            "de": "Controller: Kreuz (A)",
+            "en": "Controller: Cross (A)"
+          }
+        },
+        {
+          "value": "XboxTypeS_Back",
+          "label": {
+            "de": "Controller: Touchpad / View",
+            "en": "Controller: Touchpad / View"
+          }
+        },
+        {
+          "value": "XboxTypeS_LeftShoulder",
+          "label": {
+            "de": "Controller: L1 (LB)",
+            "en": "Controller: L1 (LB)"
+          }
+        },
+        {
+          "value": "XboxTypeS_RightShoulder",
+          "label": {
+            "de": "Controller: R1 (RB)",
+            "en": "Controller: R1 (RB)"
+          }
+        },
+        {
+          "value": "XboxTypeS_LeftThumbStick",
+          "label": {
+            "de": "Controller: linken Stick drücken (L3)",
+            "en": "Controller: left stick click (L3)"
+          }
+        },
+        {
+          "value": "XboxTypeS_RightThumbStick",
+          "label": {
+            "de": "Controller: rechten Stick drücken (R3)",
+            "en": "Controller: right stick click (R3)"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Up",
+          "label": {
+            "de": "Controller: Steuerkreuz oben",
+            "en": "Controller: D-pad up"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Down",
+          "label": {
+            "de": "Controller: Steuerkreuz unten",
+            "en": "Controller: D-pad down"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Left",
+          "label": {
+            "de": "Controller: Steuerkreuz links",
+            "en": "Controller: D-pad left"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Right",
+          "label": {
+            "de": "Controller: Steuerkreuz rechts",
+            "en": "Controller: D-pad right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "keyDemoKb",
+      "type": "select",
+      "default": "Down",
+      "section": {
+        "de": "Tasten im Mechanik-Training",
+        "en": "Keys in mechanics training"
+      },
+      "label": {
+        "de": "Demo (Tastatur)",
+        "en": "Demo (keyboard)"
+      },
+      "options": [
+        {
+          "value": "F",
+          "label": {
+            "de": "Tastatur: F",
+            "en": "Keyboard: F"
+          }
+        },
+        {
+          "value": "G",
+          "label": {
+            "de": "Tastatur: G",
+            "en": "Keyboard: G"
+          }
+        },
+        {
+          "value": "H",
+          "label": {
+            "de": "Tastatur: H",
+            "en": "Keyboard: H"
+          }
+        },
+        {
+          "value": "R",
+          "label": {
+            "de": "Tastatur: R",
+            "en": "Keyboard: R"
+          }
+        },
+        {
+          "value": "T",
+          "label": {
+            "de": "Tastatur: T",
+            "en": "Keyboard: T"
+          }
+        },
+        {
+          "value": "Y",
+          "label": {
+            "de": "Tastatur: Y",
+            "en": "Keyboard: Y"
+          }
+        },
+        {
+          "value": "Q",
+          "label": {
+            "de": "Tastatur: Q",
+            "en": "Keyboard: Q"
+          }
+        },
+        {
+          "value": "E",
+          "label": {
+            "de": "Tastatur: E",
+            "en": "Keyboard: E"
+          }
+        },
+        {
+          "value": "Z",
+          "label": {
+            "de": "Tastatur: Z",
+            "en": "Keyboard: Z"
+          }
+        },
+        {
+          "value": "X",
+          "label": {
+            "de": "Tastatur: X",
+            "en": "Keyboard: X"
+          }
+        },
+        {
+          "value": "C",
+          "label": {
+            "de": "Tastatur: C",
+            "en": "Keyboard: C"
+          }
+        },
+        {
+          "value": "V",
+          "label": {
+            "de": "Tastatur: V",
+            "en": "Keyboard: V"
+          }
+        },
+        {
+          "value": "B",
+          "label": {
+            "de": "Tastatur: B",
+            "en": "Keyboard: B"
+          }
+        },
+        {
+          "value": "N",
+          "label": {
+            "de": "Tastatur: N",
+            "en": "Keyboard: N"
+          }
+        },
+        {
+          "value": "M",
+          "label": {
+            "de": "Tastatur: M",
+            "en": "Keyboard: M"
+          }
+        },
+        {
+          "value": "J",
+          "label": {
+            "de": "Tastatur: J",
+            "en": "Keyboard: J"
+          }
+        },
+        {
+          "value": "K",
+          "label": {
+            "de": "Tastatur: K",
+            "en": "Keyboard: K"
+          }
+        },
+        {
+          "value": "L",
+          "label": {
+            "de": "Tastatur: L",
+            "en": "Keyboard: L"
+          }
+        },
+        {
+          "value": "U",
+          "label": {
+            "de": "Tastatur: U",
+            "en": "Keyboard: U"
+          }
+        },
+        {
+          "value": "I",
+          "label": {
+            "de": "Tastatur: I",
+            "en": "Keyboard: I"
+          }
+        },
+        {
+          "value": "O",
+          "label": {
+            "de": "Tastatur: O",
+            "en": "Keyboard: O"
+          }
+        },
+        {
+          "value": "P",
+          "label": {
+            "de": "Tastatur: P",
+            "en": "Keyboard: P"
+          }
+        },
+        {
+          "value": "Tab",
+          "label": {
+            "de": "Tastatur: Tab",
+            "en": "Keyboard: Tab"
+          }
+        },
+        {
+          "value": "One",
+          "label": {
+            "de": "Tastatur: 1",
+            "en": "Keyboard: 1"
+          }
+        },
+        {
+          "value": "Two",
+          "label": {
+            "de": "Tastatur: 2",
+            "en": "Keyboard: 2"
+          }
+        },
+        {
+          "value": "Three",
+          "label": {
+            "de": "Tastatur: 3",
+            "en": "Keyboard: 3"
+          }
+        },
+        {
+          "value": "Four",
+          "label": {
+            "de": "Tastatur: 4",
+            "en": "Keyboard: 4"
+          }
+        },
+        {
+          "value": "Five",
+          "label": {
+            "de": "Tastatur: 5",
+            "en": "Keyboard: 5"
+          }
+        },
+        {
+          "value": "Six",
+          "label": {
+            "de": "Tastatur: 6",
+            "en": "Keyboard: 6"
+          }
+        },
+        {
+          "value": "Seven",
+          "label": {
+            "de": "Tastatur: 7",
+            "en": "Keyboard: 7"
+          }
+        },
+        {
+          "value": "Eight",
+          "label": {
+            "de": "Tastatur: 8",
+            "en": "Keyboard: 8"
+          }
+        },
+        {
+          "value": "Nine",
+          "label": {
+            "de": "Tastatur: 9",
+            "en": "Keyboard: 9"
+          }
+        },
+        {
+          "value": "Zero",
+          "label": {
+            "de": "Tastatur: 0",
+            "en": "Keyboard: 0"
+          }
+        },
+        {
+          "value": "F1",
+          "label": {
+            "de": "Tastatur: F1",
+            "en": "Keyboard: F1"
+          }
+        },
+        {
+          "value": "F2",
+          "label": {
+            "de": "Tastatur: F2",
+            "en": "Keyboard: F2"
+          }
+        },
+        {
+          "value": "F3",
+          "label": {
+            "de": "Tastatur: F3",
+            "en": "Keyboard: F3"
+          }
+        },
+        {
+          "value": "F4",
+          "label": {
+            "de": "Tastatur: F4",
+            "en": "Keyboard: F4"
+          }
+        },
+        {
+          "value": "F5",
+          "label": {
+            "de": "Tastatur: F5",
+            "en": "Keyboard: F5"
+          }
+        },
+        {
+          "value": "F6",
+          "label": {
+            "de": "Tastatur: F6",
+            "en": "Keyboard: F6"
+          }
+        },
+        {
+          "value": "F7",
+          "label": {
+            "de": "Tastatur: F7",
+            "en": "Keyboard: F7"
+          }
+        },
+        {
+          "value": "F8",
+          "label": {
+            "de": "Tastatur: F8",
+            "en": "Keyboard: F8"
+          }
+        },
+        {
+          "value": "NumPadOne",
+          "label": {
+            "de": "Nummernblock: 1",
+            "en": "Numpad: 1"
+          }
+        },
+        {
+          "value": "NumPadTwo",
+          "label": {
+            "de": "Nummernblock: 2",
+            "en": "Numpad: 2"
+          }
+        },
+        {
+          "value": "NumPadThree",
+          "label": {
+            "de": "Nummernblock: 3",
+            "en": "Numpad: 3"
+          }
+        },
+        {
+          "value": "NumPadFour",
+          "label": {
+            "de": "Nummernblock: 4",
+            "en": "Numpad: 4"
+          }
+        },
+        {
+          "value": "NumPadFive",
+          "label": {
+            "de": "Nummernblock: 5",
+            "en": "Numpad: 5"
+          }
+        },
+        {
+          "value": "NumPadSix",
+          "label": {
+            "de": "Nummernblock: 6",
+            "en": "Numpad: 6"
+          }
+        },
+        {
+          "value": "NumPadSeven",
+          "label": {
+            "de": "Nummernblock: 7",
+            "en": "Numpad: 7"
+          }
+        },
+        {
+          "value": "NumPadEight",
+          "label": {
+            "de": "Nummernblock: 8",
+            "en": "Numpad: 8"
+          }
+        },
+        {
+          "value": "NumPadNine",
+          "label": {
+            "de": "Nummernblock: 9",
+            "en": "Numpad: 9"
+          }
+        },
+        {
+          "value": "NumPadZero",
+          "label": {
+            "de": "Nummernblock: 0",
+            "en": "Numpad: 0"
+          }
+        },
+        {
+          "value": "Up",
+          "label": {
+            "de": "Tastatur: Pfeil hoch",
+            "en": "Keyboard: arrow up"
+          }
+        },
+        {
+          "value": "Down",
+          "label": {
+            "de": "Tastatur: Pfeil runter",
+            "en": "Keyboard: arrow down"
+          }
+        },
+        {
+          "value": "Left",
+          "label": {
+            "de": "Tastatur: Pfeil links",
+            "en": "Keyboard: arrow left"
+          }
+        },
+        {
+          "value": "Right",
+          "label": {
+            "de": "Tastatur: Pfeil rechts",
+            "en": "Keyboard: arrow right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "keySpeedPad",
+      "type": "select",
+      "default": "XboxTypeS_DPad_Right",
+      "section": {
+        "de": "Tasten im Mechanik-Training",
+        "en": "Keys in mechanics training"
+      },
+      "label": {
+        "de": "Tempo (Controller)",
+        "en": "Speed (controller)"
+      },
+      "options": [
+        {
+          "value": "XboxTypeS_X",
+          "label": {
+            "de": "Controller: Viereck (X)",
+            "en": "Controller: Square (X)"
+          }
+        },
+        {
+          "value": "XboxTypeS_Y",
+          "label": {
+            "de": "Controller: Dreieck (Y)",
+            "en": "Controller: Triangle (Y)"
+          }
+        },
+        {
+          "value": "XboxTypeS_B",
+          "label": {
+            "de": "Controller: Kreis (B)",
+            "en": "Controller: Circle (B)"
+          }
+        },
+        {
+          "value": "XboxTypeS_A",
+          "label": {
+            "de": "Controller: Kreuz (A)",
+            "en": "Controller: Cross (A)"
+          }
+        },
+        {
+          "value": "XboxTypeS_Back",
+          "label": {
+            "de": "Controller: Touchpad / View",
+            "en": "Controller: Touchpad / View"
+          }
+        },
+        {
+          "value": "XboxTypeS_LeftShoulder",
+          "label": {
+            "de": "Controller: L1 (LB)",
+            "en": "Controller: L1 (LB)"
+          }
+        },
+        {
+          "value": "XboxTypeS_RightShoulder",
+          "label": {
+            "de": "Controller: R1 (RB)",
+            "en": "Controller: R1 (RB)"
+          }
+        },
+        {
+          "value": "XboxTypeS_LeftThumbStick",
+          "label": {
+            "de": "Controller: linken Stick drücken (L3)",
+            "en": "Controller: left stick click (L3)"
+          }
+        },
+        {
+          "value": "XboxTypeS_RightThumbStick",
+          "label": {
+            "de": "Controller: rechten Stick drücken (R3)",
+            "en": "Controller: right stick click (R3)"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Up",
+          "label": {
+            "de": "Controller: Steuerkreuz oben",
+            "en": "Controller: D-pad up"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Down",
+          "label": {
+            "de": "Controller: Steuerkreuz unten",
+            "en": "Controller: D-pad down"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Left",
+          "label": {
+            "de": "Controller: Steuerkreuz links",
+            "en": "Controller: D-pad left"
+          }
+        },
+        {
+          "value": "XboxTypeS_DPad_Right",
+          "label": {
+            "de": "Controller: Steuerkreuz rechts",
+            "en": "Controller: D-pad right"
+          }
+        }
+      ]
+    },
+    {
+      "key": "keySpeedKb",
+      "type": "select",
+      "default": "Right",
+      "section": {
+        "de": "Tasten im Mechanik-Training",
+        "en": "Keys in mechanics training"
+      },
+      "label": {
+        "de": "Tempo (Tastatur)",
+        "en": "Speed (keyboard)"
+      },
+      "options": [
+        {
+          "value": "F",
+          "label": {
+            "de": "Tastatur: F",
+            "en": "Keyboard: F"
+          }
+        },
+        {
+          "value": "G",
+          "label": {
+            "de": "Tastatur: G",
+            "en": "Keyboard: G"
+          }
+        },
+        {
+          "value": "H",
+          "label": {
+            "de": "Tastatur: H",
+            "en": "Keyboard: H"
+          }
+        },
+        {
+          "value": "R",
+          "label": {
+            "de": "Tastatur: R",
+            "en": "Keyboard: R"
+          }
+        },
+        {
+          "value": "T",
+          "label": {
+            "de": "Tastatur: T",
+            "en": "Keyboard: T"
+          }
+        },
+        {
+          "value": "Y",
+          "label": {
+            "de": "Tastatur: Y",
+            "en": "Keyboard: Y"
+          }
+        },
+        {
+          "value": "Q",
+          "label": {
+            "de": "Tastatur: Q",
+            "en": "Keyboard: Q"
+          }
+        },
+        {
+          "value": "E",
+          "label": {
+            "de": "Tastatur: E",
+            "en": "Keyboard: E"
+          }
+        },
+        {
+          "value": "Z",
+          "label": {
+            "de": "Tastatur: Z",
+            "en": "Keyboard: Z"
+          }
+        },
+        {
+          "value": "X",
+          "label": {
+            "de": "Tastatur: X",
+            "en": "Keyboard: X"
+          }
+        },
+        {
+          "value": "C",
+          "label": {
+            "de": "Tastatur: C",
+            "en": "Keyboard: C"
+          }
+        },
+        {
+          "value": "V",
+          "label": {
+            "de": "Tastatur: V",
+            "en": "Keyboard: V"
+          }
+        },
+        {
+          "value": "B",
+          "label": {
+            "de": "Tastatur: B",
+            "en": "Keyboard: B"
+          }
+        },
+        {
+          "value": "N",
+          "label": {
+            "de": "Tastatur: N",
+            "en": "Keyboard: N"
+          }
+        },
+        {
+          "value": "M",
+          "label": {
+            "de": "Tastatur: M",
+            "en": "Keyboard: M"
+          }
+        },
+        {
+          "value": "J",
+          "label": {
+            "de": "Tastatur: J",
+            "en": "Keyboard: J"
+          }
+        },
+        {
+          "value": "K",
+          "label": {
+            "de": "Tastatur: K",
+            "en": "Keyboard: K"
+          }
+        },
+        {
+          "value": "L",
+          "label": {
+            "de": "Tastatur: L",
+            "en": "Keyboard: L"
+          }
+        },
+        {
+          "value": "U",
+          "label": {
+            "de": "Tastatur: U",
+            "en": "Keyboard: U"
+          }
+        },
+        {
+          "value": "I",
+          "label": {
+            "de": "Tastatur: I",
+            "en": "Keyboard: I"
+          }
+        },
+        {
+          "value": "O",
+          "label": {
+            "de": "Tastatur: O",
+            "en": "Keyboard: O"
+          }
+        },
+        {
+          "value": "P",
+          "label": {
+            "de": "Tastatur: P",
+            "en": "Keyboard: P"
+          }
+        },
+        {
+          "value": "Tab",
+          "label": {
+            "de": "Tastatur: Tab",
+            "en": "Keyboard: Tab"
+          }
+        },
+        {
+          "value": "One",
+          "label": {
+            "de": "Tastatur: 1",
+            "en": "Keyboard: 1"
+          }
+        },
+        {
+          "value": "Two",
+          "label": {
+            "de": "Tastatur: 2",
+            "en": "Keyboard: 2"
+          }
+        },
+        {
+          "value": "Three",
+          "label": {
+            "de": "Tastatur: 3",
+            "en": "Keyboard: 3"
+          }
+        },
+        {
+          "value": "Four",
+          "label": {
+            "de": "Tastatur: 4",
+            "en": "Keyboard: 4"
+          }
+        },
+        {
+          "value": "Five",
+          "label": {
+            "de": "Tastatur: 5",
+            "en": "Keyboard: 5"
+          }
+        },
+        {
+          "value": "Six",
+          "label": {
+            "de": "Tastatur: 6",
+            "en": "Keyboard: 6"
+          }
+        },
+        {
+          "value": "Seven",
+          "label": {
+            "de": "Tastatur: 7",
+            "en": "Keyboard: 7"
+          }
+        },
+        {
+          "value": "Eight",
+          "label": {
+            "de": "Tastatur: 8",
+            "en": "Keyboard: 8"
+          }
+        },
+        {
+          "value": "Nine",
+          "label": {
+            "de": "Tastatur: 9",
+            "en": "Keyboard: 9"
+          }
+        },
+        {
+          "value": "Zero",
+          "label": {
+            "de": "Tastatur: 0",
+            "en": "Keyboard: 0"
+          }
+        },
+        {
+          "value": "F1",
+          "label": {
+            "de": "Tastatur: F1",
+            "en": "Keyboard: F1"
+          }
+        },
+        {
+          "value": "F2",
+          "label": {
+            "de": "Tastatur: F2",
+            "en": "Keyboard: F2"
+          }
+        },
+        {
+          "value": "F3",
+          "label": {
+            "de": "Tastatur: F3",
+            "en": "Keyboard: F3"
+          }
+        },
+        {
+          "value": "F4",
+          "label": {
+            "de": "Tastatur: F4",
+            "en": "Keyboard: F4"
+          }
+        },
+        {
+          "value": "F5",
+          "label": {
+            "de": "Tastatur: F5",
+            "en": "Keyboard: F5"
+          }
+        },
+        {
+          "value": "F6",
+          "label": {
+            "de": "Tastatur: F6",
+            "en": "Keyboard: F6"
+          }
+        },
+        {
+          "value": "F7",
+          "label": {
+            "de": "Tastatur: F7",
+            "en": "Keyboard: F7"
+          }
+        },
+        {
+          "value": "F8",
+          "label": {
+            "de": "Tastatur: F8",
+            "en": "Keyboard: F8"
+          }
+        },
+        {
+          "value": "NumPadOne",
+          "label": {
+            "de": "Nummernblock: 1",
+            "en": "Numpad: 1"
+          }
+        },
+        {
+          "value": "NumPadTwo",
+          "label": {
+            "de": "Nummernblock: 2",
+            "en": "Numpad: 2"
+          }
+        },
+        {
+          "value": "NumPadThree",
+          "label": {
+            "de": "Nummernblock: 3",
+            "en": "Numpad: 3"
+          }
+        },
+        {
+          "value": "NumPadFour",
+          "label": {
+            "de": "Nummernblock: 4",
+            "en": "Numpad: 4"
+          }
+        },
+        {
+          "value": "NumPadFive",
+          "label": {
+            "de": "Nummernblock: 5",
+            "en": "Numpad: 5"
+          }
+        },
+        {
+          "value": "NumPadSix",
+          "label": {
+            "de": "Nummernblock: 6",
+            "en": "Numpad: 6"
+          }
+        },
+        {
+          "value": "NumPadSeven",
+          "label": {
+            "de": "Nummernblock: 7",
+            "en": "Numpad: 7"
+          }
+        },
+        {
+          "value": "NumPadEight",
+          "label": {
+            "de": "Nummernblock: 8",
+            "en": "Numpad: 8"
+          }
+        },
+        {
+          "value": "NumPadNine",
+          "label": {
+            "de": "Nummernblock: 9",
+            "en": "Numpad: 9"
+          }
+        },
+        {
+          "value": "NumPadZero",
+          "label": {
+            "de": "Nummernblock: 0",
+            "en": "Numpad: 0"
+          }
+        },
+        {
+          "value": "Up",
+          "label": {
+            "de": "Tastatur: Pfeil hoch",
+            "en": "Keyboard: arrow up"
+          }
+        },
+        {
+          "value": "Down",
+          "label": {
+            "de": "Tastatur: Pfeil runter",
+            "en": "Keyboard: arrow down"
+          }
+        },
+        {
+          "value": "Left",
+          "label": {
+            "de": "Tastatur: Pfeil links",
+            "en": "Keyboard: arrow left"
+          }
+        },
+        {
+          "value": "Right",
+          "label": {
+            "de": "Tastatur: Pfeil rechts",
+            "en": "Keyboard: arrow right"
+          }
+        }
+      ]
+    }
+  ]
+}

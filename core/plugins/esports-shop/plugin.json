@@ -1,0 +1,25 @@
+{
+  "id": "esports-shop",
+  "name": "Esports shop",
+  "title": { "de": "Esports-Shop", "en": "Esports shop" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Jede Saison verkauft dein Club ein Heim- und ein Auswärts-Decal, gern von dir entworfen. Fans kaufen es, du verdienst mit, und in Ranked fahren Fremde damit herum.",
+    "en": "Every season your club sells a home and an away decal, designed by you if you like. Fans buy it, you earn a share, and strangers drive it in ranked."
+  },
+  "features": [
+    { "de": "Verkäufe jede Woche: Fans, Form, ein LAN-Titel und die Clips entscheiden, wie viele es werden", "en": "Sales every week: fans, form, a LAN title and the clips decide how many" },
+    { "de": "Bestseller-Liste aller Clubs, mit News, wenn deines auf Platz 1 steht", "en": "A best-seller list of every club, with news when yours is number one" },
+    { "de": "Dein eigenes Decal als Club-Design. Je besser es läuft, desto mehr Gegner in Ranked fahren dein Auto", "en": "Your own decal as the club's design. The better it sells, the more opponents in ranked drive your car" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["page.js", "ui.js"],
+  "provides": ["esports-shop"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": []
+}

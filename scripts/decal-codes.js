@@ -21,6 +21,15 @@
  *   node scripts/decal-codes.js list [label or decal]      the codes: free, used, off
  *   node scripts/decal-codes.js off <code> | on <code>
  *   node scripts/decal-codes.js replace <code>             a new code for somebody who lost theirs; the old one goes off
+ *   node scripts/decal-codes.js bot                        a word of its own for our Discord bot (made once)
+ *   node scripts/decal-codes.js names                      tells the server what the bot shows: names, cars, pictures
+ *   node scripts/decal-codes.js picture <decal> <picture>  the picture the bot shows of it (jpg, png or webp; 8 MB at most)
+ *   node scripts/decal-codes.js picture all <folder>       one for each decal, called <id>.jpg
+ *   node scripts/decal-codes.js mirror <folder>            every package under its name on the server, to put it somewhere else
+ *   node scripts/decal-codes.js shelf                      what lies on the shelf: decals everybody can take, without an update
+ *   node scripts/decal-codes.js shelf add <decal> [by]     puts a packed decal on it (by: who made it)
+ *   node scripts/decal-codes.js shelf off <decal>          takes it off again; whoever has it keeps it
+ *   node scripts/decal-codes.js shelf build <folder>       the signed list and its files, ready to be put online
  *   node scripts/decal-codes.js ping                       is it awake? (a free server sleeps after a week without use)
  *
  * <decal>: its name, or the first letters of its id. For upload and make also "all": every packed decal (upload: those that
@@ -36,9 +45,16 @@ const codes = require("../core/plugins/car-presets/gift-codes");
 const packages = require("../core/plugins/car-presets/gift-package");
 const designs = require("../core/plugins/car-presets/decal-designs");
 const png = require("../core/plugins/car-presets/png");
+const shelves = require("../core/plugins/free-decals/shelf");
 const { SIDE, hashOf } = require("../core/plugins/car-presets/wraps");
 
+const rewards = require("../core/plugins/free-decals/rewards");
+
 const APP = path.join(__dirname, "../core/plugins/car-presets/gifts.json");
+const FREE = path.join(__dirname, "../core/plugins/free-decals/designs");
+/** the cars our decals are for; another one is shown by its number until it has its name here */
+const CARS = /** @type {Record<number, string>} */ ({ 23: "Octane", 4284: "Fennec", 403: "Dominus" });
+const PICTURES = [".jpg", ".png", ".webp"];
 
 /** home: the folder for what is secret; app: the file that ships with the app @param {{ home?: string, app?: string, say?: (t: string) => void }} [o] */
 function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP, say = console.log } = {}) {
@@ -162,7 +178,8 @@ function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP
       const data = packages.build({ ...what, made: new Date().toISOString().slice(0, 10) }, files, key, crypto.createPrivateKey(o.sign));
       fs.writeFileSync(at(what.id + ".bhg"), data);
       const sha256 = packages.sha256(data);
-      save("decals.json", [...list.filter((/** @type {any} */ x) => x.id !== what.id), { id: what.id, name: what.name, kind: what.kind, body: what.body, key: key.toString("base64"), size: data.length, sha256, file: `${what.id}-${sha256.slice(0, 12)}.bhg`, up: false }]);
+      const was = list.find((/** @type {any} */ x) => x.id === what.id);
+      save("decals.json", [...list.filter((/** @type {any} */ x) => x.id !== what.id), { id: what.id, name: what.name, kind: what.kind, body: what.body, key: key.toString("base64"), size: data.length, sha256, file: `${what.id}-${sha256.slice(0, 12)}.bhg`, up: false, ...(was && was.picture ? { picture: was.picture } : {}) }]);
       say(`packed: ${what.name} (${what.id}), ${(data.length / 1048576).toFixed(1)} MB. Next: upload`);
     },
     /** a drop: a player can open each packed one once, so another round for the same people is another pack */
@@ -177,7 +194,7 @@ function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP
       const key = crypto.randomBytes(32);
       const data = packages.build({ id, kind: "drop", name, body: 0, hash: packages.sha256(Buffer.concat([Buffer.from(id), text])).slice(0, 20), made: new Date().toISOString().slice(0, 10) }, { "drop.json": text }, key, crypto.createPrivateKey(o.sign));
       fs.writeFileSync(at(id + ".bhg"), data);
-      save("decals.json", [...list, { id, name, kind: "drop", body: 0, key: key.toString("base64"), size: data.length, sha256: packages.sha256(data), file: `${id}-${crypto.randomBytes(8).toString("hex")}.bhg` }]);
+      save("decals.json", [...list, { id, name, kind: "drop", pool: kind, body: 0, key: key.toString("base64"), size: data.length, sha256: packages.sha256(data), file: `${id}-${crypto.randomBytes(8).toString("hex")}.bhg` }]);
       say(`packed: ${name} (${id}). Next: upload`);
     },
     async upload(/** @type {string} */ which) {
@@ -227,7 +244,7 @@ function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP
         const name = names.get(c.decal) || c.decal;
         if (w && ![c.label, name, c.decal].some((x) => String(x).toLowerCase() === w)) continue;
         const s = there.get(codes.hashOf(c.code));
-        const is = !s ? "not on the server" : s.off ? "off" : s.used ? (s.uses > 1 ? `full ${s.taken}/${s.uses}` : `used ${s.used_on}`) : s.ends && s.ends < new Date().toISOString().slice(0, 10) ? "ended" : s.uses > 1 ? `free ${s.uses - s.taken}/${s.uses}` : "free";
+        const is = !s ? "gone, was used up" : s.off ? "off" : s.used ? (s.uses > 1 ? `full ${s.taken}/${s.uses}` : `used ${s.used_on}`) : s.ends && s.ends < new Date().toISOString().slice(0, 10) ? "ended" : s.uses > 1 ? `free ${s.uses - s.taken}/${s.uses}` : "free";
         if (is.startsWith("free")) free++;
         shown++;
         // fetched often: somebody handed their recovery word around
@@ -245,6 +262,105 @@ function tool({ home = path.join(path.dirname(access.FILE), "decals"), app = APP
       const [next] = await does.make(old.decal, "1", old.label, {});
       await turn(code, true);
       return next;
+    },
+    /**
+     * The shelf: decals for everybody, on GitHub (docs/DECAL-CODES.md). Nothing goes online here: `build` writes a folder,
+     * and publishing that is a step of its own. The decal's key is in the list, so its codes are worth nothing afterwards.
+     */
+    shelf(/** @type {string} */ what, /** @type {string} */ which, /** @type {string} */ by) {
+      const j = load("shelf.json", { n: 0, list: [] });
+      const names = new Map(load("decals.json", []).map((/** @type {any} */ d) => [d.id, d]));
+      if (!what) return say(j.list.length ? j.list.map((/** @type {any} */ x) => `${x.since}  ${(names.get(x.id) || x).name}${x.by ? `  (by ${x.by})` : ""}`).join("\n") : "the shelf is empty");
+      if (what === "add") {
+        const d = find(which);
+        if (d.kind === "drop") throw new Error("a drop does not go on the shelf");
+        if (j.list.some((/** @type {any} */ x) => x.id === d.id)) throw new Error("it lies there already");
+        save("shelf.json", { ...j, list: [...j.list, { id: d.id, by: String(by || "").slice(0, 32), since: new Date().toISOString().slice(0, 10) }] });
+        return say(`${d.name} is on the shelf. Everybody can take it once this is online, so codes for it are pointless then. Next: shelf build <folder>`);
+      }
+      if (what === "off") {
+        const d = find(which);
+        const rest = j.list.filter((/** @type {any} */ x) => x.id !== d.id);
+        if (rest.length === j.list.length) throw new Error("it does not lie there");
+        save("shelf.json", { ...j, list: rest });
+        return say(`${d.name} is off the shelf. Whoever took it keeps it. Next: shelf build <folder>`);
+      }
+      if (what !== "build" || !which) throw new Error("shelf, shelf add <decal>, shelf off <decal> or shelf build <folder>");
+      const o = owner();
+      fs.mkdirSync(which, { recursive: true });
+      const list = j.list.map((/** @type {any} */ x) => {
+        const d = names.get(x.id);
+        if (!d) throw new Error(`the package of ${x.id} is gone`);
+        const data = fs.readFileSync(at(d.id + ".bhg"));
+        if (packages.sha256(data) !== d.sha256) throw new Error(`${d.name}: the package is not the one that was packed`);
+        const pic = packages.open(at(d.id + ".bhg"), Buffer.from(d.key, "base64"), shipped().keys).read("thumb.png");
+        const [file, thumb] = [`${d.id}-${d.sha256.slice(0, 12)}.bhg`, `${d.id}-${packages.sha256(pic).slice(0, 12)}.png`];
+        fs.writeFileSync(path.join(which, file), data);
+        fs.writeFileSync(path.join(which, thumb), pic);
+        return { id: d.id, name: d.name, kind: d.kind, body: d.body, by: x.by, since: x.since, key: d.key, file, size: data.length, sha256: d.sha256, thumb: { file: thumb, size: pic.length, sha256: packages.sha256(pic) } };
+      });
+      const n = j.n + 1;
+      const text = Buffer.from(JSON.stringify({ v: 1, n, made: new Date().toISOString().slice(0, 10), list }, null, 1), "utf8");
+      const sig = shelves.sign(text, crypto.createPrivateKey(o.sign));
+      shelves.read(text, sig, shipped().keys); // would the app take it?
+      fs.writeFileSync(path.join(which, "shelf.json"), text);
+      fs.writeFileSync(path.join(which, "shelf.sig"), sig);
+      save("shelf.json", { ...j, n });
+      say(`list ${n} with ${list.length} decal(s) is in ${which}. Nothing is online yet.`);
+    },
+    /** the bot gets a word that can look, make codes and switch them, and nothing else */
+    bot() {
+      const o = owner();
+      const word = o.bot || crypto.randomBytes(32).toString("base64url");
+      if (!o.bot) save("owner.json", { ...o, bot: word });
+      fs.writeFileSync(at("bot.env"), `DECALS_URL=${o.server}\nDECALS_WORD=${word}\n`);
+      say(`${o.bot ? "the bot has its word already" : "the bot's word is made"}. For the bot's .env: ${at("bot.env")}`);
+      say(`\nthe server's secret GIFTS_BOT (or the row 'bot' in gifts.words):\n${crypto.createHash("sha256").update(word).digest("hex")}`);
+    },
+    async names() {
+      const list = load("decals.json", []).filter((/** @type {any} */ x) => x.up);
+      if (!list.length) throw new Error("no decal is on the server yet");
+      const free = new Set(fs.existsSync(FREE) ? fs.readdirSync(FREE) : []);
+      const about = (/** @type {any} */ x) => {
+        if (x.kind !== "drop") return "";
+        const n = (rewards.POOLS[/** @type {"static"} */ (x.pool || (/static/i.test(x.name) ? "static" : "animated"))]).length;
+        return `One of ${n} decals of ours, drawn when it is opened. Every code is one drop.`;
+      };
+      const told = list.map((/** @type {any} */ x) => ({ id: x.id, name: x.name, kind: x.kind, about: about(x), cars: x.body ? [CARS[x.body] || `Car ${x.body}`] : [], everybody: free.has(x.id), picture: x.picture || null }));
+      const bare = list.filter((/** @type {any} */ x) => !x.picture).map((/** @type {any} */ x) => x.name);
+      say(`${(await ask({ do: "admin.name", list: told })).named} name(s) are on the server${bare.length ? `; without a picture: ${bare.join(", ")}` : ""}`);
+    },
+    async picture(/** @type {string} */ which, /** @type {string} */ from) {
+      if (!from || !fs.existsSync(from)) throw new Error("picture <decal> <file>, or picture all <folder>");
+      if (which === "all") {
+        const all = load("decals.json", []).map((/** @type {any} */ x) => [x.id, PICTURES.map((e) => path.join(from, x.id + e)).find((f) => fs.existsSync(f))]).filter((/** @type {any} */ x) => x[1]);
+        if (!all.length) throw new Error("no picture in this folder is called like a decal's id");
+        for (const [id, file] of all) await does.picture(id, file);
+        return;
+      }
+      const d = find(which);
+      const ext = path.extname(from).toLowerCase().replace(".jpeg", ".jpg");
+      const data = fs.readFileSync(from);
+      if (!PICTURES.includes(ext) || data.length > 8e6) throw new Error("a jpg, png or webp of at most 8 MB");
+      const file = `${d.id}-${packages.sha256(data).slice(0, 12)}${ext}`;
+      if (d.picture === file) return void say(`${d.name}: this picture is there already`);
+      const { url } = await ask({ do: "admin.upload", file });
+      const r = await fetch(url, { method: "PUT", headers: { "content-type": `image/${ext === ".jpg" ? "jpeg" : ext.slice(1)}` }, body: data, signal: AbortSignal.timeout(120000) });
+      if (!r.ok) throw new Error(`the picture did not go up (HTTP ${r.status})`);
+      save("decals.json", load("decals.json", []).map((/** @type {any} */ x) => (x.id === d.id ? { ...x, picture: file } : x)));
+      say(`${d.name}: the picture is there. Next: names`);
+    },
+    /** the packages are sealed, so they may lie in public: the key comes with the code (docs/DECAL-CODES.md) */
+    mirror(/** @type {string} */ to) {
+      if (!to) throw new Error("mirror <folder>");
+      const list = load("decals.json", []).filter((/** @type {any} */ x) => x.up);
+      fs.mkdirSync(to, { recursive: true });
+      for (const d of list) {
+        const data = fs.readFileSync(at(d.id + ".bhg"));
+        if (packages.sha256(data) !== d.sha256) throw new Error(`${d.name}: the package is not the one that is on the server`);
+        fs.writeFileSync(path.join(to, d.file), data);
+      }
+      say(`${list.length} package(s) are in ${to}. Nothing is online yet.`);
     },
     async ping() {
       const r = await ask({ do: "ping" });

@@ -117,6 +117,25 @@ module.exports = function activate(ctx) {
       const reviews = (v) => (v.done.length
         ? v.done.map((x) => h("div", { class: "bo-msg" }, face(x.name), h("div", { class: "bo-body" }, h("b", null, x.name, h("small", null, `${x.fromName} → ${x.toName} · ${x.w} – ${x.l}`)), x.stars ? h("p", { class: "bo-stars" }, "★".repeat(x.stars), h("span", null, "★".repeat(5 - x.stars))) : null, h("p", null, x.words), h("p", { class: x.how === "done" ? "good" : "bad" }, t(HOW[x.how], { m: cash(x.got) })))))
         : [h("p", { class: "bo-none" }, t(L("Noch keine Bewertungen. Die erste kommt mit deinem ersten Auftrag.", "No reviews yet. The first one comes with your first job.")))]);
+      /** a stranger who wants the user's own account */
+      function buyer(x) {
+        const sell = async () => {
+          const yes = await ctx.ui.choice({
+            title: t(L("Dein Konto an {n} verkaufen?", "Sell your account to {n}?"), { n: x.name }),
+            text: t(L("Du bekommst {m}, wenn {n} bezahlt. Dein Rang ist dann in allen Modi weg, und du spielst neue Platzierungsspiele. Fliegt es auf, bist du für Ranked gesperrt.", "You get {m} if {n} pays. Your rank is gone in every mode then, and you play placement matches again. If it comes out, you are banned from ranked."), { m: cash(x.pay), n: x.name }),
+            options: [{ label: L("Verkaufen", "Sell"), value: "yes", kind: "danger" }, { label: L("Abbrechen", "Cancel"), value: "no" }],
+          });
+          if (yes === "yes") await run("buyer", { id: x.id, how: "sell" })();
+        };
+        return [
+          h("div", { class: "bo-card" }, h("div", { class: "bo-way" }, h("div", null, emblem(x.tier, 58), h("small", null, x.rank))), h("div", { class: "bo-facts" }, h("strong", null, cash(x.pay)), h("span", null, t(L("für dein Ranked-Konto", "for your ranked account"))), h("span", { class: x.vouches ? "" : "bad" }, sure(x)))),
+          ...x.chat.map((c) => (c.who === "bot" ? h("p", { class: "bo-sys " + c.tone }, c.text) : h("div", { class: "bo-msg " + c.who }, face(c.who === "me" ? t(L("Ich", "Me")) : x.name, c.who), h("div", { class: "bo-body" }, h("b", null, c.who === "me" ? t(L("Du", "You")) : x.name), h("p", null, c.text))))),
+          x.over || x.wait ? null : h("div", { class: "bo-acts in" },
+            kit.button(L("Verkaufen", "Sell"), { small: true, key: "bo/sell" + x.id, kind: "primary", onClick: sell }),
+            x.asked ? null : btn("bmore" + x.id, L("Mehr verlangen", "Ask for more"), "buyer", { id: x.id, how: "more" }),
+            btn("bno" + x.id, L("Ablehnen", "Decline"), "buyer", { id: x.id, how: "no" }, "ghost")),
+        ].filter(Boolean);
+      }
       const RULES = [
         [L("Annehmen", "Accept"), L("Jemand schreibt dir Rang, Preis und Frist. Der Rang ist nie höher als dein eigener.", "Somebody writes you the rank, the price and the deadline. The rank is never above your own.")],
         [L("Konto wechseln", "Switch the account"), L("In Ranked spielst du dann auf dem fremden Konto. Deine eigene MMR bewegt sich nicht.", "In ranked you play on their account then. Your own MMR does not move.")],
@@ -133,15 +152,19 @@ module.exports = function activate(ctx) {
         if (!v) return void root.replaceChildren(kit.empty({ size: "inline", text: L("Boosting gibt es nur in einer Spielerkarriere mit Ranked.", "Boosting is only in a player career with ranked.") }));
         const j = v.jobs.find((x) => "job" + x.id === at);
         if (at.startsWith("job") && !j) at = v.done.length ? "reviews" : "requests";
+        const b = (v.buyers || []).find((x) => "buy" + x.id === at);
+        if (at.startsWith("buy") && !b) at = "requests";
         const ch = (id, name, n) => h("button", { class: "bo-ch" + (at === id ? " on" : ""), "data-focus-key": "bo/ch/" + id, onclick: () => ((at = id), draw()) }, name, n ? h("em", null, n) : null);
-        const head = j ? [face(j.name, "small"), h("b", null, j.name), h("span", null, `${j.mode}v${j.mode} · ${j.region.toUpperCase()} · ${cash(j.pay)}${j.got ? ` (${t(L("{m} schon bekommen", "{m} received"), { m: cash(j.got) })})` : ""}`)] : [h("b", null, "# " + ({ requests: "requests", reviews: "reviews", rules: "rules" })[at])];
+        const head = b ? [face(b.name, "small"), h("b", null, b.name), h("span", null, t(L("will dein Konto kaufen", "wants to buy your account")))] : j ? [face(j.name, "small"), h("b", null, j.name), h("span", null, `${j.mode}v${j.mode} · ${j.region.toUpperCase()} · ${cash(j.pay)}${j.got ? ` (${t(L("{m} schon bekommen", "{m} received"), { m: cash(j.got) })})` : ""}`)] : [h("b", null, "# " + ({ requests: "requests", reviews: "reviews", rules: "rules" })[at])];
         const put = () =>
           root.replaceChildren(h("div", { class: "bo-win" },
             h("nav", null, h("b", { class: "bo-title" }, "Boosting"), h("small", null, t(L("Kanäle", "Channels"))),
               ch("requests", "# requests", v.offers.length), ch("reviews", "# reviews"), ch("rules", "# rules"),
+              (v.buyers || []).length ? h("small", null, t(L("Direktnachrichten", "Direct messages"))) : null,
+              ...(v.buyers || []).map((x) => h("button", { class: "bo-ch who" + ("buy" + x.id === at ? " on" : ""), "data-focus-key": "bo/ch/buy" + x.id, onclick: () => ((at = "buy" + x.id), draw()) }, face(x.name, "small"), h("span", null, x.name, h("small", null, cash(x.pay))), x.over || x.wait ? null : h("em", null, "1"))),
               v.jobs.length ? h("small", null, t(L("Deine Aufträge", "Your jobs")), ` · ${v.jobs.length}/${v.level.jobs}`) : null,
               ...v.jobs.map((x) => h("button", { class: "bo-ch who" + ("job" + x.id === at ? " on" : ""), "data-focus-key": "bo/ch/job" + x.id, onclick: () => ((at = "job" + x.id), draw()) }, face(x.name, "small"), h("span", null, x.name, h("small", null, x.on ? t(L("Angemeldet", "Signed in")) : x.toName)), x.ask ? h("em", null, "1") : null))),
-            h("main", null, h("header", null, head), h("div", { class: "bo-chat" }, ...(j ? job(v, j) : at === "reviews" ? reviews(v) : at === "rules" ? rules() : requests(v)))),
+            h("main", null, h("header", null, head), h("div", { class: "bo-chat" }, ...(b ? buyer(b) : j ? job(v, j) : at === "reviews" ? reviews(v) : at === "rules" ? rules() : requests(v)))),
             h("aside", null,
               h("small", null, t(L("Dein Ruf", "Your name"))), h("b", { class: "bo-lvl" }, v.level.name),
               v.level.next ? [h("div", { class: "bo-bar" }, h("i", { style: { width: Math.round(v.level.next.share * 100) + "%" } })), h("p", { class: "bo-dim" }, t(L("Als Nächstes: {n}", "Next: {n}"), { n: v.level.next.name }))] : null,
@@ -165,7 +188,7 @@ module.exports = function activate(ctx) {
     if (page && page.root.isConnected && page.root.getClientRects().length) return void page.draw();
     void load();
     const go = () => {
-      at = x.kind === "talk" ? "job" + x.id : x.kind === "end" ? "reviews" : "requests";
+      at = x.kind === "buyer" ? "buy" + x.id : x.kind === "talk" ? "job" + x.id : x.kind === "end" ? "reviews" : "requests";
       RLC.shell.open("boosting.main");
     };
     ctx.ui.notify({ kicker: "Discord · Boosting", title: x.name, text: x.text, timeout: 9000, action: { label: t(L("Ansehen", "Open")), run: go } });

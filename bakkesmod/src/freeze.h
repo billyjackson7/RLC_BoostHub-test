@@ -2,6 +2,8 @@
 // every part of ours leaves its name while it runs, a thread of its own looks whether the game still ticks, and when it
 // has not for a while it writes freeze.txt (which part, how long, who holds the lock) and freeze.dmp (where every
 // thread stands: call stacks, not the game's memory). The core puts freeze.txt into its log at the next start.
+// A game that closes does not tick either, but the thread that draws has ended by then, or its window is gone: that is said
+// as what it is. A game that hangs has both.
 #pragma once
 
 #include <atomic>
@@ -45,6 +47,10 @@ void stop();
 
 /** what freeze.txt says */
 std::string text(double seconds, const char* game, const char* gameDetail, const char* draw, int lockHeld);
+
+/** the same when the game closes (car-presets/bm.js knows it by its first words); drawn: the thread that draws has ended,
+ *  else its window is gone */
+std::string closing(double seconds, bool drawn);
 
 }  // namespace freeze
 }  // namespace rlcc

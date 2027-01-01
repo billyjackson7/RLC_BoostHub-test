@@ -31,7 +31,7 @@ Pose mix(const Pose& a, const Pose& b, float t) {
 	p.fov = lerp(a.fov, b.fov, t), p.zoom = lerp(a.zoom, b.zoom, t), p.away = lerp(a.away, b.away, t);
 	p.carX = lerp(a.carX, b.carX, t), p.carY = lerp(a.carY, b.carY, t);
 	p.front = turnTo(a.front, b.front, t), p.tint = lerp(a.tint, b.tint, t);
-	for (int i = 0; i < 3; i++) p.ink[i] = lerp(a.ink[i], b.ink[i], t), p.glow[i] = lerp(a.glow[i], b.glow[i], t);
+	for (int i = 0; i < 3; i++) p.ink[i] = lerp(a.ink[i], b.ink[i], t);
 	p.orbit = lerp(a.orbit, b.orbit, t), p.sway = lerp(a.sway, b.sway, t);
 	p.ball = lerp(a.ball, b.ball, t), p.ballX = lerp(a.ballX, b.ballX, t), p.ballB = lerp(a.ballB, b.ballB, t);
 	return p;
@@ -153,7 +153,7 @@ Pose safe(Pose p) {
 	p.elevation = clamp(p.elevation, 2.f, 40.f);
 	p.fov = clamp(p.fov, 30.f, 100.f), p.zoom = clamp(p.zoom, .55f, 1.9f), p.away = clamp(p.away, 1.f, 5.f);
 	p.carX = clamp(p.carX, -.9f, .9f), p.carY = clamp(p.carY, -.9f, .9f), p.tint = clamp(p.tint, 0.f, .92f);
-	for (int i = 0; i < 3; i++) p.ink[i] = clamp(p.ink[i], 0.f, 255.f), p.glow[i] = clamp(p.glow[i], 0.f, 255.f);
+	for (int i = 0; i < 3; i++) p.ink[i] = clamp(p.ink[i], 0.f, 255.f);
 	p.orbit = clamp(p.orbit, -30.f, 30.f), p.sway = clamp(p.sway, 0.f, 4.f);
 	p.ball = clamp(p.ball, 0.f, 1.f), p.ballX = clamp(p.ballX, -1500.f, 1500.f), p.ballB = clamp(p.ballB, -1500.f, 1500.f);
 	return p;

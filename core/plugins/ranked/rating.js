@@ -6,7 +6,7 @@
  *  - MMR per mode (1 = 1v1, 2 = 2v2, 3 = 3v3) with an uncertainty u (0 = settled .. 1 = unknown): Elo with a K that
  *    grows with the uncertainty. Settled, an even game moves ±9 (like Rocket League); a fresh account ±36.
  *  - The rank ladder: Bronze I … Grand Champion III, Supersonic Legend, each rank below SSL in divisions I–IV.
- *    The thresholds are our own round numbers in the range players know; 1v1 is compressed like the real one.
+ *    The limits of the ranks and of their divisions are the real game's (limits.js); 1v1 is compressed.
  *  - Placements, the soft reset at a season start, the rating → skill mapping of the game's player ratings,
  *    and the population curve that turns an MMR into a position among "all Rocket League players".
  */
@@ -14,6 +14,7 @@
 const K = require("./ranks");
 const E = require("./eras");
 const PL = require("./playlists");
+const LIM = require("./limits");
 
 const MODES = [1, 2, 3];
 const MODE_KEYS = { 1: "1v1", 2: "2v2", 3: "3v3" };
@@ -22,10 +23,7 @@ const MODE_KEYS = { 1: "1v1", 2: "2v2", 3: "3v3" };
 const TIERS = K.RANKS.slice(0, 22).map(({ i, t, n }) => ({ i, t, n }));
 
 /** lower MMR bound of every rank (same order as TIERS) */
-const BOUNDS = {
-  team: [0, 160, 225, 290, 350, 410, 470, 530, 590, 655, 715, 775, 835, 915, 995, 1075, 1195, 1315, 1435, 1575, 1715, 1860],
-  solo: [0, 150, 210, 270, 330, 390, 450, 510, 570, 630, 690, 750, 810, 870, 930, 990, 1050, 1110, 1170, 1230, 1290, 1350],
-};
+const BOUNDS = { team: LIM.starts(LIM.TEAM), solo: LIM.starts(LIM.SOLO) };
 const SSL = TIERS.length - 1;
 const GC1 = 18;
 const CHAMP1 = 15;
@@ -47,6 +45,8 @@ function useSystem(top) {
 const bounds = (mode) => (Number(mode) === 1 ? BOUNDS.solo : (PL.get(mode) || { bounds: BOUNDS.team }).bounds);
 /** the extra modes ("rumble", ...: playlists.js) have limits of their own and only today's ranks */
 const isExtra = (mode) => !!PL.get(mode);
+/** the same ranks with their divisions (limits.js) */
+const limitsOf = (mode) => (PL.get(mode) || { limits: LIM.rows(mode) }).limits;
 /** how much an MMR gap means: Elo scale per mode (1v1 is compressed) */
 const scaleOf = (mode) => (Number(mode) === 1 ? 320 : 400);
 
@@ -71,26 +71,14 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 // ------------------------------------------------------------------ ranks
 
-/** the rank of an MMR: { i, t, n, div (1-4, 0 for SSL), lo, hi }; in an old system also `at`, its place in it from 0 */
+/**
+ * the rank of an MMR: { i, t, n, div (1-4, 0 for SSL), lo, hi, cuts (where its divisions II to IV begin) }; in an old
+ * system no cuts (its divisions are equally wide) and `at`, its place in the system from 0
+ */
 function rankOf(mmr, mode) {
   if (system && !isExtra(mode)) return E.rankIn(system, num(mmr, 0), Number(mode));
-  const b = bounds(mode);
-  const m = num(mmr, 0);
-  let i = 0;
-  for (let k = b.length - 1; k >= 0; k--) {
-    if (m >= b[k]) {
-      i = k;
-      break;
-    }
-  }
-  const lo = b[i];
-  const hi = i < SSL ? b[i + 1] : null;
-  let div = 0;
-  if (i < SSL) {
-    const step = (hi - lo) / 4;
-    div = clamp(Math.floor((m - lo) / step) + 1, 1, 4);
-  }
-  return { ...TIERS[i], div, lo, hi };
+  const { i, div, lo, hi, cuts } = LIM.place(limitsOf(mode), num(mmr, 0));
+  return { ...TIERS[i], div, lo, hi, cuts };
 }
 
 /** the MMR at the start of a rank (for the start-rank choice); in an old system a rank of today that it does not have is the same strength */
@@ -321,6 +309,18 @@ function skillOfRating(rating, mode) {
   const r = num(rating, 60);
   if (Number(mode) === 1) return 1150 + (r - 46) * 12;
   return 1450 + (r - 46) * 18;
+}
+/**
+ * What a pro is worth on the 2v2 and 3v3 ladder. Below a rating of 80 the real ladder is much flatter than the line above:
+ * on rlstats.net's doubles leaderboard of 1 January 2027 stood 44 % of the game's players rated 86 and more, 39 % of those
+ * at 80 to 85, 17 % at 74 to 79 and 8 % at 68 to 73, so those are about 2,200 and 2,100, not 2,100 and 1,900 (Kill-You,
+ * issue 230; docs/research/modes-of-real-players.md). So a point is worth half as much there. 1v1 fits as it is.
+ */
+const PRO_KNEE = 80;
+const PRO_SLOPE = 9;
+function proSkill(rating, mode) {
+  const r = num(rating, 60);
+  return Number(mode) === 1 || r >= PRO_KNEE ? skillOfRating(r, mode) : skillOfRating(PRO_KNEE, mode) - (PRO_KNEE - r) * PRO_SLOPE;
 }
 /** the other way round, for the bots of a ranked match (the game clamps its ratings to 40-99) */
 function ratingOfSkill(skill, mode) {
@@ -554,6 +554,7 @@ module.exports = {
   placementGain,
   placement,
   skillOfRating,
+  proSkill,
   ratingOfSkill,
   popAbove,
   position,

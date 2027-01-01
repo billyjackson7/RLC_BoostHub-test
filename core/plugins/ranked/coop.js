@@ -180,12 +180,13 @@ module.exports = function makeCoop(api) {
     const bots = []; // in the order of the cars: { key, id, name (as RLBot names it), team }
     const ratings = [];
     const clans = ctx.services.has("clan-tag") ? ctx.services.get("clan-tag").match(state,p) : null;
+    const idOf = (e, team, seat) => (e.kind === "r" || (e.kind === "p" && playerOf(state, e.id)) ? e.id : 2000000 + (W.hash(`${p.id}:${team}:${seat}`) % 900000));
     const carOf = (e, team, seat, club) => {
       const want = R.botRatingFor(e.mmr, p.mode, top, w.top) + (Number(e.form) || 0);
       let player = e.kind === "p" ? playerOf(state, e.id) : null;
       if (!player) {
         // a ladder player or a creator: a body of their own for the game (as ranked's own ghosts)
-        const id = e.kind === "r" ? e.id : 2000000 + (W.hash(`${p.id}:${team}:${seat}`) % 900000);
+        const id = idOf(e, team, seat);
         player = deps.makeGhost({ id, name: String(e.name || "Player").slice(0, 20), rating: Math.round(R.clamp(want, 40, 99)), age: 21 });
       }
       const points = Math.round((want - deps.effRating(player)) * 10) / 10;
@@ -197,6 +198,12 @@ module.exports = function makeCoop(api) {
       bots.push({ key: e.key, id: e.id, name, team, rating: Math.round(want * 10) / 10, entry: e });
       ratings.push(Math.round(want * 10) / 10);
     };
+    // every bot's rank: the lower ranks play with Rocket League's own bots (bot-tuning, lowRanked)
+    if (!p.extra) {
+      const bot = (/** @type {any} */ e) => !(e.kind === "p" && friends.has(e.id));
+      const rank = (/** @type {any} */ e) => R.likeToday(R.rankOf(e.mmr, p.mode).i);
+      diff.rlcRanks = Object.fromEntries([...p.mates.filter(bot).map((e, i) => [idOf(e, 0, i + 1), rank(e)]), ...p.opps.filter(bot).map((e, i) => [idOf(e, 1, i), rank(e)])]);
+    }
     try {
       let seat = 1;
       for (const e of p.mates) if (!(e.kind === "p" && friends.has(e.id))) carOf(e, 0, seat++, home);

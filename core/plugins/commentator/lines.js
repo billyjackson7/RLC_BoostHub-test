@@ -89,6 +89,47 @@ const CASTER = {
     de: ["WAS FÜR EINE PARADE von {player}!", "Unglaublich, wie hat {player} den noch erwischt?", "Die Parade des Spiels, keine Frage!", "Das war schon drin, und {player} holt ihn raus!"],
     en: ["WHAT A SAVE from {player}!", "Unbelievable, how did {player} get to that?", "Save of the match, no question!", "That was in, and {player} pulls it out!"],
   },
+  // ---- the story behind it (plugins legend and bot-tuning)
+  tilted: {
+    who: "color",
+    de: ["Schau dir {player} an, da kocht es.", "{player} hat gerade den Kopf verloren.", "Das sitzt tief bei {player}. Jetzt müssen sie ruhig bleiben.", "{player} fährt nur noch hinterher, das ist Frust.", "Wenn {player} so weitermacht, kippt hier alles."],
+    en: ["Look at {player}, there's steam coming off.", "{player} just lost their head.", "That one hurts {player}. They have to stay calm now.", "{player} is only chasing now, that's frustration.", "If {player} keeps this up, everything tips over."],
+  },
+  inFlow: {
+    who: "color",
+    de: ["{player} ist im Tunnel. Da geht gerade alles.", "{player} spielt wie in Zeitlupe, alle anderen rennen.", "Gib den Ball {player}, sofort.", "So sieht {player} aus, wenn es läuft."],
+    en: ["{player} is in the zone. Everything works right now.", "{player} plays in slow motion while everybody else runs.", "Give the ball to {player}, right now.", "This is what {player} looks like when it clicks."],
+  },
+  nickGoal: {
+    who: "color",
+    de: ["Und genau darum heisst es {nick}!", "{nick}, meine Damen und Herren!", "Wer sonst? {nick}!", "Den Namen {nick} bekommt man nicht geschenkt."],
+    en: ["And that's why they say {nick}!", "{nick}, ladies and gentlemen!", "Who else? {nick}!", "You don't get the name {nick} for free."],
+  },
+  storyNick: {
+    who: "color",
+    de: ["Alle Augen auf {user}, die Fans sagen nur noch {nick}.", "{user}, besser bekannt als {nick}, ist bereit.", "Und da sitzt {nick}. Die Halle weiss Bescheid."],
+    en: ["All eyes on {user}, the fans only say {nick} now.", "{user}, better known as {nick}, is ready.", "And there sits {nick}. The arena knows."],
+  },
+  storyCurse: {
+    who: "color",
+    de: ["{n} Turniere in Folge war {bogey} Endstation für {team}. Heute auch?", "{bogey} und {team}, das ist eine lange, schmerzhafte Geschichte.", "Wenn {team} heute {bogey} schlägt, endet ein Fluch."],
+    en: ["{bogey} knocked {team} out {n} tournaments in a row. Today as well?", "{bogey} and {team}, that's a long and painful story.", "If {team} beat {bogey} today, a curse ends."],
+  },
+  storyLost: {
+    who: "color",
+    de: ["{n} Finals in Folge verloren. {user} will das heute beenden.", "Immer dabei, nie ganz oben. {user} kennt dieses Gefühl zu gut."],
+    en: ["{n} finals lost in a row. {user} wants to end that today.", "Always there, never on top. {user} knows that feeling too well."],
+  },
+  storyRecord: {
+    who: "color",
+    de: ["Kleine Erinnerung: {holder} steht in den Rekordbüchern. {line}.", "{holder} auf dem Feld, das heisst auch: {line}."],
+    en: ["A little reminder: {holder} is in the record books. {line}.", "{holder} on the pitch, and that means: {line}."],
+  },
+  storyDoubt: {
+    who: "color",
+    de: ["{doubter} hat {user} mal abgeschrieben. Ob dieser Post noch steht?", "Vor einer Weile sagte {doubter}, {user} schaffe es nie hierher. Tja."],
+    en: ["{doubter} once wrote {user} off. I wonder if that post is still up.", "A while ago {doubter} said {user} would never make it here. Well."],
+  },
   demo: {
     who: "pbp",
     de: ["Und {victim} wird abgeräumt!", "Demo von {attacker}!", "Boom, da fliegt einer!", "{attacker} räumt auf!", "{attacker} nimmt {victim} aus dem Spiel."],

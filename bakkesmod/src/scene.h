@@ -18,7 +18,6 @@ struct Pose {
 	float front = 35;                // the car's nose, turned away from the camera
 	float tint = .3f;                // how dark the arena gets away from the car
 	float ink[3] = {10, 18, 54};     // the colour of that darkness (0..255)
-	float glow[3] = {89, 200, 255};  // the platform's light
 	float orbit = 0, sway = 1;       // degrees per second around the car; how much the view breathes
 	float ball = 0, ballX = 0, ballB = 0;  // the ball beside the car (0..1), units to the screen's right and behind
 };

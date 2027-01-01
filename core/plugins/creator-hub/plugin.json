@@ -2,12 +2,16 @@
   "id": "creator-hub",
   "name": "Social Hub",
   "title": { "de": "Social Hub", "en": "Social Hub" },
-  "version": "0.8.0",
+  "version": "0.9.3",
   "description": {
     "de": "Alle Kanäle an einem Ort: Y, YouTube und Twitch mit eigenen Zahlen, deine Profilkarte und eine Rangliste der Spieler, Clubs und Creator mit der grössten Reichweite. Auf YouTube lädst du Videos zu dem hoch, was in deiner Karriere passiert. Ersetzt die Socials-Seite des Spiels.",
     "en": "All channels in one place: Y, YouTube and Twitch with their own numbers, your profile card and a ranking of the players, clubs and creators with the biggest reach. On YouTube you upload videos about what happens in your career. Replaces the game's Socials page."
   },
   "features": [
+    {
+      "de": "Rede mit deinem Stream-Chat: Er pickt Wörter heraus und antwortet, zählt mit, erinnert sich und fragt nach. Alles auf deinem PC, ohne Internet",
+      "en": "Talk to your stream chat: it picks out words and answers, counts, remembers and asks back. All on your PC, without the internet"
+    },
     {
       "de": "Neue Socials-Seite aus Karten: Kanal, Profil und Rangliste, jede lässt sich gross öffnen",
       "en": "A new Socials page made of cards: channel, profile and ranking, each opens big"
@@ -108,6 +112,7 @@
   "main": "main.js",
   "renderer": [
     "spot.js",
+    "speed.js",
     "sites.js",
     "ui.js"
   ],
@@ -196,6 +201,16 @@
       }
     },
     {
+      "key": "chatSpeed",
+      "type": "number",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "unit": "/5",
+      "default": 3,
+      "label": { "de": "Chat-Tempo", "en": "Chat speed" }
+    },
+    {
       "key": "chatWaves",
       "type": "select",
       "default": "normal",
@@ -235,6 +250,47 @@
         "de": "Wünscht sich jemand mit Kanalpunkten etwas von dir (ein Tor, eine Parade, einen Flip Reset), steht es kurz oben im Bild.",
         "en": "When somebody asks something of you with channel points (a goal, a save, a flip reset), it shows at the top of the screen for a moment."
       }
+    },
+    {
+      "key": "voiceChat",
+      "type": "boolean",
+      "default": false,
+      "label": { "de": "Der Chat hört dir zu", "en": "The chat listens to you" },
+      "description": {
+        "de": "Rede einfach: Der Stream-Chat pickt Wörter heraus und antwortet darauf. Dein Mikrofon ist nur offen, solange du in der Karriere streamst. Die Spracherkennung von Windows läuft auf deinem PC, ohne Internet, und nichts wird aufgenommen oder gespeichert. Am besten mit Headset. Nimmt das Standard-Mikrofon von Windows.",
+        "en": "Just talk: the stream chat picks out words and answers. Your microphone is only open while you stream in the career. Windows' speech recognition runs on your PC, without the internet, and nothing is recorded or saved. Best with a headset. Uses Windows' default microphone."
+      }
+    },
+    {
+      "key": "voiceLang",
+      "type": "select",
+      "default": "auto",
+      "label": { "de": "Sprache, die du im Stream sprichst", "en": "Language you speak on stream" },
+      "description": {
+        "de": "Windows braucht dafür seine Spracherkennung in dieser Sprache. Der Chat selbst schreibt in der Sprache des Spiels.",
+        "en": "Windows needs its speech recognition in that language. The chat itself writes in the game's language."
+      },
+      "options": [
+        { "value": "auto", "label": { "de": "Wie das Spiel", "en": "Like the game" } },
+        { "value": "de", "label": { "de": "Deutsch", "en": "German" } },
+        { "value": "en", "label": { "de": "Englisch", "en": "English" } },
+        { "value": "fr", "label": { "de": "Französisch", "en": "French" } }
+      ]
+    },
+    {
+      "key": "voiceLevel",
+      "type": "select",
+      "default": "normal",
+      "label": { "de": "Wie oft der Chat auf deine Stimme reagiert", "en": "How often the chat reacts to your voice" },
+      "description": {
+        "de": "Selten: nur ab und zu. Viel: auf fast alles, was er versteht.",
+        "en": "Rarely: only now and then. A lot: to nearly everything it understands."
+      },
+      "options": [
+        { "value": "low", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "high", "label": { "de": "Viel", "en": "A lot" } }
+      ]
     },
     {
       "key": "chatAi",

@@ -13,6 +13,9 @@ const M = require("./model");
  *     play and the touches of the ball ("freeplay" in status.json). Every 5 minutes with the ball becomes a little XP
  *     (ctx.career.train, so the coach, condition and burnout count), a little load (ctx.career.nudge), and a line
  *     in the game ("training" / "training-toast" commands). Free play and Heatseeker share one limit a day.
+ *   - the mechanics lessons count: the plugin "mechanics" tells every clean run (service "training", lessonRun). Ten of
+ *     them, and a lesson that is learned, go the same way as free play: XP, load, the day's limit, the streak, the week's
+ *     goals, the log, and the player's own mechanics.
  *   - Heatseeker against a bot: Rocket League's own Heatseeker mode, you against BoostHub's own Heatseeker bot
  *     (rlbot/heatseeker_bot.py) at three levels,
  *     started through the hub's RLBot (heatseeker/heatseeker.py). Graded by the score; a win opens the next bot.
@@ -22,7 +25,7 @@ const M = require("./model");
  *   - the drill level: a drill suggests its map by the player's own results (easy first, up after a B or better),
  *     not by the career rating as the game does (league:suggestedLevel, league:drillMapOf);
  *   - a simulated drill gets the grade the player has played himself (league:bestPlayedGrade in league:simulateDrill).
- *   - three goals a week, a streak of days with training, and the career memory (ctx.career.remember).
+ *   - three goals a week (four with the lessons), a streak of days with training, and the career memory (ctx.career.remember).
  *
  * It never closes Rocket League or any process it did not start, and starts nothing in a test run.
  */
@@ -35,6 +38,7 @@ module.exports = function activate(ctx) {
       streak: null, // { last, days, best }
       week: null, // { key, freeplayMin, heatWins, drillGrade, done: [] }
       heat: {}, // level -> record (model.heatRecord)
+      lessons: { clean: 0, done: {} }, // the mechanics lessons in this career (model.lessonStep)
       book: {}, // drill map id -> { best, last, runs }
       unlock: { points: 0 },
       totals: { freeplayMin: 0, blocks: 0, heatPlayed: 0, xp: 0 },
@@ -116,29 +120,64 @@ module.exports = function activate(ctx) {
   }
   function weekOf(state, d) {
     const key = M.weekKey(state.currentDate);
-    if (!d.week || d.week.key !== key) d.week = { key, freeplayMin: 0, heatWins: 0, drillGrade: null, done: [] };
+    if (!d.week || d.week.key !== key) d.week = { key, freeplayMin: 0, heatWins: 0, drillGrade: null, lessonRuns: 0, done: [] };
     return d.week;
   }
+  /** the mechanics lessons (plugin mechanics), or null while they are off */
+  const lessons = () => {
+    const s = ctx.services.has("mechanics") ? safe("mechanics", () => ctx.services.get("mechanics"), null) : null;
+    return s && typeof s.on === "function" && safe("mechanics", () => s.on(), false) ? s : null;
+  };
   const goalsOf = (state, d) => {
     const u = userOf(state);
-    return M.weekGoals(weekOf(state, d).key, u ? Number(u.id) || 0 : 0);
+    return M.weekGoals(weekOf(state, d).key, u ? Number(u.id) || 0 : 0, !!lessons());
   };
   function note(d, entry) {
     d.log.unshift(entry);
     if (d.log.length > 40) d.log.length = 40;
   }
 
-  /** XP of a session within the day's limit: the streak's bonus on top, then cut to what is left */
+  /** a rest day or a short holiday (plugin wellbeing): what is trained today brings nothing */
+  function resting(state) {
+    const w = ctx.services.has("player-condition") ? safe("the condition", () => ctx.services.get("player-condition"), null) : null;
+    return !!(w && typeof w.rest === "function" && safe("the rest day", () => w.rest(state), null));
+  }
+
+  /** XP of a session within the day's limit: the streak's bonus on top, then cut to what is left. On a rest day nothing
+   * arrives, so nothing of the limit is used up either */
   function grant(state, d, xp, why) {
     const day = dayOf(state, d);
     const want = Math.round(xp * (1 + M.streakBonus(M.trainedOn(d.streak, state.currentDate).days)));
-    const give = Math.min(want, M.room(day, scale()));
+    const rest = resting(state);
+    const give = rest ? 0 : Math.min(want, M.room(day, scale()));
     day.xp += give;
     const got = give > 0 ? ctx.career.train(give, why, state) : 0;
     d.totals.xp = (Number(d.totals.xp) || 0) + got;
     d.streak = M.trainedOn(d.streak, state.currentDate);
-    return { asked: want, counted: give, got: Math.round(got), capped: give < want };
+    return { asked: want, counted: give, got: Math.round(got), capped: !rest && give < want, rest };
   }
+  /** in the game: why a session brought nothing */
+  function toastNothing(g, limit) {
+    if (g.rest) toastInGame(L("RUHETAG", "REST DAY"), L("Training zaehlt nach deiner Pause wieder", "Training counts again after your break"));
+    else toastInGame(L("TAGESLIMIT", "DAILY LIMIT"), limit);
+  }
+
+  /** what is only reached once (a week's goal, a lesson learned) is not lost on a rest day: it comes when that is over */
+  function owe(d, xp, grow = 0) {
+    d.owed = { xp: (d.owed ? d.owed.xp : 0) + xp, grow: (d.owed ? d.owed.grow : 0) + grow };
+  }
+  function payOwed(state) {
+    const d = store.has(state) ? store.get(state) : null;
+    if (!d || !d.owed || resting(state)) return;
+    const { xp, grow } = d.owed;
+    delete d.owed;
+    const got = Math.round(ctx.career.train(xp, "training: reached on a rest day", state));
+    d.totals.xp = (Number(d.totals.xp) || 0) + got;
+    if (grow && ctx.services.has("attributes")) safe("attributes", () => ctx.services.get("attributes").grow(state, state.userPlayerId, "mec", grow), null);
+    for (const e of d.log) if (e.owed) (e.xp = Math.round((got * e.owed) / xp)), delete e.owed, delete e.rest;
+    log.info(`after the rest day: ${got} XP that were waiting`);
+  }
+  ctx.events.on("game:day-advanced", ({ state }) => safe("after the rest day", () => on(state) && payOwed(state)));
 
   /** the week's goals: each one done gives its XP once */
   function checkGoals(state, d) {
@@ -147,12 +186,16 @@ module.exports = function activate(ctx) {
       if (w.done.includes(g.id)) continue;
       if (!M.goalProgress(g, w).done) continue;
       w.done.push(g.id);
-      const got = Math.round(ctx.career.train(Math.round(M.GOAL_XP * scale()), `training: weekly goal ${g.id}`, state));
+      const xp = Math.round(M.GOAL_XP * scale());
+      const rest = resting(state);
+      const got = rest ? 0 : Math.round(ctx.career.train(xp, `training: weekly goal ${g.id}`, state));
+      if (rest) owe(d, xp);
       d.totals.xp = (Number(d.totals.xp) || 0) + got;
-      note(d, { date: state.currentDate, kind: "goal", goal: g.id, target: g.target, xp: got });
-      push("goal", { goal: g.id, xp: got });
-      ctx.events.emit("training:goal", { state, goal: g.id });
-      toastInGame(L("WOCHENZIEL", "WEEKLY GOAL"), L(`Geschafft: +${got} XP`, `Done: +${got} XP`));
+      note(d, { date: state.currentDate, kind: "goal", goal: g.id, target: g.target, xp: got, ...(rest ? { rest, owed: xp } : {}) });
+      push("goal", { goal: g.id, xp: got, rest });
+      // played: reached in Rocket League. Only the drill's grade could ever come from a simulation
+      ctx.events.emit("training:goal", { state, goal: g.id, played: g.id !== "drill" || !w.drillSim });
+      toastInGame(L("WOCHENZIEL", "WEEKLY GOAL"), rest ? L("Geschafft: die XP kommen nach deiner Pause", "Done: the XP comes after your break") : L(`Geschafft: +${got} XP`, `Done: +${got} XP`));
     }
   }
 
@@ -214,6 +257,7 @@ module.exports = function activate(ctx) {
     if (st.where !== "freeplay") return "where";
     if (state.pendingMatch != null) return "match";
     if (drillBusy()) return "drill";
+    if (st.mechanicsOn) return "lesson"; // a lesson counts by its clean runs, not by its time too
     if (heat.child && heat.mode === "heatseeker") return "heat";
     if ((st.editor && st.editor.open) || st.showroom) return "editor";
     if (!st.freeplay) return "old";
@@ -281,15 +325,59 @@ module.exports = function activate(ctx) {
       d.totals.blocks = (Number(d.totals.blocks) || 0) + 1;
       const g = grant(state, d, M.blockXp(b, scale()), "training: free play");
       if (u) ctx.career.nudge(u, { fatigue: M.RULES.blockFatigue }, "training: free play");
-      note(d, { date: state.currentDate, kind: "freeplay", minutes: b.minutes, touches: b.touches, xp: g.got, capped: g.capped });
+      note(d, { date: state.currentDate, kind: "freeplay", minutes: b.minutes, touches: b.touches, xp: g.got, capped: g.capped, ...(g.rest ? { rest: true } : {}) });
       const busy = b.touches / Math.max(1, b.minutes) >= M.RULES.busyPerMinute;
       if (g.counted > 0) toastInGame(`+${g.got} XP`, busy ? L(`Starker Block: ${b.touches} Ballkontakte`, `Strong block: ${b.touches} touches`) : L(`${b.minutes} Minuten Freeplay, ${b.touches} Ballkontakte`, `${b.minutes} minutes of free play, ${b.touches} touches`));
-      else toastInGame(L("TAGESLIMIT", "DAILY LIMIT"), L("Freeplay zaehlt morgen wieder", "Free play counts again tomorrow"));
+      else toastNothing(g, L("Freeplay zaehlt morgen wieder", "Free play counts again tomorrow"));
       push("block", { xp: g.got, touches: b.touches });
-      log.info(`free play: ${b.minutes} min, ${b.touches} touches, ${g.got} XP${g.capped ? " (daily limit)" : ""}`);
+      log.info(`free play: ${b.minutes} min, ${b.touches} touches, ${g.got} XP${g.capped ? " (daily limit)" : g.rest ? " (rest day)" : ""}`);
     }
     checkGoals(state, d);
     save();
+  }
+
+  // ------------------------------------------------------------------ the mechanics lessons
+
+  /** a clean run of a lesson in Rocket League (plugin mechanics) @param {{ lesson: string, clean?: boolean, done?: boolean }} run */
+  function lessonRun(run) {
+    const state = ctx.game.state();
+    if (!run || !run.clean || !run.lesson) return null;
+    // in a friend's career it is for our player there, as free play is: the co-op plugin tells the host
+    if (inCoopCareer()) {
+      const co = ctx.services.get("coop");
+      return typeof co.friendLesson === "function" ? co.friendLesson(run) : null;
+    }
+    if (!on(state)) return null;
+    const d = store.get(state);
+    const u = userOf(state);
+    weekOf(state, d).lessonRuns = (Number(weekOf(state, d).lessonRuns) || 0) + 1;
+    d.totals.lessonRuns = (Number(d.totals.lessonRuns) || 0) + 1;
+    const r = M.lessonStep(d.lessons, run, state.currentDate);
+    d.lessons = r.box;
+    /** @type {any} */ let got = null;
+    const pay = (xp, grow, entry, line) => {
+      const g = grant(state, d, Math.round(xp * scale()), "training: a mechanics lesson");
+      if (u) ctx.career.nudge(u, { fatigue: M.RULES.lessonFatigue }, "training: a mechanics lesson");
+      if (g.counted > 0 && u && ctx.services.has("attributes")) safe("attributes", () => ctx.services.get("attributes").grow(state, u.id, "mec", grow), null);
+      // (a lesson is learned once: what it is worth waits for the end of the break)
+      const owed = g.rest && entry.learned ? Math.round(xp * scale()) : 0;
+      if (owed) owe(d, owed, grow);
+      note(d, { date: state.currentDate, kind: "lesson", lesson: run.lesson, xp: g.got, capped: g.capped, ...entry, ...(g.rest ? { rest: true } : {}), ...(owed ? { owed } : {}) });
+      if (g.counted > 0) toastInGame(`+${g.got} XP`, line);
+      else if (owed) toastInGame(line, L("Die XP kommen nach deiner Pause", "The XP comes after your break"));
+      else toastNothing(g, L("Training zaehlt morgen wieder", "Training counts again tomorrow"));
+      got = { xp: (got ? got.xp : 0) + g.got, capped: g.capped, rest: g.rest };
+    };
+    if (r.learned) pay(M.RULES.lessonDoneXp, M.RULES.lessonDoneGrow, { learned: true }, L("Lektion gelernt", "Lesson learned"));
+    if (r.set) pay(M.RULES.lessonXp, M.RULES.lessonGrow, { clean: M.RULES.lessonSet }, L(`${M.RULES.lessonSet} saubere Versuche`, `${M.RULES.lessonSet} clean runs`));
+    const before = weekOf(state, d).done.length;
+    checkGoals(state, d);
+    // (the career is written when something was counted, not with every run: somebody is driving)
+    if (got || weekOf(state, d).done.length > before) save();
+    if (got) log.info(`lesson ${run.lesson}: ${r.learned ? "learned" : M.RULES.lessonSet + " clean runs"}, ${got.xp} XP${got.capped ? " (daily limit)" : got.rest ? " (rest day)" : ""}`);
+    push("lesson", { lesson: run.lesson, learned: r.learned, set: r.set, xp: got ? got.xp : 0 });
+    if (r.learned) ctx.events.emit("training:lesson", { state, lesson: run.lesson });
+    return { ...r, got };
   }
 
   /** the line in the game: shown in free play while a career is loaded; sent again when it changed */
@@ -454,7 +542,8 @@ module.exports = function activate(ctx) {
     ["Wasteland_Night_P", "Wasteland (Night)"],
     ["outlaw_p", "Deadeye Canyon"],
   ];
-  let freeplayMap = "Stadium_P";
+  // the arena of last time, also after the hub was closed
+  let freeplayMap = safe("the last arena", () => ctx.data.load().arena, null) || "Stadium_P";
   /** where workshop maps are: the Steam workshop folder of Rocket League, and the player's own folder (setting) */
   function workshopFolders() {
     const out = [];
@@ -497,10 +586,12 @@ module.exports = function activate(ctx) {
     for (const f of workshopFolders()) walk(f, 0);
     return found;
   }
+  if (!ARENAS.some(([id]) => id === freeplayMap)) freeplayMap = "Stadium_P"; // one that went away
   ctx.actions.register("maps", () => ({ ok: true, arenas: ARENAS.map(([id, name]) => ({ id, name })), map: freeplayMap, workshop: workshopMaps(), folders: workshopFolders() }));
   ctx.actions.register("freeplay-map", (q) => {
     const id = q && ARENAS.some(([a]) => a === q.map) ? q.map : "Stadium_P";
     freeplayMap = id;
+    safe("the last arena", () => ((ctx.data.load().arena = id), ctx.data.saveNow()), null);
     return { ok: true, map: id };
   });
   /** a workshop map: our BakkesMod plugin loads it into the open Rocket League (free play there counts as always) */
@@ -680,8 +771,8 @@ module.exports = function activate(ctx) {
     if (gf > ga) weekOf(state, d).heatWins++;
     const g = grant(state, d, M.heatXp(grade, level, scale()), "training: Heatseeker");
     if (u) ctx.career.nudge(u, { fatigue: M.RULES.heatFatigue }, "training: Heatseeker");
-    d.last = { kind: "heat", level, for: gf, against: ga, grade, xp: g.got, capped: g.capped, pb: r.pb, opened, overtime: !!res.overtime, date: state.currentDate };
-    note(d, { date: state.currentDate, kind: "heat", level, for: gf, against: ga, grade, xp: g.got, pb: r.pb });
+    d.last = { kind: "heat", level, for: gf, against: ga, grade, xp: g.got, capped: g.capped, rest: g.rest, pb: r.pb, opened, overtime: !!res.overtime, date: state.currentDate };
+    note(d, { date: state.currentDate, kind: "heat", level, for: gf, against: ga, grade, xp: g.got, pb: r.pb, ...(g.rest ? { rest: true } : {}) });
     if (u && gf > ga && r.record.wins === 1) ctx.career.remember({ type: "training.heat-first-win", text: `${u.name} beat the ${level} bot at Heatseeker ${gf}-${ga}`, players: [u.id], data: { level, for: gf, against: ga } });
     const LEVEL = { easy: { de: "leicht", en: "easy" }, medium: { de: "mittel", en: "medium" }, hard: { de: "schwer", en: "hard" } };
     const word = LEVEL[level] ? T(LEVEL[level]) : "";
@@ -689,7 +780,7 @@ module.exports = function activate(ctx) {
       {
         title: T({ de: "Training: Heatseeker gegen den Heatseeker-Bot ({level}), {for}:{against} (Note {grade})", en: "Training: Heatseeker against the Heatseeker bot ({level}), {for}-{against} (grade {grade})" }, { level: word, for: gf, against: ga, grade }),
         body:
-          T({ de: "+{xp} XP", en: "+{xp} XP" }, { xp: g.got }) +
+          (g.rest ? T({ de: "Ruhetag: Training zählt nach deiner Pause wieder.", en: "Rest day: training counts again after your break." }) : T({ de: "+{xp} XP", en: "+{xp} XP" }, { xp: g.got })) +
           (g.capped ? " " + T({ de: "(Tageslimit erreicht)", en: "(daily limit reached)" }) : "") +
           (r.pb ? "\n" + T({ de: "Neuer Bestwert auf dieser Stufe.", en: "A new best on this level." }) : "") +
           (opened ? "\n" + T({ de: "Neue Stufe offen: {level}.", en: "New level open: {level}." }, { level: T(opened === "hard" ? LEVEL.hard : LEVEL.medium) }) : ""),
@@ -824,6 +915,7 @@ module.exports = function activate(ctx) {
   // "not done" to its screen and its drill start; its own result, the simulation and the kickoff strats read
   // the real week (raw), so nothing of the club's weekly drill comes twice.
   let raw = 0;
+  let simulating = 0; // > 0 while the game simulates a drill
   const realWeek = (state) => {
     const f = league("drillWeek");
     if (typeof f !== "function") return null;
@@ -844,11 +936,17 @@ module.exports = function activate(ctx) {
     for (const id of ["league:simulateDrill", "league:requestKickoffStrat", "league:kickoffBookView"]) {
       if (!ctx.hooks.has(id)) continue;
       ctx.hooks.around(id, (next, ...args) => {
+        const sim = id === "league:simulateDrill" ? 1 : 0;
         raw++;
+        simulating += sim;
         try {
-          return next(...args);
+          const out = next(...args);
+          // (as for a played one: on a rest day the game says XP that never arrives)
+          if (sim && out && out.result && on(args[0]) && resting(args[0])) out.result.xp = 0;
+          return out;
         } finally {
           raw--;
+          simulating -= sim;
         }
       });
     }
@@ -982,7 +1080,7 @@ module.exports = function activate(ctx) {
     const g = grant(state, d, Math.round(full * M.EXTRA_DRILL * M.drillBonus(verdict)), "training: an own drill");
     const u = userOf(state);
     if (u) ctx.career.nudge(u, { fatigue: M.RULES.heatFatigue }, "training: an own drill");
-    const result = { grade, best, beaten: 0, tied: 0, of: 0, trust: 0, form: 0, xp: g.got, rank: 1, map: map && map.id, own: true, capped: g.capped };
+    const result = { grade, best, beaten: 0, tied: 0, of: 0, trust: 0, form: 0, xp: g.got, rank: 1, map: map && map.id, own: true, capped: g.capped, rest: g.rest };
     afterDrill(state, d, session, result, verdict, map);
     if (d.last) Object.assign(d.last, { own: true, capped: g.capped });
     log.info(`own drill ${session.kind}: grade ${grade}, ${g.got} XP${g.capped ? " (daily limit)" : ""}`);
@@ -993,8 +1091,11 @@ module.exports = function activate(ctx) {
   function afterDrill(state, d, session, result, verdict, map) {
     const e = M.drillEntry(session, { map: result.map || (map && map.id), grade: result.grade }, state.currentDate);
     d.book = M.recordDrill(d.book, e);
+    // (the game says its XP in full on a rest day too, and none of it arrives)
+    const rest = resting(state);
+    if (rest) result.xp = 0;
     const w = weekOf(state, d);
-    if (!w.drillGrade || "ABCDF".indexOf(e.grade) < "ABCDF".indexOf(w.drillGrade)) w.drillGrade = e.grade;
+    if (!w.drillGrade || "ABCDF".indexOf(e.grade) < "ABCDF".indexOf(w.drillGrade)) (w.drillGrade = e.grade), (w.drillSim = simulating > 0);
     d.streak = M.trainedOn(d.streak, state.currentDate);
     let opened = null;
     if (setting("unlock") !== false) {
@@ -1032,15 +1133,16 @@ module.exports = function activate(ctx) {
       oldSeconds: old ? old.seconds : null,
       oldScore: old ? old.score : null,
       xp: Number(result.xp) || 0,
+      rest,
       opened,
       openedName: opened ? drillName(opened) : null,
       date: state.currentDate,
     };
-    note(d, { date: state.currentDate, kind: "drill", drill: e.kind, map: e.map, grade: e.grade, seconds: e.seconds, score: e.score, pb: verdict.pb, xp: Number(result.xp) || 0 });
+    note(d, { date: state.currentDate, kind: "drill", drill: e.kind, map: e.map, grade: e.grade, seconds: e.seconds, score: e.score, pb: verdict.pb, xp: Number(result.xp) || 0, ...(rest ? { rest } : {}) });
     // the user's own value behind this drill (plugin "attributes"): it shows on his card and counts in simulated games
     const value = { rings: "mec", dribbling: "mec", parkour: "mec", shooting: "off", saving: "def" }[e.kind];
     const by = { A: 0.2, B: 0.15, C: 0.1, D: 0.05 }[e.grade];
-    if (value && by && state.userPlayerId != null && ctx.services.has("attributes")) ctx.services.get("attributes").grow(state, state.userPlayerId, value, by);
+    if (value && by && !rest && state.userPlayerId != null && ctx.services.has("attributes")) ctx.services.get("attributes").grow(state, state.userPlayerId, value, by);
     checkGoals(state, d);
     push("drill", d.last);
   }
@@ -1138,9 +1240,10 @@ module.exports = function activate(ctx) {
     if (!on(state)) return null;
     const d = store.get(state);
     const day = M.dayOf(d.day, state.currentDate);
-    const w = d.week && d.week.key === M.weekKey(state.currentDate) ? d.week : { freeplayMin: 0, heatWins: 0, drillGrade: null, done: [] };
+    const w = d.week && d.week.key === M.weekKey(state.currentDate) ? d.week : { freeplayMin: 0, heatWins: 0, drillGrade: null, lessonRuns: 0, done: [] };
     const u = userOf(state);
-    const goals = M.weekGoals(M.weekKey(state.currentDate), u ? Number(u.id) || 0 : 0).map((g) => ({ ...g, ...M.goalProgress(g, w), claimed: (w.done || []).includes(g.id) }));
+    const teach = lessons();
+    const goals = M.weekGoals(M.weekKey(state.currentDate), u ? Number(u.id) || 0 : 0, !!teach).map((g) => ({ ...g, ...M.goalProgress(g, w), claimed: (w.done || []).includes(g.id) }));
     const st = M.streak(d.streak, state.currentDate);
     const records = {};
     for (const [id, m] of Object.entries(d.book || {})) records[id] = { best: m.best, runs: m.runs, kind: m.best && m.best.kind };
@@ -1149,6 +1252,7 @@ module.exports = function activate(ctx) {
     const next = order.find((k) => !own.includes(k)) || null;
     return {
       xp: day.xp,
+      rest: resting(state),
       cap: Math.round(M.RULES.dayCap * scale()),
       blocks: day.blocks,
       streak: st,
@@ -1158,6 +1262,8 @@ module.exports = function activate(ctx) {
       goalXp: Math.round(M.GOAL_XP * scale()),
       heat: Object.fromEntries(M.HEAT_ORDER.map((l) => [l, { ...(d.heat[l] || { played: 0, wins: 0, draws: 0, losses: 0 }), open: M.heatOpen(d.heat)[l], maxXp: M.heatXp("A", l, scale()) }])),
       blockXp: Math.round(M.RULES.blockXp * scale()),
+      // the lessons as this career counts them, and the one to go on with (null: all learned)
+      lessons: teach ? { clean: Number((d.lessons || {}).clean) || 0, of: M.RULES.lessonSet, xp: Math.round(M.RULES.lessonXp * scale()), today: (d.log || []).some((e) => e.kind === "lesson" && e.date === state.currentDate), next: safe("the next lesson", () => teach.next(), null) } : null,
       launching: heat.child ? { mode: heat.mode, level: heat.level, live: heat.live } : null,
       records,
       unlock: setting("unlock") !== false && next ? { next, points: d.unlock.points, of: M.RULES.unlockAt } : null,
@@ -1203,6 +1309,8 @@ module.exports = function activate(ctx) {
       const day = M.dayOf(store.get(s).day, s.currentDate);
       return { xp: day.xp, cap: Math.round(M.RULES.dayCap * scale()) };
     }, null),
+    /** a run of a mechanics lesson, told by the plugin that teaches them */
+    lessonRun: (run) => safe("a lesson", () => lessonRun(run), null),
     /** test hooks: never used by the app */
     _applyHeat: (state, level, res) => applyHeat(state, level, res),
     _freeplayTick: () => freeplayTick(),

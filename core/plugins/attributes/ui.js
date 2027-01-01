@@ -58,6 +58,8 @@ module.exports = function activate(ctx) {
     if (!p || p.rating == null) return null;
     const c = call("C") || {};
     const user = !!p.isUser || (c.userPlayerId != null && c.userPlayerId === p.id);
+    // on the Road to Pro nobody knows your overall before your first contract: the six values would give it away
+    if (user && p.roadBadge && !p.roadBadge.unlocked) return null;
     const seen = call("viewOf", pid);
     if (!user && seen && seen.ratingKnown === false) return null;
     const S = ctx.game.snapshot() || {};
@@ -129,20 +131,41 @@ module.exports = function activate(ctx) {
       const p = call("wPlayerView", ref);
       return p ? M.refKey(ref, p.name) : "";
     },
-    edited(/** @type {string} */ ref) {
+    shape(/** @type {string} */ ref) {
       const own = (world().world || {})[M.WORLD];
       const k = WORLD.key(ref);
       return own && k && Object.hasOwn(own, k) ? M.clean(own[k]) : null;
     },
-    /** his values in this world: { name, rating, shape, edited }, null: nobody */
+    /** an overall set by hand in this world, null: as it is @param {string} ref @param {string} [name] */
+    overall(ref, name) {
+      const own = ((world() || {}).world || {})[M.OVERALL];
+      const k = own && !/^c:/.test(ref) ? M.nameKey(name == null ? (call("wPlayerView", ref) || {}).name : name) : "";
+      return k && Object.hasOwn(own, k) ? own[k] : null;
+    },
+    /** is anything about him set by hand */
+    edited: (/** @type {string} */ ref) => !!WORLD.shape(ref) || WORLD.overall(ref) != null,
+    /** sets his overall (null: as it is without us); players of your own have theirs in their form */
+    rate(/** @type {string} */ ref, /** @type {number | null} */ n) {
+      const w = world().world;
+      const p = call("wPlayerView", ref);
+      const k = p && !p.made ? M.nameKey(p.name) : "";
+      if (!k) return;
+      const own = { ...(w[M.OVERALL] || {}) };
+      if (n == null || n === (p.was == null ? p.rating : p.was)) delete own[k];
+      else own[k] = Math.max(40, Math.min(99, Math.round(n)));
+      if (Object.keys(own).length) w[M.OVERALL] = own;
+      else delete w[M.OVERALL];
+      call("wSaveSoon");
+    },
+    /** his values in this world: { name, rating, made, shape, edited }, null: nobody */
     async view(/** @type {string} */ ref) {
       const p = call("wPlayerView", ref);
       if (!p) return null;
       const made = M.refKey(ref, p.name) === ref ? call("wMade", ref.slice(2)) : null;
-      const own = WORLD.edited(ref);
+      const own = WORLD.shape(ref);
       const id = `${ref}|${p.name}|${(made && made.bot) || ""}`;
       if (!own && !styles.has(id)) styles.set(id, await ctx.invoke("style", { name: p.name, made: !!made, bot: made && made.bot }).catch(() => null));
-      return { name: p.name, rating: p.rating == null ? 70 : p.rating, shape: own || M.shapeOf({ name: p.name }, { style: styles.get(id) }), edited: !!own };
+      return { name: p.name, rating: p.rating == null ? 70 : p.rating, made: !!p.made, shape: own || M.shapeOf({ name: p.name }, { style: styles.get(id) }), edited: !!own || WORLD.overall(ref) != null };
     },
     /** sets them (null: back to normal); the game saves the world a moment later */
     set(/** @type {string} */ ref, /** @type {any} */ shape) {
@@ -154,22 +177,28 @@ module.exports = function activate(ctx) {
       else delete own[k];
       if (Object.keys(own).length) w[M.WORLD] = own;
       else delete w[M.WORLD];
+      if (!shape) WORLD.rate(ref, null);
       call("wSaveSoon");
     },
   };
 
-  /** the six sliders of a player of the world, in a window */
+  /** the overall and the six sliders of a player of the world, in a window */
   async function openWorld(/** @type {string} */ ref) {
     const first = await WORLD.view(ref);
     if (!first) return;
     ctx.ui.overlay({
       title: first.name,
-      text: t(L("Overall {n}", "Overall {n}"), { n: first.rating }),
       render: (/** @type {HTMLElement} */ el, /** @type {any} */ o) => {
         const draw = (/** @type {any} */ v) => {
           const at = /** @type {any} */ (el.getRootNode()).activeElement;
           const key = at && at.getAttribute && at.getAttribute("data-focus-key");
           el.replaceChildren(
+            v.made
+              ? ctx.dom.h("p", { class: "at-over" }, t(L("Overall {n}", "Overall {n}"), { n: v.rating }))
+              : ctx.ui.kit.field({
+                  label: L("Overall", "Overall"),
+                  control: ctx.ui.kit.slider({ value: v.rating, min: 40, max: 99, step: 1, key: "at/world/overall", onChange: async (/** @type {number} */ n) => (WORLD.rate(ref, n), draw(await WORLD.view(ref)), redrawWorld()) }),
+                }),
             ...rows({
               ...v,
               key: "at/world",
@@ -223,6 +252,11 @@ module.exports = function activate(ctx) {
         return html;
       }
     });
+    // his overall as this world has it, in every list
+    ctx.hooks.after("hub:wPlayerView", (/** @type {any} */ p, /** @type {any[]} */ [ref]) => {
+      const n = p && !p.made ? WORLD.overall(String(ref), p.name) : null;
+      return n == null ? p : { ...p, rating: n, was: p.rating };
+    });
     // the number of a deleted player goes to the next new one: not his values
     ctx.hooks.after("hub:wNewPlayer", (/** @type {any} */ p) => {
       if (p && world() && world().world[M.WORLD]) WORLD.set("c:" + p.id, null);
@@ -231,8 +265,12 @@ module.exports = function activate(ctx) {
     // the list of worlds says what is different in each
     ctx.hooks.after("hub:worldChangesText", (/** @type {any} */ text, /** @type {any[]} */ [w]) => {
       const n = (w && w[M.WORLD]) || 0;
-      if (!n) return text;
-      const own = t(n === 1 ? L("Attribute von 1 Spieler", "attributes of 1 player") : L("Attribute von {n} Spielern", "attributes of {n} players"), { n });
+      const k = (w && w[M.OVERALL]) || 0;
+      if (!n && !k) return text;
+      const own = [
+        k ? t(k === 1 ? L("Overall von 1 Spieler", "overall of 1 player") : L("Overall von {n} Spielern", "overall of {n} players"), { n: k }) : "",
+        n ? t(n === 1 ? L("Attribute von 1 Spieler", "attributes of 1 player") : L("Attribute von {n} Spielern", "attributes of {n} players"), { n }) : "",
+      ].filter(Boolean).join(", ");
       return w.clubs || w.players || w.squads ? `${text}, ${own}` : own.charAt(0).toUpperCase() + own.slice(1);
     });
     document.addEventListener("click", onEdit);

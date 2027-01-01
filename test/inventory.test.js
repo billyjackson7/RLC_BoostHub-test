@@ -7,6 +7,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 const M = require("../core/plugins/inventory/model");
+const B = require("../core/plugins/inventory/points");
 const presets = require("../core/plugins/car-presets/model");
 const World = require("../core/plugins/together/world");
 const fs = require("fs");
@@ -98,9 +99,9 @@ test("the pool: real items with a grade, without the start set and Rocket League
 test("prices: by grade, by economy, the club pays more", () => {
   const { state, inv } = start();
   const by = (/** @type {string} */ g) => inv.worth(inv.pool().find((/** @type {any} */ x) => x.grade === g && x.slot === "wheels"));
-  assert.deepEqual(M.GRADES.map(by), [50, 150, 400, 1200, 4000, 15000]);
+  assert.deepEqual(M.GRADES.map(by), [500, 1500, 4000, 12000, 40000, 150000]);
   state.economy = null;
-  assert.equal(by("import"), 12000, "a player of the prospect economy earns ten times as much");
+  assert.equal(by("import"), 12000, "the same BoostPoints in every economy");
   assert.equal(M.priceOf("wheels", "import", { manager: true }), 6000);
   assert.equal(inv.worth({ kind: "game", slot: "wheels", id: 1 }), 0, "not in this Rocket League");
   assert.ok(inv.worth({ kind: "decal", id: MINE }) > 0);
@@ -137,11 +138,13 @@ test("the shop: the same day the same offers; limited two weeks, weekly from Mon
 test("limited: one out of five, cheaper than ever, and the others are gone until the next five", async () => {
   const { main, state, inv } = start({ career: { wallet: { balance: 1000000 } } });
   main.settings.set("mode", "own", state);
+  inv.setPoints(state, 9000000);
   const v = await main.invoke("view");
   assert.ok(v.limited.every((/** @type {any} */ x) => x.price < x.before && !x.taken));
   const [a, b] = v.limited;
   const r = await main.invoke("buy", { id: a.id });
-  assert.equal(state.wallet.balance, 1000000 - a.price);
+  assert.equal(inv.points(state), 9000000 - a.price);
+  assert.equal(state.wallet.balance, 1000000, "money is not touched");
   assert.equal(inv.owns(state, a), true);
   assert.deepEqual(r.view.limited.map((/** @type {any} */ x) => x.taken), [false, true, true, true, true]);
   assert.equal((await main.invoke("buy", { id: b.id })).why, "one");
@@ -153,8 +156,9 @@ test("limited: one out of five, cheaper than ever, and the others are gone until
 });
 
 test("a new daily selection: paid once a press, dearer each time, cheap again tomorrow", async () => {
-  const { main, state } = start({ career: { wallet: { balance: 10000 } } });
+  const { main, state, inv } = start({ career: { wallet: { balance: 10000 } } });
   main.settings.set("mode", "own", state);
+  inv.setPoints(state, 100000);
   const prices = [];
   for (let i = 0; i < 5; i++) {
     const v = await main.invoke("view");
@@ -165,29 +169,31 @@ test("a new daily selection: paid once a press, dearer each time, cheap again to
     assert.notDeepEqual(r.view.daily.map((/** @type {any} */ x) => x.id), was);
     if (i < 3) assert.equal((await main.invoke("refresh", { price: v.refresh })).why, "again");
   }
-  assert.deepEqual(prices, [100, 200, 400, 800, 800]);
-  assert.equal(state.wallet.balance, 10000 - 2300);
+  assert.deepEqual(prices, [1000, 2000, 4000, 8000, 8000]);
+  assert.equal(inv.points(state), 100000 - 23000);
   state.currentDate = "2026-01-02";
-  assert.equal((await main.invoke("view")).refresh, 100);
-  state.wallet.balance = 50;
-  assert.equal((await main.invoke("refresh", { price: 100 })).why, "money");
+  assert.equal((await main.invoke("view")).refresh, 1000);
+  inv.setPoints(state, 50);
+  assert.equal((await main.invoke("refresh", { price: 1000 })).why, "points");
 });
 
-test("buying: only what is offered, only with the money, once", async () => {
+test("buying: only what is offered, only with the points, once", async () => {
   const { main, state, inv } = start({ career: { wallet: { balance: 100000 } } });
   main.settings.set("mode", "own", state);
+  inv.setPoints(state, 1000000);
   const v = await main.invoke("view");
   const x = v.daily[0];
   assert.equal((await main.invoke("buy", { id: 1 })).why, "gone");
   const r = await main.invoke("buy", { id: x.id });
   assert.equal(r.ok, true);
-  assert.equal(state.wallet.balance, 100000 - x.price);
+  assert.equal(inv.points(state), 1000000 - x.price);
+  assert.deepEqual([r.view.log[0].n, r.view.log[0].from, r.view.points], [-x.price, "shop", 1000000 - x.price]);
   assert.equal(inv.owns(state, x), true);
   assert.equal(r.view.daily[0].owned, true, "it stays on the shelf as yours");
   assert.equal((await main.invoke("buy", { id: x.id })).why, "twice");
-  state.wallet.balance = 0;
-  assert.equal((await main.invoke("buy", { id: v.daily[1].id })).why, "money");
-  assert.equal(state.wallet.balance, 0);
+  inv.setPoints(state, 0);
+  assert.equal((await main.invoke("buy", { id: v.daily[1].id })).why, "points");
+  assert.equal(inv.points(state), 0);
 });
 
 test("buying as a manager: the club never goes into debt for it", async () => {
@@ -196,15 +202,128 @@ test("buying as a manager: the club never goes into debt for it", async () => {
   state.teams[0].budget = 5;
   const v = await main.invoke("view");
   assert.equal(v.club, true);
-  assert.equal((await main.invoke("buy", { id: v.daily[0].id })).why, "money");
-  assert.equal(state.teams[0].budget, 5);
+  assert.equal((await main.invoke("points", { bp: 1000 })).why, "money");
+  assert.deepEqual([state.teams[0].budget, inv.points(state)], [5, 0]);
   // with exactly enough it goes through, one payment (the stand-in career books it on the wallet, the real one on the club)
   const x = v.daily[0];
-  state.teams[0].budget = x.price;
+  const need = Math.ceil(x.price / 100) * 100;
+  const cost = B.costOf(need, { manager: true });
+  state.teams[0].budget = cost;
+  assert.equal((await main.invoke("points", { bp: need })).ok, true);
   assert.equal((await main.invoke("buy", { id: x.id })).ok, true);
   assert.equal(inv.owns(state, x), true);
   assert.equal((await main.invoke("buy", { id: x.id })).why, "twice");
-  assert.deepEqual(main.career.money.map((/** @type {any} */ m) => m.amount), [-x.price]);
+  assert.deepEqual(main.career.money.map((/** @type {any} */ m) => m.amount), [-cost]);
+});
+
+test("BoostPoints: one price in every career, only the exchange differs; one way, never below 0", async () => {
+  assert.equal(B.worthOf("wheels", "import"), 12000);
+  assert.deepEqual([B.costOf(1000), B.costOf(1000, { scale: 10 }), B.costOf(1000, { manager: true })], [10, 100, 50]);
+  // cheaper to buy, but what things cost in BP stays (selection, items)
+  assert.deepEqual([B.WORTH, B.RATE], [10, 100]);
+  for (const eco of [{}, { scale: 10 }, { scale: 30, manager: true }]) assert.ok(B.costOf(B.canBuy(12345, eco), eco) <= 12345);
+  const { main, state, inv } = start({ career: { wallet: { balance: 1000 } } });
+  assert.equal((await main.invoke("points", { bp: 1000 })).why, "mode", "without an inventory of one's own there is no shop");
+  assert.equal(inv.pay(state, 50, "x", "sold"), false);
+  main.settings.set("mode", "own", state);
+  assert.equal(inv.points(state), 0, "an old save starts with none");
+  assert.equal((await main.invoke("points", { bp: 5000 })).ok, true);
+  assert.deepEqual([state.wallet.balance, inv.points(state)], [950, 5000]);
+  assert.equal((await main.invoke("points", { bp: 95100 })).why, "money", "95,100 BP are $951, one more than there is");
+  for (const bp of [0, -500, 99, NaN, 1e12]) assert.equal((await main.invoke("points", { bp })).why, "amount", String(bp));
+  assert.equal(inv.pay(state, -5001, "x", "shop"), false);
+  assert.equal(inv.points(state), 5000);
+  for (let i = 0; i < 40; i++) inv.pay(state, 1, { de: "a", en: "b" }, "sold");
+  assert.equal(inv.points(state), 5040);
+  assert.equal(main.ctx.store.get(state).bp.log.length, 30);
+  assert.equal(inv.setPoints(state, 7), 7);
+  main.settings.set("mode", "all", state);
+  main.settings.set("mode", "own", state);
+  assert.equal(inv.points(state), 7, "they stay while the inventory rests");
+});
+
+test("the market: prices move slowly inside their bounds, and what is sold in numbers gets cheaper", () => {
+  const x = { slot: "wheels", id: 10099, grade: "import" };
+  const worth = B.worthOf(x.slot, x.grade);
+  let low = 9, high = 0, last = 0;
+  for (let i = 0; i < 400; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    const q = B.quote(x, { seed: "s", date });
+    const f = q.price / worth;
+    assert.ok(f >= B.LOW - 0.03 && f <= B.HIGH + 0.03, String(f));
+    if (last) assert.ok(Math.abs(f - last) < 0.06, "no jumps from one day to the next");
+    assert.ok(q.sell < q.price && Math.abs(q.sell / q.price - B.SHARE) < 0.03);
+    [low, high, last] = [Math.min(low, f), Math.max(high, f), f];
+  }
+  assert.ok(high - low > 0.2, "it does move");
+  const o = { seed: "s", date: "2026-03-01" };
+  assert.ok(B.quote(x, { ...o, wanted: true }).price > B.quote(x, o).price);
+  let p = {};
+  for (let i = 0; i < 20; i++) p = B.press(p, "import", B.dayNo(o.date));
+  assert.ok(Math.abs(B.pressure(p, "import", B.dayNo(o.date)) - 0.3) < 1e-9, "there is a floor");
+  assert.ok(B.quote(x, { ...o, pressed: p }).price < B.quote(x, o).price * 0.75);
+  assert.equal(B.pressure(p, "import", B.dayNo("2026-04-05")), 0, "it recovers");
+  assert.equal(B.pressure(p, "rare", B.dayNo(o.date)), 0, "only that grade");
+});
+
+test("the market: buying from others once, selling what is not worn and not just bought", async () => {
+  const { main, state, inv } = start({ worn: [{ slot: "wheels", id: 10099 }] });
+  main.settings.set("mode", "own", state);
+  inv.setPoints(state, 5000000);
+  let v = await main.invoke("view");
+  assert.equal(v.market.length, 6);
+  assert.deepEqual((await main.invoke("view")).market, v.market, "the same all day");
+  const x = v.market[0];
+  assert.equal((await main.invoke("marketBuy", { id: x.id, price: x.price - 10 })).why, "again");
+  const r = await main.invoke("marketBuy", { id: x.id, price: x.price });
+  assert.equal(r.ok, true);
+  assert.equal(inv.points(state), 5000000 - x.price);
+  assert.equal(r.view.market.find((y) => y.id === x.id).sold, true);
+  assert.equal((await main.invoke("marketBuy", { id: x.id, price: x.price })).why, "gone");
+  const mine = r.view.sell.find((y) => y.id === x.id);
+  assert.equal(mine.wait, B.HOLD);
+  assert.equal((await main.invoke("marketSell", { id: x.id, price: mine.price })).why, "wait");
+  state.currentDate = "2026-01-08";
+  v = await main.invoke("view");
+  assert.notDeepEqual(v.market.map((y) => y.id), r.view.market.map((y) => y.id), "a new week, new offers");
+  // from a drop: sold at once, never something the car wears
+  inv.add(state, { kind: "game", slot: "boost", id: 10130 }, { from: "drop" });
+  inv.add(state, { kind: "game", slot: "wheels", id: 10099 }, { from: "drop" });
+  v = await main.invoke("view");
+  const [boost, wheels] = [10130, 10099].map((id) => v.sell.find((y) => y.id === id));
+  assert.equal(boost.wait, 0);
+  if (wheels) assert.equal((await main.invoke("marketSell", { id: 10099, price: wheels.price })).why, "worn");
+  const had = inv.points(state);
+  assert.equal((await main.invoke("marketSell", { id: 10130, price: boost.price })).got, boost.price);
+  assert.equal(inv.points(state), had + boost.price);
+  assert.equal(inv.owns(state, { kind: "game", slot: "boost", id: 10130 }), false);
+  assert.equal((await main.invoke("marketSell", { id: 10130, price: boost.price })).why, "gone");
+  assert.ok(!(await main.invoke("view")).sell.some((y) => M.STARTERS.has(y.id)), "the start set is not for sale");
+});
+
+test("ranked tournaments pay BoostPoints: the table, and the bonus for a week's three best", () => {
+  assert.deepEqual([B.payout("ssl", "CHAMPION", null, 5).total, B.payout("bronze", "TOP 32", null, 5).total], [76000, 200]);
+  let had = null;
+  const run = (finish, week = 5) => {
+    const r = B.payout("champion", finish, had, week);
+    had = r.slots;
+    return r;
+  };
+  assert.deepEqual([run("TOP 32").total, run("TOP 16").total, run("TOP 16").total], [3000, 14600, 14600]);
+  assert.deepEqual([run("TOP 32").bonus, run("CHAMPION").bonus, run("CHAMPION").bonus], [0, 18000, 9000], "only the difference to the worst of the three");
+  assert.equal(run("CHAMPION", 6).bonus, 21000, "a new week");
+});
+
+test("a finished ranked tournament reaches the purse, not in a career without a shop", async () => {
+  const { main, state, inv } = start();
+  const over = () => main.emit("ranked-tournament:over", { state, family: "gold", finish: "CHAMPION", forfeited: false });
+  over();
+  assert.equal(inv.points(state), 0);
+  main.settings.set("mode", "own", state);
+  over();
+  assert.equal(inv.points(state), 5700);
+  main.emit("ranked-tournament:over", { state, family: "gold", finish: "CHAMPION", forfeited: true });
+  assert.equal(inv.points(state), 5700);
 });
 
 test("switching over in a running career: what the presets wear is kept, then the player chooses once", async () => {
@@ -270,11 +389,11 @@ test("odd questions: no career, no item, half an item", () => {
   }
   assert.equal(inv.owns(state, { kind: "game", slot: "body", id: 0 }), true, "their own item in Rocket League");
   assert.deepEqual(inv.add(state, { kind: "decal", id: MINE }), { ok: true, twice: true }, "their own decal was there already");
-  // no career open: real money
+  // no career open
   const closed = loadMain(DIR);
   closed.services.set("car-items", { list: () => LIST });
   const i = closed.services.get("inventory");
-  assert.equal(i.worth(i.pool().find((/** @type {any} */ x) => x.grade === "import" && x.slot === "wheels")), 1200);
+  assert.equal(i.worth(i.pool().find((/** @type {any} */ x) => x.grade === "import" && x.slot === "wheels")), 12000);
   assert.deepEqual([i.mode(undefined), i.items(null)], ["all", []]);
 });
 
@@ -473,6 +592,7 @@ test("what do you keep, with a controller only: every step is a button, back lea
 test("the plain window: the first choice and the shop are there too", async () => {
   const { main, state, inv } = start({ career: { wallet: { balance: 1000000 } } });
   main.settings.set("mode", "own", state);
+  inv.setPoints(state, 9000000);
   const { win } = windowOf(main, state);
   try {
     const el = win.render("inventory.shop");
@@ -555,9 +675,10 @@ test("the car in the arena: an item of the shop is on it while the shop is seen,
 });
 
 test("the page: there from the start, with a way to switch it on; offers, a purchase, and choosing what to keep", async () => {
-  const { main, state } = start({ career: { wallet: { balance: 1000000 } } });
+  const { main, state, inv } = start({ career: { wallet: { balance: 1000000 } } });
   for (const mode of ["all", "own"]) {
     main.settings.set("mode", mode, state);
+    if (mode === "own") inv.setPoints(state, 9000000);
     if (mode === "own") await main.invoke("keep", { items: [] });
     const win = loadWindow(DIR, { ingame: true, language: "en", snapshot: main.snapshot(state), invoke: (a, p) => main.invoke(a, p) });
     try {
@@ -575,10 +696,11 @@ test("the page: there from the start, with a way to switch it on; offers, a purc
         for (const x of v[part]) assert.ok(other.includes(x.name), x.name);
       }
       win.ingame.page("inventory.shop").part = "limited";
-      const before = state.wallet.balance;
+      const before = inv.points(state);
       win.byKey(el, "inv/buy")[0].click();
       await new Promise((r) => setTimeout(r, 20));
-      assert.equal(state.wallet.balance, before - v.limited[0].price);
+      assert.equal(inv.points(state), before - v.limited[0].price);
+      for (const part of ["market", "points"]) assert.ok(text(await win.ingame.render("inventory.shop", part)).includes(part === "market" ? v.market[0].name : "25,000"), part);
     } finally {
       win.restore();
     }

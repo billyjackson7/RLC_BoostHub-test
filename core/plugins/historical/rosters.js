@@ -19,6 +19,12 @@ const pictures = require("./pictures");
 const area = (region) => (/^apac/.test(region || "") ? "apac" : region);
 const mean = (list) => (list.length ? list.reduce((n, x) => n + x, 0) / list.length : 0);
 const idsOf = (lineup) => [...new Set(lineup.slice(1, 3).flat())];
+/** the key of a player the user made for his world (worlds.js); nobody on record has one of these */
+const OWN = "own/";
+/** nobody the records do not know plays on after this age */
+const OLD = 32;
+/** whom the market knows a player as: his id on record, or his own key when the user made him; null for everybody else */
+const keyOf = (p) => (!p ? null : p.historyKey || (p.historyOwn ? OWN + p.historyOwn : null));
 const isFree = (state) => !!(state.historical && state.historical.rosters);
 
 /** somebody leaves his club this often: always a little, more often when he is far better or worse than the others */
@@ -105,7 +111,7 @@ function apply(state, game, opts) {
   const first = !h.rolled; // the career begins: everybody is where start.js put him
   h.rolled = 1;
   const rand = game.makeRand(R.hash(`${state.season}/${phase}/${state.nextId}/rosters`));
-  const people = new Map(state.players.filter((p) => p.historyKey).map((p) => [p.historyKey, p]));
+  const people = new Map(state.players.filter(keyOf).map((p) => [keyOf(p), p]));
   const byId = new Map(state.players.map((p) => [p.id, p]));
   const mine = state.teams.find((t) => t.id === state.userTeamId) || null;
   const playing = state.mode === "player";
@@ -113,7 +119,19 @@ function apply(state, game, opts) {
   const recorded = new Map(era.clubs.map((c) => [c.key, c]));
   const regionOfId = new Map();
   for (const c of era.clubs) for (const b of c.by) for (const id of idsOf(b)) if (!regionOfId.has(id)) regionOfId.set(id, area(c.region));
-  const around = (id) => era.ratings[id] != null;
+  // Whom the user made for his world, or made stronger or weaker in it, is around as long as he is young enough, also in
+  // a season the records do not know him in; in the region he was last.
+  const touched = new Set();
+  for (const p of state.players) {
+    if (!p.historyOwn && !(h.shift || {})[p.historyKey]) continue;
+    const t = state.teams.find((x) => x.id === p.teamId);
+    if (t || !p.historyRegion) p.historyRegion = area((t || mine || {}).region);
+    if (p.historyOwn && opts.season) growOld(state, p);
+    if (p.historyOwn ? p.retired : p.age > OLD) continue;
+    touched.add(keyOf(p));
+    if (!regionOfId.has(keyOf(p))) regionOfId.set(keyOf(p), p.historyRegion);
+  }
+  const around = (id) => touched.has(id) || era.ratings[id] != null;
   const later = (id) => eras.slice(state.season).some((e) => e.ratings[id] != null);
   const rating = (id) => (byId.get(id) || { rating: 0 }).rating;
   const from = new Map(); // player -> the club he left, for the news
@@ -127,9 +145,9 @@ function apply(state, game, opts) {
     p.teamId = -1;
   };
   const sign = (t, key) => {
-    const r = R.person(key, state.season);
     let p = people.get(key);
     if (!p) {
+      const r = R.person(key, state.season);
       p = game.makeCustomPlayer({ name: r.name, nation: r.nation, rating: r.rating, age: r.age, potential: r.potential }, { id: Q.nextPlayer(state), teamId: t ? t.id : -1 });
       p.historyKey = key;
       state.players.push(p);
@@ -165,6 +183,7 @@ function apply(state, game, opts) {
         const p = byId.get(id);
         if (!p) t.playerIds = t.playerIds.filter((x) => x !== id);
         else if (p.isUser) continue;
+        else if (p.historyOwn && !p.retired) continue; // (one of the user's own grows the way the game lets him)
         else if (p.historyKey && (around(p.historyKey) || later(p.historyKey) || yours(t))) {
           if (!(yours(t) && p.retired)) Q.setPerson(p, R.person(p.historyKey, state.season), state, game, false, yours(t)), (p.retired = false);
         } else if (!yours(t)) {
@@ -175,7 +194,7 @@ function apply(state, game, opts) {
 
   // ---- clubs that stop, and who takes their squad over
   const here = new Set(teams);
-  const stops = opts.season ? teams.filter((t) => t !== mine && !recorded.has(t.historyKey)) : [];
+  const stops = opts.season ? teams.filter((t) => t !== mine && !t.historyOwn && !recorded.has(t.historyKey)) : [];
   const before = eras[state.season - 2];
   const lastLineup = new Map(before ? before.clubs.map((c) => [c.key, new Set(idsOf(c.by[c.by.length - 1]))]) : []);
   let teamId = Math.max(0, ...state.teams.map((t) => t.id), ...(h.inactive || []).map((t) => t.id)) + 1;
@@ -205,7 +224,7 @@ function apply(state, game, opts) {
     const c = recorded.get(t.historyKey);
     if (!c) continue;
     if (opts.season && t !== mine) t.region = c.region;
-    if (opts.season && (!t.historyName || t.name === t.historyName)) t.name = t.historyName = c.name;
+    if (opts.season && !t.historyOwn && (!t.historyName || t.name === t.historyName)) t.name = t.historyName = c.name;
   }
 
   // ---- the market
@@ -222,14 +241,14 @@ function apply(state, game, opts) {
         if (gone < 2 && rand() < LEAVE.base + (d >= LEAVE.gap ? LEAVE.above : 0) + (d <= -LEAVE.gap ? LEAVE.below : 0)) leave(t, id), gone++;
       }
     }
-  const taken = new Set([...here].flatMap((t) => t.playerIds.map((id) => (byId.get(id) || {}).historyKey)).filter(Boolean));
+  const taken = new Set([...here].flatMap((t) => t.playerIds.map((id) => keyOf(byId.get(id)))).filter(Boolean));
   const pools = new Map();
   for (const [key, region] of regionOfId) {
     if (taken.has(key)) continue;
     const p = people.get(key);
-    if (p && opts.season && !first) Q.setPerson(p, R.person(key, state.season), state, game, false);
+    if (p && p.historyKey && opts.season && !first) Q.setPerson(p, R.person(key, state.season), state, game, false);
     if (!pools.has(region)) pools.set(region, []);
-    pools.get(region).push({ key, rating: p ? p.rating : era.ratings[key] });
+    pools.get(region).push({ key, rating: p ? p.rating : Q.shifted(state, R.person(key, state.season)).rating });
   }
   const recordedAt = (t) => new Set(recorded.has(t.historyKey) ? idsOf(R.lineupOf(recorded.get(t.historyKey), phase) || [0, [], []]) : []);
   for (const region of new Set([...here].map((t) => area(t.region)))) {
@@ -254,7 +273,7 @@ function apply(state, game, opts) {
         leave(t, weak);
         drop(x);
         sign(t, x.key);
-        if (old.historyKey && around(old.historyKey)) pool.push({ key: old.historyKey, rating: old.rating });
+        if (keyOf(old) && around(keyOf(old))) pool.push({ key: keyOf(old), rating: old.rating });
       }
     for (let again = true; again && pool.length; ) {
       again = false;
@@ -274,7 +293,7 @@ function apply(state, game, opts) {
           const p = byId.get(id);
           t.playerIds = t.playerIds.filter((x) => x !== id);
           p.teamId = -1;
-          if (p.historyKey) pool.push({ key: p.historyKey, rating: p.rating });
+          if (keyOf(p)) pool.push({ key: keyOf(p), rating: p.rating });
         }
       for (const t of short) while (core(t).length < 3 && pool.length) {
         const x = best(t);
@@ -307,8 +326,8 @@ function apply(state, game, opts) {
   state.players = state.players.filter((p) => {
     if (at.has(p.id) || p.isUser) return true;
     p.teamId = -1;
-    const free = p.historyKey && !p.retired && around(p.historyKey);
-    if (!free && !p.historyKey && !(p.career && p.career.games) && !(p.season && p.season.games)) return false;
+    const free = keyOf(p) && !p.retired && around(keyOf(p));
+    if (!free && !keyOf(p) && !(p.career && p.career.games) && !(p.season && p.season.games)) return false;
     p.retired = !free;
     return true;
   });
@@ -326,6 +345,14 @@ function apply(state, game, opts) {
       .slice(0, 10)
       .map((x) => ({ name: x.p.name, rating: x.p.rating, from: x.club, to: x.to }));
   pictures.dress(state, era.key);
+}
+
+/** the seasons of the early RLCS are half a year: a player the user made gets older by the calendar, like the user */
+function growOld(state, p) {
+  const year = 365.25 * 864e5;
+  const now = Date.parse(state.currentDate);
+  if (!p.historyBorn) p.historyBorn = new Date(now - (p.age + 0.4) * year).toISOString().slice(0, 10);
+  p.age = Math.max(14, Math.floor((now - Date.parse(p.historyBorn)) / year));
 }
 
 /** before the game's own off-season: who plays where (apply gives it back to every club but yours) */

@@ -1,8 +1,11 @@
 {
   "id": "staff",
   "name": "Staff",
-  "title": { "de": "Staff", "en": "Staff" },
-  "version": "0.3.1",
+  "title": {
+    "de": "Staff",
+    "en": "Staff"
+  },
+  "version": "0.4.2",
   "description": {
     "de": "Staff für Manager: zwölf Rollen mit je drei Stufen, von Scouts, Trainern und Physio bis Spielstil-Coach, Finanzdirektor und Datenanalyst, verbunden mit Training, Scouting, Verträgen und Leihen des Spiels.",
     "en": "Staff for manager careers: twelve roles with three tiers each, from scouts, coaches and physio to playstyle coach, financial director and data analyst, hooked into the game's training, scouting, contracts and loans."
@@ -37,12 +40,20 @@
       "en": "Three candidates to choose from, contracts of 1 to 5 seasons that renew themselves"
     },
     {
-      "de": "Erfahrung: wer länger bei dir arbeitet, wirkt bis zu 20 % stärker",
-      "en": "Experience: whoever works for you longer does up to 20% more"
+      "de": "Werte und Erfahrung: wer länger bei dir arbeitet, wirkt bis zu 20 % stärker, von selbst oder von dir geschult",
+      "en": "Values and experience: whoever works for you longer does up to 20% more, by himself or trained by you"
     },
     {
       "de": "Löhne und Handgelder im Club-Budget",
       "en": "Wages and signing fees in the club budget"
+    },
+    {
+      "de": "Aufgaben: der Medientrainer prüft Medienangebote gegen den Kalender, der Finanzdirektor teilt das Budget auf, der Co-Trainer bringt dem Team Kickoffs bei",
+      "en": "Duties: the media trainer checks media offers against the calendar, the financial director splits the budget, the assistant coach teaches the team kickoffs"
+    },
+    {
+      "de": "Alle Berichte des Staffs an einem Ort, nach Rolle gefiltert",
+      "en": "All reports of the staff in one place, filtered by role"
     }
   ],
   "author": "BoostHub",
@@ -160,6 +171,36 @@
       "description": {
         "de": "Läuft der Vertrag eines Mitarbeiters aus, bleibt er zwei weitere Saisons, mit mehr Erfahrung etwas teurer. Aus: Du verlängerst selbst, sonst geht er nach der Saison.",
         "en": "When a staff member's contract ends he stays for two more seasons, a little dearer with more experience. Off: you renew it yourself, or he leaves after the season."
+      }
+    },
+    {
+      "key": "autoPoints",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "staff.section.difficulty",
+      "label": {
+        "de": "Staff lernt von selbst",
+        "en": "Staff learns by itself"
+      },
+      "description": {
+        "de": "Wer genug Erfahrung gesammelt hat, wird von selbst besser. Aus: Du bekommst eine Mail und wählst bei jedem Mitarbeiter selbst, was er lernt.",
+        "en": "Whoever has gathered enough experience gets better by himself. Off: you get a mail and choose for every staff member what he learns."
+      }
+    },
+    {
+      "key": "values",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "staff.section.difficulty",
+      "label": {
+        "de": "Werte der Mitarbeiter zählen",
+        "en": "Staff members' values count"
+      },
+      "description": {
+        "de": "Jeder Mitarbeiter hat Werte von 3 bis 20, die seine Wirkung bis zu 20 % stärker machen, und manche ein Fachgebiet. Aus: Nur die Stufe zählt.",
+        "en": "Every staff member has values from 3 to 20 that make him up to 20% stronger, and some have a speciality. Off: only the tier counts."
       }
     },
     {

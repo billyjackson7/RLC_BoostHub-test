@@ -161,4 +161,19 @@ const CREATOR = {
   },
 };
 
-module.exports = { SAY, ANSWER, WRITE, NOTE, WHY, CREATOR };
+/** the user is burnt out: a creator who is a friend writes, or a sponsor */
+const CARE = {
+  creator: [
+    L("Hey, hab gehört, du bist gerade durch. Kein Video der Welt ist das wert. Meld dich, wenn du wieder magst.", "Hey, heard you're running on empty. No video in the world is worth that. Hit me up when you feel like it again."),
+    L("Mach die Kiste aus und komm ausgeruht zurück. Ranked ist nächste Woche auch noch da.", "Turn the PC off and come back rested. Ranked will still be there next week."),
+    L("Eine Pause ist kein Drama. Deine Leute warten auf dich.", "A break is no drama. Your people will wait for you."),
+    L("Schreib mir, wenn du reden willst. Ohne Stream, ohne Clip.", "Write to me if you want to talk. No stream, no clips."),
+  ],
+  sponsor: [
+    L("Wir haben gehört, dass es dir gerade zu viel ist. Von uns kommt kein Druck. Werd erst mal wieder fit.", "We heard it's all a bit much right now. No pressure from our side. Get well first."),
+    L("Uns ist lieber, du fehlst zwei Wochen als eine ganze Saison. Gute Erholung vom ganzen Team.", "We'd rather miss you for two weeks than for a whole season. Rest well, from all of us."),
+    L("Ein müdes Gesicht verkauft nichts, sagt unser Marketing. Wir sagen: Schlaf dich aus.", "A tired face sells nothing, says our marketing. We say: get some sleep."),
+  ],
+};
+
+module.exports = { SAY, ANSWER, WRITE, NOTE, WHY, CREATOR, CARE };

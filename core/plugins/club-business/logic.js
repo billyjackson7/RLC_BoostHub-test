@@ -75,6 +75,11 @@ function clubBox(data, teamId) {
 function priceOf(key, g, state) {
   return BUILDINGS[key].price * (g.moneyScale ? g.moneyScale(state) : 1);
 }
+/** what building it costs the club: less with an engineer on the staff (what it earns goes by the full price) */
+function costOf(key, g, state) {
+  const off = g.discount ? Number(g.discount(state)) || 0 : 0;
+  return Math.round(priceOf(key, g, state) * (1 - Math.min(0.5, Math.max(0, off))));
+}
 
 // ------------------------------------------------------------------ weekly income
 
@@ -266,7 +271,7 @@ function buy(state, data, g, key) {
   if (!team) return { ok: false, error: "no-club" };
   const box = clubBox(data, team.id);
   if (box[key]) return { ok: false, error: "owned" };
-  const cost = priceOf(key, g, state);
+  const cost = costOf(key, g, state);
   if ((team.budget || 0) < cost) return { ok: false, error: "money", cost };
   team.budget -= cost;
   g.ledger(state, team, "facility", -cost, g.text("name-" + key));
@@ -308,7 +313,7 @@ function view(state, data, g, opts = {}) {
   const none = { played: 0, won: 0 };
   const buildings = KEYS.map((key) => {
     const rec = box[key] || null;
-    const price = priceOf(key, g, state);
+    const price = costOf(key, g, state);
     const base = { key, price, owned: !!rec, since: rec ? rec.since : null, earned: rec ? rec.earned || 0 : 0, affordable: !rec && (team.budget || 0) >= price };
     if (key === "bootcamp") {
       const region = (state.teams || []).filter((x) => x && !x.national && x.region === team.region && x.id !== team.id).sort((a, b) => points(state, b.id) - points(state, a.id) || a.id - b.id);

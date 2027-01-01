@@ -176,6 +176,8 @@ module.exports = function activate(ctx) {
     return n == null ? "" : ctx.ui.money(n);
   }
   const evName = (name) => t({ en: String(name || "") });
+  /** the same thing in the Wiki (plugin profiles), null without it */
+  const wikiBtn = (at) => (typeof RLC !== "undefined" && RLC.profiles && RLC.profiles.site ? RLC.profiles.site.button(at) : null);
   function kindLabel(ev) {
     // the tournaments plugin's events: their short name, else what they are
     if (ev.type === "tour") return ev.label || (ev.teamSize !== 3 ? `${ev.teamSize}v${ev.teamSize}` : t(ev.kind === "own" ? L("Eigenes", "Own") : ev.international ? L("International", "International") : L("Cup", "Cup")));
@@ -189,7 +191,7 @@ module.exports = function activate(ctx) {
     if (!ev) return null;
     const mode = Number(ev.mode || ev.teamSize) || 3;
     const own = ev.type === "tour" || ev.name;
-    return ctx.ui.eventLogo({ name: mode !== 3 && ev.type !== "tour" ? `RLCS ${mode}v${mode}` : own ? t(ev.name || ev.label || "") : "", kind: ev.kind, mode: ev.type === "tour" ? mode : 0 }, { className: "arc-champ-pic" });
+    return ctx.ui.eventLogo({ name: mode !== 3 && ev.type !== "tour" ? `RLCS ${mode}v${mode}` : own ? t(ev.name || ev.label || "") : "", kind: ev.kind, mode: ev.type === "tour" ? mode : 0, date: ev.startDate || ev.start || ev.date }, { className: "arc-champ-pic" });
   }
   function regionShort(d, id) {
     if (id == null) return t(L("International", "International"));
@@ -477,7 +479,7 @@ module.exports = function activate(ctx) {
     const head = h(
       "div",
       { class: "arc-ev-head" },
-      h("div", { class: "arc-ev-text" }, h("div", { class: "arc-eyebrow" }, kindLabel(ev) + " · " + (ev.mode === 1 ? t(L("Einzelturnier", "Solo event")) : ev.mode === 2 ? t(L("Doppelturnier", "Duo event")) : regionName(d, ev.region))), h("h2", null, evName(ev.name)), h("div", { class: "arc-facts" }, facts)),
+      h("div", { class: "arc-ev-text" }, h("div", { class: "arc-eyebrow" }, kindLabel(ev) + " · " + (ev.mode === 1 ? t(L("Einzelturnier", "Solo event")) : ev.mode === 2 ? t(L("Doppelturnier", "Duo event")) : regionName(d, ev.region))), h("h2", null, evName(ev.name)), h("div", { class: "arc-facts" }, facts, wikiBtn({ event: ev.key, season: A.season }))),
       champ
         ? h(
             "div",
@@ -793,7 +795,8 @@ module.exports = function activate(ctx) {
           stat(data.bestWorldRank ? "#" + data.bestWorldRank : "–", L("Bester Weltrang", "Best world rank")),
           stat(String(data.duelTitles), L("1v1/2v2-Titel", "1v1/2v2 titles"))
         ),
-        kinds.length ? h("div", { class: "arc-chips" }, kinds) : null
+        kinds.length ? h("div", { class: "arc-chips" }, kinds) : null,
+        wikiBtn({ team: data.teamId })
       ),
       h("div", { class: "arc-card arc-seasons" }, data.seasons.map((s) => seasonCard(s, data)))
     );

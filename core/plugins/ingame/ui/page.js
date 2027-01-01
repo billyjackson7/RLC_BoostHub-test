@@ -12,7 +12,9 @@ module.exports = function activate(ctx) {
 
   /** the way back: a framed chip with the button that does it */
   const back = (run, label) => h("button", { class: "g-chip g-glass g-back rlc-no-focus mv", tabindex: "-1", onclick: run }, ctx.icon("back", 18), ...ig.keys("back"), h("span", null, text(label || (ig.cameFrom && ig.cameFrom() ? L("Zurück", "Back") : L("Zurück zum Menü", "Back to menu")))));
-  const head = (title, sub, run, label) => h("div", { class: "g-head" }, h("h1", { class: "mv" }, text(title)), sub ? h("p", { class: "mv", style: { "--i": 1 } }, text(sub)) : null, run ? back(run, label) : null);
+  /** a long name gets smaller letters: it ends before the box with your name and the date, never under it @param {any} x */
+  const size = (x) => ((n) => (n > 39 ? "longer" : n > 29 ? "long" : ""))(String((x && x.textContent) || x || "").length);
+  const head = (title, sub, run, label) => h("div", { class: "g-head" }, h("h1", { class: ["mv", size(text(title))] }, text(title)), sub ? h("p", { class: "mv", style: { "--i": 1 } }, text(sub)) : null, run ? back(run, label) : null);
   const sec = (x) => h("h2", { class: "g-sec mv" }, text(x));
 
   /**

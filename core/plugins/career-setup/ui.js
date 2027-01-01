@@ -91,6 +91,10 @@ module.exports = function activate(ctx) {
     rosterLock: false,
     matchLength: 5,
     humanBots: true,
+    creatorPath: false,
+    creatorOnly: false,
+    titlesLock: false,
+    rtpHype: 0,
     items: "all",
     roadToPro: false,
     rtpPacing: "realistic",
@@ -100,7 +104,7 @@ module.exports = function activate(ctx) {
     rtpMmr3: 1435,
   };
 
-  // Auto-translate MMR -> Rank + Division for the Road to Pro start sliders (matches core/plugins/ranked/rating.js)
+  // Auto-translate MMR -> Rank + Division for the Road to Pro start sliders (ranked/limits.js, as everywhere)
   const MMR_TIERS = [
     "Bronze I", "Bronze II", "Bronze III",
     "Silver I", "Silver II", "Silver III",
@@ -111,22 +115,30 @@ module.exports = function activate(ctx) {
     "Grand Champion I", "Grand Champion II", "Grand Champion III",
     "Supersonic Legend",
   ];
-  const MMR_BOUNDS = {
-    team: [0, 160, 225, 290, 350, 410, 470, 530, 590, 655, 715, 775, 835, 915, 995, 1075, 1195, 1315, 1435, 1575, 1715, 1860],
-    solo: [0, 150, 210, 270, 330, 390, 450, 510, 570, 630, 690, 750, 810, 870, 930, 990, 1050, 1110, 1170, 1230, 1290, 1350],
-  };
+  const limits = () => (typeof require === "function" ? require("../ranked/limits") : RLC.rankLimits);
   const ROMAN_DIV = ["", "I", "II", "III", "IV"];
   function mmrLabel(mmr, mode) {
-    const b = mode === 1 ? MMR_BOUNDS.solo : MMR_BOUNDS.team;
     const v = Math.max(0, Number(mmr) || 0);
-    let idx = 0;
-    for (let k = b.length - 1; k >= 0; k--) {
-      if (v >= b[k]) { idx = k; break; }
-    }
-    if (idx === b.length - 1) return `${v} MMR · ${MMR_TIERS[idx]}`;
-    const step = (b[idx + 1] - b[idx]) / 4;
-    const div = Math.max(1, Math.min(4, Math.floor((v - b[idx]) / step) + 1));
-    return `${v} MMR · ${MMR_TIERS[idx]} · Div ${ROMAN_DIV[div]}`;
+    const { i, div } = limits().place(limits().rows(mode), v);
+    return `${v} MMR · ${MMR_TIERS[i]}${div ? ` · Div ${ROMAN_DIV[div]}` : ""}`;
+  }
+  // Road to Pro's start strength: one step under 50 is "Unranked" (sel.rtpHype 0)
+  const NO_START = 49;
+  const startOf = (/** @type {any} */ v) => (Number(v) > NO_START ? Math.min(92, Math.round(Number(v))) : 0);
+  function startLabel(/** @type {number} */ v) {
+    if (!v) return tx("Ohne Bewertung · Realistischer Modus", "Unranked · Realistic Mode");
+    return `${v} · ${v >= 87 ? tx("Wunderkind", "Prodigy") : v >= 77 ? tx("Grosses Talent", "Big talent") : v >= 67 ? tx("Man spricht über dich", "People talk about you") : tx("Lokales Talent", "Local talent")}`;
+  }
+  function startNote(/** @type {number} */ v) {
+    if (!v) return tx("Niemand kennt dich: Die Scouts urteilen nur nach deinen Matches und Resultaten.", "Nobody knows you: scouts judge you by your matches and results only.");
+    // (the MMR a name like that should have, as the scouts count it: road-to-pro standing.js hypeGame)
+    const rank = mmrLabel(1450 + (v - 60) * 20, 2).split(" · ")[1];
+    return ctx.t(
+      v >= 87
+        ? L("Die Top-Clubs schauen sofort hin, aber sie erwarten Siege auf dem Niveau von {rank}. Wer dort oft verliert, fällt weit. Im Spiel steht am Anfang trotzdem UNRATED.", "The top clubs look at once, but they expect wins at {rank} level. Losing a lot there means a deep fall. In the game it still says UNRATED at first.")
+        : L("Die Scouts trauen dir mehr zu und erwarten etwa {rank}. Wer oft verliert, fällt darunter. Im Spiel steht am Anfang trotzdem UNRATED.", "Scouts expect more of you, about {rank}. Losing a lot takes you below it. In the game it still says UNRATED at first."),
+      { rank }
+    );
   }
   const SUB_BY_REGION = {
     eu: ["UK", "France", "CIS", "DACH", "Iberia", "Nordics"],
@@ -140,13 +152,21 @@ module.exports = function activate(ctx) {
 
   // Road to Pro picked on the mode step: also on <html data-rlc-road-to-pro> (play-as-pro and the styles read it)
   let rtp = false;
+  /** the same start without a club, for a career as nothing but a creator (plugin "creator-path") */
+  let creator = false;
+  const wayName = () => (creator ? "Creator" : "Road to Pro");
+  const AUTO_NAME = /^(Road to Pro|Creator)( ·|$)/;
   let drawn = ""; // the step of the last draw, "" while a career is open
   let rtpRated = false; // the lower start rating was put in once
-  function setRtp(on) {
+  function setRtp(on, asCreator = false) {
     on = !!on;
+    // (the name of the other way goes: the start step writes its own)
+    if (on && rtp && creator !== asCreator && AUTO_NAME.test(String(get("preSaveName") || ""))) ctx.game.set("preSaveNameAuto", true);
+    creator = on && asCreator;
+    sel.creatorOnly = creator;
     if (on && !rtp) rtpRated = false;
     // another mode after all: the save gets the game's own name again
-    if (!on && rtp && /^Road to Pro/.test(String(get("preSaveName") || ""))) ctx.game.set("preSaveNameAuto", true);
+    if (!on && rtp && AUTO_NAME.test(String(get("preSaveName") || ""))) ctx.game.set("preSaveNameAuto", true);
     rtp = on;
     sel.roadToPro = on;
     if (on) document.documentElement.setAttribute("data-rlc-road-to-pro", "1");
@@ -177,7 +197,7 @@ module.exports = function activate(ctx) {
   const STEPS = [
     { id: "role", steps: ["career", "mode"], label: () => tx("Karriere", "Career") },
     { id: "year", steps: [], label: () => tx("Jahr", "Year") },
-    { id: "club", steps: ["club"], label: () => (rtp || (flow.past && flow.s.path === "road") ? tx("Region", "Region") : tx("Team", "Team")) },
+    { id: "club", steps: ["club"], label: () => (rtp || (flow.past && flow.clubless(flow.s.path)) ? tx("Region", "Region") : tx("Team", "Team")) },
     { id: "start", steps: ["start"], label: () => tx("Details", "Details") },
   ];
   /** where the setup is: a recorded season has its own club and detail pages (flow.past, plugin "historical") */
@@ -368,6 +388,7 @@ module.exports = function activate(ctx) {
       `<div class="rlc-sf-body"><div class="rlc-sf-years">${flow.years().map((x) => pick("year", x.year, "rlc-sf-year" + (x.today ? " today" : ""), `<b>${x.year}</b><span>${esc(flow.label(x))}</span>`, x.year === y.year)).join("")}</div>` +
       `<section class="rlc-sf-about"><h2>${esc(a.title)}</h2>` +
       (y.seasons.length > 1 ? `<div class="rlc-sf-halves">${y.seasons.map((x, i) => pick("half", i, "rlc-sf-half", esc(x.label), i === s.half)).join("")}</div>` : "") +
+      (flow.worlds().length ? `<label class="rlc-sf-world"><span>${esc(ctx.t(flow.WORLD))}</span><select class="pre-select" data-rlc-sf-world="1" data-focus-key="sf/world">${[{ id: "", name: ctx.t(flow.REAL) }, ...flow.worlds()].map((w) => `<option value="${esc(w.id)}"${w.id === ((flow.world() || {}).id || "") ? " selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>` : "") +
       `<p>${esc(a.text)}</p><dl>${a.rows.map(([k, v]) => `<div><dt>${esc(ctx.t(k))}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${a.end ? `<p class="rlc-sf-end">${esc(a.end)}</p>` : ""}</section></div>` +
       `<footer class="rlc-sf-foot">${btn("pre-back", 'data-rlc-sf="back"', "")}${btn("btn ghost rlc-sf-back", 'data-rlc-sf="back" data-focus-key="sf/back"', esc(tx("Zurück", "Back")))}${btn("btn primary rlc-sf-go", 'data-rlc-sf="go" data-focus-key="sf/go"', esc(ctx.t(flow.onward())))}</footer></div></div>`
     );
@@ -392,10 +413,14 @@ module.exports = function activate(ctx) {
     },
     true
   );
+  document.addEventListener("change", (e) => {
+    const el = /** @type {any} */ (e.target);
+    if (el && el.matches && el.matches("[data-rlc-sf-world]")) flow.set({ world: el.value });
+  });
   flow.seen.push(() => {
     if (get("preStep") === "mode" && !(get("S") || {}).career) ctx.game.render();
   });
-  flow.tools = { mmrLabel, subRegions: (/** @type {string} */ region) => SUB_BY_REGION[/^apac/.test(region) ? "apac" : region] || SUB_BY_REGION.eu };
+  flow.tools = { mmrLabel, startLabel, startNote, startOf, NO_START, subRegions: (/** @type {string} */ region) => SUB_BY_REGION[/^apac/.test(region) ? "apac" : region] || SUB_BY_REGION.eu };
 
   /** the club the game makes the career from: the weakest of the region (road-to-pro takes you out of it at once) */
   function pickStartClub() {
@@ -409,6 +434,20 @@ module.exports = function activate(ctx) {
     const region = r ? r.name : tx("deiner Region", "your region");
     const n = r && r.clubs ? r.clubs.length : 0;
     const step = (title, text) => `<li><b>${esc(title)}</b><span>${esc(text)}</span></li>`;
+    if (creator)
+      return (
+        '<div class="rlc-rtp-panel">' +
+        `<div class="rlc-rtp-k">${esc(tx("Creator", "Creator"))}</div>` +
+        `<div class="pick-h">${tx("Dein Kanal,<br>deine Karriere", "Your channel,<br>your career")}</div>` +
+        `<p class="rlc-rtp-lead">${esc(tx(`Du startest in ${region} mit einem kleinen Kanal. Kein Verein, keine Pflichtspiele.`, `You start in ${region} with a small channel. No club, no match days.`))}</p>` +
+        '<ol class="rlc-rtp-steps">' +
+        step(tx("Hochladen und live gehen", "Upload and go live"), tx("YouTube, Twitch und BoosTok machen dich bekannt.", "YouTube, Twitch and BoosTok make you known.")) +
+        step(tx("Content-Vertrag", "Content contract"), tx("Ab 2000 Followern wollen dich Clubs als Creator.", "From 2000 followers on clubs want you as a creator.")) +
+        step(tx("Star der Szene", "Star of the scene"), tx("Co-Streams der RLCS, Einladungen zu Majors, Creator des Jahres.", "Co-streams of the RLCS, invitations to Majors, creator of the year.")) +
+        "</ol>" +
+        `<p class="rlc-rtp-note">${esc(tx("Ranked und Cups spielst du zum Spass. Profi werden kannst du später immer noch.", "Ranked and cups are for fun. You can still become a pro later."))}</p>` +
+        "</div>"
+      );
     return (
       '<div class="rlc-rtp-panel">' +
       '<div class="rlc-rtp-k">Road to Pro</div>' +
@@ -431,9 +470,9 @@ module.exports = function activate(ctx) {
     const r = regionNow();
     return (
       '<div class="rlc-rtp-banner">' +
-      '<span class="rlc-rtp-k">Road to Pro</span>' +
+      `<span class="rlc-rtp-k">${esc(wayName())}</span>` +
       `<b>${esc(tx("Dein Spieler", "Your player"))}</b>` +
-      `<span>${esc(tx(`Du startest als Free Agent${r ? " in " + r.name : ""}, ohne Verein. Name, Land, Alter und Stärke sind deine Wahl.`, `You start as a free agent${r ? " in " + r.name : ""}, without a club. Name, country, age and strength are yours to pick.`))}</span>` +
+      `<span>${esc(creator ? tx("Name, Land und Alter sind deine Wahl.", "Name, country and age are yours to pick.") : tx(`Du startest als Free Agent${r ? " in " + r.name : ""}, ohne Verein. Name, Land, Alter und Stärke sind deine Wahl.`, `You start as a free agent${r ? " in " + r.name : ""}, without a club. Name, country, age and strength are yours to pick.`))}</span>` +
       "</div>"
     );
   }
@@ -450,6 +489,7 @@ module.exports = function activate(ctx) {
   }
   function rtpStartBlock() {
     if (!rtp) return "";
+    // (a creator: where they start in ranked; pace and start strength are about the clubs that are watching)
     const reg = regionNow();
     const regId = String((reg && reg.id) || "eu").toLowerCase();
     const subs = SUB_BY_REGION[regId] || SUB_BY_REGION.eu;
@@ -460,12 +500,15 @@ module.exports = function activate(ctx) {
       `<b class="rlc-rtp-mmr-out" data-rlc-mmr-out="${key}">${esc(mmrLabel(sel[key], mode))}</b></div></label>`;
     return (
       `<div class="rlc-setup-block rlc-rtp-config">` +
-      `<div class="rlc-setup-head"><b>${esc(tx("Road to Pro · Startprofil", "Road to Pro · Starting Profile"))}</b><span>${esc(tx("Kein Pro-OVR am Start: Teams bewerten dich nach MMR und Ergebnissen.", "No Pro OVR at start: teams evaluate you from MMR, consistency & cups."))}</span></div>` +
+      `<div class="rlc-setup-head"><b>${esc(creator ? tx("Dein Start in Ranked", "Your start in ranked") : tx("Road to Pro · Startprofil", "Road to Pro · Starting Profile"))}</b><span>${esc(creator ? "" : tx("Kein Pro-OVR am Start: Teams bewerten dich nach MMR und Ergebnissen.", "No Pro OVR at start: teams evaluate you from MMR, consistency & cups."))}</span></div>` +
       `<div class="rlc-setup-grid"><div class="pre-col">` +
-      select("rtpPacing", tx("Tempo", "Pacing mode"), [
+      (creator ? "" : select("rtpPacing", tx("Tempo", "Pacing mode"), [
         ["realistic", tx("Realistic Grind (Gesperrt · 6 Ranked/Tag · 1x)", "Realistic Grind (Locked · 6 ranked/day · 1x)")],
         ["fast", tx("Fast Track (Alle Multiplikatoren offen)", "Fast Track (All multipliers unlocked)")],
-      ]) +
+      ])) +
+      (creator ? "" : `<label class="pre-field rlc-rtp-mmr-field"><span>${esc(tx("Startstärke", "Start strength"))}</span>` +
+      `<div class="rlc-rtp-mmr-row"><input type="range" min="${NO_START}" max="92" step="1" value="${sel.rtpHype || NO_START}" data-rlc-setup="rtpHype" data-rlc-start="1">` +
+      `<b class="rlc-rtp-mmr-out" data-rlc-mmr-out="rtpHype">${esc(startLabel(sel.rtpHype))}</b></div><div class="pre-note" data-rlc-start-note>${esc(startNote(sel.rtpHype))}</div></label>`) +
       select("rtpSubRegion", tx("Sub-Region", "Sub-region"), subs.map((s) => [s, s])) +
       `</div><div class="pre-col">` +
       slider("rtpMmr1", tx("Start-MMR · 1v1", "Starting Ranked MMR · 1v1"), 1, 810, 1650) +
@@ -474,6 +517,61 @@ module.exports = function activate(ctx) {
       `</div></div></div>`
     );
   }
+
+  // ------------------------------------------------------------------ profiles: who one was in another career
+
+  /** @type {any[] | null} */ let known = null; // asked for when the form is drawn the first time
+  /** @type {any[]} */ let people = [];
+  let chosen = "";
+  const kindNow = () => (get("preMode") === "player" || rtp ? "player" : "manager");
+  const loadPeople = () => ctx.invoke("profiles").then((/** @type {any} */ l) => ((people = Array.isArray(l) ? l : []), people.length && redraw()), () => {});
+  const redraw = () => ctx.game.render && ctx.game.render();
+  const REMOVE = "-";
+  /** the field over the form: nothing is shown before there is somebody to pick */
+  function profileField() {
+    if (!known) (known = people), loadPeople();
+    const list = people.filter((p) => p.kind === kindNow());
+    if (!list.some((p) => p.id === chosen)) chosen = "";
+    if (!list.length) return "";
+    const said = (/** @type {any} */ p) => [p.name, p.nation, p.presets ? tx(p.presets === 1 ? "1 Auto-Preset" : `${p.presets} Auto-Presets`, p.presets === 1 ? "1 car preset" : `${p.presets} car presets`) : ""].filter(Boolean).join(" · ");
+    const option = (/** @type {string} */ v, /** @type {string} */ l) => `<option value="${esc(v)}"${v === chosen ? " selected" : ""}>${esc(l)}</option>`;
+    return (
+      `<label class="pre-field rlc-profile"><span>${esc(tx("Profil", "Profile"))}</span><select id="pre-profile" class="pre-select">` +
+      option("", tx("Neu: alles selbst eingeben", "New: enter everything yourself")) + list.map((p) => option(p.id, said(p))).join("") + (chosen ? option(REMOVE, tx("Dieses Profil löschen …", "Delete this profile …")) : "") +
+      `</select><div class="pre-note">${esc(chosen ? tx("Name, Angaben und Auto-Presets kommen mit. Du kannst alles noch ändern.", "Name, details and car presets come along. You can still change everything.") : tx("Nimm Name, Angaben und Auto-Presets aus einer anderen Karriere.", "Take name, details and car presets from another career."))}</div></label>`
+    );
+  }
+  async function pickProfile(/** @type {string} */ v) {
+    if (v === REMOVE) {
+      const p = people.find((x) => x.id === chosen);
+      const yes = p && (await ctx.ui.choice({ title: tx(`Profil «${p.name}» löschen?`, `Delete the profile "${p.name}"?`), text: tx("Deine Karrieren bleiben, wie sie sind.", "Your careers stay as they are."), options: [{ label: tx("Löschen", "Delete"), value: 1 }, { label: tx("Behalten", "Keep it"), value: 0, primary: true }] }));
+      if (yes) await ctx.invoke("profileForget", { id: chosen }).catch(() => {}), (chosen = ""), await loadPeople();
+      return redraw();
+    }
+    chosen = v;
+    const p = people.find((x) => x.id === v);
+    if (p) {
+      const put = (/** @type {string} */ name, /** @type {any} */ value) => {
+        try {
+          if (value != null && value !== "" && ctx.game.has(name)) ctx.game.set(name, value);
+        } catch (e) {
+          /* this version of the game has no such field */
+        }
+      };
+      put("preName", p.name);
+      put("prePronoun", p.pronoun);
+      put("preNation", p.nation);
+      put("preAge", p.age);
+      if (p.kind === "player" && !rtp) put("preRating", p.rating);
+    }
+    redraw();
+  }
+  /** what the form says now, for the profile of this career */
+  const profileNow = () => ({ kind: kindNow(), name: get("preName"), pronoun: get("prePronoun"), nation: get("preNation"), age: get("preAge"), rating: rtp || kindNow() === "manager" ? null : get("preRating") });
+  document.addEventListener("change", (e) => {
+    const el = /** @type {any} */ (e.target);
+    if (el && el.id === "pre-profile") pickProfile(String(el.value));
+  });
 
   function settingsBlock() {
     const diff = get("preDiff");
@@ -489,8 +587,10 @@ module.exports = function activate(ctx) {
       select("money", tx("Geld", "Money"), [["normal", tx("Normal", "Normal")], ["easy", tx("Locker (-15 % Kosten, +15 % Einnahmen)", "Easy (-15% costs, +15% income)")]]) +
       select("startMoney", tx("Finanzspritze zum Start", "Start money"), [0, 25000, 100000, 250000].map((n) => [n, money(n)])) +
       select("items", tx("Items in der Garage", "Items in the garage"), [["all", tx("Alles gehört dir", "Everything is yours")], ["own", tx("Eigenes Inventar: neue Items kaufst du im Shop", "An inventory of your own: buy new items in the shop")]]) +
+      (creator ? "" : select("creatorPath", tx("Content Creator", "Content creator"), [["false", tx("Nein, nur Profi", "No, only a pro")], ["true", tx("Ja: mit Creator-Weg, Verträgen und Co-Streams", "Yes: with the creator path, contracts and co-streams")]])) +
       `</div><div class="pre-col">` +
       select("rosterLock", tx("Kader-Sperre in der ersten Saison", "Roster lock in the first season"), [["false", tx("Aus", "Off")], ["true", tx("An: keine Wechsel vor dem ersten Split", "On: no transfers before the first split")]]) +
+      select("titlesLock", tx("Titel für deine Spieler", "Titles for your players"), [["false", tx("Frei wählbar", "Free to choose")], ["true", tx("Nur verdiente (empfohlen für Road to Pro)", "Only earned ones (recommended for Road to Pro)")]]) +
       select("matchLength", tx("Spiellänge", "Match length"), [3, 4, 5, 10].map((n) => [n, `${n} ${tx("Minuten", "minutes")}`])) +
       select("humanBots", tx("Schwächere Bots", "Weaker bots"), [["true", tx("Spielen wie Menschen ihres Rangs", "Play like people of their rank")], ["false", tx("Wie bisher (Pausen)", "As before (pauses)")]]) +
       select("rlBots", tx("Rocket Leagues eigene Bots", "Rocket League's own bots"), [["off", tx("Nicht verwenden", "Don't use")], ["gold", tx("Für Gegner unter Gold", "For opponents below Gold")], ["platinum", tx("Für Gegner unter Platin", "For opponents below Platinum")], ["diamond", tx("Für Gegner unter Diamant", "For opponents below Diamond")]], tx("Beginner bis All-Star, je nach Rang. Sie fahren die Autos des Spiels.", "Beginner to All-Star by rank. They drive the game's own cars.")) +
@@ -518,7 +618,7 @@ module.exports = function activate(ctx) {
           }
           if (get("preSaveNameAuto") !== false || !get("preSaveName") || get("preSaveName") === "SK Gaming") {
             const pName = String(get("preName") || "").trim();
-            ctx.game.set("preSaveName", pName ? `Road to Pro · ${pName}` : "Road to Pro");
+            ctx.game.set("preSaveName", pName ? `${wayName()} · ${pName}` : wayName());
             ctx.game.set("preSaveNameAuto", false);
           }
         } catch (e) {
@@ -534,6 +634,9 @@ module.exports = function activate(ctx) {
           if (m) html = html.slice(0, m.index + m[0].length) + rtpBanner() + html.slice(m.index + m[0].length);
           html = html.replace('class="pre pre-start-screen', 'class="pre rlc-rtp-start pre-start-screen');
         }
+        const who = profileField();
+        const form = who && /<div class="pre-form[^"]*">/.exec(html);
+        if (form) html = html.slice(0, form.index + form[0].length) + who + html.slice(form.index + form[0].length);
         const block = settingsBlock();
         // in the form, over the start button, across both columns (the season calendar is the tournaments
         // plugin's, already in the form)
@@ -585,7 +688,7 @@ module.exports = function activate(ctx) {
     "click",
     (e) => {
       const b = e.target && e.target.closest ? e.target.closest('[data-action="pre-mode"]') : null;
-      if (b) setRtp(b.hasAttribute("data-rlc-rtp"));
+      if (b) setRtp(b.hasAttribute("data-rlc-rtp"), b.getAttribute("data-rlc-rtp") === "creator");
     },
     true
   );
@@ -594,6 +697,13 @@ module.exports = function activate(ctx) {
   document.addEventListener("input", (e) => {
     const el = e.target;
     const key = el && el.getAttribute && el.getAttribute("data-rlc-setup");
+    if (key === "rtpHype") {
+      sel.rtpHype = startOf(el.value);
+      const now = document.querySelector('[data-rlc-mmr-out="rtpHype"]'), note = document.querySelector("[data-rlc-start-note]");
+      if (now) now.textContent = startLabel(sel.rtpHype);
+      if (note) note.textContent = startNote(sel.rtpHype);
+      return;
+    }
     if (!key || !key.startsWith("rtpMmr")) return;
     const v = Number(el.value);
     sel[key] = v;
@@ -606,10 +716,11 @@ module.exports = function activate(ctx) {
     const key = el && el.getAttribute && el.getAttribute("data-rlc-setup");
     if (!key) return;
     const v = el.value;
+    if (key === "rtpHype") return void (sel.rtpHype = startOf(v));
     sel[key] =
       ["startMoney", "matchLength", "rtpAge", "rtpMmr1", "rtpMmr2", "rtpMmr3"].includes(key)
         ? Number(v)
-        : key === "rosterLock" || key === "humanBots" || key === "roadToPro"
+        : key === "rosterLock" || key === "humanBots" || key === "creatorPath" || key === "titlesLock" || key === "roadToPro"
           ? v === "true"
           : v;
   });
@@ -625,14 +736,16 @@ module.exports = function activate(ctx) {
           const clubObj = get("preClubNow");
           const clubName = typeof clubObj === "function" ? clubObj()?.name : "";
           if (!curName || get("preSaveNameAuto") !== false || (clubName && curName === clubName) || curName === "SK Gaming") {
-            ctx.game.set("preSaveName", pName ? `Road to Pro · ${pName}` : "Road to Pro");
+            ctx.game.set("preSaveName", pName ? `${wayName()} · ${pName}` : wayName());
             ctx.game.set("preSaveNameAuto", false);
           }
         } catch {
           /* ignore */
         }
       }
-      ctx.invoke("pending", { ...sel }).catch(() => {});
+      ctx.invoke("pending", { ...sel, ...(creator ? { rtpPacing: "fast", rtpHype: 0 } : {}), profile: profileNow(), carry: chosen }).catch(() => {});
+      chosen = "";
+      setTimeout(loadPeople, 4000);
     },
     true
   );

@@ -175,6 +175,8 @@ function coreRendererModules(coreDir) {
   for (const shared of ["kernel/events", "kernel/fill", "kernel/hooks", "kernel/patterns", "kernel/semver", "kernel/shared"]) {
     list.push({ id: shared, file: path.join(coreDir, shared + ".js") });
   }
+  // the limits of the ranks: several plugins name a rank in the window, also while ranked is switched off
+  list.push({ id: "plugins/ranked/limits", file: path.join(coreDir, "plugins", "ranked", "limits.js") });
   const dir = path.join(coreDir, "renderer");
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js")).sort()) {
     list.push({ id: "renderer/" + f.replace(/\.js$/, ""), file: path.join(dir, f) });

@@ -34,6 +34,8 @@ const TEAM = {
 };
 /** the user's money in a player career */
 const WALLET = [-1000000, 1000000000, 1];
+/** BoostPoints of the item shop */
+const POINTS = [0, 99999999, 1];
 /** chemistry with a team-mate: the range of a relation in ctx.career (-100 enemy .. 100 close friend) */
 const CHEM = [-100, 100, 1];
 
@@ -41,14 +43,14 @@ const clamp = (/** @type {number} */ v, /** @type {number} */ a, /** @type {numb
 
 /**
  * The value a field gets: a number inside its range, whole numbers only; null when the field cannot be changed.
- * @param {"player"|"team"|"wallet"|"chem"|"career"} kind @param {string} field @param {any} value @param {{ manager?: boolean }} [o]
+ * @param {"player"|"team"|"wallet"|"points"|"titlesLock"|"chem"|"career"} kind @param {string} field @param {any} value @param {{ manager?: boolean }} [o]
  */
 function valueFor(kind, field, value, o) {
   // an empty field is no 0 (the rating would drop to the lowest there is)
   if (value == null || (typeof value === "string" && !value.trim())) return null;
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
-  const range = kind === "wallet" ? WALLET : kind === "chem" ? (field === "chemistry" ? CHEM : null) : kind === "team" ? TEAM[field] : kind === "career" ? CAREER[field] : statOf(field) ? [0, 99999, 1] : PLAYER[field];
+  const range = kind === "wallet" ? WALLET : kind === "points" ? POINTS : kind === "titlesLock" ? [0, 1, 1] : kind === "chem" ? (field === "chemistry" ? CHEM : null) : kind === "team" ? TEAM[field] : kind === "career" ? CAREER[field] : statOf(field) ? [0, 99999, 1] : PLAYER[field];
   if (!range) return null;
   let [min, max] = range;
   if (kind === "player" && (field === "rating" || field === "potential") && o && o.manager) max = 95;

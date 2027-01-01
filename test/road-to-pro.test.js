@@ -120,6 +120,8 @@ function boot(game, opts = {}) {
   fs.mkdirSync(path.join(builtin, "road-to-pro"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "road-to-pro", f));
   rankedStub(builtin);
+  fs.mkdirSync(path.join(builtin, "ranked"), { recursive: true });
+  fs.copyFileSync(path.join(PLUGIN_DIR, "..", "ranked", "limits.js"), path.join(builtin, "ranked", "limits.js")); // the limits of the ranks are in one place
   if (opts.creator) creatorStub(builtin);
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
@@ -328,6 +330,40 @@ test("road to pro: no invitation before a ranked mode is placed (the scouts watc
   }
   assert.equal(v.placed, true);
   assert.ok(v.invite, "invited once placed");
+  globalThis.__standing = null;
+  kernel.stop();
+});
+
+test("road to pro: only a creator: what clubs asked is off the table, none asks again, and with one press they do after all", async () => {
+  const game = fakeGame(career());
+  const { kernel, svc } = boot(game);
+  let only = false;
+  const say = (yes) => {
+    only = yes;
+    kernel.events.emit("creator-path:only", { state: game.state(), only });
+  };
+  kernel.services.provide("creator-path", "creator-path", { only: () => only });
+  svc.startNew(game.state());
+  globalThis.__standing = [{ mode: 2, tier: 18, div: 2, placement: { done: true }, regionPos: 30 }];
+  const until = async (days) => {
+    let v = await view(kernel);
+    for (let i = 0; i < days && !v.invite; i++) {
+      nextDay(game, kernel);
+      v = await view(kernel);
+    }
+    return v;
+  };
+  assert.ok((await until(200)).invite, "nobody chose anything: as it was");
+  say(true);
+  let v = await view(kernel);
+  assert.deepEqual([v.invite, v.trial, v.offer, v.creatorOnly, v.desk.creator, v.desk.seen.pct], [null, null, null, true, true, 0]);
+  const mail = game.state().inbox.length;
+  v = await until(200);
+  assert.equal(v.invite, null, "200 days without a club");
+  assert.ok(!game.state().inbox.slice(0, game.state().inbox.length - mail).some((m) => /trial|sign you/i.test(m.title)));
+  assert.ok(v.scene.events.length, "the cups are there as always");
+  say(false);
+  assert.ok((await until(200)).invite, "a pro after all: they ask again");
   globalThis.__standing = null;
   kernel.stop();
 });

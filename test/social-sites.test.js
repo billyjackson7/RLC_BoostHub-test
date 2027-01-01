@@ -91,14 +91,26 @@ test("BoosTok: a hashtag that fits helps, the same kind of clip again and again 
 });
 
 test("the little films: every kind of post has one, and everything in it moves inside the arena", () => {
-  const C = require("../core/plugins/creator-career/clip");
-  for (const [kind, make] of Object.entries(C.SCENES)) {
-    const s = make(1, 0.5);
-    for (const track of [s.ball, ...s.cars.map((c) => c.path)]) {
-      assert.ok(track.every((x, i) => !i || x[0] > track[i - 1][0]), `${kind}: the times go on`);
-      for (let t = 0; t < 5; t += 0.25) for (const v of Object.values(C.at(track, t))) assert.ok(Number.isFinite(v), kind);
+  const Y = require("../core/plugins/creator-career/film-plays");
+  for (const [name, make] of Object.entries(Y.PLAYS)) for (const side of [1, -1]) for (const k of [0, 0.5, 1]) {
+    const s = make(side, k);
+    for (const track of [s.ball, ...s.cars.map((c) => c.k)]) assert.ok(track.every((x, i) => !i || x[0] > track[i - 1][0]), `${name}: the times go on`);
+    const me = (t) => Y.carAt(s.cars[0].k, t);
+    for (let t = 0; t <= s.len; t += 0.1) {
+      for (const c of s.cars) {
+        const x = Y.carAt(c.k, t);
+        assert.ok([...x.p, x.yaw, x.pitch, x.roll].every(Number.isFinite), name);
+        assert.ok(Math.abs(x.p[0]) < 31 && x.p[1] >= 0 && x.p[1] < 20 && Math.abs(x.p[2]) < 46, `${name}: a car stays inside (${x.p.map((v) => v.toFixed(1))})`);
+      }
+      const b = Y.ballAt(s.ball, t, me);
+      assert.ok(b.every(Number.isFinite) && Math.abs(b[0]) < 31 && b[1] > 0.5 && b[1] < 22 && Math.abs(b[2]) < 46, `${name}: the ball stays inside (${b.map((v) => v.toFixed(1))})`);
     }
+    for (const h of [...(s.hit || []), s.goal, s.bang].filter((v) => v != null)) assert.ok(h > 0 && h < s.len, name);
   }
+  // every kind of post, also the user's own scenes, has one
+  const KINDS = require("../core/plugins/creator-career/logic").KINDS;
+  for (const k of Object.keys(KINDS)) assert.ok(Y.KINDS[Y.OWN[k]] || Y.KINDS[k], k);
+  for (const list of Object.values(Y.KINDS)) for (const x of list) assert.ok(Y.PLAYS[x] || Y.ROOMS.includes(x), x);
 });
 
 test("the collection: style from what the car wears, a whole look counts more, trading takes only what nobody drives", () => {

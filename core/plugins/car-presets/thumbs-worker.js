@@ -6,8 +6,8 @@
  *
  * workerData: { cookedDir, key (Buffer), outDir, size }
  * in:  { jobs: ["Wheel_Crypt_T_SF", ...], first: bool }   first: put them before what is waiting
- *      { raw: [{ pkg, file, also }] }   pictures Rocket League read itself (thumbs.readRaw): file is made a PNG in
- *                                       outDir and at `also` (the hub's own cache), then removed
+ *      { raw: [{ pkg, file, also, big, light }] }   pictures Rocket League read itself (thumbs.readRaw): file is made a PNG in
+ *                                       outDir and at `also` (the hub's own cache), a sharp one at `big`, then removed
  *      { stop: true }
  * out: { pkg, result: "made" | "kept" | "none" | "error", error?, game? }, { idle: true } when nothing waits
  */
@@ -37,7 +37,7 @@ async function run() {
       const job = raws.shift();
       let msg;
       try {
-        const result = thumbs.writeRawPicture(job.file, [path.join(outDir, job.pkg + ".png"), job.also].filter(Boolean), size);
+        const result = thumbs.writeRawPicture(job.file, [path.join(outDir, job.pkg + ".png"), job.also].filter(Boolean), size, job.big ? { file: job.big, light: job.light } : null);
         msg = { pkg: job.pkg, result, game: true };
       } catch (e) {
         msg = { pkg: job.pkg, result: "error", error: (e && e.message) || String(e), game: true };
@@ -80,7 +80,7 @@ parentPort.on("message", (m) => {
   }
   if (typeof m.hold === "boolean") return void (held = m.hold); // the loop looks at it itself
   for (const r of Array.isArray(m.raw) ? m.raw : [])
-    if (r && typeof r.pkg === "string" && /^[A-Za-z0-9_\-]+$/.test(r.pkg) && typeof r.file === "string") raws.push({ pkg: r.pkg, file: r.file, also: typeof r.also === "string" ? r.also : null });
+    if (r && typeof r.pkg === "string" && /^[A-Za-z0-9_\-]+$/.test(r.pkg) && typeof r.file === "string") raws.push({ pkg: r.pkg, file: r.file, also: typeof r.also === "string" ? r.also : null, big: typeof r.big === "string" ? r.big : null, light: !!r.light });
   const jobs = (Array.isArray(m.jobs) ? m.jobs : []).filter((p) => typeof p === "string" && /^[A-Za-z0-9_\-]+$/.test(p));
   if (m.first) {
     for (const p of jobs.reverse()) {

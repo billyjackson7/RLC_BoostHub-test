@@ -1,0 +1,105 @@
+{
+  "id": "stream-watch",
+  "name": "Watch streams",
+  "title": { "de": "Streams anschauen", "en": "Watch streams" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Schau auf Twitch anderen beim Spielen zu: Ein Knopf auf dem Stream, und im kleinen Player läuft ihr Match in 3D, mit freier Kamera, Punktetafel und Chat. Creator und Profis spielen Ranked oder 6Mans mit ihrem echten Rang, allein oder zusammen, und die Ergebnisse zählen für die Ranglisten.",
+    "en": "Watch others play on Twitch: one button on the stream, and their match runs in 3D inside the small player, with a free camera, the scoreboard and the chat. Creators and pros play Ranked or 6Mans at their real rank, alone or together, and the results count for the leaderboards."
+  },
+  "features": [
+    {
+      "de": "Ganze Matches in 3D im Twitch-Player: Arena, Autos, Boost, Paraden, Demos, Verlängerung und Wiederholung nach jedem Tor. Rocket League muss dafür nicht laufen",
+      "en": "Whole matches in 3D in the Twitch player: arena, cars, boost, saves, demos, overtime and a replay after every goal. Rocket League does not have to run"
+    },
+    {
+      "de": "Vier Kameras: Ball Cam, Auto-Kamera, Übertragung und frei mit der Maus, aus der Sicht jedes Spielers. Tab hält die Punktetafel auf",
+      "en": "Four cameras: ball cam, car cam, broadcast and free with the mouse, from every player's view. Tab holds the scoreboard open"
+    },
+    {
+      "de": "Nur echte Ränge: Ranked mit dem MMR aus der Rangliste, 6Mans nur für Leute, die es spielen, und nur in ihrem Rang",
+      "en": "Real ranks only: Ranked with the MMR of the leaderboard, 6Mans only for people who play it, and only at their rank"
+    },
+    {
+      "de": "Creator und Profis streamen auch zusammen. Es gelten die Party-Regeln von Ranked, und du wechselst mit einem Klick auf den anderen Stream",
+      "en": "Creators and pros stream together too. Ranked's party rules apply, and one click takes you to the other stream"
+    },
+    {
+      "de": "Drei Ranked-Spiele oder eine 6Mans-Serie pro Streamer und Tag. Wer mittendrin geht, macht später genau dort weiter",
+      "en": "Three Ranked games or one 6Mans series per streamer and day. Leave in the middle and carry on right there later"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["sim.js", "scene.js", "sound.js", "player.js", "ui.js"],
+  "requires": ["creator-hub", "ranked"],
+  "provides": ["stream-watch"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "count",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "label": { "de": "Ergebnisse zählen für die Ranglisten", "en": "Results count for the leaderboards" },
+      "description": {
+        "de": "Was du auf Twitch anschaust, bewegt MMR und 6Mans-Punkte aller Spieler im Match. Deine eigene Karriere bleibt davon unberührt. Aus: nur zum Anschauen.",
+        "en": "What you watch on Twitch moves the MMR and 6Mans points of everybody in the match. Your own career is never touched by it. Off: only to watch."
+      }
+    },
+    {
+      "key": "collabs",
+      "type": "select",
+      "default": "normal",
+      "label": { "de": "Streamer spielen zusammen", "en": "Streamers play together" },
+      "description": {
+        "de": "Wie oft zwei oder drei Leute als Party streamen. Gilt ab dem nächsten Tag, an dem du noch nichts angeschaut hast.",
+        "en": "How often two or three people stream as a party. Takes effect on the next day on which you have not watched anything yet."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Nie", "en": "Never" } },
+        { "value": "normal", "label": { "de": "Manchmal", "en": "Sometimes" } },
+        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    },
+    {
+      "key": "quality",
+      "type": "select",
+      "default": "auto",
+      "label": { "de": "Bildqualität der Streams", "en": "Picture quality of the streams" },
+      "description": {
+        "de": "Automatisch richtet sich nach deinem PC und wird einfacher, wenn das Bild ruckelt. Niedrig: einfache Autos, keine Zuschauer.",
+        "en": "Automatic goes by your PC and gets simpler when the picture stutters. Low: plain cars, no crowd."
+      },
+      "options": [
+        { "value": "auto", "label": { "de": "Automatisch", "en": "Automatic" } },
+        { "value": "low", "label": { "de": "Niedrig", "en": "Low" } },
+        { "value": "medium", "label": { "de": "Mittel", "en": "Medium" } },
+        { "value": "high", "label": { "de": "Hoch", "en": "High" } }
+      ]
+    },
+    {
+      "key": "sound",
+      "type": "number",
+      "default": 35,
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "label": { "de": "Lautstärke der Streams", "en": "Volume of the streams" },
+      "description": { "de": "0 schaltet den Ton aus.", "en": "0 switches the sound off." }
+    },
+    {
+      "key": "tab",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Streamer schauen auf die Punktetafel", "en": "Streamers look at the scoreboard" },
+      "description": {
+        "de": "Beim Anstoss und nach Toren geht die Tafel kurz auf, wie bei echten Streamern.",
+        "en": "At kickoffs and after goals the scoreboard opens for a moment, as with real streamers."
+      }
+    }
+  ]
+}

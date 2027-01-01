@@ -90,3 +90,11 @@ Each answer is humble, confident or cocky (`engine.TONE`). The sums go through `
 
 Then `ctx.career.remember({ type: "interview", ... })` and the event `commentator:interview`
 (`{ fixtureId, who, tones, tone, won, effects, quote }`) for other plugins.
+
+## The voices (`voice/`, `voice-ui.js`)
+
+- `words.js`: who the two are, their lines without names (`SPOKEN`), those with names (`NAMED`), and how far gone the voice is (`HEAT`).
+- `lines.bin` + `lines.json`: the ready made pack (Opus files one after the other) with the crowd. After changing words: `node scripts/build-caster-voices.js`; `test/caster-voice.test.js` says when it is out of date.
+- `g2p.js`: text to sounds, our own code, because espeak's licence (GPL) does not fit. `dsp.js`: lifts the pitch grain by grain. `render.js`: the process that makes lines, below normal priority, gone after at most 45 seconds.
+- `voice.js`: which matches, what is made before one, what is said, the download. Sources, all pinned to a version with their sha256: Kokoro 82M v1.0 (Apache 2.0, Hugging Face onnx-community), misaki's dictionary (Apache 2.0), ONNX Runtime Web (MIT).
+- The crowd in the pack is made of the same voices, layered. Nothing in it is a recording of somebody.

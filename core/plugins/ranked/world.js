@@ -6,7 +6,8 @@
  * Who is in it:
  *  - every pro of the career (the game's players): an MMR in all three modes, seeded from his rating with noise,
  *    and a ranked-activity trait per mode from a hash of his id (some grind, some hardly queue, none skip a mode).
- *    His 1v1 strength next to his rating comes from real data only (soloFromCareer, a pasted 1v1 leaderboard);
+ *    His 1v1 strength next to his rating comes from real data only (soloFromCareer, solo-results.js, a pasted 1v1
+ *    leaderboard);
  *  - a generated pool of unknown players ("randoms"): gamer tag, region, birthday, the age of their prime, a
  *    ceiling (their skill at their best), consistency, activity and the modes they play. Most of them are
  *    sampled from the very top of the population curve, so the top of every ladder is full of unknown names
@@ -29,7 +30,8 @@
 const R = require("./rating");
 const RP = require("./real");
 const SF = require("./season-form");
-const { topOf, sameScale } = require("./eras");
+const { topOf, sameScale, systemOf } = require("./eras");
+const SR = require("./solo-results");
 
 const REGIONS = ["eu", "na", "sam", "mena", "oce", "apac", "ssa"];
 const REGION_SHARE = { eu: 0.3, na: 0.24, sam: 0.12, mena: 0.1, oce: 0.06, apac: 0.12, ssa: 0.06 };
@@ -168,7 +170,7 @@ function proActivity(seed, pid, mode) {
  * game knows of him in a team). 1v1: what real data says (nothing made up): a pasted real 1v1 leaderboard
  * first (world.soloList), else the career's own 1v1 record (world.solo, from soloFromCareer), else 0.
  */
-const SOLO_MAX = 120; // the most the career's record moves a pro's 1v1 strength
+const SOLO_MAX = 120; // the most the career's own record moves a pro's 1v1 strength
 const SOLO_LIST_MAX = 600; // a real 1v1 leaderboard may move him further: it is his real 1v1 MMR
 function proModeOffset(world, pid, mode) {
   // an MMR set by hand (the editor) says how strong he is in that mode: it counts before everything else
@@ -184,7 +186,10 @@ function proModeOffset(world, pid, mode) {
 /**
  * The 1v1 strength the career's real data gives its players: { [playerId]: skill points }. Only what the game
  * keeps counts:
- *  - real 1v1 World Champion titles (the game's real-titles: { k: "solo_champion", id: "RLCS_2026_1v1_World_Champion" });
+ *  - the real 1v1 finals of Majors and World Championships (solo-results.js): in 1v1 he is as good as they say, whatever
+ *    his rating in a team is;
+ *  - real 1v1 World Champion titles (the game's real-titles: { k: "solo_champion", id: "RLCS_2026_1v1_World_Champion" }),
+ *    of whoever is not in that list;
  *  - the career's own 1v1 titles (player.duels.titles, mode 1: World Championship or regional open);
  *  - the career's 1v1 series (fixtures with a duelId and mode 1, this season and the finished ones): games won
  *    against what the ratings expected, shrunk towards nothing while there are few.
@@ -200,11 +205,14 @@ function soloFromCareer(state) {
   const userId = state.userPlayerId == null ? null : Number(state.userPlayerId);
   const pts = new Map();
   const add = (pid, v) => pts.set(pid, (pts.get(pid) || 0) + v);
+  const real = new Map(); // pid -> how much better alone than in a team, by the real finals
   // titles
   for (const p of players.values()) {
     if (Number(p.id) === userId || p.isUser) continue;
-    let real = 0;
-    for (const t of Array.isArray(p.titles) ? p.titles : []) if (t && t.k === "solo_champion" && /_1v1_/i.test(String(t.id || ""))) real++;
+    const alone = SR.soloLevel(p, state.currentDate, !!state.historical);
+    if (alone) real.set(Number(p.id), Math.max(0, Math.round(alone - R.skillOfRating(p.rating, 1))));
+    let titles = 0;
+    if (!alone) for (const t of Array.isArray(p.titles) ? p.titles : []) if (t && t.k === "solo_champion" && /_1v1_/i.test(String(t.id || ""))) titles++;
     let worlds = 0;
     let open = 0;
     const wins = p.duels && Array.isArray(p.duels.titles) ? p.duels.titles : [];
@@ -213,7 +221,7 @@ function soloFromCareer(state) {
       if (w.kind === "finals") worlds++;
       else if (w.kind === "open") open++;
     }
-    const v = Math.min(real, 2) * SOLO_TITLE.real + Math.min(worlds, 3) * SOLO_TITLE.worlds + Math.min(open, 4) * SOLO_TITLE.open;
+    const v = Math.min(titles, 2) * SOLO_TITLE.real + Math.min(worlds, 3) * SOLO_TITLE.worlds + Math.min(open, 4) * SOLO_TITLE.open;
     if (v) add(Number(p.id), v);
   }
   // 1v1 series: the sides of this season and the finished ones, their fixtures
@@ -255,8 +263,8 @@ function soloFromCareer(state) {
     const p = R.clamp(0.5 + r.over / (r.n + SOLO_SHRINK), 0.05, 0.95);
     add(pid, 320 * Math.log10(p / (1 - p)));
   }
-  for (const [pid, v] of pts) {
-    const o = Math.round(R.clamp(v, -SOLO_MAX, SOLO_MAX));
+  for (const pid of new Set([...pts.keys(), ...real.keys()])) {
+    const o = Math.round(R.clamp(pts.get(pid) || 0, -SOLO_MAX, SOLO_MAX)) + (real.get(pid) || 0);
     if (o) out[pid] = o;
   }
   return out;
@@ -277,7 +285,7 @@ function setProMmr(world, pro, mode, mmr) {
   setMode(row, 0, m, { mmr: v, u: 0.12, peak: v, prev: v, games: was ? was.games : 0 });
   if (!world.hand || typeof world.hand !== "object") world.hand = {};
   const hand = Array.isArray(world.hand[pro.id]) ? world.hand[pro.id] : [null, null, null];
-  hand[m - 1] = Math.round(fromWorld(world, m, v) - R.skillOfRating(Number(pro.rating) || 60, m));
+  hand[m - 1] = Math.round(fromWorld(world, m, v) - levelOf(world, Number(pro.rating) || 60, m));
   world.hand[pro.id] = hand;
   return modeOf(row, 0, m);
 }
@@ -286,7 +294,7 @@ function setProMmr(world, pro, mode, mmr) {
 function setSolo(world, map) {
   const next = {};
   for (const [id, v] of Object.entries(map || {})) {
-    const o = Math.round(R.clamp(Number(v), -SOLO_MAX, SOLO_MAX));
+    const o = Math.round(R.clamp(Number(v), -SOLO_MAX, SOLO_LIST_MAX)); // (up: a real final may lift him further than a record)
     if (Number.isFinite(o) && o) next[id] = o;
   }
   const was = world.solo || {};
@@ -386,6 +394,13 @@ function ladderSigning(age) {
   return { cap: Math.max(72, 86 - Math.round(late * 2.5)), more: late === 0 ? 94 : Math.max(1, 12 - late * 3), chance: late === 0 ? 1 : Math.max(0.1, 0.7 - late * 0.15) };
 }
 const soloOf = (teamSkill) => 1150 + (teamSkill - 1450) * (12 / 18);
+
+/**
+ * What a pro's rating is worth in a mode. world.flat: by the real ladder (rating.js proSkill), for every world that begins
+ * now; a world from before keeps the old line until its next ranked season (raisePros), so nobody's MMR moves overnight.
+ * The worlds with an old rank system (RLCS History) keep it too: their numbers were made for it.
+ */
+const levelOf = (world, rating, mode) => (world && world.flat ? R.proSkill(rating, mode) : R.skillOfRating(rating, mode));
 
 /** compact skill/MMR -> this world's MMR, and back (rating.stretch: the top like the real game, 2v2 and 3v3) */
 const toWorld = (world, mode, v) => R.stretch(v, mode, world && world.top);
@@ -504,7 +519,7 @@ function pack(world) {
       enc(r[9], 1) +
       packModes(r, RND_HEAD)
   );
-  return { v: world.v, best: 1, seed: world.seed, size: world.size, top: topOf(world.top), real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.usual ? { usual: world.usual } : {}), ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}) };
+  return { v: world.v, best: 1, seed: world.seed, size: world.size, top: topOf(world.top), real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [], ...(world.usual ? { usual: world.usual } : {}), ...(world.hand && Object.keys(world.hand).length ? { hand: world.hand } : {}), ...(world.flat ? { flat: 1 } : {}) };
 }
 
 /** the stored world back into rows */
@@ -512,6 +527,7 @@ function unpack(stored) {
   if (!stored || typeof stored !== "object") return null;
   const world = emptyWorld(stored.seed, stored.size);
   Object.assign(world, { v: stored.v || STORE_VERSION, top: topOf(stored.top), real: stored.real && typeof stored.real === "object" ? stored.real : {}, realSig: typeof stored.realSig === "string" ? stored.realSig : "", solo: stored.solo && typeof stored.solo === "object" ? stored.solo : {}, soloList: stored.soloList && typeof stored.soloList === "object" ? stored.soloList : {}, day: stored.day || null, season: stored.season == null ? null : stored.season, next: Number(stored.next) || 1000000, week: stored.week == null ? null : stored.week, hall: stored.hall && typeof stored.hall === "object" ? stored.hall : {}, signed: Array.isArray(stored.signed) ? stored.signed : [], hand: stored.hand && typeof stored.hand === "object" && !Array.isArray(stored.hand) ? stored.hand : {} });
+  world.flat = !!stored.flat;
   if (stored.usual && typeof stored.usual === "object") world.usual = JSON.parse(JSON.stringify(stored.usual));
   for (const [id, s] of Object.entries(stored.P || {})) if (typeof s === "string") world.pros[id] = unpackModes(s, []);
   for (const s of stored.R || []) {
@@ -560,7 +576,7 @@ function emptyWorld(seed, size) {
 /** one mode of a pro, seeded from his rating and his strength in the mode */
 function seedProMode(world, pro, row, mode, rand) {
   const act = proActivity(world.seed, pro.id, mode);
-  const skill = pro.skill && Number.isFinite(pro.skill[mode]) ? pro.skill[mode] : R.skillOfRating(pro.rating, mode) + proModeOffset(world, pro.id, mode);
+  const skill = pro.skill && Number.isFinite(pro.skill[mode]) ? pro.skill[mode] : levelOf(world, pro.rating, mode) + proModeOffset(world, pro.id, mode);
   const mmr = todayOf(world, mode, toWorld(world, mode, skill + gauss(rand) * 60 - (1 - act) * 40));
   setMode(row, 0, mode, { mmr, u: 0.15 + (1 - act) * 0.3, peak: mmr + Math.abs(gauss(rand)) * 35, prev: mmr, games: 0 });
 }
@@ -665,6 +681,7 @@ function makeRandom(world, today, rand, taken, young) {
 function seedWorld({ seed, size, today, season, pros, top, solo }) {
   const world = emptyWorld(seed, size);
   world.top = topOf(top);
+  world.flat = !systemOf(world.top);
   if (solo) setSolo(world, solo);
   world.day = today;
   world.season = season;
@@ -742,7 +759,7 @@ const spreadOf = (cons) => Math.round((0.6 + (1 - R.clamp(cons, 0, 1)) * 1.0) * 
 function proSkill(world, pid, mode, info, today = world.day) {
   const c = info.cond || {};
   const cond = ((Number(c.mind) || 70) - 70) * 0.6 - Math.max(0, (Number(c.fatigue) || 20) - 60) * 0.8 + ((Number(c.fitness) || 85) - 85) * 0.3;
-  const own = R.skillOfRating(info.rating, mode) + proModeOffset(world, pid, mode);
+  const own = levelOf(world, info.rating, mode) + proModeOffset(world, pid, mode);
   return toWorld(world, mode, own + (Number(info.form) || 0) * 8 + cond + proSeason(world, pid, mode, info, own, today));
 }
 
@@ -1003,13 +1020,15 @@ function rewardWin(u, tier, need) {
  * The reset for every world player; the hall (top 100 per mode) is written first. opts.reset false: everybody keeps his
  * MMR; else the soft reset (R.softReset), or with opts.strong the strong one (R.strongReset): in 2v2 and 3v3 everybody
  * above R.resetFrom lands on the same MMR and plays his placement matches at once, so the new ladder has an order from
- * its first day on (R.placementGain and some luck). The user plays his own, and so do the people in opts.people (ids:
+ * its first day on (R.placementGain and some luck). opts.ratings ({ get(id) }: the pros' ratings) lets an older world catch
+ * up with the real ladder first (raisePros). The user plays his own, and so do the people in opts.people (ids:
  * the co-op friends). A peak is the best of a career, as the user's own: it stays. Returns what an MMR of the old ladder was worth ({ [mode]: function }, only for a strong reset
  * after a season too short for the ladder to climb back).
  */
 function seasonReset(world, season, names, opts = {}) {
   writeHall(world, world.season, names);
   settleUsual(world, 150); // after a strong reset: a whole season later the ladder is what it was
+  if (opts.ratings) raisePros(world, opts.ratings);
   if (opts.strong && opts.reset !== false && Number.isFinite(R.resetCap(2, world.top))) return strongSeason(world, season, opts.people);
   const each = (row, off) => {
     for (const mode of R.MODES) {
@@ -1023,6 +1042,40 @@ function seasonReset(world, season, names, opts = {}) {
   for (const row of world.rnd) each(row, RND_HEAD);
   world.season = season;
   return {};
+}
+/**
+ * Once in the life of an older world, when a ranked season ends and everybody's MMR moves anyway: the pros below a rating
+ * of 80 come to the level the real ladder has them at (rating.js proSkill), in 2v2 and 3v3. What somebody set by hand in
+ * the editor stays where it is. Returns how many pros moved.
+ */
+function raisePros(world, ratings) {
+  if (world.flat || systemOf(world.top)) return 0;
+  const level = { 2: usualPoints(world, 2), 3: usualPoints(world, 3) }; // (a strong reset not yet climbed back from)
+  let moved = 0;
+  for (const [id, row] of Object.entries(world.pros)) {
+    const rating = Number(ratings.get(Number(id)));
+    if (!Number.isFinite(rating)) continue;
+    let any = false;
+    for (const mode of [2, 3]) {
+      const up = R.proSkill(rating, mode) - R.skillOfRating(rating, mode);
+      const m = modeOf(row, 0, mode);
+      if (!(up > 0) || !m) continue;
+      const hand = world.hand && world.hand[id];
+      if (hand && Number.isFinite(hand[mode - 1])) {
+        hand[mode - 1] -= up;
+        continue;
+      }
+      const pts = level[mode];
+      const worth = pts ? Math.max(m.mmr, along(pts, m.mmr, 0, 1)) : m.mmr;
+      const want = toWorld(world, mode, fromWorld(world, mode, worth) + up);
+      const mmr = Math.round(pts ? Math.min(want, along(pts, want, 1, 0)) : want);
+      setMode(row, 0, mode, { ...m, mmr, peak: Math.max(m.peak, mmr) });
+      any = true;
+    }
+    if (any) moved++;
+  }
+  world.flat = true;
+  return moved;
 }
 function strongSeason(world, season, people) {
   const rand = rng(`${world.seed}:season:${season}`);
@@ -1486,6 +1539,38 @@ function makeMatch(world, mode, userMmr, rand, opts = {}) {
   return best ? { mates: best.mates, opps: best.opps } : { mates: fixed, opps: people.slice(0, mode) };
 }
 
+/**
+ * Who of a match queued together, besides the user's own party: a duo or a trio on the other side, and in a 3v3 now and
+ * then the user's two mates. In doubles two friends together are as common as two solo players, in standard most come alone.
+ */
+const PREMADE = { opps2: 0.45, opps3: 0.12, duo3: 0.33, mates3: 0.25 };
+/** two players of a party are about as good as each other */
+const PREMADE_GAP = 220;
+/**
+ * @param {number} mode @param {{ key: string, mmr: number }[]} mates @param {{ key: string, mmr: number }[]} opps
+ * @param {() => number} rand @param {{ party?: boolean, known?: string[], skip?: (e: any) => boolean }} [o]
+ *   party: the user is in one himself (his mates stay out of others); known: the keys of a known group on the other side
+ * @returns {{ side: "mates"|"opps", keys: string[] }[]}
+ */
+function premades(mode, mates, opps, rand, o = {}) {
+  const out = [];
+  const r1 = rand(), r2 = rand(), pick = rand();
+  if (mode < 2) return out;
+  const ok = (e) => e && Number.isFinite(e.mmr) && !(o.skip && o.skip(e));
+  const near = (list) => list.length > 1 && list.every(ok) && Math.max(...list.map((e) => e.mmr)) - Math.min(...list.map((e) => e.mmr)) <= PREMADE_GAP;
+  const known = (o.known || []).filter((k) => opps.some((e) => e.key === k));
+  if (known.length > 1) out.push({ side: "opps", keys: known });
+  else if (mode === 2) {
+    if (r1 < PREMADE.opps2 && near(opps)) out.push({ side: "opps", keys: opps.map((e) => e.key) });
+  } else if (r1 < PREMADE.opps3 && opps.length === 3 && near(opps)) out.push({ side: "opps", keys: opps.map((e) => e.key) });
+  else if (r1 < PREMADE.opps3 + PREMADE.duo3) {
+    const pairs = [[0, 1], [0, 2], [1, 2]].map((ix) => ix.map((i) => opps[i])).filter((x) => x.every(Boolean) && near(x));
+    if (pairs.length) out.push({ side: "opps", keys: pairs[Math.floor(pick * pairs.length) % pairs.length].map((e) => e.key) });
+  }
+  if (mode === 3 && !o.party && r2 < PREMADE.mates3 && mates.length === 2 && near(mates)) out.push({ side: "mates", keys: mates.map((e) => e.key) });
+  return out;
+}
+
 // ------------------------------------------------------------------ creators in ranked
 
 /** how often a creator turns up in a match when one fits the user's MMR (the ranked "creators" setting) */
@@ -1515,7 +1600,7 @@ function creatorMmr(c, mode, season, mmrOfTier) {
  * place of an opponent (an unknown player first, a pro last). Creators who mainly play Rocket League queue more
  * often than variety streamers; one met in the last days is left out.
  * creators: the roster's entries ({ id, tier, focus, followers, opponent }).
- * o: { mode, userMmr, rand, chance, season, today, seen: { [id]: date }, mmrOfTier, range }
+ * o: { mode, userMmr, rand, chance, season, today, seen: { [id]: date }, mmrOfTier, range, drift: (id) => MMR won or lost on watched streams }
  * Returns the creator's entry { key: "c:<id>", kind: "c", id, mmr } (already in match.opps) or null.
  */
 function withCreator(match, creators, o) {
@@ -1530,7 +1615,7 @@ function withCreator(match, creators, o) {
   for (const c of creators) {
     if (!c || c.opponent === false || inMatch.has("c:" + c.id)) continue;
     if (seen[c.id] && o.today && isDate(seen[c.id]) && daysBetween(seen[c.id], o.today) < CREATOR_GAP_DAYS) continue;
-    const mmr = creatorMmr(c, o.mode, o.season || 0, o.mmrOfTier);
+    const mmr = creatorMmr(c, o.mode, o.season || 0, o.mmrOfTier) + (o.drift ? o.drift(c.id) : 0);
     const gap = Math.abs(mmr - o.userMmr);
     if (gap > range) continue;
     const w = (1 - gap / (range + 1)) * (c.focus === "variety" ? 0.6 : 1.6) * Math.pow(1 + (Number(c.followers) || 0) / 1000, 0.2);
@@ -2002,6 +2087,7 @@ function userSeasonEnd(u, season, positions, placements, worth, reset = true, to
 }
 
 module.exports = {
+  RND_HEAD,
   REGIONS,
   REGION_SHARE,
   SIZES,
@@ -2029,6 +2115,8 @@ module.exports = {
   proModeOffset,
   setProMmr,
   soloFromCareer,
+  levelOf,
+  raisePros,
   setSolo,
   fillProModes,
   SOLO_MAX,
@@ -2079,6 +2167,7 @@ module.exports = {
   promoteRandom,
   nearby,
   anonymous,
+  premades,
   makeMatch,
   setTop,
   toWorld,

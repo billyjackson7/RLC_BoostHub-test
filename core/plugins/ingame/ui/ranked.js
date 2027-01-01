@@ -107,7 +107,7 @@ module.exports = function activate(ctx) {
       h("span", { class: "g-k g-kk" }, t(L("Deine Saison · {m}", "Season stats · {m}"), { m: nameOf(m) }), mine.length ? h("small", null, t(L("{g} Tore · {a} Vorlagen", "{g} goals · {a} assists"), { g: n0(sum("goals")), a: n0(sum("assists")) })) : null),
       ig.stats(items),
       ok
-        ? h("div", { class: "g-prog" }, R().emblem(x.tier, 42), h("div", null, h("span", { class: "g-k" }, t(L("Fortschritt", "Rank progress"))), ig.track(hi ? (x.mmr - lo) / (hi - lo) : 1), h("span", { class: "g-ends" }, h("span", null, `${n0(x.mmr)} MMR`), hi ? h("span", null, `${R().rankLabel(up, 0, false)} · ${n0(hi)}`) : null)), hi ? R().emblem(up, 42) : h("i"))
+        ? h("div", { class: "g-prog" }, R().emblem(x.tier, 42), h("div", null, h("span", { class: "g-k" }, t(L("Fortschritt", "Rank progress"))), ig.track(hi ? (x.mmr - lo) / (hi - lo) : 1), h("span", { class: "g-ends" }, h("span", null, [`${n0(x.mmr)} MMR`, R().divLabel(x.div)].filter(Boolean).join(" · ")), hi ? h("span", null, `${R().rankLabel(up, 0, false)} · ${n0(hi)}`) : null)), hi ? R().emblem(up, 42) : h("i"))
         : h("div", { class: "g-prog" }, R().emblem(-1, 42), h("div", null, h("span", { class: "g-k" }, t(L("Platzierungsspiele", "Placement matches"))), ig.track(x.placement ? x.placement.played / x.placement.of : 0), h("span", { class: "g-ends" }, h("span", null, `${x.placement ? x.placement.played : 0} / ${x.placement ? x.placement.of : v.placements || 10}`), h("span", null, t(L("dann siehst du deinen Rang", "then your rank shows"))))), h("i")),
       r
         ? h(

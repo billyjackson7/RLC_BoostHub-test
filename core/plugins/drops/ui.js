@@ -35,6 +35,7 @@ module.exports = function activate(ctx) {
     ranked: L("Für deine Ranked-Saison", "For your ranked season"),
     shop: L("Aus dem Shop", "From the shop"),
     collection: L("Für deine Sammlung", "For your collection"),
+    pass: L("Aus dem Boost Pass", "From the Boost Pass"),
     viral: L("Für einen viralen Clip", "For a viral clip"),
   };
   const WHY = {
@@ -45,6 +46,7 @@ module.exports = function activate(ctx) {
     again: L("Das ist schon gekauft", "That is bought already"),
     week: L("Diese Woche hast du schon alle gekauft", "You have bought all of them this week"),
     money: L("Dafür reicht dein Geld nicht", "You do not have enough money"),
+    points: L("Dafür reichen deine BoostPoints nicht", "Not enough BoostPoints for this"),
   };
 
   const waiting = () => (ctx.snapshot() || {}).waiting || 0;
@@ -55,6 +57,11 @@ module.exports = function activate(ctx) {
   const toShop = () => ctx.ui.select("inventory.shop");
   const ready = () => ((n) => t(n === 1 ? L("1 Drop zum Öffnen", "1 drop to open") : L("{n} Drops zum Öffnen", "{n} drops to open"), { n }))(waiting() + (ours() ? ours().count() : 0));
   const money = (n) => ctx.ui.money(n, { full: true });
+  /** the item shop counts in BoostPoints (inventory/ui.js) */
+  const till = () => (typeof RLC !== "undefined" && RLC.inventory && RLC.inventory.bp ? RLC.inventory : null);
+  const cost = (n) => (till() ? till().bp(n) : money(n));
+  /** what an item was worth that they had already: BoostPoints, money in what was opened before there were any */
+  const paid = (x) => (x.bp && till() ? till().bp(x.money) : money(x.money));
   const percent = (chance) => String(chance / 10) + " %";
   const IC = () => (typeof RLC !== "undefined" && RLC.itemCards) || null;
   /** the crates and cards of the shop (car-presets/cards.js), plain buttons where the garage is not there */
@@ -172,10 +179,51 @@ module.exports = function activate(ctx) {
   };
   const noteOf = (got) =>
     got.twice
-      ? { text: got.money ? t(L("Hattest du schon: {n} Karrieregeld dafür", "You already had it: {n} of career money for it"), { n: money(got.money) }) : L("Hattest du schon", "You already had it") }
+      ? { text: got.money ? t(L("Hattest du schon: {n} dafür", "You already had it: {n} for it"), { n: paid(got) }) : L("Hattest du schon", "You already had it") }
       : { text: L("Neu in deinem Inventar", "New in your inventory"), good: true };
-  /** @param {any} got what the drop held @param {{ next?: any, onShown?: () => void, onClose?: () => void }} [more] */
+  /** @param {any} got what the drop held @param {{ next?: any, all?: any, onShown?: () => void, onClose?: () => void }} [more] */
   const reel = (got, more) => RLC.dropReel.play({ title: DROP[got.drop], grade: got.drop, ...lined(got), note: noteOf(got), ...(more || {}) });
+  /** the career's own screens catch up, after what was in the drop is on screen */
+  const fresh = () => Promise.resolve(ctx.game.refresh()).catch((e) => ctx.log.debug("after a drop: " + (e && e.message)));
+  /** the reel's button for all that are left: every one opened in one go, what was in them side by side, the best first
+   * @param {any[]} list the drops that wait @param {() => any} done */
+  const all = (list, done) =>
+    list.length < 2 ? null : {
+      label: t(L("Alle öffnen ({n})", "Open all ({n})"), { n: list.length }),
+      run: async () => {
+        try {
+          const { got } = await call("open-all", { ids: list.map((x) => x.id) });
+          const sorted = [...got].sort((a, b) => ORDER.indexOf(b.grade) - ORDER.indexOf(a.grade));
+          const o = ctx.ui.overlay({
+            kind: "full",
+            className: "dr-look",
+            title: t(L("{n} Drops geöffnet", "{n} drops opened"), { n: got.length }),
+            buttons: [{ label: L("Fertig", "Done"), kind: "primary" }],
+            render: (el) => el.append(h("div", { class: "dr-look-in" }, gridOf(sorted.map((x, i) => cardOf({ key: "dr/all/" + i, i, grade: x.grade, title: nameOf(x.item), sub: slotName(x.item), art: IC() && x.item.kind !== "decal" ? IC().item(x.item.slot, x.item.id) : pic(x.item), tag: !x.twice ? L("Neu", "New") : x.money ? "+ " + paid(x) : L("Hattest du schon", "You already had it") })), "small"))),
+            onClose: done,
+          });
+          // the way on is selected, not a card
+          const ok = o.foot.querySelector(".rlc-btn");
+          if (ok) ok.setAttribute("data-focus-default", "1");
+          fresh();
+        } catch (e) {
+          ctx.ui.toast(e.message, "error");
+          if (done) done();
+        }
+      },
+    };
+  /** opens the first of these, the others one press further */
+  async function chain(list, done) {
+    try {
+      const got = await call("open", { id: list[0].id });
+      await loadNames();
+      const rest = list.slice(1);
+      reel(got, { onClose: done, next: rest.length ? { label: L("Nächster Drop", "Next drop"), run: () => chain(rest, done) } : null, all: all(rest, done) });
+      fresh();
+    } catch (e) {
+      ctx.ui.toast(e.message, "error");
+    }
+  }
   if (typeof RLC !== "undefined" && RLC.dropReel)
     /** five items for one (inventory): the same reel */
     RLC.dropReel.trade = async (got) => {
@@ -233,7 +281,7 @@ module.exports = function activate(ctx) {
       /** @param {() => any} done called when something was bought or opened */
       cards: (done) =>
         (stock ? stock.shop : []).map((x) => ({
-          key: "inv/drop/" + x.grade, grade: x.grade, title: DROP[x.grade], sub: best(stock.holds[x.grade]), art: crate(x.grade), price: money(x.price), cost: x.price,
+          key: "inv/drop/" + x.grade, grade: x.grade, title: DROP[x.grade], sub: best(stock.holds[x.grade]), art: crate(x.grade), price: till() && till().coin ? till().coin(x.price) : cost(x.price), cost: x.price,
           odds: (ui) => odds(stock.holds[x.grade]),
           look: () => look(x.grade),
           run: () => buyOne(x, stock.left, done),
@@ -241,21 +289,27 @@ module.exports = function activate(ctx) {
     };
   const odds = (list) => h("div", { class: "dr-odds" }, list.map((x) => h("div", { class: `dr-tier-${x.grade}` }, h("b", null, t(GRADE[x.grade])), h("span", null, t(x.n === 1 ? L("1 Item", "1 item") : L("{n} Items", "{n} items"), { n: x.n })), h("em", null, percent(x.chance)))));
   let asking = false;
-  /** buy one, and open it right away when they like */
+  /** how many: a slider in the dialog, up to what the week and the purse allow */
+  function amount(x, max) {
+    let n = 1;
+    const text = h("p", { class: "rlc-ov-text" });
+    const say = (v) => ((n = v), (text.textContent = v === 1 ? t(L("Für {price} kaufen?", "Buy it for {price}?"), { price: cost(x.price) }) : t(L("{n} für {price} kaufen?", "Buy {n} for {price}?"), { n: v, price: cost(x.price * v) })), "× " + v);
+    say(1);
+    return { n: () => n, node: h("div", { class: "dr-many" }, text, max > 1 ? ctx.ui.kit.slider({ value: 1, min: 1, max, key: "dr/many", format: say }) : null) };
+  }
+  /** buy one or several, and open them right away when they like */
   async function buyOne(x, left, done) {
     if (asking) return;
     if (left < 1) return void ctx.ui.toast(WHY.week);
     asking = true;
     try {
-      const yes = await ctx.ui.choice({ title: DROP[x.grade], text: t(L("Für {price} Karrieregeld kaufen?", "Buy it for {price} of career money?"), { price: money(x.price) }), options: [{ label: L("Kaufen und öffnen", "Buy and open"), value: 2, kind: "primary" }, { label: L("Nur kaufen", "Only buy"), value: 1 }, { label: L("Abbrechen", "Cancel"), value: 0 }] });
+      if (till() && !(await till().need(x.price))) return;
+      const many = amount(x, Math.min(left, Math.floor((stock.purse || 0) / x.price)));
+      const yes = await ctx.ui.choice({ title: DROP[x.grade], above: many.node, options: [{ label: L("Kaufen und öffnen", "Buy and open"), value: 2, kind: "primary", first: true }, { label: L("Nur kaufen", "Only buy"), value: 1 }, { label: L("Abbrechen", "Cancel"), value: 0 }] });
       if (!yes) return;
-      const r = await call("buy", { ...x, left });
-      const id = r && r.drop && (r.drop.id ?? r.drop);
-      if (yes === 2 && id != null) {
-        const got = await call("open", { id });
-        await loadNames();
-        reel(got, { onClose: done });
-      } else ctx.ui.toast(L("Gekauft. Der Drop liegt bei deinen Drops.", "Bought. The drop is with your drops."), "success");
+      const r = await call("buy", { ...x, left, n: many.n() });
+      if (yes === 2) await chain(r.drops, done);
+      else ctx.ui.toast(r.drops.length > 1 ? t(L("{n} Drops gekauft. Sie liegen bei deinen Drops.", "{n} drops bought. They are with your drops."), { n: r.drops.length }) : L("Gekauft. Der Drop liegt bei deinen Drops.", "Bought. The drop is with your drops."), "success");
       await ctx.game.refresh();
       await RLC.dropShop.load();
       if (done) done();
@@ -318,8 +372,8 @@ module.exports = function activate(ctx) {
     };
     async function openOld(/** @type {any} */ x) {
       const r = await call("open", { id: x.id });
-      const more = v.waiting.find((/** @type {any} */ y) => y.id !== x.id);
-      reel(r, { onClose: load, next: more ? { label: L("Nächster Drop", "Next drop"), run: act(() => openOld(more)) } : null });
+      const rest = v.waiting.filter((/** @type {any} */ y) => y.id !== x.id);
+      reel(r, { onClose: load, next: rest.length ? { label: L("Nächster Drop", "Next drop"), run: act(() => openOld(rest[0])) } : null, all: all(rest, load) });
     }
     const row = (/** @type {any} */ art, /** @type {string} */ grade, /** @type {any} */ title, /** @type {any} */ sub, /** @type {any} */ side) => h("div", { class: `dr-old-row dr-tier-${grade}` }, art, h("div", null, h("b", null, title), h("small", null, sub)), side);
     function draw() {
@@ -334,7 +388,7 @@ module.exports = function activate(ctx) {
           actions: [off() ? kit.button(L("Zum Item-Shop", "To the item shop"), { key: "dr/shop", kind: "primary", onClick: toShop }) : null, ours() && ours().codes() ? kit.button(L("Code einlösen", "Redeem a code"), { key: "drops/old/code", onClick: () => ours().code(load) }) : null].filter(Boolean),
         }),
         ours() && ours().pools() ? kit.card({ title: L("Nur unsere eigenen Decals", "Only our own decals"), body: [gridOf(ours().pools().map((o) => cardOf({ ...o, key: o.key.replace("drops/", "drops/old/") })), "wide")] }) : null,
-        v && v.log.length ? kit.card({ title: L("Zuletzt", "Latest"), body: v.log.slice(0, 12).map((/** @type {any} */ x) => row(pic(x.item), x.grade, nameOf(x.item), `${t(GRADE[x.grade])} · ${slotName(x.item)}`, x.money ? money(x.money) : null)) }) : null,
+        v && v.log.length ? kit.card({ title: L("Zuletzt", "Latest"), body: v.log.slice(0, 12).map((/** @type {any} */ x) => row(pic(x.item), x.grade, nameOf(x.item), `${t(GRADE[x.grade])} · ${slotName(x.item)}`, x.money ? paid(x) : null)) }) : null,
       ].filter(Boolean);
       const put = () => root.replaceChildren(...nodes);
       if (ctx.dom.keepFocus) ctx.dom.keepFocus(root, put);
@@ -359,7 +413,7 @@ module.exports = function activate(ctx) {
       busy = true;
       try {
         const got = await call("open", { id: drop.id });
-        const more = ((page.v && page.v.waiting) || []).find((x) => x.id !== drop.id);
+        const rest = ((page.v && page.v.waiting) || []).filter((x) => x.id !== drop.id);
         // behind the show its page is there already, and the item is on the car as soon as it is out
         reel(got, {
           onShown: () => {
@@ -368,7 +422,11 @@ module.exports = function activate(ctx) {
             page.open({ got, card: null });
             wear(page, page.sub);
           },
-          next: more ? { label: L("Nächster Drop", "Next drop"), run: () => open(page, more) } : null,
+          next: rest.length ? { label: L("Nächster Drop", "Next drop"), run: () => open(page, rest[0]) } : null,
+          all: all(rest, () => {
+            page.sub = null;
+            page.load();
+          }),
         });
         ctx.game.refresh();
       } catch (e) {
@@ -388,7 +446,7 @@ module.exports = function activate(ctx) {
       const shown = (page.sub.card = card(got.item, got.grade));
       return {
         title: t(DROP[got.drop]),
-        left: { nodes: ui.panel(null, shown, ui.line(got.twice ? (got.money ? t(L("Hattest du schon: {n} Karrieregeld dafür", "You already had it: {n} of career money for it"), { n: money(got.money) }) : L("Hattest du schon", "You already had it")) : L("Neu in deinem Inventar", "New in your inventory"), got.twice ? "dim" : "g-up")) },
+        left: { nodes: ui.panel(null, shown, ui.line(got.twice ? (got.money ? t(L("Hattest du schon: {n} dafür", "You already had it: {n} for it"), { n: paid(got) }) : L("Hattest du schon", "You already had it")) : L("Neu in deinem Inventar", "New in your inventory"), got.twice ? "dim" : "g-up")) },
         bar: { cta: { key: "drops/ok", title: L("Fertig", "Done"), icon: "check", first: true, run: close } },
       };
     }
@@ -401,7 +459,7 @@ module.exports = function activate(ctx) {
       const codes = ours() && ours().codes() ? ui.button("drops/code", L("Code einlösen", "Redeem a code"), () => ours().code(again), "star") : null;
       if (!list.length) {
         const own = ours() && ours().pools();
-        return { left: { nodes: [v.off ? ui.panel(L("Drops", "Drops"), ui.line(OFF)) : ui.empty("star", L("Gerade kein Drop da", "No drop here right now"), HINT), ui.buttons(...[v.off ? ui.button("dr/shop", L("Zum Item-Shop", "To the item shop"), toShop, "car") : ui.button("dr/buy", L("Drops kaufen", "Buy drops"), toShop, "coin"), codes].filter(Boolean)), own ? h("div", { class: "dr-own" }, gridOf(own.map((o) => cardOf(o)), "wide fix")) : null] }, right: v.off ? undefined : { title: L("Wofür es Drops gibt", "What gives you drops"), nodes: ways() } };
+        return { left: { nodes: [v.off ? ui.panel(null, ui.line(OFF)) : ui.empty("star", L("Gerade kein Drop da", "No drop here right now"), HINT), ui.buttons(...[v.off ? ui.button("dr/shop", L("Zum Item-Shop", "To the item shop"), toShop, "car") : ui.button("dr/buy", L("Drops kaufen", "Buy drops"), toShop, "coin"), codes].filter(Boolean)), own ? h("div", { class: "dr-own" }, gridOf(own.map((o) => cardOf(o)), "wide fix")) : null] }, right: v.off ? undefined : { title: L("Wofür es Drops gibt", "What gives you drops"), nodes: ways() } };
       }
       const side = h("div", { class: "sh-r g-panel g-glass" });
       const now = list.find((o) => o.key === looked) || list[0];
@@ -430,7 +488,7 @@ module.exports = function activate(ctx) {
           [L("Platz 1 bis 4 in einem Turnier", "Place 1 to 4 in a tournament"), L("1 pro Woche", "1 a week")],
           [L("Belohnung der Ranked-Saison", "Ranked season reward"), L("1 pro Saison", "1 a season")],
         ]),
-        ui.line(L("Was du simulierst, zählt nicht. Als Wochenziel zählen Freeplay und Heatseeker.", "What you simulate does not count. Free play and Heatseeker count as weekly goals."), "dim")
+        ui.line(L("Was du simulierst, zählt nicht. Als Wochenziel zählen Freeplay, Lektionen, Heatseeker und der Club-Drill.", "What you simulate does not count. Free play, lessons, Heatseeker and the club's drill count as weekly goals."), "dim")
       ),
     ];
 
@@ -440,8 +498,8 @@ module.exports = function activate(ctx) {
         id: "drops/log",
         items: v.log.map((x, i) => ({ ...x, i })),
         key: (x) => String(x.i),
-        row: (x) => ({ title: nameOf(x.item), sub: `${t(GRADE[x.grade])} · ${slotName(x.item)}`, art: pic(x.item), side: x.money ? money(x.money) : ui.date(x.date) }),
-        detail: (x) => ui.panel(null, card(x.item, x.grade), ui.kv([[L("Aus", "From"), DROP[x.drop]], [L("Geöffnet", "Opened"), ui.date(x.date)], x.twice ? [L("Hattest du schon", "You already had it"), money(x.money)] : null])),
+        row: (x) => ({ title: nameOf(x.item), sub: `${t(GRADE[x.grade])} · ${slotName(x.item)}`, art: pic(x.item), side: x.money ? paid(x) : ui.date(x.date) }),
+        detail: (x) => ui.panel(null, card(x.item, x.grade), ui.kv([[L("Aus", "From"), DROP[x.drop]], [L("Geöffnet", "Opened"), ui.date(x.date)], x.twice ? [L("Hattest du schon", "You already had it"), paid(x)] : null])),
       });
       return { left: { nodes: ui.scroll("drops/log", ld.list) }, right: { nodes: ld.detail } };
     }

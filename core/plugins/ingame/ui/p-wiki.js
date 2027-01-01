@@ -122,7 +122,7 @@ module.exports = function activate(ctx) {
       row: (m) => ({ cls: m.mine ? "st-me" : "", art: m.to >= 0 ? crest(m.to, to(m)) : crest(m.from, from(m)), title: m.name, sub: `${from(m)} → ${to(m)}`, side: R().feeText(m) }),
       detail: (m) => [
         ig.panel(null, who(m.here ? face(m.pid) : ig.photo(""), m.name, m.here ? "OVR " + P().ratingOf(m.pid) : null, R().whenText(m)), h("div", { class: "st-under" }, ig.kv([[R().WORD.from, from(m)], [R().WORD.to, to(m)], [R().WORD.fee, R().feeText(m)]]))),
-        btns(m.here ? ig.btn2("mv/who", "user", L("Profil öffnen", "Open profile"), () => showPlayer(m.pid)) : null, m.to >= 0 ? ig.btn2("mv/to", "users", to(m), () => showClub(m.to)) : null, m.from >= 0 ? ig.btn2("mv/from", "users", from(m), () => showClub(m.from)) : null),
+        btns(m.here ? ig.btn2("mv/who", "user", L("Profil öffnen", "Open profile"), () => showPlayer(m.pid)) : null, m.to >= 0 ? ig.btn2("mv/to", "users", to(m), () => showClub(m.to)) : null, m.from >= 0 ? ig.btn2("mv/from", "users", from(m), () => showClub(m.from)) : null, m.here ? ig.wiki({ player: m.pid }, "m") : null),
       ],
       run: (m) => (m.here ? showPlayer(m.pid) : m.to >= 0 && showClub(m.to)),
     });
@@ -173,7 +173,8 @@ module.exports = function activate(ctx) {
           btns(
             ig.btn2("wk/who", "user", L("Profil öffnen", "Open profile"), () => showPlayer(p.id)),
             s && !s.why ? ig.btn2("wk/say", "chat", L("Der Org vorschlagen", "Suggest to the org"), s.run) : null,
-            p.club != null ? ig.btn2("wk/club", "users", p.clubName, () => showClub(p.club)) : null
+            p.club != null ? ig.btn2("wk/club", "users", p.clubName, () => showClub(p.club)) : null,
+            ig.wiki({ player: p.id }, "p")
           ),
           s && s.why ? ig.line(s.why, "dim") : null,
         ];
@@ -189,7 +190,7 @@ module.exports = function activate(ctx) {
         return [
           ig.panel(null, who(crest(c.id, c.name), c.name, P().regionName(c.region)), h("div", { class: "st-under" }, ig.kv([c.place ? [R().WORD.world, "#" + c.place] : null, [R().WORD.points, num(c.points)], c.coach ? [W.coach, c.coach] : null]))),
           squad.length ? ig.panel(W.squad, ig.kv(squad.map((/** @type {any} */ p) => [p.name, P().ratingOf(p.id)]))) : null,
-          btns(ig.btn2("wk/open", "users", L("Profil öffnen", "Open profile"), () => showClub(c.id))),
+          btns(ig.btn2("wk/open", "users", L("Profil öffnen", "Open profile"), () => showClub(c.id)), ig.wiki({ team: c.id }, "t")),
         ];
       },
       run: (c) => showClub(c.id),
@@ -201,7 +202,7 @@ module.exports = function activate(ctx) {
         const W = P().WORD;
         return [
           ig.panel(null, who(crest(c.club, c.clubName), c.name, c.clubName), P().styleText(c.style) ? ig.line(P().styleText(c.style)) : null, h("div", { class: "st-under" }, ig.kv([[W.region, P().regionName(c.region)], c.since ? [W.since, R().date(c.since)] : null]))),
-          btns(ig.btn2("wk/open", "users", c.clubName, () => showClub(c.club))),
+          btns(ig.btn2("wk/open", "users", c.clubName, () => showClub(c.club)), ig.wiki({ team: c.club }, "c")),
         ];
       },
       run: (c) => showClub(c.club),

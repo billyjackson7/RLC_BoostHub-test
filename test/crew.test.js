@@ -193,6 +193,18 @@ function withCrew(mode) {
 }
 const active = (state) => state.players.filter((p) => p.rlcCrew != null && !p.retired);
 
+test("crew: Jalon is at home in North America, in a career that runs too while he has no club", () => {
+  assert.equal(C.read(DATA).people.find((x) => x.name === "Jalon").home, "na");
+  const t = withCrew("player");
+  const him = t.crew("jalon"), sta = t.crew("sta");
+  assert.equal(him.home, "na");
+  Object.assign(him, { home: "eu", nation: "France" }); // as an older version wrote him down
+  sta.home = "oce"; // somebody with a club: what the career made of him stays
+  t.kernel.events.emit("game:career-loaded", { state: t.state, type: "player" });
+  assert.deepEqual([him.home, him.nation, sta.home], ["na", "Germany", "oce"], "(the stand-in game knows one nation)");
+  t.kernel.stop();
+});
+
 test("crew: switched off they leave the career, their clubs too, and switched on they are back (Gash)", () => {
   const { state, kernel, crew } = withCrew("player");
   const said = [];

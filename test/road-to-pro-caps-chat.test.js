@@ -8,7 +8,7 @@ const { addDays } = road("logic");
 
 test("rank caps: read from the entry, on the scale of the mode", () => {
   assert.deepEqual(Ranks.capsOf("D1–C1", 3), { lo: 835, hi: 1194 });
-  assert.deepEqual(Ranks.capsOf("D1–C1", 1), { lo: 810, hi: 1049 });
+  assert.deepEqual(Ranks.capsOf("D1–C1", 1), { lo: 815, hi: 1049 });
   assert.deepEqual(Ranks.capsOf("C2–GC2", 2), { lo: 1195, hi: 1714 });
   assert.deepEqual(Ranks.capsOf("≤ GC1", 3), { lo: 0, hi: 1574 });
   assert.deepEqual(Ranks.capsOf("≥ GC1", 1), { lo: 1170, hi: 9999 });

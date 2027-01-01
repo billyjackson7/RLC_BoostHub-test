@@ -176,7 +176,9 @@ test("thumbs: a raw picture becomes the same small PNG in every place it is kept
     for (let i = 0; i < full.length; i += 4) full.set([200, 100, 50, 255], i);
     fs.writeFileSync(path.join(dir, "a.raw"), raw(256, 256, 0, full));
     const outs = [path.join(dir, "game", "Body_New_T.png"), path.join(dir, "hub", "Body_New.png")];
-    assert.equal(T.writeRawPicture(path.join(dir, "a.raw"), outs, 128), "made");
+    const big = path.join(dir, "hub", "big", "Body_New.png");
+    assert.equal(T.writeRawPicture(path.join(dir, "a.raw"), outs, 128, { file: big, light: false }), "made");
+    assert.equal(fs.readFileSync(big).readUInt32BE(16), 256, "sharp for the big cards");
     for (const o of outs) {
       const png = fs.readFileSync(o);
       assert.equal(png.toString("latin1", 1, 4), "PNG");

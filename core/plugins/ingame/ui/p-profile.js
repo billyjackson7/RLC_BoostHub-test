@@ -26,6 +26,9 @@ module.exports = function activate(ctx) {
   };
   const club = (id) => (id >= 0 ? () => ig.act({ action: "club-detail", team: id }) : null);
 
+  /** trivia, as on a wiki page (plugin legend); records in gold */
+  const trivia = (d) => ((d.trivia || []).length ? ig.panel(P().WORD.trivia, ...d.trivia.map((x) => ig.line(x.text, x.record ? "pr-rec" : ""))) : null);
+
   /** a player: seasons and titles on the left (wide), the way through the clubs on the right */
   function player(id, page, key) {
     const d = ask("player", id, page);
@@ -57,16 +60,17 @@ module.exports = function activate(ctx) {
     return {
       wide: true,
       left: { nodes: ig.scroll(key + "/l", ig.panel(W.seasons, seasons, note(P().notes(d, true))), won) },
-      right: { nodes: ig.scroll(key + "/r", d.titles.all ? ig.panel(W.titles, chips(d.titles)) : null, moves, moves || won ? null : ig.empty("calendar", W.none)) },
+      right: { nodes: ig.scroll(key + "/r", d.titles.all ? ig.panel(W.titles, chips(d.titles)) : null, trivia(d), moves, moves || won ? null : ig.empty("calendar", W.none)) },
     };
   }
 
   /** a club: who came and who went, a panel for the right side; null when nobody did (or it is not known yet) */
   function transfers(id, page, key) {
     const d = P() ? ask("team", id, page) : null;
-    if (!d || !d.moves.length) return null;
+    if (!d || (!d.moves.length && !(d.trivia || []).length)) return null;
     const W = P().WORD;
-    return ig.panel(
+    if (!d.moves.length) return trivia(d);
+    const list = ig.panel(
       W.transfers,
       h(
         "div",
@@ -84,6 +88,8 @@ module.exports = function activate(ctx) {
       ),
       d.late ? note(P().notes(d, false)) : null
     );
+    const facts = trivia(d);
+    return facts ? [facts, list] : list;
   }
 
   /** a player's six attributes in one row (plugin "attributes"), or null: nobody, or a rating nobody has scouted */
@@ -91,6 +97,27 @@ module.exports = function activate(ctx) {
     const A = typeof RLC !== "undefined" ? RLC.attributes : null;
     const v = A ? A.of(id) : null;
     return v ? h("div", { class: "pt-line4" }, A.KEYS.map((k) => h("div", null, h("b", null, v[k]), h("small", null, t(A.LABEL[k].k))))) : null;
+  };
+  /**
+   * The way into the Wiki (plugin profiles, in the browser), the same small button everywhere: { player | team | event | match }.
+   * A page about one thing gets it beside "Back" by itself (own.js asks wikiAt), from what it was opened with or `wiki`.
+   */
+  const site = () => (P() && P().site && P().site.there() ? P().site : null);
+  ig.wiki = (at, key) => (at && site() ? ig.btn2("wiki/" + (key || site().pathOf(at)), "globe", "Wiki", () => site().open(at)) : null);
+  ig.wikiKey = (e) => (e && P() && P().site ? { event: P().site.keyOf(e) } : null);
+  const about = (sub) => {
+    if (!sub) return null;
+    if (sub.wiki) return sub.wiki;
+    if (sub.kind === "event" && sub.key) return { event: sub.key, season: sub.season };
+    if (sub.kind === "team" && sub.id >= 0) return { team: sub.id };
+    const id = sub.pid != null ? sub.pid : sub.id;
+    return ["player", "past"].includes(sub.kind) && Number.isInteger(id) && id >= 0 ? { player: id } : null;
+  };
+  /** @param {HTMLElement} el the page's screen with its head @param {any} sub the page inside the page @param {any} [out] what it draws */
+  ig.wikiAt = (el, sub, out) => {
+    const at = (out && out.wiki) || about(sub);
+    const head = at && site() && el.querySelector(".g-head");
+    if (head) head.append(h("button", { class: "g-chip g-glass g-wiki mv", "data-focus-key": "wiki/head", onclick: () => site().open(at) }, ctx.icon("globe", 18), h("span", null, "Wiki")));
   };
   ig.past = { on: () => typeof RLC !== "undefined" && !!RLC.profiles, player, transfers, title: L("Verlauf", "History") };
 };

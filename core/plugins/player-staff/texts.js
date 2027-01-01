@@ -5,6 +5,8 @@
  * The save keeps keys and numbers only, so a message shows in the language the game has now.
  */
 
+const MOMENTS = require("./moments");
+
 const L = (de, en) => ({ de, en });
 
 const ROLE = {
@@ -124,6 +126,11 @@ function fill(text, lang, vars = {}) {
   const s = text && typeof text === "object" ? text[lang === "de" ? "de" : "en"] || text.en : String(text || "");
   return s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? (vars[k] && typeof vars[k] === "object" ? vars[k][lang === "de" ? "de" : "en"] : String(vars[k])) : m));
 }
-const line = (key, lang, vars) => fill(LINES[key] || key, lang, vars);
+/** a line by its key; "a+b" are two sentences said together (moments.js) */
+const line = (key, lang, vars) =>
+  String(key)
+    .split("+")
+    .map((k) => fill(LINES[k] || MOMENTS.LINES[k] || k, lang, vars))
+    .join(" ");
 
 module.exports = { ROLE, MANNER, LINES, MAIL, fill, line };

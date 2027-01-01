@@ -55,6 +55,8 @@ float updateTanHalf(float estimate, float shift, float measuredNdc) {
 	if (measuredNdc * shift >= 0) return estimate;  // on the wrong side: the measurement is from another frame
 	float raw = -std::tan(shift) / measuredNdc;
 	if (!(raw > 0.15f && raw < 4.f)) return estimate;
+	// good enough stands still: followed any further, every picture would turn the view a hair to and fro
+	if (std::fabs(raw - estimate) < estimate * 0.004f) return estimate;
 	return estimate + (raw - estimate) * 0.25f;
 }
 
@@ -70,6 +72,23 @@ float stageDistance(float radius, float height, float tanHalf, float aspect, flo
 V3 orbitPoint(V3 t, float yawDeg, float elevDeg, float dist) {
 	float y = yawDeg * kDeg, e = elevDeg * kDeg;
 	return {t.x + dist * std::cos(e) * std::cos(y), t.y + dist * std::cos(e) * std::sin(y), t.z + dist * std::sin(e)};
+}
+
+View viewOf(V3 t, float yawDeg, float elevDeg, float dist, float turnDeg, float tipDeg) {
+	View v;
+	float pitch = 0.f, yaw = 0.f;
+	lookAt(orbitPoint(t, yawDeg, elevDeg, dist), t, &pitch, &yaw);
+	pitch += tipDeg, yaw += turnDeg;
+	const auto step = [](float deg) { return static_cast<int>(std::lround(wrapDeg(deg) * (65536.0 / 360.0 / kViewStep))) * kViewStep; };
+	v.pitch = step(pitch), v.yaw = step(yaw);
+	for (int* a : {&v.pitch, &v.yaw})
+		if (*a >= 32768) *a -= 65536;
+	const auto rest = [](int units, float deg) {  // what the rounding took, the short way round
+		const float d = wrapDeg(units * 360.f / 65536.f - deg);
+		return d > 180.f ? d - 360.f : d;
+	};
+	v.eye = orbitPoint(t, yawDeg + rest(v.yaw, yaw), elevDeg - rest(v.pitch, pitch), dist);
+	return v;
 }
 
 void lookAt(V3 from, V3 to, float* pitchDeg, float* yawDeg) {
@@ -269,20 +288,6 @@ std::vector<Poly> outsideHull(const Poly& poly, const std::vector<V2>& hull) {
 const std::vector<float>& platformRadii() {
 	static const std::vector<float> r = {0.14f, 0.28f, 0.42f, 0.55f, 0.66f, 0.715f, 0.725f, 0.79f, 0.86f, 0.93f, kRimInner, 1.f, kGlowOuter};
 	return r;
-}
-
-std::vector<V3> inFront(const std::vector<V3>& piece, V3 eye, V3 fwd, float near) {
-	std::vector<V3> in, out;
-	auto depth = [&](const V3& p) { return (p.x - eye.x) * fwd.x + (p.y - eye.y) * fwd.y + (p.z - eye.z) * fwd.z - near; };
-	for (const V3& p : piece) (depth(p) >= 0.f ? in : out).push_back(p);
-	if (in.empty() || out.empty()) return in;
-	std::vector<V3> cut = in;
-	for (const V3& a : in)
-		for (const V3& b : out) {
-			const float t = depth(a) / (depth(a) - depth(b));
-			cut.push_back({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t});
-		}
-	return cut;
 }
 
 }  // namespace stage

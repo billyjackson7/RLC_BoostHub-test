@@ -17,6 +17,8 @@ const designs = require("./decal-designs");
 const paints = require("./car-paint");
 const model = require("./model");
 const gifts = require("./gifts");
+const everyCar = require("./every-car");
+const smallPics = require("./small-pics");
 const giftNet = require("./gift-net");
 const giftCodes = require("./gift-codes");
 const { devInstall } = require("../../boot/apply-update");
@@ -39,19 +41,38 @@ module.exports = function wrapsMain(ctx, api) {
   const free = new Set();
   /** the same for designs painted around the car (car-paint.js), with what says which are not earned yet @type {Map<string, { locked?: (key: string) => boolean }>} */
   const painted = new Map();
-  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: () => [...[...free].flatMap((d) => designs.shipped(d, ctx.log)), ...[...painted].flatMap(([d, o]) => paints.list(d, (body) => (api.skinOf ? api.skinOf(body) : null), ctx.log).map((x) => (o && o.locked ? { ...x, locked: () => !!o.locked(x.key) } : x))), ...special.list()], dev: !!devInstall(path.resolve(__dirname, "../../..")) });
+  /** decals that came another way (plugin free-decals, its shelf): functions that say which @type {Set<() => any[]>} */
+  const others = new Set();
+  /** designs that go on every car (plugin boost-pass): { resolve, ready, families } @type {Set<any>} */
+  const families = new Set();
+  const lib = wraps.create({ dir: () => path.join(ctx.filesDir, "decals"), log: ctx.log, gifts: () => [...[...free].flatMap((d) => designs.shipped(d, ctx.log)), ...[...painted].flatMap(([d, o]) => paints.list(d, (body) => (api.skinOf ? api.skinOf(body) : null), ctx.log).map((x) => (o && o.locked ? { ...x, locked: () => !!o.locked(x.key) } : x))), ...special.list(), ...[...others].flatMap((f) => f())], more: () => [...families], dev: !!devInstall(path.resolve(__dirname, "../../..")) });
 
+  // what was made for one car goes on every other one too, for everybody who has it: free, earned or with a code
+  const wide = everyCar.create({
+    dir: () => path.join(ctx.filesDir, "every-car"), owned: () => lib.owned(), log: ctx.log,
+    shape: (body) => (api.shapeOf ? api.shapeOf(body) : null),
+    draw: (m) => ctx.ui.push("drawDecal", m),
+    done: () => told(),
+  });
+  families.add(wide);
+
+  /** the little pictures of the lists: made once for each decal, in the background (small-pics.js) */
+  const little = smallPics.create({ dir: () => path.join(ctx.filesDir, "small"), log: ctx.log, done: () => tellWindow() });
+  const read = (/** @type {string | null} */ f) => (f ? fs.readFileSync(f) : null);
   const shown = (m) => {
-    const f = lib.file(m.id, "thumb.png");
-    return { id: m.id, name: m.name, body: m.body, at: m.at, from: m.from, ours: !lib.made(m.id), layers: m.layers, anim: !!m.anim, thumb: f ? dataUrl(f, "image/png") : null };
+    return { id: m.id, name: m.name, body: m.body, at: m.at, from: m.from, ours: !lib.made(m.id), layers: m.layers, anim: !!m.anim, thumb: little.of(m.hash, () => read(lib.file(m.id, "thumb.png") || lib.file(m.id, "decal.png"))) };
   };
   const list = () => lib.list().map(shown);
-  const told = () => {
+  const every = () => [...families].flatMap((f) => f.families()).map(({ pic, big, ...f }) => (pic ? { ...f, thumb: little.of(pic, big) } : f));
+  const tellWindow = () => {
     try {
-      ctx.ui.push("presets", { kind: "decals", list: list(), codes: special.on() });
+      ctx.ui.push("presets", { kind: "decals", list: list(), families: every(), codes: special.on() });
     } catch (e) {
       ctx.log.warn("the window was not told about the decals:", e);
     }
+  };
+  const told = () => {
+    tellWindow();
     api.changed();
   };
 
@@ -91,12 +112,25 @@ module.exports = function wrapsMain(ctx, api) {
   const ofPreset = (preset) => refs({ blue: model.wrapOf(preset, "blue"), orange: model.wrapOf(preset, "orange") });
 
   const both = { duringMatch: true };
-  ctx.actions.register("decals", () => ({ list: list(), max: wraps.MAX, side: wraps.SIDE, codes: special.on() }), both);
+  ctx.actions.register("decals", () => ({ list: list(), families: every(), max: wraps.MAX, side: wraps.SIDE, codes: special.on() }), both);
   ctx.actions.register("decal", (p) => {
     const m = lib.get(p && p.id);
     if (!m) return null;
     return { ...shown(m), layersData: lib.layers(m.id), picture: dataUrl(lib.file(m.id, "decal.png"), "image/png") };
   }, both);
+  /** can this car wear what goes on every car? */
+  ctx.actions.register("decalFits", (p) => {
+    const body = Math.floor(Number(p && p.body)), ok = wide.fits(body);
+    if (ok) setTimeout(() => wide.warm(body), 400);
+    return ok;
+  }, both);
+  /** makes a decal for the car its number names -> is it there? */
+  ctx.actions.register("decalMake", (p) => wide.make(String((p && p.id) || "")), both);
+  ctx.actions.register("drawDecal", (p) => {
+    const x = wide.forDrawing(String((p && p.id) || ""));
+    return x && (x.rld ? { rld: x.rld.toString("base64") } : { picture: "data:image/png;base64," + x.picture.toString("base64") });
+  }, both);
+  ctx.actions.register("drawnDecal", (p) => wide.drawn(String((p && p.id) || ""), { picture: bytes(p && p.picture, PNG_URL), share: bytes(p && p.share, WEBP_URL) }), both);
   /** its picture for the 3D car of the garage: the small copy, or the picture itself */
   ctx.actions.register("decalPicture", (p) => {
     const m = lib.get(p && p.id);
@@ -243,6 +277,22 @@ module.exports = function wrapsMain(ctx, api) {
         lib.again();
         return () => void (painted.delete(folder) && lib.again());
       },
+      /** more of ours, as gifts.js asWrap makes them; returns how to take them away again. After a change: told() */
+      more(list) {
+        others.add(list);
+        lib.again();
+        return () => void (others.delete(list) && lib.again());
+      },
+      again: () => lib.again(),
+      /** designs that go on every car, made for one when it wears them: { resolve(id or hash), ready(), families() } */
+      family(f) {
+        families.add(f);
+        return () => void families.delete(f);
+      },
+      /** is this decal the player's? one that goes on every car counts, made or not */
+      has: (id) => !!lib.get(id),
+      /** the shape of a car: { stamp, read() -> skin }, or null */
+      shape: (body) => (api.shapeOf ? api.shapeOf(body) : null),
       /** a locked one was earned: the garage shows it now */
       told,
       /** a decal somebody earned: { key, name, body, picture: Buffer (PNG, 2048 x 2048) }. The same key comes once. */

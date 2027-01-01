@@ -5,9 +5,9 @@
  * A career together between hubs: the host's side (Host) and a member's (Member). No Electron, no network and no game
  * in here: lines, the career and the engine come in from main.js, or from a test with a hundred of them.
  *
- *   w:hello  { rev, sign, v }          member -> host: here I am, this is the world I have
+ *   w:hello  { rev, sign, v, feed }    member -> host: here I am, this is the world I have; feed: my hub knows feed.js
  *   world / days (parcels)             host -> member: all of it, or what changed since
- *   w:me     { m, self, teamId, now }  member -> host: my own player's progress and decisions, what I am doing
+ *   w:me     { m, self, teamId, now, reach }  member -> host: my own player's progress and decisions, what I am doing, my channels
  *   w:did    { ok, why }               host -> member: whether a decision was carried out
  *   match (parcel)                     member -> host: a match of my club that was played in my Rocket League (matches.js)
  *   m:did    { id, ok, why }           host -> member: it is in the world (or not)
@@ -42,7 +42,7 @@ class Host {
    * @param {{
    *   state: () => any, tell: (id: string, type: string, body: any) => void, parcel: (id: string, kind: string, data: Buffer, meta: any) => Promise<boolean>,
    *   engine?: any, now?: () => number, log?: any, countdown?: () => number, me: () => { name: string, face?: string },
-   *   onReady?: () => void, clubOf?: (pid: number) => any, later?: (fn: () => void, ms: number) => void, onPeople?: () => void, open?: () => Set<number>, move?: (state: any, pid: number, teamId: number) => { ok: boolean, why?: string }
+   *   reach?: (pid: number, r: any) => void, onReady?: () => void, clubOf?: (pid: number) => any, later?: (fn: () => void, ms: number) => void, onPeople?: () => void, open?: () => Set<number>, move?: (state: any, pid: number, teamId: number) => { ok: boolean, why?: string }
    * }} o
    */
   constructor(o) {
@@ -179,6 +179,7 @@ class Host {
       }
       W.accept(s, p.pid, b.m, { days: p.room, base: p.base });
     }
+    if (b.reach && typeof b.reach === "object" && this.o.reach) this.o.reach(p.pid, b.reach);
     let did = null;
     // a move first: its terms (wage, contract) are the ones agreed on, and without the move they do not count
     if (b.teamId != null && Number(b.teamId) !== me.teamId && this.o.move) did = this.o.move(s, p.pid, Number(b.teamId));
@@ -330,7 +331,7 @@ class Member {
   /**
    * @param {{
    *   state: () => any, tell: (type: string, body: any) => void, parcel?: (kind: string, data: Buffer, meta: any) => any, engine: any, league?: any, rand: any, schema?: number, now?: () => number, log?: (m: string, e?: any) => void,
-   *   day?: (state: any) => any, newSeason?: (state: any) => any, onWorld?: (r: any) => void, onShared?: (v: any) => void
+   *   reach?: () => any, day?: (state: any) => any, newSeason?: (state: any) => any, onWorld?: (r: any) => void, onShared?: (v: any) => void
    * }} o
    */
   constructor(o) {
@@ -383,7 +384,7 @@ class Member {
 
   hello() {
     this.asked = this.now();
-    this.o.tell("w:hello", { v: VERSION, rev: this.world ? this.rev : 0, sign: this.sign });
+    this.o.tell("w:hello", { v: VERSION, rev: this.world ? this.rev : 0, sign: this.sign, feed: 1 });
     for (const f of this.played.values()) this.sendResult(M.resultOf(f));
     // what was said into a dead line is said again
     this.told = "";
@@ -498,6 +499,8 @@ class Member {
     const me = s && W.byId(s.players, this.pid);
     const w = this.world && W.byId(this.world.players, this.pid);
     /** @type {any} */ const b = { doing: this.doing };
+    const reach = me && this.o.reach ? this.o.reach() : null;
+    if (reach) b.reach = reach;
     if (me && w) {
       const m = W.mine(s);
       if (JSON.stringify(m) !== JSON.stringify(W.mine({ players: [{ ...w }], userPlayerId: w.id }))) b.m = m;

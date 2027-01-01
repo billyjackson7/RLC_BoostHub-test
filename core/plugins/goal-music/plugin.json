@@ -2,13 +2,14 @@
   "id": "goal-music",
   "name": "Tor-Musik",
   "title": { "de": "Tor-Musik", "en": "Goal music" },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
     "de": "Dein eigenes Lied nach deinen Toren, wie die Spieler-Hymnen in Rocket League.",
     "en": "Your own song after your goals, like the player anthems in Rocket League."
   },
   "features": [
     { "de": "Eigene Musikdatei wählen (MP3, OGG, WAV, M4A, FLAC, OPUS)", "en": "Choose a music file of your own (MP3, OGG, WAV, M4A, FLAC, OPUS)" },
+    { "de": "Eigener Ordner für Torjubel; was darin liegt, spielt nie im Menü", "en": "A folder of its own for goal songs; what lies in it never plays in the menu" },
     { "de": "Die Stelle und die Länge selbst bestimmen und gleich anhören", "en": "Set the part and the length yourself and listen to it at once" },
     { "de": "Nach deinen Toren, denen deines Teams oder nach allen", "en": "After your goals, those of your team or after all of them" },
     { "de": "Läuft in Rocket League selbst und hört beim Anstoss auf", "en": "Plays in Rocket League itself and stops at the kickoff" }
@@ -17,6 +18,7 @@
   "license": "BoostHub License",
   "core": ">=0.1.0",
   "main": "main.js",
+  "provides": ["goal-music"],
   "renderer": ["rules.js", "ui.js"],
   "defaultEnabled": true,
   "settings": [
@@ -37,6 +39,13 @@
         { "value": "all", "label": { "de": "Alle Tore", "en": "All goals" } }
       ],
       "label": { "de": "Tor-Musik spielt nach", "en": "Goal music plays after" }
+    },
+    {
+      "key": "inMenu",
+      "type": "boolean",
+      "default": false,
+      "label": { "de": "Torjubel auch im Menü spielen", "en": "Play the goal song in the menu too" },
+      "description": { "de": "Gilt, wenn dein Torjubel im normalen Musikordner liegt. Aus: die Menü-Musik lässt ihn aus.", "en": "Counts when your goal song lies in the normal music folder. Off: the menu music leaves it out." }
     }
   ]
 }

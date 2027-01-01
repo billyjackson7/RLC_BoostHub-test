@@ -77,6 +77,11 @@ void drawRanked(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
         auto& t=totals[p.team==1];
         t[0]+=p.score;t[1]+=p.shots;t[2]+=p.saves;t[3]+=int(std::round(p.boostUsed));
     }
+    if (r.rl) {
+        sn.names[0] = in.de ? "Blau" : "Blue";
+        rl::end(dl, in, out, sn, index, win, mvp);
+        return;
+    }
     // Preserve native goal and save marks when the RLBot observer was absent or stopped early.
     std::vector<Moment> events=r.moments;
     std::vector<bool> matched(events.size());

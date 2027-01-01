@@ -873,15 +873,20 @@ module.exports = function activate(ctx) {
     close: () => module.exports.quitRocketLeague(),
     /** surely not running, and nobody opens it right now */
     closed: () => running === false && !opening && !again && rlNow.state === "closed",
+    /** the hub opens it right now: its menu is not there yet */
+    opening: () => !!opening || again,
+    /** the hub's page keeps its pace behind a full-screen game for so long (it searches a match there) */
+    awake: (/** @type {number} */ ms) => stayAwake(ms),
     /** was the open one started for the hub (with RLBot's link, so without EAC, and BakkesMod loads)? null: cannot be told */
     forUs: () => module.exports.startedForRlbot(),
     /** closes it and opens it the hub's way: a new version of our plugin only gets in while it is closed */
-    restart: async () => {
+    restart: async (/** @type {{ bakkes?: boolean }} */ o) => {
       if (again || opening) return false;
       again = true;
       try {
-        ctx.log.info("Rocket League with the hub: once more, for BoostHub's new plugin");
+        ctx.log.info(o && o.bakkes ? "Rocket League with the hub: once more, with a fresh BakkesMod (the open one does not answer)" : "Rocket League with the hub: once more, for BoostHub's new plugin");
         await module.exports.quitRocketLeague();
+        if (o && o.bakkes) await module.exports.closeBakkesMod();
       } finally {
         openWithHub(true).catch((e) => ctx.log.warn("Rocket League with the hub:", e));
         again = false;
@@ -1011,6 +1016,11 @@ module.exports = function activate(ctx) {
     let toldFor = null;
     /** @this {any} */
     const wrappedPrepare = function (/** @type {any} */ opts) {
+      if (!postersWanted(ctx)) {
+        // none go in; those that are there go, as soon as Rocket League lets go of them
+        if (!module.exports.rlRunning()) boardsMod.cleanup("no posters wanted");
+        return { slug: null, changed: false, stuck: false, rcon: [] };
+      }
       if (!keepAfter("afterSeries") || ctx.settings.get("posterRestart") === true || !module.exports.rlRunning()) {
         return originalPrepare.apply(this, arguments);
       }
@@ -1141,6 +1151,12 @@ function gameModule(ctx, id) {
   }
 }
 
+/** may the event posters go into Rocket League's folder? The setting, and on a new install the setup asks first @param {any} ctx */
+function postersWanted(ctx) {
+  const first = require("../../boot/first-setup");
+  return ctx.settings.get("eventPosters") !== false && !first.waits(first.dirOf(ctx), "posters");
+}
+
 /**
  * What the posters of the next match are while Rocket League stays open: the files in the game's poster folder
  * are left as they are. An arena of the series that has a file keeps that poster (the ads stay off so it shows);
@@ -1238,6 +1254,20 @@ async function quitRocketLeague() {
     for (let i = 0; i < 10 && (await module.exports.rlRunningAsync()) === true; i++) await new Promise((r) => setTimeout(r, 400));
   }
   return module.exports.closeRocketLeague();
+}
+
+/**
+ * Ends a BakkesMod that hangs: it stays open for days and then no longer gets into Rocket League, so nothing of ours is
+ * to be seen there (issue 220: closing it in the task manager helped). Only when the player pressed for it; the way
+ * Rocket League is opened starts it again. Never inside a test run.
+ */
+async function closeBakkesMod() {
+  if (process.env.NODE_TEST_CONTEXT || process.env.RLC_KEEP_RL_RUNNING != null) {
+    module.exports.closeBakkesCount = (module.exports.closeBakkesCount || 0) + 1;
+    return;
+  }
+  if (process.platform !== "win32") return;
+  await new Promise((done) => require("child_process").execFile("taskkill", ["/IM", "BakkesMod.exe", "/F"], { windowsHide: true, timeout: 5000 }, () => done(null)));
 }
 
 /** was the open Rocket League started with RLBot's link (-rlbot on its command line); null: unknown */
@@ -1475,6 +1505,7 @@ function isMatchLoadedStatus(args) {
 module.exports.wrapWatchGame = wrapWatchGame;
 module.exports.sizeOf = sizeOf;
 module.exports.closeRocketLeague = closeRocketLeague;
+module.exports.closeBakkesMod = closeBakkesMod;
 module.exports.quitRocketLeague = quitRocketLeague;
 module.exports.focusRocketLeague = FRONT.game;
 module.exports.showRocketLeague = FRONT.shown;

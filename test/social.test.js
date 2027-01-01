@@ -827,6 +827,46 @@ test("Messages tab: every row first, the hint after all of them and only without
   assert.match(ui, /\.sx-name small \{ flex: 0 1 auto; min-width: 0;[^}]*text-overflow: ellipsis/, "the side text is the one cut");
 });
 
+test("social: a burnout reaches a creator who is a friend, else a sponsor, two days later, one line from one of them", () => {
+  const { CARE } = require("../core/plugins/social/texts");
+  const play = (o) => {
+    const state = career();
+    const { kernel } = boot(state);
+    const c = kernel.career.creators.list().find((x) => x.gameId != null);
+    if (o.creator != null) {
+      state.social.dms = [{ cid: c.gameId, unread: 0, msgs: [{ from: "creator", text: "Want to collab?", date: "2026-02-08" }] }];
+      kernel.career.relate(c.key, 1, o.creator, "test");
+    }
+    if (o.sponsor) kernel.services.provide("media-agents-drama", "test", { sponsorsOf: () => [{ id: "sp", brand: o.sponsor }] });
+    const day = (d) => {
+      state.currentDate = d;
+      kernel.events.emit("game:day-advanced", { state });
+    };
+    kernel.career.remember({ type: "condition:burnout", text: "x", players: [o.who || 1], data: { since: "2026-02-10" } });
+    day("2026-02-11");
+    const early = [state.inbox.length, state.social.dms ? state.social.dms[0].msgs.length : 0];
+    for (const d of ["12", "13", "14"]) day(`2026-02-${d}`);
+    const out = { early, mail: state.inbox, dm: state.social.dms ? state.social.dms[0] : null };
+    kernel.stop();
+    return out;
+  };
+  let r = play({ creator: 30, sponsor: "Volt" });
+  assert.deepEqual(r.early, [0, 1], "the word takes a while");
+  assert.equal(r.dm.msgs.length, 2);
+  assert.ok(CARE.creator.some((x) => x.de === r.dm.msgs[1].text) && r.dm.msgs[1].from === "creator" && r.dm.msgs[1].date === "2026-02-12", JSON.stringify(r.dm));
+  assert.equal(r.dm.unread, 1);
+  assert.equal(r.mail.length, 0, "one of them, not both");
+  r = play({ creator: 5, sponsor: "Volt" });
+  assert.equal(r.dm.msgs.length, 1, "somebody you hardly know stays quiet");
+  assert.equal(r.mail.length, 1);
+  assert.equal(r.mail[0].title, "Volt: Nimm dir die Zeit");
+  assert.ok(CARE.sponsor.some((x) => x.de === r.mail[0].body));
+  r = play({});
+  assert.equal(r.mail.length, 0, "nobody there, nothing said");
+  r = play({ sponsor: "Volt", who: 2 });
+  assert.equal(r.mail.length, 0, "a team-mate's burnout is theirs");
+});
+
 // ------------------------------------------------------------------ every chat in the panel: coach, agent, creators
 
 test("all chats: the game's messages read as they are, either shape of the coach and agent chat", () => {

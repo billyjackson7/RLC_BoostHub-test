@@ -12,6 +12,7 @@ const TABS = [
   { id: "twitch", name: "Twitch", host: "twitch.tv", hosts: ["twitch.tv", "twitch", "tw"] },
   { id: "boostok", name: "BoosTok", host: "boostok.app", hosts: ["boostok.app", "boostok", "tiktok.com", "tiktok"] },
   { id: "studio", name: "Studio", host: "studio.boost", hosts: ["studio.boost", "studio"] },
+  { id: "wiki", name: "Wiki", host: "wiki.boost", hosts: ["wiki.boost", "wiki"] },
   { id: "boostcord", name: "Discord", host: "discord.com", hosts: ["discord.com", "discord", "discord.gg", "boostcord.app", "boostcord"] },
 ];
 const tabOf = (/** @type {string} */ id) => TABS.find((t) => t.id === id) || TABS[0];
@@ -40,6 +41,7 @@ function urlOf(at, me = {}) {
   }
   if (t.id === "twitch") return `${t.host}/${page === "stream" ? "live" : page === "golive" ? "golive" : page === "ranking" ? "directory" : page === "subs" ? "following" : page === "me" ? handle : page === "watch" ? slug(p.name || p.id).replace(/-/g, "") : ""}`;
   if (t.id === "boostok") return `${t.host}/${page || "foryou"}`;
+  if (t.id === "wiki") return `${t.host}/${page}`;
   if (t.id === "studio") return `${t.host}/${page || "scenes"}`;
   return page === "dm" ? `${t.host}/channels/${p.group || "all"}/${slug(p.name) || p.key}` : `${t.host}/channels${page && page !== "all" ? "/" + page : ""}`;
 }
@@ -67,6 +69,7 @@ function parse(text, here) {
     return path.startsWith("@") ? { tab: tab.id, page: "me" } : { tab: tab.id, find: path };
   }
   if (tab.id === "twitch") return { tab: tab.id, page: /^live$/i.test(path) ? "stream" : /^golive$/i.test(path) ? "golive" : /^directory$/i.test(path) ? "ranking" : /^following$/i.test(path) ? "subs" : "me" };
+  if (tab.id === "wiki") return { tab: tab.id, page: path };
   if (tab.id === "boostok" || tab.id === "studio") return { tab: tab.id, page: /^[a-z]+$/i.test(path) && !/^(foryou|scenes)$/i.test(path) ? path.toLowerCase() : "" };
   const m = /^channels(?:\/([^/]+))?(?:\/(.+))?$/i.exec(path);
   if (!m) return { tab: tab.id, find: path };

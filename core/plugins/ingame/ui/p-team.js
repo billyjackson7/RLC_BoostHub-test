@@ -395,6 +395,7 @@ module.exports = function activate(ctx) {
     const list = [
       boss && ours && !p.isUser && p.contractSeasons <= 1 && { key: "pl/renew", main: true, icon: "edit", title: L("Vertrag verlängern", "Renew contract"), off: !!talkOf(id), sub: talkOf(id) ? L("Er überlegt noch", "He is still thinking") : null, run: () => talk(page, "renew", id, id) },
       boss && ours && !p.isUser && { key: "pl/list", icon: "coin", title: p.transferListed ? L("Nicht mehr verkaufen", "Take off the transfer list") : L("Zum Verkauf stellen", "Put up for sale"), run: () => page.do(() => hub("setTransferListed", id, !p.transferListed)) },
+      boss && ours && !p.isUser && RLC.playstyles && { key: "pl/style", icon: "play", title: RLC.playstyles.TITLE, sub: styles(id), run: () => page.into({ kind: "style", pid: id }) },
       boss && !ours && !free && !p.isUser && { key: "pl/bid", main: true, icon: "coin", title: agreed(bid) ? L("Verhandeln", "Negotiate") : bid ? L("Angebot läuft", "Bid is out") : L("Angebot machen", "Make a bid"), off: agreed(bid) ? false : !!talkOf(id) || !!bid || !windowOpen() || full, sub: agreed(bid) ? L("Ablöse vereinbart", "Fee agreed") : talkOf(id) ? L("Er überlegt noch", "He is still thinking") : full ? L("Dein Importplatz ist belegt", "Your import place is taken") : !windowOpen() ? L("Transferfenster geschlossen", "Transfer window closed") : null, run: () => (agreed(bid) ? talk(page, "buy", bid.id, id) : page.into({ kind: "bid", pid: id, amount: null })) },
       boss && free && !p.isUser && { key: "pl/sign", main: true, icon: "edit", title: L("Verpflichten", "Sign"), off: !windowOpen() || full || !!talkOf(id), sub: talkOf(id) ? L("Er überlegt noch", "He is still thinking") : full ? L("Dein Importplatz ist belegt", "Your import place is taken") : !windowOpen() ? L("Transferfenster geschlossen", "Transfer window closed") : null, run: () => talk(page, "free", id, id) },
       boss && !ours && !p.isUser && !v.potKnown && scoutAct(page, id, "pl"),
@@ -421,7 +422,7 @@ module.exports = function activate(ctx) {
           h("div", { class: "g-panel g-glass mv" }, who(id), v.absent ? h("p", { class: "pt-out" }, t(L("Fehlt wegen {r} bis {d}", "Out with {r} until {d}"), { r: v.absenceReason, d: v.absenceUntil })) : null, h("div", { class: "pt-line4" }, [[L("Potenzial", "Potential"), v.isUser ? "–" : potOf(id)], [L("Vertrag", "Contract"), free ? "–" : p.isUser && !isPlayer() ? "–" : seasons(p.contractSeasons)], boss || p.isUser ? [L("Gehalt / Woche", "Wage / week"), money(p.wage)] : null, known(id) && !v.isUser ? [L("Wert", "Value"), money(v.value || g("valueOf", id))] : null].filter(Boolean).map(([a, b]) => h("div", null, h("b", null, b), h("small", null, ig.text(a))))), ig.attrs ? ig.attrs(id) : null),
           list.length ? acts(list.map((x, i) => ({ ...x, first: !i }))) : null,
           home && isImport(id) ? note(t(ours ? L("Wohnt in {r} und belegt den Importplatz des Clubs.", "Lives in {r} and takes the club's import place.") : L("Wohnt in {r} und wäre dein Import. Erlaubt ist einer.", "Lives in {r} and would be your import. One is allowed."), { r: region(home) })) : null,
-          followers ? ig.panel(null, ig.kv([[L("Follower", "Followers"), num(followers.followers)], ...(isPlayer() ? [] : fameRows)])) : null
+          followers ? h("div", { class: "g-panel g-glass mv pt-fame" }, ig.kv([[L("Follower", "Followers"), num(followers.followers)], ...(isPlayer() ? [] : fameRows)])) : null
         ),
       },
       right: {
@@ -448,6 +449,37 @@ module.exports = function activate(ctx) {
         ),
       },
     };
+  }
+
+  // -- how he shall play, and what he can learn (plugin "playstyles": the words and the rules are there)
+
+  function stylePage(page, sub) {
+    const PS = RLC.playstyles;
+    const p = byId(sub.pid);
+    if (!p || !PS) return { left: { nodes: ig.empty("user", L("Nicht mehr da", "Not here any more")) } };
+    if (!sub.v) {
+      if (!sub.asked) {
+        sub.asked = true;
+        PS.view(sub.pid).catch(() => null).then((v) => ((sub.v = v || { ok: false }), page.draw()));
+      }
+      return { title: PS.TITLE, sub: p.name, left: { nodes: [] } };
+    }
+    if (!sub.v.ok) return { title: PS.TITLE, sub: p.name, left: { nodes: ig.empty("user", L("Nur für Spieler deines Clubs.", "Only for players of your club.")) } };
+    const v = sub.v;
+    const ld = ig.listDetail({
+      id: "style" + p.id,
+      items: PS.rows(v),
+      key: (x) => x.id,
+      head: (x) => x.head,
+      row: (x) => ({ art: ctx.icon(x.do === "learn" || x.do === "stop" ? "plus" : "play", 26), title: x.title, sub: x.sub, cls: x.off ? "s-off" : "", side: x.on ? ig.tag(x.do === "stop" ? L("Lernt", "Learning") : L("Gewählt", "Chosen")) : null }),
+      run: async (x) => {
+        if (x.off || !x.do) return;
+        const next = await PS.press(v, x);
+        if (next) (sub.v = next), page.draw();
+      },
+      detail: (x) => h("div", { class: "g-panel g-glass" }, who(p.id), h("div", { class: "tl-now tl-under" }, h("span", null, x.title)), x.style ? h("p", { class: "s-text" }, t(PS.LINE[x.style])) : null, PS.tell(v, x).map((s) => h("p", { class: "s-text" }, s)), ig.attrs ? ig.attrs(p.id) : null),
+    });
+    return { title: PS.TITLE, sub: p.name, left: { nodes: ig.scroll("style" + p.id, ld.list) }, right: { nodes: ld.detail } };
   }
 
   // -- scouting
@@ -565,6 +597,7 @@ module.exports = function activate(ctx) {
     if (!s) return null;
     if (s.kind === "player") return profile(page, s);
     if (s.kind === "past") return { title: (byId(s.pid) || { name: "" }).name, sub: ig.past.title, ...ig.past.player(s.pid, page, "past" + s.pid) };
+    if (s.kind === "style") return stylePage(page, s);
     if (s.kind === "bid") return bidPage(page, s);
     if (s.kind === "deal") return dealPage(page, s);
     return null;
@@ -629,9 +662,11 @@ module.exports = function activate(ctx) {
     const them = ig.team(ig.career(), m.opp.id) || m.opp;
     const lead = m.us.total - m.them.total;
     const side = (team, x, foe) => {
-      const keys = Object.keys(PARTS).filter((k) => x.parts && typeof x.parts[k] === "number");
+      // the same lines on both sides, also where one has nothing to add: the players stand beside each other
+      const part = (/** @type {any} */ of, /** @type {string} */ k) => (of.parts && typeof of.parts[k] === "number" ? of.parts[k] : null);
+      const keys = Object.keys(PARTS).filter((k) => part(m.us, k) != null || part(m.them, k) != null);
       return [
-        h("div", { class: ["pt-str g-panel g-glass mv", foe && "foe"] }, h("div", { class: "pt-club" }, ig.crest(ig.logo(team), team.name), h("b", null, team.name)), h("div", { class: "pt-total" }, h("b", null, x.total.toFixed(1)), h("small", null, t(L("Teamstärke", "Team strength")))), ig.track(Math.max(0.04, (x.total - 40) / 60)), ig.kv([[L("Rating der drei", "Rating of the three"), x.rating.toFixed(1)], ...keys.map((k) => [PARTS[k], signed(x.parts[k], 1), x.parts[k] > 0.05 ? "good" : x.parts[k] < -0.05 ? "bad" : ""])])),
+        h("div", { class: ["pt-str g-panel g-glass mv", foe && "foe"] }, h("div", { class: "pt-club" }, ig.crest(ig.logo(team), team.name), h("b", null, team.name)), h("div", { class: "pt-total" }, h("b", null, x.total.toFixed(1)), h("small", null, t(L("Teamstärke", "Team strength")))), ig.track(Math.max(0.04, (x.total - 40) / 60)), ig.kv([[L("Rating der drei", "Rating of the three"), x.rating.toFixed(1)], ...keys.map((k) => ((n) => [PARTS[k], signed(n, 1), n > 0.05 ? "good" : n < -0.05 ? "bad" : ""])(part(x, k) || 0))])),
         h("div", { class: "g-cards g-rows pt-gap" }, (x.ids || []).map((id, i) => ig.row({ key: (foe ? "str/t" : "str/u") + id, i, art: face(id), title: (byId(id) || {}).name || "?", side: h("strong", { class: "pt-n" }, ratingOf(id)), run: () => squad.open({ kind: "player", pid: id }), first: !foe && !i }))),
       ];
     };
@@ -652,7 +687,7 @@ module.exports = function activate(ctx) {
     const out = ids.filter((x) => viewOf(x).absent).length;
     const cols = [
       { label: "", w: "58px" }, { label: L("Spieler", "Player"), w: "2.7fr", left: true }, { label: L("Rating", "Rating"), w: ".7fr" }, boss && { label: L("Pot.", "Pot."), w: ".8fr" }, { label: L("Alter", "Age"), w: ".6fr" },
-      { label: L("Sp.", "GP"), w: ".5fr" }, { label: L("T", "G"), w: ".5fr" }, { label: L("V", "A"), w: ".5fr" }, { label: "MVP", w: ".6fr" }, boss && { label: L("Gehalt", "Wage"), w: ".8fr" }, boss && { label: L("Vertrag", "Deal"), w: ".8fr" }, boss && { label: L("Wert", "Value"), w: ".9fr" },
+      { label: L("Sp.", "GP"), w: ".5fr" }, { label: L("T", "G"), w: ".5fr" }, { label: L("V", "A"), w: ".5fr" }, { label: "MVP", w: ".6fr" }, boss && { label: L("Gehalt", "Wage"), w: ".8fr" }, boss && { label: L("Vertrag", "Deal"), w: ".8fr" }, boss && { label: L("Wert", "Value"), w: "1.1fr" },
     ].filter(Boolean);
     const rows = [...starters, ...ids.filter((x) => !starters.includes(x))].map((x, i) => {
       const p = byId(x) || {};
@@ -784,6 +819,8 @@ module.exports = function activate(ctx) {
     const r = await RLC.training.maps().catch(() => null);
     if (r && r.ok) arenas = r;
   };
+  /** the mechanics lessons (plugin mechanics), or null while they are off */
+  const teach = () => (RLC.mechanics && RLC.mechanics.on() ? RLC.mechanics : null);
 
   const startDrill = async (kind, map) => {
     try {
@@ -840,13 +877,17 @@ module.exports = function activate(ctx) {
     const any = ((tr() || {}).maps || []).find((m) => m.image);
     return any ? any.image : null;
   };
+  /** the lessons of an area: only "Mechanics" has some */
+  const movesOf = (a) => (a.id === "mechanics" && teach() ? teach().moves() : []);
   /** the lines of an area: what can be played there and how it stands */
   const stand = (a) => {
     const s = T();
-    const out = a.drills.map(drill).filter(Boolean).map((d) => {
+    const moves = movesOf(a);
+    const out = moves.length ? [[L("Lektionen", "Lessons"), `${moves.reduce((n, m) => n + m.done, 0)} / ${moves.reduce((n, m) => n + m.of, 0)}`]] : [];
+    out.push(...a.drills.map(drill).filter(Boolean).map((d) => {
       const best = Object.values(s.records || {}).filter((r) => r.kind === d.kind && r.best)[0];
       return [d.name, d.closed ? L("Kommt bald", "Coming soon") : !d.owned ? L("Gesperrt", "Locked") : best ? result(best.best) : L("Bereit", "Ready"), d.owned && !d.closed ? "" : "dim"];
-    });
+    }));
     if (a.heat) out.push(["Heatseeker", t(RLC.training.levelName[RLC.training.levels.filter((l) => s.heat[l] && s.heat[l].open).pop() || "easy"])]);
     if (a.kickoff) {
       const b = snap().kickoffBook;
@@ -865,8 +906,9 @@ module.exports = function activate(ctx) {
     const ld = ig.listDetail({
       id: "tr", items: areaList(), key: (a) => a.id, card: true,
       row: (a) => {
-        const open = a.drills.map(drill).filter((x) => x && x.owned && !x.closed).length;
-        return { cls: "pt-area", art: a.kickoff ? pic(areaPic(a), "dark", kick("cheat")) : pic(areaPic(a)), title: a.title, lines: [a.kickoff ? L("Kickoffs mit dem Team", "Kickoffs with the team") : a.drills.map((k) => (drill(k) || {}).name).filter(Boolean).concat(a.heat ? "Heatseeker" : []).join(" · ")], side: a.kickoff ? null : a.drills.length && !open && !a.heat ? h("small", { class: "pt-shut" }, t(L("Gesperrt", "Locked"))) : null };
+        const moves = movesOf(a);
+        const open = moves.length + a.drills.map(drill).filter((x) => x && x.owned && !x.closed).length;
+        return { cls: "pt-area", art: a.kickoff ? pic(areaPic(a), "dark", kick("cheat")) : pic(areaPic(a)), title: a.title, lines: [moves.length ? t(L("{n} Lektionen", "{n} lessons"), { n: teach().lessons.length }) : "", a.kickoff ? L("Kickoffs mit dem Team", "Kickoffs with the team") : a.drills.map((k) => (drill(k) || {}).name).filter(Boolean).concat(a.heat ? "Heatseeker" : []).join(" · ")].filter(Boolean), side: a.kickoff ? null : a.drills.length && !open && !a.heat ? h("small", { class: "pt-shut" }, t(L("Gesperrt", "Locked"))) : null };
       },
       detail: (a) => [
         h("div", { class: "g-panel g-glass pt-hero" }, a.kickoff ? pic(areaPic(a), "dark", kick("cheat")) : pic(areaPic(a)), h("div", null, h("b", null, t(a.title)), h("p", null, t(a.text)), ig.kv(stand(a)))),
@@ -888,9 +930,14 @@ module.exports = function activate(ctx) {
   /** one area: every map to play there, on the right what it is and what it brings */
   function areaView(page, sub) {
     const s = T();
+    if (sub.kind === "move") return lessonsView(page, sub);
+    if (sub.kind === "practise") return practiseView();
     const a = RLC.training.areas[sub.id];
     if (a.kickoff) return kickView(page);
     const items = [];
+    // the lessons first: they are for everybody, the drills open one after the other
+    const moves = movesOf({ id: sub.id });
+    if (moves.length) items.push({ id: "hl", head: L("Lektionen", "Lessons") }, ...moves.map((m) => ({ id: "mv-" + m.id, move: m })));
     for (const k of a.drills) {
       const d = drill(k);
       if (!d) continue;
@@ -904,6 +951,7 @@ module.exports = function activate(ctx) {
     }
     const busy = !!running();
     const begin = (x) => {
+      if (x.move) return page.into({ kind: "move", id: x.move.id });
       if (x.m) return x.m.available === false ? null : startDrill(x.d.kind, x.m.id);
       if (x.level) return x.r.open ? RLC.training.run("heat-start", { level: x.level }, L("Heatseeker startet", "Heatseeker is starting")).then(page.load) : null;
       if (x.lock && x.d.next && x.d.affordable) return buy(x.d);
@@ -911,6 +959,7 @@ module.exports = function activate(ctx) {
     };
     const barOf = (x) => {
       if (!x) return null;
+      if (x.move) return { say: [t(x.move.title), t(L("Als Nächstes: {l}", "Next: {l}"), { l: t(x.move.next.title) })], cta: startLesson("ar/go", x.move.next) };
       if (x.m) return { say: [x.d.name + " · " + x.m.name, clubDone() ? t(L("Zählt als eigenes Training", "Counts as your own training")) : t(L("Zählt als Club-Drill", "Counts as the club drill"))], cta: { key: "ar/go", title: L("Starten", "Start"), icon: "play", off: busy || x.m.available === false, run: () => begin(x) }, more: clubDone() ? [] : [ig.btn2("ar/sim", "forward", L("Simulieren", "Simulate"), () => simulate(x.d.kind, x.m.id))] };
       if (x.level) return { say: ["Heatseeker · " + t(RLC.training.levelName[x.level]), t(L("5 Minuten, 1 gegen 1", "5 minutes, 1v1"))], cta: { key: "ar/go", title: L("Spielen", "Play"), icon: "play", off: !x.r.open || !!s.launching, busy: !!s.launching, run: () => begin(x) } };
       return { say: [x.d.name, x.d.closed ? t(L("Kommt bald", "Coming soon")) : t(L("Noch gesperrt", "Still locked"))], cta: { key: "ar/go", title: x.d.price ? L(`Kaufen`, `Buy`) : L("Gesperrt", "Locked"), sub: x.d.price ? money(x.d.price) : null, off: !(x.d.next && x.d.affordable), run: () => begin(x) } };
@@ -918,12 +967,14 @@ module.exports = function activate(ctx) {
     const ld = ig.listDetail({
       id: "ar" + sub.id, items, key: (x) => x.id, head: (x) => x.head,
       row: (x) => {
+        if (x.move) return { art: ctx.icon("target", 30), title: x.move.title, sub: x.move.next.title, side: teach().lights(x.move.next.stage) };
         if (x.lock) return { art: lock(), title: x.d.name, sub: x.d.closed ? L("Kommt bald", "Coming soon") : s.unlock && s.unlock.next === x.d.kind ? L(`${s.unlock.points} von ${s.unlock.of} Punkten`, `${s.unlock.points} of ${s.unlock.of} points`) : L("Gesperrt", "Locked"), side: x.d.price && !x.d.closed ? money(x.d.price) : null };
         if (x.level) return { art: x.r.open ? ctx.icon("target", 30) : lock(), title: RLC.training.levelName[x.level], sub: x.r.played ? L(`${x.r.wins} S · ${x.r.draws} U · ${x.r.losses} N`, `${x.r.wins} W · ${x.r.draws} D · ${x.r.losses} L`) : x.r.open ? null : L("Gewinne erst auf der Stufe davor", "Win on the level before first"), side: x.r.best ? `${x.r.best.for}–${x.r.best.against}` : null };
         const r = (s.records || {})[x.m.id];
         return { cls: "pt-maprow", art: pic(x.m.image), title: x.m.name, sub: diff(x.m), side: [x.m.suggested ? ig.tag(L("Tipp", "Pick")) : null, r && r.best ? h("strong", { class: "pt-n" }, result(r.best)) : null].filter(Boolean) };
       },
       detail: (x) => {
+        if (x.move) return moveDetail(x.move);
         if (x.lock) {
           const next = s.unlock && s.unlock.next === x.d.kind;
           const m = mapsOf(x.d.kind)[0];
@@ -940,6 +991,52 @@ module.exports = function activate(ctx) {
       run: begin,
     });
     return { title: a.title, sub: t(a.text), left: { nodes: ig.scroll("ar" + sub.id, ld.list) }, right: { nodes: ld.detail }, bar: barOf(ld.at()) || undefined };
+  }
+
+  // -- the mechanics lessons (plugin mechanics): in the area "Mechanics", and a part of its own for a manager
+
+  const startLesson = (key, l) => ({ key, title: l.coming ? L("Startet …", "Starting …") : L("Starten", "Start"), sub: t(l.title), icon: "play", busy: l.coming, off: l.coming, run: () => teach().start(l.id) });
+  const numbers = (m) => ig.big([{ label: L("Sauber", "Clean"), value: m.tries ? `${m.clean} / ${m.tries}` : "–" }, { label: L("Beste Serie", "Best streak"), value: num(m.row) }, m.best ? { label: L("Bestzeit", "Best time"), value: m.best } : null]);
+  /** what clean runs bring, as free play says it: nothing to say for a manager */
+  const lessonXp = () => {
+    const s = isPlayer() ? T() : null;
+    const x = s && s.lessons;
+    if (!x) return null;
+    return [h("div", { class: "pt-gap" }, ig.meter(L("XP heute", "XP today"), s.cap ? s.xp / s.cap : 0, `${num(s.xp)} / ${num(s.cap)}`)), h("div", { class: "pt-gap" }, ig.meter(L("Nächste XP", "Next XP"), x.clean / x.of, `${x.clean} / ${x.of}`)), ig.line(s.rest ? RLC.training.rest : s.xp >= s.cap ? L("Für heute ist das Limit erreicht.", "Today's limit is reached.") : L(`+${x.xp} XP für je ${x.of} saubere Versuche`, `+${x.xp} XP for every ${x.of} clean runs`), "dim pt-gap")];
+  };
+  const moveDetail = (m) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-lesson" }, h("b", null, t(m.title)), h("p", null, t(m.text))), numbers(m), lessonXp());
+  const practiseRow = (page, i) => ig.row({ key: "lesson/how", i, art: ctx.icon("gear", 28), title: L("So übst du", "How you practise"), sub: L("Tempo, Zeitlupe, Geist", "Speed, slow motion, ghost"), side: ctx.icon("chevron", 22), run: () => page.into({ kind: "practise" }) });
+  /** the lessons of a move: a press starts one, the one to go on with is selected */
+  function lessonsView(page, sub) {
+    const m = teach().move(sub.id);
+    const ld = ig.listDetail({
+      id: "lesson" + m.id, items: m.list, key: (l) => l.id, at: m.next.id,
+      row: (l) => ({ art: l.coming ? ctx.icon("refresh", 28) : h("span", { class: "pt-grade" }, String(l.no)), title: l.title, sub: l.coming ? L("Startet …", "Starting …") : l.text, side: teach().lights(l.stage) }),
+      detail: (l) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-lesson" }, h("b", null, t(l.title)), h("p", null, t(l.text))), numbers({ clean: (l.p || {}).clean || 0, tries: (l.p || {}).tries || 0, row: (l.p || {}).bestRow || 0, best: l.p && l.p.best ? `${l.p.best.toFixed(2)} s` : "" }), lessonXp()),
+      run: (l) => teach().start(l.id),
+    });
+    ld.list.append(practiseRow(page, m.list.length));
+    return { title: m.title, sub: t(m.text), left: { nodes: ld.list }, right: { nodes: ld.detail } };
+  }
+  /** the speed and the help in the lessons, changed with left and right */
+  function practiseView() {
+    const x = teach();
+    return {
+      title: L("So übst du", "How you practise"), sub: t(x.title),
+      left: { nodes: h("div", { class: "g-cards g-rows" }, x.choices().map((c, i) => stepRow({ key: "how/" + c.key, i, first: !i, title: c.title, sub: c.sub, value: c.value, cls: "pt-how", step: (n) => c.step(n).then(() => training.draw()) }))) },
+      right: { nodes: ig.panel(L("Im Training", "In the training"), x.keys.map((k, i) => ig.line(k, i ? "dim pt-gap" : ""))) },
+    };
+  }
+  /** a manager practises for themselves: both moves, and how */
+  function movesView(page) {
+    const ld = ig.listDetail({
+      id: "moves", items: teach().moves(), key: (m) => m.id,
+      row: (m) => ({ art: ctx.icon("target", 30), title: m.title, sub: m.next.title, side: teach().lights(m.next.stage) }),
+      detail: moveDetail,
+      run: (m) => page.into({ kind: "move", id: m.id }),
+    });
+    ld.list.append(practiseRow(page, 2));
+    return { left: { nodes: ld.list }, right: { nodes: ld.detail } };
   }
 
   // -- kickoff strats: both careers
@@ -973,50 +1070,56 @@ module.exports = function activate(ctx) {
 
   // -- free play
 
-  let driving = false; // on the way into free play
+  let driving = ""; // the arena that is on its way
   function freeView(page) {
     const s = T();
     const fp = s.freeplay || {};
     if (!arenas) return { left: { nodes: ig.empty("play", L("Lädt ...", "Loading ...")) } };
     const full = s.xp >= s.cap;
-    // this menu stands in free play already: it steps aside, in the arena that is picked
-    const start = async () => {
-      if (driving) return;
-      driving = true;
+    // (the plugin in Rocket League or RLBot is still at it)
+    const loading = driving || (s.launching && s.launching.mode === "freeplay" ? arenas.map : "");
+    // one press on an arena and it goes there. This menu stands in free play already: it steps aside, in that arena
+    const start = async (id) => {
+      if (driving || s.launching) return;
+      driving = id;
+      const name = nameOf(id);
       page.draw();
+      const r = await RLC.training.setMap(id).catch((e) => ({ ok: false, text: e.message }));
+      if (r && r.ok === false) {
+        driving = "";
+        ctx.ui.toast(r.text || t(L("Das ging nicht", "That did not work")), "error");
+        return page.load();
+      }
+      arenas.map = id;
       // the menu in its own window does not stand in free play: Rocket League opens it (the training plugin), and comes to the front
       if (ig.place === "window") {
         if (await ig.rocketLeagueSaid(await ctx.invoke("drive").catch(() => null))) await RLC.training.run("freeplay-start", null, L("Freeplay startet: Rocket League kommt gleich", "Free play is starting: Rocket League is coming up"));
-        driving = false;
+        driving = "";
         return page.load();
       }
       const ok = await ctx.invoke("drive", { map: arenas.map, title: "FREEPLAY", sub: name, back: ig.freeBack ? ig.freeBack() : "" }).catch(() => false);
-      driving = false;
+      driving = "";
       if (!ok) ctx.ui.toast(L("Rocket League ist gerade nicht bereit dafür", "Rocket League is not ready for that right now"), "error");
       page.load();
     };
-    const name = (arenas.arenas.find((x) => x.id === arenas.map) || {}).name || "";
+    const nameOf = (id) => (arenas.arenas.find((x) => x.id === id) || {}).name || "";
     const shops = arenas.workshop || [];
-    const chosen = (id) => id === arenas.map;
-    const set = async (id) => {
-      const r = await RLC.training.setMap(id).catch((e) => ({ ok: false, text: e.message }));
-      if (r && r.ok === false) return ctx.ui.toast(r.text || t(L("Das ging nicht", "That did not work")), "error");
-      arenas.map = id;
-      page.draw();
-    };
+    // the arena of last time stands first, big and selected (while one loads nothing moves)
+    if (!driving) topArena = arenas.map;
+    const list = [...arenas.arenas].sort((x, y) => Number(y.id === topArena) - Number(x.id === topArena));
+    const tile = (x, i) => h("button", { class: ["pt-arena", !i && "last", loading === x.id && "on busy"], style: { "--i": i }, "data-focus-key": "fp/" + x.id, "data-focus-default": i ? null : "1", onclick: () => start(x.id) }, h("b", null, x.name), loading === x.id ? h("small", null, t(L("Lädt …", "Loading …"))) : ctx.icon("play", i ? 20 : 28));
     return {
       left: {
         nodes: ig.scroll(
           "free",
-          h("div", { class: "g-grid", style: { "--cols": 2 } }, arenas.arenas.map((x, i) => h("button", { class: ["pt-arena", chosen(x.id) && "on"], style: { "--i": i }, "data-focus-key": "fp/" + x.id, "data-focus-default": chosen(x.id) ? "1" : null, onclick: () => set(x.id) }, h("b", null, x.name), chosen(x.id) ? ctx.icon("check", 24) : null))),
+          h("div", { class: "g-grid pt-arenas", style: { "--cols": 2 } }, list.map(tile)),
           h("div", { class: "pt-k" }, t(L("Workshop-Maps", "Workshop maps"))),
           shops.length ? h("div", { class: "g-cards g-rows" }, shops.map((m, i) => ig.row({ key: "ws/" + m.file, i, art: ctx.icon("globe", 28), title: m.name, sub: `${Math.round(m.size / 1048576)} MB`, side: L("Laden", "Load"), run: () => RLC.training.run("workshop-start", { file: m.file }, L("Map wird geladen", "The map is loading")).then(page.load) }))) : ig.row({ key: "ws/none", art: ctx.icon("globe", 28), title: L("Noch keine gefunden", "None found yet"), sub: L("Ordner in den Einstellungen unter Training wählen", "Choose the folder in the settings under Training"), run: () => go("core.settings") })
         ),
       },
       right: {
-        nodes: h("div", { class: "g-panel g-glass mv" }, ig.big([{ label: L("XP heute", "XP today"), value: num(s.xp), sub: t(L("von {n}", "of {n}"), { n: num(s.cap) }) }, { label: L("Tage in Folge", "Days in a row"), value: num(s.streak || 0), sub: s.streak > 1 && s.streakBonus ? `+${Math.round(s.streakBonus * (s.streakBonus < 1 ? 100 : 1))} % XP` : null }]), ig.track(s.cap ? s.xp / s.cap : 0), h("div", { class: "pt-gap" }, ig.meter(L("Nächste XP", "Next XP"), fp.blockMs ? (fp.activeMs || 0) / fp.blockMs : 0, `${clock(fp.activeMs || 0)} / ${clock(fp.blockMs || 3e5)}`)), ig.line(full ? L("Für heute ist das Limit erreicht.", "Today's limit is reached.") : fp.counting ? L(`Zählt gerade, ${fp.touches} Ballkontakte`, `Counting, ${fp.touches} touches`) : L(`+${s.blockXp} XP für je 5 Minuten mit ${fp.blockTouches} Ballkontakten`, `+${s.blockXp} XP for every 5 minutes with ${fp.blockTouches} touches`), "dim pt-gap")),
+        nodes: h("div", { class: "g-panel g-glass mv" }, ig.big([{ label: L("XP heute", "XP today"), value: num(s.xp), sub: t(L("von {n}", "of {n}"), { n: num(s.cap) }) }, { label: L("Tage in Folge", "Days in a row"), value: num(s.streak || 0), sub: s.streak > 1 && s.streakBonus ? `+${Math.round(s.streakBonus * (s.streakBonus < 1 ? 100 : 1))} % XP` : null }]), ig.track(s.cap ? s.xp / s.cap : 0), h("div", { class: "pt-gap" }, ig.meter(L("Nächste XP", "Next XP"), fp.blockMs ? (fp.activeMs || 0) / fp.blockMs : 0, `${clock(fp.activeMs || 0)} / ${clock(fp.blockMs || 3e5)}`)), ig.line(fp.on === false ? RLC.training.why.off : s.rest ? RLC.training.rest : full ? L("Für heute ist das Limit erreicht.", "Today's limit is reached.") : fp.counting ? L(`Zählt gerade, ${fp.touches} Ballkontakte`, `Counting, ${fp.touches} touches`) : L(`+${s.blockXp} XP für je 5 Minuten mit ${fp.blockTouches} Ballkontakten`, `+${s.blockXp} XP for every 5 minutes with ${fp.blockTouches} touches`), "dim pt-gap")),
       },
-      bar: { say: [say(L("Arena:", "Arena:"), name), driving ? t(L("Die Arena lädt …", "The arena is loading …")) : fp.on === false ? t(RLC.training.why.off) : t(L("Allein auf dem Platz", "Alone on the pitch"))], cta: { key: "fp/go", title: L("Freeplay", "Free play"), icon: "play", off: !!s.launching || driving, busy: !!s.launching || driving, run: start } },
     };
   }
 
@@ -1025,16 +1128,18 @@ module.exports = function activate(ctx) {
   function weekView() {
     const s = T();
     const week = (tr() || {}).week || {};
-    const goalName = (x) => (x.id === "freeplay" ? L(`${x.target} Minuten Freeplay`, `${x.target} minutes of free play`) : x.id === "heat" ? (x.target === 1 ? L("1 Heatseeker-Sieg", "1 Heatseeker win") : L(`${x.target} Heatseeker-Siege`, `${x.target} Heatseeker wins`)) : L(`Club-Drill mit Note ${x.target} oder besser`, `Club drill at grade ${x.target} or better`));
+    const goalName = (x) => (x.id === "freeplay" ? L(`${x.target} Minuten Freeplay`, `${x.target} minutes of free play`) : x.id === "lesson" ? L(`${x.target} saubere Versuche in den Lektionen`, `${x.target} clean runs in the lessons`) : x.id === "heat" ? (x.target === 1 ? L("1 Heatseeker-Sieg", "1 Heatseeker win") : L(`${x.target} Heatseeker-Siege`, `${x.target} Heatseeker wins`)) : L(`Club-Drill mit Note ${x.target} oder besser`, `Club drill at grade ${x.target} or better`));
     const goals = (s.goals || []).map((x) => h("div", { class: ["pt-goal", x.claimed && "done"] }, h("i", null, x.claimed ? ctx.icon("check", 24) : null), h("div", null, h("b", null, t(goalName(x))), x.id === "drill" ? null : ig.track(x.of ? x.now / x.of : 0)), h("span", null, x.id === "drill" || x.claimed ? "" : `${x.now} / ${x.of}`), h("em", null, `+${s.goalXp} XP`)));
     const recs = Object.entries(s.records || {}).filter(([, r]) => r.best).map(([id, r]) => ig.row({ cls: "pt-maprow", art: pic((mapOf(id) || {}).image), title: (mapOf(id) || {}).name || id, sub: (drill(r.kind) || {}).name || r.kind, side: h("strong", { class: "pt-n" }, result(r.best)) }));
     const heat = RLC.training.levels.slice().reverse().find((l) => s.heat[l] && s.heat[l].best);
     if (heat) recs.push(ig.row({ art: ctx.icon("target", 28), title: "Heatseeker", sub: RLC.training.levelName[heat], side: h("strong", { class: "pt-n" }, `${s.heat[heat].best.for}–${s.heat[heat].best.against}`) }));
+    const gain = (e) => (e.xp ? `+${e.xp} XP` : e.rest ? L("Ruhetag", "Rest day") : null);
     const recent = (s.recent || []).filter((e) => e.kind !== "goal").map((e) => {
       const when = ago(s.today, e.date);
-      if (e.kind === "drill") return ig.row({ art: grade(e.grade), title: [(drill(e.drill) || {}).name || e.drill, (mapOf(e.map) || {}).name].filter(Boolean).join(" · "), sub: [when, result(e), e.pb && t(L("Rekord", "Record"))].filter(Boolean).join(" · "), side: e.xp ? `+${e.xp} XP` : null });
-      if (e.kind === "heat") return ig.row({ art: grade(e.left ? "–" : e.grade), title: "Heatseeker · " + t(RLC.training.levelName[e.level] || e.level), sub: `${when} · ${e.left ? t(L("abgebrochen", "left early")) : `${e.for}–${e.against}`}`, side: e.xp ? `+${e.xp} XP` : null });
-      return ig.row({ art: grade("FP"), title: L("Freeplay", "Free play"), sub: `${when} · ${t(L("{m} Min., {n} Ballkontakte", "{m} min, {n} touches"), { m: e.minutes, n: e.touches })}`, side: e.xp ? `+${e.xp} XP` : null });
+      if (e.kind === "drill") return ig.row({ art: grade(e.grade), title: [(drill(e.drill) || {}).name || e.drill, (mapOf(e.map) || {}).name].filter(Boolean).join(" · "), sub: [when, result(e), e.pb && t(L("Rekord", "Record"))].filter(Boolean).join(" · "), side: gain(e) });
+      if (e.kind === "heat") return ig.row({ art: grade(e.left ? "–" : e.grade), title: "Heatseeker · " + t(RLC.training.levelName[e.level] || e.level), sub: `${when} · ${e.left ? t(L("abgebrochen", "left early")) : `${e.for}–${e.against}`}`, side: gain(e) });
+      if (e.kind === "lesson") return ig.row({ art: h("span", { class: "pt-grade" }, ctx.icon("target", 26)), title: RLC.training.lessonName(e.lesson) || L("Lektion", "Lesson"), sub: `${when} · ${e.learned ? t(L("gelernt", "learned")) : t(L("{n} saubere Versuche", "{n} clean runs"), { n: e.clean })}`, side: gain(e) });
+      return ig.row({ art: grade("FP"), title: L("Freeplay", "Free play"), sub: `${when} · ${t(L("{m} Min., {n} Ballkontakte", "{m} min, {n} touches"), { m: e.minutes, n: e.touches })}`, side: gain(e) });
     });
     const done = (s.goals || []).filter((x) => x.claimed).length;
     return {
@@ -1126,12 +1231,16 @@ module.exports = function activate(ctx) {
     page.draw();
   };
 
+  let topArena = "";
+  /** a link to what is an area for a player and a part for a manager: the lessons, the kickoffs */
+  let wanted = "";
+  const AREA_FOR = { mechanics: "mechanics", kick: "teamplay" };
   const training = deep(
     ig.own("career-ui.training", {
       place: "training",
       mid: true,
       title: L("Training", "Training"),
-      when: () => !!ig.career() && (isPlayer() ? !!(RLC.training && T() && tr()) : !!snap().training),
+      when: () => !!ig.career() && (isPlayer() ? !!(RLC.training && T() && tr()) : !!snap().training || !!teach()),
       load: async () => {
         if (isPlayer() && !arenas) await loadArenas();
         return {};
@@ -1140,23 +1249,31 @@ module.exports = function activate(ctx) {
       sig: () => {
         const s = snap();
         const x = T();
-        return isPlayer() ? [x && { ...x, freeplay: { ...x.freeplay, activeMs: Math.round(((x.freeplay || {}).activeMs || 0) / 5000) } }, tr(), s.drills, s.kickoffBook, !!arenas] : [s.training, s.kickoffBook, mine().playerIds];
+        return isPlayer() ? [x && { ...x, freeplay: { ...x.freeplay, activeMs: Math.round(((x.freeplay || {}).activeMs || 0) / 5000) } }, tr(), s.drills, s.kickoffBook, !!arenas, driving, teach() && teach().stamp()] : [s.training, s.kickoffBook, mine().playerIds, teach() && teach().stamp()];
       },
       parts: () => {
         if (training.sub || running()) return [];
         if (isPlayer()) return [{ id: "train", title: L("Üben", "Practise") }, { id: "free", title: L("Freeplay", "Free play") }, { id: "week", title: L("Diese Woche", "This week") }];
-        return [{ id: "ses", title: L("Einheiten", "Sessions") }, ...(snap().kickoffBook ? [{ id: "kick", title: L("Kickoffs", "Kickoffs") }] : [])];
+        return [{ id: "ses", title: L("Einheiten", "Sessions") }, ...(snap().kickoffBook ? [{ id: "kick", title: L("Kickoffs", "Kickoffs") }] : []), ...(teach() ? [{ id: "mechanics", title: teach().title }] : [])];
       },
-      // inside an area the bar lists the areas: L1/R1 go on to the next one, as they do between the parts
-      mates: (page) => (isPlayer() && !running() && page.sub && page.sub.kind === "area" ? { list: areaList().map((a) => ({ id: a.id, title: a.title })), at: page.sub.id, go: (id) => id !== page.sub.id && page.open({ kind: "area", id }) } : null),
+      // inside an area the bar lists the areas: L1/R1 go on to the next one, as they do between the parts; in a move the moves
+      mates: (page) => (page.sub && page.sub.kind === "move" && teach() ? { list: teach().moves().map((m) => ({ id: m.id, title: m.title })), at: page.sub.id, go: (id) => id !== page.sub.id && page.open({ ...page.sub, id }) } : isPlayer() && !running() && page.sub && page.sub.kind === "area" ? { list: areaList().map((a) => ({ id: a.id, title: a.title })), at: page.sub.id, go: (id) => id !== page.sub.id && page.open({ kind: "area", id }) } : null),
       view(v, part, page) {
+        // (the lessons were switched off while one looked at them)
+        if (page.sub && ["move", "practise"].includes(page.sub.kind) && !teach()) return void page.open(null);
         if (isPlayer()) {
           const d = running();
           if (d) return liveView(d);
+          if (wanted) {
+            const id = wanted;
+            wanted = "";
+            return void page.open({ kind: "area", id });
+          }
           if (page.sub) return areaView(page, page.sub);
           return part === "free" ? freeView(page) : part === "week" ? weekView() : areasView(page);
         }
-        return part === "kick" ? kickView(page) : sessions(page);
+        if (page.sub) return page.sub.kind === "practise" ? practiseView() : lessonsView(page, page.sub);
+        return part === "kick" ? kickView(page) : part === "mechanics" && teach() ? movesView(page) : sessions(page);
       },
       action(a, page) {
         if (stepping(a)) return true;
@@ -1166,6 +1283,13 @@ module.exports = function activate(ctx) {
       hints: (v, part) => (!isPlayer() && part === "ses" ? [["aux", L("Leeren", "Clear")]] : []),
     })
   );
+  training.enter = (/** @type {string} */ part) => {
+    const area = isPlayer() && AREA_FOR[/** @type {keyof typeof AREA_FOR} */ (part)];
+    if (!area || !areaList().some((a) => a.id === area)) return void (training.part = part);
+    training.part = "train";
+    wanted = area;
+    training.draw(); // (on screen already: nothing else would draw it)
+  };
   /**
    * The hub's tab opens the game's own training window, and a window covers every page of this menu. Here the tab is a
    * page like the others: nothing of the game has to be open for it.
@@ -1298,14 +1422,20 @@ module.exports = function activate(ctx) {
   const contract = (m) => (m.left == null ? t(L("Unbefristet", "Open-ended")) : m.left === 1 ? t(L("Vertrag bis Saisonende", "Contract to the end of the season")) : t(L("Vertrag: noch {n} Saisons", "Contract: {n} more seasons"), { n: m.left }));
   const letGo = async (page, m) => (await ask(L(`${m.name} entlassen?`, `Let ${m.name} go?`), m.severance ? t(L("Er verlässt den Club sofort. Abfindung: {m}", "He leaves the club straight away. Severance pay: {m}"), { m: money(m.severance) }) : L("Er verlässt den Club sofort.", "He leaves the club straight away."), L("Entlassen", "Let go"), "danger")) && staffDo(page, "fire", { id: m.id }, L("Entlassen", "Let go"));
 
-  deep(
+  const staffPage = deep(
     ig.own("staff.overview", {
       place: "team",
       mid: true,
       title: L("Staff", "Staff"),
       when: () => !!ig.career() && !isPlayer() && !!RLC.staff,
-      load: () => RLC.staff.view(),
+      load: async () => {
+        const [v, mails] = await Promise.all([RLC.staff.view(), RLC.staff.reports()]);
+        return v && { ...v, mails: Array.isArray(mails) ? mails : [] };
+      },
+      parts: () => (staffPage.sub ? [] : [{ id: "people", title: L("Team", "Team") }, { id: "duties", title: L("Aufgaben", "Duties") }, { id: "reports", title: L("Berichte", "Reports") }]),
       view(v, part, page) {
+        if (!page.sub && part === "duties") return duties(page, v);
+        if (!page.sub && part === "reports") return staffMails(page, v);
         if (page.sub) return page.sub.role === "others" ? otherStaff(page, v) : staffRole(page, v, v.roles.find((r) => r.key === page.sub.role));
         const items = [...v.roles, ...(v.others.length ? [{ key: "others", icon: "users", name: L("Weitere", "Others"), summary: L("Aus einer älteren Staff-Mod. Sie kosten Lohn, wirken hier aber nicht.", "From an older staff mod. They cost wages but have no effect here."), max: 99, hired: v.others, tiers: [] }] : [])];
         const filled = v.roles.filter((r) => r.hired.length).length;
@@ -1317,7 +1447,7 @@ module.exports = function activate(ctx) {
           },
           detail: (r) => [
             h("div", { class: "g-panel g-glass pt-role-d" }, h("b", { class: "pt-h" }, t(r.name)), h("p", { class: "g-line" }, t(r.summary))),
-            r.hired.length ? r.hired.map((m) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-p s" }, m.tier ? tier(m.tier) : null, h("div", null, h("b", null, m.name), h("small", null, [perWeek(m.wage), RLC.staff.busy(m)].filter(Boolean).join(" · ")))), m.effect ? h("p", { class: "g-line pt-gap" }, t(m.effect)) : null)) : null,
+            r.hired.length ? r.hired.map((m) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-p s" }, m.tier ? tier(m.tier) : null, h("div", null, h("b", null, m.name), h("small", null, [perWeek(m.wage), r.key === "others" ? null : RLC.staff.opinion(m), RLC.staff.busy(m)].filter(Boolean).join(" · ")))), m.effect ? h("p", { class: "g-line pt-gap" }, t(m.effect)) : null)) : null,
             acts({ key: "st/open", main: !r.hired.length, icon: r.hired.length ? "gear" : "search", title: r.hired.length ? L("Verwalten", "Manage") : L("Einstellen", "Hire"), run: () => page.open({ role: r.key }) }),
           ],
           run: (r) => page.open({ role: r.key }),
@@ -1332,6 +1462,80 @@ module.exports = function activate(ctx) {
       action: (a) => stepping(a),
     })
   );
+  const onoff = (x) => (x ? L("An", "On") : L("Aus", "Off"));
+  const MEDIA = { manual: L("Mache ich selbst", "I do it myself"), recommend: L("Per Mail empfehlen", "Recommend by mail"), accept: L("Bestes annehmen", "Take the best one") };
+  const FINANCE = { off: L("Mache ich selbst", "I do it myself"), shortfall: L("Nur wenn Löhne fehlen", "Only when wages are short"), transfers: L("Rest zu den Transfers", "What is left to transfers"), wages: L("Alles zu den Löhnen", "Everything to wages") };
+  const TRAINS = { varied: L("Alle mit viel Potenzial", "Everybody with potential"), repeat: L("Nur der mit am meisten", "Only the one with the most"), random: L("Zufällig", "At random") };
+  /** what a role does by itself, as lines to step through; nothing while nobody has the job */
+  function dutyRows(page, v, r) {
+    const m = r.hired[0];
+    if (!m) return [];
+    const set = (p) => staffDo(page, "duties", p);
+    const pick = (key, title, sub, words, now, send) => stepRow({ key, title, sub, value: words[now], step: (n) => send(swap(Object.keys(words), now, n)) });
+    if (r.key === "assistant_coach") {
+      const learn = (v.kickoffs || []).filter((k) => !k.learned);
+      const at = learn.find((k) => k.id === v.kickoff);
+      return [
+        stepRow({ key: "sr/auto", title: L("Training von selbst", "Automatic training"), sub: L(`Sobald die ${v.cooldown} Tage Pause vorbei sind`, `As soon as the ${v.cooldown}-day break is over`), value: onoff(v.autoTrain), step: () => staffDo(page, "autoTrain", { autoTrain: !v.autoTrain }) }),
+        m.tier >= 2 ? stepRow({ key: "sr/fill", title: L("Leere Plätze füllen", "Fill empty slots"), sub: L("Er stellt die Gruppe zusammen", "He picks the group"), value: onoff(v.autoFill), step: () => staffDo(page, "autoTrain", { autoFill: !v.autoFill }) }) : null,
+        m.tier >= 3 && v.autoFill ? pick("sr/mode", L("Wer trainiert", "Who trains"), L("In den leeren Plätzen", "In the empty places"), TRAINS, v.trainMode, (x) => set({ trainMode: x })) : null,
+        m.tier >= 3 && learn.length ? stepRow({ key: "sr/kick", title: L("Kickoff lernen", "Learn a kickoff"), sub: at ? L(`${at.done} von ${at.weeks} Einheiten, danach trainieren wieder die Spieler`, `${at.done} of ${at.weeks} sessions, then the players train again`) : L("Kommt vor dem Training der Spieler", "Comes before the players' training"), value: at ? g("kickStratName", at.id) || at.id : L("Keinen", "None"), step: (n) => set({ kickoff: swap([null, ...learn.map((k) => k.id)], at ? at.id : null, n) }) }) : null,
+      ].filter(Boolean);
+    }
+    if (r.key === "playstyle_coach") {
+      const keys = v.styles.map((x) => x.key);
+      if (!v.stylesOn) return [note(t(L("Spielstile gibt es mit dem Bot-System V2, V3 und den Community-Bots.", "Playstyles come with bot system V2, V3 and the community bots.")))];
+      return [stepRow({ key: "sr/style", title: L("Schwerpunkt", "Focus"), sub: n1(v.styleCount, "{n} Spieler passt dazu", "{n} Spieler passen dazu", "{n} player matches", "{n} players match") + (m.spec === v.styleFocus ? " · " + t(L("sein Fachgebiet", "his speciality")) : ""), value: own((v.styles.find((x) => x.key === v.styleFocus) || {}).name) || "–", step: (n) => staffDo(page, "styleFocus", { style: swap(keys, v.styleFocus, n) }) }), v.lesson !== undefined && RLC.staff.lesson ? note(RLC.staff.lesson(v.lesson)) : null].filter(Boolean);
+    }
+    if (r.key === "media_trainer")
+      return [
+        pick("sr/media", L("Medienangebote", "Media offers"), L("Nur, wenn niemand etwas verpasst", "Only when nobody misses out"), MEDIA, v.media, (x) => set({ media: x })),
+        v.media === "manual" ? null : stepRow({ key: "sr/medianote", title: L("Auch melden, was nicht passt", "Also tell me what does not fit"), sub: L("Mit dem Event, das im Weg steht", "With the event in the way"), value: onoff(v.mediaNote), step: () => set({ mediaNote: !v.mediaNote }) }),
+      ].filter(Boolean);
+    if (r.key === "financial_director")
+      return [
+        v.canFinance ? pick("sr/finance", L("Geld aufteilen", "Split the money"), v.financeLast ? L(`Zuletzt: ${ctx.ui.money(v.financeLast.to)} für Transfers`, `Last: ${ctx.ui.money(v.financeLast.to)} for transfers`) : L("Die Löhne bleiben immer gedeckt", "The wages always stay covered"), FINANCE, v.finance, (x) => set({ finance: x })) : null,
+        stepRow({ key: "sr/bills", title: L("Offene Rechnungen bezahlen", "Pay open bills"), sub: L("Sobald Geld da ist", "As soon as there is money"), value: onoff(v.payBills), step: () => set({ payBills: !v.payBills }) }),
+      ].filter(Boolean);
+    return [];
+  }
+  /** everything they do by themselves in one place */
+  function duties(page, v) {
+    const block = (r) => {
+      const rows = dutyRows(page, v, r);
+      return [h("div", { class: "pt-k" }, t(r.name)), h("div", { class: "g-cards g-rows" }, rows.length ? rows : ig.row({ key: "sd/" + r.key, art: ctx.icon(r.icon, 30), title: L("Niemand hat diesen Job", "Nobody has this job"), side: L("Einstellen", "Hire"), run: () => page.open({ role: r.key }) }))];
+    };
+    const of = (...keys) => keys.map((k) => v.roles.find((r) => r.key === k)).map(block);
+    return {
+      sub: t(L("Was dein Staff von selbst erledigt", "What your staff does by itself")),
+      left: { nodes: ig.scroll("sd", of("assistant_coach", "playstyle_coach")) },
+      right: { nodes: ig.scroll("sd/r", of("media_trainer", "financial_director"), h("div", { class: "pt-k" }, t(L("Alle Mitarbeiter", "All staff"))), h("div", { class: "g-cards g-rows" }, forAll(page, v))) },
+    };
+  }
+  const forAll = (page, v) => [
+    stepRow({ key: "sr/renew", title: L("Von selbst verlängern", "Renew automatically"), sub: L("Gilt für alle Mitarbeiter", "Counts for all staff"), value: onoff(v.autoRenew), step: () => staffDo(page, "autoRenew", { on: !v.autoRenew }) }),
+    stepRow({ key: "sr/learn", title: L("Von selbst lernen", "Learn automatically"), sub: L("Aus: Du wählst, was sie lernen", "Off: you choose what they learn"), value: onoff(v.autoPoints), step: () => staffDo(page, "autoPoints", { on: !v.autoPoints }) }),
+  ];
+  /** whose reports are shown */
+  let whose = "all";
+  function staffMails(page, v) {
+    if (!v.mails.length) return { left: { nodes: ig.empty("inbox", L("Noch keine Berichte", "No reports yet"), L("Scouts, Datenanalyst, Trainer und die anderen schreiben dir hierher.", "Scouts, the data analyst, coaches and the others write to you here.")) } };
+    const name = (id) => (id === "all" ? L("Alle", "All") : id === "contracts" ? L("Verträge und Schulung", "Contracts and training") : (v.roles.find((r) => r.key === id) || { name: id }).name);
+    const from = ["all", ...new Set(v.mails.map((m) => m.who))];
+    if (!from.includes(whose)) whose = "all";
+    const list = v.mails.filter((m) => whose === "all" || m.who === whose);
+    const icon = (m) => (v.roles.find((r) => r.key === m.who) || { icon: "edit" }).icon;
+    const ld = ig.listDetail({
+      id: "sm/" + whose, items: list, key: (m) => m.id,
+      row: (m) => ({ cls: "pt-tall", art: ctx.icon(icon(m), 30), title: m.title, sub: `${t(name(m.who))} · ${day(m.date)}` }),
+      detail: (m) => ig.panel(null, h("b", { class: "pt-h" }, m.title), h("p", { class: "g-line dim" }, `${t(name(m.who))} · ${day(m.date)}`), ig.scroll("sm/" + m.id, h("p", { class: "g-line pt-mail" }, m.body))),
+    });
+    return { sub: n1(list.length, "{n} Bericht", "{n} Berichte", "{n} report", "{n} reports"), left: { nodes: [h("div", { class: "g-cards g-rows" }, stepRow({ key: "sm/who", title: L("Von wem", "From whom"), value: name(whose), step: (n) => ((whose = swap(from, whose, n)), page.draw()) })), ig.scroll("sm/" + whose, ld.list)] }, right: { nodes: ld.detail } };
+  }
+  /** his values as short bars: what it is, how far he is, how far he can get */
+  const valueRows = (m) => (m.values || []).map((x) => h("div", { class: "pt-expl" }, h("span", null, t(x.name)), exp(x.value - (x.max - 5), 5), h("b", null, `${x.value} / ${x.max}`)));
+  const specOf = (v, spec) => (!spec ? "" : v.styles.some((s) => s.key === spec) ? t(L("Fachgebiet {n}", "speciality {n}"), { n: g("playstyleName", spec) || spec }) : t(L("kennt {n}", "knows {n}"), { n: region(spec) }));
+
   function staffRole(page, v, r) {
     if (!r) return null;
     const one = r.max === 1;
@@ -1344,7 +1548,7 @@ module.exports = function activate(ctx) {
         const i = await ctx.ui.choice({
           title: t(L("{n}, Stufe {t}", "{n}, tier {t}"), { n: t(r.name), t: TIER[x.tier] }),
           text: [seasons(years), x.fee ? t(L("Handgeld {m}", "Signing fee {m}"), { m: money(x.fee) }) : ""].filter(Boolean).join(" · "),
-          options: [...x.people.map((c) => ({ label: c.name, tag: perWeek(c.wage), hint: [t(L("Erfahrung {n} von {of}", "Experience {n} of {of}"), { n: c.exp, of: v.maxExp }), c.exp && c.effect ? t(c.effect).split(" · ")[0] : ""].filter(Boolean).join(" · "), value: c.i + 1 })), { label: L("Abbrechen", "Cancel"), value: 0 }],
+          options: [...x.people.map((c) => ({ label: c.name, tag: perWeek(c.wage), hint: [...(c.values || []).map((y) => `${t(y.name)} ${y.value}`), specOf(v, c.spec), c.back ? t(L("war schon bei dir", "worked for you before")) : "", c.exp && c.effect ? t(c.effect).split(" · ")[0] : ""].filter(Boolean).join(" · "), value: c.i + 1 })), { label: L("Abbrechen", "Cancel"), value: 0 }],
         });
         const c = i && x.people.find((y) => y.i === i - 1);
         return c ? staffDo(page, "hire", { role: r.key, tier: x.tier, candidate: c.i, name: c.name, seasons: years }, L("Eingestellt", "Hired")) : undefined;
@@ -1365,21 +1569,13 @@ module.exports = function activate(ctx) {
     });
     const people = r.hired.map((m) => {
       const next = !one && m.tier < 3 ? r.tiers[m.tier] : null;
-      return h("div", { class: "g-panel g-glass mv" }, h("div", { class: "pt-p" }, tier(m.tier), h("div", null, h("b", null, m.name), h("small", null, [perWeek(m.wage), contract(m), RLC.staff.busy(m)].filter(Boolean).join(" · ")))), m.exp == null ? null : h("div", { class: "pt-expl" }, h("span", null, t(L("Erfahrung", "Experience"))), exp(m.exp, v.maxExp), m.next == null ? null : ig.track(m.next)), m.exp && m.effect ? h("p", { class: "g-line dim pt-gap" }, t(m.effect)) : null, acts(m.left === 1 && !v.autoRenew ? { key: "sr/re" + m.id, icon: "edit", main: true, title: L("Verlängern", "Renew"), sub: `${seasons(years)} · ${perWeek(m.ask)}`, run: () => staffDo(page, "renew", { id: m.id, seasons: years }, L("Verlängert", "Renewed")) } : null, next ? { key: "sr/up" + m.id, icon: "forward", title: L(`Auf Stufe ${TIER[next.tier]}`, `To tier ${TIER[next.tier]}`), sub: next.locked ? L(`Braucht: ${own(next.needName)}`, `Needs: ${own(next.needName)}`) : `${perWeek(next.wage)} · ${money(next.fee)}`, off: next.locked, run: () => hire(next, m) } : null, { key: "sr/fire" + m.id, icon: "exit", bad: true, title: L("Entlassen", "Let go"), off: !!m.busy, run: () => letGo(page, m) }));
+      return h("div", { class: "g-panel g-glass mv" }, h("div", { class: "pt-p" }, tier(m.tier), h("div", null, h("b", null, m.name), h("small", null, [perWeek(m.wage), contract(m), RLC.staff.opinion(m), RLC.staff.busy(m)].filter(Boolean).join(" · ")))), valueRows(m), m.next == null ? null : h("div", { class: "pt-expl" }, h("span", null, t(L("Erfahrung", "Experience"))), ig.track(m.next)), m.spec ? h("p", { class: "g-line dim pt-gap" }, sentence(specOf(v, m.spec))) : null, m.exp && m.effect ? h("p", { class: "g-line dim pt-gap" }, t(m.effect)) : null, acts(m.ready ? m.values.filter((x) => x.value < x.max).map((x) => ({ key: `sr/tr${m.id}/${x.i}`, icon: "star", main: true, title: L(`${t(x.name)} schulen`, `Train ${t(x.name).toLowerCase()}`), sub: `${x.value} → ${x.value + 1}`, run: () => staffDo(page, "train", { id: m.id, value: x.i }, L("Hat dazugelernt", "Has learned something")) })) : null, m.left === 1 && !v.autoRenew ? { key: "sr/re" + m.id, icon: "edit", main: true, title: L("Verlängern", "Renew"), sub: `${seasons(years)} · ${perWeek(m.ask)}`, run: () => staffDo(page, "renew", { id: m.id, seasons: years }, L("Verlängert", "Renewed")) } : null, next ? { key: "sr/up" + m.id, icon: "forward", title: L(`Auf Stufe ${TIER[next.tier]}`, `To tier ${TIER[next.tier]}`), sub: next.locked ? L(`Braucht: ${own(next.needName)}`, `Needs: ${own(next.needName)}`) : `${perWeek(next.wage)} · ${money(next.fee)}`, off: next.locked, run: () => hire(next, m) } : null, { key: "sr/fire" + m.id, icon: "exit", bad: true, title: L("Entlassen", "Let go"), off: !!m.busy, run: () => letGo(page, m) }));
     });
     const set = [];
-    const onoff = (x) => (x ? L("An", "On") : L("Aus", "Off"));
     if (!full && !now || r.hired.some((m) => m.left === 1 && !v.autoRenew)) set.push(stepRow({ key: "sr/years", title: L("Neuer Vertrag", "New contract"), sub: L("So lange bleibt der Lohn gleich", "The wage stays the same that long"), value: seasons(years), step: (n) => ((years = Math.max(v.seasons.min, Math.min(v.seasons.max, years + n))), page.draw()) }));
-    if (r.hired.some((m) => m.left != null)) set.push(stepRow({ key: "sr/renew", title: L("Von selbst verlängern", "Renew automatically"), sub: L("Gilt für alle Mitarbeiter", "Counts for all staff"), value: onoff(v.autoRenew), step: () => staffDo(page, "autoRenew", { on: !v.autoRenew }) }));
-    if (r.key === "assistant_coach" && r.hired.length) {
-      set.push(stepRow({ key: "sr/auto", title: L("Training von selbst", "Automatic training"), sub: L(`Sobald die ${v.cooldown} Tage Pause vorbei sind`, `As soon as the ${v.cooldown}-day break is over`), value: onoff(v.autoTrain), step: () => staffDo(page, "autoTrain", { autoTrain: !v.autoTrain }) }));
-      if (r.hired[0].tier >= 2) set.push(stepRow({ key: "sr/fill", title: L("Leere Plätze füllen", "Fill empty slots"), sub: L("Mit dem meisten Potenzial", "With the most potential"), value: onoff(v.autoFill), step: () => staffDo(page, "autoTrain", { autoFill: !v.autoFill }) }));
-    }
-    if (r.key === "playstyle_coach") {
-      const keys = v.styles.map((x) => x.key);
-      if (v.stylesOn) set.push(stepRow({ key: "sr/style", title: L("Schwerpunkt", "Focus"), sub: n1(v.styleCount, "{n} Spieler passt dazu", "{n} Spieler passen dazu", "{n} player matches", "{n} players match"), value: own((v.styles.find((x) => x.key === v.styleFocus) || {}).name) || "–", step: (n) => staffDo(page, "styleFocus", { style: swap(keys, v.styleFocus, n) }) }));
-      else set.push(note(t(L("Spielstile gibt es mit dem Bot-System V2, V3 und den Community-Bots.", "Playstyles come with bot system V2, V3 and the community bots."))));
-    }
+    if (r.hired.some((m) => m.left != null)) set.push(forAll(page, v)[0]);
+    if (r.hired.some((m) => (m.values || []).length)) set.push(forAll(page, v)[1]);
+    set.push(...dutyRows(page, v, r));
     return {
       title: r.name,
       sub: one ? (r.hired.length ? r.hired[0].name : t(L("Noch frei", "Still open"))) : t(L("{n} von {m} Plätzen besetzt", "{n} of {m} places taken"), { n: r.hired.length, m: r.max }),
@@ -1406,6 +1602,10 @@ module.exports = function activate(ctx) {
   let focus = "balanced";
   /** the filters of the next search: "" = anything */
   const only = { region: "", nation: "", style: "" };
+  /** how long the next search takes: 0 = until the intake day, else months */
+  let trip = 0;
+  let byScout = "";
+  const owedText = (v) => (v.stopped ? L(`Die Akademie steht still: ${money(v.owed)} sind offen`, `The academy stands still: ${money(v.owed)} are owed`) : L(`Offene Rechnung: ${money(v.owed)}. Woche ${v.missed} von ${v.billStop}, dann steht die Akademie still`, `Open bill: ${money(v.owed)}. Week ${v.missed} of ${v.billStop}, then the academy stands still`));
 
   const academy = deep(
     ig.own("youth-academy.main", {
@@ -1441,7 +1641,7 @@ module.exports = function activate(ctx) {
     return {
       sub: t(L("Dein eigener Nachwuchs", "Your own young talent")),
       left: {
-        nodes: h("div", { class: "g-cards" }, [[ "search", L("Finden", "Find"), L("Deine Scouts bringen 15- und 16-Jährige", "Your scouts bring 15 and 16 year olds"), L(`${v.intakeCount} Sichtungen pro Saison`, `${v.intakeCount} intakes a season`)], ["dumbbell", L("Ausbilden", "Develop"), L("Sie werden jede Woche besser", "They get better every week"), L(`Bis sie ${v.leaveAge} sind`, `Until they are ${v.leaveAge}`)], ["edit", L("Verpflichten", "Sign"), L("Profivertrag oder Leihe", "Pro contract or loan"), null]].map(([icon, title, a, b], i) => h("div", { class: "g-card g-glass mv", style: { "--i": i } }, h("span", { class: "g-art" }, ctx.icon(icon, 60)), h("span", { class: "g-txt" }, h("b", null, t(title).toUpperCase()), h("span", { class: "l1" }, t(a)), b ? h("span", null, t(b)) : null)))),
+        nodes: h("div", { class: "g-cards" }, [[ "search", L("Finden", "Find"), L("Deine Scouts bringen 15- und 16-Jährige", "Your scouts bring 15 and 16 year olds"), L(`${v.intakeCount} Sichtungen pro Saison, lange Suchen in jedem Land`, `${v.intakeCount} intakes a season, long searches in any country`)], ["dumbbell", L("Ausbilden", "Develop"), L("Sie werden jede Woche besser", "They get better every week"), L(`Bis sie ${v.leaveAge} sind`, `Until they are ${v.leaveAge}`)], ["edit", L("Verpflichten", "Sign"), L("Profivertrag oder Leihe", "Pro contract or loan"), null]].map(([icon, title, a, b], i) => h("div", { class: "g-card g-glass mv", style: { "--i": i } }, h("span", { class: "g-art" }, ctx.icon(icon, 60)), h("span", { class: "g-txt" }, h("b", null, t(title).toUpperCase()), h("span", { class: "l1" }, t(a)), b ? h("span", null, t(b)) : null)))),
       },
       right: { nodes: ig.panel(L("Stufe 1", "Level 1"), facts(l, v.expectedWeek), h("div", { class: "pt-gap" }, ig.kv([[L("Unterhalt", "Upkeep"), perWeek(l.upkeep)], [L("Je Talent", "Per prospect"), perWeek(v.prospectUpkeep)], [L("Weitere Plätze ab", "More places from"), money(v.placeFrom)], v.discount ? [L("Rabatt vom Ingenieur", "Engineer's discount"), "−" + share(v.discount), "good"] : null, [L("Dein Budget", "Your budget"), money(v.budget), can ? "" : "bad"]]))) },
       bar: { say: [say(L("Baukosten", "Cost"), money(v.nextPrice)), can ? t(L("Sofort fertig", "Ready straight away")) : t(L("Dir fehlen {m}", "You are {m} short"), { m: money(v.nextPrice - v.budget) })], cta: { key: "ya/build", first: true, title: L("Akademie bauen", "Build the academy"), icon: "home", off: !can, run: async () => (await ask(L("Akademie bauen?", "Build the academy?"), L(`Kostet ${money(v.nextPrice)}.`, `Costs ${money(v.nextPrice)}.`), L("Bauen", "Build"))) && yaDo(page, "build", {}, L("Die Akademie steht", "The academy is built")) } },
@@ -1453,23 +1653,45 @@ module.exports = function activate(ctx) {
     return h("div", { class: "pt-range" }, h("i", { style: { width: at(now) + "%" } }), h("u", { style: { left: at(lo) + "%", width: Math.max(1.5, at(hi) - at(lo)) + "%" } }));
   };
   function prospects(page, v, kind) {
-    const list = v.prospects.filter((p) => p.status === kind);
+    const all = v.prospects.filter((p) => p.status === kind);
+    const finders = kind === "report" ? [...new Set(all.map((p) => p.scoutName).filter(Boolean))] : [];
+    if (!finders.includes(byScout)) byScout = "";
+    const list = byScout ? all.filter((p) => p.scoutName === byScout) : all;
     const inside = v.prospects.filter((p) => p.status === "academy").length;
     const report = kind === "report";
     if (!list.length) return { left: { nodes: ig.empty(report ? "inbox" : "users", report ? L("Keine offenen Berichte", "No open reports") : L("Die Akademie ist leer", "The academy is empty"), report ? L("Schick Scouts auf Talentsuche.", "Send scouts to look for talent.") : L("Nimm Talente aus den Berichten auf.", "Take prospects from the reports.")) }, bar: { say: [say(L("Plätze", "Places"), `${inside} / ${v.places}`)], cta: { key: "ya/to", first: true, icon: "search", title: L("Talentsuche", "Talent search"), run: () => page.go("search") } } };
     const full = report ? inside >= v.places : v.squad >= v.rosterMax;
     const nowOf = (p) => (report ? (p.ratingLo + p.ratingHi) / 2 : p.rating);
-    const main = (p) => (full ? null : report ? yaDo(page, "enroll", { id: p.id }, L(`${p.name} ist in der Akademie`, `${p.name} joined the academy`)) : yaDo(page, "sign", { id: p.id }, L(`${p.name} hat einen Profivertrag`, `${p.name} signed a pro contract`)));
+    const main = (p) => (full ? null : report ? yaDo(page, "enroll", { id: p.id }, L(`${p.name} ist in der Akademie`, `${p.name} joined the academy`)) : signAs(p));
+    const signAs = async (p) => {
+      const role = p.subWage == null ? "starter" : await ctx.ui.choice({ title: t(L("Profivertrag für {n}", "Pro contract for {n}"), { n: p.name }), text: t(L("Drei Saisons. Als was kommt er in den Kader?", "Three seasons. What does he join the squad as?")), options: [{ label: L("Stammspieler", "Starter"), tag: perWeek(p.wage), value: "starter" }, { label: L("Ersatz", "Substitute"), tag: perWeek(p.subWage), value: "sub" }, { label: L("Abbrechen", "Cancel"), value: null }] });
+      return role ? yaDo(page, "sign", { id: p.id, role }, L(`${p.name} hat einen Profivertrag`, `${p.name} signed a pro contract`)) : undefined;
+    };
+    const rename = (p) => {
+      const input = h("input", { class: "ig-in", type: "text", maxlength: 24, value: p.name, "aria-label": t(L("Name", "Name")) });
+      let ok = false;
+      const o = ctx.ui.overlay({
+        title: L("Wie soll er heissen?", "What should he be called?"),
+        text: L("Der Name bleibt auch als Profi.", "The name stays when he turns pro."),
+        render: (el) => el.append(h("div", { class: "ig-lay-in" }, input)),
+        buttons: [{ label: L("Übernehmen", "Apply"), kind: "primary", onClick: () => void (ok = true) }, { label: L("Abbrechen", "Cancel") }],
+        onClose: () => ok && input.value.trim() && input.value.trim() !== p.name && yaDo(page, "rename", { id: p.id, name: input.value }, L("Umbenannt", "Renamed")),
+      });
+      input.addEventListener("keydown", (e) => e.key === "Enter" && ((ok = true), o.close()));
+      setTimeout(() => (input.focus(), input.select()), 60);
+    };
     const away = async (p) => (report || (await ask(L(`${p.name} entlassen?`, `Release ${p.name}?`), L("Er verlässt die Akademie für immer.", "He leaves the academy for good."), L("Entlassen", "Release"), "danger"))) && yaDo(page, "release", { id: p.id }, report ? L("Bericht abgelegt", "Report dismissed") : L("Entlassen", "Released"));
-    const barOf = (p) => ({ say: [p.name, report ? say(L("Plätze", "Places"), `${inside} / ${v.places}`) : say(L("Kader", "Squad"), `${v.squad} / ${v.rosterMax}`)], cta: { key: "ya/go", title: report ? L("Aufnehmen", "Take in") : L("Profivertrag", "Pro contract"), icon: "check", off: full, sub: full ? t(report ? L("Akademie voll", "Academy full") : L("Kader voll", "Squad full")) : !report && p.wage != null ? perWeek(p.wage) : null, run: () => main(p) }, more: [ig.btn2("ya/no", "close", report ? L("Ablehnen", "Dismiss") : L("Entlassen", "Release"), () => away(p))] });
+    const barOf = (p) => ({ say: [p.name, report ? say(L("Plätze", "Places"), `${inside} / ${v.places}`) : say(L("Kader", "Squad"), `${v.squad} / ${v.rosterMax}`)], cta: { key: "ya/go", title: report ? L("Aufnehmen", "Take in") : L("Profivertrag", "Pro contract"), icon: "check", off: full, sub: full ? t(report ? L("Akademie voll", "Academy full") : L("Kader voll", "Squad full")) : !report && p.wage != null ? perWeek(p.wage) : null, run: () => main(p) }, more: [report ? null : ig.btn2("ya/rename", "edit", L("Umbenennen", "Rename"), () => rename(p)), ig.btn2("ya/no", "close", report ? L("Ablehnen", "Dismiss") : L("Entlassen", "Release"), () => away(p))].filter(Boolean) });
     const ld = ig.listDetail({
       id: "ya/" + kind, items: list, key: (p) => p.id,
       row: (p) => ({ cls: "pt-tall", art: h("span", { class: "ig-photo pt-noface" }, h("b", null, initials(p.name))), title: p.name, sub: h("span", null, dots(n1(p.age, "{n} Jahre", "{n} Jahre", "{n} years", "{n} years"), flag(p.nation))), side: h("span", { class: "pt-up" }, h("b", null, report ? span(p.ratingLo, p.ratingHi) : rate(p.rating)), h("small", null, "→ " + span(p.estLo, p.estHi))) }),
-      detail: (p) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-who" }, h("span", { class: "ig-photo pt-noface" }, h("b", null, initials(p.name))), h("div", null, h("b", null, p.name), h("span", null, dots(n1(p.age, "{n} Jahre", "{n} Jahre", "{n} years", "{n} years"), flag(p.nation), p.style ? g("playstyleName", p.style) : null)))), h("div", { class: "pt-gap" }, ig.big([{ label: L("Rating", "Rating"), value: report ? span(p.ratingLo, p.ratingHi) : rate(p.rating) }, { label: L("Potenzial", "Potential"), value: span(p.estLo, p.estHi), sub: t(L("geschätzt", "estimated")) }])), range(nowOf(p), p.estLo, p.estHi), h("div", { class: "pt-gap" }, ig.kv([p.expectedWeek != null ? [L("In einem halben Jahr", "In half a year"), "+" + (p.expectedWeek * 26).toFixed(1)] : null, !report ? [L("Bisher verbessert", "Improved so far"), "+" + (p.gained || 0).toFixed(2) + (p.lastGain ? t(L(", letzte Woche +{g}", ", last week +{g}"), { g: p.lastGain.toFixed(2) }) : ""), "good"] : null, !report ? [L("In der Akademie", "In the academy"), n1(p.week || 0, "{n} Woche", "{n} Wochen", "{n} week", "{n} weeks")] : [L("Kosten", "Cost"), perWeek(v.upkeep.perProspect)], [L("Gefunden von", "Found by"), p.scoutName || "–"], [L("Muss gehen mit", "Has to leave at"), String(v.leaveAge)]]))),
+      detail: (p) => h("div", { class: "g-panel g-glass" }, h("div", { class: "pt-who" }, h("span", { class: "ig-photo pt-noface" }, h("b", null, initials(p.name))), h("div", null, h("b", null, p.name), h("span", null, dots(n1(p.age, "{n} Jahre", "{n} Jahre", "{n} years", "{n} years"), flag(p.nation), p.style ? g("playstyleName", p.style) : null)))), h("div", { class: "pt-gap" }, ig.big([{ label: L("Rating", "Rating"), value: report ? span(p.ratingLo, p.ratingHi) : rate(p.rating) }, { label: L("Potenzial", "Potential"), value: span(p.estLo, p.estHi), sub: t(L("geschätzt", "estimated")) }])), range(nowOf(p), p.estLo, p.estHi), h("div", { class: "pt-gap" }, ig.kv([p.expectedWeek != null ? [L("In einem halben Jahr", "In half a year"), "+" + (p.expectedWeek * 26).toFixed(1)] : null, !report ? [L("Bisher verbessert", "Improved so far"), "+" + (p.gained || 0).toFixed(2) + (p.lastGain ? t(L(", letzte Woche +{g}", ", last week +{g}"), { g: p.lastGain.toFixed(2) }) : ""), "good"] : null, !report ? [L("In der Akademie", "In the academy"), n1(p.week || 0, "{n} Woche", "{n} Wochen", "{n} week", "{n} weeks")] : [L("Kosten", "Cost"), perWeek(v.upkeep.perProspect)], [L("Gefunden von", "Found by"), p.scoutName || "–"], [L("Muss gehen mit", "Has to leave at"), String(v.leaveAge)]])),
+        report ? null : (p.log || []).slice(-6).reverse().map((m, i) => h("div", { class: "pt-month" + (i ? "" : " first") }, h("span", null, m.month.slice(5) + "." + m.month.slice(0, 4)), h("span", null, `${m.from.toFixed(2)} → ${m.to.toFixed(2)}`), h("b", null, "+" + Math.max(0, m.to - m.from).toFixed(2)))),
+        ),
       onPick: (p) => barNow(barOf(p)),
       run: main,
     });
-    return { left: { nodes: ig.scroll("ya/" + kind, ld.list) }, right: { nodes: ld.detail }, bar: barOf(ld.at()) };
+    return { left: { nodes: [finders.length > 1 ? h("div", { class: "g-cards g-rows" }, stepRow({ key: "ya/by", title: L("Gefunden von", "Found by"), value: byScout || L("Alle", "All"), step: (n) => ((byScout = swap(["", ...finders], byScout, n)), page.draw()) })) : null, ig.scroll("ya/" + kind, ld.list)] }, right: { nodes: ig.scroll("ya/d" + kind, ld.detail) }, bar: barOf(ld.at()) };
   }
   /** children of 7 to 12 on the ranked ladder, and the club's scouting board (issue 102) */
   function kids(page, v) {
@@ -1495,21 +1717,31 @@ module.exports = function activate(ctx) {
   }
   function search(page, v) {
     const p = v.plan;
-    const open = !!(p && p.open);
+    const m = v.long.months.find((x) => x.months === trip) || null;
+    const abroad = !!only.region && only.region !== v.filters.home;
+    const open = !v.stopped && (!!m || !!(p && p.open));
     const names = v.focus.map((f) => f.key);
     const at = v.focus.find((f) => f.key === focus) || v.focus[0];
-    const state = (s) => (s.search ? L(`Sucht bis ${day(s.search.endDate)}`, `Searching until ${day(s.search.endDate)}`) : s.busy === "job" ? (s.watching ? L(`Beobachtet ${s.watching}`, `Watching ${s.watching}`) : L("Unterwegs", "Away")) : s.busy ? L("Beschäftigt", "Busy") : L(`Schätzt auf ±${s.academy} genau`, `Judges within ±${s.academy}`));
+    const odds = (s) => {
+      const own = s.region === (only.region || v.filters.home);
+      const x = (v.long.odds[s.id] || {})[(abroad ? "abroad" : "home") + (own ? "Own" : "")];
+      return x ? t(L("Potenzial 80+: {a} · 90+: {b}", "Potential 80+: {a} · 90+: {b}"), { a: share(x.promising + x.prodigy), b: share(x.prodigy) }) + (own ? " · " + t(L("kennt die Region", "knows the region")) : "") : "";
+    };
+    const state = (s) => (s.search && s.search.months ? t(L("Unterwegs bis {d}: {w}", "Away until {d}: {w}"), { d: day(s.search.endDate), w: s.search.nation ? g("nationText", s.search.nation) || s.search.nation : region(s.search.region) }) : m && !s.search && !s.busy ? odds(s) : s.search ? L(`Sucht bis ${day(s.search.endDate)}`, `Searching until ${day(s.search.endDate)}`) : s.busy === "job" ? (s.watching ? L(`Beobachtet ${s.watching}`, `Watching ${s.watching}`) : L("Unterwegs", "Away")) : s.busy ? L("Beschäftigt", "Busy") : L(`Schätzt auf ±${s.academy} genau`, `Judges within ±${s.academy}`));
     const send = async (s) => {
       if (s.search) return (await ask(L("Suche abbrechen?", "Cancel the search?"), L(`${s.name} kommt ohne Bericht zurück.`, `${s.name} comes back without a report.`), L("Abbrechen", "Cancel the search"), "danger")) && yaDo(page, "cancelSearch", { id: s.search.id }, L("Suche abgebrochen", "Search cancelled"));
       if (s.busy) return;
+      if (v.stopped) return ctx.ui.toast(t(L("Bezahle zuerst die offene Rechnung", "Pay the open bill first")));
+      if (m) return (await ask(L(`${s.name} losschicken?`, `Send ${s.name}?`), `${n1(m.takes, "{n} Monat", "{n} Monate", "{n} month", "{n} months")} · ${fee ? money(fee) : t(L("gratis", "free"))}`, L("Losschicken", "Send"))) && yaDo(page, "search", { scoutId: s.id, months: trip, ...only }, L(`${s.name} ist unterwegs`, `${s.name} is on the way`));
       if (!open) return ctx.ui.toast(p ? t(L("Die Scouts können ab {d} los", "Scouts can go from {d}"), { d: day(p.opens) }) : t(L("Die nächste Sichtung kommt in der neuen Saison", "The next intake comes next season")));
       return yaDo(page, "search", { scoutId: s.id, focus, ...only }, L(`${s.name} ist unterwegs`, `${s.name} is on the way`));
     };
     // region, country and playstyle (issue 193): each one makes the search a little dearer
     const F = v.filters;
-    const here = F && (F.regions.find((r) => r.id === (only.region || F.home)) || F.regions[0]);
-    const fee = F ? Math.round((v.searchFee * (1 + (only.region ? F.extra.abroad : 0) + (only.nation ? F.extra.nation : 0) + (only.style ? F.extra.style : 0))) / 100) * 100 : v.searchFee;
-    const more = (x) => `+${Math.round(x * 100)} %`;
+    const places = m ? v.long.regions : F ? F.regions : [];
+    const here = F && (places.find((r) => r.id === (only.region || F.home)) || places[0]);
+    const fee = m ? (abroad ? m.abroad : m.home) : F ? Math.round((v.searchFee * (1 + (only.region ? F.extra.abroad : 0) + (only.nation ? F.extra.nation : 0) + (only.style ? F.extra.style : 0))) / 100) * 100 : v.searchFee;
+    const more = (x) => (m ? "" : `+${Math.round(x * 100)} %`);
     const filters = () => {
       if (!F) return [];
       const all = L("Alle", "All");
@@ -1518,8 +1750,8 @@ module.exports = function activate(ctx) {
       const styles = ["", ...F.styles];
       const step = (key, list, after) => (n) => ((only[key] = swap(list, only[key], n)), after && after(), page.draw());
       return [
-        stepRow({ key: "ya/region", title: L("Region", "Region"), sub: only.region ? L(`Weite Reise: ${more(F.extra.abroad)}`, `A long journey: ${more(F.extra.abroad)}`) : L("Deine Region", "Your region"), value: g("regionName", only.region || F.home) || only.region || F.home, step: step("region", regions, () => (only.nation = "")) }),
-        stepRow({ key: "ya/nation", title: L("Land", "Country"), sub: only.nation ? more(F.extra.nation) : null, value: only.nation ? g("nationText", only.nation) || only.nation : all, step: step("nation", nations) }),
+        stepRow({ key: "ya/region", title: L("Region", "Region"), sub: only.region ? (m ? L("Weite Reise, öfter Aussergewöhnliche", "A long journey, more exceptional ones") : L(`Weite Reise: ${more(F.extra.abroad)}`, `A long journey: ${more(F.extra.abroad)}`)) : L("Deine Region", "Your region"), value: g("regionName", only.region || F.home) || only.region || F.home, step: step("region", regions, () => (only.nation = "")) }),
+        stepRow({ key: "ya/nation", title: L("Land", "Country"), sub: only.nation ? more(F.extra.nation) : null, value: only.nation ? g("nationText", only.nation) || only.nation : all, step: step("nation", nations), ...(m ? { run: () => pickCountry(page, v) } : {}) }),
         stepRow({ key: "ya/style", title: L("Spielstil", "Playstyle"), sub: only.style ? more(F.extra.style) : null, value: only.style ? g("playstyleName", only.style) || only.style : all, step: step("style", styles) }),
       ];
     };
@@ -1527,13 +1759,23 @@ module.exports = function activate(ctx) {
     return {
       left: {
         nodes: [
-          h("div", { class: "g-cards g-rows" }, stepRow({ key: "ya/focus", first: true, title: L("Gesucht wird", "Looking for"), sub: FOCUS[focus], value: at ? at.name : "–", step: (n) => ((focus = swap(names, focus, n)), page.draw()) }), ...filters()),
+          h("div", { class: "g-cards g-rows" },
+            stepRow({ key: "ya/trip", first: true, title: L("Wie lange", "For how long"), sub: m ? L(`Bringt ${m.count[0]} bis ${m.count[1]} Talente`, `Brings ${m.count[0]} to ${m.count[1]} prospects`) : L("Ein Sichtungstag eurer Saison", "An intake day of your season"), value: m ? n1(m.takes, "{n} Monat", "{n} Monate", "{n} month", "{n} months") : L("Bis zum Sichtungstag", "Until the intake day"), step: (n) => ((trip = swap([0, ...v.long.months.map((x) => x.months)], trip, n)), (only.nation = ""), page.draw()) }),
+            m ? null : stepRow({ key: "ya/focus", title: L("Gesucht wird", "Looking for"), sub: FOCUS[focus], value: at ? at.name : "–", step: (n) => ((focus = swap(names, focus, n)), page.draw()) }), ...filters()),
           h("div", { class: "pt-k" }, t(L("Wen schickst du los?", "Who do you send?"))),
           v.scouts.length ? h("div", { class: "g-cards g-rows" }, v.scouts.map((s, i) => ig.row({ key: "ya/s" + s.id, i: i + 1, art: tier(s.tier), title: s.name, sub: state(s), side: s.search ? L("Abbrechen", "Cancel") : s.busy ? null : open ? h("strong", { class: "pt-go" }, t(L("Losschicken", "Send"))) : null, run: () => send(s) }))) : ig.row({ key: "ya/hire", art: ctx.icon("search", 30), title: L("Du hast keine Scouts", "You have no scouts"), sub: L("Stell unter Staff welche ein", "Hire some under Staff"), side: ctx.icon("chevron", 24), run: () => go("staff.overview") }),
         ],
       },
-      right: { nodes: [ig.panel(L("Sichtungen dieser Saison", "Intakes this season"), h("div", { class: "pt-days" }, (v.intakes || []).map((x) => h("div", { class: [x.past && "past", p && p.intake === x.date && "next"] }, x.past ? ctx.icon("check", 24) : ctx.icon("calendar", 24), h("b", null, day(x.date))))), ig.line(!p ? L("Die nächste kommt in der neuen Saison.", "The next one comes next season.") : open ? L(`Scouts können jetzt los, noch ${p.days} Tage.`, `Scouts can go now, ${p.days} days left.`) : L(`Scouts können ab ${day(p.opens)} los.`, `Scouts can go from ${day(p.opens)}.`), "pt-gap")), ig.panel(null, ig.kv([[L("Kosten je Suche", "Cost per search"), money(fee)], [L("Beste Funde", "Best finds"), t(L("Potenzial bis {n}", "Potential up to {n}"), { n: v.potentialCap })]]), ig.line(L("Wer früh losgeht, findet eher zwei Talente.", "Scouts sent early find two prospects more often."), "dim"))] },
+      right: m ? { nodes: [v.owed ? ig.panel(null, ig.line(owedText(v))) : null, ig.panel(L("Lange Suche", "Long search"), ig.kv([[L("Kosten je Suche", "Cost per search"), fee ? money(fee) : t(L("Gratis", "Free"))], [L("Talente", "Prospects"), `${m.count[0]}–${m.count[1]}`], [L("Alter", "Age"), "15"]]), h("div", { class: "pt-gap" }, ig.line(L("Unter 80 ist normales Potenzial, 80 bis 89 vielversprechend, ab 90 aussergewöhnlich.", "Below 80 is a normal potential, 80 to 89 promising, from 90 exceptional."), "dim"), ig.line(L("Ein gutes Auge für Talente und eine Region, die der Scout kennt, bringen bessere Funde.", "A good eye for talent and a region the scout knows bring better finds."), "dim")))] } : { nodes: [v.owed ? ig.panel(null, ig.line(owedText(v))) : null, ig.panel(L("Sichtungen dieser Saison", "Intakes this season"), h("div", { class: "pt-days" }, (v.intakes || []).map((x) => h("div", { class: [x.past && "past", p && p.intake === x.date && "next"] }, x.past ? ctx.icon("check", 24) : ctx.icon("calendar", 24), h("b", null, day(x.date))))), ig.line(!p ? L("Die nächste kommt in der neuen Saison.", "The next one comes next season.") : open ? L(`Scouts können jetzt los, noch ${p.days} Tage.`, `Scouts can go now, ${p.days} days left.`) : L(`Scouts können ab ${day(p.opens)} los.`, `Scouts can go from ${day(p.opens)}.`), "pt-gap")), ig.panel(null, ig.kv([[L("Kosten je Suche", "Cost per search"), money(fee)], [L("Beste Funde", "Best finds"), t(L("Potenzial bis {n}", "Potential up to {n}"), { n: v.potentialCap })]]), ig.line(L("Wer früh losgeht, findet eher zwei Talente.", "Scouts sent early find two prospects more often."), "dim"))] },
     };
+  }
+  /** all countries of the world, by region: a press takes one */
+  async function pickCountry(page, v) {
+    const here = v.long.regions.find((r) => r.id === (only.region || v.filters.home));
+    const x = await ctx.ui.choice({ title: L("Land", "Country"), text: region(here.id), options: [{ label: L("Alle", "All"), value: "" }, ...here.nations.map((n) => ({ label: g("nationText", n) || n, value: n, first: n === only.nation }))] });
+    if (x == null) return;
+    only.nation = x;
+    page.draw();
   }
   function graduates(page, v) {
     const kids = v.graduates.filter((x) => x.here).reverse();
@@ -1583,20 +1825,52 @@ module.exports = function activate(ctx) {
     if (!(x.offers || []).length) return { title: x.name, left: { nodes: ig.empty("search", L("Diese Woche kein Angebot", "No offer this week")) } };
     return { title: x.name, sub: t(L("Angebote dieser Woche", "This week's offers")), left: { nodes: ig.scroll("ln", ld.list) }, right: { nodes: ld.detail }, bar: barOf(ld.at()) };
   }
+  /** from level 5 the academy is good at one thing */
+  function speciality(page, v) {
+    const s = v.spec;
+    const now = s.now && s.list.find((x) => x.own);
+    const what = (x, i) => t(x.ranks[i].text, x.ranks[i].vars);
+    if (v.level < s.from) return ig.panel(L("Spezialisierung", "Specialisation"), ig.line(L(`Ab Stufe ${s.from} wird die Akademie in einer Sache besonders gut.`, `From level ${s.from} the academy becomes especially good at one thing.`), "dim"));
+    const choose = async () => {
+      const id = await ctx.ui.choice({ title: now ? L("Andere Spezialisierung", "Another specialisation") : L("Spezialisierung wählen", "Choose a specialisation"), text: now ? t(L("Kostet {m}, geht einmal pro Saison und beginnt wieder bei Rang I.", "Costs {m}, works once a season and begins at rank I again."), { m: money(s.list[0].price) }) : t(L("Wechseln kannst du später, das kostet aber viel.", "You can change it later, but that costs a lot.")), options: [...s.list.filter((x) => !x.own).map((x) => ({ label: x.name, tag: money(x.price), hint: what(x, 0), value: x.id })), { label: L("Abbrechen", "Cancel"), value: null }] });
+      const x = id && s.list.find((y) => y.id === id);
+      return x ? yaDo(page, "specialise", { id }, x.name) : undefined;
+    };
+    const trial = async (abroad) => {
+      let to = null;
+      if (abroad) {
+        to = await ctx.ui.choice({ title: L("Probetag im Ausland", "Trial day abroad"), text: money(s.trials.fee), options: [...v.long.regions.filter((r) => r.id !== v.filters.home).map((r) => ({ label: region(r.id), value: r.id })), { label: L("Abbrechen", "Cancel"), value: null }] });
+        if (!to) return;
+      }
+      return yaDo(page, "trial", { kind: abroad ? "abroad" : "home", region: to, style: only.style }, L("Der Bericht ist da", "The report is there"));
+    };
+    const held = (k) => !!s.trials && s.trials.held.includes(k);
+    return ig.panel(
+      L("Spezialisierung", "Specialisation"),
+      now ? [h("b", { class: "pt-h" }, `${t(now.name)} ${s.now.rank === 2 ? "II" : "I"}`), ig.line(what(now, s.now.rank - 1)), s.now.rank < 2 ? ig.line(L(`Rang II ab Stufe ${s.two}: ${what(now, 1)}`, `Rank II from level ${s.two}: ${what(now, 1)}`), "dim") : null] : ig.line(L("Deine Akademie kann in einer Sache besonders gut werden.", "Your academy can become especially good at one thing.")),
+      acts(
+        s.trials ? { key: "ya/tr/home", icon: "users", main: !held("home"), title: L("Probetag", "Trial day"), sub: held("home") ? L("Diese Saison gemacht", "Held this season") : L("Gratis, einmal pro Saison", "Free, once a season"), off: held("home") || v.stopped, run: () => trial(false) } : null,
+        s.trials && s.trials.abroad ? { key: "ya/tr/abroad", icon: "globe", title: L("Probetag im Ausland", "Trial day abroad"), sub: held("abroad") ? L("Diese Saison gemacht", "Held this season") : money(s.trials.fee), off: held("abroad") || v.stopped || v.budget < s.trials.fee, run: () => trial(true) } : null,
+        now && s.now.rank < 2 && v.level >= s.two ? { key: "ya/sp2", icon: "star", main: true, title: L("Rang II", "Rank II"), sub: money(now.more), off: v.stopped || v.budget < now.more, run: async () => (await ask(L("Rang II kaufen?", "Buy rank II?"), money(now.more), L("Kaufen", "Buy"))) && yaDo(page, "specialiseMore", {}, L("Rang II erreicht", "Rank II reached")) } : null,
+        { key: "ya/sp", icon: "target", main: !now, title: now ? L("Wechseln", "Change") : L("Wählen", "Choose"), sub: now && s.changed ? L("Wieder in der nächsten Saison", "Again next season") : null, off: v.stopped || (!!now && s.changed), run: choose }
+      )
+    );
+  }
   function facility(page, v) {
     const now = v.levels[v.level - 1];
     const next = v.level < v.maxLevel ? v.levels[v.level] : null;
-    const can = next && v.budget >= v.nextPrice;
+    const can = next && !v.stopped && v.budget >= v.nextPrice;
     const buy = async (what, price, ok) => (await ask(what, L(`Kostet ${money(price)}.`, `Costs ${money(price)}.`), L("Bauen", "Build"))) && ok();
     return {
       left: {
-        nodes: [
+        nodes: ig.scroll("ya/house",
+          v.owed ? ig.panel(null, ig.line(owedText(v)), v.paysBills ? ig.line(L("Dein Finanzdirektor bezahlt, sobald genug Geld da ist.", "Your financial director pays as soon as there is enough money."), "dim") : null, acts({ key: "ya/pay", icon: "coin", main: true, title: L("Bezahlen", "Pay"), sub: money(v.owed), off: v.budget < v.owed, run: () => yaDo(page, "payOwed", {}, L("Bezahlt", "Paid")) })) : null,
           h("div", { class: "g-panel g-glass mv" }, h("div", { class: "pt-level" }, h("b", null, t(L("Stufe {n}", "Level {n}"), { n: v.level })), h("span", { class: "pt-steps" }, Array.from({ length: v.maxLevel }, (_, i) => h("i", { class: i < v.level ? "on" : "" })))), facts({ places: v.places, cap: v.potentialCap }, v.expectedWeek)),
           ig.panel(L("Unterhalt pro Woche", "Upkeep per week"), ig.kv([[L("Anlage", "Facility"), money(v.upkeep.facility)], v.extraPlaces ? [L("Gekaufte Plätze", "Places bought"), money(v.upkeep.places)] : null, [L("Talente", "Prospects"), money(v.upkeep.prospects)], [L("Zusammen", "Total"), money(v.upkeep.total)]]), v.coach ? ig.line(L("Mit Nachwuchstrainer entwickeln sie sich schneller.", "With a youth coach they develop faster."), "dim pt-gap") : null),
-        ],
+          ig.panel(L("Alle Stufen", "All levels"), h("div", { class: "pt-lv" }, [L("Stufe", "Level"), L("Plätze", "Places"), L("Chance", "Chance"), L("Fortschritt", "Gain"), L("Potenzial", "Potential")].map((x) => h("small", null, t(x))), v.levels.map((l) => [String(l.level), String(l.places + (v.extraPlaces || 0)), share(l.chance), "+" + l.gain.toFixed(2), String(l.cap)].map((x) => h("span", { class: l.level === v.level ? "on" : "" }, x)))))),
       },
-      right: { nodes: [next ? ig.panel(L(`Stufe ${v.level + 1}`, `Level ${v.level + 1}`), facts({ places: next.places + (v.extraPlaces || 0), cap: next.cap }, v.expectedNext), h("div", { class: "pt-gap" }, ig.kv([[L("Kosten", "Cost"), money(v.nextPrice), can ? "" : "bad"], [L("Unterhalt", "Upkeep"), perWeek(next.upkeep)]]))) : ig.empty("check", L("Voll ausgebaut", "Fully built")), v.placePrice != null ? acts({ key: "ya/place", icon: "users", title: L("Einen Platz mehr", "One more place"), sub: L(`${money(v.placePrice)}, dann ${perWeek(v.upkeep.perPlace)}`, `${money(v.placePrice)}, then ${perWeek(v.upkeep.perPlace)}`), off: v.budget < v.placePrice, run: () => buy(L("Einen Platz mehr?", "One more place?"), v.placePrice, () => yaDo(page, "addPlace", {}, L("Ein Platz mehr", "One more place"))) }) : null] },
-      bar: next ? { say: [say(L("Budget", "Budget"), money(v.budget)), can ? null : t(L("Dir fehlen {m}", "You are {m} short"), { m: money(v.nextPrice - v.budget) })], cta: { key: "ya/up", first: true, title: L("Ausbauen", "Upgrade"), icon: "home", sub: money(v.nextPrice), off: !can, run: () => buy(L(`Auf Stufe ${v.level + 1} ausbauen?`, `Upgrade to level ${v.level + 1}?`), v.nextPrice, () => yaDo(page, "build", {}, L("Ausgebaut", "Upgraded"))) } } : undefined,
+      right: { nodes: [speciality(page, v), next ? ig.panel(L(`Stufe ${v.level + 1}`, `Level ${v.level + 1}`), facts({ places: next.places + (v.extraPlaces || 0), cap: next.cap }, v.expectedNext), h("div", { class: "pt-gap" }, ig.kv([[L("Kosten", "Cost"), money(v.nextPrice), can ? "" : "bad"], [L("Unterhalt", "Upkeep"), perWeek(next.upkeep)]]))) : ig.empty("check", L("Voll ausgebaut", "Fully built")), v.placePrice != null ? acts({ key: "ya/place", icon: "users", title: L("Einen Platz mehr", "One more place"), sub: L(`${money(v.placePrice)}, dann ${perWeek(v.upkeep.perPlace)}`, `${money(v.placePrice)}, then ${perWeek(v.upkeep.perPlace)}`), off: v.stopped || v.budget < v.placePrice, run: () => buy(L("Einen Platz mehr?", "One more place?"), v.placePrice, () => yaDo(page, "addPlace", {}, L("Ein Platz mehr", "One more place"))) }) : null] },
+      bar: next ? { say: [say(L("Budget", "Budget"), money(v.budget)), can ? null : v.stopped ? t(L("Zuerst die Rechnung bezahlen", "Pay the bill first")) : t(L("Dir fehlen {m}", "You are {m} short"), { m: money(v.nextPrice - v.budget) })], cta: { key: "ya/up", first: true, title: L("Ausbauen", "Upgrade"), icon: "home", sub: money(v.nextPrice), off: !can, run: () => buy(L(`Auf Stufe ${v.level + 1} ausbauen?`, `Upgrade to level ${v.level + 1}?`), v.nextPrice, () => yaDo(page, "build", {}, L("Ausgebaut", "Upgraded"))) } } : undefined,
     };
   }
 

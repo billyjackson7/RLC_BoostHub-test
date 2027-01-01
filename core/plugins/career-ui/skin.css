@@ -1907,7 +1907,7 @@ html.rlc-hints-on .office-window.ow-preview {
 }
 #app .agency-page > .agy-agents-panel { order: 1; }
 #app .agency-page > .agy-coach-panel { order: 2; }
-#app .agency-page > [data-action="contract-open"] { order: 3; }
+#app .agency-page > [data-action="contract-open"], #app .agency-page > :has(.cu-contract) { order: 3; }
 /* the contract tile: the club and the main terms (career-ui fills the game's empty body) */
 #app .agency-page .cu-contract {
   display: flex;
@@ -1923,6 +1923,7 @@ html.rlc-hints-on .office-window.ow-preview {
   letter-spacing: -0.01em;
   margin-bottom: 2px;
 }
+#app .agency-page .cu-contract .cu-desk { align-self: flex-start; margin-top: 12px; }
 #app .agency-page .cu-ct-row {
   display: flex;
   justify-content: space-between;

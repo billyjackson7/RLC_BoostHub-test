@@ -2,6 +2,7 @@
 
 const M = require("./model");
 const X = require("./texts");
+const MOMENTS = require("./moments");
 
 /**
  * Personal staff (main process, player careers): the user's own coach, mental coach, physio, analyst and social media
@@ -23,6 +24,8 @@ const X = require("./texts");
  *     "player-staff": member("social"), effect("social", "reach")) and does the posting on Y, YouTube and Twitch;
  *     what he posts is switched in Career → Socials. A manager hired in the Social Hub before 0.3.0 moves here once
  *     (adopt);
+ *   - they notice what the user does away from the matches: the coach a training goal ("training:goal") and a mechanics
+ *     lesson learned ("training:lesson"), the physio or the mental coach a burnout (moments.js);
  *   - hires, departures and clashes go into the career memory (ctx.career.remember).
  * Messages keep keys (texts.js), so they show in the language the game has now.
  */
@@ -49,6 +52,7 @@ module.exports = function activate(ctx) {
       pending: [], // clashes waiting for the user's answer: { id, staffId, date }
       reacted: [], // fixture ids the staff already talked about
       reported: [], // fixture ids the analyst already wrote about
+      noticed: { said: {}, goal: null, last: null, burnout: null, rest: false }, // what they said about training and a burnout (moments.js)
       lastDay: null,
       seq: 0,
     }),
@@ -393,6 +397,81 @@ module.exports = function activate(ctx) {
     if (!won && d.staff.mental) ctx.career.nudge(u, { mind: Math.round(eff(state, "mental", "mind") * 3 * 10) / 10 }, "player-staff: mental coach after a defeat");
   }
 
+  // ------------------------------------------------------------------ what they notice away from the matches
+
+  /** the coach speaks about a training goal once in so many days: three or four of them come every week */
+  const GOAL_DAYS = 6;
+  const noticedOf = (d) => {
+    const n = d.noticed && typeof d.noticed === "object" ? d.noticed : (d.noticed = {});
+    if (!n.said || typeof n.said !== "object" || Array.isArray(n.said)) n.said = {};
+    return n;
+  };
+
+  /** the user trained: a goal of the week ("freeplay", "heat", ...) or a lesson ("learned"). One line a day at most */
+  function trained(state, what, vars) {
+    if (!on(state)) return;
+    const u = userOf(state);
+    const d = store.get(state);
+    const p = d.staff.coach;
+    if (!p || !u) return;
+    const n = noticedOf(d);
+    const today = state.currentDate;
+    const learned = what === "learned";
+    // burnt out: nobody cheers for more training now (not for ever: wellbeing may have been switched off since)
+    if (n.rest && M.daysBetween(n.burnout, today) < 45) return;
+    if (n.last && n.last.date === today) {
+      // a lesson is rarer than a goal of the week: it takes the place of today's line, if nobody read that yet
+      const old = d.feed.find((x) => x.id === n.last.id);
+      if (!learned || n.last.learned || !old || old.read) return;
+      d.feed = d.feed.filter((x) => x !== old);
+    }
+    if (!learned) {
+      if (n.goal && M.daysBetween(n.goal, today) < GOAL_DAYS) return;
+      // he talked about today's series already
+      if (d.feed.some((x) => x.staffId === p.id && x.date === today && /^coach\.(big)?(win|loss)$/.test(x.key))) return;
+    }
+    const key = MOMENTS.training(what, p.manner, n.said, today, ctx.career.rand(`player-staff:trained:${what}:${today}:${d.seq}`));
+    if (!key) return;
+    if (!learned) n.goal = today;
+    say(state, p, key, varsFor(state, p, vars));
+    n.last = { date: today, id: d.seq, learned };
+    ctx.career.relate(staffKey(p), u.id, 0.5, learned ? "player-staff: learned a lesson" : "player-staff: trained");
+  }
+
+  /** a burnout and its end (wellbeing writes both into the career's memory): the physio or the mental coach, without them the coach */
+  function burntOut(state, e) {
+    if (!on(state) || !(e.players || []).includes(state.userPlayerId)) return;
+    const d = store.get(state);
+    const n = noticedOf(d);
+    n.rest = e.type === "condition:burnout";
+    if (!n.rest) return;
+    const since = String((e.data && e.data.since) || e.date || state.currentDate);
+    if (n.burnout === since) return;
+    const rand = ctx.career.rand(`player-staff:burnout:${since}`);
+    const carers = [d.staff.physio, d.staff.mental].filter(Boolean);
+    const p = carers.length ? carers[Math.floor(rand() * carers.length) % carers.length] : d.staff.coach;
+    const key = p ? MOMENTS.burnout(p.role, p.manner, n.said, state.currentDate, rand) : null;
+    if (!key) return;
+    n.burnout = since;
+    say(state, p, key, varsFor(state, p));
+  }
+
+  /** a lesson's name in the words of the plugin that teaches it */
+  const lessonTitle = (id) => {
+    const s = ctx.services.has("mechanics") ? ctx.services.get("mechanics") : null;
+    return (s && typeof s.title === "function" && s.title(id)) || null;
+  };
+
+  ctx.events.on("training:goal", (e) => safe("training goal", () => e && trained(e.state, String(e.goal), {})));
+  ctx.events.on("training:lesson", (e) =>
+    safe("lesson learned", () => {
+      const lesson = e && lessonTitle(e.lesson);
+      if (lesson) trained(e.state, "learned", { lesson });
+    })
+  );
+  ctx.events.on("career:remember", (e) => {
+    if (e && (e.type === "condition:burnout" || e.type === "condition:recovered")) safe("burnout", () => burntOut(ctx.game.state(), e));
+  });
   ctx.events.on("game:day-advanced", ({ state }) => safe("daily", () => daily(state)));
   ctx.events.on("game:match-finished", () => safe("after match", () => afterMatch(ctx.game.state())));
 

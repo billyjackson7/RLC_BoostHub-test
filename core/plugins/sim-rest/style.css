@@ -188,3 +188,13 @@
   font-variant-numeric: tabular-nums;
   color: #c3c6cd;
 }
+.simrest-mvp {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #f0c25a;
+  color: #1c1505;
+  font-size: 0.72em;
+  font-style: normal;
+  font-weight: 800;
+}

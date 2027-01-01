@@ -1,0 +1,34 @@
+{
+  "id": "season-rewards",
+  "name": "Saison-Belohnungen",
+  "title": { "de": "Saison-Belohnungen", "en": "Season rewards" },
+  "version": "0.1.1",
+  "description": {
+    "de": "Jede Ranked-Saison ab der zweiten hat eigene Belohnungen für jeden Rang: Aufkleber für jedes Auto, die auf Tore, Boost oder Tempo reagieren, und Torexplosionen mit 3D-Modellen.",
+    "en": "Every ranked season from the second on has rewards of its own for each rank: decals for every car that answer to goals, boost or speed, and goal explosions with 3D models."
+  },
+  "features": [
+    { "de": "80 Belohnungen in neun Saisons: in jeder acht verschiedene, von Bronze bis Supersonic Legend", "en": "80 rewards in nine seasons: eight different ones in each, from Bronze to Supersonic Legend" },
+    { "de": "Am Saisonende bekommst du alles bis zu deiner Stufe, es gehört dir in jeder Karriere", "en": "At the season's end you get everything up to your level, and it is yours in every career" },
+    { "de": "Saisons, die du schon gespielt hast, zählen", "en": "Seasons you have played already count" },
+    { "de": "Alles vorher ansehen, auch in Rocket League", "en": "Look at everything before, in Rocket League too" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["season-rewards"],
+  "dependsOn": { "ranked": ">=0.5.60", "boost-pass": ">=0.2.2", "goal-explosions": ">=0.2.0" },
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "goals",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Deine Tore auf den Aufklebern von Saison 2", "en": "Your goals on the decals of season 2" },
+      "description": { "de": "Die Zahl geht im Match mit jedem Tor hoch. Aus: die Aufkleber fahren ohne Zahl.", "en": "The number goes up with every goal in the match. Off: the decals drive without a number." }
+    }
+  ]
+}

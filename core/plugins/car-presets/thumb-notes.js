@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const MAX_DAYS = 30;
+const VERSION = 2;
 
 /** Rocket League as it is installed now: an update changes its program file. "" when it cannot be told @param {string | null} cookedDir */
 function gameStamp(cookedDir) {
@@ -34,8 +35,6 @@ function createNotes(o) {
   let game = new Set();
   /** a whole pass was made with this Rocket League: every picture on the disk is the right one */
   let done = false;
-  /** this Rocket League hands none over itself either */
-  let off = false;
   let since = now();
   let timer = /** @type {any} */ (null);
   try {
@@ -43,8 +42,8 @@ function createNotes(o) {
     if (o.stamp && d && d.stamp === o.stamp && Array.isArray(d.none) && now() - d.since >= 0 && now() - d.since < MAX_DAYS * 864e5) {
       const names = (/** @type {any} */ l) => new Set((Array.isArray(l) ? l : []).filter((/** @type {any} */ x) => typeof x === "string"));
       none = names(d.none);
-      game = names(d.game);
-      off = d.off === true;
+      // before version 2 a picture that only came late, or came back empty, was written down as missing too
+      game = d.v >= VERSION ? names(d.game) : new Set();
       done = d.done === true;
       since = d.since;
     }
@@ -57,7 +56,7 @@ function createNotes(o) {
     if (!o.stamp) return;
     try {
       const tmp = o.file + ".tmp";
-      fs.writeFileSync(tmp, JSON.stringify({ stamp: o.stamp, since, done, off, none: [...none], game: [...game] }), "utf8");
+      fs.writeFileSync(tmp, JSON.stringify({ v: VERSION, stamp: o.stamp, since, done, none: [...none], game: [...game] }), "utf8");
       fs.renameSync(tmp, o.file);
     } catch (e) {
       /* the next start tries them again, as before */
@@ -85,10 +84,6 @@ function createNotes(o) {
     isDone: () => done,
     setDone() {
       if (!done) (done = true), save();
-    },
-    isOff: () => off,
-    setOff(/** @type {boolean} */ on) {
-      if (off !== on) (off = on), later();
     },
     size: () => none.size,
     save,

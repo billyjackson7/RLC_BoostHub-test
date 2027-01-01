@@ -574,7 +574,8 @@ test("history: a Road to Pro in a recorded season starts at the region's weakest
   const { clean } = at("main");
   const o = clean({ era: "5", region: "eu", mode: "player", playerAge: 12, playerRating: 95, rosters: "draft", road: { rtpMmr2: 9999, rtpPacing: "fast", rtpSubRegion: "DACH", rtpMmr1: "x" } });
   assert.deepEqual([o.playerAge, o.playerRating, o.rosters], [13, 50, "real"], "13 at the youngest, the road's own rating, no draft without a club");
-  assert.deepEqual(o.road, { pacingMode: "fast", subRegion: "DACH", mmr1: undefined, mmr2: 2800, mmr3: undefined });
+  assert.deepEqual(o.road, { pacingMode: "fast", subRegion: "DACH", mmr1: undefined, mmr2: 2800, mmr3: undefined, hype: undefined });
+  assert.deepEqual([o.road.creator, clean({ mode: "player", road: { creatorOnly: true } }).road.creator], [undefined, true], "only a creator: without a club too");
   assert.equal(clean({ mode: "manager", road: {} }).road, null, "a manager has none");
   assert.equal(clean({ mode: "player", playerAge: 13 }).playerAge, 15);
   for (const s of starter.seasons())
@@ -594,4 +595,32 @@ test("history: on the Road to Pro the RLCS of a recorded season stays the clubs'
   assert.deepEqual(Circuit.splitAt(r, r.day), { season: 5, split: 1, to: "2018-06-10" });
   Object.assign(state, { season: 6, historical: { endDate: "2018-11-18" } });
   assert.ok(Circuit.sync(r, state) && r.rlcs.end === "2018-11-18", "the next season");
+});
+
+test("history: 2021-22, the first fall regional: the invitational's top 8 are through, only its lower 8 meet the open qualifier (adano, issue 221)", () => {
+  const era = records.read().eras.find((e) => String(e.key) === "2022");
+  const of = (k) => era.events.find((e) => e.key === k);
+  for (const r of ["eu", "na", "oce", "sam"]) {
+    const [i, q, main] = [of(r + "/fall-1-i"), of(r + "/fall-1-q"), of(r + "/fall-1")];
+    assert.deepEqual(q.field, [{ from: i.key, skip: 8, take: 8 }, { open: 48 }], r);
+    assert.deepEqual([q.stages[0].direct, q.stages[0].adv, q.stages[1].adv], [8, 8, 8], "8 wait for the 8 out of the open bracket");
+    assert.deepEqual(main.field, [{ from: i.key, take: 8 }, { from: q.key, take: 8 }], r);
+    assert.ok(i.end < q.start, "it is over before the qualifier is drawn");
+  }
+});
+
+test("history: line-ups players told us about stand beside the records, never over them (issue 218)", () => {
+  const more = require("../core/plugins/historical/data/community.json");
+  const all = records.read();
+  for (const [key, x] of Object.entries(more.eras)) {
+    const era = all.eras.find((e) => String(e.key) === key);
+    for (const c of x.clubs) {
+      assert.equal(era.clubs.filter((y) => y.key === c.key).length, 1, "once");
+      assert.ok(all.looks[c.key], "it has a tag and colours");
+      for (const id of c.by.flatMap((b) => b[1])) assert.ok(all.players[id] && era.ratings[id] > 0, id);
+    }
+  }
+  const era = all.eras.find((e) => String(e.key) === "2024");
+  assert.deepEqual(era.clubs.find((c) => c.name === "Next2Nu Esports").by[0][1].map((id) => records.person(id, era.season).name), ["jalon", "ayeoca", "yukon"]);
+  assert.deepEqual(all.eras.find((e) => String(e.key) === "2025").clubs.find((c) => c.name === "Next2Nu Esports").by[0][1], ["vision", "kristian", "fatalleif"], "as on record");
 });

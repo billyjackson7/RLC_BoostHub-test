@@ -324,6 +324,8 @@ export interface Career {
   mail(msg: { title: string; body?: string; type?: string; link?: string }, state?: any): boolean;
   news(item: { headline: string; body?: string; category?: string; teamId?: any; playerId?: any }, state?: any): boolean;
   post(item: { name?: string; handle?: string; text: string; kind?: string; authorId?: any }, state?: any): boolean;
+  /** no club at all: none, a free agent's own side, "Orgless", "Retired" (a team or its name): it never posts like a club */
+  isPseudoClub(team: any): boolean;
   /** positive earns, negative pays; false when the user can't pay */
   money(amount: number, note: string, state?: any): boolean;
   /** the player's wallet book, newest first: every money() of every plugin in a player career */

@@ -644,7 +644,7 @@ test("plugin.json: description and features in German and English, Swiss spellin
     assert.ok(f.de && f.en);
     assert.ok(!f.de.includes("ß"), f.de);
   }
-  assert.deepEqual(raw.renderer, ["look.js", "stage.js", "decal-fx.js", "decal-kit.js", "studio.js", "show-car.js", "decals-ui.js", "gifts-ui.js", "ui.js", "cards.js"]);
+  assert.deepEqual(raw.renderer, ["look.js", "stand-in.js", "stage.js", "decal-fx.js", "every-car-draw.js", "decal-kit.js", "studio.js", "show-car.js", "decals-ui.js", "gifts-ui.js", "ui.js", "cards.js"]);
 });
 
 test("the window part: no sharp s anywhere in the German texts", () => {
@@ -818,4 +818,38 @@ test("a design taken over from a code is the car you drive", () => {
   const r = g.actions.importCode({ code: "hAZKC1wAHESq" });
   assert.equal(r.index, 1);
   assert.equal(r.data.active, 1);
+});
+
+test("with the game's data: a code of team colours alone reads back, a colour for each team", (t) => {
+  const lk = gameLocker();
+  if (!lk) return t.skip("the game is not installed here");
+  const side = (primary) => ({ items: {}, colors: { primary, secondary: [255, 255, 255] }, wheelTeam: 0 });
+  const code = lk.encode({ blue: side([10, 31, 68]), orange: side([250, 225, 0]) });
+  assert.match(code, /^[A-Za-z0-9+/=]{8,400}$/, "as the plugin and a friend's hub take it");
+  const back = lk.decode(code);
+  assert.deepEqual([back.blue.colors.primary, back.orange.colors.primary], [[10, 31, 68], [250, 225, 0]]);
+});
+
+test("team colours: a club match in the clubs' colours, everything else as it was", () => {
+  const state = {
+    mode: "player", userTeamId: 10, userPlayerId: 3, players: [{ id: 3, name: "Me", teamId: 10 }],
+    teams: [{ id: 10, name: "Us", colors: ["#ff6a00", "#0a1f44"] }, { id: 11, name: "Them", colors: ["#fae100", "#101010"] }],
+    fixtures: [{ id: 1, homeId: 10, awayId: 11 }, { id: 2, homeId: 10, awayId: 11, rlcRanked: {} }],
+  };
+  const g = setup({ state });
+  g.exportLocker({ id: 1 });
+  assert.equal(g.lockerTxt(), "", "the default changes nothing");
+  g.values.teamColours = "clubs";
+  g.exportLocker({ id: 1 });
+  const code = g.lk.decode(g.lockerTxt());
+  // orange on blue against yellow: our second colour
+  assert.deepEqual([code.blue.colors.primary, code.orange.colors.primary], [[10, 31, 68], [250, 225, 0]]);
+  g.exportLocker({ id: 2 });
+  assert.equal(g.lockerTxt(), "", "ranked stays blue and orange");
+  g.values.wear = false;
+  g.exportLocker({ id: 1 });
+  assert.deepEqual(g.lk.decode(g.lockerTxt()).blue.items, {}, "no preset worn: the colours alone");
+  g.vars.LOCKER_READY = true;
+  g.exportLocker({ id: 1 });
+  assert.equal(g.lockerTxt(), "");
 });

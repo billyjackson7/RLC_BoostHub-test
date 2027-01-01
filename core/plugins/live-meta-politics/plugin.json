@@ -6,7 +6,7 @@
     "ru": "Моментум, Pick'Em, Живые Баунти и Политика",
     "de": "Momentum, Pick'Em, Live-Bounties & Politik"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": {
     "en": "Live in-match excitement and world-scale endgame systems: Bo5/Bo7 Series Momentum & Reverse Sweep with Tactical Timeout, 50/50 All-Star Voting & Snubbed drama, Major/Worlds Pick'Em & Fantasy RLCS, live BakkesMod ctx.rl Micro-Bounties (Twitch donations, Scout Watch, Sponsor quests), Media Org Co-Owner, and RLCS Players Association reform voting.",
     "ru": "Живой адреналин в матчах и эндгейм-системы: Моментум и Reverse Sweep в Bo5/Bo7 с тайм-аутом, голосование All-Star 50/50, Pick'Em и Fantasy RLCS, живые микро-баунти в Rocket League через ctx.rl (Twitch-донаты, Скаут на трибуне, Спонсорские квесты), Совладелец медийной орги и Совет Игроков RLCS.",
@@ -37,7 +37,7 @@
       "default": true,
       "scope": "save",
       "section": { "en": "Live HUD & Meta", "ru": "Живой HUD и Мета", "de": "Live HUD & Meta" },
-      "label": { "en": "In-game ctx.rl Micro-Bounties", "ru": "Живые микро-баунти в RL", "de": "Live Micro-Bounties" }
+      "label": { "en": "Bounties in Rocket League", "ru": "Живые микро-баунти в RL", "de": "Bounties in Rocket League" }
     },
     {
       "key": "bountyPosition",

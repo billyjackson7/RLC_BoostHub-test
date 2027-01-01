@@ -31,6 +31,11 @@ module.exports = function activate(ctx) {
     volumeText: L("Dazu zählt in Rocket League die Lautstärke für Spieler-Hymnen.", "In Rocket League the volume for player anthems counts as well."),
     listen: L("Anhören", "Listen"),
     stop: L("Stopp", "Stop"),
+    folder: L("Torjubel-Ordner", "Goal song folder"),
+    folderText: L("Leg deine Torjubel hier hinein. Was darin liegt, spielt nie im Menü.", "Put your goal songs in here. What lies in it never plays in the menu."),
+    open: L("Öffnen", "Open"),
+    inMenu: L("Auch im Menü spielen", "Play in the menu too"),
+    inMenuText: L("Dein Torjubel liegt im normalen Musikordner. Aus: im Menü wird er ausgelassen.", "Your goal song lies in the normal music folder. Off: the menu leaves it out."),
     none: L("Noch kein Lied gewählt", "No song chosen yet"),
     gone: L("Die Datei wurde verschoben oder gelöscht.", "The file was moved or deleted."),
     bad: L("Diese Datei lässt sich nicht abspielen.", "This file cannot be played."),
@@ -147,11 +152,14 @@ module.exports = function activate(ctx) {
     draw();
     keep();
   }
-  const set = (p) => (Object.assign(cfg, p), draw(), ask("set", p));
+  /** the menu's songs change with the goal song */
+  const menuSongs = () => typeof RLC !== "undefined" && RLC.menuMusic && RLC.menuMusic.again && RLC.menuMusic.again();
+  const set = (p) => (Object.assign(cfg, p), draw(), ask("set", p).then((r) => ("inMenu" in p && menuSongs(), r)));
+  const openFolder = () => ask("openFolder").then((r) => (r && r.ok ? undefined : say(r)));
   async function choose() {
     const list = cfg.songs.slice(0, 40);
     let v = "file";
-    if (list.length) v = await ctx.ui.choice({ title: L("Tor-Musik wählen", "Choose the goal music"), options: [{ label: L("Datei vom PC wählen", "Choose a file from the PC"), value: "file" }, ...list.map((x, i) => ({ label: x.title, value: i + 1 }))] });
+    if (list.length) v = await ctx.ui.choice({ title: L("Tor-Musik wählen", "Choose the goal music"), options: [{ label: L("Datei vom PC wählen", "Choose a file from the PC"), value: "file" }, ...list.map((x, i) => ({ label: x.title, ...(x.own || !list.some((y) => y.own) ? {} : { hint: L("Aus dem Musikordner", "From the music folder") }), value: i + 1 }))] });
     if (!v) return;
     const r = await ask("choose", v === "file" ? {} : { id: list[v - 1].id });
     if (!r || !r.ok) return say(r);
@@ -159,6 +167,7 @@ module.exports = function activate(ctx) {
     forget();
     secs = 0;
     await load();
+    menuSongs();
     if (!(await read())) return void clear();
     put({ start: R.best(music.channels, cfg.song.length) });
   }
@@ -167,6 +176,7 @@ module.exports = function activate(ctx) {
     forget();
     await ask("clear");
     await load();
+    menuSongs();
   }
   /** how long the song is stays known when it was put away */
   let secs = 0;
@@ -194,6 +204,8 @@ module.exports = function activate(ctx) {
               body: [
                 kit.field({ label: T.on, text: T.onText, control: kit.toggle({ value: cfg.on, key: "goal-music/on", label: T.on, onChange: (on) => set({ on }) }) }),
                 kit.field({ label: T.song, text: name(), control: [usable() ? B(playing ? T.stop : T.listen, "listen", listen) : null, B(T.choose, "choose", choose), s ? B(T.clear, "clear", clear) : null] }),
+                s && s.among ? kit.field({ label: T.inMenu, text: T.inMenuText, control: kit.toggle({ value: !!cfg.inMenu, key: "goal-music/in-menu", label: T.inMenu, onChange: (inMenu) => set({ inMenu }) }) }) : null,
+                cfg.folder ? kit.field({ label: T.folder, text: T.folderText, control: B(T.open, "folder", openFolder) }) : null,
                 kit.field({ label: T.who, control: kit.select({ value: cfg.who, key: "goal-music/who", options: GOALS, onChange: (who) => set({ who }) }) }),
                 ...(usable()
                   ? [
@@ -236,6 +248,8 @@ module.exports = function activate(ctx) {
         return ui.form("goal-music", [
           { id: "on", type: "switch", label: T.on, value: cfg.on, about: T.onText, set: (on) => set({ on }) },
           { id: "song", type: "go", label: T.song, sub: name(), about: cfg.kinds.join(", "), run: choose },
+          s && s.among ? { id: "inMenu", type: "switch", label: T.inMenu, value: !!cfg.inMenu, about: T.inMenuText, set: (inMenu) => set({ inMenu }) } : null,
+          cfg.folder ? { id: "folder", type: "go", label: T.folder, sub: t(T.open), about: T.folderText, run: openFolder } : null,
           more ? { id: "listen", type: "go", label: playing ? T.stop : T.listen, sub: s.title, run: listen } : null,
           { id: "who", type: "pick", label: T.who, value: cfg.who, options: GOALS, set: (who) => set({ who }) },
           more ? { id: "start", type: "num", label: T.start, value: s.start, min: 0, max: latest(), step: 1, jump: 10, fmt: R.clock, about: T.startText, set: (start) => put({ start }) } : null,

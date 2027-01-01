@@ -160,7 +160,7 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: ["mr-row", p.you ? "you" : ""] },
-            h("span", { class: "nm" }, h("b", null, p.name || "?"), p === mvp ? h("span", { class: "mr-tag mvp" }, "MVP") : null, p.you ? h("span", { class: "mr-tag you" }, t("DU", "YOU")) : null, p.bot ? h("span", { class: "mr-tag" }, "BOT") : null),
+            h("span", { class: "nm" }, (typeof RLC !== "undefined" && RLC.profiles && RLC.profiles.site && RLC.profiles.site.name(p.name)) || h("b", null, p.name || "?"), p === mvp ? h("span", { class: "mr-tag mvp" }, "MVP") : null, p.you ? h("span", { class: "mr-tag you" }, t("DU", "YOU")) : null, p.bot ? h("span", { class: "mr-tag" }, "BOT") : null),
             h("span", null, String(p.score)),
             h("span", null, String(p.goals)),
             h("span", null, String(p.assists)),

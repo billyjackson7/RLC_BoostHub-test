@@ -314,8 +314,8 @@ class Overlays {
 
   /**
    * Ask the player to pick one answer. Resolves with the option's value, or null when closed with "back".
-   * @param {{ kicker?: any, title: any, text?: any, options: { label: any, hint?: any, tag?: any, value: any, kind?: string, first?: boolean }[], dismiss?: boolean }} def
-   *   first: selected when the dialog opens (else the first option is)
+   * @param {{ kicker?: any, title: any, text?: any, above?: Node, options: { label: any, hint?: any, tag?: any, value: any, kind?: string, first?: boolean }[], dismiss?: boolean }} def
+   *   first: selected when the dialog opens (else the first option is); above: something of one's own over the options
    */
   choice(def) {
     const t = (/** @type {any} */ x) => (x == null ? "" : typeof x === "string" ? x : this.t(x));
@@ -328,6 +328,7 @@ class Overlays {
         onClose: (v) => resolve(v),
         render: (body) => {
           body.className = "rlc-ov-opts";
+          if (def.above) body.append(def.above);
           for (const opt of def.options || []) {
             body.append(
               h(

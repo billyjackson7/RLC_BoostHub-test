@@ -513,7 +513,7 @@ test("a tournament match somebody gave up counts, also when the game recorded no
 test("slipz' list: the made-up players are a list with their MMR, low ranks play low, the friend in the team hears of a lost tournament too", async () => {
   // alone: ghosts as in every other match, the user's MMR beside them
   const t = startedBracket({ playMatch: () => Promise.resolve({ ok: true }) });
-  for (const team of Object.values(t.d.activeBracket.teams)) for (const p of team.players) if (!p.isUser) p.mmr = 220; // Bronze
+  for (const team of Object.values(t.d.activeBracket.teams)) for (const p of team.players) if (!p.isUser) p.mmr = p.real = 220; // Bronze
   assert.equal(t.rt.playRoundMatch(t.state, { how: "rl" }).ok, true);
   const x = t.state.fixtures.find((f) => f.rlcTourney).rlcTourney;
   assert.ok(Array.isArray(x.ghosts) && x.ghosts.length && x.ghosts.every((g) => x.meta[g.id].mmr === 220 && g.rating >= 40), "a body the game knows");
@@ -664,4 +664,218 @@ test("In-Game Broadcast OS UI, Electron window bundle & Ranked tab bridge render
   }
 
   kernel.stop();
+});
+
+test("start at once: one a day, a second chance after the first round, no window to miss, the party's size", async () => {
+  const state = makeCareer();
+  const t = bootTournaments(state, {});
+  const api = t.kernel.services.get("ranked-tournaments");
+  assert.equal(api.viewOf(state).instant.left, 1);
+  const d = state.rlcCore.plugins["ranked-tournaments"].data;
+  assert.equal(api.startNow(state, { modeId: "nope" }).ok, false);
+  const r = api.startNow(state, { modeId: "2v2" });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(d.activeBracket.instant, true);
+  assert.equal(api.startNow(state, { modeId: "2v2" }).error, "active");
+  // hours later it still waits
+  assert.ok(api.viewOf(state, Date.now() + 5 * 3600e3).bracket);
+  // out in the first round: a second chance; out again: tomorrow
+  const lose = () => {
+    const b = d.activeBracket;
+    const m = M.findUserMatch(b);
+    return api.resolveMatchGame(state, (m.match || m).id, { userGoals: 0, oppGoals: 3 });
+  };
+  lose();
+  assert.deepEqual([api.viewOf(state).instant.left, api.viewOf(state).instant.second], [1, true]);
+  assert.equal(api.startNow(state, { modeId: "3v3" }).ok, true);
+  lose();
+  assert.equal(api.viewOf(state).instant.left, 0);
+  assert.equal(api.startNow(state, { modeId: "3v3" }).error, "tomorrow");
+  state.currentDate = "2027-02-02";
+  assert.equal(api.startNow(state, { modeId: "3v3" }).ok, true, "a new day");
+  // leaving on purpose gives no second chance
+  api.forfeitActiveBracket(state, "leave");
+  assert.equal(api.startNow(state, { modeId: "3v3" }).error, "tomorrow");
+  t.kernel.stop();
+});
+
+test("names and who plays: nobody's squad, every name once, club mates under their tag, SSL full of pros, skill apart from the tournament's MMR", () => {
+  const N = require("../core/plugins/ranked-tournaments/names");
+  assert.ok(new Set(N.STACK).size === N.STACK.length && N.STACK.length >= 100);
+  assert.ok(N.STACK.every((x) => x.length <= 24), N.STACK.filter((x) => x.length > 24).join());
+  assert.equal(N.typed("  <b>a  b\u0007 "), "ba b");
+  assert.equal(N.typed("x"), "");
+  const pool = [];
+  for (let i = 0; i < 90; i++) pool.push({ key: "p" + i, kind: "p", id: i, name: "Pro" + i, isPro: true, club: i % 30, tag: "C" + (i % 30), tournMmr: 1850 + i * 6, real: 1900 + i * 6 });
+  for (let i = 0; i < 300; i++) pool.push({ key: "r" + i, kind: "r", id: 1000 + i, name: "R" + i, tournMmr: 1000 + i * 4, real: 1100 + i * 4 });
+  const make = (mmr, seed, size = "3v3") => M.generateBracket({ slotId: "s", mode: M.MODES[size], userTeam: { name: "", players: [{ key: "u", id: 5000, name: "Me", mmr, isUser: true, isHuman: true }] }, poolPlayers: pool, targetMmr: mmr, seed });
+  const teams = (b) => Object.values(b.teams);
+  const pros = (b) => teams(b).flatMap((t) => t.players).filter((p) => p.isPro).length;
+  let tagged = 0;
+  for (let i = 0; i < 12; i++) {
+    const ssl = make(1950, i);
+    assert.ok(pros(ssl) >= 12 && pros(ssl) <= 24, String(pros(ssl)));
+    assert.equal(new Set(teams(ssl).map((t) => t.name.toLowerCase())).size, 32);
+    assert.ok(teams(ssl).every((t) => !/'s (Squad|Stack|Duo|Trio)/.test(t.name)));
+    tagged += teams(ssl).filter((t) => /^C\d+ /.test(t.name)).length;
+    assert.equal(pros(make(1100, i, "2v2")), 0);
+  }
+  assert.ok(tagged > 10, "club mates queue together");
+  let s = 1;
+  const rand = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const k = Array.from({ length: 4000 }, () => M.skew(rand));
+  assert.ok(Math.abs(k.filter((x) => Math.abs(x) <= 60).length / 4000 - 0.65) < 0.04 && k.some((x) => x > 300) && k.some((x) => x < -200));
+});
+
+test("slipz' list: with the instant start a friend of the party can play against me, in a team of their own in the same bracket", () => {
+  const state = makeCareer();
+  state.rlcCore.plugins.ranked = { v: 1, data: { me: { modes: { 2: { mmr: 1700 }, 3: { mmr: 1700 } }, party: { since: state.currentDate, mates: [{ pid: 51, coop: true, mmr: 1720 }] } } } };
+  const { kernel } = bootTournaments(state, { friends: [{ id: "peer_rival", pid: 51, name: "RivalFriend", inParty: true }] });
+  const api = kernel.services.get("ranked-tournaments");
+  assert.deepEqual(api.viewOf(state).instant.against, []);
+  kernel.events.emit("coop:message", { id: "peer_rival", type: "rtour:rival", body: { on: true, name: "RivalFriend", mmr: 1720 } });
+  assert.deepEqual(api.viewOf(state).instant.against, ["RivalFriend"]);
+  assert.equal(api.startNow(state, { modeId: "2v2" }).ok, true);
+  const b = state.rlcCore.plugins["ranked-tournaments"].data.activeBracket;
+  const teams = Object.values(b.teams);
+  const theirs = teams.filter((t) => t.players.some((p) => p.id === 51));
+  assert.equal(theirs.length, 1, "in one team only");
+  assert.notEqual(theirs[0].id, b.userTeamId, "not in mine");
+  assert.equal(teams.length, 32);
+  kernel.stop();
+});
+
+test("slipz' list: around the EWC its clubs play the ranked tournaments of Riyadh's region, and are missing at home", () => {
+  const EWC = require("../core/plugins/ewc/ewc");
+  const teams = Array.from({ length: 20 }, (_, i) => ({ id: 100 + i, name: "T" + i, region: i % 2 ? "eu" : "na", playerIds: [0, 1, 2].map((k) => 1000 + i * 10 + k) }));
+  const players = teams.flatMap((t) => t.playerIds.map((id) => ({ id, name: "P" + id, teamId: t.id, rating: 80 })));
+  const s = { season: 1, teams, players, ranking: {}, regions: [{ id: "eu" }, { id: "na" }], events: [{ id: 1, kind: "major", startDate: "2027-05-01", endDate: "2027-05-05" }, { id: 2, kind: "lcq", startDate: "2027-08-20", endDate: "2027-08-22" }] };
+  const before = JSON.stringify(s);
+  const t = EWC.travel(s, null);
+  assert.equal(t.region, "mena");
+  assert.ok(t.from > "2027-05-05" && t.to < "2027-08-20" && t.teams.length >= 15, JSON.stringify(t));
+  assert.equal(JSON.stringify(s), before, "nothing is written down");
+  assert.equal(EWC.travel({ ...s, events: [] }, null), null);
+});
+
+test("slipz' list: what a tournament paid stands in its bracket and in the history", async () => {
+  const { state, kernel, rt, d } = startedBracket();
+  kernel.events.on("ranked-tournament:over", (ev) => void (ev.paid = { base: 1000, bonus: 4500, total: 5500, best: [4500] }));
+  const m = M.findUserMatch(d.activeBracket);
+  for (let i = 0; i < 3 && !d.activeBracket.paid; i++) rt.resolveMatchGame(state, m.id, { userGoals: 0, oppGoals: 3, how: "rl" });
+  assert.deepEqual(d.activeBracket.paid, { base: 1000, bonus: 4500, total: 5500, best: [4500] });
+  assert.equal(d.history[0].bp, 5500);
+  kernel.stop();
+});
+
+/** a career of RLCS History on a day: the season of its tournaments is the one of the Ranked page (Ripss) */
+function pastCareer(start, now, data) {
+  const s = makeCareer({ startDate: start, currentDate: now, historical: { version: 2 } });
+  if (data) Object.assign(s.rlcCore.plugins, data);
+  return s;
+}
+/** wins a whole tournament of the running career */
+function winOne(rt, state, hour = 0) {
+  const d = state.rlcCore.plugins["ranked-tournaments"].data;
+  rt.registerForTournament(state, { nowMs: Date.UTC(2027, 3, 15, 10 + hour, 5, 0) });
+  assert.equal(rt.startTournamentBracket(state, { nowMs: d.registration.startsAtMs }).ok, true);
+  let last = null;
+  for (let g = 0; d.activeBracket && d.activeBracket.status === "active" && g < 10; g++) last = rt.resolveMatchGame(state, M.findUserMatch(d.activeBracket).id, { userGoals: 5, oppGoals: 1, how: "sim" });
+  rt.dismissBracket(state);
+  return last;
+}
+
+test("RLCS History: the tournaments say the same season as the Ranked page, whenever the career begins", async () => {
+  for (const [start, now, no] of [["2020-10-01", "2020-10-01", 1], ["2020-10-01", "2021-05-01", 3], ["2021-10-08", "2021-10-08", 4], ["2024-10-01", "2025-01-20", 17], ["2018-02-17", "2018-03-01", 7]]) {
+    const state = pastCareer(start, now);
+    const { kernel } = bootTournaments(state);
+    const rt = kernel.services.get("ranked-tournaments");
+    await kernel.invoke("ranked", "start", { tier: 15 });
+    const page = (await kernel.invoke("ranked", "view")).ranked.no;
+    const v = rt.viewOf(state);
+    assert.equal(page, no, `${start}: the Ranked page`);
+    assert.equal(v.seasonNo, no, `${start}: the tournaments`);
+    assert.match(v.titleProgress.text, no === 7 ? /^SEASON 7 / : new RegExp(`^S${no} `), start);
+    kernel.stop();
+  }
+  // a career of today stays as it was
+  const today = makeCareer();
+  const { kernel } = bootTournaments(today);
+  const v = kernel.services.get("ranked-tournaments").viewOf(today);
+  assert.equal(v.seasonNo, v.seasonNum);
+  assert.match(v.titleProgress.text, new RegExp(`^S${v.seasonNum} `));
+  kernel.stop();
+});
+
+test("RLCS History: a won tournament is called S1, the save counts on with its own number, a friend gets the season of their own career", async () => {
+  const state = pastCareer("2020-10-01", "2020-10-01");
+  const { kernel, coopSent } = bootTournaments(state);
+  const rt = kernel.services.get("ranked-tournaments");
+  await kernel.invoke("ranked", "start", { tier: 15 });
+  rt.viewOf(state);
+  const won = winOne(rt, state);
+  assert.match(won.awardedTitles[0].text, /^S1 [A-Z ]+ TOURNAMENT WINNER$/);
+  const d = state.rlcCore.plugins["ranked-tournaments"].data;
+  assert.deepEqual([Object.keys(d.seasonWins), d.history[0].season], [["15"], 15], "inside: no mix with the Season 1 of 2015");
+  const v = rt.viewOf(state);
+  assert.equal(v.history[0].no, 1);
+  assert.match(v.history[0].awardedTitles[0].text, /^S1 /);
+  assert.ok(!/S15|Season 15|Saison 15/.test(JSON.stringify([v.earnedTitles, v.titleProgress, v.history, v.aiWinners])), "15 is shown nowhere");
+  const lp = kernel.services.get("lifestyle-plus");
+  assert.ok(lp.trophyRoomView(state).trophies.some((t) => /^S1 .* TOURNAMENT WINNER/.test(t.title)), "the trophy room too");
+  void coopSent;
+  kernel.stop();
+  // a friend's hub: what the host won in their 2020 counts for the season the friend is in, here a career of today
+  const mine = makeCareer();
+  const guest = bootTournaments(mine, { friendParty: () => ({ id: "pair-1", host: "Bro" }) });
+  const grt = guest.kernel.services.get("ranked-tournaments"), say = (type, body) => guest.kernel.events.emit("coop:message", { id: "pair-1", type, body });
+  const now = grt.viewOf(mine).seasonNum;
+  for (const [slotId, past] of [["a", true], ["b", false]]) {
+    say("rtour:sync", { hostNowMs: Date.now(), hostName: "Bro", slotRegs: [], activeBracket: { slotId, status: "active", round: 0, rounds: [[]], userTeamId: "t", teams: { t: { id: "t", name: "t", mmr: 1000, players: [] } } } });
+    say("rtour:reward", { slotId, seasonNum: 15, ...(past ? { past } : {}), family: "gc", tierIdx: 18, won: true, mmrDelta: 20, finish: "CHAMPION", modeId: "2v2" });
+  }
+  const gd = mine.rlcCore.plugins["ranked-tournaments"].data;
+  assert.deepEqual(gd.earnedTitles.map((t) => t.season), [15, now], "the host of a career of today (or an older version) says the season, as before");
+  guest.kernel.stop();
+});
+
+test("RLCS History: an S15 title won before this is shown as S1, is Rocket League's own title and is not given twice", async () => {
+  const old = (family, name, look) => ({ code: `rtour:15:${family}:1`, text: `S15 ${name} TOURNAMENT WINNER`, look, rank: 40, src: { en: `Won a Season 15 ${name} Ranked Tournament`, de: `Saison 15 ${name} Ranked-Turnier gewonnen` } });
+  const gc = old("gc", "GRAND CHAMPION", "white");
+  const state = pastCareer("2020-10-01", "2020-11-01", {
+    titles: { v: 1, data: { earned: { 1: [{ ...gc, at: "2020-10-10" }] }, seasons: {} } },
+    "ranked-tournaments": { v: 1, data: { seasonNum: 15, seasonWins: { 15: { gc: 1 } }, earnedTitles: [{ ...gc, season: 15, date: "2020-10-10" }], seeded: true, tournMmr: 1500 } },
+    "lifestyle-plus": { v: 1, data: { trophies: [{ id: "rtour:x1", title: "S15 GRAND CHAMPION TOURNAMENT WINNER (2v2)", date: "2020-10-10", kind: "tourney" }] } },
+  });
+  const { kernel } = bootTournaments(state);
+  const rt = kernel.services.get("ranked-tournaments"), ts = kernel.services.get("titles");
+  await kernel.invoke("ranked", "start", { tier: 18 });
+  assert.equal(rt.viewOf(state).earnedTitles[0].text, "S1 GRAND CHAMPION TOURNAMENT WINNER");
+  assert.equal(kernel.services.get("lifestyle-plus").trophyRoomView(state).trophies.find((t) => t.id === "rtour:x1").title, "S1 GRAND CHAMPION TOURNAMENT WINNER (2v2)");
+  const shown = async () => (await kernel.invoke("titles", "view")).players.find((p) => p.id === 1);
+  const mine = (await shown()).choices.filter((e) => e.key.startsWith("earn:rtour:"));
+  assert.deepEqual(mine.map((e) => [e.key, e.id, e.display]), [["earn:rtour:15:gc:1", "AutoTour_01_GrandChampion_1", "S1 GRAND CHAMPION TOURNAMENT WINNER"]], "the key a pick is kept under stays");
+  assert.match(mine[0].src.en, /Season 1 /);
+  // worn in a match: the same season, by Rocket League's own id
+  assert.equal((await kernel.invoke("titles", "pick", { playerId: 1, key: mine[0].key })).ok, true);
+  assert.equal((await shown()).picked.id, "AutoTour_01_GrandChampion_1");
+  const { tourTitleId } = require("../core/plugins/titles/rewards"), ids = new Set(require("../core/plugins/titles/rl-titles.json").titles.map((x) => x[0]));
+  assert.deepEqual([tourTitleId(gc.code, ids, 1), tourTitleId(gc.code, ids, 0), tourTitleId("rtour:24:gc:3", ids)], ["AutoTour_01_GrandChampion_1", "", "AutoTour_24_GrandChampion_2"], "0: before the free game there was none");
+  assert.equal(ts.award(state, 1, gc), false, "not a second time");
+  assert.equal(state.rlcCore.plugins.titles.data.earned[1][0].text, gc.text, "the save is not rewritten");
+  kernel.stop();
+});
+
+test("a ranked tournament says which of its games were really played, and how they went", () => {
+  for (const how of ["rl", "sim"]) {
+    const { state, kernel, rt, d } = startedBracket();
+    /** @type {any} */ let over = null;
+    kernel.events.on("ranked-tournament:over", (ev) => void (over = ev));
+    const m = M.findUserMatch(d.activeBracket);
+    for (let i = 0; i < 3 && !over; i++) rt.resolveMatchGame(state, m.id, { userGoals: 0, oppGoals: 3, how });
+    assert.ok(over.real.every((/** @type {any} */ x) => x === false));
+    assert.equal(over.real.length > 0, how === "rl");
+    assert.equal(over.mode, d.activeBracket.teamSize);
+    kernel.stop();
+  }
 });

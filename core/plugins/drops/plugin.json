@@ -2,7 +2,7 @@
   "id": "drops",
   "name": "Drops",
   "title": { "de": "Drops", "en": "Drops" },
-  "version": "0.2.1",
+  "version": "0.2.5",
   "description": {
     "de": "Drops für das, was du in Rocket League spielst. Vor dem Öffnen siehst du, was drin sein kann und wie wahrscheinlich es ist. Nur mit eigenem Inventar.",
     "en": "Drops for what you play in Rocket League. Before you open one, you see what can be in it and how likely it is. Only with an inventory of your own."
@@ -11,7 +11,7 @@
     { "de": "Öffnen wie bei den alten Kisten: Die Items laufen vorbei, werden langsamer und halten auf deinem", "en": "Opening like the old crates: the items run past, slow down and stop on yours" },
     { "de": "Drops für Wochenziele, gewonnene Serien, Turnierplätze und Ranked-Saisons", "en": "Drops for weekly goals, won series, tournament places and ranked seasons" },
     { "de": "Sechs Stufen von Ungewöhnlich bis Schwarzmarkt, mit allen Chancen in Prozent", "en": "Six grades from Uncommon to Black Market, with every chance in per cent" },
-    { "de": "Was du schon hast, wird zu Karrieregeld", "en": "What you already own turns into career money" }
+    { "de": "Was du schon hast, wird zu BoostPoints", "en": "What you already own turns into BoostPoints" }
   ],
   "author": "BoostHub",
   "license": "BoostHub License",

@@ -5,7 +5,7 @@
     "de": "Auto-Presets",
     "en": "Car presets"
   },
-  "version": "0.5.13",
+  "version": "0.5.27",
   "description": {
     "de": "Bis zu 8 Looks für dein eigenes Auto, mit dem Auto in 3D vor Augen. Eines ist aktiv und fährt in deinen Karriere-Spielen mit, auch in Anstoss, im Freeplay und in Drills.",
     "en": "Up to 8 looks for your own car, with the car in 3D in front of you. One is active and drives in your career matches, in Kick Off, free play and drills too."
@@ -55,8 +55,10 @@
   "main": "main.js",
   "renderer": [
     "look.js",
+    "stand-in.js",
     "stage.js",
     "decal-fx.js",
+    "every-car-draw.js",
     "decal-kit.js",
     "studio.js",
     "show-car.js",
@@ -73,7 +75,8 @@
     "bm-plugin",
     "board-picture",
     "car-decals",
-    "car-items"
+    "car-items",
+    "car-looks"
   ],
   "careers": [
     "player",
@@ -260,6 +263,36 @@
         "de": "Wie in Rocket League: Spielst du mit deinen Vereinskollegen (Liga, Turniere, Majors, Nationalteam, Kick Off), stehen auf der Tab-Anzeige die Namen beider Teams. Sonst (Ranked, Showmatch) nur Blau und Orange. Braucht das BakkesMod-Plugin; gilt ab dem nächsten Spiel.",
         "en": "As in Rocket League: when you play with your club mates (league, tournaments, Majors, national team, Kick Off), the Tab scoreboard shows both teams' names. Otherwise (ranked, showmatch) just Blue and Orange. Needs the BakkesMod plugin; applies from the next match."
       }
+    },
+    {
+      "key": "teamColours",
+      "type": "select",
+      "default": "game",
+      "section": "car-presets.rl",
+      "label": {
+        "de": "Teamfarben im Spiel",
+        "en": "Team colours in the match"
+      },
+      "description": {
+        "de": "«Farben der Vereine»: In einem Spiel zwischen zwei Vereinen fährt jedes Auto in den Farben seines Vereins, auch deines. Sehen sich zwei Vereine ähnlich, nimmt der Auswärtsverein seine zweite Farbe; hilft das nicht, fährt ein Team in Blau oder Orange. Tore, Boost und Namen über den Autos bleiben blau und orange. Ranked, 6Mans und Showmatches bleiben, wie sie sind. In einem Spiel mit Freunden gilt die Einstellung des Hosts. Braucht das BakkesMod-Plugin; gilt ab dem nächsten Spiel.",
+        "en": "\"The clubs' colours\": in a match between two clubs every car drives in its club's colours, yours too. When two clubs look alike, the away club takes its second colour; if that does not help, a team drives in blue or orange. Goals, boost and names over the cars stay blue and orange. Ranked, 6Mans and showmatches stay as they are. In a match with friends the host's setting counts. Needs the BakkesMod plugin; applies from the next match."
+      },
+      "options": [
+        {
+          "value": "game",
+          "label": {
+            "de": "Blau und Orange, wie in Rocket League",
+            "en": "Blue and orange, as in Rocket League"
+          }
+        },
+        {
+          "value": "clubs",
+          "label": {
+            "de": "Farben der Vereine",
+            "en": "The clubs' colours"
+          }
+        }
+      ]
     },
     {
       "key": "decalMotion",

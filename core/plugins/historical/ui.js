@@ -93,7 +93,7 @@ module.exports = function activate(ctx) {
 
   /**
    * The way in is the start page of a new career (plugin "career-setup", start-flow.js): who you are and the year are
-   * picked there. at: { mode: "manager" | "player", road, era }
+   * picked there. at: { mode: "manager" | "player", road, creator (without a club too, and no pro), era }
    */
   function openNew(at) {
     const inside = typeof RLC !== "undefined" && RLC.ingame && RLC.ingame.historyNew;
@@ -134,6 +134,7 @@ module.exports = function activate(ctx) {
       ctx.log.warn("the career was not made:", e);
       r = null;
     }
+    if (r && !r.ok && r.message) return void ctx.ui.toast(t(r.message), "error") || null;
     if (!r || !r.ok) {
       ctx.ui.toast(t(L("Die Karriere konnte nicht erstellt werden.", "The career could not be created.")), "error");
       return null;
@@ -159,10 +160,25 @@ module.exports = function activate(ctx) {
   const defaults = (info, at) => {
     const road = !!(at && at.road);
     return {
-      era: (at && at.era) || "1", mode: (at && at.mode) || "player", region: "eu", club: "", playerName: "", playerNation: "", playerAge: road ? 15 : 17, playerRating: info.rating.default,
+      era: (at && at.era) || "1", world: (at && at.world && at.world.id) || "", worldName: (at && at.world && at.world.name) || "", mode: (at && at.mode) || "player", region: "eu", club: "", playerName: "", playerNation: "", playerAge: road ? 15 : 17, playerRating: info.rating.default,
       rosters: "real", seriesLength: "historical", difficulty: "professional", botSystem: "switching", eraBots: false, matchLength: 5,
-      road: road ? { rtpPacing: "realistic", rtpSubRegion: "", rtpMmr1: 1170, rtpMmr2: 1450, rtpMmr3: 1435 } : null,
+      road: road ? { rtpPacing: "realistic", rtpSubRegion: "", rtpMmr1: 1170, rtpMmr2: 1450, rtpMmr3: 1435, rtpHype: 0, creatorOnly: !!at.creator } : null,
     };
+  };
+  /** who one was in another career (plugin career-setup), to pick: options of a field, [] when there is nobody */
+  const people = (info, f) => {
+    const list = (info.profiles || []).filter((p) => p.kind === f.mode);
+    return list.length ? [{ value: "", label: L("Neu: alles selbst eingeben", "New: enter everything yourself") }, ...list.map((p) => ({ value: p.id, label: [p.name, p.nation, p.presets ? t(p.presets === 1 ? L("1 Auto-Preset", "1 car preset") : L("{n} Auto-Presets", "{n} car presets"), { n: p.presets }) : ""].filter(Boolean).join(" · ") }))] : [];
+  };
+  /** fills the form with one of them; the garage comes along when the career is made */
+  const useProfile = (info, f, id) => {
+    const p = (info.profiles || []).find((x) => x.id === id);
+    f.carry = p ? p.id : "";
+    if (!p) return;
+    f.playerName = p.name;
+    if (p.nation) f.playerNation = p.nation;
+    if (p.age) f.playerAge = Math.max(f.road ? 13 : 15, Math.min(f.road ? 25 : 30, p.age));
+    if (p.rating && !f.road) f.playerRating = Math.max(info.rating.min, Math.min(info.rating.max, p.rating));
   };
   /** the start ranks of the Road to Pro: [key, label, mode, from, to], as in today's careers (career-setup) */
   const RANKS = [["rtpMmr1", L("Start in 1v1", "Start in 1v1"), 1, 810, 1650], ["rtpMmr2", L("Start in 2v2", "Start in 2v2"), 2, 835, 2350], ["rtpMmr3", L("Start in 3v3", "Start in 3v3"), 3, 835, 2350]];
@@ -179,6 +195,17 @@ module.exports = function activate(ctx) {
     [L("Gesehen werden", "Get seen"), L("Die Vereine von damals schauen zu und laden dich zum Probetraining ein.", "The clubs of the time are watching and invite you to a trial.")],
     [L("Unterschreiben", "Sign"), L("Mit dem ersten Vertrag spielst du die RLCS der Zeit.", "With your first contract you play the RLCS of the time.")],
   ];
+  const CREATOR = [
+    [L("Hochladen und live gehen", "Upload and go live"), L("YouTube, Twitch und BoosTok machen dich bekannt.", "YouTube, Twitch and BoosTok make you known.")],
+    [L("Content-Vertrag", "Content contract"), L("Ab 2000 Followern wollen dich Clubs als Creator.", "From 2000 followers on clubs want you as a creator.")],
+    [L("Star der Szene", "Star of the scene"), L("Co-Streams der RLCS, Einladungen zu Majors, Creator des Jahres.", "Co-streams of the RLCS, invitations to Majors, creator of the year.")],
+  ];
+  /** the same for a career without a club as nothing but a creator */
+  const creator = (f) => !!(f && f.road && f.road.creatorOnly);
+  const way = (f) => (creator(f) ? CREATOR : ROAD);
+  const wayName = (f) => (creator(f) ? L("Creator", "Creator") : L("Road to Pro", "Road to Pro"));
+  /** the clubs of the picked region, as they were or as they are in the picked world; what is wrong with a world is said */
+  const clubsOf = (f) => ctx.invoke("clubs", { era: f.era, region: f.region, world: f.world || null }).catch((e) => (ctx.ui.toast(String((e && e.message) || e), "error"), []));
   /** what a choice of rosters means, in one line */
   const ROSTERS = {
     real: L("Jede Saison spielen alle dort, wo sie wirklich waren.", "Every season everybody plays where he really was."),
@@ -192,6 +219,7 @@ module.exports = function activate(ctx) {
     let info;
     try {
       info = await ctx.invoke("seasons");
+      info.profiles = await ctx.invoke("profiles").catch(() => []);
     } catch (e) {
       ctx.log.warn("the seasons could not be read:", e);
       return void ctx.ui.toast(t(L("Die Saisons konnten nicht gelesen werden.", "The seasons could not be read.")), "error");
@@ -210,7 +238,7 @@ module.exports = function activate(ctx) {
     const pick = (key, list) => choose(key, list, f[key], (v) => (f[key] = v));
     async function load() {
       const want = f.region;
-      const list = await ctx.invoke("clubs", { era: f.era, region: f.region }).catch(() => []);
+      const list = await clubsOf(f);
       if (want !== f.region) return;
       clubs = list;
       if (!clubs.some((c) => c.key === f.club)) f.club = clubs[0] ? clubs[0].key : "";
@@ -221,8 +249,8 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "rlch-road" },
-        h("ol", null, ROAD.map(([title, text]) => h("li", null, h("b", null, t(title)), h("span", null, t(text))))),
-        h("h4", null, t(L("{n} Vereine schauen dir zu", "{n} clubs are watching you"), { n: clubs.length })),
+        h("ol", null, way(f).map(([title, text]) => h("li", null, h("b", null, t(title)), h("span", null, t(text))))),
+        h("h4", null, t(creator(f) ? L("{n} Vereine", "{n} clubs") : L("{n} Vereine schauen dir zu", "{n} clubs are watching you"), { n: clubs.length })),
         h("div", { class: "rlch-watch" }, clubs.slice(0, 24).map((x) => h("span", { title: x.name }, x.logo ? crestImg(x.logo) : null, h("small", null, x.name))))
       );
     const clubSide = () =>
@@ -233,7 +261,7 @@ module.exports = function activate(ctx) {
       const subs = f.road ? subRegions(f) : [];
       const at2 = [".rlch-clubs", ".rlch-form", ".rlch-road"].map((q) => [q, (body.querySelector(q) || {}).scrollTop || 0]);
       body.replaceChildren(
-        h("p", { class: "rlch-about" }, t(ABOUT[f.era]), " ", h("span", null, `${day(s.start)} – ${day(s.end)}`)),
+        h("p", { class: "rlch-about" }, f.world ? h("b", null, f.worldName) : t(ABOUT[f.era]), " ", h("span", null, `${day(s.start)} – ${day(s.end)}`)),
         kit.pills({ items: s.regions.map((r) => ({ id: r, title: t(REGION[r]) })), value: f.region, key: "hist/r", onSelect: (r) => ((f.region = r), load()) }),
         h(
           "div",
@@ -244,16 +272,19 @@ module.exports = function activate(ctx) {
             { class: "rlch-form" },
             c && !f.road ? h("div", { class: "rlch-pick" }, c.logo ? crestImg(c.logo) : null, h("div", null, h("b", null, c.name), c.players.map((p) => h("small", null, `${p.name} · ${p.rating}`)))) : null,
             part(L("Du", "You")),
+            people(info, f).length ? field(L("Profil", "Profile"), choose("profile", people(info, f), f.carry || "", (v) => (useProfile(info, f, v), draw()))) : null,
             field(L("Dein Name", "Your name"), kit.input({ value: f.playerName, maxLength: 24, key: "hist/name", placeholder: t(player ? L("Du", "You") : L("Manager", "Manager")), onInput: (v) => (f.playerName = v) })),
             field(L("Land", "Country"), kit.select({ value: f.playerNation, key: "hist/nation", options: [{ value: "", label: t(L("Keine Angabe", "Not set")) }, ...nations().map((n) => ({ value: n, label: (get("nationText") && get("nationText")(n)) || n }))], onChange: (v) => (f.playerNation = v) })),
             player ? field(L("Alter", "Age"), kit.slider({ value: f.playerAge, min: f.road ? 13 : 15, max: f.road ? 25 : 30, step: 1, key: "hist/age", onChange: (v) => (f.playerAge = v) })) : null,
             player && !f.road ? field(L("Startstärke", "Starting rating"), kit.slider({ value: f.playerRating, min: info.rating.min, max: info.rating.max, step: 1, key: "hist/rating", onChange: (v) => (f.playerRating = v) })) : null,
             subs.length ? field(L("Herkunft", "Where from"), choose("sub", subs.map((x) => ({ value: x, label: x })), f.road.rtpSubRegion, (v) => (f.road.rtpSubRegion = v))) : null,
             f.road ? RANKS.map(([k, label, mode, min, max]) => field(label, kit.slider({ value: f.road[k], min, max, step: 5, key: "hist/" + k, format: (v) => setup().mmrLabel(v, mode).split(" · ")[1], onChange: (v) => (f.road[k] = v) }))) : null,
-            f.road ? field(L("Tempo", "Pace"), choose("pace", opts.pacing, f.road.rtpPacing, (v) => (f.road.rtpPacing = v))) : null,
-            part(L("Die Saisons", "The seasons")),
-            field(L("Kader", "Rosters"), pick("rosters", opts.rosters)),
-            h("p", { class: "rlch-note" }, t(ROSTERS[f.rosters])),
+            f.road && !creator(f) && setup().startLabel ? field(L("Startstärke", "Starting rating"), kit.slider({ value: f.road.rtpHype || setup().NO_START, min: setup().NO_START, max: 92, step: 1, key: "hist/start", format: (v) => setup().startLabel(setup().startOf(v)), onChange: (v) => (f.road.rtpHype = setup().startOf(v)) })) : null,
+            f.road && !creator(f) ? field(L("Tempo", "Pace"), choose("pace", opts.pacing, f.road.rtpPacing, (v) => (f.road.rtpPacing = v))) : null,
+            f.world ? null : part(L("Die Saisons", "The seasons")),
+            // (in a world of one's own the squads are what one made of them)
+            f.world ? null : field(L("Kader", "Rosters"), pick("rosters", opts.rosters)),
+            f.world ? null : h("p", { class: "rlch-note" }, t(ROSTERS[f.rosters])),
             part(L("Die Matches", "The matches")),
             field(L("Serienlänge", "Series length"), pick("seriesLength", opts.seriesLength)),
             field(L("Schwierigkeit", "Difficulty"), pick("difficulty", opts.difficulty)),
@@ -269,7 +300,7 @@ module.exports = function activate(ctx) {
     const o = ctx.ui.overlay({
       kind: "full",
       kicker: `${t(player ? L("Spielerkarriere", "Player career") : L("Managerkarriere", "Manager career"))} · ${s.label}`,
-      title: t(f.road ? L("Road to Pro: Region und dein Spieler", "Road to Pro: region and your player") : L("Wähle deinen Verein", "Choose your club")),
+      title: t(creator(f) ? L("Creator: Region und dein Spieler", "Creator: region and your player") : f.road ? L("Road to Pro: Region und dein Spieler", "Road to Pro: region and your player") : L("Wähle deinen Verein", "Choose your club")),
       render: (el) => el.append(body),
       buttons: [
         { label: L("Zurück", "Back") },
@@ -426,13 +457,16 @@ module.exports = function activate(ctx) {
       realWinner: (season, ev) => (ev && ev.stage === "done" && ctx.snapshot() && (ctx.snapshot().real || {})[`${season}/${ev.key}`]) || null,
       call: (a, p) => ctx.invoke(a, p),
       on: (name, fn) => ctx.on(name, fn),
-      text: { REGION, STAGE, ROUND, ABOUT, TYPE, MEANING, ROSTERS, ROAD, RANKS },
+      text: { REGION, STAGE, ROUND, ABOUT, TYPE, MEANING, ROSTERS, ROAD, RANKS, way, creator, wayName },
       typeOf: V.typeOf,
       /** "RLCS", "RLRS", "Qualifier" ...: an event ({ key, kind }) in short */
       typeName,
       options,
+      people,
+      useProfile,
       defaults,
       create,
+      clubsOf,
       crestImg,
       openNew,
       setup,

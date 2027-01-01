@@ -203,7 +203,7 @@ function season2022() {
           const invite = first && four.includes(r);
           const q = { key: `{r}/${s}-${k}-q`, page: `${S}/${w}/${k}/Closed Qualifier`, kind: "lcq", name: `${S} Regional ${k} ${w} Qualifier` };
           const prev = k > 1 ? { from: `{r}/${s}-${k - 1}`, take: 8 } : first ? { best: 8 } : { points: [`{r}/${SPLIT[i - 1]}*`], take: 8 };
-          const lost = k > 1 ? { from: `{r}/${s}-${k - 1}`, skip: 8, take: 8 } : first ? null : { points: [`{r}/${SPLIT[i - 1]}*`], skip: 8, take: 8 };
+          const lost = k > 1 ? { from: `{r}/${s}-${k - 1}`, skip: 8, take: 8 } : first ? { from: "{r}/fall-1-i", skip: 8, take: 8 } : { points: [`{r}/${SPLIT[i - 1]}*`], skip: 8, take: 8 };
           const closed = first && !invite ? { ...q, stages: [de(16)], field: [{ open: 32 }] } : { ...q, stages: [de(lost ? 8 : 16, lost ? { direct: 8, bo: 3 } : { bo: 3 }), swiss(8)], field: [lost, { open: 48 }].filter(Boolean) };
           return [
             invite ? { key: "{r}/fall-1-i", page: `${S}/${w}/1/Invitational Qualifier`, kind: "lcq", name: `Fall Regional 1 ${w} Invitational Qualifier`, stages: [swiss(8)], field: [{ best: 16 }] } : null,

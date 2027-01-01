@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * The menu inside Rocket League for tests: the real frame of a page (core/plugins/ingame/ui: page.js, own.js,
+ * The menu inside Rocket League for tests: the real frame of a page (core/plugins/ingame/ui: page.js, room.js, own.js,
  * plugins.js) with small stand-ins for what needs the game around it. loadWindow(dir, { ingame: true }) uses it.
  */
 const path = require("path");
@@ -67,7 +67,7 @@ function startMenu(o) {
   const pages = { ...o, at, shots };
   const ig = base(pages);
   g.RLC = { ingameApi: o.api, shell: { tabs: o.tabs, contextHints: new Map() } };
-  for (const f of ["page.js", "own.js", "plugins.js"]) {
+  for (const f of ["page.js", "room.js", "own.js", "plugins.js"]) {
     const file = path.join(o.core, "plugins", "ingame", "ui", f);
     delete require.cache[require.resolve(file)];
     require(file)(o.ctx);

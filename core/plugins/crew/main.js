@@ -82,20 +82,30 @@ module.exports = function activate(ctx) {
       if (d.added && typeof d.added === "object") d.added[x.key] = p.id;
       cache = { players: null, n: -1, map: new Map() };
     }
+    const pool = league("nationPool");
+    /** somebody of that region, always the same one for a person */
+    const nationOf = (/** @type {any} */ x, /** @type {() => number} */ rand) => {
+      const l = !x.nation && pool ? safe("nationPool", () => pool(state, x.home), []) || [] : [];
+      return l.length ? l[Math.floor(rand() * l.length) % l.length] : x.nation;
+    };
+    // the crew's list has another region for somebody now (Jalon: North America): also in a career that runs, as long as
+    // they have no club there yet
+    for (const x of crew().people) {
+      const p = d.added[x.key] == null ? null : state.players.find((y) => y && y.id === d.added[x.key]);
+      if (!p || p.rlcCrew !== x.key || !p.home || p.home === x.home || !(Number(p.teamId) < 0)) continue;
+      p.home = x.home;
+      p.nation = nationOf(x, ctx.career.rand(`crew:${x.key}`)) || p.nation;
+      ctx.log.info(`crew: ${p.name} is at home in ${x.home} now`);
+    }
     const want = C.missing(state.players, crew().people).filter((x) => d.added[x.key] == null);
     if (!want.length) return returned;
     const usedFn = league("usedNamesSet");
     const used = usedFn ? safe("usedNamesSet", () => usedFn(state), new Set()) : new Set(state.players.map((p) => p && p.name));
-    const pool = league("nationPool");
     let n = 0;
     for (const x of want) {
       const rand = ctx.career.rand(`crew:${x.key}`);
       const id = state.players.reduce((max, p) => Math.max(max, Number(p && p.id) || 0), 0) + 1;
-      let nation = x.nation;
-      if (!nation && pool) {
-        const l = safe("nationPool", () => pool(state, x.home), []) || [];
-        if (l.length) nation = l[Math.floor(rand() * l.length) % l.length];
-      }
+      const nation = nationOf(x, rand);
       const p = safe("makePlayer", () => make(rand, used, { id, teamId: -1, age: x.age, rating: x.rating, name: x.name, nation }), null);
       if (!p || typeof p !== "object") continue;
       p.name = x.name; // the crew's own name, never one the game made up

@@ -20,6 +20,13 @@ class FakeNode {
   remove() {
     if (this.parentNode) this.parentNode.removeChild(this);
   }
+  /** @param {any} c */
+  replaceWith(c) {
+    const p = this.parentNode;
+    if (!p || c === this) return;
+    p.insertBefore(c, this);
+    p.removeChild(this);
+  }
 }
 
 class FakeText extends FakeNode {

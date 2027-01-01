@@ -123,13 +123,14 @@ test("model: academy growth is steady and a bit slower, a loan with game time is
   for (let lv = 2; lv <= M.MAX_LEVEL; lv++) assert.ok(M.expectedAcademyWeek(lv, 0, 1) > M.expectedAcademyWeek(lv - 1, 0, 1));
   // the youth coach adds his share of the chance: +10 % = × 1.1
   assert.ok(Math.abs(M.academyChance(1, 0.1) - 0.242) < 1e-9);
-  // a loan as starter or in the rotation (about two games a week) beats even the best academy
-  const best = M.expectedAcademyWeek(M.MAX_LEVEL, 0.3, 1);
+  // a loan as starter or in the rotation (about two games a week) beats the academy up to level 8, as a starter all of it
+  const best = M.expectedAcademyWeek(8, 0.3, 1);
   const lm = { chance: 0.25, gain: 0.2 };
   for (const playtime of ["starter", "rotation"]) {
     const perWeek = M.expectedLoan({ weeks: 8, games: 16, playtime, lm, mult: 1 }) / 8;
     assert.ok(perWeek > best, `${playtime} on loan grows faster than the academy`);
   }
+  assert.ok(M.expectedLoan({ weeks: 8, games: 16, playtime: "starter", lm, mult: 1 }) / 8 > M.expectedAcademyWeek(M.MAX_LEVEL, 0.3, 1));
   // compared with a normal academy (level 3, coach I) even the bench is faster with a few games
   assert.ok(M.expectedLoan({ weeks: 8, games: 8, playtime: "bench", lm, mult: 1 }) / 8 > M.expectedAcademyWeek(3, 0.1, 1));
   // starter > rotation > bench
@@ -153,16 +154,17 @@ test("model: academy growth is steady and a bit slower, a loan with game time is
   assert.ok(Math.abs(p.rating - 70.2) < 1e-9);
 });
 
-test("model: 8 levels, places bought with money, weekly upkeep", () => {
-  assert.equal(M.MAX_LEVEL, 8);
+test("model: 10 levels, places bought with money, weekly upkeep", () => {
+  assert.equal(M.MAX_LEVEL, 10);
   for (let i = 1; i < M.LEVELS.length; i++) {
-    assert.ok(M.LEVELS[i].price > M.LEVELS[i - 1].price * 1.4, "every step clearly dearer");
+    assert.ok(M.LEVELS[i].price > M.LEVELS[i - 1].price * 1.15, "every step clearly dearer");
     assert.ok(M.LEVELS[i].upkeep > M.LEVELS[i - 1].upkeep);
     assert.ok(M.LEVELS[i].places >= M.LEVELS[i - 1].places);
   }
   assert.equal(M.priceOf(0), 60000);
   assert.equal(M.priceOf(7), 2500000);
-  assert.equal(M.priceOf(8), null);
+  assert.equal(M.priceOf(9), 5000000);
+  assert.equal(M.priceOf(10), null);
   assert.equal(M.placesOf(0, 5), 0, "no academy, no places");
   assert.equal(M.placesOf(1, 0), 3);
   assert.equal(M.placesOf(8, 10), 16);
@@ -414,7 +416,7 @@ test("academy: an old save (v1, level 5 with 8 places) keeps level, places and p
   box.plugins["youth-academy"] = { v: 1, data: old };
   const v = await ya(g, "view");
   assert.equal(v.level, 5);
-  assert.equal(v.maxLevel, 8);
+  assert.equal(v.maxLevel, 10);
   assert.equal(v.places, 8, "5 places of the new level 5 + 3 free extra places");
   assert.equal(v.extraPlaces, 3);
   assert.equal(v.prospects.length, 8);
@@ -673,4 +675,249 @@ test("prodigies: twelve on the board at most, off in the settings nobody turns u
   delete d.kidsMonth;
   v = await ya(g, "view");
   assert.ok(v.kids.length > 0 && v.kids.every((k) => !k.pinned));
+});
+
+// ------------------------------------------------------------------ from Billy's Youth Academy: long searches, specialisations, bills
+
+const X = require("../core/plugins/youth-academy/extras");
+const WORLD = require("../core/plugins/youth-academy/countries");
+/** a club with an academy of this level, money and one scout who is free */
+function withAcademy(level, budget = 50000000) {
+  const g = boot(["staff", "youth-academy"]);
+  g.state.season = 1;
+  g.state.teams[0].budget = budget;
+  g.state.teams[0].wageBudget = 200000;
+  g.inst("youth-academy").data(g.state).level = level;
+  return g;
+}
+
+test("long searches: the chances add up, the scout's eye, his region and abroad move them, never under a fifth of plain ones", () => {
+  for (const tier of [1, 2, 3])
+    for (const abroad of [false, true])
+      for (const own of [false, true])
+        for (const eye of [0, 5])
+          for (const talent of ["low", "normal", "high"]) {
+            const o = X.oddsOf({ tier, abroad, own, eye, talent });
+            assert.ok(Math.abs(o.standard + o.promising + o.prodigy - 1) < 0.003);
+            assert.ok(o.standard >= 0.199 && o.promising >= 0 && o.prodigy >= 0, JSON.stringify(o));
+          }
+  assert.deepEqual(X.oddsOf({ tier: 1 }), { standard: 0.7, promising: 0.25, prodigy: 0.05 });
+  assert.deepEqual(X.oddsOf({ tier: 1, abroad: true }), { standard: 0.65, promising: 0.25, prodigy: 0.1 });
+  assert.ok(X.oddsOf({ tier: 2, own: true }).promising > X.oddsOf({ tier: 2 }).promising);
+  assert.ok(X.oddsOf({ tier: 3, eye: 5 }).prodigy > X.oddsOf({ tier: 3 }).prodigy);
+});
+
+test("long searches: who is found fits the chances, the truth is inside every estimate and its middle says nothing", () => {
+  const rand = M.rng("long");
+  const all = [];
+  let id = 1;
+  while (all.length < 6000) all.push(...X.findLong(rand, { count: [1, 3], tier: 2, odds: X.oddsOf({ tier: 2 }), coach: 0, name: () => "x", nation: () => "France", nextId: () => id++ }));
+  const share = (f) => all.filter(f).length / all.length;
+  assert.ok(Math.abs(share((p) => p.potential >= 90) - 0.1) < 0.02);
+  assert.ok(Math.abs(share((p) => p.potential >= 80 && p.potential < 90) - 0.35) < 0.03);
+  for (const p of all) {
+    assert.ok(p.rating >= 40 && p.rating <= 69 && p.potential > p.rating && p.potential <= 99);
+    assert.ok(p.ratingLo <= p.rating && p.rating <= p.ratingHi && p.ratingHi - p.ratingLo === 10 && p.ratingLo >= 40 && p.ratingHi <= 69);
+    assert.ok(p.estLo <= p.potential && p.potential <= p.estHi && p.estHi <= 99 && p.estHi - p.estLo <= 20);
+  }
+  assert.ok(share((p) => (p.estLo + p.estHi) / 2 === p.potential) < 0.2);
+  assert.equal(X.addMonths("2026-08-31", 6), "2027-02-28");
+  assert.equal(X.addMonths("2025-12-05", 2), "2026-02-05");
+  assert.equal(Object.values(WORLD.COUNTRIES).flat().length, 204);
+  assert.deepEqual(Object.keys(WORLD.COUNTRIES).sort(), M.REGIONS.slice().sort());
+});
+
+test("long searches: any country at any time, paid at once, the scout is away until then, the same people after loading", async () => {
+  const g = withAcademy(1);
+  const before = g.state.teams[0].budget;
+  const r = await ya(g, "search", { scoutId: 1, months: 4, nation: "Japan" });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.search.region, "apac");
+  assert.equal(r.search.endDate, "2026-05-05");
+  assert.equal(before - g.state.teams[0].budget, 70000, "abroad, four months");
+  assert.equal((await ya(g, "search", { scoutId: 1, months: 2 })).ok, false, "he is away");
+  assert.equal((await ya(g, "search", { scoutId: 1, months: 3 })).ok, false);
+  assert.equal(g.engine.startScouting(g.state, 11).ok, false, "nor can he watch a player");
+  const saved = JSON.stringify(g.state);
+  g.advance(119);
+  assert.equal((await ya(g, "view")).prospects.length, 0);
+  g.advance(1);
+  const found = (await ya(g, "view")).prospects;
+  assert.ok(found.length >= 1 && found.length <= 2);
+  assert.ok(found.every((p) => p.nation === "Japan" && p.age === 15 && p.rating === undefined && p.potential === undefined && p.coached === undefined));
+  assert.ok(g.state.inbox.some((m) => m.rlcStaff === "scout" && /Talentsuche: \d gefunden/.test(m.title)));
+  assert.equal(g.kernel.services.get("staff").scouts(g.state)[0].busy, null, "he is back");
+  g.state = JSON.parse(saved);
+  g.advance(120);
+  assert.deepEqual((await ya(g, "view")).prospects.map((p) => [p.name, p.estLo]), found.map((p) => [p.name, p.estLo]));
+});
+
+test("long searches: whose contract ends while he is away comes back with nothing, and there is a word about it", async () => {
+  const g = withAcademy(1);
+  await ya(g, "search", { scoutId: 1, months: 6 });
+  g.state.staff = [];
+  g.advance(1);
+  assert.equal(g.inst("youth-academy").data(g.state).searches.length, 0);
+  assert.ok(g.state.inbox.some((m) => m.title === "Talentsuche abgebrochen"));
+});
+
+test("specialisations: from level 5, rank II at 10, another one once a season and from rank I again", async () => {
+  let g = withAcademy(4);
+  assert.match((await ya(g, "specialise", { id: "lab" })).error, /Stufe 5/);
+  g = withAcademy(5);
+  assert.equal((await ya(g, "specialise", { id: "residence" })).ok, false, "places are bought here");
+  const money = g.state.teams[0].budget;
+  assert.equal((await ya(g, "specialise", { id: "lab" })).ok, true);
+  assert.equal(money - g.state.teams[0].budget, 1500000);
+  assert.match((await ya(g, "specialiseMore")).error, /Stufe 10/);
+  g.inst("youth-academy").data(g.state).level = 10;
+  assert.equal((await ya(g, "specialiseMore")).ok, true);
+  const v = await ya(g, "view");
+  assert.deepEqual(v.spec.now, { id: "lab", rank: 2 });
+  assert.ok(Math.abs(v.gain - (M.LEVELS[9].gain + 0.15)) < 1e-9);
+  assert.equal((await ya(g, "specialise", { id: "hub" })).ok, true, "the first choice does not use up the season's change");
+  assert.deepEqual((await ya(g, "view")).spec.now, { id: "hub", rank: 1 });
+  assert.match((await ya(g, "specialise", { id: "lab" })).error, /einmal pro Saison/);
+  g.state.season = 2;
+  assert.equal((await ya(g, "specialise", { id: "lab" })).ok, true);
+});
+
+test("specialisations: each does what it says", async () => {
+  const e = (id, rank) => M.expectedAcademyWeek(5, 0, 1, 10, X.growth({ spec: { id, rank } }));
+  for (const id of ["training", "lab", "second"]) assert.ok(e(id, 1) > e(null, 1) * 1.1 && e(id, 2) > e(id, 1), id);
+  assert.equal(e("hub", 2), e(null, 1));
+  const extra = X.growth({ spec: { id: "second", rank: 2 } });
+  const rand = M.rng("second");
+  let sum = 0;
+  for (let i = 0; i < 20000; i++) sum += M.growWeek({ rating: 50, potential: 90 }, 5, 0, 1, rand, extra);
+  assert.ok(Math.abs(sum / 20000 - e("second", 2)) < 0.004);
+
+  // the hub: free, abroad too, a month sooner at rank II
+  const g = withAcademy(10);
+  g.inst("youth-academy").data(g.state).spec = { id: "hub", rank: 2 };
+  const money = g.state.teams[0].budget;
+  const r = await ya(g, "search", { scoutId: 1, months: 6, region: "na" });
+  assert.equal(r.search.endDate, "2026-06-05");
+  assert.equal(g.state.teams[0].budget, money);
+  assert.equal(g.state.ledger.at(-1).amount, 0);
+  assert.equal((await ya(g, "view")).searchFee, 0);
+
+  // trial days: one at home for nothing, one abroad with rank II, then not before the next season
+  const h = withAcademy(5);
+  h.inst("youth-academy").data(h.state).spec = { id: "trials", rank: 1 };
+  const t = await ya(h, "trial", { kind: "home" });
+  assert.ok(t.ok && t.found >= 1 && t.found <= 2 && t.fee === 0);
+  assert.equal((await ya(h, "trial", { kind: "home" })).ok, false);
+  assert.match((await ya(h, "trial", { kind: "abroad", region: "na" })).error, /Rang II/);
+  h.inst("youth-academy").data(h.state).spec.rank = 2;
+  assert.equal((await ya(h, "trial", { kind: "abroad", region: "eu" })).ok, false, "that is home");
+  assert.equal((await ya(h, "trial", { kind: "abroad", region: "na" })).ok, true);
+  h.state.season = 2;
+  assert.equal((await ya(h, "trial", { kind: "home" })).ok, true);
+});
+
+test("bills: what the club cannot pay is owed, after twelve weeks the academy stands still, paid it goes on", async () => {
+  const g = withAcademy(5, 0);
+  const d = g.inst("youth-academy").data(g.state);
+  d.prospects = [{ id: 1, name: "Kid", age: 15, rating: 50, potential: 90, estLo: 80, estHi: 95, status: "academy", gained: 0, week: 0 }];
+  g.advance(1);
+  g.advance(7 * 11);
+  assert.equal(g.state.teams[0].budget, 0, "never below nothing");
+  assert.ok(d.owed > 0 && d.missed === 11);
+  const grown = d.prospects[0].rating;
+  assert.ok(grown > 50);
+  g.advance(7 * 3);
+  assert.equal((await ya(g, "view")).stopped, true);
+  const still = d.prospects[0].rating;
+  g.advance(7 * 4);
+  assert.equal(d.prospects[0].rating, still, "nobody trains");
+  assert.match((await ya(g, "search", { scoutId: 1, months: 2 })).error, /steht still/);
+  assert.equal((await ya(g, "payOwed")).ok, false);
+  g.state.teams[0].budget = 10000000;
+  const r = await ya(g, "payOwed");
+  assert.equal(r.ok, true);
+  assert.equal(g.state.teams[0].budget, 10000000 - r.paid);
+  g.advance(14);
+  assert.ok(d.prospects[0].rating > still);
+  assert.equal(g.state.inbox.filter((m) => m.title === "Die Akademie steht still").length, 1);
+
+  // with a financial director nobody has to think of it; without his payments the next bill takes it along
+  g.state.teams[0].budget = 0;
+  g.advance(7);
+  assert.ok(d.owed > 0);
+  await g.call("staff", "hire", { role: "financial_director", tier: 1 });
+  g.state.teams[0].budget = 1000000;
+  g.advance(1);
+  assert.equal(d.owed, undefined);
+});
+
+test("academy: a name can be changed and goes with him; a substitute earns the game's share; the month is written down", async () => {
+  const g = withAcademy(3);
+  const d = g.inst("youth-academy").data(g.state);
+  const kid = (id, name) => ({ id, name, age: 16, rating: 60, potential: 90, estLo: 80, estHi: 95, status: "academy", gained: 0, week: 0, coached: 2 });
+  d.prospects = [kid(1, "Aaa"), kid(2, "Bbb")];
+  d.nextId = 3;
+  for (const bad of ["x", "", "a".repeat(25), "P1", "<b>hi</b>"]) assert.equal((await ya(g, "rename", { id: 1, name: bad })).ok, false, bad);
+  assert.equal((await ya(g, "rename", { id: 1, name: "  New   Name " })).name, "New Name");
+  g.advance(1);
+  g.advance(35);
+  const v = await ya(g, "view");
+  assert.ok(v.prospects[0].log.length >= 1 && v.prospects[0].log[0].hits > 0);
+  assert.ok(g.state.inbox.some((m) => m.rlcStaff === "youth_coach" && /New Name \(16\): 60\.00/.test(m.body)));
+  const p = v.prospects[0];
+  assert.ok(p.subWage < p.wage);
+  const r = await ya(g, "sign", { id: 1, role: "sub" });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.wage, p.subWage);
+  const pro = g.state.players.find((x) => x.id === r.playerId);
+  assert.equal(pro.name, "New Name");
+  assert.equal(pro.rlcCoachPotential, 2);
+  assert.equal((await ya(g, "sign", { id: 2 })).wage, p.wage, "as before without a word about it");
+});
+
+test("the add-on's academy comes with its level up to ten and its specialisation; its residence becomes places", () => {
+  const o = { date: "2026-01-05", players: [], teamId: 0, nextId: () => 1 };
+  const from = (spec) => M.fromAddon({ youthAcademy: { tier: 10, spec } }, o);
+  assert.equal(from(null).level, 10);
+  assert.deepEqual(from({ id: "scouting_hub", rank: 2 }).spec, { id: "hub", rank: 2 });
+  assert.equal(from({ id: "residence", rank: 2 }).extraPlaces, 5);
+  assert.equal(from({ id: "residence", rank: 2 }).spec, undefined);
+});
+
+test("loans: a mail a month about how they go, among the staff's reports", async () => {
+  const g = withAcademy(1);
+  await g.call("staff", "hire", { role: "loan_manager", tier: 1 });
+  const v = await ya(g, "view");
+  const p = v.squadLoans.find((x) => x.canLoan);
+  const long = p.offers.slice().sort((a, b) => b.weeks - a.weeks)[0];
+  assert.equal((await ya(g, "loan", { playerId: p.playerId, hostId: long.hostId, weeks: long.weeks })).ok, true);
+  g.state.fixtures.push({ id: 900, homeId: long.hostId, awayId: 99, date: "2026-01-10", played: true, homeWins: 3, awayWins: 0 });
+  g.advance(28);
+  const mails = g.state.inbox.filter((m) => m.rlcStaff === "loan_manager" && m.title === "Leihen: der letzte Monat");
+  assert.equal(mails.length, 1);
+  assert.match(mails[0].body, new RegExp(`${p.name} bei ${long.hostName}: 1 Spiele, 1 Siege`));
+});
+
+test("club business: the staff's engineer builds for less, the media trainer brings more", async () => {
+  const L = require("../core/plugins/club-business/logic");
+  const g = withAcademy(1);
+  const state = g.state;
+  const view = (more) => L.view(state, L.defaults(), { money: String, text: String, ...more }, {}).buildings.find((b) => b.key === "store");
+  assert.equal(view({ discount: () => 0.3 }).price, view({}).price * 0.7);
+  const box = L.defaults();
+  const money = state.teams[0].budget;
+  assert.equal(L.buy(state, box, { discount: () => 0.3, ledger() {}, mail() {}, text: String, money: String }, "store").ok, true);
+  assert.equal(money - state.teams[0].budget, view({}).price * 0.7);
+});
+
+test("academy: a name somebody else took in the meantime is exchanged, no number is put behind it (issue 217)", async () => {
+  const g = start();
+  const [p] = await withProspects(g);
+  const was = p.name;
+  g.state.players.push({ ...g.state.players[0], id: 987654, name: was, teamId: -1 });
+  const r = await ya(g, "sign", { id: p.id });
+  assert.equal(r.ok, true, r.error);
+  assert.notEqual(r.name, was);
+  assert.ok(!r.name.startsWith(was), "not the old one with something behind it: " + r.name);
+  assert.equal(g.state.players.filter((x) => x.name.toLowerCase() === r.name.toLowerCase()).length, 1);
 });

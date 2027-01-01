@@ -11,6 +11,8 @@ module.exports = function activate(ctx) {
     const f = ctx.game.get("league", name);
     return typeof f === "function" ? f : null;
   };
+  /** only a creator (plugin "creator-path"): the agent looks for no club */
+  const creatorOnly = (s) => ctx.services.has("creator-path") && ctx.services.get("creator-path").only?.(s) === true;
   const setting = (k, s) => ctx.settings.get(k, s) !== false;
   const say = (x, vars) => ctx.t(x, vars);
 
@@ -103,13 +105,14 @@ module.exports = function activate(ctx) {
         quiet = false;
       }
     };
+    if (creatorOnly(s)) return (store.get(s).want = null), plain(true);
     return logic.day(s, store.get(s), g, plain, bid, { keepWord: setting("keepWord", s) });
   });
 
   ctx.events.on("game:snapshot", ({ state, core }) => {
     if (!isPlayer(state) || !core) return;
     try {
-      core.plugins[ctx.id] = { clubs: setting("enabled", state) ? logic.options(state, store.get(state), g) : [] };
+      core.plugins[ctx.id] = { clubs: setting("enabled", state) && !creatorOnly(state) ? logic.options(state, store.get(state), g) : [] };
     } catch (e) {
       ctx.log.error("agent offers view failed:", e);
     }

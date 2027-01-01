@@ -47,6 +47,9 @@ const POOL_GAMES = 5;
 const EDITED = "rlcAttrs";
 const WORLD = "attributes";
 const WORLD_MAX = 5000;
+/** ... and the one of a world file with the overall of players who are not the user's own; the same on the league made from it */
+const OVERALL = "overall";
+const RATED = "rlcOverall";
 
 const num = (/** @type {any} */ v) => typeof v === "number" && isFinite(v);
 const clamp = (/** @type {number} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => Math.max(lo, Math.min(hi, v));
@@ -141,6 +144,13 @@ function worldOf(raw, made) {
   return out.length ? Object.fromEntries(out) : null;
 }
 
+/** the overalls set by hand in a world, checked the same way: { <name>: 87 }, null when there are none @param {any} raw */
+function overallOf(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = Object.entries(raw).slice(0, WORLD_MAX).filter(([k, v]) => /^([a-z0-9]{1,40}|~[^\u0000-\u001f<>"]{1,40})$/.test(k) && num(v)).map(([k, v]) => [k, clamp(Math.round(v), 40, 99)]);
+  return out.length ? Object.fromEntries(out) : null;
+}
+
 /** a player's numbers over his whole career: past seasons (career) and this one (season) */
 function totalsOf(/** @type {any} */ p) {
   const a = (p && p.career) || {};
@@ -189,7 +199,7 @@ function playedShape(/** @type {any} */ p, /** @type {ReturnType<typeof leagueTa
 /**
  * How far each of a player's values is from his overall (they add up to zero).
  * @param {any} p the game's player
- * @param {{ style?: any, grown?: any, user?: boolean, table?: any }} [o] style: { main, plus, extra } (the game's
+ * @param {{ style?: any, grown?: any, user?: boolean, table?: any }} [o] style: { main, plus, extra, told } (the game's
  *   playstyleFor); grown: what he trained ({ off: 1.2, ... }); user: the person's own player (table: leagueTable)
  * @returns {Record<string, number>}
  */
@@ -201,8 +211,9 @@ function shapeOf(p, o = {}) {
   if (o.user) v = playedShape(p, o.table || null);
   else if (o.style && SHAPES[o.style.main]) {
     const main = SHAPES[o.style.main];
-    v = v.map((x, i) => x + main[i] * (o.style.plus ? PLUS : 1));
-    for (const e of o.style.extra || []) if (SHAPES[e]) v = v.map((x, i) => x + SHAPES[e][i] * EXTRA);
+    // told: his manager wants him to play just that (plugin "playstyles"), what else he can does not pull against it
+    v = v.map((x, i) => x + main[i] * (o.style.plus || o.style.told ? PLUS : 1));
+    for (const e of o.style.told ? [] : o.style.extra || []) if (SHAPES[e]) v = v.map((x, i) => x + SHAPES[e][i] * EXTRA);
   }
   const g = o.grown || {};
   v = level(v.map((x, i) => x + (num(g[KEYS[i]]) ? clamp(g[KEYS[i]], -GROWN_MAX, GROWN_MAX) : 0)));
@@ -244,7 +255,7 @@ function mainOf(/** @type {string} */ style) {
 /** a share for a simulated game: who of a line-up gets a goal, an assist, a save (1 = as the game has it) */
 const weight = (/** @type {number} */ offset, /** @type {number} */ per) => Math.max(0.2, Math.exp((offset || 0) * per));
 
-const api = { KEYS, SHAPES, MAX, GROWN_MAX, EDITED, WORLD, clean, range, shift, nameKey, refKey, worldOf, hash, totalsOf, leagueTable, percentile, playedShape, shapeOf, valuesOf, grow, mainOf, weight };
+const api = { KEYS, SHAPES, MAX, GROWN_MAX, EDITED, WORLD, OVERALL, RATED, clean, range, shift, nameKey, refKey, worldOf, overallOf, hash, totalsOf, leagueTable, percentile, playedShape, shapeOf, valuesOf, grow, mainOf, weight };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.attributesModel = api;

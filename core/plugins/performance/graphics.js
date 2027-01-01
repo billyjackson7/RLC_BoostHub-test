@@ -77,11 +77,11 @@ function plan(own, c) {
 
 /** the graphics levels: the lower, the more pictures a second. What each sets, by owner/key; "max" is everything as the player had it */
 const LEVELS = /** @type {Record<string, Record<string, any>>} */ ({
-  low: { "performance/effects": "off", "performance/detail": "low", "performance/shadows": "off", "performance/resolution": "75", "ingame/still": "on", "ingame/motion": false, "core/lite": true, "car-presets/decalMotion": "off", "clips/record": false },
-  medium: { "performance/effects": "off", "performance/detail": "low", "performance/shadows": "off", "performance/resolution": "100", "ingame/still": "on", "ingame/motion": false, "core/lite": true, "car-presets/decalMotion": "off", "clips/record": false },
-  high: { "performance/effects": "off", "performance/detail": "as", "performance/shadows": "as", "performance/resolution": "100", "ingame/still": "on", "ingame/motion": false, "car-presets/decalMotion": "mine", "clips/record": false },
+  low: { "performance/effects": "off", "performance/detail": "low", "performance/shadows": "off", "performance/resolution": "75", "ingame/still": "on", "ingame/motion": false, "core/lite": true, "car-presets/decalMotion": "off", "clips/record": false, "goal-explosions/detail": "light" },
+  medium: { "performance/effects": "off", "performance/detail": "low", "performance/shadows": "off", "performance/resolution": "100", "ingame/still": "on", "ingame/motion": false, "core/lite": true, "car-presets/decalMotion": "off", "clips/record": false, "goal-explosions/detail": "light" },
+  high: { "performance/effects": "off", "performance/detail": "as", "performance/shadows": "as", "performance/resolution": "100", "ingame/still": "on", "ingame/motion": false, "car-presets/decalMotion": "mine", "clips/record": false, "goal-explosions/detail": "full" },
 });
 /** everything a step may touch, with what it is on "max" */
-const PLAIN = /** @type {Record<string, any>} */ ({ "performance/effects": "as", "performance/detail": "as", "performance/shadows": "as", "performance/resolution": "100", "ingame/still": "auto", "ingame/motion": true, "core/lite": false, "car-presets/decalMotion": "all", "clips/record": false });
+const PLAIN = /** @type {Record<string, any>} */ ({ "performance/effects": "as", "performance/detail": "as", "performance/shadows": "as", "performance/resolution": "100", "ingame/still": "auto", "ingame/motion": true, "core/lite": false, "car-presets/decalMotion": "all", "clips/record": false, "goal-explosions/detail": "full" });
 
 module.exports = { KEYS, NAMES, LEVELS, PLAIN, read, write, plan, same };

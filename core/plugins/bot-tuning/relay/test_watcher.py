@@ -50,6 +50,19 @@ def cars(goals=0, ids=(1, 2, 3, 4)):
     return [numbered(p, i) for p, i in zip(out, ids)]
 
 
+def unmarked(goals=0):
+    """the same four as RLBot sends them when Rocket League's own bots play: nobody is marked as a bot, and their numbers
+    are not the configuration's (seen in a live match); goals: the mate's"""
+    out = []
+    for p, i in zip(cars(), (0, -2112610361, -2095836345, -1622000674)):
+        parts = {name: getattr(p, name) for name in type(p).__match_args__}
+        parts.update(player_id=i, is_bot=False)
+        if p.name == "zen":
+            parts["score_info"] = flat.ScoreInfo(goals=goals)
+        out.append(type(p)(**parts))
+    return out
+
+
 @unittest.skipIf(flat is None, "needs the rlbot package (run with the hub's bundled Python)")
 class WatcherTest(unittest.TestCase):
     def setUp(self):
@@ -84,6 +97,28 @@ class WatcherTest(unittest.TestCase):
         self.assertEqual((ids, names), ({2, 3}, {("zen", 0), ("zen", 1)}))
         self.assertEqual(W.cars_of(packet(1, cars()), ids, names), {1, 2}, "not the person, not Rocket League's own bot")
         self.assertEqual(W.cars_of(packet(1, cars(ids=(9, 9, 9, 9))), ids, names), {1, 2}, "by name when the ids say nothing")
+
+    def test_rocket_leagues_own_bots_when_they_play_for_the_careers_players(self):
+        ids, names = W.bots_of(config(), flat, True)
+        self.assertEqual(W.cars_of(packet(1, cars()), ids, names), {1, 2, 3})
+        self.assertEqual(W.cars_of(packet(1, unmarked()), ids, names, True), {1, 2, 3}, "as RLBot really sends them")
+        w = W.Watcher({"chat": {"amount": "few"}, "gameBots": True}, flat, lambda b: None)
+        w.message(self.body(config()))
+        w.message(self.body(packet(100, cars())))
+        self.assertEqual(w.brain.own, {1, 2, 3})
+
+    def test_rocket_leagues_own_bots_talk_and_are_not_taken_for_the_player(self):
+        box, tmp = self.box(), self.folder()
+        events = os.path.join(tmp, "events.json")
+        w = W.Watcher({"chat": {"amount": "many", "lang": "en", "opponents": True, "where": "game", "box": box},
+                       "gameBots": True, "timeline": events}, flat, lambda b: None)
+        w.message(self.body(config()))
+        w.message(self.body(packet(100, unmarked())))
+        self.assertEqual(w.brain.own, {1, 2, 3})
+        self.assertEqual([c.human for c in w.brain.world_of(packet(101, unmarked())).cars], [True, False, False, False])
+        w.brain.timeline.observe(packet(102, unmarked()), True, w.brain.game_bots)
+        w.brain.timeline.observe(packet(103, unmarked(goals=1)), True, w.brain.game_bots)
+        self.assertEqual([e["me"] for e in w.brain.timeline.events if e["kind"] == "Goal"], [False], "zen scored, not the player")
 
     def test_the_whole_way_and_never_a_word_about_a_car(self):
         box, tmp = self.box(), self.folder()

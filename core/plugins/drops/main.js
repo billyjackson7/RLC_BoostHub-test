@@ -11,6 +11,7 @@
  * drops: nothing is counted and no page shows. Drops that wait stay in the save and are back when it is on again.
  */
 const M = require("./model");
+const P = require("./played");
 
 module.exports = function activate(ctx) {
   const store = ctx.store.define({ version: 1, defaults: M.empty });
@@ -46,27 +47,24 @@ module.exports = function activate(ctx) {
   /** the fixtures that were started in Rocket League: some (Road to Pro's) are gone from the save when they are over */
   const started = new Map();
 
-  /** the user's side of a fixture: the club, their own 1v1 or 2v2, their nation; null: not theirs */
-  function sideOf(state, f) {
-    const fn = ctx.game.get("league", "userSideId");
-    const s = typeof fn === "function" ? safe("userSideId", () => fn(state, f), null) : null;
-    const sides = [f.homeId, f.awayId];
-    if (s != null && sides.includes(s)) return s;
-    if (sides.includes(state.userTeamId)) return state.userTeamId;
-    return sides.find((id) => f.lineups && Array.isArray(f.lineups[id]) && f.lineups[id].includes(state.userPlayerId)) ?? null;
-  }
-  const counts = (f) => !f.rlcRanked && !f.rlcSixMans && !f.rlcTrial && !f.rlcShow && !f.spectating;
+  // what counts is the Boost Pass's rule too (played.js)
+  const read = (said, state) => {
+    const fn = said && said.fixture ? ctx.game.get("league", "userSideId") : null;
+    return P.read(said, state, typeof fn === "function" ? safe("userSideId", () => fn(state, said.fixture), null) : null);
+  };
   const cupOf = (f) => (f.rlcRoadCup ? `road:${f.rlcRoadCup.eventId}` : f.rlcEvent && f.rlcEvent.owner === "tournaments" ? `cup:${f.rlcEvent.event}` : f.eventId != null ? `event:${f.eventId}` : null);
 
+  function follow(state, f) {
+    started.set(f.id, f);
+    const d = store.get(state);
+    if (!d.open.includes(f.id)) d.open = [...d.open, f.id].slice(-10);
+  }
   ctx.events.on("game:match-starting", ({ state, args }) =>
     safe("match starting", () => {
       if (!on(state)) return;
       const [id, watch] = Array.isArray(args) ? args : [];
       const f = (state.fixtures || []).find((x) => x && x.id === (id ?? state.pendingMatch));
-      if (!f || watch === true || !counts(f)) return;
-      started.set(f.id, f);
-      const d = store.get(state);
-      if (!d.open.includes(f.id)) d.open = [...d.open, f.id].slice(-10);
+      if (f && watch !== true && P.followed(f)) follow(state, f);
     })
   );
 
@@ -76,15 +74,14 @@ module.exports = function activate(ctx) {
     if (!d.open.length) return;
     d.open = d.open.filter((id) => {
       const f = (state.fixtures || []).find((x) => x && x.id === id) || started.get(id);
-      const team = f ? sideOf(state, f) : null;
-      if (team == null) return false;
-      const s = M.series(f, team);
+      const s = f ? read({ fixture: f }, state) : null;
+      if (!s) return false;
       if (!s.over) return true;
       started.delete(id);
       if (!s.real) return false;
       const cup = cupOf(f);
       if (cup) {
-        d.cups[cup] = team;
+        d.cups[cup] = s.team;
         for (const old of Object.keys(d.cups).slice(0, -20)) delete d.cups[old];
       }
       if (s.won) weekly(state, "uncommon", "series");
@@ -127,6 +124,19 @@ module.exports = function activate(ctx) {
       cups(state);
     });
   ctx.events.on("game:match-finished", ({ state }) => look(state));
+  // the plugin a match belongs to says that it counts. What the career follows itself (a cup) goes the way of every series
+  ctx.events.on("match:played", (x) =>
+    safe("a match was played", () => {
+      const state = x && x.state;
+      if (!on(state)) return;
+      if (P.followed(x.fixture)) return void (follow(state, x.fixture), settle(state));
+      const m = read(x, state);
+      // (an extra mode and somebody else's account are ranked: that counts for the season's reward, not match by match)
+      if (m && m.over && m.real && m.won && !["extra", "boost"].includes(m.kind)) weekly(state, "uncommon", "series");
+    })
+  );
+  // a ranked tournament: a game of it that was really won
+  ctx.events.on("ranked-tournament:over", (x) => safe("a ranked tournament", () => x && on(x.state) && Array.isArray(x.real) && x.real.some(Boolean) && weekly(x.state, "uncommon", "series")));
   ctx.events.on("game:day-advanced", ({ state }) => look(state));
   ctx.events.on("game:career-loaded", () => started.clear());
   /** a series played along in a friend's Rocket League, in the career they share: it was never started here */
@@ -145,8 +155,8 @@ module.exports = function activate(ctx) {
       heard.add(key);
       const cupsNow = new Map();
       for (const f of state.fixtures || []) {
-        const team = f && f.date === state.currentDate && counts(f) && cupOf(f) ? sideOf(state, f) : null;
-        if (team != null) cupsNow.set(cupOf(f), team);
+        const m = f && f.date === state.currentDate && P.followed(f) && cupOf(f) ? read({ fixture: f }, state) : null;
+        if (m) cupsNow.set(cupOf(f), m.team);
       }
       if (cupsNow.size === 1) for (const [cup, team] of cupsNow) d.cups[cup] = team;
       if (r.series.us > r.series.them) weekly(state, "uncommon", "series");
@@ -162,8 +172,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ weekly goals, ranked seasons
 
-  // (the third goal, the club's drill, can be simulated)
-  ctx.events.on("training:goal", ({ state, goal }) => safe("weekly goal", () => on(state) && ["freeplay", "heat"].includes(goal) && weekly(state, "rare", "goal")));
+  ctx.events.on("training:goal", ({ state, played }) => safe("weekly goal", () => on(state) && played === true && weekly(state, "rare", "goal")));
 
   ctx.events.on("ranked:game", ({ how }) =>
     safe("ranked game", () => {
@@ -215,6 +224,7 @@ module.exports = function activate(ctx) {
       shop: shop(inv, pool),
       left: M.weekLeft(d, state.currentDate, "shop"),
       perWeek: M.RULES.week.shop,
+      purse: purse(state),
     };
   });
 
@@ -241,9 +251,12 @@ module.exports = function activate(ctx) {
   const rndOf = (state, d, drop) => ctx.career.rand(["drops", seedOf(state, d), drop.id, drop.grade].join(":"));
 
   /** the player's wallet, a manager's club */
-  const purse = (state) => Number(ctx.career.isPlayer(state) ? (state.wallet || {}).balance : (ctx.career.team(state) || {}).budget) || 0;
+  // BoostPoints (inventory/points.js); with an inventory that has none yet the career's money
+  const bank = () => ((i) => (i && typeof i.pay === "function" && typeof i.points === "function" ? i : null))(inventory());
+  const purse = (state) => bank() ? bank().points(state) : Number(ctx.career.isPlayer(state) ? (state.wallet || {}).balance : (ctx.career.team(state) || {}).budget) || 0;
   /** moves money; true when it did, also when something behind it went wrong after that */
   function pay(state, amount, note) {
+    if (bank()) return !!bank().pay(state, amount, note, amount < 0 ? "drop" : "twice");
     const before = purse(state);
     try {
       return ctx.career.money(amount, ctx.t ? ctx.t(note) : note.en, state) !== false;
@@ -254,32 +267,53 @@ module.exports = function activate(ctx) {
   }
 
   // Both steps below run in one go: a second press finds them done. A drop goes only when everything it gives is there.
+  function openOne(state, id) {
+    const inv = inventory();
+    const d = store.get(state);
+    const drop = d.waiting.find((x) => x.id === Number(id));
+    if (!drop) return { ok: false, why: "gone" };
+    const got = M.draw(drop.grade, inv.pool(), rndOf(state, d, drop));
+    if (!got) return { ok: false, why: "empty" };
+    const item = bare(got);
+    const share = M.refund(inv.worth(item));
+    const r = safe("the inventory", () => inv.add(state, item, { from: "drop" }), null);
+    if (!r || (!r.ok && !r.twice)) return { ok: false, why: "inventory" };
+    const money = r.twice ? share : 0;
+    if (money && !pay(state, money, { de: "Doppeltes Item aus einem Drop", en: "Item you already had, from a drop" })) return { ok: false, why: "inventory" };
+    d.waiting = d.waiting.filter((x) => x !== drop);
+    const entry = { item: { ...item, ...(got.name ? { name: got.name } : {}) }, grade: got.grade, drop: drop.grade, from: drop.from, date: state.currentDate, twice: !!r.twice, money, ...(bank() && money ? { bp: true } : {}) };
+    d.log = [entry, ...d.log].slice(0, M.RULES.keep);
+    return { ok: true, id: drop.id, ...entry };
+  }
   ctx.actions.register(
     "open",
     (p) => {
       const state = career();
-      const inv = inventory();
-      const d = store.get(state);
-      const drop = d.waiting.find((x) => x.id === Number(p && p.id));
-      if (!drop) return { ok: false, why: "gone" };
-      const got = M.draw(drop.grade, inv.pool(), rndOf(state, d, drop));
-      if (!got) return { ok: false, why: "empty" };
-      const item = bare(got);
-      const share = M.refund(inv.worth(item));
-      const r = safe("the inventory", () => inv.add(state, item, { from: "drop" }), null);
-      if (!r || (!r.ok && !r.twice)) return { ok: false, why: "inventory" };
-      const money = r.twice ? share : 0;
-      if (money && !pay(state, money, { de: "Doppeltes Item aus einem Drop", en: "Item you already had, from a drop" })) return { ok: false, why: "inventory" };
-      d.waiting = d.waiting.filter((x) => x !== drop);
-      const entry = { item: { ...item, ...(got.name ? { name: got.name } : {}) }, grade: got.grade, drop: drop.grade, from: drop.from, date: state.currentDate, twice: !!r.twice, money };
-      d.log = [entry, ...d.log].slice(0, M.RULES.keep);
-      const past = safe("what runs past", () => M.strip(drop.grade, inv.pool(), 44, Math.random).map((x) => ({ ...bare(x), name: x.name, grade: x.grade })), []);
-      return { ok: true, id: drop.id, ...entry, past };
+      const r = openOne(state, p && p.id);
+      if (!r.ok) return r;
+      const past = safe("what runs past", () => M.strip(r.drop, inventory().pool(), 44, Math.random).map((x) => ({ ...bare(x), name: x.name, grade: x.grade })), []);
+      return { ...r, past };
     },
     { saves: true }
   );
 
-  /** p: { grade, price, left } as the page showed them */
+  /** several in one go, p: { ids }; one that cannot be opened stays where it is, and so do those after it */
+  ctx.actions.register(
+    "open-all",
+    (p) => {
+      const state = career();
+      const got = [];
+      for (const id of new Set(Array.isArray(p && p.ids) ? p.ids : [])) {
+        const r = openOne(state, id);
+        if (r.ok) got.push(r);
+        else if (r.why !== "gone") return got.length ? { ok: true, got } : r;
+      }
+      return got.length ? { ok: true, got } : { ok: false, why: "gone" };
+    },
+    { saves: true }
+  );
+
+  /** p: { grade, price, left } as the page showed them, n: how many (1) */
   ctx.actions.register(
     "buy",
     (p) => {
@@ -292,11 +326,14 @@ module.exports = function activate(ctx) {
       const left = M.weekLeft(d, state.currentDate, "shop");
       if (left < 1) return { ok: false, why: "week" };
       if (left !== Number(p.left)) return { ok: false, why: "again" };
+      const n = p.n == null ? 1 : Number(p.n);
+      if (!Number.isInteger(n) || n < 1) return { ok: false, why: "gone" };
+      if (n > left) return { ok: false, why: "week" };
       // (a club's budget may go below zero, the game allows that; not for this)
-      if (purse(state) < x.price || !pay(state, -x.price, { de: "Drop aus dem Shop", en: "Drop from the shop" })) return { ok: false, why: "money" };
-      M.takeWeek(d, state.currentDate, "shop");
+      if (purse(state) < x.price * n || !pay(state, -x.price * n, { de: "Drop aus dem Shop", en: "Drop from the shop" })) return { ok: false, why: bank() ? "points" : "money" };
       seedOf(state, d);
-      return { ok: true, drop: M.give(d, x.grade, "shop", state.currentDate) };
+      const drops = Array.from({ length: n }, () => (M.takeWeek(d, state.currentDate, "shop"), M.give(d, x.grade, "shop", state.currentDate)));
+      return { ok: true, drop: drops[0], drops };
     },
     { saves: true }
   );

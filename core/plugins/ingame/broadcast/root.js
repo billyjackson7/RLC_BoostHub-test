@@ -226,18 +226,20 @@ module.exports = function activate(ctx) {
     });
   }
 
-  /** seven days from today, a mark on those something is on */
+  /** seven days from today, a mark on those something is on; a day opens the calendar there, as the week in Play does */
   function week(/** @type {any} */ c, /** @type {any} */ a, /** @type {any} */ d) {
     const from = Date.parse(c.currentDate + "T12:00:00Z");
     if (!Number.isFinite(from)) return null;
     const name = new Intl.DateTimeFormat(ctx.i18n.locale(), { weekday: "short", timeZone: "UTC" });
+    const opens = ig.hasCalendar();
     return h(
       "div",
       { class: ["bos-cal-strip", d.busy && "run"] },
       Array.from({ length: 7 }, (_, i) => {
         const day = new Date(from + i * 864e5);
-        const on = a.days.get(day.toISOString().slice(0, 10)) || [];
-        return h("div", { class: ["bos-cal-day", !i && "today", on.length && "has-ev"], title: on.join(" · ") || null }, h("small", null, name.format(day).replace(".", "")), h("b", null, String(day.getUTCDate())), on.length ? h("i", { class: "bos-cal-bang", "aria-label": on.join(", ") }, "!") : null);
+        const iso = day.toISOString().slice(0, 10);
+        const on = a.days.get(iso) || [];
+        return h(opens ? "button" : "div", { class: ["bos-cal-day", !i && "today", on.length && "has-ev"], "data-focus-key": opens ? "ig/root/day/" + i : null, onclick: opens ? () => ig.toCalendar(iso) : null, title: on.join(" · ") || null }, h("small", null, name.format(day).replace(".", "")), h("b", null, String(day.getUTCDate())), on.length ? h("i", { class: "bos-cal-bang", "aria-label": on.join(", ") }, "!") : null);
       })
     );
   }

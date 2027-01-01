@@ -155,7 +155,8 @@ ctx.ingame.addEntry({
 });
 ```
 
-The main menu is for the few big things. Most entries belong into the list they are about.
+The main menu is for the few big things. Most entries belong into the list they are about. Play has four fixed ways to play:
+what you put into `"play"` (also a page with `group: "play"`) stands at the end of Competitions.
 
 ## A menu of your own
 
@@ -204,7 +205,7 @@ ctx.ingame.addPlace("my-plugin.goal", { at: [0, 3300], to: [220, -5120], elevati
 | `at`, `to` | where the car stands (x -3400 to 3400, y -4400 to 4400), and what the camera looks at behind it. The goals are at y -5120 and 5120, the walls at x -4096 and 4096. Look across the arena: a wall close behind the car is a grey picture |
 | `elevation`, `fov`, `zoom`, `far`, `turn` | the camera: 1 to 45 degrees, 40 to 100, 0.55 to 1.9, 0.5 to 2, -180 to 180 |
 | `carX`, `carY`, `front` | where the car stands in the picture (-0.8 to 0.8 from the middle), how far it is turned away |
-| `ink`, `tint`, `glow` | the colour around it, how dark (0 to 0.9), the platform's light |
+| `ink`, `tint`, `glow` | the colour around it, how dark (0 to 0.9), the light on the picture in the menu's own window |
 | `orbit`, `sway`, `ms` | degrees per second around the car, how much the picture breathes, how long the flight takes |
 | `ball`, `ballX`, `ballB` | a ball (0 or 1) beside the car |
 

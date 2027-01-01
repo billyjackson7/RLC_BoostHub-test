@@ -2,7 +2,7 @@
   "id": "transfer-market",
   "name": "Transfermarkt",
   "title": { "de": "Transfermarkt", "en": "Transfer market" },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": {
     "de": "Die anderen Clubs handeln wie die echte Szene: Wer enttäuscht, baut um, wer gewinnt, bleibt zusammen. Geld wird benutzt, Wechsel in eine andere Region brauchen einen Grund, und jeden Sommer kommen neue Organisationen dazu.",
     "en": "The other clubs act like the real scene: a team that disappoints rebuilds, one that wins stays together. Money is used, a move to another region needs a reason, and new organisations come in every summer."

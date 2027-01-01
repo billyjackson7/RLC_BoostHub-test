@@ -373,7 +373,12 @@ async function freePort() {
 async function boot() {
   const disk = machineOnDisk();
   const game = standInGame(disk, await freePort());
-  const builtin = path.join(disk.base, "builtin");
+  const builtin = path.join(disk.base, "app", "core", "plugins");
+  // what the plugin takes from BoostHub around it
+  for (const f of ["core/boot/first-setup.js", "installer/lib.js"]) {
+    fs.mkdirSync(path.dirname(path.join(disk.base, "app", f)), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, "..", f), path.join(disk.base, "app", f));
+  }
   fs.mkdirSync(path.join(builtin, "setup"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "setup", f));
   writeFakeBmPlugin(path.join(builtin, "fake-bm"), disk.bm);
@@ -453,7 +458,9 @@ test("setup plugin: first look, one-click repair of the hub's part and of BoostH
 
 test("setup plugin: a game without the setup functions: nothing fails, steps say they could not check", async () => {
   const base = tempDir("rlc-setup-bare-");
-  const builtin = path.join(base, "builtin");
+  const builtin = path.join(base, "core", "plugins");
+  fs.mkdirSync(path.join(base, "core", "boot"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "..", "core", "boot", "first-setup.js"), path.join(base, "core", "boot", "first-setup.js"));
   fs.mkdirSync(path.join(builtin, "setup"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "setup", f));
   const logger = new Logger({ console: false });

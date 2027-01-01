@@ -56,6 +56,13 @@ is committed, so players do not need Visual Studio. Needs Visual Studio 2022 (C+
 npm test
 ```
 
+What the last versions could do has to be there still. Everything this names as gone must be gone on purpose:
+
+```
+node scripts/nothing-lost.js v<last public version>
+node scripts/nothing-lost.js <the last one that was handed out>
+```
+
 Then install from the repository (`Install.bat`, not the dev install) and play a short round: start the game with
 the shortcut, open the menu with F10 and a controller, load a player and a manager career, simulate a day, play
 one match. Look at `Documents\RL Career Core\logs\core.log` for errors.

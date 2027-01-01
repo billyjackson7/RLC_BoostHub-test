@@ -152,14 +152,14 @@ module.exports = function activate(ctx) {
    */
   ig.entriesOf = (menu) =>
     entries
-      .filter((n) => n.def.menu === menu && (!n.def.visible || guard(n, n.def.visible, false)))
+      .filter((n) => (ig.homeOf ? ig.homeOf(n.def.menu, "") : n.def.menu) === menu && (!n.def.visible || guard(n, n.def.visible, false)))
       .map((n) => ({
         id: "plugin/" + n.id,
         title: val(n, "title") || n.id,
         sub: val(n, "sub") || null,
         icon: n.def.icon || "plug",
         badge: val(n, "badge") || 0,
-        order: Number(n.def.order) || 0,
+        order: (Number(n.def.order) || 0) + (n.def.menu === menu ? 0 : 1000), // (meant for another list: after everything here)
         run: () => (n.def.run ? guard(n, n.def.run) : host.open(n.def.page) || host.show(n.def.page)),
       }));
   /** what makes a menu draw again because of them @param {string} menu */
@@ -208,7 +208,11 @@ module.exports = function activate(ctx) {
     style(/** @type {any} */ note) {
       const el = h("style", { "data-ingame-plugin": note.owner }, note.def);
       document.head.append(el);
-      note.off = () => el.remove();
+      // whole screens are drawn in the overlays' shadow root too (the search on the Ranked page): styles of the page do not
+      // reach in there, and four cards stood as high as three, under the bar
+      const over = RLC.shell && RLC.shell.overlays;
+      const away = over && typeof over.addStyle === "function" ? over.addStyle(note.def) : null;
+      note.off = () => (el.remove(), away && away());
     },
     ready: (/** @type {any} */ note) => void note.make(ui),
   };

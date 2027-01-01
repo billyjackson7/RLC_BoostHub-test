@@ -25,6 +25,7 @@ module.exports = (ctx) => ctx.ui.addStyle(`
 .rtp-srv-txt { font-weight: 800; font-size: 13px; color: #f2cf83; }
 .rtp-logo-img { display: block; object-fit: contain; }
 .rtp-logo-svg { display: inline-flex; align-items: center; justify-content: center; }
+.rtp-logo-svg img, .rtp-av .rtp-logo-svg img { width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
 .rtp-badge { position: absolute; right: -4px; bottom: -4px; display: flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #ed4245; color: #fff; font: 800 10.5px/1 inherit; border: 2px solid #111318; pointer-events: none; }
 .rtp-side { background: #171920; border-right: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; min-height: 0; }
 .rtp-srv-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 13px; border-bottom: 1px solid rgba(255,255,255,0.06); font-weight: 800; font-size: 14px; color: #f4f5f8; }
@@ -398,6 +399,17 @@ module.exports = (ctx) => ctx.ui.addStyle(`
 .rp-todo.problem .rp-todo-t b { color: var(--rlc-bad); }
 .rp-moment, .rp-log { display: grid; grid-template-columns: 76px minmax(0, 1fr) 16px; gap: 14px; align-items: center; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid rgba(255,255,255,.07); background: none; color: inherit; text-align: left; font-size: 15px; }
 .rp-moment:last-child, .rp-log:last-child { border-bottom: 0; }
+.rp-log { grid-template-columns: 76px 20px minmax(0, 1fr) 16px; padding: 10px 10px 10px 14px; }
+.rp-log > svg { color: var(--rlc-text-dim); }
+.rp-log small { display: block; margin-top: 2px; color: var(--rlc-text-dim); font-size: 14px; }
+.rp-log.on { background: rgba(255,255,255,.06); box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.rp-log-c h4 { margin: 12px 0 3px; }
+.rp-log-p { margin: 0 0 4px; font-size: 15px; line-height: 1.4; }
+.rp-log-a { margin: 4px 0 0; padding: 6px 12px; border-left: 3px solid var(--rlc-gold); background: rgba(255,255,255,.05); font-size: 15px; font-weight: 700; }
+.rp-log-e { display: flex; flex-wrap: wrap; gap: 8px; margin: 5px 0 7px; }
+.rp-log-e span { padding: 4px 11px; border-radius: 99px; background: rgba(255,255,255,.07); font-size: 14px; font-weight: 700; }
+.rp-log-e .up { color: var(--rlc-ok); }
+.rp-log-e .down { color: var(--rlc-bad); }
 .rp-moment small { display: block; color: var(--rlc-text-dim); font-size: 14px; }
 button.rp-moment, button.rp-log, button.rp-line, button.rp-tr { cursor: pointer; }
 button.rp-moment:hover, button.rp-log:hover, button.rp-line:hover, button.rp-tr:hover { background: rgba(255,255,255,.045); }
@@ -660,7 +672,7 @@ button.rp-moment:hover, button.rp-log:hover, button.rp-line:hover, button.rp-tr:
 .rtp-lft-acts .rtp-mini-btn { padding: 4px 11px; font-size: 12.5px; line-height: 1.35; }
 .rtp-tpl:disabled { opacity: .55; cursor: default; }
 .rtp-discord .rp-try { flex: none; margin: 6px 0; padding: 16px 18px; }
-@media (prefers-reduced-motion: reduce) { .rtp-msg.slide, .rtp-dots i { animation: none; } .rtp-srv, .rtp-srv::before, .rtp-hover, .rtp-react, .rtp-dk { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rtp-msg.slide { animation: none; } .rtp-srv, .rtp-srv::before, .rtp-hover, .rtp-react, .rtp-dk { transition: none; } }
 /* a tryout: the ways to do it */
 .rp-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 8px 0 10px; }
 .rp-way { display: grid; gap: 3px; padding: 11px 13px; border: 1px solid rgba(255,255,255,.1); border-radius: 11px; background: rgba(255,255,255,.03); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .14s ease, background .14s ease; }

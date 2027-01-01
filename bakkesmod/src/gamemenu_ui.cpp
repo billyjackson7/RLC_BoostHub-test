@@ -48,7 +48,7 @@ void RLCareerCore::gameMenuInput() {
 
 	// the controller through Rocket League (every controller it knows: PlayStation too), gathered by the game
 	// thread's FilterButtonInput hook; the presses right after opening are the ones that opened it
-	bool tapped[12] = {};
+	bool tapped[14] = {};
 	int stickStep = 0;
 	{
 		std::vector<std::pair<Btn, uint8_t>> got;
@@ -143,6 +143,15 @@ void RLCareerCore::gameMenuInput() {
 		return;
 	}
 	if (step) move(gms_, list, step);
+	// Rocket League's look has its two buttons (slipz): Tab or Y plays again, the left Shift or X goes to free play
+	if (gms_.ctx == Context::Post && gm_.report.rl && !ImGui::GetIO().WantTextInput) {
+		const bool front = rlInFront();
+		for (const Item& it : list) {
+			if (!it.enabled) continue;
+			if (it.action == Action::SearchAgain && ((front && key(ImGuiKey_Tab)) || pressed(Btn::Y, XINPUT_GAMEPAD_Y))) gmQueue_.push_back(it.action);
+			if (it.action == Action::FreePlay && ((front && ImGui::IsKeyPressed(VK_SHIFT, false)) || pressed(Btn::X, XINPUT_GAMEPAD_X))) gmQueue_.push_back(it.action);
+		}
+	}
 
 	// the pages (result, stats, analysis, highlights) are the end screen's; the pause is one small box
 	if (gms_.ctx == Context::Post && (pressed(Btn::LB, XINPUT_GAMEPAD_LEFT_SHOULDER) || ImGui::IsKeyPressed('Q', false))) page(gms_, -1);
@@ -304,6 +313,15 @@ void RLCareerCore::renderGameMenu() {
         in.hidden = gms_.hidden;
         in.sideOpen = gmSideOpen_;
         for (auto& p : gm_.report.people) in.logos.push_back(boardLogo(p.logo));
+        if (gm_.report.rl) {
+            const auto& pg = gm_.report.progress;
+            for (const auto* f : {&pg.before.logo, &pg.after.logo, &pg.reward.level.logo, &pg.reward.up.logo})
+                if (!f->empty()) in.pictures.push_back({*f, boardLogo(*f)});
+            // the result comes from the hub a moment after the whistle: from then on it plays, once
+            if (pg.on && gmPostId_ != gm_.report.id) gmPostId_ = gm_.report.id, gmPostSince_ = now;
+            in.since = gmPostSince_;
+            in.pad = gmGameButtons_ || (pads::read().first() >= 0);
+        }
     }
     in.mouse = io.MousePos;
 	in.mouseMoved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;

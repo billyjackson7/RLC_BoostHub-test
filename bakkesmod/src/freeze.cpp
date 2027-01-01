@@ -51,6 +51,58 @@ void dump(const std::filesystem::path& file) {
 	CloseHandle(f);
 }
 
+/** the thread that draws, held from when it was first seen: Windows gives the number of an ended thread away again */
+struct Drawing {
+	uint32_t id = 0;
+	HANDLE h = nullptr;
+	~Drawing() { let(); }
+	void let() {
+		if (h) CloseHandle(h);
+		h = nullptr;
+	}
+	void look() {
+		const uint32_t now = g_place[Draw].thread.load();
+		if (now == id) return;
+		let();
+		id = now;
+		h = id ? OpenThread(SYNCHRONIZE, FALSE, id) : nullptr;
+	}
+	/** it was there and has ended; false when nobody knows */
+	bool ended() const { return h && WaitForSingleObject(h, 0) == WAIT_OBJECT_0; }
+};
+
+/** the game's window: the biggest one of this program, chosen while the game ticks. A game that hangs still has it */
+struct Window {
+	HWND h = nullptr;
+	static bool ours(HWND w) {
+		DWORD pid = 0;
+		GetWindowThreadProcessId(w, &pid);
+		return pid == GetCurrentProcessId();
+	}
+	bool there() const { return h && IsWindow(h) && ours(h); }
+	void look() {
+		if (there()) return;
+		struct Best {
+			HWND h = nullptr;
+			LONGLONG area = 320 * 200;  // no smaller: the many helpers of a program, or a game that is minimised
+		} best;
+		// (asks Windows alone: nothing here waits for the window's own thread)
+		EnumWindows(
+		    [](HWND w, LPARAM to) -> BOOL {
+			    auto& b = *reinterpret_cast<Best*>(to);
+			    RECT r{};
+			    if (!ours(w) || !IsWindowVisible(w) || GetWindow(w, GW_OWNER) || !GetWindowRect(w, &r)) return TRUE;
+			    const LONGLONG area = static_cast<LONGLONG>(r.right - r.left) * (r.bottom - r.top);
+			    if (area > b.area) b.area = area, b.h = w;
+			    return TRUE;
+		    },
+		    reinterpret_cast<LPARAM>(&best));
+		if (best.h) h = best.h;  // else the one that is gone stays known: that it went is what is asked
+	}
+	/** it was there and is gone; false when it was never seen */
+	bool gone() const { return h && !there(); }
+};
+
 void put(const std::filesystem::path& file, const std::string& s, bool more) {
 	std::ofstream o(file, more ? std::ios::app : std::ios::trunc);
 	o << s << "\n";
@@ -58,12 +110,16 @@ void put(const std::filesystem::path& file, const std::string& s, bool more) {
 
 void watch(std::filesystem::path dir, std::recursive_mutex* lock, int64_t stillMs) {
 	int written = 0;
+	Drawing drawing;
+	Window window;
 	bool still = false;
 	int64_t since = 0;
 	std::unique_lock<std::mutex> lk(g_mx);
 	while (!g_cv.wait_for(lk, std::chrono::milliseconds(stillMs / 12), [] { return g_stop; })) {
+		drawing.look();
 		const int64_t at = g_tickAt.load(), now = static_cast<int64_t>(GetTickCount64());
 		if (!at) continue;
+		if (now - at < 1000) window.look();  // it ticks: a window made anew (another display mode) is the one from here on
 		if (still && at != since) {
 			still = false;
 			put(dir / L"freeze.txt", "it went on after " + std::to_string((at - since) / 1000) + " s", true);
@@ -71,6 +127,15 @@ void watch(std::filesystem::path dir, std::recursive_mutex* lock, int64_t stillM
 		if (still || now - at < stillMs || written >= kPerGame) continue;
 		still = true;
 		since = at;
+		// our drawing may never have run (no menu, nothing of ours on the screen): then only the window tells
+		const bool drawn = drawing.ended();
+		if (drawn || window.gone()) {
+			// Rocket League on its way out: the game's last tick is long gone, then it waits for Epic's part for up to half a
+			// minute. No freeze; its picture goes beside, so that the one of a real freeze stays (issue 228)
+			put(dir / L"freeze.txt", closing((now - at) / 1000.0, drawn), false);
+			dump(dir / L"closing.dmp");
+			continue;
+		}
 		written++;
 		const char* game = g_place[Game].part.load();
 		const char* draw = g_place[Draw].part.load();
@@ -98,6 +163,12 @@ std::string text(double seconds, const char* game, const char* gameDetail, const
 	char b[320];
 	std::snprintf(b, sizeof b, "Rocket League has stood still for %.0f s: the game in %s%s%s, drawing in %s, our lock %s", seconds, game ? game : "its own code",
 	              gameDetail && *gameDetail ? ", last command " : "", gameDetail && *gameDetail ? gameDetail : "", draw ? draw : "its own code", lockHeld ? "held" : "free");
+	return b;
+}
+
+std::string closing(double seconds, bool drawn) {
+	char b[160];
+	std::snprintf(b, sizeof b, "Rocket League is closing: its %s, the last tick was %.0f s ago", drawn ? "drawing has ended" : "window is gone", seconds);
 	return b;
 }
 

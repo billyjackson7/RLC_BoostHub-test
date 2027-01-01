@@ -3,7 +3,8 @@
 
 /**
  * Menu music: the player's own music files. BoostHub ships no music; the player puts files into
- * <RL Career Core>\music (sub-folders one level deep count too).
+ * <RL Career Core>\music (sub-folders one level deep count too). The folder "goal songs" in it is for the goal music
+ * (plugin goal-music): what lies there never plays in the menu.
  */
 
 const fs = require("fs");
@@ -12,6 +13,8 @@ const { pathToFileURL } = require("url");
 
 const EXT = new Set([".mp3", ".ogg", ".oga", ".wav", ".m4a", ".aac", ".flac", ".opus", ".webm"]);
 const MAX = 500;
+/** the folder in music\ for songs after goals */
+const GOALS = "goal songs";
 
 /** a file's name for the player: no extension, underscores as spaces */
 const titleOf = (file) => path.basename(file, path.extname(file)).replace(/_/g, " ").trim();
@@ -30,7 +33,7 @@ function list(dir) {
       if (out.length >= MAX) return;
       const f = path.join(d, n.name);
       if (n.isDirectory()) {
-        if (depth < 1) walk(f, depth + 1);
+        if (depth < 1 && n.name.toLowerCase() !== GOALS) walk(f, depth + 1);
       } else if (EXT.has(path.extname(n.name).toLowerCase())) out.push(f);
     }
   };
@@ -39,4 +42,4 @@ function list(dir) {
   return out.map((file) => ({ title: titleOf(file), url: pathToFileURL(file).href, file: path.relative(dir, file) }));
 }
 
-module.exports = { list, titleOf, EXT, MAX };
+module.exports = { list, titleOf, EXT, MAX, GOALS };

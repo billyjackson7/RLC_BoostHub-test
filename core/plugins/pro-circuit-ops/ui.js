@@ -32,8 +32,8 @@ module.exports = function activate(ctx) {
   ctx.ingame.addStyle(`
     .pco-era-banner { padding: 12px 16px; border-radius: 10px; background: linear-gradient(120deg, rgba(56,189,248,.16), rgba(14,18,28,.92)); border: 1.5px solid rgba(56,189,248,.38); border-left: 4px solid #38bdf8; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .pco-era-banner b { font-size: 20px; color: #e0f2fe; letter-spacing: .03em; }
-    .pco-era-banner small { display: block; font-size: 14.5px; color: var(--dim); margin-top: 2px; }
-    .pco-radio { padding: 10px 14px; border-radius: 9px; background: rgba(229,180,83,.1); border-left: 3.5px solid #e5b453; font-family: "BH-Mono", monospace; font-size: 15.5px; color: #f6d98e; margin-bottom: 10px; }
+    .pco-era-banner small { display: block; font-size: 16px; color: var(--dim); margin-top: 2px; }
+    .pco-radio { padding: 10px 14px; border-radius: 9px; background: rgba(229,180,83,.1); border-left: 3.5px solid #e5b453; font-size: 16px; color: #f6d98e; margin-bottom: 10px; }
   `);
 
   let selectedFocus = "passing_chem";

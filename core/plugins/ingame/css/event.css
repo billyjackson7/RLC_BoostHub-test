@@ -1,0 +1,19 @@
+/* The look of a Major or Worlds (issue 216): deep blue glass, gold edges, the event's name at the bottom. A switch
+   (setting eventLook); ui/frame.js puts ig-event on the page from the first to the last day of the event. */
+html.rlc-ingame.ig-event {
+  --glass: linear-gradient(180deg, rgba(20, 46, 104, .84), rgba(8, 20, 56, .9)); --glass-2: rgba(96, 150, 255, .16);
+  --edge: rgba(120, 172, 255, .5); --edge-2: rgba(120, 172, 255, .28); --dim: #b9cdf0; --coral: #ffcf5e; --cyan: #8fd0ff; --amber: #ffcf5e;
+  --cta: linear-gradient(180deg, #ffe08a, #ffc34a 62%, #f3a92b);
+}
+html.ig-event :is(#ig, #ig-over, .ig-lay) :is(.g-card, .g-row, .ig-tile, .g-btn2, .g-who, .g-chip, .ig-ib, .pt-arena, .a-opt, .g-tr, .gr-item, .cr-odd, .ig-dr-page, .g-lead, .s-discord, .v-link):is(.rlc-gp-focus, .gp-focus) { border-color: #ffd977 !important; background: linear-gradient(180deg, rgba(48, 116, 255, .97), rgba(22, 62, 176, .97)) !important; box-shadow: 0 0 0 2px rgba(255, 217, 119, .55), 0 0 34px rgba(64, 132, 255, .6) !important; }
+html.ig-event #ig :is(.ig-tile, .g-card, .g-row).on:not(.rlc-gp-focus, .gp-focus) { border-color: rgba(255, 217, 119, .7) !important; background: linear-gradient(90deg, rgba(255, 207, 94, .2), rgba(255, 207, 94, .04)), var(--glass) !important; }
+html.ig-event #ig :is(.g-cta, .v-go) { color: #14204a; }
+html.ig-event #ig::before { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 70% at 50% 110%, rgba(30, 92, 255, .34), transparent 70%), linear-gradient(180deg, rgba(4, 14, 48, .5), transparent 30%); }
+html.ig-event #ig::after { content: attr(data-event); position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); padding: 8px 44px; white-space: nowrap; font-size: 21px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #ffe6a6; background: linear-gradient(90deg, transparent, rgba(16, 48, 128, .95) 20% 80%, transparent); border-bottom: 3px solid #ffcf5e; }
+/* the menu in its own window brings its own arena: on these days it is the event's stadium, in blue under its lights.
+   Drawn once like the rest of the picture, it costs nothing while it stands */
+html.ig-event #ig-backdrop .ig-bd-p { filter: grayscale(.72) sepia(.5) hue-rotate(178deg) saturate(2.6) contrast(1.06); }
+html.ig-event #ig-backdrop .ig-bd-t::after { content: ""; position: absolute; inset: 0; background:
+  conic-gradient(from 160deg at 18% -12%, transparent 0 3deg, rgba(150, 198, 255, .26) 7deg, transparent 12deg 22deg, rgba(150, 198, 255, .16) 27deg, transparent 32deg),
+  conic-gradient(from 168deg at 82% -12%, transparent 0 4deg, rgba(150, 198, 255, .26) 9deg, transparent 14deg 26deg, rgba(150, 198, 255, .14) 31deg, transparent 36deg),
+  radial-gradient(46% 38% at 50% 34%, rgba(120, 178, 255, .3), transparent 72%), linear-gradient(180deg, rgba(3, 12, 46, .3), transparent 40%, rgba(3, 12, 46, .5)); }

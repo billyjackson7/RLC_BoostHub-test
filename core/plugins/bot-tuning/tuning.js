@@ -359,6 +359,23 @@ function pickNative(rating, candidates, opts = {}) {
   return list.reduce((a, b) => (b.native > a.native ? b : a)).id;
 }
 
+/**
+ * The bot for a playstyle the manager chose (plugin "playstyles"): one whose main style it is, else one that has it as an
+ * extra; of those that can play at `rating` (the hub's own slack of a point) the one whose level is closest above it.
+ * For the user's side one that learned team play is taken first, if that style has any. null: no bot plays it at this
+ * strength. @param {string} style @param {number} rating
+ * @param {{ id: string, native: number, style?: any }[]} candidates style: the game's { main, extra } of the bot
+ * @param {{ teamOnly?: boolean }} [opts]
+ */
+function pickStyle(style, rating, candidates, opts = {}) {
+  const reach = (candidates || []).filter((c) => c && c.style && num(c.native) && c.native + 1 >= rating);
+  let list = reach.filter((c) => c.style.main === style);
+  if (!list.length) list = reach.filter((c) => (c.style.extra || []).includes(style));
+  const team = opts.teamOnly ? list.filter((c) => TEAM_TRAINED.includes(c.id)) : [];
+  if (team.length) list = team;
+  return list.length ? list.reduce((a, b) => (b.native < a.native ? b : a)).id : null;
+}
+
 // ------------------------------------------------------------------ our relay in the bot's command
 
 const RELAY_MARK = "bots_relay";
@@ -651,6 +668,7 @@ module.exports = {
   tag,
   nativeLevel,
   pickNative,
+  pickStyle,
   tomlString,
   chainToml,
   pythonBoot,

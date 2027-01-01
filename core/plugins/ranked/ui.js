@@ -55,6 +55,8 @@ module.exports = function activate(ctx) {
     const name = familyName(familyOf(tier)) + (step ? ` ${RK.STEPS[step]}` : "");
     return withDiv && div ? `${name} · Div ${ROMAN[div - 1]}` : name;
   };
+  /** only the division, "Div II"; "" where there is none (Supersonic Legend, no rank yet) */
+  const divLabel = (div) => (div ? `Div ${ROMAN[div - 1]}` : "");
   // ------------------------------------------------------------------ our pictures (core/assets)
   /** the URL of one of our pictures, "" when the core has none (then the drawn version shows) */
   const art = (file) => {
@@ -368,15 +370,9 @@ module.exports = function activate(ctx) {
       )
     );
   }
-  // the ladder's bounds (rating.js BOUNDS), for the start choice only
-  const BOUNDS_TEAM = [0, 160, 225, 290, 350, 410, 470, 530, 590, 655, 715, 775, 835, 915, 995, 1075, 1195, 1315, 1435, 1575, 1715, 1860];
-  const BOUNDS_SOLO = BOUNDS_TEAM.map((x, i) => (i === 0 ? 0 : 150 + (i - 1) * 60));
-  const rankOfMmr = (mmr, mode) => {
-    const b = mode === 1 ? BOUNDS_SOLO : BOUNDS_TEAM;
-    let i = 0;
-    while (i < b.length - 1 && mmr >= b[i + 1]) i++;
-    return i;
-  };
+  // the limits of today's ranks (limits.js), for the start choice only
+  const limits = () => (typeof require === "function" ? require("./limits") : RLC.rankLimits);
+  const rankOfMmr = (mmr, mode) => limits().place(limits().rows(mode), mmr).i;
 
   const MONTH = [L("Januar", "January"), L("Februar", "February"), L("März", "March"), L("April", "April"), L("Mai", "May"), L("Juni", "June"), L("Juli", "July"), L("August", "August"), L("September", "September"), L("Oktober", "October"), L("November", "November"), L("Dezember", "December")];
   /** an in-game date: "1. April 2026" / "April 1, 2026" */
@@ -616,7 +612,7 @@ module.exports = function activate(ctx) {
   function openRewards(s) {
     const rw = s && s.rewards;
     if (!rw) return;
-    const TIER_OF = { gold: 6, diamond: 12, champion: 15, gc: 18, ssl: 21 };
+    const TIER_OF = { gold: 6, platinum: 9, diamond: 12, champion: 15, gc: 18, ssl: 21 };
     const paint = (x) => {
       const st = {};
       if (/^[0-9A-Fa-f]{6}$/.test(x.color || "")) st.color = "#" + x.color;
@@ -624,10 +620,37 @@ module.exports = function activate(ctx) {
       return st;
     };
     const plate = (text, x, kind) => h("span", { class: ["rk-rw-plate", kind, x.glow && x.glow !== "000000" ? "glow" : ""], style: paint(x) }, text);
-    const row = (r) =>
+    // what the season gives besides the titles (plugin season-rewards): the rank that is picked stands beside the list
+    const sr = typeof RLC !== "undefined" && RLC.seasonRewards && RLC.seasonRewards.on() ? RLC.seasonRewards : null;
+    const rows = sr ? sr.rows(rw.rows, s.reward) : rw.rows;
+    const next = s.reward && rows.find((r) => r.level != null && !r.got && r.level === s.reward.level + 1);
+    const see = sr ? h("div", { class: "sr-see" }) : null, side = h("div", { class: "rk-rw-side" });
+    const nodes = new Map();
+    let kind = sr ? sr.kinds()[0] : "", at = next || rows[0];
+    const pick = (r) => {
+      at = r;
+      nodes.forEach((n, x) => n.classList.toggle("on", x === r));
+      sr.see(see, r.level, kind, "");
+      const put = sr.wear(r.level, kind), kit = ctx.ui.kit;
+      const draw = () => side.replaceChildren(
+        ...sr.gets(r.level).map(([what, name]) => h("p", null, h("small", { class: "rk-faint" }, t(what)), h("b", null, name))),
+        ...[
+          sr.kinds().length > 1 ? kit.pills({ key: "rk/rw/kind", value: kind, items: sr.kinds().map((k) => ({ id: k, title: sr.label(k) })), onSelect: (k) => ((kind = k), pick(at)) }) : null,
+          put ? kit.button(put.on ? L("Ablegen", "Take it off") : L("Anlegen", "Put it on"), { kind: put.on ? "" : "gold", key: "rk/rw/wear", onClick: async () => (await put.run(), pick(at)) }) : null,
+        ].filter(Boolean)
+      );
+      if (ctx.dom.keepFocus) ctx.dom.keepFocus(side, draw);
+      else draw();
+    };
+    const row = (r) => {
+      const n = line(r);
+      nodes.set(r, n);
+      return n;
+    };
+    const line = (r) =>
       h(
-        "div",
-        { class: ["rk-rw-row", r.got ? "got" : ""] },
+        sr ? "button" : "div",
+        { class: ["rk-rw-row", r.got ? "got" : ""], ...(sr ? { "data-focus-key": "rk/rw/" + r.id, "data-focus-default": r === at ? "1" : null, onclick: () => pick(r), onfocus: () => pick(r) } : {}) },
         r.level != null ? emblem(r.tier != null ? r.tier : TIER_OF[r.id], 44) : h("span", { class: "rk-rw-top" }, r.id === "top1" ? "#1" : r.id === "top10" ? "10" : "100"),
         h(
           "div",
@@ -645,14 +668,14 @@ module.exports = function activate(ctx) {
           r.title ? plate(r.title.text, r.title, "title") : null,
           r.tracker && rw.sample ? plate(rw.sample, r.tracker, "tracker") : null
         ),
-        h("span", { class: "rk-rw-state" }, r.got ? t(L("Erreicht", "Reached")) : "")
+        h("span", { class: "rk-rw-state" }, r.got ? t(L("Erreicht", "Reached")) : r === next ? `${s.reward.wins} / ${s.reward.of}` : "")
       );
     ctx.ui.overlay({
       kind: "wide",
       kicker: L("Ranked", "Ranked"),
       title: { de: `Saison ${noOf(s)} · Belohnungen`, en: `Season ${noOf(s)} · Rewards` },
       dismiss: true,
-      render: (body) =>
+      render: (body) => {
         body.append(
           h(
             "div",
@@ -662,9 +685,11 @@ module.exports = function activate(ctx) {
               { class: "rk-note" },
               t(L("Wie in Rocket League: Siege in einem Rang bringen seine Stufe. Am Saisonende gibt es die Belohnungen der erreichten Stufe und deines Platzes: einen Titel und eine Farbe für alle deine Zähler-Titel. Danach Soft Reset.", "Like Rocket League: wins at a rank earn its level. At the season's end you get the rewards of the level you reached and of your place: a title and a colour for all your tracker titles. Then a soft reset."))
             ),
-            h("div", { class: "rk-rw-list" }, rw.rows.map(row))
+            sr ? h("div", { class: "rk-rw-two" }, h("div", { class: "rk-rw-list" }, rows.map(row)), h("div", null, see, side)) : h("div", { class: "rk-rw-list" }, rw.rows.map(row))
           )
-        ),
+        );
+        if (sr) pick(at);
+      },
     });
   }
 
@@ -877,6 +902,89 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** the ranked party at the top of every page: who is in it, and one press to invite, talk or send somebody home */
+  if (typeof ctx.ui.addHeaderItem === "function")
+    ctx.ui.addHeaderItem({
+      id: "ranked.party",
+      order: 26,
+      render: () => {
+        const p = (ctx.snapshot() || {}).party;
+        if (!p || !p.names || !p.names.length) return null;
+        return h(
+          "button",
+          { class: ["rk-faces", p.voice === "call" && "call"], "data-focus-key": "ranked/faces", title: `${t(L("Deine Ranked-Party", "Your ranked party"))}: ${p.names.join(", ")}`, onclick: () => (RLC.ingame && RLC.ingame.partyPage ? RLC.ingame.partyPage() : RLC.shell.open("ranked.play")) },
+          p.names.slice(0, 2).map((n) => h("span", null, initials(n))),
+          h("b", null, p.names.length === 1 ? p.names[0] : t(L("Party: {n}", "Party: {n}"), { n: p.names.length + 1 }))
+        );
+      },
+    });
+
+  // ------------------------------------------------------------------ the party on Discord (voice.js)
+
+  /** two soft notes, as a call rings; made here, no file */
+  function ring() {
+    try {
+      const A = new AudioContext();
+      const note = (f, at) => {
+        const o = A.createOscillator(), g = A.createGain();
+        o.type = "sine";
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0, A.currentTime + at);
+        g.gain.linearRampToValueAtTime(0.05, A.currentTime + at + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0008, A.currentTime + at + 0.42);
+        o.connect(g).connect(A.destination);
+        o.start(A.currentTime + at);
+        o.stop(A.currentTime + at + 0.45);
+      };
+      const once = () => [[587, 0], [784, 0.2], [587, 0.55], [784, 0.75]].forEach(([f, at]) => note(f, at));
+      once();
+      const again = setInterval(once, 2000);
+      return () => (clearInterval(again), void A.close().catch(() => {}));
+    } catch (e) {
+      return () => {};
+    }
+  }
+  let calling = false;
+  /** the mates call: accept, or decline (it can be asked again) */
+  async function callParty() {
+    if (calling) return false;
+    const c = await call("voiceCall");
+    if (!c) return false;
+    calling = true;
+    await new Promise((r) => setTimeout(r, c.wait || 900));
+    const quiet = ring();
+    return new Promise((done) => {
+      let said = false;
+      const end = async (how) => {
+        if (said) return;
+        said = true;
+        calling = false;
+        quiet();
+        box.close();
+        if (how) await call("voiceSet", { how });
+        ctx.ui.toast(t(how === "call" ? L("Du bist im Anruf", "You are on the call") : L("Anruf abgelehnt. Du kannst es nochmals versuchen.", "Call declined. You can try again.")), how === "call" ? "success" : "info");
+        refresh();
+        done(how === "call");
+      };
+      const box = ctx.ui.overlay({
+        kind: "popup",
+        kicker: "Discord",
+        title: c.n > 1 ? t(L("{name} und die Party rufen an", "{name} and the party are calling"), { name: c.name }) : t(L("{name} ruft an", "{name} is calling"), { name: c.name }),
+        render: (el) => el.append(h("div", { class: "rk-call" }, h("i"), h("i"), h("span", null, initials(c.name)))),
+        buttons: [{ label: L("Annehmen", "Accept"), kind: "primary", onClick: () => void end("call") }, { label: L("Ablehnen", "Decline"), onClick: () => void end("") }],
+        onClose: () => void end(""),
+      });
+      // nobody lets it ring for ever
+      setTimeout(() => end(""), 25000);
+    });
+  }
+  const VOICE = { call: L("Im Discord-Anruf", "On a Discord call"), none: L("No Comms", "No comms"), "": L("Nicht im Anruf", "Not on a call") };
+  /** the choice as buttons: [{ key, icon, label, run }] @param {any} p the party */
+  const voiceButtons = (p) =>
+    !p || p.mates.every((m) => m.coop) ? [] : p.voice === "call"
+      ? [{ key: "voice/off", icon: "close", label: L("Auflegen, No Comms", "Hang up, no comms"), run: async () => (await call("voiceSet", { how: "none" }), refresh()) }]
+      : [{ key: "voice/call", icon: "chat", label: L("Auf Discord gehen", "Go on Discord"), run: callParty }, ...(p.voice ? [] : [{ key: "voice/none", icon: "close", label: L("No Comms", "No comms"), run: async () => (await call("voiceSet", { how: "none" }), refresh()) }])];
+
   /** the bar at the bottom: queue with friends (the party, friends asking to play, invite, leave) */
   function friendsBar(v) {
     // in a friend's co-op party (ranked or their career): that party, not an empty "queue with friends" (ikwy:
@@ -906,6 +1014,8 @@ module.exports = function activate(ctx) {
           : !p || p.size < 3
           ? h("button", { class: "rk-round", "data-focus-key": p ? "ranked/party/third" : "ranked/party/add", title: t(p ? L("Dritten einladen", "Invite a third") : L("Mate einladen", "Invite a mate")), disabled: !canAsk, onclick: () => openInvite(p ? 3 : 2) }, "+")
           : null,
+        ...voiceButtons(p).map((b) => h("button", { class: "rk-ghost big", "data-focus-key": "ranked/" + b.key, onclick: b.run }, ctx.icon ? ctx.icon(b.icon, 17) : null, t(b.label))),
+        p && p.voice ? h("span", { class: ["rk-voice", p.voice] }, t(VOICE[p.voice])) : null,
         p ? p.mates.map((m) => avatar(m.name, { cls: ["in", m.coop ? (coopReady(m) ? "coop ready" : "coop wait") : ""].join(" "), title: m.coop ? `${m.name} · Co-op · ${coopLine(m)}` : `${m.name} · ${chemLabel(m.chem)}` })) : null,
         invite
           ? h(
@@ -1078,8 +1188,8 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "rk-actions" },
-            h("button", { class: "rlc-btn small gold", "data-focus-key": `ranked/scrim/yes/${o.id}`, onclick: async () => (await call("scrimAnswer", { id: o.id, yes: true })) && refresh() }, t(L("Zusagen", "Accept"))),
-            h("button", { class: "rlc-btn small", "data-focus-key": `ranked/scrim/no/${o.id}`, onclick: async () => (await call("scrimAnswer", { id: o.id, yes: false })) && refresh() }, t(L("Absagen", "Decline")))
+            h("button", { class: "rlc-btn small gold", "data-focus-key": `ranked/scrim/yes/${o.id}`, onclick: () => answerScrim(o.id, true) }, t(L("Zusagen", "Accept"))),
+            h("button", { class: "rlc-btn small", "data-focus-key": `ranked/scrim/no/${o.id}`, onclick: () => answerScrim(o.id, false) }, t(L("Absagen", "Decline")))
           )
         )
       );
@@ -1108,6 +1218,58 @@ module.exports = function activate(ctx) {
     const last = sc.log[0];
     if (last) rows.push(h("small", { class: "rk-faint" }, t(L("Letztes Scrim: {w}-{l} gegen {club} ({bo})", "Last scrim: {w}-{l} against {club} ({bo})"), { w: last.score[0], l: last.score[1], club: last.club, bo: BO(last.bestOf) })));
     return h("div", { class: "rlc-card rk-scrims" }, h("div", { class: "rk-party-t" }, h("b", null, ctx.icon ? ctx.icon("dumbbell", 16) : null, t(L("Scrims", "Scrims"))), h("small", { class: "rk-faint" }, t(L("Training gegen andere Teams: kein MMR, keine Statistik, aber Chemie und Vertrauen beim Coach.", "Practice against other teams: no MMR, no stats, but chemistry and the coach's trust.")))), rows);
+  }
+  const scrimText = (n) => `${n.club} · ${MODE[n.mode]} ${BO(n.bestOf)}`;
+  const dayText = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString(t(L("de-CH", "en-GB")), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  async function answerScrim(id, yes) {
+    const r = await call("scrimAnswer", { id, yes });
+    if (!r) return null;
+    refresh();
+    if (r.yes && r.scrim) scrimAgreed(r.scrim);
+    return r;
+  }
+  /** agreed: against whom, when, and what happens on that day. Before there was nothing at all to see */
+  function scrimAgreed(n) {
+    if (!n || isCard()) return;
+    ctx.ui.choice({
+      kicker: L("Scrim abgemacht", "Scrim agreed"),
+      title: scrimText(n),
+      text: t(L("Es ist am {d}. An dem Tag hält der Kalender an und du startest es in Rocket League.", "It is on {d}. On that day the calendar stops and you start it in Rocket League."), { d: dayText(n.date) }),
+      options: [{ label: L("Alles klar", "Got it"), value: "ok", primary: true }],
+      dismiss: true,
+    });
+  }
+  /** the day of the scrim: play, simulate, later, or call it off. Waits until no other window is open */
+  let asking = false;
+  async function scrimToday() {
+    if (asking || isCard()) return;
+    asking = true;
+    try {
+      const covered = () => typeof RLC !== "undefined" && RLC.shell && RLC.shell.overlays && RLC.shell.overlays.open;
+      for (let i = 0; covered() && i < 600; i++) await new Promise((r) => setTimeout(r, 500));
+      const v = await ctx.invoke("view");
+      const n = v && v.scrims && v.scrims.next;
+      if (!n || !n.today || v.scrims.live || v.pending || covered()) return;
+      const rl = (v.rl && v.rl[n.mode]) || { ok: false };
+      const pick = await ctx.ui.choice({
+        kicker: L("Heute: Scrim", "Today: scrim"),
+        title: scrimText(n),
+        text: [t(L("{name} und sein Team sind bereit. Kein MMR, keine Statistik, aber Chemie und Vertrauen beim Coach.", "{name}'s team is ready. No MMR, no stats, but chemistry and the coach's trust."), { name: n.name }), rl.ok ? "" : errText(rl.why)].filter(Boolean).join(" "),
+        options: [
+          ...(rl.ok ? [{ label: L("In Rocket League spielen", "Play in Rocket League"), value: "rl", primary: true }] : []),
+          { label: L("Simulieren", "Simulate"), value: "sim", primary: !rl.ok },
+          { label: L("Später heute", "Later today"), value: "later", hint: L("Du findest es unter Ranked, Scrims", "You find it under Ranked, scrims") },
+          { label: L("Absagen", "Call it off"), value: "off" },
+        ],
+        dismiss: true,
+      });
+      if (pick === "rl" || pick === "sim") await scrimGo(pick);
+      else if (pick === "off" && (await call("scrimCancel"))) ctx.ui.toast(t(L("Das Scrim ist abgesagt.", "The scrim is called off."))), refresh();
+    } catch (e) {
+      ctx.log.warn("the scrim of today:", e);
+    } finally {
+      asking = false;
+    }
   }
   async function scrimGo(how) {
     const r = await call("scrimPlay", { how });
@@ -1322,6 +1484,21 @@ module.exports = function activate(ctx) {
     const now = Date.now();
     ms.until = yes ? Math.max(ms.until, now + 25000 + Math.random() * 20000) : Math.min(ms.until, now + 1500 + Math.random() * 2500);
   }
+  /**
+   * The same from the hub's own windows (main part: driveOff). While free play loads no match is found, so none ever
+   * starts into a loading screen; once it is there the search takes its time, once per search.
+   */
+  const DRIVE_MS = 240000; // (the main part gives up before that)
+  const loads = () => !!(ms && ms.loads && Date.now() - ms.loads < DRIVE_MS);
+  ctx.on("drive", (m) => {
+    const stage = (m && m.stage) || "";
+    if (stage === "failed" && m.why !== "over")
+      ctx.ui.toast(t(m.why === "elsewhere" ? L("Geh in Rocket League zuerst ins Hauptmenü. Die Suche läuft weiter.", "Go to the main menu in Rocket League first. The search goes on.") : L("Freeplay ging nicht auf. Die Suche läuft weiter.", "Free play did not open. The search goes on.")), "error");
+    if (!ms || ms.stage !== "search") return;
+    ms.loads = stage === "loading" ? Date.now() : 0;
+    if (stage === "up" && !ms.drove) (ms.drove = true), searchFree(true);
+    drawMatch();
+  });
   const waitOf = (v) => Math.max(5000, Number(v && v.pending && v.pending.wait) || 5000 + Math.floor(Math.random() * 4000));
   /** another match is on: one of the career or a Kick Off in Rocket League, or the game's own match window is open */
   function elsewhere() {
@@ -1498,7 +1675,7 @@ module.exports = function activate(ctx) {
     const r = ms.refs;
     if (ms.stage === "search") {
       if (r.clock) r.clock.textContent = clock(Date.now() - ms.t0);
-      if (Date.now() >= ms.until && !ms.locking) lockFound();
+      if (Date.now() >= ms.until && !ms.locking && !loads()) lockFound();
       return;
     }
     if (ms.stage === "found") {
@@ -1646,6 +1823,7 @@ module.exports = function activate(ctx) {
       h("i", { class: e.org ? "org" : "fa" }, orgOf(e)),
       e.kind === "p" && e.age ? h("i", null, t(L("{n} Jahre", "{n} yrs"), { n: e.age })) : null,
       e.kind === "c" && e.creator && e.creator.followers ? h("i", null, t(L("{n} Follower", "{n} followers"), { n: shortCount(e.creator.followers) })) : null,
+      e.live ? h("i", { class: "live", title: t(L("{n} schauen zu", "{n} watching"), { n: shortCount(e.live) }) }, "LIVE · " + shortCount(e.live)) : null,
       e.party ? h("i", { class: "party" }, t(L("Party", "Party"))) : null,
       e.tilt ? h("i", { class: "chem down" }, t(L("tilted", "tilted"))) : null,
       e.met ? h("i", { class: "party" }, t(L("wieder zusammen", "together again"))) : null,
@@ -1752,7 +1930,13 @@ module.exports = function activate(ctx) {
       const clk = h("b", null, clock(Date.now() - ms.t0));
       ms.refs.clock = clk;
       mid = h("div", { class: "rk-ms-search" }, radar(false), h("div", { class: "rk-faint" }, t(L("Region {r} · Suche ", "Region {r} · searching "), { r: regionOf(p.me || {}) || "–" }), clk));
-      acts = [h("button", { class: "rlc-btn", "data-focus-key": "ranked/ms/leave", onclick: () => leaveQueue() }, t(L("Suche abbrechen", "Cancel search")))];
+      const wait = loads();
+      acts = [
+        // (a friend's own match screen: the host's match decides where their Rocket League goes. Never disabled while it loads:
+        // the selection would jump to "cancel", and a second press would end the search)
+        how === "rl" && !ms.guest ? h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/ms/drive", onclick: () => loads() || ctx.invoke("drive").catch(() => {}) }, ctx.icon ? ctx.icon("car", 18) : null, t(wait ? L("Rocket League lädt", "Rocket League is loading") : L("Freeplay", "Free play"))) : null,
+        h("button", { class: "rlc-btn", "data-focus-key": "ranked/ms/leave", onclick: () => leaveQueue() }, t(L("Suche abbrechen", "Cancel search"))),
+      ];
     } else if (stage === "found") {
       // the countdown: it starts by itself when it runs out (setting "autoStart"; 0 = only by the button).
       // No way out here, like in the real game.
@@ -2440,7 +2624,8 @@ module.exports = function activate(ctx) {
       progress = h(
         "div",
         { class: "rk-rs-prog" },
-        h("div", { class: "rk-rs-track" }, barFill, h("s", { style: { left: "25%" } }), h("s", { style: { left: "50%" } }), h("s", { style: { left: "75%" } })),
+        // the marks are where the divisions begin; they are not equally wide (an old rank system: quarters)
+        h("div", { class: "rk-rs-track" }, barFill, (ra.cuts || [0.25, 0.5, 0.75].map((q) => ra.lo + q * (ra.hi - ra.lo))).map((m) => h("s", { style: { left: `${(100 * frac(m, ra.lo, ra.hi)).toFixed(1)}%` } }))),
         h("div", { class: "rk-rs-prow" }, h("span", null, ra.hi == null ? t(L("Höchster Rang", "Top rank")) : ra.div ? `Div ${ROMAN[ra.div - 1]}` : ""), ra.hi != null ? h("span", { class: "rk-faint" }, t(L("{n} MMR bis zum nächsten Rang", "{n} MMR to the next rank"), { n: fmt(Math.max(0, ra.hi - r.mmr)) })) : null)
       );
     } else if (r.placement) {
@@ -3010,7 +3195,8 @@ module.exports = function activate(ctx) {
                 }
                 const a = await call("scrimAsk", { pid: p.id, ...pick });
                 if (!a) return;
-                ctx.ui.toast(a.yes ? t(L("{name} sagt zu: Scrim am {d}.", "{name} says yes: scrim on {d}."), { name: a.name, d: a.scrim.date }) : `${t(L("{name} sagt ab.", "{name} says no."), { name: a.name })} ${t(PARTY_WHY[a.why] || PARTY_WHY.busy)}`, a.yes ? undefined : "error");
+                if (a.yes) scrimAgreed(a.scrim);
+                else ctx.ui.toast(`${t(L("{name} sagt ab.", "{name} says no."), { name: a.name })} ${t(PARTY_WHY[a.why] || PARTY_WHY.busy)}`, "error");
                 close();
                 refresh();
               },
@@ -3140,6 +3326,11 @@ module.exports = function activate(ctx) {
     const v = await freshView();
     if (v && v.pending && !v.pending.started) openMatch(v.pending.found ? "found" : "search", v);
   });
+  // and cancelled there
+  ctx.on("nextCancelled", () => {
+    if (ms && ["search", "found"].includes(ms.stage)) closeMatch();
+    refresh();
+  });
   ctx.on("result", (r) => {
     if (r && r.ok !== false) showResult(r);
     refresh();
@@ -3174,6 +3365,7 @@ module.exports = function activate(ctx) {
     if (r && r.ok !== false) showScrim(r);
     refresh();
   });
+  ctx.on("scrimToday", scrimToday);
   ctx.on("scrimFailed", () => {
     if (isCard()) return;
     ctx.ui.toast(t(L("Das Scrim kam nicht zustande. Du kannst es heute noch einmal starten oder simulieren.", "The scrim did not happen. You can start it again today or simulate it.")), "error");
@@ -3280,9 +3472,11 @@ module.exports = function activate(ctx) {
   // the menu inside Rocket League draws Ranked its own way: the numbers and the steps come from here
   if (typeof RLC !== "undefined") RLC.ranked = {
     view: () => ctx.invoke("view"),
+    voice: { buttons: voiceButtons, call: callParty, label: (/** @type {any} */ p) => t(VOICE[(p && p.voice) || ""]) },
     start: async (/** @type {any} */ tier) => (await call("start", { tier })) && refresh(),
-    queue, leaveQueue, startNow, openRewards, showHistory, openInvite, errText, emblem, rankLabel, levelName, rankOfMmr, startPicks, noOf, seasonEnds, coopReady,
-    bounds: (/** @type {number} */ mode) => (mode === 1 ? BOUNDS_SOLO : BOUNDS_TEAM),
+    answerScrim, scrimAgreed,
+    queue, leaveQueue, startNow, openRewards, showHistory, openInvite, errText, emblem, rankLabel, divLabel, levelName, rankOfMmr, startPicks, noOf, seasonEnds, coopReady,
+    bounds: (/** @type {number} */ mode) => limits().starts(limits().rows(mode)),
     bits: { mileLabel, partyLine, forfeitText },
     modeTag, modeLine,
     invoke: (/** @type {string} */ action, /** @type {any} */ q) => ctx.invoke(action, q),
@@ -3572,7 +3766,11 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-rw-plate { padding: 5px 11px; border-radius: 8px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.06); color: #e8e8eb; font: 800 12.5px var(--rlc-font-num); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .rk-rw-plate.glow { text-shadow: 0 0 8px var(--rw-glow), 0 0 2px var(--rw-glow); animation: rk-rw-glow 2.6s ease-in-out infinite; }
 @keyframes rk-rw-glow { 50% { text-shadow: 0 0 14px var(--rw-glow), 0 0 4px var(--rw-glow); } }
-@media (prefers-reduced-motion: reduce) { .rk-rw-plate.glow { animation: none; } }
+/* (Windows' own switch for animations is not asked here: the glow is what the title looks like in the game) */
+.rk-rw-two { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start; } .rk-rw-two > :last-child { position: sticky; top: 0; }
+.rk-rw-two .rk-rw-row { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; grid-template-columns: 48px minmax(0, 1fr) auto; } .rk-rw-two .rk-rw-gets { grid-column: 2; grid-row: 2; justify-content: flex-start; } .rk-rw-two .rk-rw-row > :first-child { grid-row: 1 / 3; } .rk-rw-two .rk-rw-gets:empty { display: none; }
+.rk-rw-two .rk-rw-row.on, .rk-rw-two .rk-rw-row:focus-visible { border-color: var(--rlc-gold); background: rgba(229,180,83,.1); outline: none; }
+.rk-rw-two .sr-see { height: auto; aspect-ratio: 16 / 9; } .rk-rw-side { display: grid; gap: 10px; justify-items: start; } .rk-rw-side p { display: grid; gap: 2px; margin: 0; } .rk-rw-side b { font-size: 20px; }
 .rk-rw-state { text-align: right; color: var(--rlc-ok); font-size: 12.5px; font-weight: 700; }
 .rk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: middle; background: rgba(255,255,255,.2); }
 .rk-dot.on { background: var(--rlc-ok); box-shadow: 0 0 6px rgba(79,200,131,.55); }
@@ -3720,6 +3918,11 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pb.big .rk-pb-t { justify-items: center; }
 .rk-pb-n { font-size: 24px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rk-pb.big .rk-pb-n { font-size: 36px; letter-spacing: -.01em; }
+.rk-call { position: relative; display: grid; place-items: center; height: 190px; } .rk-call span { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; background: #5865f2; color: #fff; font-size: 34px; font-weight: 700; z-index: 1; animation: rkRing 1s ease-in-out infinite; } .rk-call i { position: absolute; width: 92px; height: 92px; border-radius: 50%; border: 3px solid #3ba55c; animation: rkWave 2s ease-out infinite; } .rk-call i + i { animation-delay: 1s; } @keyframes rkWave { from { transform: scale(1); opacity: .9; } to { transform: scale(2); opacity: 0; } } @keyframes rkRing { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(-6deg); } 20%, 40% { transform: rotate(6deg); } }
+@media (max-width: 1700px) { .rk-faces b { display: none; } .rk-faces { padding-right: 6px !important; } }
+.rk-faces { display: inline-flex !important; align-items: center; gap: 6px; padding: 4px 12px 4px 6px !important; border: 0; border-radius: 999px; background: rgba(255,255,255,.09); color: #fff; font: inherit; font-size: 14px; cursor: pointer; } .rk-faces span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #3b4a6b; font-size: 11px; font-weight: 700; } .rk-faces.call span { box-shadow: 0 0 0 2px #3ba55c; }
+.rk-voice { padding: 4px 10px; border-radius: 8px; font-size: 13px; background: rgba(255,255,255,.08); } .rk-voice.call { background: rgba(59,165,92,.22); color: #7fe0a0; }
+.rk-pb-tags i.live { background: #e91916; color: #fff; font-weight: 700; }
 .rk-pb.creator .rk-pb-n::after { content: "CREATOR"; margin-left: 10px; padding: 2px 7px; border-radius: 6px; background: rgba(145,110,255,.16); color: #b9a4ff; font-size: 11px; letter-spacing: .08em; vertical-align: middle; }
 .rk-pb.pro .rk-pb-n::after { content: "PRO"; margin-left: 10px; padding: 2px 7px; border-radius: 6px; background: var(--rlc-gold-soft, rgba(229,180,83,.16)); color: var(--rlc-gold); font-size: 11px; letter-spacing: .08em; vertical-align: middle; }
 .rk-pb-r { color: var(--rlc-text-dim); font-weight: 700; font-size: 15px; }
@@ -3784,7 +3987,7 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-search-art img { display: block; width: 100%; height: 100%; object-fit: contain; animation: rk-spin 9s linear infinite; }
 @keyframes rk-spin { to { transform: rotate(360deg); } }
 @keyframes rk-pulse { 0%, 100% { transform: scale(.97); opacity: .85; } 50% { transform: scale(1.03); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .rk-search-art, .rk-search-art img { animation: none; } }
+/* (Windows' own switch for animations is not asked here: it says that the search goes on; standing still it looked stuck) */
 :host(.lite) .rk-search-art, :host(.lite) .rk-search-art img, .rlc-lite .rk-search-art, .rlc-lite .rk-search-art img { animation: none !important; }
 .rk-radar { position: relative; width: 120px; height: 120px; }
 .rk-radar.small { width: 70px; height: 70px; }

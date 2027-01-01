@@ -83,9 +83,24 @@ function burst(cx, cy, out, inner, n) {
 const RULES = [
   [/The Draw/i, "draw"], [/gamescom/i, "games"], [/Redirect/i, "redir"], [/Champions Road/i, "road"], [/BlueBird/i, "bird"], [/Rocket Rush/i, "rush"],
   [/Blizzard|Frost/i, "frost"], [/Prime eLeague/i, "prime"], [/Salt Mine/i, "salt"], [/Saudi eLeague/i, "sel"], [/Urban Series/i, "urban"], [/LAN ETS/i, "ets"],
-  [/eBrasileir|Virada/i, "br"], [/T-esports/i, "tes"], [/Monthly Cash Cup/i, "cash"], [/Offseason Open/i, "off"], [/RLGC/i, "rlgc"], [/Sked/i, "sked"], [/Genesis|Doubles Commit/i, "gen"],
+  [/eBrasileir/i, "br"], [/T-esports/i, "tes"], [/Monthly Cash Cup/i, "cash"], [/Offseason Open/i, "off"], [/RLGC/i, "rlgc"], [/Sked/i, "sked"], [/Genesis|Doubles Commit/i, "gen"],
   [/Stride/i, "stride"], [/Rise of Legion/i, "legion"],
 ];
+/** real series without a drawing of their own: [name, kind, colour] */
+const MORE = [
+  [/Virada/i, "virada", "#1597d4"], [/South Suburban/i, "suburban", "#3f8f5a"], [/Welsh Esports League/i, "welsh", "#d8323a"], [/BFBS/i, "bfbs", "#8d949e"],
+  [/African Gaming Championships/i, "agc", "#d98a1f"], [/α-League/i, "alpha", "#c2247f"], [/Veteran Gaming League/i, "veteran", "#5f6b7a"],
+  [/^Champions Field/i, "field", "#8a2be2"], [/SAM Open Kickoff/i, "samkick", "#e08a2a"],
+];
+/** the real logo of a kind: a file in core/assets/tournaments/logos; the drawing stands in when it does not load */
+const FILES = {
+  rlcs: "rlcs", ewc: "ewc", fifae: "fifae", draw: "the-draw", games: "gamescom", redir: "redirect", road: "champions-road", bird: "bluebird", rush: "rocket-rush",
+  frost: "frost", prime: "prime-eleague", salt: "salt-mine", sel: "saudi-eleague", urban: "urban-series", ets: "lan-ets", br: "ebrasileirao", virada: "virada", tes: "t-esports",
+  cash: "monthly-cash-cup", rlgc: "rlgc", sked: "sked", gen: "double-commit", stride: "stride", legion: "rise-of-legion", suburban: "south-suburban", welsh: "welsh", bfbs: "bfbs",
+  agc: "agc", alpha: "alpha-league", veteran: "veteran", field: "champions-field", samkick: "sam-kickoff",
+};
+/** where a cup's real logo lies in core/assets, "" when it has none */
+const logoFile = (spec) => (spec && Object.hasOwn(FILES, spec.kind) ? `tournaments/logos/${FILES[spec.kind]}.png` : "");
 /** each tier has colours of its own: mint for the open cups, blue, violet, orange */
 const HUES = { G: [158, 172, 186], D: [208, 222, 236], C: [262, 278, 296], B: [18, 30, 42] };
 const SKIP = new Set(["the", "of", "and", "cup", "open", "series", "1v1", "2v2", "3v3", "s"]);
@@ -100,6 +115,8 @@ function specOf(name, tier) {
   const tag = ((use[0]?.[0] || "R") + (use[1]?.[0] || use[0]?.[1] || "L")).toUpperCase(), long = (use[0] || "CUP").toUpperCase().slice(0, 8);
   const own = RULES.find(([re]) => re.test(name));
   if (own) return { kind: own[1], primary: SERIES[own[1]][0], accent: "#ffffff", tag };
+  const real = MORE.find(([re]) => re.test(name));
+  if (real) return { kind: real[1], primary: real[2], accent: "#ffffff", tag, long };
   const h = hash("cup:" + name), hues = HUES[tier] || HUES.D, hue = hues[h % hues.length] + ((h >>> 5) % 13) - 6;
   return { kind: "l" + ((h >>> 9) % LAYOUTS.length), primary: `hsl(${hue} 70% 46%)`, accent: `hsl(${(hue + 28 + ((h >>> 14) % 3) * 24) % 360} 92% 72%)`, tag, long };
 }
@@ -110,7 +127,7 @@ function logoSvg(spec, size = 40) {
   const id = `rl${hash([s.kind, s.primary, s.tag, size].join()).toString(36)}`;
   const open = (box) => `<svg viewBox="0 0 ${box} ${box}" width="${size}" height="${size}" aria-hidden="true">`;
   if (SERIES[s.kind]) return `${open(48)}${SERIES[s.kind][1](id)}</svg>`;
-  // our own sign for the RLCS, not the league's logo
+  // our own sign for the RLCS, shown when the league's logo does not load
   if (s.kind === "rlcs") return `${open(64)}<defs>${grad(id, "#5b8cff", "#1e4fc4", "#0b1c4d")}</defs><path fill="#f2cf83" d="M32 2l26 9v20c0 16-10 25-26 31C16 56 6 47 6 31V11z"/><path fill="url(#${id})" d="M32 6l22 7.500V31c0 13.500-8 21.500-22 27-14-5.500-22-13.500-22-27V13.500z"/><path fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2" d="M18 20a18 18 0 0 1 28 0"/><circle cx="32" cy="18" r="5" fill="#fff"/><path fill="#0b1c4d" d="M4 29h56v14H4z"/><path fill="#f2cf83" d="M4 29h56v1.800H4zM4 41.200h56V43H4z"/>${word("RLCS", 32, 40, 12.5, { ls: ".6" })}</svg>`;
   if (s.kind === "ewc") return `${open(64)}<defs>${grad(id, "#fff0b8", "#d9a943", "#7a5210")}</defs><circle cx="32" cy="32" r="27" fill="#14110a"/><circle cx="32" cy="32" r="25" fill="none" stroke="url(#${id})" stroke-width="4"/><path fill="url(#${id})" d="M17 40l3-17 7 7 5-11 5 11 7-7 3 17z"/>${word("EWC", 32, 51, 9, { fill: "#f3cf6b", ls: ".6" })}</svg>`;
   if (s.kind === "fifae") return `${open(64)}<defs>${grad(id, "#5a93ff", "#0b5cff", "#062a80")}</defs><rect x="5" y="5" width="54" height="54" rx="12" fill="url(#${id})"/>${word("FIFAe", 32, 38, 16)}<path fill="#c8f04b" d="M14 44h36v4H14z"/></svg>`;
@@ -167,5 +184,5 @@ function officialSvg(kind, size = 34) {
   return box("#ffe7a8", "#d9a943", `<path fill="url(#${g})" d="M13 9h15c7 0 11 3 11 8 0 3-1.500 5-4 6 3.500 1 5.500 3.500 5.500 7 0 6-4.500 9-12 9H13zm8 6v6h6c2.500 0 4-1 4-3s-1.500-3-4-3zm0 12v6h7c2.500 0 4-1 4-3s-1.500-3-4-3z"/>`);
 }
 
-module.exports = { specOf, logoSvg, crestSvg, officialSvg, LAYOUTS: LAYOUTS.length, SERIES: Object.keys(SERIES) };
+module.exports = { specOf, logoFile, logoSvg, crestSvg, officialSvg, LAYOUTS: LAYOUTS.length, SERIES: Object.keys(SERIES) };
 if (typeof ctx === "object" && ctx) ctx.roadEmblems = module.exports;

@@ -31,3 +31,6 @@ html.bb-open.bb-y #office-root .ow-x .xs .xs-box.xs-box { background: #000 !impo
 html.bb-open.bb-y #office-root .ow-x .xs .xs-search.xs-search { background: #202327 !important; border: 1px solid transparent !important; border-radius: 999px !important; }
 html.bb-open.bb-y #office-root .ow-x .xs .xs-follow.xs-follow:not(.ghost) { border-radius: 999px !important; background: #eff3f4 !important; color: #0f1419 !important; }
 html.bb-open.bb-y #office-root .ow-x .xs .xs-box-more.xs-box-more { color: #1d9bf0 !important; }
+/* Y's own windows (a post, a profile) lie in the game, under the bars of the browser: they begin below them and end above its edge */
+html.bb-open.bb-y .xm-wrap.xm-wrap.xm-wrap { padding-top: calc(var(--bb-y) + var(--bb-bars) + 20px) !important; padding-bottom: calc(var(--bb-y) + 20px) !important; box-sizing: border-box; }
+html.bb-open.bb-y .xm-wrap.xm-wrap .xm.xm { max-height: calc(100vh - 2 * var(--bb-y) - var(--bb-bars) - 40px) !important; overflow: auto !important; }

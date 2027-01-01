@@ -1,0 +1,59 @@
+{
+  "id": "legend",
+  "name": "Legend",
+  "title": { "de": "Deine Legende", "en": "Your legend" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Die Szene hat ein Gedächtnis: Rekorde mit Namen, ein Spitzname, den du dir verdienst, Fans mit Schildern, alte Posts, die zurückkommen, und wer auf der Bühne besser spielt als online.",
+    "en": "The scene has a memory: records with a name on them, a nickname you earn, fans with signs, old posts that come back, and who plays better on stage than online."
+  },
+  "features": [
+    { "de": "Trivia wie auf einer Wiki-Seite bei jedem Spieler und Club: über 45 Rekorde, jeder gehört genau einem. Wer ihn bricht, übernimmt ihn, und die Szene redet darüber", "en": "Trivia like on a wiki page for every player and club: over 45 records, each belongs to one. Who breaks it takes it over, and the scene talks about it" },
+    { "de": "Ein Spitzname aus deinen letzten 30 Serien, ohne Ankündigung: Mr. Overtime, The Enforcer oder Always the Bridesmaid, bis zum ersten Titel", "en": "A nickname out of your last 30 series, never announced: Mr. Overtime, The Enforcer or Always the Bridesmaid, until the first title" },
+    { "de": "LAN-Typen: Manche Pros werden auf der Bühne besser, andere sind nur online stark. Mit der Zeit sieht man, wer es ist", "en": "LAN types: some pros grow on stage, others are only strong online. In time you see who it is" },
+    { "de": "Wer am Anfang über dich gespottet hat, bekommt es nach deinem grossen Titel zurück", "en": "Whoever mocked you at the start gets it back after your big title" },
+    { "de": "In deinem Alter: Was die Grossen erreicht hatten, als sie so alt waren wie du", "en": "At your age: what the big names had done when they were as old as you" },
+    { "de": "Vor jedem Major und der WM redet die Szene eine Woche lang davon: das Feld mit allen Logos, Vorhersagen, Rekordhalter, Countdown", "en": "Before every Major and Worlds the scene talks about it for a week: the field with every logo, predictions, record holders, a countdown" },
+    { "de": "Roster-Leaks, wie sie wirklich passieren: vier Stunden 2er auf Stream mit dem Falschen", "en": "Roster leaks as they really happen: four hours of 2s on stream with the wrong person" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["cards.js", "page.js", "scene.js", "ui.js"],
+  "provides": ["legend"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "talk", "type": "select", "default": "normal", "scope": "save",
+      "label": { "de": "Wie viel die Szene über Rekorde redet", "en": "How much the scene talks about records" },
+      "description": { "de": "Posts und News, wenn ein Rekord fällt. Die Trivia selbst führt immer Buch.", "en": "Posts and news when a record falls. The trivia itself always keeps count." },
+      "options": [
+        { "value": "off", "label": { "de": "Gar nicht", "en": "Not at all" } },
+        { "value": "big", "label": { "de": "Nur grosse Rekorde", "en": "Only big records" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } }
+      ]
+    },
+    {
+      "key": "lanTypes", "type": "boolean", "default": true, "scope": "save",
+      "label": { "de": "LAN-Typen", "en": "LAN types" },
+      "description": { "de": "Einige Pros spielen auf der Bühne ein bis zwei Punkte stärker oder schwächer als online. Zählt für Bots und simulierte Matches, nie für dich.", "en": "Some pros play one or two points stronger or weaker on stage than online. Counts for bots and simulated matches, never for you." }
+    },
+    {
+      "key": "nickname", "type": "boolean", "default": true, "scope": "save",
+      "label": { "de": "Die Szene gibt dir einen Spitznamen", "en": "The scene gives you a nickname" }
+    },
+    {
+      "key": "hype", "type": "boolean", "default": true, "scope": "save",
+      "label": { "de": "Vorfreude vor Majors und Worlds", "en": "Hype before Majors and Worlds" },
+      "description": { "de": "Eine Woche vorher schreiben Creator, Fans und Pros auf Y darüber, mit Bildern.", "en": "A week before, creators, fans and pros write about it on Y, with pictures." }
+    },
+    {
+      "key": "leaks", "type": "boolean", "default": true, "scope": "save",
+      "label": { "de": "Roster-Leaks zum Schmunzeln", "en": "Roster leaks to smile about" },
+      "description": { "de": "Ab und zu verrät sich ein Transfer durch einen Fehler auf Stream statt durch ein Gerücht.", "en": "Now and then a transfer gives itself away by a mistake on stream instead of a rumour." }
+    }
+  ]
+}

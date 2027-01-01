@@ -199,7 +199,9 @@ module.exports = function activate(ctx) {
     return !!(s && s.career && Array.isArray(s.career.teams)) || !!ctx.snapshot();
   };
 
-  const shared = { tr, langNow, animateNumber, pill, meter, btn, igAct, syncGame };
+  const art = ctx.brandArt || (typeof require === "function" ? require("./brand-art") : null);
+  const brandPlate = (/** @type {any} */ id, /** @type {any} */ name, /** @type {number} */ height) => art.brandPlate(h, id, name, height);
+  const shared = { tr, langNow, animateNumber, pill, meter, btn, igAct, syncGame, brandMark: art.brandMark, brandPlate };
   if (typeof RLC !== "undefined") /** @type {any} */ (RLC).megapack = shared;
 
   // Electron Window tab: Career -> World Sync

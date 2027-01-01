@@ -66,6 +66,7 @@ const P = require("./presets");
 const BR = require("./brain");
 const QC = require("../ranked/quick-chat");
 const makeWatch = require("./watch");
+const makeMood = require("./mood");
 const { createStore } = require("./preset-store");
 
 const WRAPPED = ["playerStrength", "switchStrengths", "strengthOn", "formOn", "worseOn"];
@@ -110,6 +111,7 @@ module.exports = function activate(ctx) {
       mates: pts("strengthMates"),
       opponents: pts("strengthOpponents"),
       coopMates: on("coopMates"),
+      moods: on("moods"),
       teamBots: on("teamBots"),
       rules: {
         noBump: on("noBump"),
@@ -124,6 +126,7 @@ module.exports = function activate(ctx) {
       chatOpponents: get("chatOpponents") === true,
       chatPro: on("chatPro"),
       chatSorry: on("chatSorry"),
+      chatGrudge: on("chatGrudge"),
       chatWhere: pick("chatWhere", ["game", "rlbot"], "game"),
       dayForm: pick("dayForm", Object.keys(T.FORM_STRENGTH), "normal"),
       light: lightNow(pick("lightBots", ["auto", ...T.LIGHT_LEVELS], "auto")),
@@ -345,6 +348,16 @@ module.exports = function activate(ctx) {
     }
   }
 
+  function styleOf(player) {
+    try {
+      const s = ctx.services.has("playstyles") ? ctx.services.get("playstyles") : null;
+      return s && typeof s.chosen === "function" ? s.chosen(player) : null;
+    } catch (e) {
+      warnOnce("playstyles", e);
+      return null;
+    }
+  }
+
   function playerById(state, id) {
     return (state.players || []).find((p) => p && p.id === id) || null;
   }
@@ -424,6 +437,8 @@ module.exports = function activate(ctx) {
     }
     // the player's attributes (plugin "attributes"): how far each value is from his overall, small nudges in the relay
     out.attrs = attrsOf(player);
+    // the playstyle his manager told him to play (plugin "playstyles"): a bot of that style plays him (chooseBot)
+    out.style = styleOf(player);
     let dayForm = cfg.dayForm;
     let chemOn = cfg.chem;
     let rivalOn = cfg.rival;
@@ -442,7 +457,7 @@ module.exports = function activate(ctx) {
       chemOn = pp.chemistry;
       rivalOn = pp.rival;
       const id = cfg.presets.ids[team === 0 ? "mates" : "opponents"];
-      if (id === P.AS_IN_GAME) out.attrs = null; // bots as the hub makes them: it knows no attributes
+      if (id === P.AS_IN_GAME) out.attrs = out.style = null; // bots as the hub makes them: it knows no attributes and no choice of a style
       const nm = typeof preset.name === "string" ? preset.name : preset.name.en || preset.name.de;
       out.preset = `preset "${nm || id}"${id === "test" ? " (test)" : ""}`;
     }
@@ -569,7 +584,7 @@ module.exports = function activate(ctx) {
     // ladder's lower rungs (measured down to rating -70); Nexto has none, so it is left out there
     const floor = ladders && Number.isFinite(Number(ladders.floor)) ? Number(ladders.floor) : 40;
     const low = current.fixed != null && rating < floor;
-    if (!cfg.nativeFirst && !teamOnly && !forced && !low) return entry;
+    if (!cfg.nativeFirst && !teamOnly && !forced && !low && !current.style) return entry;
     const strengthOn = original(pb, "strengthOn");
     const formOn = original(pb, "formOn");
     const worseOn = original(pb, "worseOn");
@@ -601,6 +616,17 @@ module.exports = function activate(ctx) {
       }
       current.note = `${current.note ? current.note + ", " : ""}preset bot ${forced} not installed`;
       if (!cfg.nativeFirst && !teamOnly && !low) return entry;
+    }
+    // the style his manager chose: a bot of that style, at the same strength; without one the usual pick below
+    if (current.style && !low && !forced) {
+      const id = T.pickStyle(current.style, rating, styleBots(data, ready), { teamOnly });
+      if (id) {
+        current.styled = true;
+        current.pick = `${labelOf(bots[id]) || id} (${current.style}, as told)`;
+        return entry && entry.id === id ? entry : build(id, bots[id]);
+      }
+      current.note = `${current.note ? current.note + ", " : ""}no ${current.style} bot at this strength`;
+      if (!cfg.nativeFirst && !teamOnly) return entry;
     }
     const candidates = low ? [] : [{ id: "nexto", native: T.NEXTO_NATIVE }];
     for (const [id, ladder] of Object.entries(bots)) {
@@ -635,6 +661,19 @@ module.exports = function activate(ctx) {
       ? `${labelOf(ladder) || id} (below the game's floor)`
       : `${labelOf(ladder) || id} (${entry ? `instead of ${labelOf(entry.ladder) || entry.id}` : "native first"})`;
     return build(id, ladder);
+  }
+
+  /** the installed bots with their own level and the game's playstyle of each */
+  function styleBots(data, ready) {
+    const styles = (data && data.assignments && data.assignments.playstyles) || {};
+    return Object.entries((data && data.ladders && data.ladders.bots) || {}).flatMap(([id, ladder]) => {
+      try {
+        const native = T.nativeLevel(ladder);
+        return native != null && styles[id] && typeof ready === "function" && ready(ladder) ? [{ id, native, style: styles[id] }] : [];
+      } catch (e) {
+        return [];
+      }
+    });
   }
 
   const transforms = {
@@ -838,7 +877,7 @@ module.exports = function activate(ctx) {
       attrs: p.attrs || undefined,
       // (box: our BakkesMod plugin's link folder, it knows which power-up a car holds)
       items: p.items ? { ...p.items, box: linkBox() } : undefined,
-      chat: { amount: p.noChat ? "off" : cfg.chatAmount, lang, opponents: p.noChat ? false : cfg.chatOpponents, sorry: cfg.chatSorry, where: cfg.chatWhere, box: p.noChat ? null : chatBox(cfg), ranked: !p.pro && Boolean(p.timeline), tier: p.humanRank != null ? p.humanRank : (p.tier != null ? p.tier : 19) },
+      chat: { amount: p.noChat ? "off" : cfg.chatAmount, lang, opponents: p.noChat ? false : cfg.chatOpponents, sorry: cfg.chatSorry, grudge: !p.noChat && cfg.chatGrudge, mood: cfg.moods ? { starts: moods.starts(), nerve: 0 } : null, ...fanLine(), where: cfg.chatWhere, box: p.noChat ? null : chatBox(cfg), ranked: !p.pro && Boolean(p.timeline), tier: p.humanRank != null ? p.humanRank : (p.tier != null ? p.tier : 19) },
       ready: { box: readyBox(cfg) },
       // an arena with other boost pads than the usual: the learned bots get the field they know (relay/pads.py)
       pads: p.ownPads ? "own" : "usual",
@@ -869,10 +908,40 @@ module.exports = function activate(ctx) {
     if (rankIndex <= 7) return "Pro";
     return "AllStar";
   }
+  /**
+   * The lower ranks of ranked (setting "rankedRlBots", on): the hub builds no bot weaker than its floor (rating 40, about
+   * Gold II), so from Bronze to Gold everybody met the same bot, with a fast kickoff (Plxityyyy: Bronze 2 on Beginner).
+   * There Rocket League's own bots play, by the MMR's rank and not by the difficulty. A whole match or nobody: the average of the
+   * lobby decides. Ranked's record and the quick chat come from beside the match (watch.js), so no relay is missed.
+   * Returns the player's rank (0 Bronze I ...) or null: this match plays as before.
+   */
+  function lowRanked(player, difficulty) {
+    const below = RL_BOTS_BELOW[String(ctx.settings.get("rankedRlBots") || "off")] || 0;
+    if (!below || !player || !pythonExe() || !ctx.hooks.has("main:launchBotMatch")) return null;
+    const fx = fixtureOf(ctx.game.state());
+    const own = fx && (fx.rlcRanked || (fx.rlcTourney && fx.rlcTourney.gameMode !== "Heatseeker" ? fx.rlcTourney : null));
+    // (Rumble and the like need our relay for the power-ups; with friends there is no fixture, the start brings the ranks)
+    const ranks = own ? !own.extra && own.tiers : !fx && difficulty && typeof difficulty === "object" ? difficulty.rlcRanks : null;
+    const all = Object.values(ranks || {}).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
+    const mine = ranks && Number(ranks[player.id]);
+    if (!all.length || !Number.isFinite(mine) || mine < 0) return null;
+    return all.reduce((a, b) => a + b, 0) / all.length < below ? mine : null;
+  }
   if (ctx.hooks.has("main:botCarFor")) {
     ctx.hooks.around("main:botCarFor", (next, player, team, points, club, isHome, difficulty, ...rest) => {
       const car = next(player, team, points, club, isHome, difficulty, ...rest);
       if (!car || typeof car !== "object" || car.type !== "rlbot") return car;
+      try {
+        // (only when the watching process knows of this match: without it ranked would have no record)
+        const rank = brainSystem(difficulty) || testNow() || !watch.gameBots(matchKey()) ? null : lowRanked(player, difficulty);
+        if (rank != null) {
+          const skill = psyonixSkill(rank);
+          log.info(`rocket league bot: ${car.name} plays as the game's ${skill} bot (ranked, ${P.RANKS[Math.min(rank, P.RANKS.length - 1)].id})`);
+          return { type: "psyonix", team: car.team, name: car.name, pid: car.pid, points: car.points, seat: car.seat, skill };
+        }
+      } catch (e) {
+        warnOnce("low ranks", e);
+      }
       if (originalBots(difficulty)) return car;
       // BoostHub Brain where it is switched on (opt-in): before every other replacement
       try {
@@ -887,6 +956,9 @@ module.exports = function activate(ctx) {
       } catch (e) {
         warnOnce("rehearsed team", e);
       }
+      // a bot of the style his manager chose stays
+      const planned = player && player.id != null ? plans.get(String(player.id)) : null;
+      if (planned && planned.styled) return car;
       const fxCur = fixtureOf(ctx.game.state());
       if (fxCur?.rlcRanked?.timeline || fxCur?.rlcSixMans?.timeline || fxCur?.rlcRoadCup?.timeline) return car; // keep the input relay for Quick Chat
       const below = RL_BOTS_BELOW[String(ctx.settings.get("rlBots") || "off")] || 0;
@@ -1513,27 +1585,61 @@ module.exports = function activate(ctx) {
   function talks(cfg) {
     return ctx.settings.get("originalChat") === true && cfg.chatAmount !== "off" && !!pythonExe() && ctx.hooks.has("main:launchBotMatch");
   }
+  /** a stranger in ranked who knows the user says so as the match begins (ranked/lobby.js) */
+  function fanLine() {
+    const s = ctx.game.state();
+    const f = s && (s.fixtures || []).find((/** @type {any} */ x) => x && x.id === s.pendingMatch);
+    const fan = f && f.rlcRanked && f.rlcRanked.fan;
+    return fan ? { fan: { name: fan.name, text: fan.text } } : {};
+  }
+  // ---- how the bots feel (mood.js here, relay/mood.py beside the match)
+  const moods = makeMood();
+  ctx.events.on("bm:match-event", (/** @type {any} */ e) => {
+    if (ctx.settings.get("moods") === false) return;
+    try {
+      for (const x of moods.feed(e)) {
+        log.info(`mood: ${x.name} is ${x.state === "tilt" ? "tilted" : "in the flow"} (${x.v})`);
+        ctx.events.emit("bots:mood", x);
+      }
+      if (e && e.type === "end") moods.between();
+    } catch (err) {
+      warnOnce("mood", err);
+    }
+  });
+  // (the moments come also with the casters switched off)
+  setTimeout(() => {
+    const c = ctx.services.has("commentator") ? ctx.services.get("commentator") : null;
+    if (c && typeof c.needMoments === "function") c.needMoments("bot-tuning", ctx.settings.get("moods") !== false);
+  }, 0);
+  if (ctx.career && typeof ctx.career.modify === "function")
+    ctx.career.modify("rating", (/** @type {any} */ p, /** @type {any} */ s) => (p && !p.isUser && s && s.pendingMatch != null && ctx.settings.get("moods") !== false && moods.key() === String(s.pendingMatch) ? moods.points(p.name) : 0), "How the series goes");
   /** the match being built or played; one with friends outside the career has no number */
   const matchKey = () => String((ctx.game.state() || {}).pendingMatch ?? "free");
   /** a bot of the match is built the original way: true when the watching process is there for it */
   function watched(player, slot, cfg, difficulty) {
-    if (!talks(cfg)) return false;
+    const low = lowRanked(player, difficulty) != null;
+    if (!talks(cfg) && !low) return false;
     const p = plan(player, slot, cfg, difficulty);
     if (!p || p.noChat) return false; // RLCS and EWC matches, when nobody is to chat there
-    watch.seen(matchKey(), { name: p.name, quick: p.quick, timeline: p.timeline, tilt: p.quickTilt });
+    watch.seen(matchKey(), { name: p.name, quick: p.quick, timeline: p.timeline, tilt: p.quickTilt, gameBots: low });
     return true;
   }
   /** the match (every game of a series anew) is on: alone from the game's own start, with friends from the co-op's */
   function watchMatch() {
     try {
       const cfg = originalCfg();
-      if (ctx.settings.get("originalBots") !== true || !talks(cfg)) return watch.stop(), false;
+      // (a ranked match of the lower ranks has no relay in front of any bot: it is always watched, for ranked's record)
+      const low = watch.gameBots(matchKey());
+      if (!low && (ctx.settings.get("originalBots") !== true || !talks(cfg))) return watch.stop(), false;
+      if (ctx.settings.get("originalBots") === true && !talks(cfg)) cfg.chatAmount = "off";
+      // always into Rocket League's own chat: the one who looks on is a guest at RLBot without a car of its own, and the
+      // lines it sends as "RLBot's text" were never seen, so with that setting everybody was silent (the owner, 2027-01-01)
       const on = watch.start(matchKey(), (/** @type {any} */ parts) => ({
         ...parts,
-        chat: { amount: cfg.chatAmount, lang: chatLang(cfg), opponents: cfg.chatOpponents, sorry: cfg.chatSorry, where: cfg.chatWhere, box: chatBox(cfg), ranked: Boolean(parts.timeline) },
+        chat: { amount: cfg.chatAmount, lang: chatLang(cfg), opponents: cfg.chatOpponents, sorry: cfg.chatSorry, grudge: cfg.chatGrudge, mood: cfg.moods ? { starts: moods.starts(), nerve: 0 } : null, ...fanLine(), where: "game", box: chatBox({ ...cfg, chatWhere: "game" }), ranked: Boolean(parts.timeline) },
         log: logFile(),
       }));
-      if (on) log.info(`original bots: their quick chat comes from beside the match (${cfg.chatAmount})`);
+      if (on) log.info(`${low ? "Rocket League's own" : "original"} bots: their quick chat comes from beside the match (${cfg.chatAmount})`);
       return on;
     } catch (e) {
       warnOnce("original chat", e);
@@ -1549,6 +1655,15 @@ module.exports = function activate(ctx) {
   if (ctx.hooks.has("main:botTomlFor")) {
     ensureWrapped() || log.warn("setup/player-bots.js was not found yet: tried again at the first match");
     ctx.hooks.around("main:botTomlFor", (next, player, points, difficulty, slot, ...rest) => {
+      if (player && player.name) moods.seen(matchKey(), String(player.name), /^t0/.test(String(slot || "")));
+      // a ranked match of the lower ranks: Rocket League's own bot takes this car (botCarFor below), nothing of ours in front
+      if (lowRanked(player, difficulty) != null && !brainSystem(difficulty) && !testNow()) {
+        try {
+          if (watched(player, slot, originalCfg(), difficulty)) return next(player, points, difficulty, slot, ...rest);
+        } catch (e) {
+          warnOnce("low ranks", e);
+        }
+      }
       if (originalBots(difficulty)) {
         const toml = next(player, points, difficulty, slot, ...rest);
         try {
@@ -1586,7 +1701,8 @@ module.exports = function activate(ctx) {
       // (the Brain's system too: the hub does not know it, and this bot is only the stand-in if the Brain cannot start)
       let diff = system && difficulty && typeof difficulty === "object" ? { ...difficulty, botSystem: "players" } : difficulty;
       // light bots too: the idle bots of a switching group would each sit in memory all match
-      if ((cfg.oneBot || cfg.light !== "off" || p.bot !== "auto") && diff && typeof diff === "object" && diff.botSystem === "switching") diff = { ...diff, botSystem: "players" };
+      // (a chosen playstyle too: the group of a switching bot has bots of other styles)
+      if ((cfg.oneBot || cfg.light !== "off" || p.bot !== "auto" || p.style) && diff && typeof diff === "object" && diff.botSystem === "switching") diff = { ...diff, botSystem: "players" };
       // a bot chosen by a preset: the "classic" system plays only Nexto or Ripple, the player system any of them
       if (p.bot !== "auto" && diff && typeof diff === "object" && diff.botSystem === "classic") diff = { ...diff, botSystem: "players" };
       const outer = current;
@@ -1898,6 +2014,46 @@ module.exports = function activate(ctx) {
       current = outer;
     }
   }
+  ctx.services.provide("bot-styles", {
+    /**
+     * What a chosen playstyle does for a player of the user's club in the next match: { why, brain, bots }. why: styles
+     * have no effect there ("v1", "original", "preset": the preset names the bot), else null. bots: for every style the
+     * name of the bot that would play him at his strength, null where there is none. brain: BoostHub Brain plays every style
+     */
+    forPlayer(state, player) {
+      const none = (why) => ({ why, brain: false, bots: {} });
+      const of = fromLeague("botSystemOf");
+      const sys = of ? of(state) : null;
+      const how = fromLeague("difficultyOf");
+      const diff = { ...((how && how(state)) || {}), botSystem: sys ? sys.id : undefined };
+      if (originalBots(diff)) return none("original");
+      const system = brainSystem(diff);
+      if (!system && sys && sys.id === "classic") return none("v1");
+      const cfg = config();
+      const p = plan(player, "t0s1", cfg, diff);
+      if (!p) return none("off");
+      if (cfg.presets.ids.mates === P.AS_IN_GAME) return none("original");
+      if (p.bot !== "auto") return none("preset");
+      if (brainWanted(cfg, p, 0, system)) return { why: null, brain: true, bots: Object.fromEntries(Object.keys(BR.FROM_PLAYSTYLE).map((k) => [k, BR.NAME])) };
+      const outer = current;
+      current = { ...p, slot: "t0s1", cfg, changes: [], hold: null };
+      try {
+        const eff = fromLeague("effRating");
+        const engine = ctx.game.get("main", "engine");
+        const rate = (engine && engine.botRating) || fromLeague("botRating");
+        const rating = rate(eff ? eff(player) : player.rating, diff);
+        const data = playerBots().load();
+        const list = styleBots(data, fromMain("botReady"));
+        const bots = Object.fromEntries(Object.keys(BR.FROM_PLAYSTYLE).map((k) => {
+          const id = T.pickStyle(k, rating, list, { teamOnly: p.teamOnly });
+          return [k, id ? labelOf(data.ladders.bots[id]) || id : null];
+        }));
+        return { why: null, brain: false, bots };
+      } finally {
+        current = outer;
+      }
+    },
+  });
   ctx.actions.register("difficultyRanks", () => ({ ok: true, list: difficultyRanks(ctx.game.state()) }));
   ctx.services.provide("bot-ranks", {
     /** the players whose team plays as one mind, if it is switched on and here: their attributes do nothing in a match */

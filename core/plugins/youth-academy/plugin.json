@@ -1,20 +1,31 @@
 {
   "id": "youth-academy",
   "name": "Nachwuchs-Akademie",
-  "title": { "de": "Nachwuchs-Akademie", "en": "Youth academy" },
-  "version": "0.4.0",
+  "title": {
+    "de": "Nachwuchs-Akademie",
+    "en": "Youth academy"
+  },
+  "version": "0.5.2",
   "description": {
     "de": "Eine Nachwuchs-Akademie bauen, Talente finden lassen, Woche für Woche entwickeln, unter Vertrag nehmen und ausleihen.",
     "en": "Build a youth academy, let your scouts find prospects, develop them week by week, sign them and loan graduates out through the staff's loan manager."
   },
   "features": [
     {
-      "de": "Eigene Nachwuchs-Akademie bauen: 8 Stufen, Plätze nach Budget dazukaufen",
-      "en": "Build your own youth academy: 8 levels, buy as many places as the budget allows"
+      "de": "Eigene Nachwuchs-Akademie bauen: 10 Stufen, Plätze nach Budget dazukaufen",
+      "en": "Build your own youth academy: 10 levels, buy as many places as the budget allows"
     },
     {
       "de": "Scouts finden Talente an festen Sichtungstagen der Saison",
       "en": "Scouts find prospects on fixed intake days of the season"
+    },
+    {
+      "de": "Scouts für 2, 4 oder 6 Monate in jedes Land der Welt schicken, für seltene Funde",
+      "en": "Send scouts to any country in the world for 2, 4 or 6 months, for rare finds"
+    },
+    {
+      "de": "Ab Stufe 5 eine von fünf Spezialisierungen: Trainingsgelände, Leistungslabor, zweite Chance, Probetage, Scouting-Zentrum",
+      "en": "From level 5 one of five specialisations: training ground, performance lab, second chance, open trials, scouting hub"
     },
     {
       "de": "Junge Talente von 7 bis 12 Jahren in Ranked beobachten, bis sie alt genug für die RLCS sind",
@@ -38,7 +49,7 @@
     "ui.js"
   ],
   "dependsOn": {
-    "staff": "^0.2.0"
+    "staff": "^0.4.0"
   },
   "provides": [
     "youth-academy"

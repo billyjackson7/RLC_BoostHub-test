@@ -41,6 +41,7 @@ module.exports = `
 .bb-fav.twitch { background: #9146ff; border-radius: 5px 5px 5px 1px; } .bb-fav.twitch::before { content: ""; width: 8px; height: 7px; border-left: 2.6px solid #fff; border-right: 2.6px solid #fff; }
 .bb-fav.boostcord { background: #5865f2; border-radius: 8px; } .bb-fav.boostcord::before { content: ""; width: 14px; height: 9px; border-radius: 5px; background: radial-gradient(circle at 4px 5px, #5865f2 1.5px, transparent 1.9px), radial-gradient(circle at 10px 5px, #5865f2 1.5px, transparent 1.9px), #fff; }
 .bb-fav.boostok { background: #000; border: 1px solid rgba(255, 255, 255, .28); border-radius: 7px; } .bb-fav.boostok::before { content: "B"; color: #fff; text-shadow: -1.6px -1px 0 #25f4ee, 1.6px 1px 0 #fe2c55; }
+.bb-fav.wiki { background: #e9ecf1; color: #101318; border-radius: 6px; } .bb-fav.wiki::before { content: "W"; }
 .bb-fav.studio { background: linear-gradient(135deg, #5476ff, #a45cff); } .bb-fav.studio::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2.4px solid #fff; }
 .bb-fav.big { width: 74px; height: 74px; border-radius: 24px; } .bb-fav.big.boostcord::before { zoom: 3.2; }
 
@@ -64,6 +65,7 @@ module.exports = `
 .bb-view.twitch .shb-chat { height: max(420px, calc(100vh - 330px)); }
 
 /* pages of the hub as sites: BoosTok, the studio, a server in Discord */
+.bb-view.boostok .bb-page { padding: 0; }
 .bb-view.boostok { background: #000; --rlc-gold: #fe2c55; --rlc-gold-2: #ff5c7c; --rlc-gold-soft: rgba(254, 44, 85, .16); --rlc-surface: #121212; --rlc-surface-solid: #161616; --rlc-line: rgba(255, 255, 255, .12); --rlc-text: #fff; --rlc-text-dim: #a8a8ab; --rlc-text-faint: #86868b; }
 .bb-view.studio { background: #17171b; --rlc-gold: #7c9dff; --rlc-gold-2: #a4bbff; --rlc-gold-soft: rgba(124, 157, 255, .16); --rlc-surface: #212127; --rlc-surface-solid: #24242b; --rlc-line: rgba(255, 255, 255, .1); --rlc-text: #f1f2f6; --rlc-text-dim: #a9adba; --rlc-text-faint: #868b99; }
 .bb-view:is(.boostok, .studio) .rlc-card { background: var(--rlc-surface) !important; border: 1px solid var(--rlc-line) !important; box-shadow: none !important; }

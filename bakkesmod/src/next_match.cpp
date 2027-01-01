@@ -27,6 +27,7 @@ State parse(const Json& cmd) {
 	st.title = cut(cmd["title"].str(""), kTextMax);
 	st.head = cut(cmd["head"].str(""), kTextMax);
 	st.sub = cut(cmd["sub"].str(""), kTextMax);
+	st.rl = cmd["look"].str("") == "rl";
 	const int mode = cmd["mode"].isNumber() ? cmd["mode"].asInt() : 0;
 	st.mode = mode >= 1 && mode <= 3 ? mode : 0;
 	const int64_t wait = cmd["waitMs"].isNumber() ? static_cast<int64_t>(cmd["waitMs"].asNumber()) : 0;

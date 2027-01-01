@@ -11,7 +11,9 @@ inv.mode(state);                       // "all" | "own"
 inv.owns(state, item);                 // always true in "all" and for a decal the player made or redeemed, and the free ones
 inv.add(state, item, { from });        // { ok, twice }; the caller saves (ctx.game.save())
 inv.items(state);                      // [{ kind, slot, id, from, date }]
-inv.worth(item);                       // its price in the money of the open career
+inv.worth(item);                       // its price in BoostPoints, the same in every career
+inv.points(state);                     // the BoostPoints of this career
+inv.pay(state, n, note, from);         // so many more or less, false when there are not enough; the caller saves
 inv.pool();                            // every item that can be sold or dropped: [{ kind, slot, id, name, grade }];
                                        // the same array until Rocket League's list changes: do not change it
 ```
@@ -20,7 +22,23 @@ An item is `{ kind: "game", slot, id, paint? }` (slot as in the garage) or `{ ki
 in every paint. Grades: `uncommon`, `rare`, `very-rare`, `import`, `exotic`, `black-market`, from Rocket League's own
 quality; limited and legacy items are sorted in by their slot.
 
+## BoostPoints and the market
+
+Everything in the shop costs BoostPoints (`points.js`), 10 for a dollar of the table below, so an item costs the same in every
+career. What differs is the exchange: 1,000 BP are $10 in the real economy, $100 for a prospect, $50 for a club. Money
+becomes BP, never the other way round; they do not expire. The balance is shown in the shop and the collection only. In a
+career together everybody has their own, in their own save, as with the money.
+
+- **Earned** by selling on the market, by an item from a drop that was owned already (30 % of its worth) and in ranked
+  tournaments (`TOURNEY`: a base for the place, and a bonus for the three best of a week).
+- **Market:** every item has a slow wave of its own between 80 % and 130 % of its worth, 20 points more for what the scene
+  wants. Six offers a week from players of the career. Selling pays 75 % of the day's price; what was bought has to stay seven
+  days; each sale pushes its grade down by 4 % (30 % at most), one point a day comes back.
+- Not for sale: the start set, and what somebody kept when they switched over.
+
 ## Prices
+
+The worth in dollars, 10 BP each. Bought with money it is a tenth of that, as a dollar buys 100 BP:
 
 | | Uncommon | Rare | Very rare | Import | Exotic | Black market |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -52,8 +70,7 @@ prices take the game's own factor (`FACILITY_LEGACY_SCALE`), else 30, as the sta
 - **Limited:** five items of five kinds (body, decal, wheels, boost, goal explosion), exotic or black market, for 14 days,
   30 % off. One of them can be bought (`limited` in the save: which shelf, which item).
 - **Weekly:** eight from Monday to Sunday, nothing that is only heard. The first one is what the scene wants (`style`).
-- **Daily:** eight for a day. `refresh` puts eight others there for $100, $200, $400, then $800 each time that day (in the
-  career's money, as the prices).
+- **Daily:** eight for a day. `refresh` puts eight others there for 1,000, 2,000, 4,000, then 8,000 BP each time that day.
 - **Drops:** the plugin drops (`RLC.dropShop`). The cards are car-presets/cards.js (`RLC.itemCards`).
 
 ## How it works

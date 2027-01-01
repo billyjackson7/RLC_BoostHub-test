@@ -414,11 +414,21 @@ function clubsFor(state, teamSize) {
     .filter((t) => t && !t.national && !t.duelSide && t.region && active(state, t.playerIds).length >= Math.max(teamSize, 1))
     .map((t) => {
       const lineup = lineupOf(state, t, teamSize, t.id === state.userTeamId && state.userPlayerId != null && state.mode === "player" ? [state.userPlayerId] : null);
-      return { id: t.id, name: t.name, abbrev: t.abbrev || "", region: t.region, followers: Math.max(0, Number(t.followers) || 0), points: pts(t.id), level: Math.round(levelOf(state, lineupOf(state, t, 3)) * 10) / 10, lineupLevel: Math.round(levelOf(state, lineup) * 10) / 10, own: t.id === state.userTeamId };
+      return { id: t.id, name: t.name, abbrev: t.abbrev || "", region: t.region, followers: Math.max(0, Number(t.followers) || 0), points: pts(t.id), level: Math.round(levelOf(state, lineupOf(state, t, 3)) * 10) / 10, lineupLevel: Math.round(levelOf(state, lineup) * 10) / 10, players: active(state, t.playerIds).length, own: t.id === state.userTeamId };
     })
     .sort((a, b) => b.points - a.points || b.level - a.level || a.id - b.id);
   list.forEach((c, i) => (c.rank = i + 1));
   return list;
+}
+
+/** every club for the user's own picks: the ones that can play, and behind them the ones without a single player (they say so) */
+function pickClubs(state) {
+  const able = candidates(state, 1);
+  const has = new Set(able.map((c) => c.id));
+  const none = (state.teams || [])
+    .filter((t) => t && !t.national && !t.duelSide && !t.rlcClosed && !t.rlcFreeAgent && t.region && t.id !== state.userTeamId && !has.has(t.id))
+    .map((t) => ({ id: t.id, name: t.name, abbrev: t.abbrev || "", region: t.region, followers: Math.max(0, Number(t.followers) || 0), points: 0, level: 0, lineupLevel: 0, players: 0, own: false, rank: null }));
+  return able.concat(none);
 }
 
 /** the career's nations with enough players for a World Cup (null: the career has no nations) */
@@ -449,10 +459,30 @@ function shuffled(list, rand) {
 }
 
 /**
- * Who gets invited: the wanted field (in invitation order) and the reserve (replacements for declines).
- * cands: from candidates()/nationCandidates(). ownId: the user's club (or null).
+ * Own picks: who comes for a club that declines, and into places that were left empty. First the regions of the picked
+ * clubs, there whoever is closest to their average strength, then the other regions the same way: a cup for the low
+ * ranked clubs of a region stays one (the best of the world came before). Without a pick: the ranking, as it was.
  */
-function inviteList(cfg, cands, ownId, rand) {
+function nearPicks(cands, pool, picks) {
+  const chosen = cands.filter((c) => picks.includes(c.id));
+  if (!chosen.length) return pool.map((c) => c.id);
+  const power = (c) => Number(c.lineupLevel != null ? c.lineupLevel : c.level) || 0;
+  const mean = chosen.reduce((a, c) => a + power(c), 0) / chosen.length;
+  const home = new Set(chosen.map((c) => c.region));
+  const away = (c) => (home.has(c.region) ? 0 : 1);
+  const near = cands.filter((c) => !chosen.includes(c)).sort((a, b) => away(a) - away(b) || Math.abs(power(a) - mean) - Math.abs(power(b) - mean) || (a.rank || 999) - (b.rank || 999) || a.id - b.id);
+  // (more picks than places: the ones left over are asked before anybody else)
+  return picks.filter((id) => chosen.some((c) => c.id === id)).concat(near.map((c) => c.id));
+}
+
+/**
+ * Who gets invited: the wanted field (in invitation order) and the reserve (replacements for declines).
+ * all: from candidates()/nationCandidates(). ownId: the user's club (or null).
+ * "My team plays" switched off: the user's club is left out altogether. It is no invited club like any other, and no
+ * replacement (issue 227: the best club of a region was in every cup for that region).
+ */
+function inviteList(cfg, all, ownId, rand) {
+  const cands = cfg.includeOwn || cfg.nations ? all : all.filter((c) => !c.own && c.id !== ownId);
   const byId = new Map(cands.map((c) => [c.id, c]));
   // with an open qualifier the last places are not invited
   const slots = BIG.slotsOf(cfg);
@@ -467,7 +497,7 @@ function inviteList(cfg, cands, ownId, rand) {
   let order;
   if (cfg.invite.mode === "pick") {
     for (const id of cfg.invite.picks) if (list.length < want) add(id);
-    order = pool.map((c) => c.id);
+    order = nearPicks(cands, pool, cfg.invite.picks);
   } else if (cfg.invite.mode === "random") order = shuffled(pool.map((c) => c.id), rand || Math.random);
   else if (cfg.invite.mode === "regions" && regions && regions.size > 1) {
     // round robin over the regions, each by its ranking
@@ -476,7 +506,7 @@ function inviteList(cfg, cands, ownId, rand) {
     for (let i = 0; order.length < pool.length && i < 200; i++) for (const lane of lanes) if (lane[i] != null) order.push(lane[i]);
   } else order = pool.map((c) => c.id);
   for (const id of order) if (list.length < want) add(id);
-  const reserve = order.filter((id) => !list.includes(id)).slice(0, Math.max(8, want * 2, slots * 6));
+  const reserve = [...new Set(order)].filter((id) => !list.includes(id)).slice(0, Math.max(8, want * 2, slots * 6));
   return { list, reserve };
 }
 
@@ -1905,6 +1935,17 @@ function clubGone(state, data, teamId) {
   }
 }
 
+/**
+ * A tournament announced before the own club was left out for good (issue 227) still has it in its field or among its
+ * replacements: out of both before the start, somebody else is asked for the place (see daily).
+ */
+function leaveOwnOut(state, t) {
+  const own = t.host ? t.host.teamId : null;
+  if (t.ai || own == null || t.cfg.nations || t.cfg.includeOwn !== false) return;
+  if (Array.isArray(t.reserve)) t.reserve = t.reserve.filter((id) => id !== own);
+  for (const row of t.invites || []) if (row.teamId === own && (row.status === "accepted" || row.status === "pending")) Object.assign(row, { status: "declined", answered: state.currentDate });
+}
+
 /** the host in relations: its club, or the solo player */
 const hostKey = (t) => (t.host.teamId != null ? `club:${t.host.teamId}` : t.host.playerId);
 
@@ -1953,6 +1994,7 @@ function daily(state, data, env) {
   officialDay(state, data, env);
   for (const t of data.list.slice()) {
     if (t.status !== "announced") continue;
+    leaveOwnOut(state, t);
     if (t.mixed) mixedReseat(state, t, env);
     // an answer or a pick of the user is still open shortly before the deadline: one reminder
     if (t.ai && !t.reminded && daysBetween(today, t.startDate) <= 4) {
@@ -3141,7 +3183,7 @@ function detail(state, data, id, env) {
 function calendar(state, data) {
   return (data.list || [])
     .filter((t) => OPEN.has(t.status) || t.status === "done")
-    .map((t) => ({ id: t.id, name: t.name, startDate: t.startDate, endDate: t.endDate, stage: t.status === "running" ? (t.event && t.event.stageIndex < t.event.stages.length - 1 ? "groups" : "playoffs") : t.status === "done" ? "done" : "pending", page: "tournaments.main", mode: t.cfg.teamSize, source: "self", roster: t.mixed ? t.mixed.kind : t.camps ? "camps" : null, format: t.cfg.format.type, prize: t.cfg.prize, tier: t.circuit ? t.circuit.tier : t.ai ? "region" : "own", short: t.circuit ? t.circuit.short : null, lan: !!t.cfg.lan, city: t.circuit ? t.circuit.city || t.circuit.country : t.cfg.lan && t.cfg.site ? BIG.venue(t.cfg.site).city : null, matchDays: t.circuit ? t.circuit.matchDays : null, mine: !!(t.invites || []).find((r) => r.teamId === state.userTeamId && r.status === "accepted") || (!t.ai && t.cfg.includeOwn !== false) }));
+    .map((t) => ({ id: t.id, name: t.name, startDate: t.startDate, endDate: t.endDate, stage: t.status === "running" ? (t.event && t.event.stageIndex < t.event.stages.length - 1 ? "groups" : "playoffs") : t.status === "done" ? "done" : "pending", page: "tournaments.main", mode: t.cfg.teamSize, source: "self", roster: t.mixed ? t.mixed.kind : t.camps ? "camps" : null, format: t.cfg.format.type, prize: t.cfg.prize, tier: t.circuit ? t.circuit.tier : t.ai ? "region" : "own", short: t.circuit ? t.circuit.short : null, lan: !!t.cfg.lan, city: t.circuit ? t.circuit.city || t.circuit.country : t.cfg.lan && t.cfg.site ? BIG.venue(t.cfg.site).city : null, matchDays: t.circuit ? t.circuit.matchDays : null, asked: !!(t.invites || []).find((r) => r.teamId === state.userTeamId && r.status === "pending"), mine: !!(t.invites || []).find((r) => r.teamId === state.userTeamId && r.status === "accepted") || (!t.ai && t.cfg.includeOwn !== false) }));
 }
 
 /** a store migration hook (version 1 is the first) */
@@ -3197,6 +3239,7 @@ module.exports = {
   nationCandidates,
   lineupOf,
   inviteList,
+  pickClubs,
   seedField,
   seasonCalendar,
   seasonEnd,

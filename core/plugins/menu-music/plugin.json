@@ -2,12 +2,14 @@
   "id": "menu-music",
   "name": "Menü-Musik",
   "title": { "de": "Menü-Musik", "en": "Menu music" },
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": {
-    "de": "Spielt deine eigene Musik im Menü: leg Musikdateien in den Ordner «music» von BoostHub. BoostHub bringt selbst keine Musik mit.",
-    "en": "Plays your own music in the menu: put music files into BoostHub's \"music\" folder. BoostHub brings no music of its own."
+    "de": "Steuert dein Spotify oder spielt deine eigenen Musikdateien, umschaltbar im L2-Menü. BoostHub bringt selbst keine Musik mit.",
+    "en": "Controls your Spotify or plays your own music files, switched in the hold-L2 menu. BoostHub brings no music of its own."
   },
   "features": [
+    { "de": "Spotify steuern: Lied und Cover, Zurück, Play/Pause, Vor, Zufall und Lautstärke; ohne Anmeldung, auch ohne Premium", "en": "Control Spotify: song and cover, back, play/pause, next, shuffle and volume; no sign-in, no Premium needed" },
+    { "de": "Spotify im Match: weiterspielen, leiser oder Pause", "en": "Spotify in a match: keep playing, quieter or pause" },
     { "de": "Deine Dateien aus dem Ordner «music» von BoostHub (MP3, OGG, WAV, M4A, FLAC, OPUS)", "en": "Your files from BoostHub's \"music\" folder (MP3, OGG, WAV, M4A, FLAC, OPUS)" },
     { "de": "Pause, solange du spielst und wenn das Fenster im Hintergrund ist; beides abschaltbar", "en": "Pauses while you play and when the window is in the background; both can be switched off" },
     { "de": "Im Hauptmenü öffnet ein Lautsprecher oben rechts eine kleine Karte: Zurück, Play/Pause, Vor und die Lautstärke", "en": "In the main menu a speaker top right opens a small card: back, play/pause, next and the volume" },
@@ -24,11 +26,35 @@
   "careers": ["player", "manager"],
   "defaultEnabled": true,
   "settings": [
-    { "key": "play", "type": "boolean", "default": true, "label": { "de": "Musik abspielen", "en": "Play music" } },
-    { "key": "volume", "type": "number", "min": 0, "max": 100, "step": 1, "default": 5, "label": { "de": "Lautstärke", "en": "Volume" } },
-    { "key": "shuffle", "type": "boolean", "default": true, "label": { "de": "Zufällige Reihenfolge", "en": "Shuffle" } },
-    { "key": "inMatch", "type": "boolean", "default": false, "label": { "de": "Beim Spielen weiterhören", "en": "Keep listening while playing" } },
-    { "key": "background", "type": "boolean", "default": false, "label": { "de": "Im Hintergrund weiterspielen", "en": "Keep playing in the background" } },
-    { "key": "openFolder", "type": "action", "action": "openFolder", "label": { "de": "Musikordner", "en": "Music folder" }, "button": { "de": "Öffnen", "en": "Open" } }
+    {
+      "key": "source",
+      "type": "select",
+      "default": "own",
+      "options": [
+        { "value": "spotify", "label": { "de": "Spotify", "en": "Spotify" } },
+        { "value": "own", "label": { "de": "Eigene Musik", "en": "Own music" } }
+      ],
+      "label": { "de": "Musik kommt von", "en": "Music comes from" },
+      "description": { "de": "Spotify: BoostHub steuert die Spotify-App auf diesem PC, ohne Anmeldung. Eigene Musik: deine Dateien aus dem Musikordner.", "en": "Spotify: BoostHub controls the Spotify app on this PC, without a sign-in. Own music: your files from the music folder." }
+    },
+    {
+      "key": "spotifyMatch",
+      "showIf": { "key": "source", "is": "spotify" },
+      "type": "select",
+      "default": "play",
+      "options": [
+        { "value": "play", "label": { "de": "Weiterspielen", "en": "Keep playing" } },
+        { "value": "quiet", "label": { "de": "Leiser", "en": "Quieter" } },
+        { "value": "pause", "label": { "de": "Pause", "en": "Pause" } }
+      ],
+      "label": { "de": "Spotify im Match", "en": "Spotify in a match" },
+      "description": { "de": "Nach dem Match geht es weiter wie vorher.", "en": "After the match it goes on as before." }
+    },
+    { "key": "play", "showIf": { "key": "source", "is": "own" }, "type": "boolean", "default": true, "label": { "de": "Eigene Musik abspielen", "en": "Play own music" } },
+    { "key": "volume", "showIf": { "key": "source", "is": "own" }, "type": "number", "min": 0, "max": 100, "step": 1, "default": 5, "label": { "de": "Lautstärke der eigenen Musik", "en": "Volume of your own music" } },
+    { "key": "shuffle", "showIf": { "key": "source", "is": "own" }, "type": "boolean", "default": true, "label": { "de": "Zufällige Reihenfolge", "en": "Shuffle" } },
+    { "key": "inMatch", "showIf": { "key": "source", "is": "own" }, "type": "boolean", "default": false, "label": { "de": "Eigene Musik auch im Match", "en": "Own music in a match too" } },
+    { "key": "background", "showIf": { "key": "source", "is": "own" }, "type": "boolean", "default": false, "label": { "de": "Eigene Musik auch im Hintergrund", "en": "Own music in the background too" } },
+    { "key": "openFolder", "showIf": { "key": "source", "is": "own" }, "type": "action", "action": "openFolder", "label": { "de": "Musikordner", "en": "Music folder" }, "button": { "de": "Öffnen", "en": "Open" } }
   ]
 }

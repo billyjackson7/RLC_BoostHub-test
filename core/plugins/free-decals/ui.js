@@ -20,10 +20,57 @@ module.exports = function activate(ctx) {
     load: () => ctx.invoke("view"),
     none: L("Gerade nicht da.", "Not there right now."),
     sub: (v) => t(L("{n} von {all} verdient", "{n} of {all} earned"), { n: v.themes.flatMap((x) => x.steps).filter((s) => s.open).length, all: v.themes.flatMap((x) => x.steps).length }),
-    css: ".fd-row { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); gap: 12px; margin-top: 8px; } .fd-one { position: relative; height: 112px; overflow: hidden; border-radius: 10px; border: 1.5px solid var(--edge, rgba(255, 255, 255, .14)); background: #131820 center / cover; } .fd-one > span { position: absolute; inset: auto 0 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 22px 11px 9px; background: linear-gradient(180deg, transparent, rgba(8, 11, 16, .92) 62%); } .fd-one b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; } .fd-one small { flex: none; font-size: 15px; color: #cfd8e2; } .fd-one > i { position: absolute; inset: auto 0 0; height: 4px; background: rgba(255, 255, 255, .2); } .fd-one > i > i { display: block; height: 100%; background: var(--amber, #e5b453); } .fd-one.shut::before { content: \"\"; position: absolute; inset: 0; background: rgba(10, 13, 19, .5); } .g-panel:has(.fd-row) { padding-top: 14px !important; padding-bottom: 14px !important; }",
+    css: ".fd-row { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); gap: 12px; margin-top: 8px; } .fd-one { position: relative; height: 112px; overflow: hidden; border-radius: 10px; border: 1.5px solid var(--edge, rgba(255, 255, 255, .14)); background: #131820 center / cover; } .fd-one > span { position: absolute; inset: auto 0 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 22px 11px 9px; background: linear-gradient(180deg, transparent, rgba(8, 11, 16, .92) 62%); } .fd-one b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; } .fd-one small { flex: none; font-size: 16px; color: #cfd8e2; } .fd-one > i { position: absolute; inset: auto 0 0; height: 4px; background: rgba(255, 255, 255, .2); } .fd-one > i > i { display: block; height: 100%; background: var(--amber, #e5b453); } .fd-one.shut::before { content: \"\"; position: absolute; inset: 0; background: rgba(10, 13, 19, .5); } .g-panel:has(.fd-row) { padding-top: 14px !important; padding-bottom: 14px !important; }",
     spec: (v) => [{
       id: "all", title: L("Belohnungen", "Rewards"), right: [],
       left: v.themes.map((x) => ({ title: `${x.title} · ${x.task}`, node: () => h("div", { class: "fd-row" }, x.steps.map((s) => one(x, s))) })),
+    }],
+  });
+
+  // ------------------------------------------------------------------ new decals without an update (shelf.js)
+
+  const CAR = { 23: "Octane", 403: "Dominus", 4284: "Fennec" };
+  const WHY = {
+    net: L("Gerade ist keine Verbindung da. Was du schon geholt hast, geht weiter.", "There is no connection right now. What you have already goes on working."),
+    bad: L("Diese Datei war nicht von BoostHub oder beschädigt. Sie wurde nicht genommen.", "This file was not from BoostHub, or damaged. It was not taken."),
+    gone: L("Dieses Decal gibt es nicht mehr.", "This decal is no longer there."),
+    off: L("Neue Decals sind in den Einstellungen aus.", "New decals are off in the settings."),
+  };
+  const mb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  let coming = "";
+  async function take(x) {
+    if (coming) return;
+    if (x.have) return void ctx.ui.toast(t(L("{name} liegt in deiner Garage unter Decal.", "{name} is in your garage under Decal."), { name: x.name }));
+    coming = x.id;
+    ctx.ui.toast(t(L("{name} wird geholt ({size})", "Getting {name} ({size})"), { name: x.name, size: mb(x.size) }));
+    const r = await ctx.invoke("shelfGet", { id: x.id }).catch(() => ({ ok: false, why: "net" }));
+    coming = "";
+    if (!r.ok) throw new Error(t(WHY[r.why] || WHY.net));
+    x.have = true;
+    if (garage()) garage().load();
+    ctx.ui.toast(t(L("{name} liegt jetzt in deiner Garage unter Decal.", "{name} is in your garage under Decal now."), { name: x.name }), "success");
+  }
+  const newest = (v) => () => {
+    const IC = cards();
+    const all = v.list.map((x, i) => (IC ? IC.card({ key: "shelf/" + x.id, i, first: !i, grade: x.kind === "design" ? "animated" : "static", title: x.name, sub: [CAR[x.body], x.by ? t(L("von {who}", "by {who}"), { who: x.by }) : ""].filter(Boolean).join(" · "), tag: x.have ? L("Gehört dir", "Yours") : null, art: IC.photo(x.thumb), price: x.have ? null : t(L("Gratis · {size}", "Free · {size}"), { size: mb(x.size) }), run: () => take(x).then(() => ctx.ui.update && ctx.ui.update(), (e) => ctx.ui.toast(e.message, "error")) }) : h("button", { "data-focus-key": "shelf/" + x.id, onclick: () => take(x) }, x.name)));
+    return IC ? IC.grid(all, "wide") : h("div", null, all);
+  };
+  page(ctx, {
+    tab: { id: "free-decals.shelf", section: "garage", title: L("Neue Decals", "New decals"), order: 17, visible: () => !!(ctx.snapshot() || {}).shelf, ingame: { sub: L("Von uns, ohne Update", "By us, without an update"), icon: "star" } },
+    load: () => ctx.invoke("shelf", { look: true }),
+    none: L("Gerade nicht da.", "Not there right now."),
+    sub: (v) => (v.list.length ? t(L("{n} Decals, {have} davon hast du", "{n} decals, you have {have} of them"), { n: v.list.length, have: v.list.filter((x) => x.have).length }) : ""),
+    spec: (v) => [{
+      id: "all", title: L("Neue Decals", "New decals"),
+      left: [
+        v.why || !v.online ? { title: null, lines: [{ text: WHY[v.online ? v.why : "off"] || WHY.net, tone: "dim" }] } : null,
+        v.list.length ? { title: L("Drück auf ein Decal, dann wird es geholt", "Press a decal to get it"), node: newest(v) } : { title: null, lines: [L("Hier liegen bald die ersten Decals.", "The first decals come here soon.")] },
+      ].filter(Boolean),
+      right: [{ title: L("Wie es geht", "How it works"), lines: [
+        L("Neue Decals von uns kommen hierher, ohne dass BoostHub ein Update braucht.", "New decals of ours come here without a BoostHub update."),
+        { text: L("Geladen wird erst, wenn du eins nimmst. Danach gehört es dir, auch ohne Internet.", "One is only loaded when you take it. After that it is yours, also without internet."), tone: "dim" },
+        { text: L("BoostHub öffnet nur Decals, die wir unterschrieben haben.", "BoostHub only opens decals that we have signed."), tone: "dim" },
+      ] }],
     }],
   });
 
@@ -77,12 +124,12 @@ module.exports = function activate(ctx) {
   if (typeof RLC !== "undefined")
     RLC.ownDrops = {
       load: seen,
-      count: () => (boxes ? boxes.waiting.length : 0),
+      count: () => (boxes ? boxes.waiting.reduce((n, b) => n + (b.left || 1), 0) : 0),
       codes: () => !!(garage() && garage().codes && garage().codes()),
       /** the window for a code (car-presets/gifts-ui.js); a drop out of it can be opened right there */
       code: async (done) => (garage() ? (await garage().redeem(), await seen(), done && done()) : null),
       /** the drops that wait, as cards for the page of the drops (plugin drops) */
-      cards: (done) => (boxes ? boxes.waiting : []).map((b) => ({ key: "drops/own/" + b.id, grade: b.kind, title: KIND[b.kind].title, sub: KIND[b.kind].sub, tag: L("Von uns", "Ours"), art: cards() ? cards().crate(b.kind) : null, look: () => look(b.kind), odds: () => chances(b.kind), run: () => open(b, done) })),
+      cards: (done) => (boxes ? boxes.waiting : []).map((b) => ({ key: "drops/own/" + b.id, grade: b.kind, title: KIND[b.kind].title, sub: KIND[b.kind].sub, tag: b.left > 1 ? `${b.left}×` : L("Von uns", "Ours"), art: cards() ? cards().crate(b.kind) : null, look: () => look(b.kind), odds: () => chances(b.kind), run: () => open(b, done) })),
       /** both of them to look into, also without one */
       pools: () => boxes && Object.keys(KIND).map((k) => ({ key: "drops/pool/" + k, grade: k, title: KIND[k].title, sub: KIND[k].sub, art: cards() ? cards().crate(k) : null, look: () => look(k), odds: () => chances(k), run: () => look(k) })),
       /** a code just brought it @param {string} id */

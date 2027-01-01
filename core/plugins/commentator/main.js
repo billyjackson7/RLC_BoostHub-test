@@ -1,6 +1,15 @@
 "use strict";
 
 const E = require("./engine");
+const V = require("./voice/voice");
+const W = require("./voice/words");
+/** is it played in front of a crowd (plugin crowd); without that plugin nothing is */
+let atLan = (/** @type {any} */ _f, /** @type {any} */ _ev) => false;
+try {
+  atLan = require("../crowd/rules").atLan;
+} catch (e) {
+  /* no arena then */
+}
 
 /**
  * Commentator (main part): two casters for the hub's matches and an RLCS-style interview after a career match.
@@ -87,7 +96,7 @@ module.exports = function activate(ctx) {
   const coachName = (state) => (state.manager && state.manager.name) || tr("Der Coach", "The coach");
   const fixtureOf = (state, id) => (id == null ? null : (state.fixtures || []).find((f) => f && f.id === id) || null);
   const service = (id) => safe(id, () => (ctx.services.has(id) ? ctx.services.get(id) : null), null);
-  const casterName = (who) => (who === "color" ? tObj({ de: "Experte", en: "Analyst" }) : tObj({ de: "Kommentar", en: "Play-by-play" }));
+  const casterName = (who) => live && live.voice ? W.CASTERS[who === "color" ? "color" : "pbp"].name : (who === "color" ? tObj({ de: "Experte", en: "Analyst" }) : tObj({ de: "Kommentar", en: "Play-by-play" }));
 
   // ------------------------------------------------------------------ what the match is about
 
@@ -189,7 +198,94 @@ module.exports = function activate(ctx) {
     return out;
   }
 
+  // ------------------------------------------------------------------ the casters' voices (voice/voice.js)
+
+  const voices = V.create(ctx, { dir: ctx.filesDir ? require("path").join(ctx.filesDir, "voice") : require("path").join(require("os").tmpdir(), "boosthub-caster-voice") });
+  /** the window that makes the sound in this match: the first that asked, until it is silent for a while */
+  let mouth = { id: "", at: 0 };
+  /** the match's voice, or null when it has none */
+  function voiceFor(state, f, context) {
+    const ev = f && eventOf(state, f);
+    const lan = !!f && atLan(f, ev);
+    const mode = String(setting("voices", state) || "off");
+    if (!on(state) || !V.wanted(f, ev, mode, lan)) return null;
+    const names = (teamId) => sideOf(state, f, teamId).slice(0, 3);
+    const uid = isPlayer(state) ? state.userPlayerId : null;
+    const own = names(context.my.id).map((p) => ({ name: p.name, me: p.id === uid, say: p.id === uid ? String(setting("voiceName", state) || "").trim().slice(0, 40) : "" }));
+    const plan = V.plan({
+      players: [...own, ...(context.their.id == null ? [] : names(context.their.id)).map((p) => ({ name: p.name }))],
+      teams: [context.my.name, ...(context.their.id == null ? [] : [context.their.name])],
+      stories: context.stories || [],
+      base: { user: context.user, nick: context.nick, event: context.event, team: context.my.name, opp: context.their.name },
+      level: context.stakes.level,
+    });
+    return { plan, used: new Set(), lan, level: context.stakes.level, rand: ctx.career.rand(`voice:${f.id}:${(f.games || []).length}`) };
+  }
+  /** what is said aloud for these lines, in order; the crowd goes with it at a LAN */
+  function speak(lines) {
+    const v = live && live.voice;
+    if (!v || !lines.length) return;
+    const made = voices.ready(v.plan);
+    const say = [];
+    for (const l of lines) {
+      const c = V.choose(l, { made, pack: voices.pack(), used: v.used, rand: v.rand, level: v.level });
+      if (!c) continue;
+      say.push({ key: c.key, who: c.who, kind: l.kind, heat: c.heat });
+      const m = /^(\d):(\d)$/.exec(String((l.vars || {}).score || ""));
+      if (m && ["goal", "goAhead", "equalizer", "bigLead"].includes(l.kind) && v.rand() < 0.45) say.push({ key: voices.scoreKey(Math.max(Number(m[1]), Number(m[2])), Math.min(Number(m[1]), Number(m[2]))), who: "pbp", kind: "score", heat: 1 });
+    }
+    const s = live.director.state;
+    if (say.length || v.lan) safe("push", () => ctx.ui.push("voice", { say, lan: v.lan, kinds: lines.map((l) => l.kind), over: !!s.ended }), null);
+  }
+  ctx.actions.register("voiceSound", (p) => {
+    const who = String((p && p.window) || "");
+    if (!who || (mouth.id !== who && Date.now() - mouth.at < 15000)) return null;
+    mouth = { id: who, at: Date.now() };
+    return (Array.isArray(p.keys) ? p.keys : []).slice(0, 8).map((k) => voices.sound(String(k)));
+  }, { duringMatch: true });
+  ctx.actions.register("voiceStatus", () => voices.status(), { duringMatch: true });
+  ctx.actions.register("voiceInstall", () => {
+    const s = voices.status();
+    if (s.installed) return { ok: true, ...s, toast: tr("Die Stimmen sind schon da.", "The voices are there already.") };
+    void voices.install().then(() => {
+      const x = voices.status();
+      ctx.ui.push("voiceReady", { ok: x.installed });
+    });
+    return { ok: true, ...voices.status(), toast: tr("Die Stimmen werden geladen ({n} MB). Du kannst weiterspielen.", "The voices are being loaded ({n} MB). You can go on playing.", { n: s.mb }) };
+  });
+  ctx.actions.register("voiceRemove", () => ({ ok: voices.remove(), ...voices.status() }));
+  /** a listen from the settings: one exchange of the two */
+  ctx.actions.register("voiceSample", () => {
+    const one = (kind, i) => voices.pack().filter((x) => x.kind === kind)[i];
+    const n = Math.floor(Math.random() * 3);
+    const say = [one("kickoffBig", 1), one("worlds", 1), one("lateEqualizer", 1 + n), one("tense", 1 + n), one("otWinner", n), one("afterEnd", 1 + n)].filter(Boolean).map((c) => ({ key: c.key, who: c.who, kind: c.kind, heat: c.heat }));
+    ctx.ui.push("voice", { say, lan: true, kinds: ["sample"], over: true, sample: true });
+    return { ok: say.length > 0 };
+  });
+
   // ------------------------------------------------------------------ the live match
+
+  // the names of today's match are made while the player is still in the menus; from the kickoff on nothing is made any more
+  ctx.events.on("game:day-advanced", (e) =>
+    safe("voice of the day", () => {
+      const state = (e && e.state) || ctx.game.state();
+      if (!state || !voices.status().installed) return;
+      const mine = myTeamId(state);
+      const f = (state.fixtures || []).find((x) => x && !x.played && x.date === state.currentDate && (x.homeId === mine || x.awayId === mine));
+      if (!f) return;
+      const c = contextOf(state, f);
+      const lg = service("legend");
+      if (lg) {
+        const nick = safe("nick", () => lg.nick(state), null);
+        if (nick) c.nick = nick.name;
+        c.stories = safe("stories", () => lg.stories(state, f), []);
+      }
+      const v = voiceFor(state, f, c);
+      if (v) voices.make(v.plan);
+    }, null)
+  );
+  ctx.events.on("bm:kickoff-released", () => voices.stop());
+  ctx.events.on("game:match-finished", () => (voices.stop(), voices.free()));
 
   const LINES_KEPT = 60;
   /** the match being commentated: memory only (a restarted hub waits for the next match) */
@@ -199,6 +295,13 @@ module.exports = function activate(ctx) {
   function startLive(state, f) {
     const d = store.get(state);
     const context = contextOf(state, f);
+    // the story behind the match, and the name the fans gave the user (plugin legend)
+    const lg = service("legend");
+    if (lg) {
+      const nick = safe("nick", () => lg.nick(state), null);
+      if (nick) context.nick = nick.name;
+      if (f && !f.rlcRanked) context.stories = safe("stories", () => lg.stories(state, f), []);
+    }
     E.nextMatch(d.memo);
     const key = `caster:${f ? f.id : "x"}:${state.currentDate}:${++randSeq}`;
     live = {
@@ -211,7 +314,10 @@ module.exports = function activate(ctx) {
       finished: false,
       title: `${context.my.name} – ${context.their.name}`,
       lines: [],
+      voice: null,
     };
+    live.voice = safe("voice", () => voiceFor(state, f, context), null);
+    if (live.voice) safe("voice lines", () => voices.make(live.voice.plan), null);
     return live;
   }
   const on = (state) => setting("casterOn", state) !== false;
@@ -268,6 +374,7 @@ module.exports = function activate(ctx) {
     const said = [];
     for (const ev of events) said.push(...live.director.feed(ev, Date.now()));
     emit(said);
+    safe("voice", () => speak(said), null);
     return said;
   }
 
@@ -311,10 +418,14 @@ module.exports = function activate(ctx) {
     if (!state || !ev) return [];
     if (!live || (ev.type === "kickoff" && (live.finished || live.director.state.ended))) startLive(state, fixtureOf(state, state.pendingMatch));
     live.rich = true;
+    if (ev.type === "kickoff") voices.stop();
     if (ev.type === "goal" || ev.type === "end") live.score = { ...(live.score || { my: 0, their: 0 }), ended: ev.type === "end" };
     return feed(state, [ev]);
   }
   ctx.events.on("bm:match-event", (raw) => safe("match event", () => onMoment(raw), null));
+
+  /** a bot lost its head, or cannot miss any more (plugin bot-tuning) */
+  ctx.events.on("bots:mood", (x) => safe("mood", () => (live && live.rich && x ? feed(ctx.game.state(), [{ type: "mood", team: x.my ? "my" : "their", player: x.name, state: x.state }]) : []), null));
 
   /** full time in Rocket League: the casters go through the goals once more */
   function onReport(r) {
@@ -533,6 +644,7 @@ module.exports = function activate(ctx) {
           live: live && !live.finished ? { title: live.title, lines: live.lines.slice(-40) } : null,
           last: live && live.lines.length ? { title: live.title, date: state.currentDate, lines: live.lines.slice(-40) } : d.last,
           pending: pendingOut(d.pending),
+          voice: voices.status(),
           inGame: !!safe("bm status", () => {
             const bm = service("bm-plugin");
             const st = bm && typeof bm.status === "function" ? bm.status() : null;

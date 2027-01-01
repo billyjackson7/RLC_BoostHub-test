@@ -37,7 +37,7 @@ const KIND = {
   armed: "rlcareercore-armed",
 };
 /** the commands the plugin knows (protocol 1) */
-const COMMANDS = ["hello", "dump", "preview", "match-look", "crew-look", "free-look", "stop", "edit", "close", "presets", "thumbs", "game-thumbs", "showroom", "forfeit-profile", "hold-kickoff", "match-binds", "notices", "board", "match-length", "crowd", "mutators", "stream", "bot-chat", "team-names", "bot-names", "board-names", "hub-pictures", "profile-pictures", "training", "training-toast", "coop", "next-match", "insta-leave", "game-menu", "match-result", "title-fx", "workshop", "keys", "caster", "ingame", "panels", "goal-music"];
+const COMMANDS = ["hello", "dump", "preview", "match-look", "crew-look", "free-look", "stop", "edit", "close", "presets", "thumbs", "game-thumbs", "showroom", "forfeit-profile", "hold-kickoff", "match-binds", "notices", "board", "match-length", "crowd", "mutators", "stream", "bot-chat", "team-names", "bot-names", "board-names", "hub-pictures", "profile-pictures", "training", "training-toast", "mechanics", "coop", "next-match", "insta-leave", "party", "game-menu", "match-result", "title-fx", "workshop", "keys", "caster", "ingame", "panels", "goal-music", "goal-fx", "live-numbers"];
 /** status older than this: the plugin (or Rocket League) is not running */
 const ALIVE_MS = 5000;
 

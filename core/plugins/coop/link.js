@@ -277,6 +277,14 @@ class Link extends EventEmitter {
     return true;
   }
 
+  /** how good the way to the friend is now: { ms, uneven } over the last round trips, null: not known yet */
+  quality(id) {
+    const p = this.peers.get(id);
+    if (!p || !this.linked(id) || !p.trips || p.trips.length < 4) return null;
+    const a = p.trips.slice().sort((x, y) => x - y);
+    return { ms: Math.round(a[Math.floor(a.length / 2)]), uneven: Math.round(a[Math.floor(a.length * 0.9)] - a[Math.floor(a.length * 0.1)]) };
+  }
+
   /** is this pairing linked right now */
   linked(id) {
     const p = this.peers.get(id);
@@ -413,6 +421,7 @@ class Link extends EventEmitter {
     if (type === T.PONG && Number(m.ping) > 0) {
       const took = Math.max(0, this.time() - Number(m.ping));
       if (p.q) p.q.rtt.push(took);
+      p.trips = [...(p.trips || []), took].slice(-20);
       ran(p.start, "rtt", this.now(), took);
     }
     if (type === T.MSG) ran(p.start, "msg", this.now(), buf.length);

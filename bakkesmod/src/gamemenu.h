@@ -20,13 +20,14 @@
 #include <vector>
 
 #include "json.h"
+#include "postmatch.h"
 
 namespace rlcc {
 namespace gamemenu {
 
 enum class Context { None, Pause, Post };
 enum class Shown { Closed, Open, Away, Resuming };  // Away: Rocket League's menus have the screen (settings)
-enum class Action { Resume, Settings, Stats, SetResult, SimRest, Forfeit, SearchAgain, ToHub, ApplyResult, Cancel };
+enum class Action { Resume, Settings, Stats, SetResult, SimRest, Forfeit, SearchAgain, FreePlay, ToHub, ApplyResult, Cancel };
 enum class Page { Result, Stats, Analysis, Highlights };
 
 constexpr int64_t kResumeMs = 1500;   // after asking Rocket League to resume: closed for good after this
@@ -44,7 +45,8 @@ struct Item {
 struct Rating {
     std::string name, code, logo;
     bool me = false;
-    int team = 0, mmr = 0;
+    int team = 0, mmr = 0, delta = 0;
+    bool placed = true, hasDelta = false;
 };
 struct Moment {
     std::string who, assist;
@@ -58,6 +60,8 @@ struct Report {
     std::vector<Moment> moments;
     int lo = 0, hi = 0, delta = 0, today = 0;
     bool ot = false;
+    bool rl = false;          // the look of Rocket League itself (ranked_rl.inl)
+    postmatch::Progress progress;
 };
 struct Profile {
 	bool on = false;          // a hub match: our menu replaces the look of Rocket League's pause and end screens
@@ -204,7 +208,7 @@ bool takesInput(const State& s);
 // ---- the controller through Rocket League: the buttons it gives its menus (GFxMoviePlayer.FilterButtonInput) while
 // ours shows. Every controller Rocket League knows arrives there with Xbox names (a PlayStation controller's Cross is
 // "XboxTypeS_A", Options "XboxTypeS_Start"); XInput sees only Xbox controllers.
-enum class Btn { None, Up, Down, Left, Right, A, B, Start, LB, RB, LT, RT };
+enum class Btn { None, Up, Down, Left, Right, A, B, Start, LB, RB, LT, RT, X, Y };
 /** a button name of Rocket League's input as ours (None: a key of the keyboard, the mouse, anything else) */
 Btn buttonOf(const std::string& name);
 /** is it the left stick (Rocket League turns it into up / down / left / right for its menus) */

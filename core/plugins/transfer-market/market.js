@@ -33,7 +33,8 @@ const ABROAD = 0.4;
 
 const num = (/** @type {any} */ v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const clamp = (/** @type {number} */ v, /** @type {number} */ a, /** @type {number} */ b) => Math.max(a, Math.min(b, v));
-const tier = (/** @type {any} */ region) => /** @type {any} */ (TIER)[region] || 1;
+/** how good a region is to go to. pull: a region that just gained a Major place is easier to qualify in, one that lost one is not (event-formats) */
+const tier = (/** @type {any} */ region, /** @type {any} */ w) => (/** @type {any} */ (TIER)[region] || 1) + clamp(num(w && w.pull && w.pull[region]), -1, 1);
 const median = (/** @type {number[]} */ list) => {
   const l = list.slice().sort((a, b) => a - b);
   return l.length ? l[l.length >> 1] : 0;
@@ -136,7 +137,7 @@ function wouldGo(/** @type {World} */ w, /** @type {any} */ g, /** @type {any} *
   const has = from ? w.info(from) : null;
   const starts = num(p.rating) > to.weakest;
   const sits = !has || !has.line.includes(p);
-  const step = tier(club.region) - tier(base);
+  const step = tier(club.region, w) - tier(base, w);
   if (step < 0) {
     // a smaller region: only who does not start at home and is well below the middle of it
     if (num(p.rating) >= w.mid(base) - 4 || !sits) return null;

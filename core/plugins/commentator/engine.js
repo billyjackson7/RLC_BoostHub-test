@@ -72,7 +72,7 @@ function pickLine(kind, lang, vars, memo, rand, t) {
   const de = set.de[c.i];
   const en = set.en[c.i];
   const text = typeof t === "function" && de != null && en != null ? t({ de, en }) : set[L][c.i] != null ? set[L][c.i] : en;
-  return { id: c.id, who: set.who, kind, text: fill(text, vars) };
+  return { id: c.id, who: set.who, kind, text: fill(text, vars), vars };
 }
 
 /**
@@ -120,6 +120,7 @@ const PACE = {
  *   { type: "score", my, their }                          the scoreboard went back: nothing is said, the count follows
  *   { type: "save", team, player?, epic? }                team: whose save it is
  *   { type: "demo", team, attacker?, victim? }            team: the attacker's
+ *   { type: "mood", team, player, state: "tilt"|"flow" }  somebody lost their head, or found it (bot-tuning/mood.js)
  *   { type: "overtime" } · { type: "clock", left } · { type: "end", ot? }
  */
 function createDirector(context, opts = {}) {
@@ -133,7 +134,7 @@ function createDirector(context, opts = {}) {
   const st = { my: 0, their: 0, down: { my: 0, their: 0 }, streak: { team: null, n: 0 }, kicked: false, ot: false, last30: false, ended: false, lastAt: -Infinity, lastKind: null };
   const name = (side) => (side === "my" ? (c.my && c.my.name) : (c.their && c.their.name)) || (side === "my" ? "Blue" : "Orange");
   const other = (side) => (side === "my" ? "their" : "my");
-  const base = { event: c.event || null, rival: c.rival || null, star: c.star || null, rank: c.rank || null, user: c.user || null };
+  const base = { event: c.event || null, rival: c.rival || null, star: c.star || null, rank: c.rank || null, user: c.user || null, nick: c.nick || null };
   const varsFor = (side, extra) => ({ ...base, team: name(side), opp: name(other(side)), score: `${st[side]}:${st[other(side)]}`, ...extra });
   const say = (kind, vars, out) => {
     const l = pickLine(kind, lang, vars, memo, rand, t);
@@ -179,6 +180,9 @@ function createDirector(context, opts = {}) {
         const vars = tag === "seriesPoint" ? varsFor(c.seriesPoint === "their" ? "their" : "my") : varsFor("my");
         if (say(tag, vars, out)) n++;
       }
+      // and the best story behind the match (plugin legend), when something is at stake
+      const story = (c.stories || [])[0];
+      if (story && (stakes.level >= 2 || rand() < 0.35)) say(story.kind, { ...varsFor("my"), ...story.vars }, out);
     } else if (type === "goal") {
       const side = ev.team === "their" ? "their" : "my";
       if (Array.isArray(ev.score)) setScore(num(ev.score[0]) - (side === "my" ? 1 : 0), num(ev.score[1]) - (side === "their" ? 1 : 0));
@@ -201,6 +205,7 @@ function createDirector(context, opts = {}) {
       if (kind === "otWinner") st.ended = true;
       if (kind !== "otWinner") {
         const follow = [];
+        if (c.nick && c.user && ev.scorer === c.user && rand() < 0.4) follow.push("nickGoal");
         if (ev.assister) follow.push("assist");
         if (st.streak.n >= 2) follow.push("momentum");
         if (S === O && left != null && left <= 90) follow.push("tense");
@@ -216,6 +221,9 @@ function createDirector(context, opts = {}) {
     } else if (type === "demo") {
       if (quiet || rand() >= pace.minor * 0.6) return out;
       say("demo", varsFor(ev.team === "their" ? "their" : "my", { attacker: ev.attacker || null, victim: ev.victim || null }), out);
+    } else if (type === "mood") {
+      if (rand() >= pace.minor) return out;
+      say(ev.state === "tilt" ? "tilted" : "inFlow", varsFor(ev.team === "their" ? "their" : "my", { player: ev.player || null }), out);
     } else if (type === "overtime") {
       if (st.ot) return out;
       st.ot = true;

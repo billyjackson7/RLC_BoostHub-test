@@ -22,6 +22,7 @@ module.exports = function activate(ctx) {
     arrived: L("Angekommen", "Arrived"),
     stopped: L("Angehalten", "Stopped"),
     "season-end": L("Die Saison ist vorbei", "The season is over"),
+    scrim: L("Heute ist dein Scrim", "Your scrim is today"),
     sacked: L("Du wurdest entlassen", "You have been sacked"),
     error: L("Hier ging es nicht weiter", "It could not go on from here"),
   };

@@ -2,6 +2,8 @@
 "use strict";
 
 const M = require("./model");
+/** a day as people write it: "27 Mar 2027" @param {string} iso @param {string} lang */
+const dayOf = (iso, lang) => (/^\d{4}-\d\d-\d\d/.test(String(iso)) ? new Date(`${String(iso).slice(0, 10)}T00:00:00Z`).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : String(iso || ""));
 
 /**
  * live-meta-politics (main process):
@@ -378,7 +380,7 @@ module.exports = function activate(ctx) {
       startDate: next.startDate || today,
       endDate: next.endDate || addDays(next.startDate || today, 5),
       teams: extractPlayoffTeams(state, next),
-      reason: tr({ en: `Waiting for ${next.name} (${next.startDate || today}) playoff teams to be determined. You'll be notified the moment Pick'Em opens!`, ru: `Ждём определения команд плей-офф ${next.name} (${next.startDate || today}). Как только сетка будет готова — придёт уведомление!`, de: `Warte auf die Playoff-Teams von ${next.name} (${next.startDate || today}).` }),
+      reason: tr({ en: `Waiting for ${next.name} (${dayOf(next.startDate || today, "en-GB")}) playoff teams to be determined. You'll be notified the moment Pick'Em opens!`, ru: `Ждём определения команд плей-офф ${next.name} (${dayOf(next.startDate || today, "ru-RU")}). Как только сетка будет готова — придёт уведомление!`, de: `Warte auf die Playoff-Teams von ${next.name} (${dayOf(next.startDate || today, "de-DE")}).` }),
     };
   }
 
@@ -1133,9 +1135,9 @@ module.exports = function activate(ctx) {
         ok: false,
         error: "not-finished",
         message: tr({
-          en: `Waiting for ${d.pickem.active.eventName} to finish (${d.pickem.active.endDate}) before grading.`,
-          ru: `Ждём завершения ${d.pickem.active.eventName} (${d.pickem.active.endDate}), после чего Pick'Em подсчитается автоматически.`,
-          de: `Warte auf das Ende von ${d.pickem.active.eventName} (${d.pickem.active.endDate}).`,
+          en: `Waiting for ${d.pickem.active.eventName} to finish (${dayOf(d.pickem.active.endDate, "en-GB")}) before grading.`,
+          ru: `Ждём завершения ${d.pickem.active.eventName} (${dayOf(d.pickem.active.endDate, "ru-RU")}), после чего Pick'Em подсчитается автоматически.`,
+          de: `Warte auf das Ende von ${d.pickem.active.eventName} (${dayOf(d.pickem.active.endDate, "de-DE")}).`,
         }),
       };
     }

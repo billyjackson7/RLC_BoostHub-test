@@ -174,3 +174,39 @@ test("titles: a line-up the game cannot tell does not cost the others their titl
   state.fixtures[1].lineups = null;
   assert.ok(start(8).some((l) => l.startsWith("p20\t")));
 });
+
+test("titles: a tournament title one has won goes to Rocket League by its id, so the game writes it in its own language (SmokyBird)", async (t) => {
+  const state = career();
+  state.players[0].titles = [];
+  const { kernel, sent, start } = hub(t, state);
+  const won = require("../core/plugins/ranked-tournaments/model").tournamentTitleForWin({ seasonNum: 24, tierIdx: 18, winsAtFamilyInSeason: 1 })[0];
+  kernel.services.get("titles").award(state, 10, won);
+  const lines = start(7);
+  assert.ok(lines.includes("@you\tAutoTour_24_GrandChampion_1\t"), "no English text of ours beside it");
+  await wait(400);
+  const you = sent.filter((x) => x.cmd === "title-fx").pop().payload.list.find((x) => x.key === "@you");
+  assert.equal(you.id, "AutoTour_24_GrandChampion_1", "our plugin lets the game set it: its words, its emblem");
+  assert.equal(you.text, "S24 GRAND CHAMPION TOURNAMENT WINNER", "the words when that does not work");
+});
+
+test("titles: every tournament title of ranked is the one Rocket League has for it, in the same colour", () => {
+  const R = require("../core/plugins/titles/rewards");
+  const logic = require("../core/plugins/titles/logic");
+  const M = require("../core/plugins/ranked-tournaments/model");
+  const cat = logic.indexCatalog(require("../core/plugins/titles/rl-titles.json"));
+  let n = 0;
+  for (let season = 1; season <= 24; season++)
+    for (let tier = 0; tier <= 21; tier++)
+      for (const won of M.tournamentTitleForWin({ seasonNum: season, tierIdx: tier, winsAtFamilyInSeason: 3 })) {
+        const x = cat.byId.get(R.tourTitleId(won.code, cat.byId));
+        assert.ok(x, won.code);
+        assert.equal(logic.plainText(x[1]).toUpperCase(), won.text);
+        // (the white of a Supersonic Legend's first win was a shade off in ours: now it is the game's own)
+        if (won.look === "ssl") assert.equal(cat.colors[x[2]].c, "F0FFF9", won.code);
+        else assert.equal(x[2], cat.byId.get(R.LOOK[won.look])[2], `${won.code}: its colour`);
+        n++;
+      }
+  assert.equal(n, 24 * 22 * 2);
+  // a season Rocket League has no title for yet, and everything that is no such title, keep our words
+  for (const code of ["rtour:25:gc:1", "rtour:24:what:1", "rs:24:gc", "", null]) assert.equal(R.tourTitleId(code, cat.byId), "");
+});

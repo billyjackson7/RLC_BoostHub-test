@@ -9,6 +9,7 @@
 const { seeded } = require("./logic");
 const { rankShort, rankFull } = require("./ranks");
 const SixMans = require("./sixmans");
+const LftText = require("./discord-lft");
 
 const mmrOf = (m, mode = 2) => Number(m["mmr" + mode]) || Number(m.mmr2) || Number(m.mmr3) || Number(m.mmr) || 0;
 /** does this player hold the rank ("GC1") in one of his playlists? */
@@ -86,16 +87,6 @@ function firstGeneral(r, members) {
 
 // ------------------------------------------------------------------ #lft
 
-const WHEN = ["evenings", "after school", "weekends", "most days after 6pm", "late nights"];
-const ROLE = ["3rd man", "1st man", "rotational player", "playmaker"];
-const COMMS = ["chill comms", "english comms", "comms on, no tilt", "discord vc required"];
-const LFT = [
-  (m, x) => `LF1 2v2 ranked · ${rankFull(mmrOf(m), 2)} (${mmrOf(m)}) · ${x(COMMS)}, tryna streak up tonight`,
-  (m, x) => `LF2 3v3 ranked / fastcups · ${rankFull(mmrOf(m, 3), 3)} (${mmrOf(m, 3)}) · ${x(COMMS)}, ${x(WHEN)}`,
-  (m, x) => `LFT ${mmrOf(m) >= 1575 ? "D-Tier" : "Community"} opens · ${x(ROLE)}, ${rankShort(mmrOf(m), 2)} ${m.region.toUpperCase()}${sixOf(m) ? `, 6mans rank ${sixOf(m)}` : ""} · ${x(WHEN)}, dms open`,
-  (m, x) => `LF1 scrims around ${Math.round(mmrOf(m, 3) / 10) * 10} mmr, our 3rd is out tonight · ${x(COMMS)}`,
-  (m, x) => `LF1 sub for tonight's bracket (3v3) · ${rankShort(mmrOf(m, 3), 3)} or around, ${x(COMMS)}, check-in in an hour`,
-];
 const LFT_KEEP = 38;
 /** who would post there: nobody with a club, nobody who already has two mates */
 const looking = (r, members) => {
@@ -109,7 +100,7 @@ function lftPosts(r, members, rand, count, wide = false) {
     const m = pick((wide && i >= count - 2 ? around : close.length >= 6 ? close : around.length ? around : free).filter((x) => !used.has(x.name)));
     if (!m) break;
     used.add(m.name);
-    out.push({ from: m.name, text: LFT[(i + Math.floor(rand() * LFT.length)) % LFT.length](m, pick) });
+    out.push({ from: m.name, text: LftText.write(m, rand).text });
   }
   return out;
 }

@@ -58,6 +58,9 @@ function start(game) {
   const base = tempDir("rlc-krl-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN, path.join(builtin, "keep-rl-open"), { recursive: true });
+  // what it takes from BoostHub around it
+  fs.mkdirSync(path.join(builtin, "..", "boot"), { recursive: true });
+  fs.copyFileSync(path.join(PLUGIN, "..", "..", "boot", "first-setup.js"), path.join(builtin, "..", "boot", "first-setup.js"));
   const logger = new Logger({ console: false });
   const kernel = new Kernel({
     coreVersion: "0.1.0",
@@ -484,6 +487,11 @@ test("keep-rl-open: a new series in another arena or of another event: the poste
     kernel.settings.set("keep-rl-open", "posterRestart", true);
     assert.equal(prep({ id: 6, slug: "major-paris" }, ["CS_P"]).changed, true);
     assert.deepEqual(prepared, [5, 6]);
+    // not wanted at all: none go in, and nothing asks for a restart
+    kernel.settings.set("keep-rl-open", "eventPosters", false);
+    assert.deepEqual(JSON.parse(JSON.stringify(prep({ id: 7, slug: "major-paris" }, ["CS_P"]))), { slug: null, changed: false, stuck: false, rcon: [] });
+    assert.deepEqual(prepared, [5, 6]);
+    kernel.settings.set("keep-rl-open", "eventPosters", true);
   } finally {
     delete process.env.RLC_KEEP_RL_RUNNING;
     kernel.stop();

@@ -34,7 +34,7 @@ add_library(rlcc_core STATIC
   src/util.cpp
   src/protocol.cpp
   src/catalog.cpp
-  src/stage.cpp src/scene.cpp src/itemshow.cpp src/moves.cpp src/leave.cpp
+  src/stage.cpp src/scene.cpp src/itemshow.cpp src/moves.cpp src/leave.cpp src/party.cpp src/postmatch.cpp
   src/forfeit.cpp
   src/kickoff.cpp
   src/binds.cpp
@@ -55,14 +55,19 @@ add_library(rlcc_core STATIC
   src/depth_fit.cpp
   src/gamemenu.cpp
   src/titlefx.cpp
+  src/mech.cpp
   src/wraps.cpp
   src/anthem.cpp
   src/anim.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
-add_executable(rlcc_selftest test/selftest.cpp src/freeze.cpp src/anim_gpu.cpp)
+add_executable(rlcc_selftest test/selftest.cpp src/freeze.cpp src/anim_gpu.cpp src/depth.cpp src/depth_flat.cpp)
 target_include_directories(rlcc_selftest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(rlcc_selftest PRIVATE rlcc_core d3d11)
+
+# the mechanics training, driven by RocketSim (scripts/mechanics)
+add_executable(rlcc_mech_sim tools/mech_sim.cpp)
+target_link_libraries(rlcc_mech_sim PRIVATE rlcc_core)
 
 # ---------------------------------------------------------------- the plugin
 # the effects of moving decals: the text the editor's shader is made of, too, stands once, in decal-fx.js. A compiler
@@ -117,14 +122,16 @@ if(RLCC_PLUGIN)
     src/ingame.cpp
     src/pads.cpp
     src/still.cpp
-    src/depth.cpp
+    src/depth.cpp src/depth_flat.cpp
     src/ingame_game.cpp
     src/itemshow_game.cpp
     src/moves_game.cpp
-    src/leave_game.cpp
+    src/leave_game.cpp src/party_game.cpp
     src/matchlen_game.cpp
     src/crowd_game.cpp
     src/anthem_game.cpp
+    src/goalfx_gpu.cpp
+    src/goalfx_game.cpp
     src/rumble_game.cpp
     src/botchat_game.cpp
     src/report_game.cpp
@@ -138,6 +145,8 @@ if(RLCC_PLUGIN)
     src/hubplugin_game.cpp
     src/coop_game.cpp
     src/training_game.cpp
+    src/mech_game.cpp
+    src/mech_draw.cpp
     src/editor_state.cpp
     src/editor.cpp
     ${IMGUI_DIR}/imgui.cpp
@@ -156,10 +165,21 @@ if(RLCC_PLUGIN)
   target_include_directories(rlcc_menu_preview PRIVATE src "${IMGUI_DIR}")
   target_link_libraries(rlcc_menu_preview PRIVATE rlcc_core d3d11 d3dcompiler windowscodecs ole32)
   set_source_files_properties(${IMGUI_DIR}/imgui_impl_dx11.cpp PROPERTIES COMPILE_OPTIONS "/W0")
+  # the mechanics training without the game: pictures of mech_draw (tools/mech_preview.cpp)
+  add_executable(rlcc_mech_preview tools/mech_preview.cpp src/mech_draw.cpp
+    ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_widgets.cpp ${IMGUI_DIR}/imgui_impl_dx11.cpp)
+  target_include_directories(rlcc_mech_preview PRIVATE src "${IMGUI_DIR}")
+  target_link_libraries(rlcc_mech_preview PRIVATE rlcc_core d3d11 d3dcompiler windowscodecs ole32)
   # moving decals beside the game, on every graphics card of this PC (tools/anim_bench.cpp)
   add_executable(rlcc_anim_bench tools/anim_bench.cpp src/anim_gpu.cpp)
-  target_include_directories(rlcc_anim_bench PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  target_include_directories(rlcc_anim_bench PRIVATE src test "${CMAKE_CURRENT_BINARY_DIR}/generated")
   target_link_libraries(rlcc_anim_bench PRIVATE rlcc_core d3d11 dxgi)
+  # BoostHub's goal explosion beside the game (tools/goalfx_bench.cpp)
+  add_executable(rlcc_goalfx_bench tools/goalfx_bench.cpp src/goalfx_gpu.cpp src/stage.cpp)
+  target_include_directories(rlcc_goalfx_bench PRIVATE src)
+  target_link_libraries(rlcc_goalfx_bench PRIVATE d3d11 dxgi d3dcompiler gdi32)
   # ImGui's own warnings are not ours to fix
   set_source_files_properties(${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_widgets.cpp PROPERTIES COMPILE_OPTIONS "/W0")
 endif()
+
+include(montage/montage.cmake)

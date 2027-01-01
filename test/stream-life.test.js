@@ -55,6 +55,18 @@ test("stream life texts: both languages everywhere, no sharp s, every reaction h
   for (const e of Object.values(LT.EMOTES).flat()) assert.ok(have.has(e), `${e} is an emote we have`);
 });
 
+test("the chat notices a training goal and a learned lesson, in its own words, not every time", () => {
+  const s = stage({ viewers: 3000 });
+  assert.ok(s.life.react("lessonLearned", { item: "The flip reset" }) > 0);
+  s.go(15000);
+  const said = s.lines.filter((l) => l.kind === "lessonLearned");
+  assert.ok(said.length >= 1 && said.length <= 7 && said.every((l) => !/[{}]/.test(l.text)), JSON.stringify(said));
+  assert.ok(s.life.react("trainGoal") >= 1);
+  assert.equal(s.life.react("trainGoal"), 0, "two goals at once are one moment");
+  const quiet = stage({ viewers: 3000 });
+  assert.ok(quiet.life.react("lessonLearned", {}) > 0, "a lesson without a name as well");
+});
+
 test("the chat answers to what you do yourself: your goal, the assist, a save on the line, the demolition, in their time", () => {
   const s = stage({ viewers: 3000 });
   s.life.start({ opp: "Karmine" });
@@ -380,6 +392,27 @@ test("main: moments of the match, actions in the hub and the streamer's words re
   assert.equal((await main.invoke("tw.end", {})).ok, true);
   assert.equal(api.lifeNow(), null);
   assert.equal((await main.invoke("tw.do", { what: "poll" })).ok, false);
+  api.deactivate();
+});
+
+test("main: a goal of the training week and a learned lesson reach the chat while live, and nobody without a stream", async () => {
+  const main = loadMain(DIR);
+  const state = main.newCareer({ currentDate: "2026-03-10" });
+  state.fixtures = [];
+  main.services.set("mechanics", { title: (id) => (id === "reset-4" ? { de: "Flip Reset", en: "Flip reset" } : null) });
+  main.emit("training:goal", { state, goal: "heat" });
+  main.emit("training:lesson", { state, lesson: "reset-4" });
+  assert.equal((await main.invoke("tw.live", { title: "x" })).ok, true);
+  const api = main.instance;
+  api.channels(state).twitch.live.viewers = 4000;
+  const before = api.lifeNow().waiting();
+  main.emit("training:lesson", { state, lesson: "reset-4" });
+  const learned = api.lifeNow().waiting();
+  assert.ok(learned > before, "the lesson");
+  main.emit("training:goal", { state, goal: "heat" });
+  assert.ok(api.lifeNow().waiting() > learned, "the goal");
+  main.emit("training:lesson", { state, lesson: "gone" });
+  assert.equal((await main.invoke("tw.end", {})).ok, true);
   api.deactivate();
 });
 

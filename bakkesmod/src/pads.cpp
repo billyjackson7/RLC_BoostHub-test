@@ -37,6 +37,7 @@ int64_t clockMs() { return static_cast<int64_t>(GetTickCount64()); }
 
 void loop() {
 	Plan plan;
+	Pick pick;
 	Now have;
 	std::unique_lock<std::mutex> lk(g.mx);
 	while (g.run) {
@@ -57,6 +58,14 @@ void loop() {
 			have.pad[i].state = here ? s : XINPUT_STATE{};
 		}
 		have.known = true;
+		bool here[kPlaces];
+		Use use[kPlaces];
+		for (int i = 0; i < kPlaces; i++) {
+			const XINPUT_GAMEPAD& p = have.pad[i].state.Gamepad;
+			here[i] = have.pad[i].here;
+			use[i] = pads::use(p.wButtons, p.bLeftTrigger, p.bRightTrigger, p.sThumbLX, p.sThumbLY, p.sThumbRX, p.sThumbRY);
+		}
+		have.used = pick.of(here, use);
 		lk.lock();
 		g.now = have;
 		if (!g.run) break;

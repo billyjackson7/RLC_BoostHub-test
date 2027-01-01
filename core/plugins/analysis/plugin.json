@@ -2,7 +2,7 @@
   "id": "analysis",
   "name": "Analyse",
   "title": { "de": "Analyse", "en": "Analysis" },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
     "de": "Die Matches deines Clubs in Zahlen: die letzten fünf auf einen Blick, der Club gegen den Schnitt der Region, Angriff und Abwehr, jeder Spieler, Abschluss und Formkurve. Dazu das Gespräch mit deinem Co-Trainer.",
     "en": "Your club's matches in numbers: the last five at a glance, the club against the region's average, attack and defence, every player, finishing and trend. And the talk with your assistant coach."

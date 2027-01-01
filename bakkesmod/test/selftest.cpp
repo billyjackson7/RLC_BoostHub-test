@@ -13,6 +13,7 @@
 #include <thread>
 #include <vector>
 
+#include "mech.h"
 #include "catalog.h"
 #include "forfeit.h"
 #include "kickoff.h"
@@ -42,8 +43,10 @@
 #include "loadout_code.h"
 #include "local-portrait.h"
 #include "keys.h"
+#include "menukeys.h"
 #define NOMINMAX
 #include "perf.h"
+#include <d3d11_1.h>
 #undef near  // windows.h
 #undef far
 #include "caster.h"
@@ -55,13 +58,20 @@
 #include "still_rule.h"
 #include "stage.h"
 #include "depth.h"
+#include "hook_order.h"
+#include "game_like.h"
+#undef near  // windows.h
+#undef far
 #include "util.h"
 #include "freeze.h"
 #include "anim.h"
 #include "anim_gpu.h"
 #include "itemshow.h"
+#include "goalfx_look.h"
 #include "moves.h"
 #include "leave.h"
+#include "party.h"
+#include "postmatch.h"
 
 #include <process.h>
 
@@ -144,6 +154,324 @@ static void testCode() {
 	CHECK(d && d->blue.items[2].id == 65535 && d->blue.items[2].paint == 18);
 	CHECK(!decodeLoadout("not a code").has_value());
 	CHECK(!decodeLoadout("").has_value());
+}
+
+/**
+ * The mechanics training (mech.h). The recorded perfect runs are the car here: what comes out of the judge, the step by step
+ * mode, the coach and the menu. (Real physics: scripts/mechanics/drive.py.)
+ */
+namespace mechtest {
+using namespace rlcc::mech;
+/** one run of the recorded car; `late`: the cancel comes that much later, `stick`: 0 leaves it in the middle for the flip */
+static void drive(Trainer& t, int64_t& now, float late = 0.f, float stick = 1.f, float side = 0.f) {
+	In go;
+	go.throttle = t.current().move == Move::Half ? -1.f : 1.f, go.boost = true;
+	now += 3000;
+	t.frame(now, go);
+	now += 1000;
+	t.frame(now, go);
+	float flip = -1.f, met = -1.f, shot = -1.f;
+	V3 ball = t.spot().ball, fly{};
+	bool up = false, kicked = false;
+	for (int i = 0; i < 700 && t.phase() == Phase::Run; i++) {
+		const float at = i / 120.f;
+		Frame f, n;
+		ghostAt(t.spot().track, at, t.side(), &f), ghostAt(t.spot().track, at + 1 / 60.f, t.side(), &n);
+		Look l;
+		l.pos = f.pos, l.f = f.f, l.u = f.u, l.r = cross(f.u, f.f), l.wheels = f.pos.z < 24.f && f.u.z > .9f ? 4 : 0;
+		// (the record is in the frame of its start: the lesson asks for the way in the world)
+		const float a = t.spot().yaw / 57.29578f, c = std::cos(a), s = std::sin(a);
+		const auto world = [&](V3 v) { return V3{v.x * c - v.y * s, v.x * s + v.y * c, v.z}; };
+		l.vel = world({(n.pos.x - f.pos.x) * 60.f, (n.pos.y - f.pos.y) * 60.f, (n.pos.z - f.pos.z) * 60.f});
+		l.f = world(l.f), l.u = world(l.u), l.r = world(l.r);
+		const V3 p = world(f.pos);
+		l.pos = {t.spot().pos.x + p.x, t.spot().pos.y + p.y, f.pos.z};
+		const bool wall = std::fabs(l.pos.x) > 4000.f && std::fabs(l.u.x) > .9f;
+		if (wall) l.wheels = 4;
+		// a ball that hangs, or flies as gravity wants it, and is kicked a little by the flip
+		if (t.ballHeld(false)) ball = t.spot().ball;
+		if (V3 to; t.takeThrow(&to)) fly = to, up = true;
+		if (up) ball = {ball.x + fly.x / 120.f, ball.y + fly.y / 120.f, ball.z + fly.z / 120.f}, fly.z -= 650.f / 120.f;
+		const float gap = std::sqrt((l.pos.x - ball.x) * (l.pos.x - ball.x) + (l.pos.y - ball.y) * (l.pos.y - ball.y) + (l.pos.z - ball.z) * (l.pos.z - ball.z));
+		if (up && met < 0.f && gap < 118.f) met = at;
+		if (up && shot < 0.f && met >= 0.f && f.in.jump && at > met + .1f) shot = at;
+		if (up && shot >= 0.f && at > shot + .08f && !kicked) fly = goodShot(ball, {fly.x, fly.y, fly.z + 200.f}), kicked = true;
+		l.touch = met >= 0.f && at < met + .05f ? 4 : l.wheels;
+		l.ball = ball, l.ballVel = fly;
+		l.hit = t.spot().ballIs == BallIs::Plays ? std::hypot(l.pos.x - ball.x, l.pos.y - ball.y) < 200.f : t.spot().ballIs == BallIs::Hangs && gap < 190.f;
+		In in = f.in;
+		if (flip < 0.f && in.jump && std::fabs(in.pitch) > .3f) flip = at;
+		if (t.current().move == Move::Aerial && side != 0.f && t.judge().at() == Second) in.pitch = 1.f;  // (does not let go)
+		if (t.current().move == Move::Reset && stick == 0.f) in.jump = false;                            // (never flips)
+		if (t.current().move == Move::Wall && stick == 0.f) in.boost = false;                             // (never boosts)
+		else if (flip >= 0.f && stick == 0.f) in.pitch = in.yaw = in.roll = 0.f;
+		if (flip >= 0.f && side != 0.f && at - flip < .04f) in.yaw = side;
+		if (flip >= 0.f && late > 0.f && at - flip < late && at - flip >= .03f) {
+			Frame w;
+			ghostAt(t.spot().track, flip + .005f, t.side(), &w);
+			in.pitch = w.in.pitch, in.yaw = w.in.yaw, in.roll = 0.f;
+		}
+		t.step(l, in);
+		now += 8;
+		t.frame(now, in);
+	}
+}
+}  // namespace mechtest
+
+static void testMech() {
+	using namespace rlcc::mech;
+	using mechtest::drive;
+	int64_t now = 100000;
+	const auto fresh = [&](const char* id, Mode m) {
+		Trainer t;
+		t.settings.mode = m, t.settings.wait = 3;
+		t.start(lessonById(id), now);
+		return t;
+	};
+	CHECK(lessonById("half-1") == 0 && lessonById("speed-4") == 7 && lessonById("reset-4") == kLessons - 1 && lessonById("x") == -1);
+	// the perfect runs are clean, to both sides, and they have a time
+	for (int side : {1, -1})
+		for (const char* id : {"half-1", "half-2", "half-3", "speed-1", "speed-2", "speed-3", "air-1", "air-2", "air-3", "air-4", "wall-1", "wall-2", "wall-3", "wall-4", "reset-2", "reset-3"}) {
+			Trainer t = fresh(id, Mode::Full);
+			t.settings.side = side;
+			t.key(Key::Restart, now);
+			drive(t, now);
+			const Verdict& v = t.last().v;
+			if (!v.clean) std::printf("mech: %s side %d: fault %d, grades %d%d%d%d%d%d%d\n", id, side, int(v.fault), int(v.grade[0]), int(v.grade[1]), int(v.grade[2]), int(v.grade[3]), int(v.grade[4]), int(v.grade[5]), int(v.grade[6]));
+			CHECK(t.last().any && v.clean);
+			CHECK((v.time > 0.f) == (t.current().par > 0.f));
+			CHECK(t.progress(t.index()).clean == 1 && t.progress(t.index()).row == 1);
+		}
+	// what goes wrong is told by its cause
+	{
+		Trainer t = fresh("half-1", Mode::Full);
+		drive(t, now, .7f);
+		CHECK(t.last().v.fault == Fault::NoCancel || t.last().v.fault == Fault::CancelLate);
+		t.key(Key::Restart, now), drive(t, now, 0.f, 0.f);
+		CHECK(t.last().v.fault == Fault::DoubleJump && t.last().v.where == Flip);
+		t.key(Key::Restart, now), drive(t, now, 0.f, 1.f, 1.f);
+		CHECK(t.last().v.fault == Fault::FlipCrooked && t.last().v.was > 32.f);
+		for (int i = 0; i < 3; i++) t.key(Key::Restart, now), drive(t, now, 0.f, 0.f);
+		CHECK(t.sameFault() == 3 && t.tried() == 6 && t.cleaned() == 0);
+		t = fresh("speed-1", Mode::Full);
+		drive(t, now, .22f);
+		CHECK(t.last().v.fault == Fault::CancelLate && t.last().v.was > .15f);
+		for (int f = 1; f < int(Fault::kFaults); f++)
+			for (Move m : {Move::Half, Move::Speed, Move::Aerial, Move::Wall, Move::Reset})
+				for (bool de : {true, false}) CHECK(!faultWords(Fault(f), m, 1, de).title.empty() && !faultWords(Fault(f), m, 1, de).tip.empty());
+	}
+	// in the air
+	{
+		// the goal: where a ball ends up that nobody touches any more, and a shot that is drawn to it
+		float x = 0.f;
+		CHECK(intoGoal({0, 3000, 300}, {0, 1800, 300}, &x) && std::fabs(x) < 1.f);
+		CHECK(!intoGoal({-3000, 3000, 300}, {0, 1800, 300}, &x) && x < -2900.f);
+		CHECK(!intoGoal({0, 3000, 300}, {0, -900, 300}, &x) && x > 9000.f);
+		for (const V3 b : {V3{-3300, 900, 1200}, V3{3100, 1500, 900}, V3{-2000, 2500, 400}})
+			for (const V3 v : {V3{300, 900, 100}, V3{-500, 700, 400}, V3{0, 0, 0}}) CHECK(intoGoal(b, goodShot(b, v), nullptr));
+		Trainer t = fresh("air-1", Mode::Full);
+		drive(t, now, 0.f, 1.f, 1.f);
+		CHECK(t.last().v.fault == Fault::Backflip && t.last().v.where == Second);
+		t = fresh("wall-2", Mode::Full);
+		drive(t, now, 0.f, 0.f);
+		CHECK(t.last().v.fault == Fault::BoostLate && t.last().v.where == Fly);
+		t = fresh("reset-3", Mode::Full);
+		drive(t, now, 0.f, 0.f);
+		CHECK(t.last().v.fault == Fault::NoShot && t.last().v.where == Shot);
+	}
+	// every lesson: its steps, what to say at each, four of them for every move, a place where it can start
+	for (int i = 0; i < kLessons; i++) {
+		const Lesson& l = lesson(i);
+		CHECK(l.move == static_cast<Move>(i / kPerMove) && lessonById(l.id) == i);
+		CHECK(stepsOf(l).size() >= 3 && stepsOf(l).front() == Go && asks(l, stepsOf(l).back()));
+		for (const Step s : stepsOf(l))
+			for (bool de : {true, false}) CHECK(!promptWords(l, s, 1, de).title.empty() && !promptWords(l, s, -1, de).tip.empty());
+		for (int n = 0; n < 5; n++)
+			for (int side : {1, -1}) {
+				const Spot s = spotFor(l, side, n);
+				Frame f;
+				CHECK(ghostAt(s.track, .1f, 1, &f) && std::fabs(s.pos.x) < 4050.f && std::fabs(s.pos.y) < 5000.f && s.pos.z > 0.f && s.ball.z < 1900.f && std::fabs(s.ball.x) <= 4003.f);
+			}
+	}
+	// the ball: it hangs until it is hit, or until the car is off the wall
+	{
+		Trainer t = fresh("air-3", Mode::Full);
+		CHECK(t.ballHeld(false) && !t.ballHeld(true));
+		t = fresh("reset-4", Mode::Full);
+		CHECK(!t.ballHeld(false));  // it rolls from the go on
+		t = fresh("half-1", Mode::Full);
+		CHECK(t.ballHeld(true));
+		t = fresh("speed-3", Mode::Full);
+		CHECK(!t.ballHeld(false));
+	}
+	// the coach's help in the air gets less with every stage, and there is none at full speed, in the demo or step by step
+	{
+		Trainer t = fresh("reset-2", Mode::Coach);
+		const int i = lessonById("reset-2");
+		float was = 1.f;
+		for (int stage = 1; stage < 4; stage++) {
+			t.progress(i).stage = stage;
+			CHECK(t.help() < was && (t.help() > 0.f) == (stage < 3));
+			was = t.help();
+		}
+		t.progress(i).stage = 0;
+		CHECK(t.help() == 0.f);
+		t.settings.mode = Mode::Slow;
+		CHECK(t.help() == 0.f);
+	}
+	// the setup: too soon is no jump off the wall, and a ball that is not followed is told
+	{
+		Trainer t = fresh("reset-1", Mode::Full);
+		In gas;
+		gas.throttle = 1.f;
+		now += 1000, t.frame(now, gas);
+		Look l;
+		l.f = {-.8f, .6f, 0.f}, l.u = {0, 0, 1}, l.r = cross(l.u, l.f), l.pos = t.spot().pos, l.ball = t.spot().ball, l.ballVel = t.spot().ballVel;
+		for (int i = 0; i < 60; i++) t.step(l, gas);
+		In jump = gas;
+		jump.jump = true;
+		t.step(l, jump);
+		CHECK(t.judge().verdict().fault == Fault::JumpLow);
+		t = fresh("reset-1", Mode::Full);
+		now += 1000, t.frame(now, gas);
+		l.pos.y -= 900.f;
+		for (int i = 0; i < 200; i++) t.step(l, gas);
+		CHECK(t.judge().verdict().fault == Fault::NoPush);
+	}
+	// the fast aerial step by step: the jump has to be held, and the second one only counts with the stick let go
+	{
+		Trainer t = fresh("air-3", Mode::Steps);
+		In gas;
+		gas.throttle = 1.f;
+		now += 1000, t.frame(now, gas);
+		Look l;
+		l.f = {0, 1, 0}, l.r = cross(l.u = {0, 0, 1}, l.f), l.ball = t.spot().ball;
+		const auto until = [&](In hold) {
+			for (int i = 0; i < 200 && !t.waits(); i++) t.step(l, hold), now += 8, t.frame(now, hold);
+			return t.waits() ? t.now() : kSteps;
+		};
+		CHECK(until(gas) == Jump);
+		In up = gas;
+		up.jump = true, up.pitch = 1.f;
+		t.frame(now += 16, up);
+		CHECK(t.waits());  // no boost yet
+		up.boost = true;
+		t.frame(now += 16, up);
+		CHECK(!t.waits());
+		for (int i = 0; i < 4; i++) t.step(l, up);
+		CHECK(until(gas) == Jump);  // let go too soon: it stands again
+		t.frame(now += 16, up);
+		l.wheels = l.touch = 0;
+		CHECK(until(up) == Second);
+		In again = up;
+		again.jump = false;
+		t.frame(now += 16, again), again.jump = true, t.frame(now += 16, again);
+		CHECK(t.waits());  // the stick is still back
+		again.pitch = 0.f, again.jump = false, t.frame(now += 16, again), again.jump = true, t.frame(now += 16, again);
+		CHECK(!t.waits());
+		In none = gas;
+		CHECK(until(none) == Fly);
+		none.boost = true;
+		t.frame(now += 16, none);
+		CHECK(!t.waits() && t.want().stick);  // and the ring says where the ball is
+	}
+	// step by step: the world stands until the right thing is done, and only then goes on
+	{
+		Trainer t = fresh("half-2", Mode::Steps);
+		In in;
+		in.throttle = -1.f;
+		now += 1000, t.frame(now, in);
+		CHECK(t.phase() == Phase::Run && t.guided());
+		Look l;
+		l.f = {0, -1, 0}, l.r = cross(l.u = {0, 0, 1}, l.f);
+		const auto until = [&](In hold) {
+			for (int i = 0; i < 200 && !t.waits(); i++) t.step(l, hold), now += 8, t.frame(now, hold);
+			return t.waits() ? t.now() : kSteps;
+		};
+		CHECK(until(in) == Jump && t.pace() == 0.f);
+		for (int i = 0; i < 50; i++) now += 16, t.frame(now, in);
+		CHECK(t.waits());  // nothing pressed: it stands
+		In jump = in;
+		jump.jump = true;
+		t.frame(now += 16, jump);
+		CHECK(!t.waits() && t.pace() > 0.f);
+		CHECK(t.step(l, in).jump);  // the jump is held long enough, whatever the thumb does
+		l.wheels = 0;
+		CHECK(until(in) == Flip);
+		t.frame(now += 16, in), t.frame(now += 16, jump);
+		CHECK(t.waits());  // a jump without the stick is no flip
+		In flip = jump;
+		flip.pitch = 1.f, flip.jump = false;
+		t.frame(now += 16, flip), flip.jump = true, t.frame(now += 16, flip);
+		CHECK(!t.waits());
+		flip.jump = false;
+		CHECK(until(flip) == Cancel);
+		In cancel;
+		cancel.pitch = -1.f;
+		t.frame(now += 16, cancel);
+		CHECK(!t.waits());
+		CHECK(until(cancel) == Roll);
+		In roll = cancel;
+		roll.roll = -1.f;
+		t.frame(now += 16, roll);
+		CHECK(!t.waits() && t.driver().side() == -1);
+		for (int i = 0; i < 5; i++) t.step(l, roll);
+		CHECK(until(cancel) == Roll);  // let go in the middle: it stands again
+	}
+	// the coach: a stage after enough clean ones, back after too many misses, the next lesson at the end
+	{
+		Trainer t = fresh("half-1", Mode::Coach);
+		t.settings.wait = 0;
+		CHECK(t.guided());
+		t.progress(0).stage = 1;
+		t.key(Key::Restart, now);
+		drive(t, now);
+		CHECK(t.pace() <= 1.f && t.progress(0).stage == 1 && t.progress(0).won == 1);
+		drive(t, now);
+		CHECK(t.progress(0).stage == 2 && t.stageUp());
+		for (int i = 0; i < 4; i++) drive(t, now, 0.f, 0.f);
+		CHECK(t.progress(0).stage == 1 && t.stageDown());
+		t.progress(0).stage = 3, t.progress(0).won = 2;
+		drive(t, now);
+		CHECK(t.progress(0).stage == 4 && t.lessonDone());
+		now += 5000, t.frame(now, In{});
+		CHECK(t.index() == 1 && t.guided());
+	}
+	// the demo drives itself and counts for nothing
+	{
+		Trainer t = fresh("speed-2", Mode::Full);
+		CHECK(t.key(Key::Demo, now) && t.demo());
+		drive(t, now);
+		CHECK(t.tried() == 0 && !t.last().any);
+	}
+	// the menu, what is kept, and a file that is broken
+	{
+		Trainer t = fresh("half-3", Mode::Full);
+		drive(t, now);
+		t.key(Key::Menu, now);
+		CHECK(t.menu() && t.pace() == 0.f && t.row() == 2);
+		t.key(Key::TabRight, now), t.key(Key::Right, now);
+		CHECK(t.settings.mode == Mode::Coach);
+		t.key(Key::TabLeft, now);
+		Trainer o = t;
+		o.key(Key::Left, now);
+		CHECK(o.shelf() == kMoves - 1 && o.row() == 2);
+		o.key(Key::Right, now), o.key(Key::Right, now);
+		CHECK(o.shelf() == 1);
+		o.key(Key::Ok, now);
+		CHECK(o.index() == 6 && !o.menu());
+		t.key(Key::Up, now), t.key(Key::Up, now), t.key(Key::Up, now);
+		CHECK(t.row() == kPerMove);
+		t.key(Key::Ok, now);
+		CHECK(t.leaving() && !t.leaving());
+		Trainer u;
+		u.read(Json::parse(t.json().dump()));
+		CHECK(u.index() == 2 && u.progress(2).tries == 1 && u.progress(2).best == t.progress(2).best && u.settings.mode == Mode::Coach);
+		u.read(Json::parse("{\"settings\":{\"mode\":99,\"slow\":-5,\"wait\":\"x\"},\"progress\":{\"half-1\":{\"stage\":77,\"best\":900,\"tries\":-3}}}"));
+		CHECK(u.settings.mode == Mode::Full && u.settings.slow == 10 && u.progress(0).stage == kStages && u.progress(0).best == 0.f && u.progress(0).tries == 0);
+		Json told;
+		CHECK(t.takeResult(&told) && told["lesson"].str() == "half-3" && told["clean"].asBool() && !t.takeResult(&told));
+	}
 }
 
 static void testJson() {
@@ -334,6 +662,116 @@ static void testProtocol() {
 	fs::remove_all(dir, ec);
 }
 
+/** The menu in front: every key and button is its own (menukeys.h) */
+static void testMenuKeys() {
+	using namespace menukeys;
+	// what BakkesMod does in every picture with our window: draw, then look at Escape, then close (bakkesmod.dll, seen in its
+	// code and in bakkesmod.log). `keep`: what ingameKeepsEscape() does
+	struct Bakkes {
+		bool key = false, open = true;
+		void look(bool menu, bool editor) {
+			if (!open) return;
+			if (key && overlay(editor, menu, key)) key = false, open = false;
+			else if (menu && !editor) key = false;
+		}
+	};
+	{  // one press, held for a while: one step back, and the window stays
+		Bakkes bm;
+		Esc esc;
+		int downs = 0, ups = 0;
+		for (int64_t t = 1000; t < 3000; t += 7) {
+			const bool held = t >= 1100 && t < 2100;
+			// Windows says it once, and again and again after half a second
+			if (held && (t - 1100 < 7 || (t > 1600 && (t - 1600) % 35 < 7))) bm.key = true;
+			if (!held) bm.key = false;
+			const Esc::What w = esc.frame(bm.key, held, false, true, t);
+			bm.key = false;  // ingameInput
+			if (held && t % 21 == 0) bm.key = true;  // it comes right between our look and BakkesMod's
+			downs += w == Esc::Down || w == Esc::Tap, ups += w == Esc::Up || w == Esc::Tap;
+			bm.look(true, false);
+		}
+		CHECK(bm.open && downs == 1 && ups == 1);
+	}
+	{  // shorter than a picture, and twice in a row
+		Esc esc;
+		CHECK(esc.frame(false, false, true, true, 100) == Esc::Tap);
+		CHECK(esc.frame(false, false, false, true, 116) == Esc::Nothing);
+		CHECK(esc.frame(true, true, true, true, 300) == Esc::Down);
+		CHECK(esc.frame(false, false, false, true, 340) == Esc::Nothing);
+		CHECK(esc.frame(true, false, false, true, 345) == Esc::Nothing);  // a repeat that was still on its way
+		CHECK(esc.frame(false, false, false, true, 400) == Esc::Up);
+		CHECK(esc.frame(true, true, false, true, 420) == Esc::Down);
+	}
+	{  // the press that closed what stood before the menu does not go back in the menu too; another program's is not ours
+		Esc esc;
+		esc.settle(true, 100);
+		CHECK(esc.frame(true, true, false, true, 110) == Esc::Nothing);
+		CHECK(esc.frame(false, false, false, true, 170) == Esc::Up);
+		CHECK(esc.frame(false, true, true, false, 200) == Esc::Nothing);
+		CHECK(esc.frame(true, true, false, true, 300) == Esc::Down && esc.frame(true, true, false, false, 310) == Esc::Up);
+	}
+	// the car editor is still closed with Escape; without an Escape the menu has the mouse
+	CHECK(overlay(true, false, true) && overlay(true, true, true) && overlay(false, true, false) && !overlay(false, true, true) && !overlay(false, false, false));
+
+	CHECK(kind("Escape", false) == Key::Escape && kind("XboxTypeS_Start", true) == Key::Pad && kind("F", false) == Key::Other && kind("F2", false) == Key::Function);
+	for (const char* k : {"Escape", "Tab", "T", "W", "Enter", "XboxTypeS_Start", "XboxTypeS_A"}) {
+		const Key what = kind(k, k[0] == 'X');
+		CHECK(take(true, what, 0) && take(true, what, 2) && !take(true, what, 1) && !take(false, what, 0));
+	}
+	CHECK(!take(true, kind("F2", false), 0));
+
+	{  // text: the characters that come are taken, and made from the keys only where none ever comes
+		Typing t;
+		t.down('H', 100);
+		t.down('I', 110);
+		CHECK(!t.due(150) && t.due(160) == 'H' && !t.due(165) && t.due(170) == 'I' && !t.due(900));
+		t.down('A', 1000);
+		t.came();
+		CHECK(!t.due(2000));
+		t.down('B', 2000);
+		CHECK(!t.due(3000));  // for good
+		CHECK(Typing::writes('A', false, false) && Typing::writes(0xBA, false, false) && Typing::writes('Q', true, true) && !Typing::writes('V', true, false) && !Typing::writes('B', false, true));
+		for (const int k : {0x08, 0x0D, 0x1B, 0x25, 0x2E, 0x70, 0x10}) CHECK(!Typing::writes(k, false, false));
+	}
+
+	// the controllers
+	CHECK(button("XboxTypeS_A") == 0x1000 && button("XboxTypeS_DPad_Left") == 4 && button("XboxTypeS_LeftTrigger") == kLT && button("Gamepad_LeftStick_Up") == kUp && !button("Escape"));
+	{  // an Xbox controller: read by us for good
+		Source s;
+		for (int64_t t = 0; t < 2000; t += 10) {
+			const bool b = t >= 500 && t < 600;
+			if (t == 520) s.heard(t);
+			CHECK(s.mode(true, true, b, t) == Source::Xbox);
+		}
+		CHECK(s.mode(false, true, false, 2000) == Source::Away);
+	}
+	{  // one that only lies there, and another in the hands: the page reads; the Xbox one is used after all: back
+		Source s;
+		s.heard(1000);
+		CHECK(s.mode(true, true, false, 1000) == Source::Xbox && s.mode(true, true, false, 1100) == Source::Xbox);
+		CHECK(s.mode(true, true, false, 1160) == Source::Page && s.mode(true, true, false, 9000) == Source::Page);
+		CHECK(s.mode(true, true, true, 9010) == Source::Xbox && s.mode(true, true, false, 9020) == Source::Xbox);
+	}
+	{  // none of XInput's at all
+		Source s;
+		CHECK(s.mode(true, false, false, 10) == Source::Page);
+		s.heard(20);
+		CHECK(s.mode(true, false, false, 400) == Source::Page && s.mode(true, true, false, 500) == Source::Xbox);
+	}
+	{  // several Xbox controllers: the one that was used last, never simply the first
+		using pads::Use;
+		pads::Pick p;
+		const bool two[4] = {true, false, true, false}, later[4] = {false, false, true, false}, none[4] = {};
+		const Use rest[4] = {}, third[4] = {pads::Rests, pads::Rests, pads::Button, pads::Rests}, hangs[4] = {pads::Stick, pads::Rests, pads::Button, pads::Rests}, first[4] = {pads::Button, pads::Rests, pads::Button, pads::Rests};
+		CHECK(p.of(two, rest) == 0 && p.of(two, third) == 2 && p.of(two, rest) == 2 && p.of(two, first) == 2);
+		CHECK(p.of(later, rest) == 2 && p.of(none, rest) == -1);
+		pads::Pick q;
+		const Use stick[4] = {pads::Stick};
+		CHECK(q.of(two, stick) == 0 && q.of(two, hangs) == 2);
+		CHECK(pads::use(0, 0, 0, 3000, -7000, 0, 0) == pads::Rests && pads::use(0, 0, 0, 0, 20000, 0, 0) == pads::Stick && pads::use(1, 0, 0, 0, 0, 0, 0) == pads::Button);
+	}
+}
+
 static void testCatalog() {
 	const char* raw = R"({"kind":"rlcareercore-items","build":"b1","products":[
 		{"id":23,"slot":0,"label":"Octane","quality":1,"thumb":"Body_Octane_T_SF"},
@@ -416,6 +854,33 @@ static void testStage() {
 	float pitch = 0, yaw = 0;
 	lookAt(eye, t, &pitch, &yaw);
 	CHECK(approx(pitch, -9.f, 0.01f) && approx(wrapDeg(yaw), 270.f, 0.01f));
+	// the game rounds the direction: the car stands still in the picture all the same, also while the view breathes and
+	// the width of the screen is measured from that very picture (it used to tremble with every picture, without end)
+	{
+		const V3 car{600.f, -2400.f, 17.f};
+		const float real = .84f, asp = 9.f / 16.f;
+		float est2 = .8f, px = 0.f, py = 0.f, step = 0.f, held = 0.f;
+		int turned = 0;
+		for (int i = 0; i < 1200; i++) {
+			const float s3 = framingShift(.24f, est2), az = 60.f + std::sin(i * .004f) * 1.1f + i * .0145f;  // it breathes and goes round
+			const View v = viewOf(car, az, 6.f + std::sin(i * .005f) * .5f, 300.f, s3 * 180.f / kPi, 7.f);
+			// (the game's table of sines has an entry for every fourth step)
+			const double a = (v.pitch >> 2) * 4 * kPi / 32768.0, b = (v.yaw >> 2) * 4 * kPi / 32768.0, x = car.x - v.eye.x, y = car.y - v.eye.y, z = car.z - v.eye.z;
+			const double ahead = x * std::cos(a) * std::cos(b) + y * std::cos(a) * std::sin(b) + z * std::sin(a), right = -x * std::sin(b) + y * std::cos(b);
+			const double up = -x * std::sin(a) * std::cos(b) - y * std::sin(a) * std::sin(b) + z * std::cos(a);
+			const float nx = static_cast<float>(right / ahead / real), ny = static_cast<float>(up / ahead / real / asp);
+			const float was = est2;
+			est2 = updateTanHalf(est2, s3, nx);
+			const float moved = std::max(std::fabs(nx - px) * 960.f, std::fabs(ny - py) * 540.f);
+			px = nx, py = ny;
+			if (i < 200) continue;
+			if (i == 200) held = est2;
+			step = std::max(step, moved);
+			if (est2 != was) turned++;
+		}
+		CHECK(turned == 0 && approx(held, real, .005f) && approx(px, .24f, .003f));
+		CHECK(step < .02f);  // pixels of a full HD picture, from one to the next
+	}
 	V2 tv = turn({10.f, 0.f}, 90.f);
 	CHECK(approx(tv.x, 0.f) && approx(tv.y, 10.f));
 
@@ -483,6 +948,132 @@ static void testStage() {
 	CHECK(vignetteAlpha(2.f, 0.5f) == vignetteAlpha(1.f, 0.5f) && vignetteAlpha(1.f, 3.f) == 1.f);
 }
 
+// the game's depth as one plain picture, on Windows' own software graphics card: with edge smoothing (several samples per
+// pixel), and when the game only draws into a part of its texture
+static void testDepthFlat() {
+	using namespace depth;
+	ID3D11Device* dev = nullptr;
+	ID3D11DeviceContext* ctx = nullptr;
+	if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, nullptr, &ctx))) return;
+	for (UINT samples : {1u, 4u}) {
+		D3D11_TEXTURE2D_DESC d{};
+		d.Width = 64, d.Height = 32, d.MipLevels = d.ArraySize = 1, d.Format = DXGI_FORMAT_R24G8_TYPELESS, d.SampleDesc.Count = samples, d.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+		ID3D11Texture2D *game = nullptr, *copy = nullptr;
+		CHECK(SUCCEEDED(dev->CreateTexture2D(&d, nullptr, &game)));
+		D3D11_DEPTH_STENCIL_VIEW_DESC v{};
+		v.Format = DXGI_FORMAT_D24_UNORM_S8_UINT, v.ViewDimension = samples > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
+		ID3D11DepthStencilView* dsv = nullptr;
+		CHECK(SUCCEEDED(dev->CreateDepthStencilView(game, &v, &dsv)));
+		ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH, .75f, 0);
+		ID3D11ShaderResourceView* view = nullptr;
+		CHECK(copyLike(dev, game, &copy, &view));
+		ctx->CopyResource(copy, game);
+		Plain to;
+		Flat flat;
+		Small back;
+		std::vector<float> out;
+		CHECK(to.make(dev, 16, 8) && flat.lay(ctx, &view, 1, {0, 0, .5f, .5f}, to) && back.ask(ctx, to) && back.fetch(ctx, true, &out) == 1);
+		CHECK(out.size() == 128 && std::fabs(out[0] - .75f) < 1e-4f && std::fabs(out[127] - .75f) < 1e-4f);
+		CHECK(flat.takeLog().empty());
+		to.drop(), back.drop(), flat.release();
+		view->Release(), copy->Release(), dsv->Release(), game->Release();
+	}
+	ctx->Release(), dev->Release();
+}
+
+// a decal that moves is drawn in the middle of the game's picture: the context is as it was to the last corner, who looks at
+// the game's drawing still stands there, and the picture is the same as on an empty context
+static void testDecalLeavesNothing() {
+	ID3D11Device* dev = nullptr;
+	ID3D11DeviceContext* ctx = nullptr;
+	if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, nullptr, &ctx))) return;
+	const auto moves = gamelike::decal();
+	CHECK(moves->any() && moves->program->ok());
+	for (const bool writes : {false, true}) {
+		ID3D11Texture2D* t = gamelike::decalTexture(dev, 64);
+		ID3D11ShaderResourceView* sr = gamelike::decalView(dev, t);
+		anim::Painter clean, painter;
+		std::vector<std::string> still;
+		const std::vector<anim::Want> wants(1, gamelike::worn("one", t, moves));
+		ctx->ClearState();
+		clean.draw(ctx, wants, .25, &still);
+		const auto want = gamelike::pixels(dev, ctx, t);
+		clean.draw(ctx, wants, .75, &still);
+		const auto other = gamelike::pixels(dev, ctx, t);
+		CHECK(still.empty() && want != other);
+		clean.release();
+		{
+			gamelike::Context game(dev, ctx, sr, writes);
+			const gamelike::Watch watch(ctx);
+			const std::string was = anim::stateOf(ctx);
+			painter.draw(ctx, wants, .75, &still);
+			CHECK(anim::stateOf(ctx) == was);
+			painter.draw(ctx, wants, .25, &still);
+			CHECK(anim::stateOf(ctx) == was && still.empty());
+			CHECK(watch.stands(ctx));
+			CHECK(!hook::Aside::on(ctx));
+			ctx->SetPredication(nullptr, FALSE);  // (it would hold for the way back to the processor, too)
+			CHECK(gamelike::pixels(dev, ctx, t) == want);
+		}
+		painter.release();
+		sr->Release(), t->Release();
+	}
+	{
+		const hook::Aside one(ctx);
+		{
+			const hook::Aside two(ctx);
+			CHECK(hook::Aside::on(ctx));
+		}
+		CHECK(hook::Aside::on(ctx));
+	}
+	CHECK(!hook::Aside::on(ctx));
+	ctx->Release();
+	CHECK(dev->Release() == 0);  // nothing of the game's is held on to
+}
+
+// a goal explosion is drawn in the moment the HUD begins. That moment is found in every picture, wherever in it the decals
+// are drawn (one picture in so many it was not: the explosion flickered, and lay over the score)
+static int g_huds = 0;
+static void testHudMoment() {
+	ID3D11Device* dev = nullptr;
+	ID3D11DeviceContext* ctx = nullptr;
+	if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, nullptr, &ctx))) return;
+	{
+		gamelike::Pictures game(dev, ctx);
+		ID3D11Texture2D* t[3];
+		std::vector<anim::Want> wants;
+		const auto moves = gamelike::decal();
+		for (int i = 0; i < 3; i++) t[i] = gamelike::decalTexture(dev, 64), wants.push_back(gamelike::worn(std::to_string(i).c_str(), t[i], moves));
+		ID3D11ShaderResourceView* any = gamelike::decalView(dev, t[0]);
+		anim::Painter painter;
+		std::vector<std::string> still;
+		depth::Mask mask;
+		const auto next = [&] { return mask.whole(any, static_cast<float>(game.w), static_cast<float>(game.h), game.screen, [](void*) { g_huds++; }); };
+		for (int i = 0; i < 4; i++) game.draw(-1, {}), next();
+		bool every = true, deep = true;
+		std::vector<float> plain;
+		for (int at = -1; at < game.steps(); at++) {
+			g_huds = 0;
+			game.draw(at, [&] { painter.draw(ctx, wants, at * .1 + .2, &still); });
+			every = every && g_huds == 1 && mask.asked();
+			// and what it gets to see is the same as without them
+			const std::vector<float> now = gamelike::depths(dev, ctx, static_cast<ID3D11ShaderResourceView*>(mask.view()));
+			if (at < 0) plain = now;
+			deep = deep && !now.empty() && now == plain;
+			next();
+		}
+		CHECK(every);
+		CHECK(deep);
+		CHECK(still.empty());
+		mask.release(), painter.release();
+		any->Release();
+		for (auto* x : t) x->Release();
+	}
+	ctx->ClearState();
+	ctx->Release();
+	CHECK(dev->Release() == 0);
+}
+
 // what stands in front of the platform: the floor's plane, the game's depth numbers found among other things
 static void testDepth() {
 	using namespace depth;
@@ -511,6 +1102,23 @@ static void testDepth() {
 	CHECK(!g.ok || (g.zFar == .999f && g.zNear == -9.99f));
 	CHECK(!fit(none, 150.f).ok);  // an emptied buffer
 	CHECK(!fit({}, 150.f).ok);
+	// a depth without the car shows the floor best of all, and is still the wrong one
+	std::vector<Sample> car, noCar;
+	for (int i = 0; i < 40; i++) car.push_back({.003f, at(.003f, 8.f + i)}), noCar.push_back({.003f, at(.003f, i % 10 ? 0.f : 7.f)});
+	CHECK(standing(s, car, 150.f) == 1.f && standing(s, noCar, 150.f) < .2f && standing(s, {}, 150.f) < 0.f && standing(Scale{}, car, 150.f) < 0.f);
+	// the copies of a picture as measured in a replay: car not whole, whole four times, drawn once more at the end
+	CHECK(firstFull({.98f, 1, 1, 1, 1, 1}, {.76f, 1, 1, 1, 1, .87f}) == 1);
+	CHECK(firstFull({1, 1, 1}, {.98f, 1, .8f}) == 1 && firstFull({1, 1}, {1, .8f}) == 0);
+	CHECK(firstFull({.9f, .5f, -1}, {.1f, .9f, -1}) == -1 && firstFull({-1, -1}, {-1, -1}) == -1 && firstFull({}, {}) == -1);
+	CHECK(firstFull({.8f, .8f, .8f}, {-1, -1, -1}) == 1 && firstFull({-1, .8f, -1}, {-1, -1, -1}) == 1);  // no car to look for: not the very first
+	const std::vector<Spot> box = {{100, 100}, {300, 100}, {300, 200}, {100, 200}}, back = {{100, 200}, {300, 200}, {300, 100}, {100, 100}};
+	CHECK(inside(box, 200, 150, 10) && inside(back, 200, 150, 10) && !inside(box, 105, 150, 10) && !inside(box, 50, 150, 10) && !inside({}, 1, 1, 0));
+	// the part of its texture the game draws into
+	Part p;
+	CHECK(partOf(0, 0, 960, 540, 1920, 1080, 16.f / 9, &p) && std::fabs(p.w - .5f) < 1e-4f && std::fabs(p.h - .5f) < 1e-4f);
+	CHECK(!partOf(0, 0, 512, 512, 1920, 1080, 16.f / 9, &p) && !partOf(0, 0, 480, 270, 1920, 1080, 16.f / 9, &p) && !partOf(0, 0, 3840, 2160, 1920, 1080, 16.f / 9, &p));
+	int copy = 0, view = 0;
+	CHECK(formats(44, &copy, &view) && copy == 44 && formats(45, &copy, &view) && copy == 44 && !formats(28, &copy, &view));
 }
 
 static void testForfeit() {
@@ -1887,6 +2495,15 @@ static void testUObj() {
 		CHECK(r.flag(&car, "bUnlimitedJumps") == 1);
 		bits(0x901);  // off, its neighbours still on
 		CHECK(r.flag(&car, "bUnlimitedJumps") == 0);
+		{  // set: its own bit, the neighbours stay
+			uint32_t now = 0;
+			CHECK(r.setFlag(&car, "bUnlimitedJumps", true) && r.flag(&car, "bUnlimitedJumps") == 1);
+			std::memcpy(&now, car.b + 0x150, 4);
+			CHECK(now == 0x905);
+			CHECK(r.setFlag(&car, "bUnlimitedJumps", false) && r.setFlag(&car, "bUnlimitedJumps", false));
+			std::memcpy(&now, car.b + 0x150, 4);
+			CHECK(now == 0x901 && !r.setFlag(&obj, "NoSuchName", true) && !r.setFlag(nullptr, "bUnlimitedJumps", true));
+		}
 		// (the bit is looked up once per class: another mask means another game, so another Reflect)
 		auto fresh = [&] { return Reflect(nameOf, indexOf, [](void*, void*, void*) {}); };
 		mask(0x80000000ull), bits(0x80000000u);
@@ -2583,6 +3200,64 @@ static void testLeave() {
 	CHECK(plan(bots, -1, [] { return 0.0; }).empty() && plan({}, 1, [] { return 0.0; }).empty());
 }
 
+static void testParty() {
+	using namespace party;
+	const std::vector<Group> g = parse(Json::parse(R"({"cmd":"party","match":7,"groups":[{"team":0,"names":["@you","Zen"]},{"team":1,"names":["[GG] Atow.","Vatira"]},{"team":5,"names":["x"]}]})"));
+	CHECK(g.size() == 2 && g[0].you && !g[0].people && g[1].names.size() == 2);
+	std::vector<Player> p = {{"slipz", 0, false, true}, {"zen", 0, true, false}, {"GG Atow", 1, true, false}, {"Vatira", 1, true, false}, {"Rise", 1, true, false}};
+	CHECK((assign(g, p) == std::vector<int>{0, 0, 1, 1, -1}));
+	// the mate is not there: nobody is in a party with himself
+	p[1].name = "somebody else";
+	CHECK((assign(g, p) == std::vector<int>{-1, -1, 1, 1, -1}));
+	// with friends: everybody who is a person on that team, never a bot of the same name on the other side
+	const std::vector<Group> f = parse(Json::parse(R"({"groups":[{"team":0,"names":["@people"]}]})"));
+	CHECK((assign(f, {{"a", 0, false, true}, {"b", 0, false, false}, {"c", 0, true, false}, {"d", 1, false, false}}) == std::vector<int>{0, 0, -1, -1}));
+	CHECK(keyOf("Aztr\xc3\xb8 9") == "aztr\xc3\xb8" "9" && idOf(7, 0) != idOf(7, 1) && idOf(7, 0).size() == 32);
+	CHECK(parse(Json::parse("{}")).empty() && assign({}, p) == std::vector<int>(5, -1));
+}
+
+static void testPostmatch() {
+	using namespace postmatch;
+	const Json j = Json::parse(R"({"move":"up","before":{"name":"Champion III","div":"IV","logo":"bh-a.png","color":"#a46bff"},"after":{"name":"Grand Champion I","div":"I","logo":"../x.png","color":"red"},"reward":{"level":{"name":"Champion"},"next":"Grand Champion","before":2,"after":3,"of":10}})");
+	Progress p = parse(j);
+	CHECK(p.on && p.move == Move::Up && p.before.color == 0xa46bff && p.before.logo == "bh-a.png" && p.after.logo.empty() && p.reward.on && !p.reward.reached);
+	CHECK(!parse(Json::parse("{}")).on && !parse(Json()).on);
+	// first the reward with its new win, then the rank; the old one before the new one
+	View v = at(p, 1000);
+	CHECK(v.reward == 1.f && v.fill > 0.f && v.fill < 1.f && v.rank == 0.f);
+	v = at(p, 3100);
+	CHECK(v.reward == 0.f && v.rank > 0.f && !v.after);
+	const int64_t len = length(p);
+	v = at(p, len + 10);
+	CHECK(v.after && v.k == 1.f && v.rank == 1.f && v.flash == 0.f && len > 4000 && len < 6000);
+	bool flashed = false, turned = false;
+	for (int64_t t = 0; t < len; t += 16) {
+		const View w = at(p, t);
+		if (w.flash > .5f) flashed = true;
+		CHECK(!(turned && !w.after));  // never back to the old rank
+		turned = turned || w.after;
+	}
+	CHECK(flashed && turned);
+	// nothing changed, a placement match: it stands at once
+	p.move = Move::Same, p.reward.on = false;
+	CHECK(at(p, 400).after && at(p, 400).k == 1.f);
+	p.move = Move::DivDown;
+	CHECK(!at(p, 100).after && at(p, 2000).after && at(p, 900).flash == 0.f);
+	// a reward level reached: the new one stands after a moment
+	p.reward.on = p.reward.reached = true, p.reward.up.name = "Grand Champion";
+	CHECK(!at(p, 1000).levelUp && at(p, 1600).levelUp && at(p, 1600).flash > .5f);
+	CHECK(overshoot(0.f) < .001f && overshoot(1.f) > .999f && overshoot(.6f) > 1.f);
+	// "Free play" only with Rocket League's look after a ranked match
+	gamemenu::Profile pr;
+	pr.canSearch = true;
+	auto has = [&] { bool f = false; for (const auto& i : gamemenu::items(gamemenu::Context::Post, pr, false, true)) f = f || i.action == gamemenu::Action::FreePlay; return f; };
+	CHECK(!has());
+	pr.report.rl = true;
+	CHECK(has());
+	pr.canSearch = false;
+	CHECK(!has());
+}
+
 static void testMoves() {
 	using namespace moves;
 	Watch w;
@@ -2707,10 +3382,12 @@ int main(int argc, char** argv) {
 	// the watcher still runs as the program ends: that must not end it with an error (it did, each time Rocket League closed)
 	CHECK(_spawnl(_P_WAIT, _pgmptr, "rlcc_selftest", "--exit-while-watching", nullptr) == 0);
 	testCode();
+	testMech();
 	testJson();
 	testPreset();
 	testDecalBodies();
 	testProtocol();
+	testMenuKeys();
 	testCatalog();
 	testStage();
 	testForfeit();
@@ -2795,6 +3472,8 @@ int main(int argc, char** argv) {
 	testItemShow();
 	testMoves();
 	testLeave();
+	testParty();
+	testPostmatch();
 	testStreamPieces();
 	testAnthem();
 	testStill();
@@ -2851,11 +3530,6 @@ int main(int argc, char** argv) {
 		CHECK(f.pose.y == side.y && f.move.along == 0);
 		Pose wall;
 		wall.x = 0, wall.y = -4200, wall.yaw = 0, wall.front = 0;  // nose to the middle, its back to the goal
-		const std::vector<stage::V3> bar{{-50, -10, 0}, {-50, 10, 0}, {150, -10, 0}, {150, 10, 0}};
-		const auto seen = stage::inFront(bar, {0, 0, 0}, {1, 0, 0}, 10);
-		bool front = seen.size() > 3;
-		for (auto& p : seen) front = front && p.x > 9.99f && p.x < 150.01f;
-		CHECK(front && stage::inFront(bar, {200, 0, 0}, {1, 0, 0}, 10).empty() && stage::inFront(bar, {-99, 0, 0}, {1, 0, 0}, 10).size() == 4);
 		CHECK(runUp(wall) > 300 && runUp(wall) < 500 && runUp(a) <= 1000);
 	}
 	{  // the hub inside Rocket League: a picture part that does not fit its page is never taken
@@ -2902,6 +3576,40 @@ int main(int argc, char** argv) {
 		CHECK(find().x == b.x && find().y == b.y);
 	}
 	testDepth();
+	testDepthFlat();
+	testDecalLeavesNothing();
+	testHudMoment();
+	{
+		// a goal explosion behind the menu: begins when the goal is seen, again and again, another one at once, over without a word
+		using goalfx::Look;
+		using Do = goalfx::Look::Do;
+		CHECK(goalfx::sees({0, 1000, 200}, {0, 1, 0}, {0, 5200, 200}) && !goalfx::sees({0, 1000, 200}, {1, 0, 0}, {0, 5200, 200}) && !goalfx::sees({0, 1000, 200}, {0, -1, 0}, {0, 5200, 200}));
+		Look l;
+		CHECK(!l.on() && l.tick(5, true, true, true) == Do::Nothing);
+		l.order("rk-3-0", 1000);
+		CHECK(l.tick(1000, true, true, false) == Do::Nothing && l.tick(1500, true, true, true) == Do::Nothing);  // the camera is on its way, then just there
+		CHECK(l.tick(1720, true, false, true) == Do::Nothing && l.tick(1730, true, true, true) == Do::Start);      // its shaders are made
+		CHECK(l.tick(1740, true, true, true) == Do::Nothing);
+		const int64_t round = static_cast<int64_t>(goalfx::kEnd * 1000) + Look::kRest;
+		l.order("rk-3-0", 5000);  // said again: it goes on as it is
+		CHECK(l.tick(1730 + round - 1, true, true, true) == Do::Nothing && l.tick(1730 + round, true, true, true) == Do::Start);
+		l.order("rk-3-1", 7500);  // the next rank: now, not after the round
+		CHECK(l.tick(7500, true, true, true) == Do::Nothing && l.tick(7700, true, true, true) == Do::Start && l.kind() == "rk-3-1");
+		CHECK(l.tick(7500 + Look::kKeep + 1, true, true, true) == Do::End && !l.on());  // the page went away without a word
+		l.order("rk-3-1", 30000);
+		CHECK(l.tick(30010, false, true, true) == Do::End && !l.on());  // the menu is gone
+		l.order("rk-3-1", 40000), l.order("", 40100);
+		CHECK(!l.on());
+		l.order("boosthub", 50000, true);  // the button: one round
+		CHECK(l.tick(50000, true, true, true) == Do::Nothing && l.tick(50300, true, true, true) == Do::Start);
+		CHECK(l.tick(50300 + round - Look::kRest - 1, true, true, true) == Do::Nothing && l.tick(50300 + round - Look::kRest, true, true, true) == Do::End);
+	}
+	{  // two hooks on one function: only who is not called any more goes in anew
+		const int ours = 0, other = 0;
+		CHECK(!hook::needed(&ours, &ours, true, false, false) && hook::needed(&other, &ours, false, false, false));
+		CHECK(!hook::needed(&other, &ours, true, true, false) && hook::needed(&other, &ours, true, false, false));
+		CHECK(hook::needed(&other, &ours, true, true, true));  // Windows' own is back, in the middle of a picture
+	}
 	{
 		// the game stands still: which part of ours it was in, and a picture of its threads
 		namespace fz = rlcc::freeze;
@@ -2931,6 +3639,50 @@ int main(int argc, char** argv) {
 		fz::stop();
 		std::error_code ec;
 		CHECK(std::filesystem::file_size(dir / L"freeze.dmp", ec) > 10000);
+		// the game closes: its drawing thread has ended, and only then is it no freeze (issue 228)
+		CHECK(fz::closing(12.3, true) == "Rocket League is closing: its drawing has ended, the last tick was 12 s ago");
+		CHECK(fz::closing(13, false) == "Rocket League is closing: its window is gone, the last tick was 13 s ago");
+		std::filesystem::remove(dir / L"freeze.dmp", ec);
+		std::filesystem::remove(dir / L"freeze.txt", ec);
+		std::atomic<bool> draws{true};
+		std::thread drawing([&] {
+			{ fz::Step d(fz::Draw, "our drawing"); }
+			while (draws) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		});
+		fz::start(dir, &mx, 240);
+		fz::tick();
+		CHECK(wait("has stood still"));  // still there: a freeze, as before
+		fz::tick();
+		CHECK(wait("it went on after"));
+		std::filesystem::remove(dir / L"freeze.dmp", ec);
+		draws = false;
+		drawing.join();
+		fz::tick();
+		CHECK(wait("Rocket League is closing"));
+		fz::stop();
+		CHECK(read().find("stood still") == std::string::npos);
+		CHECK(!std::filesystem::exists(dir / L"freeze.dmp", ec));
+		CHECK(std::filesystem::file_size(dir / L"closing.dmp", ec) > 10000);
+		fz::g_place[fz::Draw].thread = 0;
+		// our drawing never ran (no menu, nothing of ours on the screen): the window tells. Far beside the screen, never in front
+		HWND win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", L"", WS_POPUP, -30000, -30000, 640, 400, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+		CHECK(win != nullptr);
+		ShowWindow(win, SW_SHOWNOACTIVATE);
+		std::filesystem::remove(dir / L"freeze.txt", ec);
+		std::filesystem::remove(dir / L"closing.dmp", ec);
+		fz::start(dir, &mx, 240);
+		for (int i = 0; i < 6; i++) fz::tick(), std::this_thread::sleep_for(std::chrono::milliseconds(30));
+		CHECK(wait("has stood still"));  // it hangs: the window is still there
+		CHECK(read().find("is closing") == std::string::npos);
+		fz::tick();
+		CHECK(wait("it went on after"));
+		std::filesystem::remove(dir / L"freeze.dmp", ec);
+		DestroyWindow(win);
+		CHECK(wait("its window is gone"));
+		fz::stop();
+		CHECK(read().find("stood still") == std::string::npos);
+		CHECK(!std::filesystem::exists(dir / L"freeze.dmp", ec));
+		CHECK(std::filesystem::file_size(dir / L"closing.dmp", ec) > 10000);
 		std::filesystem::remove_all(dir, ec);
 	}
 	std::printf("rlcc_selftest: %d passed, %d failed\n", passed, failed);

@@ -345,6 +345,60 @@ test("Blocks 5–7 (#29, #32, #33, #36, #37, #38*, #40*, #42, #43): School via c
   kernel.stop();
 });
 
+test("The number on Agents & merch counts only what the player can answer, and goes away again", async () => {
+  const state = createTestCareer();
+  const { kernel } = bootMegaKernel(state);
+  const alerts = () => {
+    const core = { plugins: {} };
+    kernel.events.emit("game:snapshot", { state, core });
+    return core.plugins["media-agents-drama"].alerts;
+  };
+  const call = (action, q) => kernel.invoke("media-agents-drama", action, q);
+  const store = () => state.rlcCore.plugins["media-agents-drama"].data;
+  await call("view");
+  const rumor = (id, more = {}) => ({ id, tier: "Tier 1", text: "Falcons want Slipz", aboutUser: true, selfPlanted: false, deniedDate: null, date: state.currentDate, ...more });
+
+  assert.equal(alerts(), 0);
+  store().rumors = [rumor("a"), rumor("b"), rumor("planted", { selfPlanted: true }), rumor("other", { aboutUser: false })];
+  assert.equal(alerts(), 2);
+  assert.deepEqual((await call("view")).openRumors.map((r) => r.id), ["a", "b"], "the page shows what the number counts");
+  // both menus show each of them with its two answers, and the invite
+  store().podcastInvite = { showId: "chalked", showName: "Chalked Cast", host: "Host", date: state.currentDate };
+  const win = loadWindow(path.join(PLUGINS_DIR, "media-agents-drama"), { ingame: true, language: "en", snapshot: { alerts: 3 }, invoke: (action, q) => call(action, q) });
+  try {
+    const page = win.render("media-agents-drama.hub");
+    await new Promise((r) => setTimeout(r, 50)); // it asks for its data first
+    for (const said of [text(page), text(await win.ingame.render("media-agents-drama.hub", "pr"))]) {
+      assert.equal(said.split("Falcons want Slipz").length - 1 >= 2, true, said);
+      assert.match(said, /Deny[\s\S]*No comment/);
+      assert.match(said, /invited you onto the next episode/);
+    }
+    assert.deepEqual(win.logs.filter((l) => l.level === "error"), []);
+  } finally {
+    win.restore();
+  }
+  store().podcastInvite = null;
+  assert.equal((await call("rumorAction", { rumorId: "a", action: "deny" })).ok, true);
+  assert.equal(alerts(), 1);
+  assert.equal((await call("rumorAction", { rumorId: "b", action: "silent" })).ok, true);
+  assert.equal(alerts(), 0);
+
+  store().rumors = [rumor("old", { date: "2026-02-20" })];
+  assert.equal(alerts(), 0, "an old save's rumor is over after two weeks");
+
+  store().podcastInvite = { showId: "chalked", showName: "Chalked Cast", host: "x", date: state.currentDate };
+  assert.equal(alerts(), 1);
+  const u = state.players[0];
+  const was = { rating: u.rating, followers: u.followers };
+  Object.assign(u, { rating: 60, followers: 10 });
+  assert.equal(alerts(), 0, "an invite the hosts would refuse does not count");
+  assert.equal((await call("view")).podcastInvite, null);
+  Object.assign(u, was);
+  assert.equal((await call("requestPodcast", { showId: "chalked" })).ok, true);
+  assert.equal(alerts(), 0);
+  kernel.stop();
+});
+
 test("Blocks 8–10 (#25, #44–#49, #50, #53, #54, #55, B2, B3): Package Deal betrayal, Live ctx.rl Bounties, Pick'Em->Trophy & PA Law", () => {
   const state = createTestCareer();
   const { kernel } = bootMegaKernel(state);

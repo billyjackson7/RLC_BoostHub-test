@@ -198,20 +198,21 @@ module.exports = function activate(/** @type {any} */ ctx) {
   }
 
   /** the boosting came out */
-  function caught(/** @type {any} */ s, /** @type {any} */ d, days = BAN_DAYS) {
+  function caught(/** @type {any} */ s, /** @type {any} */ d, days = BAN_DAYS, how = "boost") {
     if (!ctx.career.isPlayer(s)) return;
     const x = tools(s, d, `caught:${s.currentDate}`);
     const me = x.player();
-    d.ban = { until: x.plus(days) };
+    const sold = how === "sold"; // the user's own account (plugin boosting, buyers.js)
+    d.ban = { until: x.plus(days), ...(sold ? { how } : {}) };
     const lost = Math.round(x.fans() * 0.04);
     me.followers = Math.max(0, x.fans() - lost);
     x.me({ mind: -7 }, "banned");
     if (x.club()) x.relate(`coach:${x.club().id}`, -12);
     for (const p of x.mates()) ctx.career.relate(p.id, me.id, -5, "boosting");
-    const text = t(L("{name} hat fremde Konten hochgespielt und ist bis zum {until} für Ranked gesperrt.", "{name} played other people's accounts up and is banned from ranked until {until}."), { name: me.name, until: d.ban.until });
+    const text = t(sold ? L("{name} hat sein Ranked-Konto verkauft und ist bis zum {until} für Ranked gesperrt.", "{name} sold their ranked account and is banned from ranked until {until}.") : L("{name} hat fremde Konten hochgespielt und ist bis zum {until} für Ranked gesperrt.", "{name} played other people's accounts up and is banned from ranked until {until}."), { name: me.name, until: d.ban.until });
     ctx.career.news({ headline: t(L("Ranked-Sperre für {name}", "Ranked ban for {name}"), { name: me.name }), body: text, category: "league", playerId: me.id }, s);
-    ctx.career.mail({ title: t(L("Du bist für Ranked gesperrt", "You are banned from ranked")), body: t(L("Das Boosting ist aufgeflogen. Bis zum {until} kannst du kein Ranked spielen. {lost} Leute folgen dir nicht mehr, und dein Trainer ist enttäuscht.", "The boosting came out. You cannot play ranked until {until}. {lost} people no longer follow you, and your coach is disappointed."), { until: d.ban.until, lost: lost.toLocaleString("en-US") }) }, s);
-    note(s, d, { kind: "boost", title: t(L("Das Boosting ist aufgeflogen", "The boosting came out")), text, tone: "bad" });
+    ctx.career.mail({ title: t(L("Du bist für Ranked gesperrt", "You are banned from ranked")), body: t(sold ? L("Der Verkauf deines Kontos ist aufgeflogen. Bis zum {until} kannst du kein Ranked spielen. {lost} Leute folgen dir nicht mehr, und dein Trainer ist sauer.", "The sale of your account came out. You cannot play ranked until {until}. {lost} people do not follow you any more, and your coach is angry.") : L("Das Boosting ist aufgeflogen. Bis zum {until} kannst du kein Ranked spielen. {lost} Leute folgen dir nicht mehr, und dein Trainer ist enttäuscht.", "The boosting came out. You cannot play ranked until {until}. {lost} people no longer follow you, and your coach is disappointed."), { until: d.ban.until, lost: lost.toLocaleString("en-US") }) }, s);
+    note(s, d, { kind: "boost", title: t(sold ? L("Der Kontoverkauf ist aufgeflogen", "The account sale came out") : L("Das Boosting ist aufgeflogen", "The boosting came out")), text, tone: "bad" });
   }
 
   function day(/** @type {any} */ s) {
@@ -308,7 +309,7 @@ module.exports = function activate(/** @type {any} */ ctx) {
   function rankedBlock(/** @type {any} */ s) {
     const d = boxOf(s);
     if (!d || !ctx.career.isPlayer(s)) return null;
-    if (d.ban) return { why: "ban", until: d.ban.until, message: t(L("Du bist bis zum {date} für Ranked gesperrt: Das Boosting ist aufgeflogen.", "You are banned from ranked until {date}: the boosting came out."), { date: d.ban.until }) };
+    if (d.ban) return { why: "ban", until: d.ban.until, message: t(d.ban.how === "sold" ? L("Du bist bis zum {date} für Ranked gesperrt: Der Verkauf deines Kontos ist aufgeflogen.", "You are banned from ranked until {date}: the sale of your account came out.") : L("Du bist bis zum {date} für Ranked gesperrt: Das Boosting ist aufgeflogen.", "You are banned from ranked until {date}: the boosting came out."), { date: d.ban.until }) };
     if (d.pc) return { why: "pc", until: d.pc.until, message: d.pc.until ? t(L("Dein PC ist bis zum {date} kaputt. Ranked geht erst danach wieder.", "Your PC is broken until {date}. Ranked works again after that."), { date: d.pc.until }) : t(L("Dein PC ist kaputt. Entscheide unter Karriere → Ereignisse, wie es weitergeht.", "Your PC is broken. Decide under Career → Events what to do.")) };
     return null;
   }
@@ -351,5 +352,5 @@ module.exports = function activate(/** @type {any} */ ctx) {
   });
   ctx.actions.register("view", () => view(ctx.game.state()), { duringMatch: true });
   ctx.actions.register("choose", (/** @type {any} */ q) => choose(ctx.game.state(), { id: q && q.id, choice: q && q.choice }), { saves: true });
-  ctx.services.provide("career-events", { rankedBlock, ban: (/** @type {any} */ s, /** @type {number} */ days) => boxOf(s) && caught(s, boxOf(s), days), view, begin: (/** @type {any} */ s, /** @type {string} */ kind, /** @type {any} */ data) => (boxOf(s) ? begin(s, boxOf(s), kind, data) : null) });
+  ctx.services.provide("career-events", { rankedBlock, ban: (/** @type {any} */ s, /** @type {number} */ days, /** @type {string} */ how) => boxOf(s) && caught(s, boxOf(s), days, how), view, begin: (/** @type {any} */ s, /** @type {string} */ kind, /** @type {any} */ data) => (boxOf(s) ? begin(s, boxOf(s), kind, data) : null) });
 };

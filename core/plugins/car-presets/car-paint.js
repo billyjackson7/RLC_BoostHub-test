@@ -256,10 +256,22 @@ function read(dir, key, skinOf) {
     picture: () => toPng(paint(skin(body), png.pixels(file("sides.png"), SIDE), png.pixels(file("top.png"), SIDE)), SIDE),
     thumb: () => file("thumb.png"),
     share: () => null, // (a friend with BoostHub has the design as well)
+    // on any other car (every-car.js): what it is painted from, and what makes it this design
+    onCar: { dir, still }, sum: sum + (still ? STILL : ""),
     rla: !still && tracks.length ? () => map.recipe(tracks, paintMasks(skin(body), png.pixels(file("masks.png"), SIDE, SIDE / 2)), FX.MASK_SIDE, null) : null,
   }));
   // one that moves is there standing still as well, as a design of its own (the static drop, plugin free-decals)
   return tracks.length ? [...own(false), ...own(true)] : own(false);
 }
 
-module.exports = { list, STILL, paint, paintMasks, project, views, toPng, VIEW, SIDE };
+/** a design of a folder on a car nobody made it for: { png, rla }. skin: as big as the Octane the drawings are for (every-car.js) */
+function onCar(dir, skin, still) {
+  const file = (name) => fs.readFileSync(path.join(dir, name));
+  const tracks = still ? [] : FX.cleanTracks(JSON.parse(file("paint.json").toString("utf8")).tracks);
+  return {
+    png: toPng(paint(skin, png.pixels(file("sides.png"), SIDE), png.pixels(file("top.png"), SIDE)), SIDE),
+    rla: tracks.length ? map.recipe(tracks, paintMasks(skin, png.pixels(file("masks.png"), SIDE, SIDE / 2)), FX.MASK_SIDE, null) : null,
+  };
+}
+
+module.exports = { list, onCar, STILL, paint, paintMasks, project, views, cover, toPng, VIEW, SIDE };

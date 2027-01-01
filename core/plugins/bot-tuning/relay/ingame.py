@@ -117,6 +117,14 @@ class GameChat:
             self.ok = plugin_ready(self.status, now * 1000.0)
         return self.ok
 
+    def said(self, name, ms):
+        """Who spoke last, for the panel of the ranked call (ranked/voice.js). A line it misses is no loss."""
+        try:
+            with open(os.path.join(os.path.dirname(self.status), "boosthub-said.json"), "w", encoding="utf-8") as f:
+                json.dump({"name": str(name), "at": ms}, f, ensure_ascii=False)
+        except OSError:
+            pass
+
     def send(self, name, team, text, only_team, extra=None):
         """Writes the line for the plugin; False when that failed (then it is not tried again until the next look)."""
         ms = int(self.clock() * 1000)
@@ -129,6 +137,7 @@ class GameChat:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(command(name, team, text, only_team, ms, extra), f, ensure_ascii=False)
             os.replace(tmp, file)
+            self.said(name, ms)
             return True
         except OSError:
             try:

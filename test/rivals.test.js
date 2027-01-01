@@ -594,6 +594,8 @@ test("rivals: a showmatch played in Rocket League: a 1v1 series against the pro,
   assert.equal((await kernel.invoke("rivals", "view")).open.find((x) => x.id === c.id).live, true);
 
   const goalsBefore = game.state().players[0].season.goals;
+  const said = [];
+  kernel.events.on("match:played", (x) => said.push([x.fixture.id, x.fixture.homeWins]));
   game.run(`gameIn(${r.fixtureId}, 2, 1); gameIn(${r.fixtureId}, 0, 3); gameIn(${r.fixtureId}, 4, 3, true); gameIn(${r.fixtureId}, 1, 0)`);
   kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
   await new Promise((res) => setImmediate(res));
@@ -601,6 +603,7 @@ test("rivals: a showmatch played in Rocket League: a 1v1 series against the pro,
   const done = D(game).ch[0];
   assert.equal(done.status, "played");
   assert.equal(done.result.played, "rl");
+  assert.deepEqual(said, [[r.fixtureId, 3]], "the Boost Pass and the drops hear of it, once");
   assert.deepEqual(done.result.score, [3, 1]);
   assert.deepEqual(done.result.games, [[2, 1, false], [0, 3, false], [4, 3, true], [1, 0, false]]);
   assert.equal(done.result.winner, 1);

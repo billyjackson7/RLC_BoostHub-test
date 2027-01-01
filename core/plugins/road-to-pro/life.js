@@ -2,6 +2,8 @@
 const { seeded, addDays, daysBetween } = require("./logic");
 const Career = require("./career");
 const Circuit = require("./circuit");
+const Story = require("./story");
+const Cups = require("./cups");
 const roles = ["Pressure", "Support", "Anchor"];
 const slots = ["Morning", "Afternoon", "Evening"];
 const key = (p) => (p.id != null ? "p" + p.id : "n:" + p.name);
@@ -77,9 +79,10 @@ function fillMarket(r, members, date, door = doorOf(members)) {
 function unit(players) {
   return players.map(key).sort().join("/");
 }
-function note(r, text, ref = null) {
+/** a line of the timeline; `more`: what was asked, answered and came of it (story.js) */
+function note(r, text, ref = null, more = null) {
   const l = init(r);
-  l.notes.unshift({ date: r.day, text, ref });
+  l.notes.unshift({ date: r.day, text, ref, ...more });
   l.notes.splice(60);
 }
 function credit(r, id, amount, reason) {
@@ -102,6 +105,12 @@ function payDue(r, pay) {
   delete r.life.due;
   for (const x of due) pay(x.amount, x.reason);
   return due.length;
+}
+/** a break: the energy comes back, the tilt goes */
+function rest(r, energy) {
+  const l = init(r);
+  l.energy = clamp(l.energy + energy);
+  l.tilt = Math.max(0, l.tilt - 2);
 }
 function training(r, players, won, weight = 1) {
   const l = init(r);
@@ -163,6 +172,7 @@ function finish(r, en, champion, placement) {
     date: r.day,
     placement,
     mode: e.mode,
+    eye: Cups.eye(e), // how closely the scouts looked at this one
     wins: en.rounds.filter((x) => x.won).length,
     games: en.rounds.length,
   });
@@ -204,7 +214,7 @@ function day(r, state, members, events) {
   l.tilt = Math.max(0, l.tilt - 3);
   if (l.last && daysBetween(l.last, date) >= 14) l.rust = Math.min(6, (l.rust || 0) + 1);
   if (l.rumor?.until < date) {
-    note(r, "Interest expired · " + l.rumor.text);
+    note(r, "Interest expired · " + l.rumor.text, null, { eventType: "rumor", headline: Story.RUMOUR, eventText: l.rumor.text, choiceLabel: "No answer", outcome: Story.OVER });
     l.rumor = null;
   }
   if (l.captain && !r.stack.includes(l.captain)) l.captain = null;
@@ -287,6 +297,7 @@ function day(r, state, members, events) {
     if (r.stack.includes(name) && !Object.values(r.entries).some((en) => en.roster?.some((p) => p.name === name))) {
       r.stack = r.stack.filter((n) => n !== name);
       note(r, name + " left for a trial with " + suitor);
+      Story.follow(r, "mate:" + name, name + " left for a trial with " + suitor);
       l.transfer = null;
     } else if (!r.stack.includes(name)) l.transfer = null;
   }
@@ -544,6 +555,8 @@ function decide(r, state, events, q) {
   const t = l.review;
   const until = (n) => addDays(r.day, n);
   const person = players.find((p) => p.name === id);
+  // what the player answers is gone once it is answered: it goes into the entry with the answer
+  const asked = Story.before(r, q);
   let text;
   switch (q.type) {
     case "thanks":
@@ -555,8 +568,7 @@ function decide(r, state, events, q) {
       text = "Recommended " + id + " · scouts will watch the next 7 days";
       break;
     case "rest":
-      l.energy = clamp(l.energy + 18);
-      l.tilt = Math.max(0, l.tilt - 2);
+      rest(r, 18);
       text = "Break taken";
       break;
     case "role":
@@ -761,15 +773,16 @@ function decide(r, state, events, q) {
       l.rumor=null;
       break;
     case "silence":
+      text = "No comment · " + l.rumor.text;
       l.rumor = null;
-      text = "No comment";
       break;
     default:
       return fail("Unavailable");
   }
   if (use) l.slots.push(slots[l.slots.length] + " · " + text);
-  note(r, text, id);
+  note(r, text, id, Story.after(r, asked));
   l.version++;
-  return { ok: true, text };
+  // a rumour is answered next to the timeline, and the answer stands there at once: nothing says it a second time
+  return { ok: true, text, ...(asked.event?.eventType === "rumor" ? { told: true } : {}) };
 }
-module.exports = { init, fillMarket, style, played, day, desk, decide, performance, finish, credit, owe, payDue, note, unit };
+module.exports = { init, fillMarket, style, played, rest, day, desk, decide, performance, finish, credit, owe, payDue, note, unit };

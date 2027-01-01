@@ -17,12 +17,18 @@ const crypto = require("crypto");
 const L = require("./logic");
 const Circuit=require("./circuit");
 const Recruit=require("./recruit");
+const Trial=require("./trial");
+const ScoutCard=require("./scout-card");
 const Power=require("./power");
 const Pro=require("./pro");
 const Life=require("./life");
+const Story=require("./story");
 const Board=require("./board");
 const Career = require("./career");
+const Cups = require("./cups");
 const Standing = require("./standing");
+const Film = require("./film");
+const Lft = require("./lft");
 const World = require("./world");
 const SixMans = require("./sixmans");
 const Discord = require("./discord");
@@ -135,6 +141,8 @@ module.exports = function activate(ctx) {
     const eff = league("effRating");
     return Number(eff ? safe("effRating", () => eff(p), p.rating) : p.rating) || 0;
   };
+  /** only a creator (plugin "creator-path"): no club asks for them, and nobody talks about clubs to them */
+  const creatorOnly = (/** @type {any} */ state) => ctx.services.has("creator-path") && ctx.services.get("creator-path").only?.(state) === true;
   const rankedSvc = () => (ctx.services.has("ranked") ? ctx.services.get("ranked") : null);
 
   // a friend on the same road (co-op): in the team, in the matches, with a word in what comes next (duo.js)
@@ -182,6 +190,9 @@ module.exports = function activate(ctx) {
   function remember(state, d, kind, extra) {
     d.history.unshift({ kind, date: state.currentDate, ...extra });
     if (d.history.length > MAX_HISTORY) d.history.length = MAX_HISTORY;
+    // the story's timeline: the answer to a club, and what an earlier one led to
+    const r = d.scene;
+    if (r?.life) safe("story", () => Story.club(r, d, kind, extra, (text, more) => Life.note(r, text, null, more)));
   }
 
   // ------------------------------------------------------------------ Scene State Init & Sync
@@ -205,6 +216,12 @@ module.exports = function activate(ctx) {
       student: false,
       mmr: startMmr,
       startMmr,
+      // the name one starts with (career setup): 0 nobody knows it
+      hype: Number(opts.hype) >= 50 ? Math.min(92, Math.round(Number(opts.hype))) : 0,
+      hypeForm: 0,
+      scouting: 2, // how the scouts judge (standing.js startLift); a career from before keeps the way it began with
+      film: [],
+      deep: [],
       mmr1: m1,
       mmr2: m2,
       mmr3: m3,
@@ -323,7 +340,9 @@ module.exports = function activate(ctx) {
   /** points earned since the last rating (training, won series) stay: the official rating follows the player up */
   function keepEarned(r, u) {
     const now = Math.round(Number(u && u.rating) || 0);
-    if (!r.club && r.wikiUnlocked && r.officialOvr && now > r.officialOvr) r.officialOvr = now;
+    if (r.club || !r.wikiUnlocked || !r.officialOvr || now <= r.officialOvr) return;
+    if (r.earnedOvr != null) r.earnedOvr = Math.min(99, r.earnedOvr + now - r.officialOvr);
+    r.officialOvr = now;
   }
 
   /**
@@ -555,6 +574,7 @@ module.exports = function activate(ctx) {
     r.entries = {};
     // the rating he leaves the club with, not the one he came with (syncBadge writes officialOvr into the save)
     r.officialOvr = Math.round(Number(u.rating) || r.officialOvr);
+    r.earnedOvr = r.officialOvr; // what he reached at a club is his
     r.club = null;
     r.officialTeam = false;
     r.officialCore = null;
@@ -620,7 +640,13 @@ module.exports = function activate(ctx) {
     if (fresh) remember(state, d, "start-new", {});
     else remember(state, d, "start", { from: from.name });
 
-    inbox(
+    if (cfg.creator)
+      inbox(
+        state,
+        t({ de: "Dein Kanal geht los", en: "Your channel starts" }),
+        t({ de: "Kein Verein, nur du und dein Kanal. Lade hoch, geh live, poste Clips. Unter Creator-Weg siehst du, was als Nächstes kommt.", en: "No club, just you and your channel. Upload, go live, post clips. Creator path shows you what comes next." })
+      );
+    else inbox(
       state,
       t({ de: "Road to Pro: du bist Free Agent", en: "Road to Pro: you are a free agent" }),
       t({
@@ -696,6 +722,8 @@ module.exports = function activate(ctx) {
     const c = typeof read === "function" ? safe("contract", () => read(state), null) : null;
     if (c && c.talks) c.talks = null;
   }
+  /** nobody to talk about a contract with: on the road without a club, or between two clubs (the game's own free agency) */
+  const isFreeAgent = (/** @type {any} */ state) => isPlayerCareer(state) && (onRoad(state) || Boolean(state.freeAgency) || !(Number(state.userTeamId) >= 0));
   // the clubs' events are drawn without the free agent's team: its Opens, Majors and Worlds are the ones of the scene
   if (ctx.hooks.has("league:eventField")) {
     ctx.hooks.around(
@@ -717,6 +745,9 @@ module.exports = function activate(ctx) {
       "league:startNextSeason",
       (r, args) => {
         const state = args && args[0];
+        // only a creator whose contract is up: nobody else asks, their own club may (without a club it goes on in any case: goFree)
+        const free = state && state.freeAgency;
+        if (free && Array.isArray(free.offers) && creatorOnly(state) && data(state).scene) free.offers = free.offers.filter((/** @type {any} */ o) => o && o.clubId === free.from);
         if (onRoad(state)) {
           const u = user(state);
           u.contractSeasons = 9;
@@ -799,6 +830,7 @@ module.exports = function activate(ctx) {
       today: e.start <= state.currentDate,
       official: Boolean(e.official || e.kind),
       logoKind: isRlcs ? "rlcs" : (logoSpec?.kind || null),
+      logoFile: Emblems.logoFile(isRlcs ? { kind: "rlcs" } : logoSpec),
       logoSvg: Emblems.logoSvg(isRlcs ? { kind: "rlcs" } : logoSpec, 28),
       myName,
       mySolo,
@@ -966,17 +998,27 @@ module.exports = function activate(ctx) {
       r.life.review=r.life.tryout=null;
       r.life.sponsor=null;
       r.life.rotation=o.role==="starter"?"Starter":"Reserve";
+      if(o.bonus>0) {
+        (d.bonusPaid||={})[club.id]=state.currentDate;
+        Life.credit(r,"signing:"+club.id+":"+state.currentDate,Math.round(o.bonus),club.name+" · signing bonus");
+        payOut(state,r);
+      }
       r.orgSigned=null; r.orgPickupOffers=[];
       r.formerStack=r.stack.filter((n)=>!duo.isHuman(state,n));
       r.stack=[];
       r.cup2v2Partner=null;
       r.officialTeam = true;
-      const before = r.wikiUnlocked ? r.officialOvr || 0 : 0; // rated before this contract
+      const now = r.scouting === 2; // the club's own word counts, also when it is less than the start or the rating before
+      const before = !now && r.wikiUnlocked ? r.officialOvr || 0 : 0; // rated before this contract
+      const own = now && r.wikiUnlocked ? Number(r.earnedOvr) || 0 : Math.round(Number(u?.rating) || 0); // trained and won: that stays
+      r.lft = null;
+      r.lftUntil = null;
       r.wikiUnlocked = true;
       r.wikiDate ||= state.currentDate;
       // Upon signing, the club's evaluated OVR becomes your official revealed career OVR!
-      const estimate = Math.max(before, Math.round(Number(o.evalOvr) || 0));
-      const rated = estimate && Math.max(estimate, Math.round(Number(u?.rating) || 0));
+      const said = Math.round(Number(o.evalOvr) || 0) || (now && r._hasRealMmr ? Standing.evaluateForClub({ ...r, club: null }, club.id, getPeers(state)).ovr : 0);
+      const estimate = Math.max(before, said);
+      const rated = estimate && Math.max(estimate, own);
       r.officialOvr = rated || (u ? Math.round(ratingOf(u)) : 65);
       if (u && rated) {
         u.rating = rated;
@@ -1020,6 +1062,7 @@ module.exports = function activate(ctx) {
     if (r) safe("rank of the contract", () => clubRank(state, r, null, roster || []));
     remember(state, d, "signed", { club: club.name, role: o.role, via });
     if (r) news.yPost(state, r, "signed", { club: club.name, key: `${club.id}:${state.currentDate}` }, true);
+    if (r) safe("congratulations", () => news.signed(r, club.name, buildAllMembers(state, r)));
     ctx.career.remember({
       type: "road:signed",
       text: `${(u || {}).name} signs with ${club.name} after Road to Pro`,
@@ -1058,9 +1101,11 @@ module.exports = function activate(ctx) {
       .map((x) => {
         const ids = auto ? safe("autoLineup", () => auto(state, x), x.playerIds) : x.playerIds;
         const ratings = (ids || x.playerIds).map((id) => player(state, id)).filter(Boolean).map(ratingOf);
-        return { team: x, bar: L.clubBar(ratings) };
+        const best = [...ratings].sort((a, b) => b - a).slice(0, 3);
+        return { team: x, bar: L.clubBar(ratings), best, strength: best.reduce((n, v) => n + v, 0) };
       })
-      .filter((c) => c.bar > 0);
+      .filter((c) => c.bar > 0)
+      .map((c, _, all) => ({ ...c, place: 1 + all.filter((o) => o.strength > c.strength).length }));
   }
 
   const extPoolCache = new WeakMap();
@@ -1131,6 +1176,7 @@ module.exports = function activate(ctx) {
       World.tickWorld(d.scene, state, (ch, text) => Discord.post(d.scene, ch, text, "BoostHub"));
     }
     if (d.scene) {
+      Discord.crowdKey(d.scene);
       Career.season(d.scene, Number(state.season) || 1);
       syncLengths(state, d.scene);
       payOut(state, d.scene);
@@ -1175,6 +1221,7 @@ module.exports = function activate(ctx) {
     return true;
   }
   if (typeof ctx.settings.onChange === "function") ctx.settings.onChange((e) => {
+    if (e && e.key === "discordPace") return void ctx.ui.push("lft", {}); // the open page reads it again
     if (!e || !["cupLength", "sixLength"].includes(e.key)) return;
     safe("series length", () => {
       const state = ctx.game.state(), r = isPlayerCareer(state) ? data(state).scene : null;
@@ -1339,9 +1386,13 @@ module.exports = function activate(ctx) {
     const today = state.currentDate;
     if(r?.processedDay>=today) return;
     if(d.trial?.expires && d.trial.expires<today && !d.trial.fixtureId) {
-      d.cool[d.trial.clubId]=L.addDays(today,COOL_DAYS);
-      remember(state,d,"trial-lapsed",{club:d.trial.club});
-      d.trial=null;
+      // two wins are a contract: what is left of the tests runs out, the contract does not
+      if(Trial.look(d.trial).passed) trialPassed(state,d,false);
+      else {
+        d.cool[d.trial.clubId]=L.addDays(today,COOL_DAYS);
+        remember(state,d,"trial-lapsed",{club:d.trial.club});
+        d.trial=null;
+      }
     }
     if (r) {
       rankedSvc()?.advanceRoad?.(state);
@@ -1553,6 +1604,61 @@ module.exports = function activate(ctx) {
       syncBadge(state, r);
   }
 
+  /**
+   * What the clubs know of the player today, for everybody who asks how likely it is that one of them writes: the daily look
+   * (clubsDay) and the page (deskOf). { why } when nobody can write yet: "rank" (no rank in Ranked), "film" (no matches seen)
+   */
+  function eyesOn(state, r, today) {
+    if (creatorOnly(state)) return { why: "creator" };
+    const me = read(state);
+    if (!me.best) return { why: "rank" };
+    const pace = setting("pace", state) || (r && r.pacing.mode === "fast" ? "fast" : "normal");
+    const film = r ? Standing.gamesSeen(r) : 10;
+    const regionPos = me.best?.regionPos && Number.isFinite(me.best.regionPos.rank) ? me.best.regionPos.rank : Number.isFinite(me.best?.regionPos) ? me.best.regionPos : r?.rankedRegionRank ?? null;
+    const ladderKnown = regionPos != null && regionPos <= 150;
+    // Unknown rookie with < 5 games, zero cups/6Mans AND outside Top-150 ladder has ZERO film for pro orgs to scout!
+    if (r && pace !== "fast" && !ladderKnown && film < 5 && (r.cupGames || 0) === 0 && (r.six?.totalPlayed || 0) === 0) return { why: "film" };
+    // a start of 87 and more: the top clubs look from the first day, and act once the first results are good
+    const last = r ? Film.record(r) : { n: 0, rate: 0 };
+    const star = Standing.isProdigy(r) && last.n >= 5 && last.rate >= 0.6;
+    return {
+      me, pace, film, ladderKnown, star, last, today,
+      // a streamer with a real following gets noticed a little earlier (creator-hub: streams and videos, last 30 days)
+      visibility: visibilityOf(state), peers: getPeers(state), standingLv: Number(r?.standing?.level) || 1,
+      user: user(state), early: Boolean(r && L.daysBetween(r.since, today) <= 60),
+    };
+  }
+  /** one club's look at the player: { p: the chance that it writes today, ev, level, vacancy } */
+  function interestOf(state, r, c, x) {
+    const ev = r && r._hasRealMmr ? Standing.evaluateForClub(r, c.team.id, x.peers) : { ovr: x.me.level, spotsPotential: false, potentialCeiling: null };
+    const level = r && r._hasRealMmr ? ev.ovr : x.me.level;
+    const vacancy = c.team.playerIds.length <= 3 ? "Starter" : c.bar >= 75 ? "Pressure" : "Development";
+    const out = { p: 0, ev, level, vacancy };
+    // Realistic recognition & club-tier gating (ladder Top-150 demons OR proven cup/6Mans grinders):
+    if (r && x.pace !== "fast" && !x.ladderKnown && !x.star) {
+      if (c.bar >= 82 && x.standingLv < 5 && !(level >= c.bar - 1 && x.film >= 12)) return out;
+      if (c.bar >= 72 && x.standingLv < 4 && (r.cupGames || 0) < 3 && level < c.bar + 1) return out;
+      if (c.bar >= 64 && x.standingLv < 2 && (r.cupGames || 0) < 1 && x.film < 8) return out;
+      if (level < c.bar - 5) return out;
+    }
+    // the MMR of its own players is what a club measures somebody by (a wonder kid the top clubs wait for is the exception)
+    const rk = rankedSvc();
+    const fit = r && r._hasRealMmr && !x.star ? L.clubFit(rk && typeof rk.clubFit === "function" ? rk.clubFit(state, { 2: r.mmr2, 3: r.mmr3 }, c.best, c.place) : null, { proven: r.provenTier, six: r.six?.rank, hype: r.hype, hypeForm: r.hypeForm, pace: x.pace }) : 1;
+    if (!fit) return out;
+    const sample = r?.life?.scouts.find((s) => s.id === r.life.lead?.id);
+    const review = Cups.shown(sample) * (vacancy === r?.life?.role ? 1.15 : 1);
+    out.p = fit * L.noticeChance(level, c.bar, { pace: x.pace, roster: c.team.playerIds.length, visibility: x.visibility }) * review
+      // a star of the club who respects the player puts in a word; a post in "looking for team" is read for two weeks
+      * (friendIn(state, x.user, c.team) ? 1.6 : 1) * (r?.lft?.until >= x.today ? 1.7 : r?.lftUntil && r.lftUntil >= x.today ? 1.35 : 1)
+      * (x.star && c.bar >= 75 ? (x.early ? 2.5 : 1.6) : 1);
+    return out;
+  }
+  /** the best clubs of the region, once they have an eye on somebody with a start like that */
+  function watchersOf(state, r) {
+    if (!Standing.isProdigy(r)) return [];
+    return clubs(state).sort((a, b) => b.bar - a.bar).slice(0, 3).map((c) => c.team.name);
+  }
+
   /** the clubs' side of the day: what ran out, and who calls */
   function clubsDay(state, d, r, today) {
     if (d.invite && L.daysBetween(d.invite.expires, today) > 0) {
@@ -1567,42 +1673,19 @@ module.exports = function activate(ctx) {
     }
     if (d.invite || d.trial || d.offer) return;
 
-    const me = read(state);
-    if (!me.best) return;
-    const pace = setting("pace", state) || (r && r.pacing.mode === "fast" ? "fast" : "normal");
-    // a streamer with a real following gets noticed a little earlier (creator-hub: streams and videos, last 30 days)
-    const visibility = visibilityOf(state);
+    const x = eyesOn(state, r, today);
+    if (x.why) return;
+    const visibility = x.visibility;
     const rand = L.seeded(`road:${state.userPlayerId}:${today}`);
-    const peers = getPeers(state);
     const list = clubs(state).filter((c) => !(d.cool[c.team.id] && L.daysBetween(today, d.cool[c.team.id]) > 0));
     list.sort((a, b) => b.bar - a.bar);
 
-    const totalFilm = r
-      ? (Number(r.rankedGamesPlayed) || 0) +
-        (r.six?.totalPlayed ?? ((r.six?.wins || 0) + (r.six?.losses || 0))) +
-        (r.cupGames ?? (r.archive || []).reduce((n, x) => n + (x.rounds?.length || 0), 0))
-      : 10;
-    const standingLv = Number(r?.standing?.level) || 1;
-    const regionPos = me.best?.regionPos && Number.isFinite(me.best.regionPos.rank) ? me.best.regionPos.rank : Number.isFinite(me.best?.regionPos) ? me.best.regionPos : r?.rankedRegionRank ?? null;
-    const ladderKnown = regionPos != null && regionPos <= 150;
-    // Unknown rookie with < 5 games, zero cups/6Mans AND outside Top-150 ladder has ZERO film for pro orgs to scout!
-    if (r && pace !== "fast" && !ladderKnown && totalFilm < 5 && (r.cupGames || 0) === 0 && (r.six?.totalPlayed || 0) === 0) return;
-
+    const u0 = user(state);
     for (const c of list) {
-      const ev = r && r._hasRealMmr ? Standing.evaluateForClub(r, c.team.id, peers) : { ovr: me.level, spotsPotential: false, potentialCeiling: null };
-      const effectiveLevel = r && r._hasRealMmr ? ev.ovr : me.level;
-      // Realistic recognition & club-tier gating (ladder Top-150 demons OR proven cup/6Mans grinders):
-      if (r && pace !== "fast" && !ladderKnown) {
-        if (c.bar >= 82 && standingLv < 5 && !(effectiveLevel >= c.bar - 1 && totalFilm >= 12)) continue;
-        if (c.bar >= 72 && standingLv < 4 && (r.cupGames || 0) < 3 && effectiveLevel < c.bar + 1) continue;
-        if (c.bar >= 64 && standingLv < 2 && (r.cupGames || 0) < 1 && totalFilm < 8) continue;
-        if (effectiveLevel < c.bar - 5) continue;
-      }
-      const sample=r?.life?.scouts.find(x=>x.id===r.life.lead?.id);
-      const vacancy=c.team.playerIds.length<=3?"Starter":c.bar>=75?"Pressure":"Development";
-      const review=(sample?.wins>0 && sample.mode===3 ? 1.4 : 1)*(vacancy===r?.life?.role?1.15:1);
-      const p = L.noticeChance(effectiveLevel, c.bar, { pace, roster: c.team.playerIds.length, visibility })*review;
+      const { p, ev, level: effectiveLevel, vacancy } = interestOf(state, r, c, x);
       if (p <= 0 || rand() >= p) continue;
+      // somebody they have waited for: now and then a top club skips the trial
+      if (x.star && x.last.n >= 10 && x.last.rate >= 0.65 && effectiveLevel >= c.bar && !duo.mates(state, r).length && L.seeded(`road-direct:${c.team.id}:${today}`)() < 0.35) return directOffer(state, d, r, c, ev, today);
 
       const roster=Career.buyout(state,r);
       const buyout = Boolean(roster && c.team.playerIds.length<=4 && Career.provenCore(state,r) && effectiveLevel >= c.bar - 1);
@@ -1626,6 +1709,7 @@ module.exports = function activate(ctx) {
         expires: L.addDays(today, INVITE_DAYS),
         ...(r && duo.mates(state, r).length ? { along: duo.mates(state, r).map((p) => p.name) } : {}),
       };
+      const star = friendIn(state, u0, c.team);
       const stream = visibility >= STREAM_SEEN;
       if (stream) d.invite.stream = true;
       if(r) Life.init(r).rumor={text:c.team.name+" interested in "+r.name,until:d.invite.expires};
@@ -1650,10 +1734,33 @@ module.exports = function activate(ctx) {
           },
           { club: c.team.name, kind: t({ de: { "Full Roster Buyout": "Vertrag für das ganze Team", "Academy Tryout": "Probetraining der Akademie" }[kind] || "Aushilfe und Probetraining", en: kind }), ovr: ev.ovr, date: d.invite.expires }
         ) + (stream ? " " + t({ de: "Deine Streams haben sie auch gesehen.", en: "They have watched your streams too." }) : "")
+          + (star ? " " + t({ de: "{name} hat beim Coach ein gutes Wort für dich eingelegt.", en: "{name} put in a good word for you with the coach." }, { name: star.name }) : "")
       );
       ctx.ui.push("invite", { club: c.team.name });
       return;
     }
+  }
+
+  /** a contract without a trial, for a start of 87 and more after strong first results */
+  function directOffer(state, d, r, c, ev, today) {
+    d.seq++;
+    const o = L.offerFor(ev.ovr, c.bar, L.seeded(`road-direct-terms:${d.seq}:${today}`));
+    d.offer = { id: d.seq, clubId: c.team.id, club: c.team.name, evalOvr: ev.ovr, buyout: false, roster: null, direct: true, ...o, date: today, expires: L.addDays(today, OFFER_DAYS) };
+    Life.init(r).rumor = { text: c.team.name + " interested in " + r.name, until: d.offer.expires };
+    remember(state, d, "direct-offer", { club: c.team.name });
+    Discord.post(r, "@" + c.team.name.replace(/\s+/g, "_").toLowerCase(), `we have watched you since day one and we don't need a trial. there is a contract waiting for you, have a look before ${d.offer.expires}`, `${c.team.name} Scout`);
+    inbox(
+      state,
+      t({ de: "{club} wollen dich verpflichten", en: "{club} want to sign you" }, { club: c.team.name }),
+      t({ de: "{club} haben genug gesehen und bieten dir ohne Probetraining einen Vertrag an: {ovr} OVR, {wage} pro Woche. Gilt bis {date}.", en: "{club} have seen enough and offer you a contract without a trial: {ovr} OVR, {wage} a week. Open until {date}." }, { club: c.team.name, ovr: ev.ovr, wage: `$${o.wage}`, date: d.offer.expires })
+    );
+    ctx.ui.push("offer", { club: c.team.name, role: o.role });
+  }
+
+  /** somebody known in that club who thinks a lot of the user (nice shots, close games, ranked together: the shared relations) */
+  function friendIn(state, u, club) {
+    if (!u || !club) return null;
+    return (club.playerIds || []).map((id) => player(state, id)).filter((p) => p && !p.isUser && Number(p.rating) >= 78 && Number(ctx.career.score(p.id, u.id, state)) >= 25).sort((a, b) => Number(b.followers || 0) - Number(a.followers || 0))[0] || null;
   }
 
   /** creator-hub's read of the user's streams and videos (0..1), 0 without it */
@@ -1760,6 +1867,9 @@ module.exports = function activate(ctx) {
     }
     if(r.life.appearances && r.club) r.life.appearances.count++;
     r.cupGames=(r.cupGames||0)+1;
+    const cupSize=Number(e.mode)||3, mates=(en.roster||[]).map(x=>Number(x?.mmr)||0).filter(Boolean);
+    const myMmr=Number(cupSize===1?r.mmr1:cupSize===2?r.mmr2:r.mmr3)||r.mmr;
+    Standing.hypeGame(r,won,0,Film.add(r,{k:"cup",won,size:cupSize,mine:mates.length?(myMmr+mates.reduce((a,b)=>a+b,0))/(mates.length+1):myMmr,theirs:opp.mmr,lines:liveLines}));
     r.cupDay={day:state.currentDate,n:(r.cupDay?.day===state.currentDate?r.cupDay.n:0)+1};
     en.resume=null;
     const roundMode = Number(e.mode) || 3;
@@ -1833,7 +1943,7 @@ module.exports = function activate(ctx) {
         for (const mate of new Set([...(r.stack || []), ...(r.friends || []).slice(0, 2)])) {
           Discord.post(r, "@" + mate, `YOOO WE CLEARED TOP 32!! FIRST RLCS CONTENDER TAG LETS GOOO 🔥`, mate);
         }
-        Discord.post(r, "@Agent_Marcus", `saw u just cleared top-32 in ${e.title} and earned ur ${tag} tag. keep pushing into swiss and real orgs will start calling.`, "Agent Marcus");
+        if (!creatorOnly(state)) Discord.post(r, "@Agent_Marcus", `saw u just cleared top-32 in ${e.title} and earned ur ${tag} tag. keep pushing into swiss and real orgs will start calling.`, "Agent Marcus");
       } else if (en.stageIdx === top16Idx && !r.rlcsTags.some((t) => t.kind === "challenger" && t.season===e.season)) {
         const tag = `RLCS ${yr} Challenger`;
         r.rlcsTags.push({ kind: "challenger", season:e.season, title: tag, date: state.currentDate, event: e.title });
@@ -1918,6 +2028,7 @@ module.exports = function activate(ctx) {
         r.wikiDate = state.currentDate;
         const u = user(state);
         // the first official rating: never below what he has reached by training and winning
+        r.earnedOvr = u && !r.club ? Math.round(Number(u.rating) || 0) : 0;
         r.officialOvr = Math.max(evalRes.ovr, u && !r.club ? Math.round(Number(u.rating) || 0) : 0);
         if (u && !r.club) {
           u.rating = r.officialOvr;
@@ -1961,7 +2072,7 @@ module.exports = function activate(ctx) {
     if (tierIdx >= 1 && e.mode===3 && breakthrough && !r.club && !r.orgSigned) {
       const core=Life.unit(en.roster||[]);
       if(r.runCore!==core) {r.orglessRuns=null;r.orgPickupOffers=[];r.runCore=core;}
-      const newOffers = ExtendedPool.recordOrglessBreakthrough(r, place, e.title, state.currentDate);
+      const newOffers = creatorOnly(state) ? null : ExtendedPool.recordOrglessBreakthrough(r, place, e.title, state.currentDate);
       if (newOffers && newOffers.length) {
         Discord.post(
           r,
@@ -1978,7 +2089,7 @@ module.exports = function activate(ctx) {
       for (const mate of new Set([...(r.stack || []), ...(r.friends || []).slice(0, 3)])) {
         Discord.post(r, "@" + mate, `BRO U ACTUALLY WON AN RLCS OPEN WTF GGS`, mate);
       }
-      Discord.post(r, "@Agent_Marcus", `congrats on the rlcs contender title. when ur ready to negotiate a real org contract lmk`, "Agent Marcus");
+      if (!creatorOnly(state)) Discord.post(r, "@Agent_Marcus", `congrats on the rlcs contender title. when ur ready to negotiate a real org contract lmk`, "Agent Marcus");
     }
 
     (r.completed ||= {})[eventId]=state.currentDate;
@@ -2120,7 +2231,7 @@ module.exports = function activate(ctx) {
         B: [
           `HUGE CONGRATS @${r.name}!! taking ${e.title} is massive`,
           `@${r.name} just ran through a stacked B-Tier bracket ngl, ggs!`,
-          `deserved win @${r.name} 🔥 pro scouts definitely watching after that run`,
+          creatorOnly(state) ? `deserved win @${r.name} 🔥 that run was something else` : `deserved win @${r.name} 🔥 pro scouts definitely watching after that run`,
           `cleanest final i've watched all week @${r.name}, congrats!`,
           `wp @${r.name}!! big trophy right there`,
         ],
@@ -2850,6 +2961,8 @@ module.exports = function activate(ctx) {
       const r = d?.scene;
       // a trial of version 1 had no last day; the career may not have a scene yet
       if (d?.trial && !d.trial.expires) d.trial.expires = L.addDays(state.currentDate, 10);
+      // a save from before that still asks for a test nobody can win the trial with any more
+      if (d?.trial && onRoad(state) && Trial.look(d.trial).lost) trialFailed(state, d, false);
       if (r) {
         repairOveralls(state, r);
         for(const fx of roadFixtures(state)) if(fx.played && !fx.rlcDone) {
@@ -2886,6 +2999,13 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:career-closed", () => {
     syntheticPlayers.clear();
   });
+  // a rest day or a short holiday of the career (plugin wellbeing) is one on the Road too
+  ctx.events.on("player-condition:rest", ({ state, key }) =>
+    safe("the road rests", () => {
+      const r = isPlayerCareer(state) ? data(state).scene : null;
+      if (r?.life) Life.rest(r, key === "holiday" ? 100 : 38);
+    })
+  );
 
   ctx.events.on("game:match-finished", ({ state, ok }) =>
     safe("road match-finished", () => {
@@ -3474,6 +3594,7 @@ module.exports = function activate(ctx) {
   /** the games of the series that is being counted right now, as won or lost (a comeback is told in duo.js) */
   let liveGames = [];
   let liveYou = []; // the user's own { goals, assists } in each game of the series that just ended
+  let liveLines = []; // the same with everything the game counted, for the scouts (film.js)
   function finishLiveMatch(state, fx) {
     // CRITICAL FIX (#10): NEVER remove `fx` or clear `syntheticPlayers` synchronously inside `league:applyUserResult`!
     // Defer fixture cleanup to a microtask after tryApplyResultFile finishes reading the result object!
@@ -3486,18 +3607,24 @@ module.exports = function activate(ctx) {
     const won = (Number(fx.homeWins) || 0) > (Number(fx.awayWins) || 0);
     liveGames = gamesOf(fx.games);
     liveYou = (Array.isArray(fx.games) ? fx.games : []).map((g) => g && g.you);
+    liveLines = (Array.isArray(fx.games) ? fx.games : []).map((g) => Film.lineOf(g, state.userPlayerId, fx.mvpId));
+    // (said before it is counted here: a cup that ends with this series asks for it at once)
+    const said = () => ctx.events.emit("match:played", { state, fixture: fx });
 
     if (fx.rlcTrial && d.trial && d.trial.id === fx.rlcTrial.id && d.trial.fixtureId===fx.id) {
+      said();
       if (r) duo.onSeries(state, r, (fx.lineups?.[fx.homeId] || []).map((id) => ({ id })), { kind: "trial", id: "trial:" + fx.id, fixtureId: fx.id, title: fx.rlcTrial.club, won, score: [Number(fx.homeWins) || 0, Number(fx.awayWins) || 0], games: [] });
       if (r) seriesGrowth(state, r, { kind: "trial", won, title: fx.rlcTrial.club, games: liveYou });
       const res = trialResult(state, d, { won, diff: (fx.homeGoals || 0) - (fx.awayGoals || 0) });
       lastLive = { at: Date.now(), r: res };
       ctx.ui.push("trial", res);
     } else if (fx.rlcRoadCup && r?.entries?.[fx.rlcRoadCup.eventId]?.fixtureId===fx.id) {
+      said();
       const res = resolveCupRound(state, r, fx.rlcRoadCup.eventId, { won, myGoals: fx.homeWins, oppGoals: fx.awayWins });
       lastLive = { at: Date.now(), r: res };
       ctx.ui.push("roadMatchDone", { kind: "cup", eventId: fx.rlcRoadCup.eventId, fixtureId: fx.id, res });
     } else if (fx.rlcSixMans && r?.six?.lobby?.id===fx.rlcSixMans.id && r?.six?.lobby?.fixtureId===fx.id) {
+      said();
       const rec = SixMans.resolveLobby(r.six, {
         won,
         myGames: Number(fx.homeWins) || (won ? 3 : 0),
@@ -3512,6 +3639,7 @@ module.exports = function activate(ctx) {
 
     liveGames = [];
     liveYou = [];
+    liveLines = [];
     const later = typeof queueMicrotask === "function" ? queueMicrotask : (f) => Promise.resolve().then(f);
     later(() =>
       safe("purgeRoadFixtures", () => {
@@ -3534,6 +3662,9 @@ module.exports = function activate(ctx) {
   function afterSixMansResult(state, r, rec, fixtureId = null) {
     if (!rec) return;
     seriesGrowth(state, r, { kind: "six", won: rec.won, title: "6Mans", games: liveYou });
+    const sideMmr = (side) => { const all = (rec.players || []).filter((p) => p.side === side).map((p) => Number(p.mmr) || 0).filter(Boolean); return all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0; };
+    const seen = Film.add(r, { k: "six", won: rec.won, size: 3, mine: sideMmr("blue"), theirs: sideMmr("orange"), lines: liveLines });
+    if (r.scouting === 2) Standing.hypeGame(r, rec.won, 0, seen);
     syncBadge(state, r);
     duo.onSeries(state, r, rec.players.filter((p) => p.side === "blue" && !p.isUser), { kind: "six", id: rec.id, fixtureId, title: "6Mans", stage: `Rank ${rec.rank}`, bestOf: rec.bestOf, won: rec.won, score: String(rec.score).split("-").map(Number), games: liveGames });
     Career.meet(r, rec.players.filter((p) => !p.isUser).map((p) => p.name));
@@ -3562,7 +3693,7 @@ module.exports = function activate(ctx) {
       Discord.post(
         r,
         "news",
-        `RL6Mans Rank ${rec.rank} Upset: ${r.name} & stack just took a ${rec.score} Bo${rec.bestOf || 5} off ${(rec.beatPros || []).join(" & ")}! Scouts are paying attention.`,
+        `RL6Mans Rank ${rec.rank} Upset: ${r.name} & stack just took a ${rec.score} Bo${rec.bestOf || 5} off ${(rec.beatPros || []).join(" & ")}!${creatorOnly(state) ? "" : " Scouts are paying attention."}`,
         "RL6Mans News"
       );
     }
@@ -3588,65 +3719,90 @@ module.exports = function activate(ctx) {
       Discord.onMatchDiscover(r,{teammateName:mate.name,teammateMmr:mate.mmr,playerId:mate.playerId,won:rec.won,source:"6mans"});
   }
 
-  // ------------------------------------------------------------------ Trial Resolution (4-Step Ladder)
+  // ------------------------------------------------------------------ Trial Resolution (4-Step Ladder, trial.js)
 
+  const OBJECTIVES = ["Win with the first team", "Win a rotation scrim", "Win against pressure", "Win with the projected roster"];
+  const TRIAL_STAGES = ["Stand-in Cup", "Tryout Scrim 1/2", "Tryout Scrim 2/2", "Trial Roster"];
+
+  /**
+   * One test of the trial. played: { won, diff } from Rocket League; without it the test is simulated, and without
+   * singleStep all that are left. A trial that cannot be won any more ends at once; one that is won goes on only when the
+   * player wants it to (action "claim" takes the contract).
+   */
   function trialResult(state, d, played, singleStep = false) {
     const tr = d.trial;
     if(tr.expires && tr.expires<state.currentDate) return ERR("expired");
-    if(tr.kind && !played && !singleStep) {
+    Trial.adopt(tr);
+    if(!played && !singleStep) {
       let result;
       do { result=trialResult(state,d,null,true); } while(result.stage && d.trial);
       return result;
     }
-    const rand = L.seeded(`road-trial:${tr.id}:${tr.step || 0}:${state.currentDate}`);
-    const me = read(state);
-    const level = tr.evalOvr || me.level;
+    const rand = L.seeded(`road-trial:${tr.id}:${tr.step}:${state.currentDate}`);
+    const level = tr.evalOvr || read(state).level;
     const testLevel=level+(tr.vacancy===d.scene?.life?.role?1:0)-(d.scene?.life?.rust||0)*0.4;
     const p = L.trialChance(testLevel, tr.bar+(tr.step===2?2:0), played);
-    const objectives=["Win with the first team","Win a rotation scrim","Win against pressure","Win with the projected roster"];
-    tr.results ||= [];
-
-    if (tr.kind && (played || singleStep)) {
-      const wonStep = played ? played.won : rand() < p;
-      tr.results.push({goal:objectives[tr.step||0],met:wonStep,date:state.currentDate});
+    let wonStep = null;
+    if (!Trial.look(tr).over) {
+      wonStep = played ? Boolean(played.won) : rand() < p;
+      tr.results.push({goal:OBJECTIVES[tr.step],met:wonStep,date:state.currentDate});
       if(d.scene) Life.played(d.scene,"Trial",wonStep);
-      if(d.scene) Life.note(d.scene, tr.club+" · "+objectives[tr.step||0]+(wonStep?" ✓":" ×"));
-      tr.wins = (tr.wins || 0) + (wonStep ? 1 : 0);
-      tr.step = (tr.step || 0) + 1;
-      tr.fixtureId = null;
-      if (tr.step < 4) {
-        tr.stage = ["Stand-in Cup", "Tryout Scrim 1/2", "Tryout Scrim 2/2", "Trial Roster"][tr.step];
-        return { ok: true, stage: tr.stage, wonStep };
-      }
+      const seen=d.scene?Film.add(d.scene,{k:"trial",won:wonStep,size:3,e:L.trialChance(testLevel,tr.bar),lines:played?liveLines:[]}):null;
+      if(d.scene?.scouting===2) Standing.hypeGame(d.scene,wonStep,0,seen);
+      if(d.scene) Life.note(d.scene, tr.club+" · "+OBJECTIVES[tr.step]+(wonStep?" ✓":" ×"));
+      tr.wins += wonStep ? 1 : 0;
+      tr.step++;
     }
+    tr.fixtureId = null;
+    const now = Trial.look(tr);
+    // the second win: what the club offers now is safe, however the other tests go
+    if (now.passed && !tr.terms) tr.terms = termsNow(state, d, tr, rand);
+    if (!now.over) {
+      tr.stage = TRIAL_STAGES[tr.step];
+      return { ok: true, stage: tr.stage, wonStep, clinched: now.passed };
+    }
+    return { ...(now.passed ? trialPassed(state, d, !!played) : trialFailed(state, d, !!played)), wonStep, chance: Math.round(p * 100) };
+  }
 
-    const passed = tr.kind && (played || singleStep) ? tr.wins >= 2 : rand() < p;
+  function trialFailed(state, d, played) {
+    const tr = d.trial;
     d.trial = null;
-    if (!passed) {
-      d.cool[tr.clubId] = L.addDays(state.currentDate, COOL_DAYS);
-      remember(state, d, "trial-failed", { club: tr.club, played: !!played });
-      inbox(
-        state,
-        t({ de: "{club}: diesmal nicht", en: "{club}: not this time" }, { club: tr.club }),
-        t({ de: "{club} hat sich nach dem Probetraining gegen dich entschieden.", en: "{club} decided against you after the trial. Keep grinding: other clubs are still watching." }, { club: tr.club })
-      );
-      return { ok: true, passed: false, club: tr.club, chance: Math.round(p * 100) };
-    }
+    d.cool[tr.clubId] = L.addDays(state.currentDate, COOL_DAYS);
+    remember(state, d, "trial-failed", { club: tr.club, played });
+    inbox(
+      state,
+      t({ de: "{club}: diesmal nicht", en: "{club}: not this time" }, { club: tr.club }),
+      t({ de: "{club} hat sich nach dem Probetraining gegen dich entschieden.", en: "{club} decided against you after the trial. Keep grinding: other clubs are still watching." }, { club: tr.club })
+    );
+    return { ok: true, passed: false, club: tr.club };
+  }
 
-    const o = L.offerFor(level, tr.bar, rand);
-    if(tr.wins===2 && !tr.buyout) o.role="squad";
-    const clubEvalOvr = Math.round(Number(tr.evalOvr) || Number(level) || 65);
+  /** what the club would offer after the tests so far */
+  function termsNow(state, d, tr, rand = L.seeded(`road-trial:${tr.id}:${tr.step}:${state.currentDate}`)) {
+    const level = tr.evalOvr || read(state).level, o = L.offerFor(level, tr.bar, rand);
+    // the trial was seen too: what they think today, not what they thought when they invited
+    const fresh = d.scene?.scouting === 2 && d.scene._hasRealMmr && tr.evalOvr ? Standing.evaluateForClub(d.scene, tr.clubId, getPeers(state)).ovr : 0;
+    return { role: o.role, wage: o.wage, seasons: o.seasons, evalOvr: Math.round(fresh || Number(tr.evalOvr) || Number(level) || 65) };
+  }
+
+  /** the trial is won: it becomes the club's contract offer, with what the tests after the second win brought */
+  function trialPassed(state, d, played) {
+    const tr = Trial.adopt(d.trial), wins = Trial.look(tr).wins;
+    const o = Trial.better(tr.terms, termsNow(state, d, tr));
+    if(wins===Trial.NEED && !tr.buyout) o.role="squad";
+    const bonus = Trial.mayPay(d.bonusPaid, tr.clubId, state.currentDate) ? Trial.bonusOf(tr, (tr.terms || o).wage) : 0;
+    d.trial = null;
     d.offer = {
       id: tr.id,
       clubId: tr.clubId,
       club: tr.club,
-      evalOvr: clubEvalOvr,
       buyout: Boolean(tr.buyout), roster:tr.roster,
       ...o,
+      ...(bonus ? { bonus } : {}),
       date: state.currentDate,
       expires: L.addDays(state.currentDate, OFFER_DAYS),
     };
-    remember(state, d, "trial-passed", { club: tr.club, played: !!played });
+    remember(state, d, "trial-passed", { club: tr.club, played });
     inbox(
       state,
       t({ de: "{club} wollen dich verpflichten", en: "{club} want to sign you" }, { club: tr.club }),
@@ -3655,11 +3811,27 @@ module.exports = function activate(ctx) {
           de: "{club} bewerten dich mit {ovr} OVR (wird dein offizielles Rating bei Unterschrift) und bieten {wage}/Woche für {n} Saison(en). Gilt bis {date}.",
           en: "{club} evaluate you at {ovr} OVR (becomes your official OVR upon signing) and offer {wage}/week for {n} season(s){buy}. Open until {date}.",
         },
-        { club: tr.club, ovr: clubEvalOvr, wage: `$${o.wage}`, n: o.seasons, date: d.offer.expires, buy: d.offer.buyout ? " (Full Roster Buyout!)" : "" }
-      ) + (tr.stream ? " " + t({ de: "Wir haben deinen Stream gesehen: die Fans sind schon da.", en: "We saw your stream: the fans are already there." }) : "")
+        { club: tr.club, ovr: o.evalOvr, wage: `$${o.wage}`, n: o.seasons, date: d.offer.expires, buy: d.offer.buyout ? " (Full Roster Buyout!)" : "" }
+      ) + (bonus ? " " + t({ de: "Bei der Unterschrift gibt es {money} extra.", en: "You get {money} extra when you sign." }, { money: `$${bonus}` }) : "")
+        + (tr.stream ? " " + t({ de: "Wir haben deinen Stream gesehen: die Fans sind schon da.", en: "We saw your stream: the fans are already there." }) : "")
     );
     ctx.ui.push("offer", { club: tr.club, role: o.role });
-    return { ok: true, passed: true, club: tr.club, offer: d.offer, chance: Math.round(p * 100) };
+    return { ok: true, passed: true, club: tr.club, offer: d.offer };
+  }
+
+  /** the pages' view of the clubs behind what is open now (scout-card.js); nothing is worked out while nothing is open */
+  function dealCards(state, d, r, members, st) {
+    const open = { invite: d.invite, trial: d.trial, offer: d.offer };
+    if (!d.invite && !d.trial && !d.offer) return open;
+    const o = { auto: league("autoLineup") ? (s, club) => safe("autoLineup", () => league("autoLineup")(s, club), null) : null, rating: ratingOf };
+    const x = { state, r, members, ...o, ranks: r ? safe("team ranks", () => teamRanks(r, members), null) : null, places: r ? safe("club places", () => ScoutCard.places(r, members, state, o), null) : null };
+    for (const k of Object.keys(open)) if (open[k]) open[k] = { ...open[k], card: safe("club card", () => ScoutCard.card(open[k], x), null) };
+    if (open.trial) {
+      const now = Trial.look(d.trial), terms = now.passed ? d.trial.terms || termsNow(state, d, d.trial) : null, pays = terms && Trial.mayPay(d.bonusPaid, d.trial.clubId, state.currentDate);
+      // per: what one more win brings. starter: good enough for a starting place, which a third win opens
+      Object.assign(open.trial, { now, per: pays ? Trial.perWin(terms.wage) : 0, bonus: pays ? Trial.bonusOf(d.trial, terms.wage) : 0, starter: Boolean(terms) && terms.role === "starter" && !d.trial.buyout && now.wins === Trial.NEED, canPlay: st.ok, why: st.why || null });
+    }
+    return open;
   }
 
   // ------------------------------------------------------------------ Ranked Match Callback (Streaks, Hidden Gems, Creator Co-Sign)
@@ -3692,6 +3864,9 @@ module.exports = function activate(ctx) {
     r.guest.splice(80);
     const you = x.lines.find((l) => l.you), played = Math.max(1, (Number(x.score?.[0]) || 0) + (Number(x.score?.[1]) || 0));
     seriesGrowth(state, r, { kind: x.kind, tier: x.tier, won: x.won, title: x.title || "6Mans", games: [{ goals: (Number(you.goals) || 0) / played, assists: (Number(you.assists) || 0) / played }] });
+    const all = x.lines.filter((l) => l.team === you.team), total = (l) => Number(l.score) || 0, team = all.reduce((s, l) => s + total(l), 0);
+    const seen = Film.add(r, { k: x.kind, won: x.won, size: Math.max(1, Math.min(3, all.length)), e: 0.5, lines: [{ goals: (Number(you.goals) || 0) / played, assists: (Number(you.assists) || 0) / played, ...(you.saves != null ? { saves: Number(you.saves) / played } : {}), ...(all.length > 1 && team ? { share: total(you) / team } : {}) }] });
+    if (r.scouting === 2) Standing.hypeGame(r, x.won, 0, seen);
     const out = {}, gain = (layer, points) => Standing.gainStanding(r.standing, { layer, points, currentDate: state.currentDate });
     if (x.kind === "six") {
       const names = (team) => x.lines.filter((l) => l.team === team && !l.you).map((l) => l.name);
@@ -3722,6 +3897,18 @@ module.exports = function activate(ctx) {
     return out;
   }
 
+  /** what Ranked still has of the match that was just counted: how strong the sides were, and the user's line in it */
+  function rankedFilm(state, info) {
+    const d = safe("ranked match", () => state.rlcCore?.plugins?.ranked?.data, null) || {}, p = d.pending || null, last = (d.me?.log || [])[0] || null;
+    const avg = (list) => { const n = list.map(Number).filter((v) => v > 0); return n.length ? n.reduce((a, b) => a + b, 0) / n.length : 0; };
+    const size = Number(info.mode) || Number(p?.mode) || 2;
+    const own = info.line || (p && last && last.id === p.id ? last.line : null);
+    const goals = Number(last?.id === p?.id ? last?.score?.[0] : 0) || 0;
+    // (a team mate's points are not kept: the part in the team's goals stands for them)
+    const share = own && size > 1 && goals > 0 ? Math.min(1, ((Number(own.goals) || 0) + (Number(own.assists) || 0) * 0.5) / (goals * 1.35)) : null;
+    return { size, mine: p ? avg([p.userMmr, ...(p.mates || []).map((m) => m.mmr)]) : 0, theirs: p ? avg((p.opps || []).map((m) => m.mmr)) : Number(info.oppMmr) || 0, lines: own ? [{ ...own, ...(share != null ? { share } : {}) }] : [] };
+  }
+
   function onRankedMatch(state, info = {}) {
     if (!isPlayerCareer(state)) return;
     const r = ensureScene(state);
@@ -3739,6 +3926,7 @@ module.exports = function activate(ctx) {
       tryoutNews(state, r);
     }
     r.rankedGamesPlayed = (Number(r.rankedGamesPlayed) || 0) + 1;
+    Standing.hypeGame(r, !!info.won, 0, Film.add(r, { k: "ranked", won: !!info.won, ...rankedFilm(state, info) }));
     syncRankedSnapshot(state, r);
 
     if (info.won) {
@@ -3780,7 +3968,7 @@ module.exports = function activate(ctx) {
         r.creatorVideoDone = true;
         r.standing.buzz = Math.min(100, (r.standing.buzz || 0) + 35);
         Standing.gainStanding(r.standing, { layer: "d_tier", points: 45, currentDate: state.currentDate });
-        Discord.post(r, "general", `yo ${r.creatorOffer.name} just dropped a video on @${r.name} ("i found an unknown demon in ranked") — scouts are all over this kid rn`, r.creatorOffer.name);
+        Discord.post(r, "general", `yo ${r.creatorOffer.name} just dropped a video on @${r.name} ("i found an unknown demon in ranked")${creatorOnly(state) ? "" : " — scouts are all over this kid rn"}`, r.creatorOffer.name);
         Discord.post(r, "@" + r.creatorOffer.name, `vid is live bro!! u went nuclear in those 3 games, tagged u in #general`, r.creatorOffer.name);
       }
     } else if (!r.creatorOffer && !r.creatorVideoDone && info.won && (info.carry || r.rankedStreak >= 3)) {
@@ -3801,14 +3989,141 @@ module.exports = function activate(ctx) {
     }
   }
 
+  // a Ranked tournament that went far is something scouts talk about (also the friends' own careers get this word)
+  ctx.events.on("ranked-tournament:over", (e) =>
+    safe("ranked tournament", () => {
+      const state = (e && e.state) || ctx.game.state(), r = isPlayerCareer(state) ? data(state).scene : null;
+      if (!r || !e || e.forfeited) return;
+      r.day = state.currentDate > (r.day || "") ? state.currentDate : r.day;
+      if (Film.tournament(r, e.family, e.finish)) syncBadge(state, r);
+    })
+  );
+
+  // ------------------------------------------------------------------ Without a club: the desk (what is open, who looks, "looking for team")
+
+  /** the club he was at before, null for somebody who never had one */
+  const lastClub = (d) => {
+    const x = (d.history || []).find((h) => h && (h.kind === "start" || h.kind === "signed"));
+    return x ? x.from || x.club || null : null;
+  };
+  /** what a post may say besides the scene: the estimate as the scouts have it, the club before */
+  function lftMore(state, d, r) {
+    const b = user(state)?.roadBadge, n = (String(b?.estLabel || "").match(/\d+/g) || []);
+    return { est: b?.unlocked ? String(b.ovr) : n.length ? [...new Set(n)].join("–") : null, club: lastClub(d) };
+  }
+  const LFT_WAYS = 6;
+  let deskCache = { sig: "", seen: null };
+  /** how likely it is that a club writes within a week, from the same numbers the clubs' day goes by */
+  function seenOf(state, d, r) {
+    const today = state.currentDate, busy = Boolean(d.invite || d.trial || d.offer);
+    const sig = [r.since, today, r.film?.length, r.film?.[0]?.d, r.rankedGamesPlayed, r.mmr, r.hypeForm, r.cupGames, r.six?.totalPlayed, r.standing?.level, r.lft?.until, r.lftUntil, r.stack?.length, Object.keys(d.cool).length, busy, creatorOnly(state)].join("|");
+    if (deskCache.sig === sig) return deskCache.seen;
+    const x = eyesOn(state, r, today);
+    let none = 1;
+    if (!x.why)
+      for (const c of clubs(state)) {
+        if (d.cool[c.team.id] && L.daysBetween(today, d.cool[c.team.id]) > 0) continue;
+        none *= 1 - Math.min(1, interestOf(state, r, c, x).p);
+      }
+    const seen = { pct: Math.round((1 - none ** 7) * 100), why: x.why || null, busy, streams: !x.why && x.visibility >= STREAM_SEEN, watchers: x.why === "creator" ? [] : watchersOf(state, r) };
+    deskCache = { sig, seen };
+    return seen;
+  }
+  function deskOf(state, d, r) {
+    if (!r || !onRoad(state)) return null;
+    const today = state.currentDate, more = lftMore(state, d, r), until = r.lft?.until >= today ? r.lft.until : null;
+    const since = L.addDays(today, -30), book = typeof ctx.career.walletBook === "function" ? safe("wallet book", () => ctx.career.walletBook({ since }, state), []) || [] : [];
+    const sum = (...by) => book.filter((x) => x.a > 0 && by.includes(x.by)).reduce((s, x) => s + x.a, 0);
+    const known = ["road-to-pro", "creator-hub", "creator-career", "creator-path", "creator-challenges"];
+    return {
+      creator: creatorOnly(state),
+      team: r.stack?.length && r.teamName ? r.teamName : null, region: r.region, sub: r.subRegion && r.subRegion !== r.region ? r.subRegion : null, est: user(state)?.roadBadge?.unlocked ? String(r.officialOvr) : user(state)?.roadBadge?.estLabel || "UNRATED",
+      rated: Boolean(user(state)?.roadBadge?.unlocked),
+      seen: seenOf(state, d, r),
+      open: [
+        d.invite ? { id: "invite", club: d.invite.club, until: d.invite.expires } : null,
+        d.trial ? { id: "trial", club: d.trial.club, until: d.trial.expires || null, wins: d.trial.wins || 0 } : null,
+        d.offer ? { id: "offer", club: d.offer.club, until: d.offer.expires, wage: d.offer.wage } : null,
+        ...(r.orgSigned ? [] : (r.orgPickupOffers || []).map((o) => ({ id: "org", club: o.orgName, until: null }))),
+      ].filter(Boolean),
+      earn: { prize: sum("road-to-pro"), creator: sum(...known.slice(1)), other: book.filter((x) => x.a > 0 && !known.includes(x.by)).reduce((s, x) => s + x.a, 0), partner: r.orgSigned?.name || (r.life?.sponsor ? "partner" : null), total: Number(r.cash) || 0 },
+      lft: { until, left: until ? L.daysBetween(today, until) + 1 : 0, days: Lft.DAYS, last: r.lft?.text || null, y: r.lft?.y ?? null, texts: until ? [] : Array.from({ length: LFT_WAYS }, (_, n) => Lft.write(Lft.parts(r, n, more), t)) },
+    };
+  }
+
   // ------------------------------------------------------------------ Daily Hook
 
   ctx.events.on("game:day-advanced", () => {
     const state = ctx.game.state();
     safe("road daily", () => daily(state));
+    safe("who plays the cups", () => { const r = isPlayerCareer(state) ? data(state).scene : null; if (r) announce(state, r); });
   });
+  // only a creator from now on: what clubs have asked is off the table (a trial that is being played goes on)
+  ctx.events.on("creator-path:only", (/** @type {any} */ e) =>
+    safe("only a creator", () => {
+      const state = e && e.state, d = isPlayerCareer(state) ? data(state) : null;
+      if (!d || !d.scene) return;
+      if (e.only) {
+        d.invite = d.offer = null;
+        if (d.trial?.fixtureId == null) d.trial = null;
+        d.scene.orgPickupOffers = [];
+        d.scene.lft = d.scene.lftUntil = null;
+        if (d.scene.life) d.scene.life.rumor = null;
+      }
+      ctx.ui.push("sceneDay", { date: state.currentDate });
+    })
+  );
 
   // ------------------------------------------------------------------ View Snapshot for UI
+
+  // ---- a cup as the page "Cups & RLCS" shows it (cups.js, cups-ui.js)
+
+  /**
+   * Who plays besides you, before you enter: the three strongest, how strong all are. Kept, and the draw takes them
+   * (circuit.js field), so whoever is named here is there. Only when a team is gone by then it is made anew.
+   */
+  const stillThere = (r, e) => {
+    const kept = r.notable?.[e.id], w = r.world?.[e.region];
+    if (!kept) return false;
+    return e.mode === 1 || kept.top.every((x) => w?.names.includes(x.name) || (r.world?.extendedTeams || []).some((t) => (t.signedOrg || t.name) === x.name));
+  };
+  function fieldOf(r, e, members) {
+    const kept = r.notable?.[e.id], was = kept?.keys || [];
+    const sum = (teams) => ({ teams: teams.length, avg: Math.round(teams.reduce((n, x) => n + (Number(x.mmr) || 0), 0) / Math.max(1, teams.length)), top: [...teams].sort((a, b) => Number(was.includes(b.key)) - Number(was.includes(a.key)) || (b.mmr || 0) - (a.mmr || 0)).slice(0, 3).map((x) => ({ key: x.key, name: x.name, mmr: Math.round(x.mmr || 0), player: e.mode === 1 ? x.roster?.[0]?.playerId ?? null : x.roster?.[0]?.name || null })) });
+    const own = r.entries[e.id]?.draw;
+    if (own) return sum(own.teams.filter((x) => x.key !== "user"));
+    if (e.tier === "S") return null; // who gets there is played out first
+    if (stillThere(r, e)) return kept;
+    const draw = safe("the field of a cup", () => Circuit.start(r, e, null, e.region, withoutFriends(r, members)), null);
+    if (!draw) return null;
+    const out = sum(draw.teams);
+    (r.notable ||= {})[e.id] = { ...out, keys: out.top.map((x) => x.key), end: e.end };
+    return out;
+  }
+  const cupInfo = (state, r, e, members, soon = null) => {
+    const own = r.entries[e.id]?.draw;
+    const plan = own?.phases ? { teams: own.teams.length, phases: own.phases } : e.kind ? Circuit.layout(r, e) : Cups.cupPhases(e.stages);
+    const locks = r.entries[e.id] ? [] : World.blockers(r, e);
+    if (!r.entries[e.id] && !locks.length) {
+      const day = World.sameStart(r, e);
+      if (day) locks.push({ k: "day", why: day });
+      else if (!Career.lineup(state, r, e)) locks.push({ k: "roster", why: "Check roster permits in My Stack" });
+    }
+    if (soon) locks.unshift({ k: "soon", why: "", date: soon });
+    // (an Open of the RLCS begins with its qualifier, a week before its main event)
+    return { from: Circuit.firstDay(e), eye: Cups.eye(e), format: Cups.format(plan.phases, plan.teams, e.bestOf, e.bestOfFinals || e.bestOf), locks, field: soon ? null : fieldOf(r, e, members) };
+  };
+  /** once a day: who plays the cups that are announced. What is over goes */
+  function announce(state, r) {
+    for (const [id, x] of Object.entries(r.notable || {})) if (!(x.end >= state.currentDate)) delete r.notable[id];
+    const fresh = World.generateCalendar(r, state.currentDate).filter((e) => e.tier !== "S" && !r.entries[e.id] && e.start >= state.currentDate && !stillThere(r, e) && !Career.closed(r, e));
+    if (!fresh.length) return;
+    const members = buildAllMembers(state, r);
+    for (const e of fresh) fieldOf(r, e, members);
+  }
+  /** the rest of the RLCS season: what is not announced yet, with the day its entries open */
+  const seasonAhead = (state, r, events, members) =>
+    r.rlcs?.past ? [] : Circuit.scheduled(r, state.currentDate).filter((e) => e.end >= state.currentDate && !events.some((x) => x.id === e.id)).map((e) => ({ ...e, filter: "Open", official: true, soon: true, logo: World.eventLogoSpec(e), state: { code: "blocked", why: "" }, prizes: Circuit.prizeSplit(e), entry: null, ...cupInfo(state, r, e, members, L.addDays(e.start, -28)) }));
 
   const me2 = (state) => { const u = user(state); return u ? ratingOf(u) : 0; };
   function view(state) {
@@ -3819,7 +4134,7 @@ module.exports = function activate(ctx) {
     const me = road ? read(state) : null;
     const st = liveStatus(state);
 
-    let sceneView = null;
+    let sceneView = null, everybody = [];
     if (r) {
       r.servers ||= r.joinedServers || [];
       const events = World.generateCalendar(r, state.currentDate).filter(e=>!Career.closed(r,e)).map((e) => ({
@@ -3832,7 +4147,9 @@ module.exports = function activate(ctx) {
         prizes: Circuit.prizeSplit(e),
         entry: r.entries[e.id] || null,
       }));
-      const members = buildAllMembers(state, r);
+      const members = (everybody = buildAllMembers(state, r));
+      for (const e of events) Object.assign(e, cupInfo(state, r, e, members));
+      const ahead = seasonAhead(state, r, events, members);
       const peers = getPeers(state);
       const clubList = clubs(state).map((c) => ({ id: c.team.id, name: c.team.name, bar: Math.round(c.bar) }));
       const scoutEvals = Standing.buildScoutEvaluations(r, clubList, peers);
@@ -3901,7 +4218,7 @@ module.exports = function activate(ctx) {
 
       const activeSixFx = roadFixtures(state).find((f) => f.rlcSixMans && !f.played) || null;
       // the page reads the world, the rules' own records and the season through the board: they stay here
-      const { world, life, circuit, series, permits, trios, solo: soloCups, ...page } = r;
+      const { world, life, circuit, series, permits, trios, notable, solo: soloCups, ...page } = r;
       const { table, results, ranks, ...six } = r.six || {};
       // your own numbers as Ranked shows them (right after a reset the scene goes by others, see syncRankedSnapshot)
       const own2 = r.mmrNow?.[2] || r.mmr2 || r.mmr, own3 = r.mmrNow?.[3] || r.mmr3 || r.mmr;
@@ -3962,13 +4279,19 @@ module.exports = function activate(ctx) {
         peakInfo,
         prestige,
         events,
+        rlcsAhead: ahead,
         activeEntries: Object.values(r.entries || {}).filter((en) => en && en.status !== "done"),
         matchDay: matchDayOf(state),
         members: members.map(Ranks.slim),
         serverMemberIds,
+        // the chat as it goes on is worked out by the page (discord-flow.js): this is all it needs for it
+        chat: { key: Discord.crowdKey(r), pace: ["quiet", "bustling"].includes(setting("discordPace", state)) ? setting("discordPace", state) : "normal" },
         bracketPings,
         memberCount: members.length,
         scoutEvals,
+        hypeWord: Standing.hypeWord(r),
+        scoutNotes: Film.notes(r, { watchers: watchersOf(state, r) }),
+        film: Film.record(r),
         waiting:members.filter(m=>m.region===r.region.toLowerCase() && SixMans.memberRank(r.six,m)===r.six.rank && m.available!==false && !r.life?.busy?.includes(m.playerId)).length,
         sixLeaderboard: sixLeaderboards[r.six.rank] || [],
         sixLeaderboards,
@@ -3989,6 +4312,7 @@ module.exports = function activate(ctx) {
 
     return {
       on: true,
+      creatorOnly: creatorOnly(state),
       road,
       since: d.since,
       signed: d.signed,
@@ -4004,9 +4328,8 @@ module.exports = function activate(ctx) {
             .sort((a, b) => a.bar - b.bar)
             .slice(0, 12)
         : [],
-      invite: d.invite,
-      trial: d.trial ? { ...d.trial, canPlay: st.ok, why: st.why || null } : null,
-      offer: d.offer,
+      ...dealCards(state, d, r, everybody, st),
+      desk: r ? safe("desk", () => deskOf(state, d, r), null) : null,
       history: d.history.slice(0, 12),
       date: state.currentDate,
       scene: sceneView,
@@ -4029,6 +4352,19 @@ module.exports = function activate(ctx) {
     remember(state, d, "invite-accepted", { club: d.trial.club });
     safe("save", () => ctx.game.save());
     return { ok: true };
+  });
+  /** the trial is won and some tests are left: the contract now */
+  action("claim", () => {
+    const state = ctx.game.state();
+    if (!onRoad(state)) return ERR("road");
+    if (ctx.game.matchRunning()) return ERR("match");
+    freshen(state);
+    const d = data(state);
+    if (!d.trial || !Trial.look(d.trial).passed) return ERR("trial");
+    if (d.trial.fixtureId != null) return ERR("match");
+    const res = trialPassed(state, d, false);
+    safe("save", () => ctx.game.save());
+    return res;
   });
   action("decline", () => {
     const state = ctx.game.state();
@@ -4087,6 +4423,25 @@ module.exports = function activate(ctx) {
     d.offer = null;
     safe("save", () => ctx.game.save());
     return { ok: true };
+  });
+  /** "looking for team": on Y and in the Discord's #lft, once every two weeks. q.n: which of the wordings the page showed */
+  action("lft", (q) => {
+    const state = ctx.game.state(), r = ensureScene(state);
+    if (!r || !onRoad(state)) return ERR("road");
+    const today = state.currentDate, d = data(state);
+    if (r.lft?.until >= today) return ERR("wait", t({ de: "Dein letzter Beitrag wird noch gelesen. Der nächste geht ab {date}.", en: "Your last post is still being read. The next one is possible from {date}." }, { date: L.addDays(r.lft.until, 1) }));
+    const n = Math.max(0, Math.min(LFT_WAYS - 1, Math.round(Number(q?.n)) || 0)), more = lftMore(state, d, r), list = Lft.parts(r, n, more);
+    const say = (lang) => (text, vars) => text[lang].replace(/\{(\w+)\}/g, (_, k) => (vars?.[k] != null ? String(vars[k]) : ""));
+    const text = Lft.write(list, t), en = Lft.write(list, say("en")), de = Lft.write(list, say("de"));
+    const res = Discord.handleAction(r, { type: "postLft", templateId: "org", text: Lft.discord(r, n, more) }, buildAllMembers(state, r), World.generateCalendar(r, today), null);
+    if (!res?.ok) return res || ERR("invalid");
+    const y = ctx.services.has("y-posts") ? safe("lft on y", () => ctx.services.get("y-posts").post({ kind: "lft", author: state.userPlayerId, vars: { text, textEn: en, textDe: de } }), null) : null;
+    r.lft = { date: today, until: L.addDays(today, Lft.DAYS - 1), text, y: y ?? null, times: (r.lft?.times || 0) + 1 };
+    r.lftUntil = r.lft.until;
+    Life.note(r, "Posted: looking for a team");
+    ctx.ui.push("lft", { until: r.lft.until });
+    safe("save", () => ctx.game.save());
+    return { ok: true, until: r.lft.until, y: y != null, replied: res.replied || [] };
   });
   ctx.actions.register("lastLive", () => (lastLive && Date.now() - lastLive.at < 60000 ? lastLive.r : null));
 
@@ -4148,6 +4503,12 @@ module.exports = function activate(ctx) {
     if (!r) return ERR("road");
     const events = World.generateCalendar(r, state.currentDate);
     const members = buildAllMembers(state, r);
+    // somebody of the big server who is on no list yet: from now on he is somebody you can play with
+    for (const n of new Set([q?.to, q?.name, q?.replyTo?.from, ...(Array.isArray(q?.names) ? q.names : [])])) {
+      if (typeof n !== "string" || !n || ["joinServer", "renameStack", "talk"].includes(q.type) || members.some((m) => m.name.toLowerCase() === n.toLowerCase()) || r.contacts?.some((c) => c.name === n)) continue;
+      const m = Discord.fromCrowd(r, n);
+      if (m) members.push(m);
+    }
     const changesTeam=["resolveGroupProposal","removeStack","resolvePoach"].includes(q?.type) ||
       (q?.type==="removeFriend" && r.stack.includes(q.name)) || (q?.type==="resolveOutgrow" && q.choice==="peaceful");
     if(r.club && changesTeam) return ERR("club","A club contract is active.");
@@ -4189,6 +4550,7 @@ module.exports = function activate(ctx) {
     const syncCtx = syncSvc ? { resolveTone: (nm) => syncSvc.resolveTone(state, nm, "rtp-discord") } : null;
     if (syncSvc && typeof syncSvc.syncFromRtp === "function") r._syncWarm = (nm, d) => syncSvc.syncFromRtp(state, nm, d, "rtp-discord");
     let res;
+    const asked = Story.before(r, q);
     try {
       res = Discord.handleAction(r, q || {}, members, events, syncCtx);
     } finally {
@@ -4201,7 +4563,10 @@ module.exports = function activate(ctx) {
       Life.owe(r,r.orgSigned.grant,r.orgSigned.name+" · signing grant");
       payOut(state,r);
       r.life.sponsor=null;
-      Life.note(r,"Signed with "+r.orgSigned.name+" · grant $"+r.orgSigned.grant);
+      Life.note(r,"Signed with "+r.orgSigned.name+" · grant $"+r.orgSigned.grant,null,Story.after(r,asked));
+    } else if(res.ok && asked.event) {
+      const told=Story.after(r,asked);
+      Life.note(r,Story.line(told),null,told);
     }
     if (res.ok) {
       if(r.club) r.stack=[];
@@ -4392,6 +4757,11 @@ module.exports = function activate(ctx) {
     }
     const result=Life.decide(r,state,World.generateCalendar(r,state.currentDate),q);
     if(result.ok) {
+      // a break is one for the career's condition too, once a day (18 energy are 3 of its load, as 6 are 0.9 in ranked)
+      if(q.type==="rest" && r.life.eased!==state.currentDate) {
+        r.life.eased=state.currentDate;
+        ctx.career.nudge(user(state),{fatigue:-3},"a break");
+      }
       syncStackToFaTeam(state,r,buildAllMembers(state,r));
       loseCore(state,r);
       solo.sync(state,r);
@@ -4504,7 +4874,16 @@ module.exports = function activate(ctx) {
     return { ok: true };
   });
 
+  // the 6Mans series of others the user watches on Twitch (watch.js, plugin "stream-watch")
+  const watched = require("./watch")({
+    SixMans, sceneOf: (state) => (isPlayerCareer(state) ? data(state).scene : null), members: buildAllMembers,
+    creatorOf: (id) => (ctx.career.creators ? ctx.career.creators.get(id) : null),
+    ranked: (state) => { const rk = rankedSvc(); return rk && typeof rk.watch === "function" ? rk.watch(state) : null; },
+  });
+
   ctx.services.provide("road-to-pro", {
+    /** the 6Mans of others: who streams it at which rank, a lobby for them, and its result in the ladder */
+    watch: () => watched,
     /** what the people around you play for tonight (Ranked's day asks): Map of player id -> { goal, focus } */
     wants: state=>{
       const out=new Map(),r=isPlayerCareer(state)?data(state).scene:null;
@@ -4531,6 +4910,21 @@ module.exports = function activate(ctx) {
     /** a series played on a friend's road, for the career open here (coop: road:recap) */
     creditGuest: (recap, host) => safe("creditGuest", () => creditGuest(recap, host), { why: "none" }),
     onRoad: (state) => safe("onRoad", () => onRoad(state || ctx.game.state()), false),
+    /** nobody has the player under contract: no talks, no clauses, no manager (false again as soon as a club has signed him) */
+    /** how strong a start strength plays in a quickly simulated ranked match (plugin ranked); null: nothing but the career's own rating */
+    simRating: (state) => {
+      const r = safe("simRating", () => (isPlayerCareer(state) ? data(state).scene : null), null);
+      if (!r || r.scouting !== 2 || r.club || !Number(r.hype) || user(state)?.roadBadge?.unlocked) return null;
+      return Math.max(50, Number(r.hype) + (Number(r.hypeForm) || 0) * 0.6);
+    },
+    /** the region whose cups you have played since you have been without a club, or null: none played */
+    freeCups: (state) => {
+      const d = isPlayerCareer(state) ? data(state) : null, r = d?.scene;
+      if (!r) return null;
+      const from = d.history.find((x) => x.kind === "start" || x.kind === "start-new")?.date || r.since;
+      return (r.archive || []).some((a) => a.date >= from) ? r.region : null;
+    },
+    isFreeAgent: (state) => safe("isFreeAgent", () => isFreeAgent(state || ctx.game.state()), false),
     /** what happened on the road, newest first ([{ kind, date, club? }]: invite, trial-passed, trial-failed, signed …) */
     history: (state) => safe("history", () => (isPlayerCareer(state || ctx.game.state()) ? data(state || ctx.game.state()).history.map((x) => ({ ...x })) : []), []),
     isUnknown: (state) =>

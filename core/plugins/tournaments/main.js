@@ -1065,7 +1065,7 @@ module.exports = function activate(ctx) {
       calendar: cal.map((e) => ({ id: e.id, kind: e.kind, name: e.name, startDate: e.startDate, endDate: e.endDate, big: !!e.big })),
       own: data.list.filter((t) => !t.ai && (t.status === "announced" || t.status === "running")).map((t) => ({ id: t.id, name: t.name, startDate: t.startDate, endDate: t.endDate })),
       fixtures: ownTeam ? (state.fixtures || []).filter((f) => f && !f.played && (f.homeId === ownTeam.id || f.awayId === ownTeam.id) && !markOf(f)).map((f) => f.date) : [],
-      clubs: T.candidates(state, 1).map((c) => ({ id: c.id, name: c.name, abbrev: c.abbrev, region: c.region, rank: c.rank, points: c.points, level: c.level, followers: c.followers, own: c.own })),
+      clubs: T.pickClubs(state).map((c) => ({ id: c.id, name: c.name, abbrev: c.abbrev, region: c.region, rank: c.rank, points: c.points, level: c.level, followers: c.followers, players: c.players, own: c.own })),
       nations: (nations || []).map((c) => ({ id: c.id, name: c.name, abbrev: c.abbrev, region: c.region, level: c.level })),
       regions: (state.regions || []).map((r) => ({ id: r.id, name: r.name, short: r.short || r.id })),
       roster: ownTeam ? (ownTeam.playerIds || []).map((id) => playerOf(state, id)).filter((p) => p && !p.retired).map((p) => ({ id: p.id, name: p.name, rating: Math.round(Number(p.rating) || 0), user: p.id === state.userPlayerId })) : [],
@@ -1441,6 +1441,8 @@ module.exports = function activate(ctx) {
       const state = ctx.game.state();
       return state && on(state) ? T.view(state, store.get(state), env(state, store.get(state))).list : [];
     },
+    /** a cup's own page with its bracket (for the Wiki), null once only its summary is left */
+    page: (state, id) => safe("page", () => { const d = store.has(state) ? T.detail(state, store.get(state), id, env(state, store.get(state))) : null; return d && !d.archived ? d : null; }, null),
     /**
      * every finished tournament of the career (running list and archive): { id, name, season, startDate, endDate,
      * tier (circuit tier, "region" for an AI host's, "own"), short, teamSize, placings: [{ teamId, place, prize }] }

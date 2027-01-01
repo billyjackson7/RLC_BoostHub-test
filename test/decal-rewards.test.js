@@ -28,7 +28,7 @@ test("counting: a design comes at its number, once, and only for its theme", () 
   assert.deepEqual(R.add(d, "titles"), ["raijin"]);
   assert.equal(R.open(d, "oni"), false);
   assert.equal(R.open(d, "vector"), true);
-  assert.deepEqual(R.clean({ series: "7", titles: -3, have: ["raijin", "what", "raijin"] }), { series: 7, titles: 0, ranked: 0, have: ["raijin"], won: [], boxes: {} });
+  assert.deepEqual(R.clean({ series: "7", titles: -3, have: ["raijin", "what", "raijin"] }), { series: 7, titles: 0, ranked: 0, have: ["raijin"], won: [], boxes: {}, times: {} });
   assert.deepEqual(R.clean("broken"), R.empty());
 });
 
@@ -98,7 +98,7 @@ test("a drop of ours is opened once, what came out is there after a restart, and
   const dir = tempDir("rlc-decal-box-");
   const box = { id: "00000000000000aa", name: "Animated Drop", kind: "animated" };
   const p = start(dir, [box]);
-  assert.deepEqual(p.on["do:boxes"]().waiting, [box]);
+  assert.deepEqual(p.on["do:boxes"]().waiting, [{ ...box, left: 1 }]);
   const r = p.on["do:openBox"]({ id: box.id });
   assert.ok(r.ok && R.POOLS.animated.includes(r.got.key) && r.got.open && r.past.length === 44);
   assert.equal(p.locked(r.got.key), false);
@@ -110,6 +110,26 @@ test("a drop of ours is opened once, what came out is there after a restart, and
   const all = start(dir, [box]);
   assert.equal(all.on["do:openBox"]({ id: box.id }).why, "all");
   assert.equal(all.on["do:boxes"]().waiting.length, 1, "it is not lost");
+});
+
+test("every code of a drop is one drop: two codes, two times to open, also when the first was opened before the second came", () => {
+  const dir = tempDir("rlc-decal-box-");
+  const box = (n) => ({ id: "00000000000000aa", name: "Animated Drop", kind: "animated", n });
+  const open = (p) => p.on["do:openBox"]({ id: box(1).id });
+  const left = (p) => p.on["do:boxes"]().waiting.map((b) => b.left);
+  const p = start(dir, [box(1)]);
+  assert.equal(open(p).ok, true);
+  assert.deepEqual(left(p), []);
+  const two = start(dir, [box(3)]);
+  assert.deepEqual(left(two), [2]);
+  const got = [open(two).got.key, open(two).got.key];
+  assert.deepEqual(left(two), []);
+  assert.equal(open(two).why, "gone");
+  assert.equal(new Set(got).size, 2, "never the same twice");
+  assert.deepEqual(left(start(dir, [box(3)])), [], "after a restart");
+  // what an older version wrote down: opened once
+  fs.writeFileSync(path.join(dir, "rewards.json"), JSON.stringify({ boxes: { [box(1).id]: "petalfall" }, won: ["petalfall"] }));
+  assert.deepEqual(left(start(dir, [box(2)])), [1]);
 });
 
 test("a locked design is not in the list and cannot be worn, but its picture is there for a friend who has it", () => {

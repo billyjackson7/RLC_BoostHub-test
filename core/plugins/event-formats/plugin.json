@@ -2,7 +2,7 @@
   "id": "event-formats",
   "name": "Event-Formate",
   "title": { "de": "Event-Formate", "en": "Event formats" },
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": {
     "de": "Opens, Majors, Last Chance Qualifier, Weltmeisterschaft und Esports World Cup selbst einstellen: Format, Playoffs, Serienlängen, Anzahl Teams und die Startplätze jeder Region, von Hand oder nach Stärke.",
     "en": "Set up the Opens, Majors, Last Chance Qualifier, World Championship and Esports World Cup yourself: format, playoffs, series lengths, number of teams and the places of every region, by hand or by strength."
@@ -24,6 +24,13 @@
   "careers": ["player", "manager"],
   "defaultEnabled": true,
   "settings": [
+    {
+      "key": "livingPlaces",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Major-Plätze wandern mit den Resultaten", "en": "Major places move with the results" },
+      "description": { "de": "Wie im Fussball: Gewinnt eine Region bei den LANs mehr, als ihre Plätze hergeben, nimmt sie nach der Saison einer anderen einen Platz weg. Dann werden auch Spieler unruhig. Gilt für neue Karrieren von heute, in laufenden stellst du es unter Turnier-Formate ein.", "en": "As in football: a region that wins more at the LANs than its places say takes a place from another one after the season. Then players get restless too. Counts for new careers of today, in running ones you set it under Event formats." }
+    },
     {
       "key": "realMajors",
       "type": "boolean",

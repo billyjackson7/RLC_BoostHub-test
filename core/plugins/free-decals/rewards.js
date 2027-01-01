@@ -30,7 +30,7 @@ const STILL = "~still"; // (car-presets/car-paint.js)
 /** our two drops, each with only our own designs in it, every one as likely as the next: what moves, and what stands still */
 const MOVING = ["great-wave", "katana", "neon-rain", "oni", "petalfall", "red-storm"];
 const POOLS = { animated: MOVING, static: ["raijin", "sakura-racing", ...MOVING.map((k) => k + STILL)] };
-const empty = () => ({ series: 0, titles: 0, ranked: 0, have: /** @type {string[]} */ ([]), won: /** @type {string[]} */ ([]), boxes: /** @type {Record<string, string>} */ ({}) });
+const empty = () => ({ series: 0, titles: 0, ranked: 0, have: /** @type {string[]} */ ([]), won: /** @type {string[]} */ ([]), boxes: /** @type {Record<string, string>} */ ({}), times: /** @type {Record<string, number>} */ ({}) });
 /** what stands in the file, whatever happened to it @param {any} x */
 function clean(x) {
   const n = (/** @type {any} */ v) => Math.max(0, Math.floor(Number(v)) || 0);
@@ -39,7 +39,10 @@ function clean(x) {
   const won = x && Array.isArray(x.won) ? [...new Set(x.won)].filter((k) => can.has(k)) : [];
   /** @type {Record<string, string>} */ const boxes = {};
   for (const [id, key] of Object.entries((x && x.boxes) || {})) if (/^[a-f0-9]{16}$/.test(id) && can.has(String(key))) boxes[id] = String(key);
-  return { series: n(x && x.series), titles: n(x && x.titles), ranked: n(x && x.ranked), have: x && Array.isArray(x.have) ? all.filter((k) => x.have.includes(k)) : [], won, boxes };
+  // boxes: what came out of a drop last; times: how often it was opened, when that was more than once
+  /** @type {Record<string, number>} */ const times = {};
+  for (const id of Object.keys(boxes)) if (n(x.times && x.times[id]) > 1) times[id] = n(x.times[id]);
+  return { series: n(x && x.series), titles: n(x && x.titles), ranked: n(x && x.ranked), have: x && Array.isArray(x.have) ? all.filter((k) => x.have.includes(k)) : [], won, boxes, times };
 }
 /** a design nobody has to earn, or that is earned; one we do not know (a newer folder) is open */
 const open = (/** @type {any} */ d, /** @type {string} */ key) => FREE.includes(key) || d.have.includes(key) || d.won.includes(key) || (!key.endsWith(STILL) && !THEMES.some((t) => t.steps.some((s) => s.key === key)));

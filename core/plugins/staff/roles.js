@@ -63,8 +63,8 @@ const ROLES = [
     wage: 1.2,
     hq: [0, 2, 4],
     summary: L(
-      "Holt mehr aus jeder Trainingseinheit heraus, verkürzt die Pause zwischen den Einheiten und kann das Training selbst leiten. Nach jeder Serie bespricht er mit dir die letzten Matches.",
-      "Gets more out of every training session, shortens the break between sessions and can run training on his own. After every series he talks the last matches through with you."
+      "Holt mehr aus jeder Trainingseinheit heraus, verkürzt die Pause zwischen den Einheiten und kann das Training selbst leiten. Ab Stufe III lernt das Team mit ihm auch neue Kickoffs. Nach jeder Serie bespricht er mit dir die letzten Matches.",
+      "Gets more out of every training session, shortens the break between sessions and can run training on his own. From tier III the team learns new kickoffs with him as well. After every series he talks the last matches through with you."
     ),
     tiers: [
       { gain: 0.05, cut: 0, autoFill: false },
@@ -87,15 +87,16 @@ const ROLES = [
     wage: 1,
     hq: [0, 3, 5],
     summary: L(
-      "Fängt Rückschläge bei der Moral auf, verstärkt gute Stimmung im Team und sorgt dafür, dass eine verlorene Serie nicht so oft auf die Form schlägt.",
-      "Cushions morale setbacks, strengthens a good mood in the team and keeps a lost series from hurting form as often."
+      "Fängt Rückschläge bei der Moral auf, verstärkt gute Stimmung im Team und sorgt dafür, dass eine verlorene Serie nicht so oft auf die Form schlägt. Jeden Tag baut er den Kopf des ganzen Kaders ein wenig auf.",
+      "Cushions morale setbacks, strengthens a good mood in the team and keeps a lost series from hurting form as often. Every day he lifts the whole squad's heads a little."
     ),
     tiers: [
-      { cushion: 0.15, boost: 0.05, form: 0.1 },
-      { cushion: 0.25, boost: 0.1, form: 0.2 },
-      { cushion: 0.35, boost: 0.15, form: 0.3 },
+      // (mind: for everybody in the squad a day, half of what a player's own mental coach does for one)
+      { cushion: 0.15, boost: 0.05, form: 0.1, mind: 0.125 },
+      { cushion: 0.25, boost: 0.1, form: 0.2, mind: 0.225 },
+      { cushion: 0.35, boost: 0.15, form: 0.3, mind: 0.35 },
     ],
-    scaled: ["cushion", "boost", "form"],
+    scaled: ["cushion", "boost", "form", "mind"],
     limits: { cushion: 0.6, boost: 0.4, form: 0.6 },
     text: (e, t) =>
       X(
@@ -113,8 +114,8 @@ const ROLES = [
     wage: 1.1,
     hq: [0, 3, 4],
     summary: L(
-      "Arbeitet mit den Spielern, deren Spielstil zu seinem Schwerpunkt passt (Haupt- oder Nebenstil). Nach jeder Serie, in der sie gespielt haben, können sie sich verbessern, nach einem Sieg doppelt so oft wie nach einer Niederlage.",
-      "Works with the players whose playstyle matches his focus (main or extra style). After every series they played in they can improve, twice as often after a win as after a defeat."
+      "Arbeitet mit den Spielern, deren Spielstil zu seinem Schwerpunkt passt (Haupt- oder Nebenstil). Nach jeder Serie, in der sie gespielt haben, können sie sich verbessern, nach einem Sieg doppelt so oft wie nach einer Niederlage. Ist der Schwerpunkt auch sein Fachgebiet, klappt es noch öfter.",
+      "Works with the players whose playstyle matches his focus (main or extra style). After every series they played in they can improve, twice as often after a win as after a defeat. If the focus is his speciality too, it works more often still."
     ),
     tiers: [
       { chance: 0.25, gain: 0.05 },
@@ -138,9 +139,14 @@ const ROLES = [
     max: 1,
     wage: 1,
     hq: [0, 3, 5],
-    summary: L("Bringt verletzte und kranke Spieler schneller zurück.", "Brings injured and ill players back sooner."),
-    tiers: [{ shorten: 0.15 }, { shorten: 0.25 }, { shorten: 0.4 }],
-    scaled: ["shorten"],
+    summary: L("Bringt verletzte und kranke Spieler schneller zurück und nimmt dem ganzen Kader jeden Tag etwas Belastung ab.", "Brings injured and ill players back sooner and takes a little load off the whole squad every day."),
+    // (fatigue and fitness: for everybody in the squad a day, half of what a player's own physio does for one)
+    tiers: [
+      { shorten: 0.15, fatigue: 0.2, fitness: 0.1 },
+      { shorten: 0.25, fatigue: 0.4, fitness: 0.2 },
+      { shorten: 0.4, fatigue: 0.6, fitness: 0.3 },
+    ],
+    scaled: ["shorten", "fatigue", "fitness"],
     limits: { shorten: 0.6 },
     text: (e, t) => X(t, "Verletzungen und Krankheiten {pct} kürzer", "Injuries and illness {pct} shorter", { pct: pct(e.shorten) }),
   },
@@ -152,8 +158,8 @@ const ROLES = [
     wage: 1,
     hq: [0, 1, 3],
     summary: L(
-      "Macht den Club für Sponsoren attraktiver, lässt die Follower deiner Spieler schneller wachsen und bringt sie nach einem Medienjob früher wieder für den nächsten in Frage.",
-      "Makes the club more attractive to sponsors, grows your players' followers faster and gets them ready for the next media job sooner."
+      "Macht den Club für Sponsoren attraktiver, lässt die Follower deiner Spieler schneller wachsen und bringt sie nach einem Medienjob früher wieder für den nächsten in Frage. Auf Wunsch prüft er die Medienangebote gegen euren Kalender und empfiehlt das beste oder nimmt es gleich an.",
+      "Makes the club more attractive to sponsors, grows your players' followers faster and gets them ready for the next media job sooner. If you like, he checks the media offers against your calendar and recommends the best one or takes it straight away."
     ),
     tiers: [
       { sponsor: 0.08, followers: 0.1, rest: 1 },
@@ -191,8 +197,8 @@ const ROLES = [
     wage: 1.1,
     hq: [0, 0, 0],
     summary: L(
-      "Verhandelt die Löhne herunter: Spieler verlangen bei Transfers, Verlängerungen und als Free Agents weniger, Content Creator ebenso. Ab Stufe II schickt er jeden Monat einen Finanzbericht. Braucht kein HQ.",
-      "Talks wages down: players ask for less in transfers, renewals and as free agents, and so do content creators. From tier II he sends a finance report every month. Needs no HQ."
+      "Verhandelt die Löhne herunter: Spieler verlangen bei Transfers, Verlängerungen und als Free Agents weniger, Content Creator ebenso, neue Mitarbeiter auch. Auf Wunsch teilt er das Geld zwischen Transfers und Löhnen auf und bezahlt offene Rechnungen der Akademie. Ab Stufe II schickt er jeden Monat einen Finanzbericht. Braucht kein HQ.",
+      "Talks wages down: players ask for less in transfers, renewals and as free agents, and so do content creators and new staff. If you like, he splits the money between transfers and wages and pays the academy's open bills. From tier II he sends a finance report every month. Needs no HQ."
     ),
     tiers: [
       { cut: 0.05, report: false },
@@ -237,18 +243,20 @@ const ROLES = [
     wage: 1,
     hq: [0, 2, 4],
     summary: L(
-      "Fördert junge Spieler bis 21 im Kader jede Woche zusätzlich und beschleunigt das Wachstum in der Nachwuchs-Akademie.",
-      "Gives young players up to 21 in the squad extra development every week and speeds up growth in the youth academy."
+      "Fördert junge Spieler bis 21 im Kader jede Woche zusätzlich und beschleunigt das Wachstum in der Nachwuchs-Akademie. Spieler bis 22 kommen mit ihm weiter, und wer ab 24 zum Saisonstart nachlässt, verliert weniger.",
+      "Gives young players up to 21 in the squad extra development every week and speeds up growth in the youth academy. Players up to 22 can get further with him, and whoever fades from 24 on loses less at the start of a season."
     ),
     tiers: [
-      { chance: 0.2, gain: 0.15, academy: 0.1 },
-      { chance: 0.3, gain: 0.15, academy: 0.2 },
-      { chance: 0.45, gain: 0.15, academy: 0.3 },
+      { chance: 0.2, gain: 0.15, academy: 0.1, potential: 1, keep: 0.15 },
+      { chance: 0.3, gain: 0.15, academy: 0.2, potential: 2, keep: 0.3 },
+      { chance: 0.45, gain: 0.15, academy: 0.3, potential: 3, keep: 0.5 },
     ],
     scaled: ["chance", "academy"],
     limits: { chance: 0.8, academy: 0.5 },
     text: (e, t) =>
-      X(t, "Spieler bis 21: {chance} Chance pro Woche auf +{gain} · Akademie +{academy}", "Players up to 21: {chance} weekly chance of +{gain} · academy +{academy}", {
+      X(t, "Spieler bis 21: {chance} Chance pro Woche auf +{gain} · Akademie +{academy} · Potenzial bis 22 +{pot} · ab 24 bleibt {keep} des Verlusts erspart", "Players up to 21: {chance} weekly chance of +{gain} · academy +{academy} · potential up to 22 +{pot} · from 24 on {keep} of the loss is spared", {
+        pot: e.potential,
+        keep: pct(e.keep),
         chance: pct(e.chance),
         gain: e.gain.toFixed(2),
         academy: pct(e.academy),

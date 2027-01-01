@@ -100,7 +100,18 @@ function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-const SCORE_CSS = ".simrest-line{display:grid;grid-template-columns:1fr 54px 60px 54px;align-items:center;gap:10px;margin:10px 0;font-size:20px}.simrest-line b{font-size:30px;text-align:center}.simrest-line button{height:48px;border-radius:9px;border:1.5px solid rgba(190,212,250,.35);background:rgba(120,150,190,.18);color:inherit;font-size:24px;cursor:pointer}.simrest-line button:hover,.simrest-line button.rlc-gp-focus{border-color:currentColor;background:rgba(150,180,220,.35)}";
+/** the studio inside the menu's own window (style.css is the hub's) */
+const IG_CSS = `
+.simrest-ig { min-width: 0; font-size: 19px; color: #eef2f8; } .simrest-ig .simrest-title, .simrest-ig [data-focus-key="simrest.close"] { display: none; }
+.simrest-ig .simrest-now { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; margin: 4px 0 12px; font-size: 23px; } .simrest-ig .simrest-team { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .simrest-ig .simrest-now .mine { text-align: right; }
+.simrest-ig .simrest-score { display: flex; align-items: center; gap: 12px; } .simrest-ig .simrest-score b { font-size: 36px; }
+.simrest-ig .simrest-step { display: inline-flex; align-items: center; justify-content: center; gap: 6px; } .simrest-ig .simrest-step b { min-width: 28px; text-align: center; font-variant-numeric: tabular-nums; }
+.simrest-ig button { font: inherit; color: #fff; border: 1.5px solid rgba(160, 185, 215, .35); border-radius: 6px; background: rgba(255, 255, 255, .09); cursor: pointer; } .simrest-ig button:is(:focus, .gp-focus) { background: #c8463d; border-color: #ff9d92; outline: none; } .simrest-ig button:disabled { opacity: .35; }
+.simrest-ig .simrest-pm { width: 34px; height: 34px; font-size: 21px; line-height: 1; } .simrest-ig .ml-actions { display: flex; gap: 10px; margin: 10px 0; } .simrest-ig .ml-actions button { padding: 9px 18px; } .simrest-ig .ml-actions .on { background: #35608f; }
+.simrest-ig .simrest-side { margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: rgba(0, 0, 0, .22); border-left: 4px solid #e08a3c; } .simrest-ig .simrest-side.mine { border-left-color: #4d8fe0; }
+.simrest-ig .simrest-row { display: grid; grid-template-columns: minmax(140px, 1.5fr) repeat(4, minmax(0, 1fr)) 70px; align-items: center; gap: 6px; min-height: 42px; text-align: center; } .simrest-ig .simrest-row > :first-child { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .simrest-ig .simrest-row.head { min-height: 26px; font-size: 15px; opacity: .75; } .simrest-ig .simrest-row.me { font-weight: 700; }
+.simrest-ig .simrest-err { color: #ffb3aa; margin: 6px 0; } .simrest-ig .simrest-note, .simrest-ig .simrest-warn { opacity: .8; font-size: 16px; }
+.simrest-mvp { margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: #f0c25a; color: #1c1505; font-size: .72em; font-weight: 800; }`;
 
 /** the career game running in Rocket League right now (from the window's snapshot), or null */
 function liveFixture(S) {
@@ -166,10 +177,13 @@ function setHtml(t, X, v) {
   const us = d.myTeam;
   const why = X.whyNot(d);
   const open = X.openGoals(d);
+  // the best of the winners, as the scoreboard crowns them
+  const win = d.score[0] === d.score[1] ? -1 : d.score[0] > d.score[1] ? 0 : 1;
+  const mvp = d.players.reduce((/** @type {any} */ best, /** @type {any} */ p) => (p.team === win && (!best || X.pointsOf(p) > X.pointsOf(best)) ? p : best), null);
   const side = (/** @type {number} */ team, /** @type {string} */ name) => `<div class="simrest-side${team === us ? " mine" : ""}">
       <div class="simrest-row head"><span class="simrest-team">${esc(name)}</span>${NUMBERS.map((k) => `<span>${esc(t(T[k]))}</span>`).join("")}<span>${esc(t(T.points))}</span></div>
       ${d.players
-        .map((/** @type {any} */ p, /** @type {number} */ i) => (p.team !== team ? "" : `<div class="simrest-row${p.me ? " me" : ""}"><span class="simrest-name">${esc(p.name)}</span>${NUMBERS.map((k) => stepper(`simrest.${i}.${k}`, `data-i="${i}" data-key="${k}"`, p[k], { name: `${p.name}: ${t(T[k])}`, min: k === "shots" ? p.goals : 0, max: k === "assists" ? X.mostAssists(d, p) : k === "shots" ? 199 : 99, busy: v.busy })).join("")}<span class="simrest-pts">${p.score}</span></div>`))
+        .map((/** @type {any} */ p, /** @type {number} */ i) => (p.team !== team ? "" : `<div class="simrest-row${p.me ? " me" : ""}"><span class="simrest-name">${esc(p.name)}${p === mvp ? '<i class="simrest-mvp">MVP</i>' : ""}</span>${NUMBERS.map((k) => stepper(`simrest.${i}.${k}`, `data-i="${i}" data-key="${k}"`, p[k], { name: `${p.name}: ${t(T[k])}`, min: k === "shots" ? p.goals : 0, max: k === "assists" ? X.mostAssists(d, p) : k === "shots" ? 199 : 99, busy: v.busy })).join("")}<span class="simrest-pts">${p.score}</span></div>`))
         .join("")}
     </div>`;
   const off = v.busy ? " disabled" : "";
@@ -306,7 +320,7 @@ module.exports = function activate(ctx) {
     }
     ui.busy = false;
   }
-  /** "Set result" for the menu's own match screen: just the score, the goals are shared out (logic.js) */
+  /** "Set result" for the menu's own match screen: the same studio as in the window, everybody's numbers and all */
   async function askScore() {
     if (ui.busy || ui.reading || !liveFixture(S())) return;
     const f = liveFixture(S());
@@ -320,36 +334,43 @@ module.exports = function activate(ctx) {
     }
     ui.reading = false;
     if (!read) return;
-    const n = names(f);
     const h = ctx.dom.h;
-    const score = read.score.slice();
-    // nobody loses a goal that was really scored
-    const least = read.score.slice();
-    const line = (/** @type {number} */ team, /** @type {string} */ name) => {
-      const b = h("b", null, String(score[team]));
-      const by = (/** @type {number} */ d) => () => {
-        score[team] = Math.max(least[team], Math.min(20, score[team] + d));
-        b.textContent = String(score[team]);
-      };
-      return h("div", { class: "simrest-line" }, h("span", null, name), h("button", { "data-focus-key": `simrest.ask.${team}.less`, onclick: by(-1), "aria-label": name + " −" }, "−"), b, h("button", { "data-focus-key": `simrest.ask.${team}.more`, onclick: by(1), "aria-label": name + " +" }, "+"));
+    const keep = { match: read.match, game: read.game };
+    let draft = Object.assign(X.draftOf(read), keep);
+    let error = null;
+    const box = h("div", { class: "simrest-ig" });
+    let ov = null;
+    const paint = (/** @type {string} */ key) => {
+      box.innerHTML = setHtml(t, X, { draft, busy: ui.busy, error, names: names(f) });
+      const el = key ? /** @type {any} */ (box.querySelector(`[data-focus-key="${key}"]`)) : null;
+      if (el && !el.disabled) el.focus({ preventScroll: true });
     };
-    ctx.ui.overlay({
-      title: T.set,
-      text: t(T.setAsk),
-      render: (el) => el.append(h("style", null, SCORE_CSS), line(read.myTeam, n.mine), line(1 - read.myTeam, n.opp)),
-      buttons: [
-        {
-          label: T.apply,
-          kind: "primary",
-          onClick: () => {
-            if (score[0] === score[1]) return ctx.ui.toast(t(T.draw), "error"), false;
-            ui.busy = true;
-            ctx.invoke("set", { ...read, score }).then(taken, (e) => ctx.ui.toast(errorText(t, e), "error")).then(() => (ui.busy = false));
-          },
-        },
-        { label: T.back },
-      ],
+    box.addEventListener("click", async (/** @type {any} */ ev) => {
+      const el = ev.target && ev.target.closest ? ev.target.closest("[data-action^='simrest-']") : null;
+      if (!el || el.disabled || ui.busy) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const a = el.dataset.action;
+      if (a === "simrest-close") return void (ov && ov.close());
+      if (a !== "simrest-apply") {
+        draft = Object.assign(changed(draft, a, el.dataset), keep);
+        error = null;
+        return paint(el.dataset.focusKey);
+      }
+      ui.busy = true;
+      paint("");
+      try {
+        const r = await ctx.invoke("set", draft);
+        ui.busy = false;
+        if (ov) ov.close();
+        taken(r);
+      } catch (e) {
+        ui.busy = false;
+        error = errorText(t, e);
+        paint("simrest.apply");
+      }
     });
+    ov = ctx.ui.overlay({ kind: "wide", title: T.set, render: (/** @type {any} */ el) => (el.append(h("style", null, IG_CSS), box), paint("simrest.us.more")) });
   }
   if (typeof RLC !== "undefined")
     /** @type {any} */ (RLC).simRest = {
@@ -418,14 +439,14 @@ module.exports = function activate(ctx) {
     focusSoon(ui.draft ? "simrest.us.more" : ui.live ? "simrest.go" : "simrest.retry");
   }
 
+  /** the numbers after a press @param {any} d @param {string} a @param {DOMStringMap} data */
+  function changed(d, a, data) {
+    const by = Number(data.by) < 0 ? -1 : 1;
+    return a === "simrest-realistic" ? X.realistic(d) : a === "simrest-random" ? X.random(d) : a === "simrest-ot" ? X.turnOvertime(d) : data.team != null ? X.stepScore(d, Number(data.team), by) : X.step(d, Number(data.i), data.key, by);
+  }
   /** a press on one of the panel's own buttons: the draft changes, nothing else @param {string} a @param {DOMStringMap} data */
   function change(a, data) {
-    const by = Number(data.by) < 0 ? -1 : 1;
-    if (a === "simrest-realistic") ui.draft = X.realistic(ui.draft);
-    else if (a === "simrest-random") ui.draft = X.random(ui.draft);
-    else if (a === "simrest-ot") ui.draft = X.turnOvertime(ui.draft);
-    else if (data.team != null) ui.draft = X.stepScore(ui.draft, Number(data.team), by);
-    else ui.draft = X.step(ui.draft, Number(data.i), data.key, by);
+    ui.draft = changed(ui.draft, a, data);
     ui.error = null;
     draw();
     if (data.focusKey) focusSoon(data.focusKey);

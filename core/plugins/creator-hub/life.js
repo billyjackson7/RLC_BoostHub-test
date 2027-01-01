@@ -30,7 +30,7 @@ const PACE = {
   aerial: { gap: 25000, k: 0.6 }, bigShot: { gap: 20000, k: 0.7 }, post: { gap: 6000, k: 1 }, airDribble: { gap: 12000, k: 1.1 }, flipReset: { gap: 4000, k: 2 },
   yourSave: { gap: 5000, k: 0.9 }, mateSave: { gap: 12000, k: 0.6 }, foeSave: { gap: 12000, k: 0.6 }, yourDemo: { gap: 6000, k: 0.9 }, youDemoed: { gap: 9000, k: 1 },
   warmup: { gap: 70000, k: 0.5 }, practiceGood: { gap: 25000, k: 0.8 }, menuIdle: { gap: 150000, k: 0.6 }, newCar: { gap: 20000, k: 0.8 }, goalMusic: { gap: 60000, k: 0.7 },
-  yourEpicSave: { gap: 3000, k: 1.8 }, ownGoal: { gap: 1000, k: 1.7 }, fastGoal: { gap: 1000, k: 1.4 }, dropBig: { gap: 1000, k: 1.8 }, cupWon: { gap: 1000, k: 2 },
+  yourEpicSave: { gap: 3000, k: 1.8 }, ownGoal: { gap: 1000, k: 1.7 }, fastGoal: { gap: 1000, k: 1.4 }, dropBig: { gap: 1000, k: 1.8 }, cupWon: { gap: 1000, k: 2 }, trainGoal: { gap: 120000, k: 0.7 }, lessonLearned: { gap: 20000, k: 1.5 },
 };
 const REMEMBER = 14;
 /** a prediction closes this long after the kickoff (or with the first goal) */
@@ -69,6 +69,19 @@ function createLife(o) {
   let pointsAt = 0;
   /** which talks, polls and pasta were had already on this stream */
   const had = new Set();
+
+  /** the lines made now answer the streamer: whatever the chat's speed is, they stay to be read (speed.js) */
+  let toYou = false;
+  /** @template R @param {() => R} make @returns {R} */
+  const answering = (make) => {
+    toYou = true;
+    try {
+      return make();
+    } finally {
+      toYou = false;
+    }
+  };
+  const mark = () => (toYou ? { to: "you" } : null);
 
   const L = () => T.langOf(o.lang());
   const pickOf = (/** @type {any[]} */ list) => list[Math.floor(o.rand() * list.length) % list.length];
@@ -128,8 +141,10 @@ function createLife(o) {
   }
 
   /** a line of somebody, `wait` ms from now */
-  function put(/** @type {Who} */ who, /** @type {string} */ line, /** @type {string} */ kind, wait = 0, mood = "good") {
+  function put(/** @type {Who} */ who, /** @type {string} */ line, /** @type {string} */ kind, wait = 0, mood = "good", raw = false) {
     if (closed || !line) return;
+    // (a question to the streamer stays readable, whoever writes it)
+    if (raw) return void outbox.push({ at: o.now() + wait, line: { name: who.name, text: line.slice(0, 200), kind, badges: (who.badges || []).slice(), ...mark() } });
     const style = known(who.name) ? person(who.name).y : pickOf(STYLES);
     let s = typed(line, style, mood);
     let fix = "";
@@ -137,8 +152,8 @@ function createLife(o) {
       const x = slip(s);
       if (x) ((s = x.line), (fix = x.fix));
     }
-    outbox.push({ at: o.now() + wait, line: { name: who.name, text: s.slice(0, 200), kind, badges: (who.badges || []).slice() } });
-    if (fix) outbox.push({ at: o.now() + wait + 1600, line: { name: who.name, text: fix, kind, badges: (who.badges || []).slice() } });
+    outbox.push({ at: o.now() + wait, line: { name: who.name, text: s.slice(0, 200), kind, badges: (who.badges || []).slice(), ...mark() } });
+    if (fix) outbox.push({ at: o.now() + wait + 1600, line: { name: who.name, text: fix, kind, badges: (who.badges || []).slice(), fix: true } });
     if (outbox.length > 80) outbox = outbox.slice(-80);
   }
   const tell = (/** @type {string} */ id, /** @type {any} */ vars, wait = 0, kind = "event") => {
@@ -457,7 +472,7 @@ function createLife(o) {
       const line = T.fill(raw.slice(2), { name: o.name(), 0: who[0].name, 1: who[1].name, 2: who[2].name, ...vars });
       // (somebody reads it first, then types: the longer the line, the longer it takes)
       wait += 900 + line.length * 38 + o.rand() * 900;
-      outbox.push({ at: o.now() + wait, line: { name: who[at].name, text: line, kind: "chat", badges: who[at].badges.slice() } });
+      outbox.push({ at: o.now() + wait, line: { name: who[at].name, text: line, kind: "chat", badges: who[at].badges.slice(), talk: true } });
     }
     return true;
   }
@@ -740,7 +755,7 @@ function createLife(o) {
     const kind = X.SAID.find((s) => s.re.test(said)) || X.SAID[X.SAID.length - 1];
     const mood = { thanks: "good", hello: "good", sorry: "good", rage: "funny", hype: "hype", bye: "sad", joke: "funny" }[kind.id] || "good";
     const n = Math.max(1, crowd(kind.id === "hype" || kind.id === "hello" ? 1.4 : 1.1));
-    const got = chorus({ [kind.id]: { de: kind.de, en: kind.en } }, kind.id, n, {}, mood, 900);
+    const got = answering(() => chorus({ [kind.id]: { de: kind.de, en: kind.en } }, kind.id, n, {}, mood, 900));
     if (kind.id === "thanks" || kind.id === "hello") for (const c of regulars().slice(0, 3)) feel(c.name, 1);
     return got;
   }
@@ -757,6 +772,12 @@ function createLife(o) {
   }
 
   return {
+    // for the answers to what is said out loud (voice/talk.js)
+    put: (/** @type {Parameters<typeof put>} */ ...a) => answering(() => put(...a)),
+    anyone,
+    regulars,
+    crowd,
+    feel,
     react,
     chatter,
     event,

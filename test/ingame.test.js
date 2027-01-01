@@ -472,7 +472,7 @@ test("ingame: Rocket League is open with an older plugin or without BakkesMod: i
     const pushed = [];
     const services = {
       "bm-plugin": { state: () => ({ dir: "x", enabled: true, ...state }), status: () => status, send: () => true },
-      "rl-window": { running: async () => !rl.gone, closed: () => rl.gone, forUs: async () => forUs, restart: async () => did.push("restart"), open: () => did.push("open"), toGame() {} },
+      "rl-window": { running: async () => !rl.gone, closed: () => rl.gone, forUs: async () => forUs, restart: async (o) => did.push(o && o.bakkes ? "restart+bakkes" : "restart"), open: () => did.push("open"), toGame() {} },
     };
     const ctx = {
       actions: { register() {} }, log: { info() {}, warn: (m, e) => assert.fail(m + e) }, ui: { push: (n, x) => pushed.push([n, x.on]) },
@@ -506,6 +506,10 @@ test("ingame: Rocket League is open with an older plugin or without BakkesMod: i
   } });
   await run({ state: { same: true }, status: { alive: false }, forUs: false, after: async ({ did }) => assert.deepEqual(did, ["ask"], "started without the hub: BakkesMod is not in it") });
   await run({ state: { same: true }, status: { alive: false }, after: async ({ did, pass }) => { await pass(1); assert.deepEqual(did, [], "it is still loading"); } });
+  // the small window's button with a BakkesMod that hangs: the game is open, nothing answers (issue 220)
+  await run({ state: { same: true }, status: { alive: false }, after: async ({ did, on }) => (await on.retry(), assert.deepEqual(did, ["restart+bakkes"])) });
+  await run({ state: { same: true }, status: { alive: false }, after: async ({ did, on, rl }) => ((rl.gone = true), await on.retry(), assert.deepEqual(did, ["open"], "closed: it is only opened")) });
+  await run({ state: { same: true }, status: { alive: true, where: "freeplay" }, after: async ({ did, on }) => (await on.retry(), assert.ok(!did.includes("restart+bakkes"), "it answers: nothing is closed")) });
   // the music waits until the menu can be seen, and stays over a short gap (another arena)
   await run({ state: { same: true }, status: { alive: true, where: "freeplay" }, after: async ({ pass, seen, pushed, did }) => {
     assert.deepEqual([did, pushed], [[], []]);

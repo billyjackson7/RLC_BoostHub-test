@@ -204,6 +204,8 @@ module.exports = function activate(ctx) {
   function worldOf(state) {
     if (!world || world.state !== state || world.date !== state.currentDate) {
       world = new M.World(state);
+      // (a region that won or lost a Major place this season)
+      world.pull = ctx.services.has("event-formats") && typeof ctx.services.get("event-formats").pull === "function" ? ctx.services.get("event-formats").pull(state) : null;
       kit = null;
     }
     return world;

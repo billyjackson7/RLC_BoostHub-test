@@ -209,12 +209,14 @@ const FESTIVALS = [
     prize: 25000,
     followers: 9500,
     charityGrantPoints: 2,
+    creator: true, // played with a creator, against two who never play together (festival.js)
     label: { en: "Charity 2v2 Creator Mix", ru: "Благотворительный 2v2 микс с креаторами", de: "Charity-2v2 Creator-Mix" },
     desc: { en: "Playable 2v2 exhibition with a creator partner — huge follower surge + Regional Youth Grant points.", ru: "Живой 2v2 матч в паре с топ-креатором — взрыв подписчиков и очки в молодёжные гранты.", de: "Spielbares 2v2-Charity-Match mit Creator-Partner." },
   },
   {
     id: "handicap_1v2",
     mode: "showmatch",
+    stars: true, // against the best
     teamSize: 2,
     heatseeker: false,
     minOvr: 78,

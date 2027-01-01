@@ -1,0 +1,45 @@
+{
+  "id": "goal-explosions",
+  "name": "BoostHub-Torexplosion",
+  "title": { "de": "BoostHub-Torexplosion", "en": "BoostHub goal explosion" },
+  "version": "0.2.0",
+  "description": {
+    "de": "Eine Torexplosion, die es nur mit BoostHub gibt: Der Ball fällt in ein schwarzes Loch und die Arena wird zum Weltall. Ein Geschenk für alle, die vom 1. bis 3. Januar 2027 dabei sind.",
+    "en": "A goal explosion that only exists with BoostHub: the ball falls into a black hole and the arena becomes space. A gift for everybody who is there from January 1 to 3, 2027."
+  },
+  "features": [
+    { "de": "Nach deinen Toren im freien Spiel, in Karriere-Matches, in Ranked und mit Freunden, nie auf den Servern von Rocket League", "en": "After your goals in free play, career matches, ranked and with friends, never on Rocket League's servers" },
+    { "de": "Gehört dir für immer, in jeder Karriere", "en": "Yours for good, in every career" },
+    { "de": "Anlegen in der Garage unter Torexplosion", "en": "Put it on in the garage under Goal explosion" },
+    { "de": "Eine leichtere Fassung für langsame PCs", "en": "A lighter version for slow PCs" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["goal-explosions"],
+  "dependsOn": { "car-presets": ">=0.5.16" },
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "on",
+      "type": "boolean",
+      "default": false,
+      "label": { "de": "BoostHub-Torexplosion nach meinen Toren", "en": "BoostHub goal explosion after my goals" },
+      "description": { "de": "Nur, wenn sie dir gehört. Aus: es kommt die Torexplosion von deinem Auto.", "en": "Only when it is yours. Off: your car's own goal explosion plays." }
+    },
+    {
+      "key": "detail",
+      "type": "select",
+      "default": "full",
+      "options": [
+        { "value": "full", "label": { "de": "Schön", "en": "Full" } },
+        { "value": "light", "label": { "de": "Leicht (mehr FPS)", "en": "Light (more FPS)" } }
+      ],
+      "label": { "de": "Bildqualität der BoostHub-Torexplosion", "en": "Picture quality of the BoostHub goal explosion" },
+      "description": { "de": "Leicht rechnet weniger, für langsame Grafikkarten.", "en": "Light asks less of the graphics card, for slow PCs." }
+    }
+  ]
+}

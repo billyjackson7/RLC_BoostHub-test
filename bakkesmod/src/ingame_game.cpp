@@ -36,7 +36,7 @@ scene::Pose readPose(const Json& c, scene::Pose p) {
 	num("x", p.x), num("y", p.y), num("yaw", p.yaw), num("elevation", p.elevation), num("fov", p.fov), num("zoom", p.zoom), num("far", p.away);
 	num("carX", p.carX), num("carY", p.carY), num("front", p.front), num("tint", p.tint), num("orbit", p.orbit), num("sway", p.sway);
 	num("ball", p.ball), num("ballX", p.ballX), num("ballB", p.ballB);
-	rgb("glow", p.glow), rgb("ink", p.ink);
+	rgb("ink", p.ink);
 	return p;
 }
 constexpr const char* kMatchCard = "rlcareer_match_card";  // the hub's plugin's card over a loading match (on/off)
@@ -255,7 +255,10 @@ void RLCareerCore::ingameTick(int64_t now, bool ready) {
 		if (igLoadAt_ && now - igLoadAt_ > 60000) igLoadAt_ = 0;
 	}
 	// a match, a replay, the player's own training: the game is theirs, without anything of the hub
-	const bool ours = where_ == Where::Menu || (where_ == Where::Freeplay && (igMine_ || igLoadAt_)) || curtain;
+	// the montage editor (a plugin of its own) is open: mouse and keys are its own
+	CVarWrapper montage = cvarManager->getCvar("boosthub_montage_open");
+	const bool aside = !montage.IsNull() && montage.getBoolValue();
+	const bool ours = !aside && (where_ == Where::Menu || (where_ == Where::Freeplay && (igMine_ || igLoadAt_)) || curtain);
 	if (!igFree_ && igFreeAsk_ >= 0) {
 		const bool on = igFreeAsk_ == 1;
 		igFreeAsk_ = -1;
@@ -292,7 +295,7 @@ void RLCareerCore::ingameTick(int64_t now, bool ready) {
 	showIngame(ours);
 	if (!ours) return;
 	if (ready && igMine_ && !showroom_) {
-		igSceneAt_ = now;
+		igSceneAt_ = now, igCover_ = 3;
 		igSlow_.restart(now);
 		igMoves(3500);  // the car settles, the arena's last pictures come
 		setShowroom(true);
@@ -379,7 +382,8 @@ void RLCareerCore::sceneTick(int64_t now, float dt) {
 	// the game's rule for the screen's width is measured where the car is off the middle and the camera rests; it is
 	// the same share for every angle
 	const float plain = std::tan(igPose_.fov * .5f * stage::kPi / 180.f);
-	if (tanHalf_ > 0.f && igDirector_.still(now, 400) && std::fabs(igPose_.carX) > .1f) igWide_ = std::max(.4f, std::min(2.5f, tanHalf_ / plain));
+	igMeasure_ = igDirector_.still(now, 400) && std::fabs(igPose_.carX) > .1f;
+	if (tanHalf_ > 0.f && igMeasure_) igWide_ = std::max(.4f, std::min(2.5f, tanHalf_ / plain));
 	tanHalf_ = plain * igWide_;
 	spin_ = stage::kFrontAngle + igPose_.front;
 	const float s = static_cast<float>(now % 1000000) / 1000.f;
@@ -390,7 +394,7 @@ void RLCareerCore::sceneTick(int64_t now, float dt) {
 	zoom_ = igPose_.zoom;
 	igTint_ = igPose_.tint;
 	const auto pack = [](const float (&c)[3]) { return static_cast<uint32_t>(c[0]) << 16 | static_cast<uint32_t>(c[1]) << 8 | static_cast<uint32_t>(c[2]); };
-	igGlow_ = pack(igPose_.glow), igInk_ = pack(igPose_.ink);
+	igInk_ = pack(igPose_.ink);
 	const bool boost = now < igBoostTill_ || igMove_.boost || showNow_.boost;
 	if (boost != showroomBoost_) {
 		showroomBoost_ = boost;
@@ -434,19 +438,34 @@ void RLCareerCore::ingameUnload() {
 	igView_.stop();
 }
 
-/** the menu is in front: the controller's buttons are its own, else Options opens the game's pause menu behind it */
+/** the menu is in front: keys and buttons are its own, else Escape or Options opens the game's pause menu behind it
+ *  (menukeys.h). Our window keeps the keyboard from the game already, but not while an arena loads and closes it */
 void RLCareerCore::ingameTakeKey(void* params) {
 	if (!igOn_ || !params) return;
 	// HandleKeyPress(int ControllerId, name Key, byte EventType, float AmountDepressed, bool bGamepad)
 	unsigned char* p = static_cast<unsigned char*>(params);
-	if (!(*reinterpret_cast<const uint32_t*>(p + 20) & 1)) {
-		// the keyboard's Escape goes back in our menu. The game got it as well, opened its pause in the free play behind the
-		// menu, and the picture jumped there for a moment (every other key is kept from it by the window already)
-		if (igEscape_ < 0) igEscape_ = gameWrapper->GetFNameIndexByString("Escape");
-		if (*reinterpret_cast<const int32_t*>(p + 4) != igEscape_) return;
+	const int32_t id = *reinterpret_cast<const int32_t*>(p + 4);
+	if (id <= 0) return;
+	const bool pad = *reinterpret_cast<const uint32_t*>(p + 20) & 1;
+	const std::string name = gameWrapper->GetFNameByIndex(id);
+	if (pad) {
+		// a controller that works in the game has to work in the menu: the hub hears what the game hears (Source)
+		const uint32_t bit = menukeys::button(name.c_str());
+		if (p[12] == 1) igGame_ &= ~bit;
+		else if (p[12] == 0) igGame_ |= bit, igGameNew_ |= bit;
 	}
-	if (p[12] == 1) return;  // let go: the game must hear it when it was pressed before the menu came
-	std::memset(p + 4, 0, 8);  // the name "None": no key
+	if (menukeys::take(true, menukeys::kind(name.c_str(), pad), p[12])) std::memset(p + 4, 0, 8);  // the name "None": no key
+}
+
+/** BakkesMod looks right after our drawing whether Escape is down, and would close our window with it (menukeys.h) */
+bool RLCareerCore::ingameKeepsEscape() {
+	if (!ImGui::GetCurrentContext()) return false;
+	const int k = ImGui::GetKeyIndex(ImGuiKey_Escape);
+	ImGuiIO& io = ImGui::GetIO();
+	if (k < 0 || !io.KeysDown[k]) return false;
+	io.KeysDown[k] = false;
+	igEscLate_ = true;
+	return true;
 }
 
 /** a knock in the hands (an Xbox controller; the hub shakes the others itself); never longer than a second */
@@ -465,6 +484,10 @@ void RLCareerCore::ingameInput() {
 		for (int i = 0; i < 3; i++) igMouse_[i] = io.MouseDown[i];
 		igPadHeld_ = true;
 		igPadMode_ = -1;
+		igEsc_.settle((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0, nowMs());
+		igEscLate_ = false;
+		io.KeysDown[VK_ESCAPE] = false;
+		igGame_ = 0, igGameNew_ = 0, igGameLost_ = 0, igGameSaid_ = 0;
 	}
 	const int size = static_cast<int>(W) * 10000 + static_cast<int>(H);
 	const int64_t now = nowMs();
@@ -474,6 +497,7 @@ void RLCareerCore::ingameInput() {
 		if (igPadMode_ == 2) igPadMode_ = -1;
 		std::snprintf(b, sizeof b, "{\"t\":\"size\",\"w\":%d,\"h\":%d}", static_cast<int>(W), static_cast<int>(H));
 		igView_.send(b);
+		igTold_ = true;
 	}
 	// places as a share of the screen: the page may be drawn smaller
 	const float mx = io.MousePos.x / W, my = io.MousePos.y / H;
@@ -494,39 +518,84 @@ void RLCareerCore::ingameInput() {
 		std::snprintf(b, sizeof b, "{\"t\":\"wheel\",\"d\":%.2f,\"x\":%.5f,\"y\":%.5f}", io.MouseWheel, mx, my);
 		igView_.send(b);
 	}
-	for (int k = 8; k < 256; k++) {
-		const bool down = io.KeysDown[k];
-		if (down == igKeys_[k]) continue;
-		igKeys_[k] = down;
-		// Alt as the keyboard has it now: after Alt+Tab the window never hears that it came up
-		std::snprintf(b, sizeof b, "{\"t\":\"key\",\"k\":%d,\"down\":%s,\"shift\":%s,\"ctrl\":%s,\"alt\":%s}", k, down ? "true" : "false", io.KeyShift ? "true" : "false",
-		              io.KeyCtrl ? "true" : "false", (GetAsyncKeyState(VK_MENU) & 0x8000) ? "true" : "false");
-		igView_.send(b);
-	}
-	for (ImWchar ch : io.InputQueueCharacters) {
-		if (ch < 32 || ch == 127) continue;
-		std::snprintf(b, sizeof b, "{\"t\":\"char\",\"c\":%d}", static_cast<int>(ch));
-		igView_.send(b);
-	}
-	// the controller as it is; the hub's own controller code does the rest
 	DWORD pid = 0;
 	if (HWND fg = GetForegroundWindow()) GetWindowThreadProcessId(fg, &pid);
 	const bool front = pid == GetCurrentProcessId();
 	igFront_ = front;
+	const auto key = [&](int k, bool down) {
+		if (down) igKeysGot_++;
+		// Alt as the keyboard has it now: after Alt+Tab the window never hears that it came up
+		std::snprintf(b, sizeof b, "{\"t\":\"key\",\"k\":%d,\"down\":%s,\"shift\":%s,\"ctrl\":%s,\"alt\":%s}", k, down ? "true" : "false", io.KeyShift ? "true" : "false",
+		              io.KeyCtrl ? "true" : "false", (GetAsyncKeyState(VK_MENU) & 0x8000) ? "true" : "false");
+		igView_.send(b);
+	};
+	for (int k = 8; k < 256; k++) {
+		const bool down = io.KeysDown[k];
+		if (k == VK_ESCAPE || down == igKeys_[k]) continue;
+		igKeys_[k] = down;
+		key(k, down);
+		if (down && menukeys::Typing::writes(k, io.KeyCtrl, (GetAsyncKeyState(VK_MENU) & 0x8000) != 0)) igTyping_.down(k, now);
+	}
+	// Escape by a way of its own: taken out of ImGui here, before BakkesMod looks at it (menukeys.h)
+	const SHORT esc = GetAsyncKeyState(VK_ESCAPE);
+	const bool late = igEscLate_.exchange(false);
+	const auto said = igEsc_.frame(late || io.KeysDown[VK_ESCAPE], (esc & 0x8000) != 0, (esc & 1) != 0, front, now);
+	io.KeysDown[VK_ESCAPE] = false;
+	if (said == menukeys::Esc::Down || said == menukeys::Esc::Tap) key(VK_ESCAPE, true);
+	if (said == menukeys::Esc::Up || said == menukeys::Esc::Tap) key(VK_ESCAPE, false);
+	for (ImWchar ch : io.InputQueueCharacters) {
+		if (ch < 32 || ch == 127) continue;
+		igCharsGot_++;
+		igTyping_.came();
+		std::snprintf(b, sizeof b, "{\"t\":\"char\",\"c\":%d}", static_cast<int>(ch));
+		igView_.send(b);
+	}
+	// keys, but never a character: made from the key as the keyboard's language has it (menukeys.h, Typing)
+	while (const int vk = igTyping_.due(now)) {
+		BYTE state[256] = {};
+		for (const int m : {VK_SHIFT, VK_CONTROL, VK_MENU})
+			if (GetAsyncKeyState(m) & 0x8000) state[m] = 0x80;
+		if (GetKeyState(VK_CAPITAL) & 1) state[VK_CAPITAL] = 1;
+		const HKL lang = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), nullptr));
+		wchar_t text[8] = {};
+		const int n = ToUnicodeEx(static_cast<UINT>(vk), MapVirtualKeyExW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC, lang), state, text, 8, 4, lang);  // 4: the keyboard's own state stays as it is
+		for (int i = 0; i < n && i < 8; i++) {
+			if (text[i] < 32 || text[i] == 127) continue;
+			igCharsMade_++;
+			std::snprintf(b, sizeof b, "{\"t\":\"char\",\"c\":%d}", static_cast<int>(text[i]));
+			igView_.send(b);
+		}
+	}
+	// the controller as it is; the hub's own controller code does the rest
 	perf::Scope padTime(perf::Pad);
 	XINPUT_STATE xs{};
-	bool found = false;
+	bool there = false;
+	int places = 0, place = -1;
 	if (front) {
 		const pads::Now all = pads::read();
 		if (!all.known) return;  // a moment after the start: not looked at yet
-		const int at = all.first();
-		found = at >= 0;
-		if (found) xs = all.pad[at].state, igRumblePad_ = at;
+		const int at = place = all.first();
+		there = at >= 0;
+		for (int i = 0; i < pads::kPlaces; i++) places |= all.pad[i].here ? 1 << i : 0;
+		if (there) xs = all.pad[at].state, igRumblePad_ = at;
+	}
+	if (!front) igGame_ = 0;
+	const uint32_t game = igGame_, fresh = igGameNew_.exchange(0);
+	if (fresh & 0xFFFF) igSource_.heard(now);  // (a trigger or a stick is no button of XInput either)
+	// 1: an Xbox controller, read here; 2: the hub reads the others (PlayStation, Switch) itself; 0: not in front
+	const int mode = igSource_.mode(front, there, xs.Gamepad.wButtons != 0, now);
+	const bool found = mode == menukeys::Source::Xbox;
+	// what stands in the hub's log (core.log): which controllers there are, who reads them, what arrived of the keyboard
+	if (igTold_ || mode != igPadMode_) {
+		igTold_ = false;
+		std::snprintf(b, sizeof b, "{\"t\":\"devices\",\"xinput\":%d,\"place\":%d,\"mode\":%d,\"other\":%s,\"keys\":%d,\"chars\":%d,\"made\":%d}", places, place, mode, igSource_.other ? "true" : "false", igKeysGot_, igCharsGot_, igCharsMade_);
+		igView_.send(b);
 	}
 	if (igPadHeld_ && (!found || !xs.Gamepad.wButtons)) igPadHeld_ = false;
 	if (igPadHeld_) return;
-	// 1: an Xbox controller, read here; 2: none, the hub reads the others (PlayStation, Switch) itself; 0: not in front
-	const int mode = found ? 1 : front ? 2 : 0;
+	// the press that showed that it is another controller was heard before the page was asked to read it
+	if (found) igGameLost_ |= fresh;
+	if (!fresh && !igSource_.asked && found) igGameLost_ = 0;
 	if (found && (igPadMode_ != 1 || xs.dwPacketNumber != igPadPacket_)) {
 		const XINPUT_GAMEPAD& g = xs.Gamepad;
 		std::snprintf(b, sizeof b, "{\"t\":\"pad\",\"b\":%u,\"lt\":%.2f,\"rt\":%.2f,\"a\":[%.3f,%.3f,%.3f,%.3f]}", g.wButtons, g.bLeftTrigger / 255.f, g.bRightTrigger / 255.f,
@@ -534,6 +603,17 @@ void RLCareerCore::ingameInput() {
 		igView_.send(b);
 	} else if (!found && mode != igPadMode_) {
 		igView_.send(mode == 2 ? "{\"t\":\"pad\",\"own\":true}" : "{\"t\":\"pad\"}");
+	}
+	if (mode == menukeys::Source::Page) {
+		const auto tell = [&](uint32_t g) {
+			std::snprintf(b, sizeof b, "{\"t\":\"pad\",\"game\":true,\"b\":%u,\"lt\":%d,\"rt\":%d,\"a\":[%d,%d,0,0]}", g & 0xFFFF, g & menukeys::kLT ? 1 : 0, g & menukeys::kRT ? 1 : 0,
+			              (g & menukeys::kRight ? 1 : 0) - (g & menukeys::kLeft ? 1 : 0), (g & menukeys::kDown ? 1 : 0) - (g & menukeys::kUp ? 1 : 0));
+			igView_.send(b);
+		};
+		const uint32_t tapped = (fresh | igGameLost_) & ~game;  // pressed and let go since the last picture
+		if (tapped) tell(game | tapped), igGameSaid_ = game | tapped;
+		if (game != igGameSaid_ || igPadMode_ != mode) tell(game), igGameSaid_ = game;
+		igGameLost_ = 0;
 	}
 	igPadMode_ = mode;
 	igPadPacket_ = xs.dwPacketNumber;
@@ -546,15 +626,18 @@ void RLCareerCore::renderIngame() {
 	ImDrawList* dl = ImGui::GetBackgroundDrawList();
 	const still::Stage::State how = showroom_ ? igStill_.draw(igStillWant_, igPicture_.have(io.DisplaySize)) : (igStill_.reset(), still::Stage::Live);
 	igAway_ = showroom_ && igStill_.away();
+	// the picture that is drawn is a little older than what the game does now: our ground stays until the view is ours in it,
+	// or the driver's camera flashes up for one picture (a camera that is never ours holds nothing up)
+	if (!showroom_) igCover_ = 3;
+	else if (igCover_ > 0 && (camWrittenAt_ >= igSceneAt_ || nowMs() - igSceneAt_ > 600)) igCover_--;
 	if (showroom_ && how == still::Stage::Held) {
 		igPicture_.draw(dl, io.DisplaySize);
 	} else if (showroom_) {
 		renderStage();
 		if (how == still::Stage::Take) igPicture_.take(dl, io.Fonts->TexID);
-	} else {
-		// an arena is loading (or the main menu is behind us): our own ground instead
-		dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(8, 11, 18, 255));
 	}
+	// an arena is loading (or the main menu is behind us): our own ground instead
+	if (igCover_ > 0) dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(8, 11, 18, 255));
 	if (showroom_ && how == still::Stage::Live && igDip_ > .004f) dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(8, 11, 18, static_cast<int>(igDip_ * 255.f)));
 	{
 		perf::Scope p(perf::Page);

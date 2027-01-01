@@ -108,8 +108,8 @@ function organic(ch, yNow, boost) {
  * "All channels": the most followed players, clubs or creators, by their reach on all three platforms together.
  * @param {any} state the career
  * @param {"players"|"clubs"|"creators"} kind
- * @param {{ limit?: number, creators?: any[], mine?: any, by?: "total"|"y"|"youtube"|"twitch" }} o mine: the user's own
- *   reach, for the user's row; by: what counts (all three together, or one platform)
+ * @param {{ limit?: number, creators?: any[], mine?: any, real?: (id: any) => any, by?: "total"|"y"|"youtube"|"twitch" }} o mine: the
+ *   user's own reach, for the user's row; real: a friend's { youtube, twitch } as their own hub counts them, or null; by: what counts (all three together, or one platform)
  */
 function rankings(state, kind, o = {}) {
   const limit = Math.max(1, Math.min(200, num(o.limit) || 10));
@@ -117,7 +117,7 @@ function rankings(state, kind, o = {}) {
   let rows = [];
   if (kind === "clubs") {
     rows = (state.teams || [])
-      .filter((t) => t && !t.national && t.name)
+      .filter((t) => t && !t.national && !t.rlcFreeAgent && t.name)
       .map((t) => ({ kind: "club", id: t.id, name: t.name, logo: t.logo || null, me: t.id === state.userTeamId, reach: clubReach(t) }));
   } else if (kind === "creators") {
     rows = (o.creators || []).map((c) => ({ kind: "creator", id: c.id, name: c.name, handle: c.handle, platform: c.platform, gameId: c.gameId == null ? null : c.gameId, me: false, reach: creatorReach(c) }));
@@ -128,7 +128,8 @@ function rankings(state, kind, o = {}) {
       .map((p) => {
         const me = p.id === state.userPlayerId;
         const t = teams.get(p.teamId);
-        return { kind: "player", id: p.id, name: p.name, team: t ? t.name : null, me, reach: me && o.mine ? o.mine : playerReach(p) };
+        const real = !me && o.real ? o.real(p.id) : null;
+        return { kind: "player", id: p.id, name: p.name, team: t ? t.name : null, me, reach: me && o.mine ? o.mine : { ...playerReach(p), ...(real || {}) } };
       });
   }
   const by = PLATFORMS.includes(o.by) ? o.by : "total";

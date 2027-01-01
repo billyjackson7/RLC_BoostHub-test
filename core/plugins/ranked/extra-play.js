@@ -155,6 +155,7 @@ module.exports = function makeExtra(o) {
     x.log.unshift(entry);
     W.pruneUser(x);
     d.pending = null;
+    if (res.how === "rl") ctx.events.emit("match:played", { state, kind: "extra", won: !!res.won });
     const rb = R.rankOf(out.before, list.id);
     const ra = R.rankOf(out.after, list.id);
     const rated = (/** @type {any} */ e) => ({ key: e.key, name: e.name, mmr: e.mmr, i: R.rankOf(e.mmr, list.id).i, div: R.rankOf(e.mmr, list.id).div });
@@ -171,7 +172,7 @@ module.exports = function makeExtra(o) {
       placement: pl,
       before: out.before,
       rankBefore: { i: rb.i, div: rb.div, lo: rb.lo, hi: rb.hi },
-      rankAfter: { i: ra.i, div: ra.div, lo: ra.lo, hi: ra.hi },
+      rankAfter: { i: ra.i, div: ra.div, lo: ra.lo, hi: ra.hi, cuts: ra.cuts },
       lines: res.lines || null,
       forfeit: res.forfeit || null,
       pos: userPlace(state, d, l, list),

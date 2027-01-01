@@ -118,17 +118,20 @@ test("item pictures: what cannot be made is remembered for this Rocket League, a
     let n = N.createNotes({ file, stamp: "1:1" });
     n.ours.add("Wheel_A");
     n.game.add("Wheel_B");
-    n.setOff(true);
     assert.equal(n.isDone(), false);
     n.setDone();
     n = N.createNotes({ file, stamp: "1:1" });
-    assert.deepEqual([n.ours.has("wheel_a"), n.game.has("WHEEL_B"), n.isOff(), n.isDone()], [true, true, true, true]);
+    assert.deepEqual([n.ours.has("wheel_a"), n.game.has("WHEEL_B"), n.isDone()], [true, true, true]);
     n = N.createNotes({ file, stamp: "2:1" });
-    assert.deepEqual([n.ours.has("wheel_a"), n.isOff(), n.isDone()], [false, false, false], "another Rocket League");
+    assert.deepEqual([n.ours.has("wheel_a"), n.isDone()], [false, false], "another Rocket League");
     n = N.createNotes({ file, stamp: "1:1", now: () => Date.now() + (N.MAX_DAYS + 1) * 864e5 });
     assert.equal(n.isDone(), false, "after a month");
     n = N.createNotes({ file, stamp: "" });
     assert.equal(n.isDone(), false, "a Rocket League nothing is known of");
+    // what beta.40 and earlier wrote: "the game has none" was often only late, and "off" stood there for a month
+    fs.writeFileSync(file, JSON.stringify({ stamp: "1:1", since: Date.now(), done: true, off: true, none: ["wheel_a"], game: ["body_mudpie_t"] }));
+    n = N.createNotes({ file, stamp: "1:1" });
+    assert.deepEqual([n.ours.has("Wheel_A"), n.isDone(), n.game.has("Body_Mudpie_T")], [true, true, false]);
     fs.writeFileSync(file, "{broken");
     assert.equal(N.createNotes({ file, stamp: "1:1" }).isDone(), false);
     // the folder of the pictures' packages -> the program beside it
